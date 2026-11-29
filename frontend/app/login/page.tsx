@@ -3,12 +3,12 @@
 import PoweredBy from "@/components/PoweredBy";
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import Image from "next/image";
 import clientApi, { resetSessionExpired } from "@/lib/clientApi";
 import { saveAuth } from "@/lib/auth";
 import type { UserInfo } from "@/lib/auth";
 import ForgotPasswordForm from "@/components/auth/ForgotPasswordForm";
 import LoginLanguageSwitch from "@/components/auth/LoginLanguageSwitch";
+import LoginHero from "@/components/auth/LoginHero";
 import { API } from "@/lib/api/endpoints";
 import { useT } from "@/hooks/useI18n";
 
@@ -127,17 +127,8 @@ export default function LoginPage() {
     <div className="login-page-root">
       <div className="login-layout">
 
-        {/* Left panel — decorative image, hidden on mobile */}
-        <div className="login-image-panel">
-          <Image
-            src="/login.jpg"
-            alt={brandName}
-            fill
-            className="login-image"
-            sizes="60vw"
-            priority
-          />
-        </div>
+        {/* Left panel: culture message and team photo, hidden on mobile */}
+        <LoginHero brandName={brandName} />
 
         {/* Right panel — sign-in form */}
         <div className="login-form-panel">
@@ -151,17 +142,17 @@ export default function LoginPage() {
                 alt={brandName}
                 width={240}
                 height={160}
-                style={{ width: 240, height: "auto", maxHeight: 100, objectFit: "contain" }}
+                style={{ width: 240, height: "auto", maxHeight: 110, objectFit: "contain", objectPosition: "left center" }}
               />
             </div>
 
-            <h2 className="login-title">{t("Welcome back")}</h2>
+            <h1 className="login-title">{t("Welcome back")}</h1>
             <p className="login-subtitle">{subtitle}</p>
 
             {/* Error banner */}
             {error && (
-              <div className="login-error-banner">
-                <span>⚠</span> {error}
+              <div className="login-error-banner" role="alert">
+                <span aria-hidden="true">⚠</span> {error}
               </div>
             )}
 
@@ -223,13 +214,13 @@ export default function LoginPage() {
                     />
                     <button
                       type="button"
-                      tabIndex={-1}
+                      aria-pressed={showPwd}
                       aria-label={showPwd ? t("Hide password") : t("Show password")}
                       className="login-pwd-toggle"
                       onClick={() => setShowPwd(v => !v)}
                       suppressHydrationWarning
                     >
-                      {showPwd ? <i className="ti ti-eye-off" /> : <i className="ti ti-eye" />}
+                      {showPwd ? <i className="ti ti-eye-off" aria-hidden="true" /> : <i className="ti ti-eye" aria-hidden="true" />}
                     </button>
                   </div>
                 </div>

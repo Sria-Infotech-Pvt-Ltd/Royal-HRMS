@@ -1,0 +1,30 @@
+/* Forgot-password form on the sign-in page (components/auth/ForgotPasswordForm.tsx). */
+
+/* ── Forgot-password "Back to Sign In" button ── */
+.forgot-back-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 16px;
+  margin-bottom: 24px;
+  border: 1.5px solid var(--outline-v);
+  border-radius: var(--radius);
+  background: transparent;
+  color: var(--on-variant);
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+  font-family: inherit;
+  transition: background 0.15s, border-color 0.15s, color 0.15s;
+}
+
+.forgot-back-btn:hover {
+  background: var(--bg-low);
+  border-color: var(--outline);
+  color: var(--on-bg);
+}
+
+.forgot-back-arrow {
+  font-size: 15px;
+  line-height: 1;
+}
