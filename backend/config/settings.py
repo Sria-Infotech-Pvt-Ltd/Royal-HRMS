@@ -625,6 +625,9 @@ RUNNING_TESTS = len(sys.argv) > 1 and sys.argv[1] == 'test'
 # worker, the Beat sweep or the resend command, and every pending invitation stays exactly as it is. The test runner turns it on
 # (every test mocks the mail function) so the pipeline can be exercised; tests of the hold itself switch it off again.
 EMPLOYEE_IMPORT_INVITES_ENABLED = True if RUNNING_TESTS else env.bool('EMPLOYEE_IMPORT_INVITES_ENABLED', default=False)
+# The test runner never talks to ImageKit: CI only has placeholder keys, so every real upload came back 403 and each test that stores a
+# file failed or answered 500. core.storage keeps uploaded files in memory instead (see _OfflineImageKit). Never on outside tests.
+IMAGEKIT_OFFLINE = RUNNING_TESTS
 _LOG_DIR = (LOGS_DIR / 'test') if RUNNING_TESTS else LOGS_DIR
 _LOG_DIR.mkdir(exist_ok=True)
 

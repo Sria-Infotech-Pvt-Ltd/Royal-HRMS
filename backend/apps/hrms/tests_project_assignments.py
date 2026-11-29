@@ -44,6 +44,11 @@ def _block_real_task_queue(test_case) -> 'patch':
     patcher = patch('apps.hrms.tasks.pull_employee_assignments.apply_async')
     mock = patcher.start()
     test_case.addCleanup(patcher.stop)
+    # These tests are about the queued path, which needs a broker. Without REDIS_URL (CI, a fresh checkout) settings.py makes
+    # Celery run tasks inline and the view runs the pull inside the request instead, so the queued path is forced here.
+    eager = patch('apps.hrms.services_project_sync._tasks_run_eagerly', return_value=False)
+    eager.start()
+    test_case.addCleanup(eager.stop)
     return mock
 
 

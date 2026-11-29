@@ -17,9 +17,19 @@ from apps.accounts.models import ApprovalWorkflowRule, User
 from apps.hrms.models import LeaveBalance, LeavePolicy, LeaveRequest
 
 
+# The tests apply for days up to two weeks and four days after this Monday, against ONE year's balance row.
+_DAYS_USED_AFTER_MONDAY = 18
+
+
 def _future_monday(weeks_ahead: int = 3) -> datetime.date:
+    """A Monday a few weeks ahead whose next 18 days stay in the same calendar year. Late in the year the plain "three weeks
+    ahead" Monday ran into January, where the test's balance row (for the Monday's year) does not apply."""
     base = datetime.date.today() + datetime.timedelta(weeks=weeks_ahead)
-    return base + datetime.timedelta(days=(7 - base.weekday()) % 7 or 7)
+    monday = base + datetime.timedelta(days=(7 - base.weekday()) % 7 or 7)
+    if (monday + datetime.timedelta(days=_DAYS_USED_AFTER_MONDAY)).year != monday.year:
+        new_year = datetime.date(monday.year + 1, 1, 1)
+        monday = new_year + datetime.timedelta(days=(7 - new_year.weekday()) % 7)   # the first Monday of next year
+    return monday
 
 
 class TwoLevelLeaveFlowTests(TestCase):
