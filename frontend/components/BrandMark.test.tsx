@@ -19,6 +19,7 @@ describe("BrandMark (the top-left corner)", () => {
     const logo = screen.getByRole("img", { name: "Sria Infotech" });
     expect(logo.getAttribute("src")).toBe("https://files.example/sria.png");
     expect(container.querySelector(".sq")).toBeNull();
+    expect(container.querySelector(".brandproduct")?.textContent).toBe("AIRA");   // the product name beside the company logo
   });
 
   it("shows the AIRA mark when the company has no logo", () => {

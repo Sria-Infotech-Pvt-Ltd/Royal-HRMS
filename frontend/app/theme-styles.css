@@ -12,6 +12,7 @@
 :root[data-header="custom"] .topnav .navlink,
 :root[data-header="custom"] .topnav .brandmark,
 :root[data-header="custom"] .topnav .brandcopy small,
+:root[data-header="custom"] .topnav .brandproduct,
 :root[data-header="custom"] .topnav .navsearch,
 :root[data-header="custom"] .topnav .iconbtn{color:var(--header-ink)}
 :root[data-header="custom"] .topnav .navlink.on,

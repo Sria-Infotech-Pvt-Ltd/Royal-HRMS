@@ -17,8 +17,9 @@ function ProductMark() {
   );
 }
 
-/** The top-left corner of the app: the COMPANY's logo (Settings > Company Info), because this is the company's workspace. Until a logo is
- *  uploaded it is the AIRA mark. While the first answer loads the corner holds its place, so the AIRA mark never flashes before the logo. */
+/** The top-left corner of the app: the COMPANY's logo (Settings > Company Info), because this is the company's workspace, followed by the
+ *  product's name (AIRA) as its wordmark. Until a logo is uploaded it is the AIRA mark. While the first answer loads the corner holds its
+ *  place, so the AIRA mark never flashes before the logo. */
 export default function BrandMark() {
   const { companyLogo, companyName, productName, isLoading } = useBranding();
   if (isLoading) return <div className="brandmark" aria-hidden="true" style={{ visibility: "hidden" }}><ProductMark /></div>;
@@ -26,7 +27,8 @@ export default function BrandMark() {
   return (
     <div className="brandmark">
       {/* eslint-disable-next-line @next/next/no-img-element -- the company's own uploaded file, any size and host, not a project asset */}
-      <img src={companyLogo} alt={companyName ?? productName} style={{ height: 34, width: "auto", maxWidth: 190, objectFit: "contain" }} />
+      <img src={companyLogo} alt={companyName ?? productName} style={{ height: 34, width: "auto", maxWidth: 150, objectFit: "contain" }} />
+      <span className="brandproduct">{productName}</span>
     </div>
   );
 }
