@@ -7553,4 +7553,11 @@ export const GUJARATI: Readonly<Record<string, string>> = {
   "{name}'s work anniversary": "{name}ની કાર્ય વર્ષગાંઠ",
   "{pct}% ready": "{pct}% તૈયાર",
   "{years} years with the company": "કંપની સાથે {years} વર્ષ",
+  "Me": "હું",
+  "Inbox": "ઇનબોક્સ",
+  "Finance": "નાણાં",
+  "Org": "સંસ્થા",
+  "Engage": "જોડાણ",
+  "Perform": "પ્રદર્શન",
+  "Apps": "ઍપ્સ",
 };

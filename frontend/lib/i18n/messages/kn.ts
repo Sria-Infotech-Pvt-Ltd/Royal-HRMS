@@ -7553,4 +7553,11 @@ export const KANNADA: Readonly<Record<string, string>> = {
   "{name}'s work anniversary": "{name} ಅವರ ಕೆಲಸದ ವಾರ್ಷಿಕೋತ್ಸವ",
   "{pct}% ready": "{pct}% ಸಿದ್ಧ",
   "{years} years with the company": "ಕಂಪನಿಯೊಂದಿಗೆ {years} ವರ್ಷಗಳು",
+  "Me": "ನಾನು",
+  "Inbox": "ಇನ್‌ಬಾಕ್ಸ್",
+  "Finance": "ಹಣಕಾಸು",
+  "Org": "ಸಂಸ್ಥೆ",
+  "Engage": "ತೊಡಗಿಸಿಕೊಳ್ಳಿ",
+  "Perform": "ಕಾರ್ಯಕ್ಷಮತೆ",
+  "Apps": "ಆ್ಯಪ್‌ಗಳು",
 };

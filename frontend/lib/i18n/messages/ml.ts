@@ -7553,4 +7553,11 @@ export const MALAYALAM: Readonly<Record<string, string>> = {
   "{name}'s work anniversary": "{name}-ന്റെ ജോലി വാർഷികം",
   "{pct}% ready": "{pct}% തയ്യാർ",
   "{years} years with the company": "കമ്പനിയോടൊപ്പം {years} വർഷം",
+  "Me": "ഞാൻ",
+  "Inbox": "ഇൻബോക്സ്",
+  "Finance": "ധനകാര്യം",
+  "Org": "സ്ഥാപനം",
+  "Engage": "ഇടപഴകൽ",
+  "Perform": "പ്രകടനം",
+  "Apps": "ആപ്പുകൾ",
 };

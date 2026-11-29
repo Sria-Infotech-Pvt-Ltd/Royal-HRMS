@@ -19,6 +19,8 @@ import LanguagePicker from "@/components/dashboard/LanguagePicker";
 import DashboardFooter from "@/components/dashboard/DashboardFooter";
 import { useFetch } from "@/hooks/useFetch";
 import TopNavLinks from "@/components/dashboard/TopNavLinks";
+import NavRail from "@/components/dashboard/NavRail";
+import { railGroups } from "@/lib/navRail";
 import ProfileMenu from "@/components/dashboard/ProfileMenu";
 import { useOpenMenu } from "@/hooks/useOpenMenu";
 import { useViewedAccess } from "@/hooks/useViewedAccess";
@@ -123,19 +125,32 @@ export default function DashboardShell({
   // On the workspace the search offers exactly the pages the top bar does: the self-service modules (Leave, Documents ...) live in the
   // workspace's own tabs there, so listing them in the search would bring back what the bar leaves out.
   const searchItems = isEssPage ? topBar.flatMap(entry => (entry.kind === "link" ? [entry.item] : entry.items)) : navItems;
+  // The left rail (tablet width and up) lists every page this person may open, grouped into icon sections, on every page
+  // including the workspace. The role home links (HR Dashboard, Team Dashboard) are added here as the bar adds them.
+  const rail = railGroups([
+    ...(hasHrDashboard && !isSuperuser ? [HR_DASHBOARD_NAV_ITEM] : []),
+    ...navItems,
+    ...(isTeamManager ? [{ ...TEAM_DASHBOARD_NAV_ITEM, label: "Manager Dashboard" }] : []),
+  ]);
 
   return (
-    <div className="flex flex-col h-screen overflow-hidden">
+    <div className="flex h-screen overflow-hidden">
+      <NavRail groups={rail} activeNavId={activeNavId} menu={menu} onNavigate={navigate} />
+      <div className="flex min-w-0 flex-1 flex-col">
 
       {/* ══════════════════ TOP NAV ══════════════════ */}
       <header className="topnav flex-wrap md:flex-nowrap">
         {/* Brand */}
         <BrandMark />
 
-        {/* Page links grouped into dropdowns. On the workspace (ESS) only the modules extra permissions add are shown. */}
-        {topBar.length > 0
-          ? <TopNavLinks bar={topBar} activeNavId={activeNavId} menu={menu} onNavigate={navigate} />
-          : <div className="flex-1" />}
+        {/* From tablet width up the pages are in the left rail; on a phone the bar keeps its links, collapsing into "Menu".
+            On the workspace (ESS) only the modules extra permissions add are shown there. */}
+        <div className="topnav-spacer" />
+        <div className="topnav-links">
+          {topBar.length > 0
+            ? <TopNavLinks bar={topBar} activeNavId={activeNavId} menu={menu} onNavigate={navigate} />
+            : <div className="flex-1" />}
+        </div>
 
         {/* Right-side utilities */}
         <div className="navright order-2 md:order-none">
@@ -179,6 +194,7 @@ export default function DashboardShell({
           it stays put at the bottom of the viewport (like the header stays
           put at the top) instead of scrolling away with page content. */}
       <DashboardFooter />
+      </div>
     </div>
   );
 }

@@ -7553,4 +7553,11 @@ export const TELUGU: Readonly<Record<string, string>> = {
   "{name}'s work anniversary": "{name} ఉద్యోగ వార్షికోత్సవం",
   "{pct}% ready": "{pct}% సిద్ధం",
   "{years} years with the company": "కంపెనీతో {years} సంవత్సరాలు",
+  "Me": "నేను",
+  "Inbox": "ఇన్‌బాక్స్",
+  "Finance": "ఆర్థికం",
+  "Org": "సంస్థ",
+  "Engage": "నిమగ్నత",
+  "Perform": "పనితీరు",
+  "Apps": "యాప్‌లు",
 };

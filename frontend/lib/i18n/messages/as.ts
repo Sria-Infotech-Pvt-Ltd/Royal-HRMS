@@ -7553,4 +7553,11 @@ export const ASSAMESE: Readonly<Record<string, string>> = {
   "{name}'s work anniversary": "{name}ৰ কৰ্ম বাৰ্ষিকী",
   "{pct}% ready": "{pct}% সাজু",
   "{years} years with the company": "কোম্পানীৰ সৈতে {years} বছৰ",
+  "Me": "মই",
+  "Inbox": "ইনবক্স",
+  "Finance": "বিত্ত",
+  "Org": "সংস্থা",
+  "Engage": "সংযোগ",
+  "Perform": "কৰ্মদক্ষতা",
+  "Apps": "এপছ",
 };

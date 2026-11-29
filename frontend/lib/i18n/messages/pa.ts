@@ -7553,4 +7553,11 @@ export const PUNJABI: Readonly<Record<string, string>> = {
   "{name}'s work anniversary": "{name} ਦੀ ਕੰਮ ਵਰ੍ਹੇਗੰਢ",
   "{pct}% ready": "{pct}% ਤਿਆਰ",
   "{years} years with the company": "ਕੰਪਨੀ ਨਾਲ {years} ਸਾਲ",
+  "Me": "ਮੈਂ",
+  "Inbox": "ਇਨਬਾਕਸ",
+  "Finance": "ਵਿੱਤ",
+  "Org": "ਸੰਸਥਾ",
+  "Engage": "ਜੁੜਾਅ",
+  "Perform": "ਕਾਰਗੁਜ਼ਾਰੀ",
+  "Apps": "ਐਪਸ",
 };

@@ -7553,4 +7553,11 @@ export const BENGALI: Readonly<Record<string, string>> = {
   "{name}'s work anniversary": "{name}-এর কর্ম বার্ষিকী",
   "{pct}% ready": "{pct}% প্রস্তুত",
   "{years} years with the company": "কোম্পানির সঙ্গে {years} বছর",
+  "Me": "আমি",
+  "Inbox": "ইনবক্স",
+  "Finance": "অর্থ",
+  "Org": "সংস্থা",
+  "Engage": "সংযোগ",
+  "Perform": "কর্মদক্ষতা",
+  "Apps": "অ্যাপস",
 };

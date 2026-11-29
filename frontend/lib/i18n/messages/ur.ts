@@ -7553,4 +7553,11 @@ export const URDU: Readonly<Record<string, string>> = {
   "{name}'s work anniversary": "{name} کی ملازمت کی سالگرہ",
   "{pct}% ready": "{pct}% تیار",
   "{years} years with the company": "کمپنی کے ساتھ {years} سال",
+  "Me": "میں",
+  "Inbox": "ان باکس",
+  "Finance": "مالیات",
+  "Org": "ادارہ",
+  "Engage": "رابطہ",
+  "Perform": "کارکردگی",
+  "Apps": "ایپس",
 };

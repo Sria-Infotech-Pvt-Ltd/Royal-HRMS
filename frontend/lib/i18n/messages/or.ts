@@ -7553,4 +7553,11 @@ export const ODIA: Readonly<Record<string, string>> = {
   "{name}'s work anniversary": "{name}ଙ୍କ କାର୍ଯ୍ୟ ବାର୍ଷିକୀ",
   "{pct}% ready": "{pct}% ପ୍ରସ୍ତୁତ",
   "{years} years with the company": "କମ୍ପାନୀ ସହ {years} ବର୍ଷ",
+  "Me": "ମୁଁ",
+  "Inbox": "ଇନବକ୍ସ",
+  "Finance": "ଅର୍ଥ",
+  "Org": "ସଂସ୍ଥା",
+  "Engage": "ସଂଯୋଗ",
+  "Perform": "କାର୍ଯ୍ୟଦକ୍ଷତା",
+  "Apps": "ଆପ୍ସ",
 };

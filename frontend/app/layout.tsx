@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import "./globals.css";
 import "./aira-theme.css";
 import "./workforce-dashboard.css";
+import "./nav-rail.css";
 import "./ess-theme.css";
 import "./directory-theme.css";
 import "./new-ui-bridge.css";

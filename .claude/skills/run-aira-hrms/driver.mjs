@@ -1,5 +1,6 @@
 // Signs in to the local AIRA preview and screenshots pages, with headless Chrome via playwright-core (installed by setup.sh into
-// $AIRA_RUN_DIR/pw, outside the project). Also reports whether the top bar's links fit or collapsed into the "Menu" button.
+// $AIRA_RUN_DIR/pw, outside the project). Also reports the left rail's sections, or on a phone width whether the top bar's
+// links fit or collapsed into the "Menu" button.
 //
 //   node .claude/skills/run-aira-hrms/driver.mjs [--width 1600] [--scale 2] [--height 900] [--dark] /dashboard /dashboard/employees ...
 //   --height: viewport height; the app scrolls inside its own container, so a full-page shot needs a taller viewport, e.g. 2800.
@@ -54,7 +55,13 @@ for (const path of pages) {
     const links = Array.from(nav?.children ?? []);
     return { room: nav?.parentElement?.clientWidth ?? 0, needed: links.reduce((sum, link) => sum + link.offsetWidth, 0), links: links.length };
   });
+  // From 768px up the pages are in the left rail (components/dashboard/NavRail.tsx) and the top bar's links are hidden.
+  const rail = await page.evaluate(() => {
+    const element = document.querySelector("aside.navrail");
+    return element && getComputedStyle(element).display !== "none" ? Array.from(element.querySelectorAll(".navrail-item span")).map(span => span.textContent) : null;
+  });
   const verdict = bar.needed + 2 * Math.max(0, bar.links - 1) > bar.room ? "COLLAPSED into Menu" : "fits";
-  console.log(`${path}  ->  ${join(outDir, `${name}.png`)}   top bar ${verdict} (links need ${bar.needed}px of ${bar.room}px)`);
+  const navText = rail ? `left rail: ${rail.join(", ")}` : `top bar ${verdict} (links need ${bar.needed}px of ${bar.room}px)`;
+  console.log(`${path}  ->  ${join(outDir, `${name}.png`)}   ${navText}`);
 }
 await browser.close();

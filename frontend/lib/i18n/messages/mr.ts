@@ -7553,4 +7553,11 @@ export const MARATHI: Readonly<Record<string, string>> = {
   "{name}'s work anniversary": "{name} यांचा कार्य वर्धापनदिन",
   "{pct}% ready": "{pct}% तयार",
   "{years} years with the company": "कंपनीसोबत {years} वर्षे",
+  "Me": "मी",
+  "Inbox": "इनबॉक्स",
+  "Finance": "वित्त",
+  "Org": "संस्था",
+  "Engage": "सहभाग",
+  "Perform": "कामगिरी",
+  "Apps": "ॲप्स",
 };

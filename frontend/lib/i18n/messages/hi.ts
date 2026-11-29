@@ -7553,4 +7553,11 @@ export const HINDI: Readonly<Record<string, string>> = {
   "{name}'s work anniversary": "{name} की कार्य वर्षगांठ",
   "{pct}% ready": "{pct}% तैयार",
   "{years} years with the company": "कंपनी के साथ {years} वर्ष",
+  "Me": "मैं",
+  "Inbox": "इनबॉक्स",
+  "Finance": "वित्त",
+  "Org": "संगठन",
+  "Engage": "जुड़ाव",
+  "Perform": "प्रदर्शन",
+  "Apps": "ऐप्स",
 };

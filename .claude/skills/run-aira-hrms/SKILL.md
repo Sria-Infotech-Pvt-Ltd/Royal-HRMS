@@ -20,7 +20,7 @@ node .claude/skills/run-aira-hrms/driver.mjs /dashboard /dashboard/employees /da
 ```
 `setup.sh` ends with `backend 200`, `frontend 200` and `==> ready`. The driver prints one line per page:
 ```
-/dashboard  ->  $TMPDIR/aira-run/shots/dashboard.png   top bar fits (links need 844px of 866px)
+/dashboard  ->  $TMPDIR/aira-run/shots/dashboard.png   left rail: Home, Me, Inbox, Finance, Org, Engage, Hire, Perform, Time, Payroll, Apps
 ```
 Screenshots: `$TMPDIR/aira-run/shots/<page>.png` (1600x900 viewport) and `<page>-topbar.png` (top 52px). Read the PNG to look at it.
 Options: `--width 1440` (viewport width), `--scale 2` (sharper close-ups), `--height 2800` (taller viewport: the app
@@ -63,8 +63,9 @@ cd backend && SECRET_KEY=ci-test-secret-key-not-for-production-use DEBUG=True \
 - The company logo is just a recorded path to the file already on ImageKit (`company/Sria_Logo_3kZ8wrk_T.png`); nothing is uploaded.
 - Under the test runner ImageKit is offline (`settings.IMAGEKIT_OFFLINE`); in the preview it is real, so do not upload files you
   would not want on the company's ImageKit account.
-- The top bar collapses into a single "Menu" button when its links do not fit (measured in `TopNavLinks.tsx`). At 1600px an admin's
-  links need ~845px of ~866px; the driver prints this per page, use `--width` to find the breakpoint.
+- From 768px up the pages are in the left rail (`components/dashboard/NavRail.tsx`, grouping in `lib/navRail.ts`) and the
+  driver prints its sections. Below 768px the rail is hidden and the top bar's links collapse into a "Menu" button when they
+  do not fit (measured in `TopNavLinks.tsx`); use `--width 390` to check the phone layout.
 - `python -I manage.py ...` fails with `No module named 'config'` (isolated mode drops the current directory from the path).
 - In zsh, `$VAR` holding several test module names is NOT split into words; list them literally or use bash.
 
