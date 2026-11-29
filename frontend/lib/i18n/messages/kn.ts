@@ -7474,4 +7474,8 @@ export const KANNADA: Readonly<Record<string, string>> = {
   "Select a vacant position": "ಖಾಲಿ ಹುದ್ದೆಯನ್ನು ಆಯ್ಕೆಮಾಡಿ",
   "Select a vacant position in the new org unit.": "ಹೊಸ ಸಂಸ್ಥೆ ಘಟಕದಲ್ಲಿ ಖಾಲಿ ಹುದ್ದೆಯನ್ನು ಆಯ್ಕೆಮಾಡಿ.",
   "Choose a new position, reporting manager or work location.": "ಹೊಸ ಹುದ್ದೆ, ವರದಿ ಮಾಡುವ ವ್ಯವಸ್ಥಾಪಕ ಅಥವಾ ಕೆಲಸದ ಸ್ಥಳವನ್ನು ಆಯ್ಕೆಮಾಡಿ.",
+  // Cookie notice
+  "We use cookies to ensure you get the best experience. Check our {policy}.": "ನಿಮಗೆ ಉತ್ತಮ ಅನುಭವ ನೀಡಲು ನಾವು ಕುಕೀಗಳನ್ನು ಬಳಸುತ್ತೇವೆ. ನಮ್ಮ {policy} ನೋಡಿ.",
+  "cookie policy": "ಕುಕೀ ನೀತಿ",
+  "Cookie notice": "ಕುಕೀ ಸೂಚನೆ",
 };

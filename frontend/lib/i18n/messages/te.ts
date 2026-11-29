@@ -7474,4 +7474,8 @@ export const TELUGU: Readonly<Record<string, string>> = {
   "Select a vacant position": "ఖాళీ పదవిని ఎంచుకోండి",
   "Select a vacant position in the new org unit.": "కొత్త సంస్థ యూనిట్‌లో ఖాళీ పదవిని ఎంచుకోండి.",
   "Choose a new position, reporting manager or work location.": "కొత్త పదవి, రిపోర్టింగ్ మేనేజర్ లేదా పని ప్రదేశాన్ని ఎంచుకోండి.",
+  // Cookie notice
+  "We use cookies to ensure you get the best experience. Check our {policy}.": "మీకు ఉత్తమ అనుభవం అందించడానికి మేము కుకీలను ఉపయోగిస్తాము. మా {policy} చూడండి.",
+  "cookie policy": "కుకీ విధానం",
+  "Cookie notice": "కుకీ నోటీసు",
 };

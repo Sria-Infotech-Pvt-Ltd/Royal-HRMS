@@ -7474,4 +7474,8 @@ export const GUJARATI: Readonly<Record<string, string>> = {
   "Select a vacant position": "ખાલી પદ પસંદ કરો",
   "Select a vacant position in the new org unit.": "નવા સંગઠન એકમમાં ખાલી પદ પસંદ કરો.",
   "Choose a new position, reporting manager or work location.": "નવું પદ, રિપોર્ટિંગ મેનેજર અથવા કાર્યસ્થળ પસંદ કરો.",
+  // Cookie notice
+  "We use cookies to ensure you get the best experience. Check our {policy}.": "તમને શ્રેષ્ઠ અનુભવ આપવા માટે અમે કૂકીઝનો ઉપયોગ કરીએ છીએ. અમારી {policy} જુઓ.",
+  "cookie policy": "કૂકી નીતિ",
+  "Cookie notice": "કૂકી સૂચના",
 };

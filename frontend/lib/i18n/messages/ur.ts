@@ -7474,4 +7474,8 @@ export const URDU: Readonly<Record<string, string>> = {
   "Select a vacant position": "خالی عہدہ منتخب کریں",
   "Select a vacant position in the new org unit.": "نئی تنظیمی اکائی میں خالی عہدہ منتخب کریں۔",
   "Choose a new position, reporting manager or work location.": "نیا عہدہ، رپورٹنگ مینیجر یا کام کی جگہ منتخب کریں۔",
+  // Cookie notice
+  "We use cookies to ensure you get the best experience. Check our {policy}.": "آپ کو بہترین تجربہ دینے کے لیے ہم کوکیز استعمال کرتے ہیں۔ ہماری {policy} دیکھیں۔",
+  "cookie policy": "کوکی پالیسی",
+  "Cookie notice": "کوکی نوٹس",
 };

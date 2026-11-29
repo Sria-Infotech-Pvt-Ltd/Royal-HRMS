@@ -7474,4 +7474,8 @@ export const HINDI: Readonly<Record<string, string>> = {
   "Select a vacant position": "रिक्त पद चुनें",
   "Select a vacant position in the new org unit.": "नई संगठन इकाई में एक रिक्त पद चुनें।",
   "Choose a new position, reporting manager or work location.": "नया पद, रिपोर्टिंग मैनेजर या कार्य स्थान चुनें।",
+  // Cookie notice
+  "We use cookies to ensure you get the best experience. Check our {policy}.": "सबसे अच्छा अनुभव देने के लिए हम कुकीज़ का उपयोग करते हैं। हमारी {policy} देखें।",
+  "cookie policy": "कुकी नीति",
+  "Cookie notice": "कुकी सूचना",
 };

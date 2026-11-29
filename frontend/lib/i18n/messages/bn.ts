@@ -7474,4 +7474,8 @@ export const BENGALI: Readonly<Record<string, string>> = {
   "Select a vacant position": "একটি খালি পদ বেছে নিন",
   "Select a vacant position in the new org unit.": "নতুন সংগঠন ইউনিটে একটি খালি পদ বেছে নিন।",
   "Choose a new position, reporting manager or work location.": "নতুন পদ, রিপোর্টিং ম্যানেজার বা কাজের স্থান বেছে নিন।",
+  // Cookie notice
+  "We use cookies to ensure you get the best experience. Check our {policy}.": "আপনাকে সেরা অভিজ্ঞতা দিতে আমরা কুকি ব্যবহার করি। আমাদের {policy} দেখুন।",
+  "cookie policy": "কুকি নীতি",
+  "Cookie notice": "কুকি বিজ্ঞপ্তি",
 };

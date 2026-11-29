@@ -151,8 +151,10 @@ export function proxy(request: NextRequest) {
   // employee's existing session was invalidated when HR reset it, and
   // this page validates its own one-time token against the backend.
   const isAdminResetPage = pathname.startsWith("/reset-password/");
+  // The cookie policy is linked from the cookie notice on the sign-in page, so it must open signed out.
+  const isCookiePolicyPage = pathname === "/cookie-policy";
 
-  if (!isAuthenticated && !isLoginPage && !isActivatePage && !isOnboardingStartPage && !isAdminResetPage) {
+  if (!isAuthenticated && !isLoginPage && !isActivatePage && !isOnboardingStartPage && !isAdminResetPage && !isCookiePolicyPage) {
     return NextResponse.redirect(new URL("/login", request.url));
   }
 

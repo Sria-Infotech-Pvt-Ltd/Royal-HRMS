@@ -7474,4 +7474,8 @@ export const ODIA: Readonly<Record<string, string>> = {
   "Select a vacant position": "ଏକ ଖାଲି ପଦ ବାଛନ୍ତୁ",
   "Select a vacant position in the new org unit.": "ନୂଆ ସଂଗଠନ ୟୁନିଟ୍‌ରେ ଏକ ଖାଲି ପଦ ବାଛନ୍ତୁ।",
   "Choose a new position, reporting manager or work location.": "ନୂଆ ପଦ, ରିପୋର୍ଟିଂ ମ୍ୟାନେଜର କିମ୍ବା କାର୍ଯ୍ୟସ୍ଥଳ ବାଛନ୍ତୁ।",
+  // Cookie notice
+  "We use cookies to ensure you get the best experience. Check our {policy}.": "ଆପଣଙ୍କୁ ସର୍ବୋତ୍ତମ ଅନୁଭୂତି ଦେବା ପାଇଁ ଆମେ କୁକିଜ୍ ବ୍ୟବହାର କରୁ। ଆମର {policy} ଦେଖନ୍ତୁ।",
+  "cookie policy": "କୁକି ନୀତି",
+  "Cookie notice": "କୁକି ସୂଚନା",
 };

@@ -7474,4 +7474,8 @@ export const MARATHI: Readonly<Record<string, string>> = {
   "Select a vacant position": "रिक्त पद निवडा",
   "Select a vacant position in the new org unit.": "नवीन संघटना एककातील रिक्त पद निवडा.",
   "Choose a new position, reporting manager or work location.": "नवीन पद, रिपोर्टिंग मॅनेजर किंवा कामाचे ठिकाण निवडा.",
+  // Cookie notice
+  "We use cookies to ensure you get the best experience. Check our {policy}.": "तुम्हाला सर्वोत्तम अनुभव देण्यासाठी आम्ही कुकीज वापरतो. आमचे {policy} पहा.",
+  "cookie policy": "कुकी धोरण",
+  "Cookie notice": "कुकी सूचना",
 };

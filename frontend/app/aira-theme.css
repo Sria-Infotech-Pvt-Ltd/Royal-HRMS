@@ -1002,3 +1002,23 @@ main>div:has(>.wf-dashboard){padding:0}
 .togline.compact span { font-size: 12.5px; }
 .togline.compact .seg { border-radius: 8px; }
 .togline.compact .seg button { height: 26px; padding: 0 12px; font-size: 12px; }
+
+/* ---- Cookie notice (components/CookieNotice.tsx) and the cookie policy page (app/cookie-policy) ---- */
+.cookie-notice{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);z-index:60;display:flex;align-items:center;gap:12px;width:min(640px,calc(100vw - 32px));padding:12px 14px 12px 16px;border:1px solid var(--line);border-radius:14px;background:var(--surface);color:var(--ink-2);box-shadow:0 14px 40px rgba(24,20,48,.16)}
+.cookie-notice .ti-cookie{font-size:20px;color:var(--brand);flex:none}
+.cookie-notice p{margin:0;flex:1;font-size:13px;line-height:1.45}
+.cookie-notice a{color:var(--brand);font-weight:600;text-decoration:underline}
+.cookie-notice .rvbtn{flex:none}
+@media (max-width:560px){.cookie-notice{flex-wrap:wrap;bottom:12px}.cookie-notice .rvbtn{width:100%}}
+@media print{.cookie-notice{display:none}}
+.cookie-policy{max-width:860px;margin:0 auto;padding:40px 24px 64px;color:var(--ink-2);background:var(--ground);min-height:100vh}
+.cookie-policy h1{font-size:30px;color:var(--ink);margin:0}
+.cookie-policy .lede{color:var(--muted);margin:6px 0 24px}
+.cookie-policy h2{font-size:17px;color:var(--ink);margin:28px 0 8px}
+.cookie-policy p{font-size:14px;line-height:1.6;margin:0 0 12px}
+.cookie-policy a{color:var(--brand);font-weight:600}
+.cookie-table{width:100%;border-collapse:collapse;margin:8px 0 4px;font-size:13px;background:var(--surface);border:1px solid var(--line);border-radius:var(--r-field);overflow:hidden}
+.cookie-table caption{text-align:left;font-weight:700;color:var(--ink);padding:0 0 6px}
+.cookie-table th,.cookie-table td{text-align:left;vertical-align:top;padding:9px 12px;border-top:1px solid var(--line)}
+.cookie-table th{background:var(--surface-2);color:var(--muted);font-weight:600;border-top:0}
+.cookie-table code{font-size:12px;color:var(--ink)}

@@ -7474,4 +7474,8 @@ export const PUNJABI: Readonly<Record<string, string>> = {
   "Select a vacant position": "ਖਾਲੀ ਅਹੁਦਾ ਚੁਣੋ",
   "Select a vacant position in the new org unit.": "ਨਵੀਂ ਸੰਗਠਨ ਇਕਾਈ ਵਿੱਚ ਖਾਲੀ ਅਹੁਦਾ ਚੁਣੋ।",
   "Choose a new position, reporting manager or work location.": "ਨਵਾਂ ਅਹੁਦਾ, ਰਿਪੋਰਟਿੰਗ ਮੈਨੇਜਰ ਜਾਂ ਕੰਮ ਦੀ ਥਾਂ ਚੁਣੋ।",
+  // Cookie notice
+  "We use cookies to ensure you get the best experience. Check our {policy}.": "ਤੁਹਾਨੂੰ ਸਭ ਤੋਂ ਵਧੀਆ ਅਨੁਭਵ ਦੇਣ ਲਈ ਅਸੀਂ ਕੂਕੀਜ਼ ਵਰਤਦੇ ਹਾਂ। ਸਾਡੀ {policy} ਦੇਖੋ।",
+  "cookie policy": "ਕੂਕੀ ਨੀਤੀ",
+  "Cookie notice": "ਕੂਕੀ ਸੂਚਨਾ",
 };

@@ -7474,4 +7474,8 @@ export const TAMIL: Readonly<Record<string, string>> = {
   "Select a vacant position": "காலியான பதவியைத் தேர்ந்தெடுக்கவும்",
   "Select a vacant position in the new org unit.": "புதிய நிறுவன அலகில் ஒரு காலியான பதவியைத் தேர்ந்தெடுக்கவும்.",
   "Choose a new position, reporting manager or work location.": "புதிய பதவி, அறிக்கை மேலாளர் அல்லது பணியிடத்தைத் தேர்ந்தெடுக்கவும்.",
+  // Cookie notice
+  "We use cookies to ensure you get the best experience. Check our {policy}.": "உங்களுக்குச் சிறந்த அனுபவத்தை வழங்க நாங்கள் குக்கீகளைப் பயன்படுத்துகிறோம். எங்கள் {policy} பார்க்கவும்.",
+  "cookie policy": "குக்கீ கொள்கை",
+  "Cookie notice": "குக்கீ அறிவிப்பு",
 };

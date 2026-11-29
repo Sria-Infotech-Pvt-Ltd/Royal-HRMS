@@ -7474,4 +7474,8 @@ export const MALAYALAM: Readonly<Record<string, string>> = {
   "Select a vacant position": "ഒഴിവുള്ള തസ്തിക തിരഞ്ഞെടുക്കുക",
   "Select a vacant position in the new org unit.": "പുതിയ സ്ഥാപന യൂണിറ്റിൽ ഒഴിവുള്ള തസ്തിക തിരഞ്ഞെടുക്കുക.",
   "Choose a new position, reporting manager or work location.": "പുതിയ തസ്തിക, റിപ്പോർട്ടിംഗ് മാനേജർ അല്ലെങ്കിൽ ജോലിസ്ഥലം തിരഞ്ഞെടുക്കുക.",
+  // Cookie notice
+  "We use cookies to ensure you get the best experience. Check our {policy}.": "നിങ്ങൾക്ക് മികച്ച അനുഭവം നൽകാൻ ഞങ്ങൾ കുക്കികൾ ഉപയോഗിക്കുന്നു. ഞങ്ങളുടെ {policy} കാണുക.",
+  "cookie policy": "കുക്കി നയം",
+  "Cookie notice": "കുക്കി അറിയിപ്പ്",
 };

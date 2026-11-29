@@ -7474,4 +7474,8 @@ export const ASSAMESE: Readonly<Record<string, string>> = {
   "Select a vacant position": "এটা খালী পদ বাছনি কৰক",
   "Select a vacant position in the new org unit.": "নতুন সংগঠন এককত এটা খালী পদ বাছনি কৰক।",
   "Choose a new position, reporting manager or work location.": "নতুন পদ, ৰিপ'ৰ্টিং মেনেজাৰ বা কৰ্মস্থান বাছনি কৰক।",
+  // Cookie notice
+  "We use cookies to ensure you get the best experience. Check our {policy}.": "আপোনাক সৰ্বোত্তম অভিজ্ঞতা দিবলৈ আমি কুকি ব্যৱহাৰ কৰোঁ। আমাৰ {policy} চাওক।",
+  "cookie policy": "কুকি নীতি",
+  "Cookie notice": "কুকি জাননী",
 };
