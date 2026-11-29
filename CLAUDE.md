@@ -415,5 +415,38 @@ Follow this order — no skipping steps:
 
 ---
 
+## 13. Claude Code Team (agents and shared skills)
+
+Merged from the team brief (aira-claude-team, 29 Nov 2026). Agents live in `.claude/agents/`, shared rules in `.claude/skills/`.
+
+### Project facts every agent uses
+- Stack: Django + DRF (Python 3.13), Next.js (TypeScript), PostgreSQL, Redis + Celery, ImageKit file storage, one VPS per installation
+- Production URL: https://aira.nxsys.in — never tested by the pentester, never written to by agents
+- Staging URL: **none yet**. Until one exists, the ONLY host the pentester may test is a local preview (`.claude/skills/run-aira-hrms`)
+- Tenancy model: **one company per installation** (`Company.objects.first()`); there is no tenant model. Within an installation, access is scoped by position permissions, branch and reporting line
+- Launch states for payroll: Telangana, Karnataka, Maharashtra (edit as needed)
+
+### Team
+| Role | Agent | Can change code? |
+|---|---|---|
+| UI/UX | product-designer | yes |
+| Architecture, infra, CI/CD | technical-architect | yes |
+| HR process design, config | functional-architect | yes |
+| HR policy and labour law | hr-domain-expert | no (advises) |
+| Payroll accounting, GL | payroll-accountant | yes |
+| Tax and statutory | chartered-accountant | no (advises) |
+| Independent controls review | auditor | no (read-only) |
+| Security design, DPDP | security-architect | yes |
+| Authorized offensive testing | pentester | no (reports only) |
+
+### House rules
+1. Statutory rates are listed ONLY in `.claude/skills/india-payroll-statutory/SKILL.md`, with where the code holds each one. A rate change updates the code and that list in the same PR. (Target: the code reads rates from a dated config table instead of constants.)
+2. Every change touching payroll, auth, access scope or PII goes through security-architect review, then auditor review, before merge.
+3. Release gate: the pentester's access-control suite (cross-employee and cross-branch today; cross-tenant once tenants exist) passes with zero findings.
+4. Agents give advice, not sign-off. A practising CA signs off payroll logic; a CERT-In empanelled auditor issues the VAPT report.
+5. No real employee data in dev or staging. Use synthetic data only (the local preview seeds `@example.com` people).
+
+---
+
 *This file is law for this codebase.
 No exceptions without a team decision documented in a PR comment.*

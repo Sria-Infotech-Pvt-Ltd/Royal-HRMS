@@ -61,3 +61,87 @@ There are no defaults in code: each state's slabs and amounts are configuration.
 
 ## Due dates (filing and payment)
 Not held in code today. Fill with source: TDS deposit, 24Q quarterly returns, Form 16 issue, PF ECR, ESI return, PT and LWF per state.
+
+## Legal register (team brief)
+> Merged from the team brief (aira-claude-team, 29 Nov 2026). It was written for a multi-tenant product: AIRA today is one
+> company per installation, so read "tenant" as that installation and, inside it, branch / reporting-line scope. Paths, tables
+> and tools named below that do not exist yet (a `statutory_rates` table, `tests/security/cross_tenant/`, `docs/adr/`, SSO, MFA)
+> are targets, not current code. Where this section and the code-based section above disagree, the section above describes what
+> exists today; this one describes where it should go.
+> Status labels are the brief's own (VERIFIED on 29 Nov 2026 against the source named, often a secondary site; CONFIRM =
+> needs a primary source and a practising CA). Values that also appear in the code-based tables above match them unless
+> noted; the code does not yet apply the Income-tax Act 2025 renumbering, Form 130, or the Labour Codes 50% wage rule.
+
+## Rules for using this register
+1. Code never hardcodes these values. Load them into the `statutory_rates` table with effective_from, effective_to, state, source_url, verified_on, verified_by.
+2. Status meanings: VERIFIED = checked against a source on the date shown. CONFIRM = believed correct but must be confirmed by chartered-accountant against a primary source and by a practising CA before go-live.
+3. A payroll run must fail validation if it uses an entry not verified for the current financial year.
+4. When law changes, add a new row with a new effective date. Never overwrite history; past runs must reproduce exactly.
+
+## Legal framework changes to build for
+| Item | Rule | Effective | Status | Source |
+|---|---|---|---|---|
+| Income-tax Act, 2025 | Replaces the 1961 Act; "tax year" concept | 1 Apr 2026 | VERIFIED 29 Nov 2026 | incometaxindia.gov.in salient features |
+| Salary TDS section | Old Sec 192 becomes Sec 392(1); rate = average rate on estimated taxable income | Tax year 2026-27 | VERIFIED 29 Nov 2026 (secondary) | taxguru.in TDS mapping; confirm on incometaxindia.gov.in |
+| Salary TDS certificate | Form 16 becomes Form No. 130 | Tax year 2026-27 | VERIFIED 29 Nov 2026 (secondary) | taxguru.in; confirm form number and due date |
+| FY 2025-26 records | Remain under the 1961 Act (Sec 192, Form 16, 24Q) | Up to 31 Mar 2026 | VERIFIED 29 Nov 2026 | cleartax.in |
+| Labour Codes | Four codes in force | 21 Nov 2025 | VERIFIED 29 Nov 2026 | KPMG India, labour.gov.in FAQs |
+| Wage definition | If excluded allowances exceed 50% of total remuneration, excess is added to wages for PF, ESI, gratuity, bonus | 21 Nov 2025 | VERIFIED 29 Nov 2026 | labour.gov.in FAQs on Labour Codes |
+| State and central rules under Labour Codes | Still being notified; minimum wage, bonus threshold, gratuity limits may change | Pending | WATCH monthly | KPMG India |
+| DPDP Rules 2025 | Phased; main obligations from 13 May 2027 | 13 Nov 2025 onward | VERIFIED 29 Nov 2026 | Bar & Bench, Legal500 |
+
+## Income tax: new regime slabs, tax year 2026-27
+Slabs are unchanged from FY 2025-26 (VERIFIED 29 Nov 2026, Business Today / ClearTax; confirm upper slabs on incometaxindia.gov.in).
+| Taxable income (INR) | Rate | Status |
+|---|---|---|
+| 0 to 4,00,000 | Nil | VERIFIED |
+| 4,00,001 to 8,00,000 | 5% | VERIFIED |
+| 8,00,001 to 12,00,000 | 10% | VERIFIED |
+| 12,00,001 to 16,00,000 | 15% | VERIFIED |
+| 16,00,001 to 20,00,000 | 20% | CONFIRM |
+| 20,00,001 to 24,00,000 | 25% | CONFIRM |
+| Above 24,00,000 | 30% | CONFIRM |
+| Rebate | Income up to 12,00,000 effectively tax-free (rebate up to 60,000; marginal relief applies) | VERIFIED (Sec 87A in old Act; confirm new section number) |
+| Standard deduction (salaried, new regime) | 75,000 | CONFIRM |
+| Health and education cess | 4% | CONFIRM |
+| Surcharge bands | per Finance Act | CONFIRM |
+| Old regime slabs and deductions | per Act and Rules 2026 | CONFIRM |
+
+## Provident Fund (EPF)
+| Item | Value | Status |
+|---|---|---|
+| Employee contribution | 12% of PF wages | CONFIRM |
+| Employer contribution | 12% of PF wages, of which 8.33% to EPS capped on wage ceiling | CONFIRM |
+| Statutory wage ceiling | 15,000 per month (voluntary higher contribution allowed) | CONFIRM, watch for revision |
+| EDLI | 0.5% of wages up to ceiling | CONFIRM |
+| Admin charges | 0.5% (subject to minimum) | CONFIRM |
+| PF wage base | Apply Labour Codes 50% rule | VERIFIED rule; CONFIRM calculation with CA |
+| ECR due date | 15th of following month | CONFIRM |
+
+## ESI
+| Item | Value | Status |
+|---|---|---|
+| Employee contribution | 0.75% of gross wages | CONFIRM |
+| Employer contribution | 3.25% of gross wages | CONFIRM |
+| Coverage ceiling | 21,000 per month (25,000 for persons with disability) | CONFIRM |
+| Contribution periods | Apr to Sep, Oct to Mar (coverage continues within period) | CONFIRM |
+| Due date | 15th of following month | CONFIRM |
+
+## Professional tax (state)
+| State | Slab (monthly gross) | Amount | Effective | Status |
+|---|---|---|---|---|
+| Karnataka | 0 to 24,999 | Nil | 1 Apr 2025 | VERIFIED 29 Nov 2026 (Karnataka Act 33 of 2025) |
+| Karnataka | 25,000 and above | 200 per month, 300 in February (annual 2,500) | 1 Apr 2025 | VERIFIED 29 Nov 2026 |
+| Telangana | up to 15,000 / 15,001 to 20,000 / above 20,000 | Nil / 150 / 200 | per state schedule | CONFIRM |
+| Maharashtra | slabs differ for men and women; February higher | per state schedule | per state schedule | CONFIRM |
+
+## Other
+| Item | Value | Status |
+|---|---|---|
+| Labour Welfare Fund | state specific amounts and frequency | CONFIRM per launch state |
+| Gratuity | 15/26 x last drawn wages x completed years; eligibility and ceiling per Social Security Code; fixed-term rule differs | CONFIRM |
+| Statutory bonus | eligibility threshold, calculation ceiling, 8.33% to 20% | CONFIRM, may change under Code rules |
+| Leave encashment exemption on retirement | per Act | CONFIRM |
+
+## Monthly maintenance
+chartered-accountant checks all CONFIRM and WATCH rows on the 1st working day of each month, and immediately after any Union or state budget, and updates verified_on.

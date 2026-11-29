@@ -29,3 +29,26 @@ Icon style (top bar, `frontend/components/dashboard/TopNavIcon.tsx`): 24px grid 
 - List screen: panel with toolbar (search + filters), sticky table header, pager pinned at the bottom; "fit" pages fill the screen width.
 - Charts (org chart): fit to screen, zoom and drag, `oc-*` styles in `orgChartStyles.ts`.
 - Every user-visible string goes through `t()` and needs all 12 languages (`lib/i18n`); the translation test fails otherwise.
+
+## Target practice (team brief)
+> Merged from the team brief (aira-claude-team, 29 Nov 2026). It was written for a multi-tenant product: AIRA today is one
+> company per installation, so read "tenant" as that installation and, inside it, branch / reporting-line scope. Paths, tables
+> and tools named below that do not exist yet (a `statutory_rates` table, `tests/security/cross_tenant/`, `docs/adr/`, SSO, MFA)
+> are targets, not current code. Where this section and the code-based section above disagree, the section above describes what
+> exists today; this one describes where it should go.
+
+## Core components
+Button (primary, secondary, danger, ghost), Input, Select, DatePicker (DD MMM YYYY), MoneyInput (INR, Indian grouping), DataTable (sort, filter, column chooser, bulk select, export), Status chip, Approval timeline, Side sheet for edit, Confirm dialog (shows the impact), Empty state, Skeleton loader, Toast, File upload with progress and validation, Masked field (bank, PAN) with reveal permission.
+
+## Page patterns
+- ESS home: today (attendance, pending actions), quick actions (apply leave, payslip, tax declaration), announcements.
+- List page: filters left or top, DataTable, bulk actions bar appears on selection.
+- Record page: header with key facts and status, tabs (Profile, Job, Pay, Leave, Documents, History).
+- Approval inbox: grouped by type, approve or reject with comment, bulk approve only for low-risk types (leave), never for salary or bank changes.
+- Payroll run: stepper (Inputs, Compute, Review variances, Approve, Post, Pay) with locked steps after approval.
+
+## Content rules
+- Plain language: "Your leave request was sent to Priya" not "Request submitted successfully".
+- Numbers: INR symbol, Indian grouping, two decimals in payroll, none in summaries.
+- Errors say what happened and how to fix it.
+- Never show full bank account, PAN or Aadhaar reference by default.

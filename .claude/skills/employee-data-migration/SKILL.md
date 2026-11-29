@@ -27,3 +27,42 @@ Rules worth knowing before the file is built:
 - Year-to-date payroll (salary paid and TDS deducted earlier in the financial year) - needed for correct TDS projection
   and Form 16 for mid-year go-lives.
 - Historical attendance.
+
+## Target practice (team brief)
+> Merged from the team brief (aira-claude-team, 29 Nov 2026). It was written for a multi-tenant product: AIRA today is one
+> company per installation, so read "tenant" as that installation and, inside it, branch / reporting-line scope. Paths, tables
+> and tools named below that do not exist yet (a `statutory_rates` table, `tests/security/cross_tenant/`, `docs/adr/`, SSO, MFA)
+> are targets, not current code. Where this section and the code-based section above disagree, the section above describes what
+> exists today; this one describes where it should go.
+
+## Load order
+1. Company, legal entities, locations (with state), statutory registrations.
+2. Org structure: departments, cost centres, grades, designations.
+3. Employee master.
+4. Bank details (separate restricted file).
+5. Salary structure and current CTC per employee.
+6. Leave balances as of cut-off date.
+7. YTD payroll for the current financial year: gross, each statutory deduction, TDS deducted, exemptions.
+8. Tax regime choice and investment declarations.
+9. Reporting lines and approval matrix.
+
+## Validation rules (reject the row, never auto-fix silently)
+- Employee code unique within tenant; date of joining not in future; date of birth implies age 14 or above (flag under 18 for review).
+- PAN format AAAAA9999A; UAN 12 digits; ESI IP number format; IFSC 11 characters with 5th character 0.
+- Work location state is one of the tenant's configured states (drives PT and LWF).
+- CTC components sum to CTC; wage base meets the Labour Codes 50% rule or is flagged.
+- Leave balance not negative unless the policy allows it.
+- YTD TDS matches the client's Form 24Q (old Act) or equivalent return data for prior quarters.
+- Manager code exists and does not create a reporting loop.
+
+## Reconciliation (must sign off before parallel run)
+- Headcount: source vs loaded, by entity and state.
+- Total CTC: source vs loaded.
+- YTD gross, PF, ESI, PT, TDS totals: source vs loaded, to the rupee.
+- Leave balance totals by leave type.
+- Exception report: every rejected row with reason, owner and resolution.
+
+## Data handling
+- Client sends files through a secure upload (encrypted, expiring link), never email.
+- Bank and ID files are processed in restricted storage and deleted after load and sign-off; deletion is logged.
+- No migration file is copied to developer machines or used in staging.
