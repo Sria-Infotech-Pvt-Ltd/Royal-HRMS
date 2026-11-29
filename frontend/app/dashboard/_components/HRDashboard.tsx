@@ -1,12 +1,6 @@
 "use client";
 
 import { useT } from "@/hooks/useI18n";
-import { useRouter } from "next/navigation";
-import { OverviewItem, AttendanceTrend, AttendanceInsights, WfIcon } from "@/components/dashboard/WorkforceWidgets";
-import WorkforceOperations from "@/components/dashboard/WorkforceOperations";
-import DeptHeadcountChart from "@/components/dashboard/DeptHeadcountChart";
-import LinkCard from "@/components/dashboard/LinkCard";
-import { LeaveTrendCard, PayrollCostTrendCard } from "@/components/dashboard/TrendCharts";
 import DashboardHero from "@/components/dashboard/workforce/DashboardHero";
 import WorkforceKpiRow from "@/components/dashboard/workforce/WorkforceKpiRow";
 import WorkforceTrendCard from "@/components/dashboard/workforce/WorkforceTrendCard";
@@ -16,7 +10,7 @@ import PayrollReadinessCard from "@/components/dashboard/workforce/PayrollReadin
 import RecruitmentPipelineCard from "@/components/dashboard/workforce/RecruitmentPipelineCard";
 import UpcomingEventsCard from "@/components/dashboard/workforce/UpcomingEventsCard";
 import QuickActionsCard from "@/components/dashboard/workforce/QuickActionsCard";
-import { buildApprovalsLink } from "@/lib/approvalLink";
+import WorkforceEarlierSections from "@/components/dashboard/workforce/WorkforceEarlierSections";
 import { useAfterMount } from "@/hooks/useAfterMount";
 import { useDashboardOverview } from "@/hooks/useDashboardOverview";
 import { usePermission } from "@/hooks/usePermission";
@@ -35,7 +29,6 @@ const readNow = (): Date | null => new Date();
  * register and the platform safeguards that were here before. Every figure comes from a dashboard endpoint.
  */
 export default function HRDashboard({ session }: Props) {
-  const router = useRouter();
   const t = useT();
   const { data: overview, loading } = useDashboardOverview();
   const widgets = useWorkforceDashboard();
@@ -46,14 +39,19 @@ export default function HRDashboard({ session }: Props) {
   const now = useAfterMount(readNow, null);
   const hour = now?.getHours() ?? 12;
   const firstName = (session?.name ?? "").trim().split(/\s+/)[0];
-  const greeting = !now || !firstName ? "" : hour < 12 ? t("Good morning, {name}. ", { name: firstName }) : hour < 17 ? t("Good afternoon, {name}. ", { name: firstName }) : t("Good evening, {name}. ", { name: firstName });
+  let greeting = "";
+  if (now && firstName) {
+    if (hour < 12) greeting = t("Good morning, {name}. ", { name: firstName });
+    else if (hour < 17) greeting = t("Good afternoon, {name}. ", { name: firstName });
+    else greeting = t("Good evening, {name}. ", { name: firstName });
+  }
   const dateLabel = now?.toLocaleDateString("en-IN", { weekday: "long", day: "numeric", month: "long" }) ?? "";
-  const monthLabel = new Date().toLocaleDateString("en-IN", { month: "long", year: "numeric" });
-  const totalHeadcount = overview?.total_headcount ?? 0;
+  const monthLabel = now?.toLocaleDateString("en-IN", { month: "long", year: "numeric" }) ?? "";
 
   function reviewPriorities() {
     const inbox = document.getElementById("wfx-priority-inbox");
-    inbox?.scrollIntoView({ behavior: "smooth", block: "center" });
+    const isReducedMotion = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+    inbox?.scrollIntoView({ behavior: isReducedMotion ? "auto" : "smooth", block: "center" });
     inbox?.focus({ preventScroll: true });
   }
 
@@ -79,65 +77,7 @@ export default function HRDashboard({ session }: Props) {
         <QuickActionsCard canExport={canExport} isExporting={isExporting} onExport={exportReport} />
       </div>
 
-      <section className="wf-reveal" style={{ animationDelay: "0.16s" }} aria-labelledby="wf-analytics-title">
-        <header className="wf-analytics-head">
-          <h2 id="wf-analytics-title">{t("Analytics")}</h2>
-          <p>{t("Where people work, and how leave and payroll cost have moved over the last six months.")}</p>
-        </header>
-        <div className="wfx-analytics-grid">
-          <LinkCard href="/dashboard/employees" label={t("Open employees")}><DeptHeadcountChart /></LinkCard>
-          <LinkCard href={buildApprovalsLink({ type: "leave", status: "all" })} label={t("Open leave requests")}><LeaveTrendCard /></LinkCard>
-          <LinkCard href="/dashboard/payroll" label={t("Open payroll")}><PayrollCostTrendCard /></LinkCard>
-        </div>
-      </section>
-
-      <div className="wf-modules">
-        <LinkCard href="/dashboard/attendance" label={t("Open attendance")}>
-          <section className="wf-card wf-reveal" style={{ animationDelay: "0.18s" }}>
-            <header className="wf-card-head">
-              <div>
-                <h2>{t("Attendance this week")}</h2>
-                <p>{t("Employees present each day, as a share of total headcount.")}</p>
-              </div>
-            </header>
-            <div className="wf-week">
-              <AttendanceTrend data={overview?.weekly_attendance ?? []} total={totalHeadcount} loading={loading} />
-              <AttendanceInsights data={overview?.weekly_attendance ?? []} total={totalHeadcount} loading={loading} />
-            </div>
-          </section>
-        </LinkCard>
-
-        <section className="wf-card wf-reveal" style={{ animationDelay: "0.2s" }}>
-          <header className="wf-card-head">
-            <div>
-              <h2>{t("Dashboard overview")}</h2>
-              <p>{t("Current records and items requiring attention.")}</p>
-            </div>
-          </header>
-          <div className="wf-ov-list">
-            <OverviewItem
-              icon={WfIcon.userPlus} tone="brand" label={t("Onboarding")} loading={loading}
-              sub={t("{count} joining this week", { count: overview?.joining_this_week ?? 0 })}
-              chip={t("{count} in progress", { count: overview?.onboarding_in_progress ?? 0 })} chipTone="warn"
-              onOpen={() => router.push("/dashboard/candidate-review")}
-            />
-            <OverviewItem
-              icon={WfIcon.wallet} tone="info" label={t("Payroll readiness")} loading={loading} sub={monthLabel}
-              chip={t("{ready} of {total} ready", { ready: overview?.payroll_ready ?? 0, total: overview?.payroll_total ?? 0 })}
-              chipTone={(overview?.payroll_blocked ?? 0) > 0 ? "warn" : "ok"}
-              onOpen={() => router.push("/dashboard/payroll")}
-            />
-            <OverviewItem
-              icon={WfIcon.shield} tone="crit" label={t("Compliance")} loading={loading} sub={t("Statutory declarations")}
-              chip={t("{percent}% complete", { percent: overview?.compliance_pct ?? 0 })} chipTone={(overview?.compliance_pct ?? 0) >= 90 ? "ok" : "warn"}
-              progress={overview?.compliance_pct ?? 0}
-              onOpen={() => router.push("/dashboard/reports")}
-            />
-          </div>
-        </section>
-      </div>
-
-      <WorkforceOperations overview={overview} overviewLoading={loading} />
+      <WorkforceEarlierSections overview={overview} loading={loading} monthLabel={monthLabel} />
     </div>
   );
 }

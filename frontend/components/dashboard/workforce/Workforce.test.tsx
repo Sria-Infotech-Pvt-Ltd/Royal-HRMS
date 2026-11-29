@@ -54,9 +54,15 @@ describe("quick actions", () => {
   it("shows the HR shortcuts to someone holding the permissions, and each opens its page", () => {
     granted.codes = new Set(["employees.create", "employees.view", "payroll.view", "leave.approve"]);
     render(<QuickActionsCard canExport isExporting={false} onExport={vi.fn()} />);
-    expect(labels()).toEqual(["Add employee", "Approve requests", "Run payroll", "Employee directory", "Apply leave", "Export workforce report"]);
+    expect(labels()).toEqual(["Add employee", "Approve requests", "Payroll", "Employee directory", "Apply leave", "Export workforce report"]);
     fireEvent.click(screen.getByRole("button", { name: "Add employee" }));
     expect(push).toHaveBeenCalledWith("/dashboard/employees?action=hire");
+  });
+
+  it("says Run payroll only to someone who can process payroll, and shows Approvals for every approval permission", () => {
+    granted.codes = new Set(["payroll.view", "payroll.edit", "timesheet.approve"]);
+    render(<QuickActionsCard canExport={false} isExporting={false} onExport={vi.fn()} />);
+    expect(labels()).toEqual(["Approve requests", "Run payroll", "Apply leave"]);
   });
 });
 
@@ -68,10 +74,53 @@ describe("priority inbox", () => {
   } satisfies DashboardOverview;
 
   it("lists the waiting work, most urgent first, as links to where it is done", () => {
-    const data = { actionQueue: fetchState({ total_pending: 4, candidate_reviews: 0, leave_approvals: 4, attendance_corrections: 0, expense_claims: 0, onboarding_reviews: 0, separation_requests: 0 }) } as unknown as WorkforceDashboardData;   // only actionQueue is read
+    const data = { actionQueue: fetchState({ total_pending: 4, candidate_reviews: 0, leave_approvals: 4, attendance_corrections: 0, expense_claims: 0, onboarding_reviews: 0, separation_requests: 0 }), payroll: fetchState(null) } as unknown as WorkforceDashboardData;   // only these two are read
     render(<PriorityInboxCard overview={overview} overviewLoading={false} data={data} />);
     const links = within(screen.getByRole("region", { name: "Priority inbox" })).getAllByRole("link");
-    expect(links.map(link => link.textContent)).toEqual(["1 payroll records blocked", "4 leave requests pending approval"]);
-    expect(links[0].getAttribute("href")).toBe("/dashboard/payroll");
+    // No pay date known: blocked payroll is a warning, still listed first by size among the warnings.
+    expect(links.map(link => link.textContent)).toEqual(["4 leave requests pending approval", "1 payroll records blocked"]);
+    expect(links[1].getAttribute("href")).toBe("/dashboard/payroll");
+  });
+});
+
+describe("a KPI card", () => {
+  it("opens its page from the card, and explains the number from a separate i button that Escape closes", async () => {
+    const { default: KpiTile } = await import("./KpiTile");
+    const onOpen = vi.fn();
+    render(<KpiTile label="Open positions" value="8" icon={null} tone="warn" change={null} sub="2 interviewing" tooltip="Published job openings." loading={false} isUnavailable={false} onOpen={onOpen} />);
+    const info = screen.getByRole("button", { name: "How Open positions is calculated" });
+    expect(screen.getByRole("tooltip").textContent).toBe("Published job openings.");
+    fireEvent.click(info);
+    expect(info.getAttribute("aria-expanded")).toBe("true");
+    expect(onOpen).not.toHaveBeenCalled();
+    fireEvent.keyDown(info, { key: "Escape" });
+    expect(info.getAttribute("aria-expanded")).toBe("false");
+    fireEvent.click(screen.getByRole("button", { name: /Open positions\s*8/ }));
+    expect(onOpen).toHaveBeenCalledTimes(1);
+  });
+
+  it("closes a tooltip opened by hovering when Escape is pressed anywhere, and it stays closed", async () => {
+    const { default: KpiTile } = await import("./KpiTile");
+    render(<KpiTile label="Attendance today" value="92%" icon={null} tone="ok" change={null} sub="" tooltip="x" loading={false} isUnavailable={false} onOpen={vi.fn()} />);
+    const info = screen.getByRole("button", { name: "How Attendance today is calculated" });
+    fireEvent.mouseEnter(info);
+    expect(info.getAttribute("aria-expanded")).toBe("true");
+    fireEvent.keyDown(document, { key: "Escape" });
+    expect(info.getAttribute("aria-expanded")).toBe("false");
+  });
+
+  it("stays open on a tap or mouse click instead of opening and closing again", async () => {
+    const { default: KpiTile } = await import("./KpiTile");
+    render(<KpiTile label="Open positions" value="8" icon={null} tone="warn" change={null} sub="" tooltip="x" loading={false} isUnavailable={false} onOpen={vi.fn()} />);
+    const info = screen.getByRole("button", { name: "How Open positions is calculated" });
+    fireEvent.focus(info);
+    fireEvent.click(info, { detail: 1 });
+    expect(info.getAttribute("aria-expanded")).toBe("true");
+  });
+
+  it("shows a dash, announced as not available, when the figure cannot be shown", async () => {
+    const { default: KpiTile } = await import("./KpiTile");
+    render(<KpiTile label="Open positions" value="0" icon={null} tone="warn" change={null} sub="" tooltip="x" loading={false} isUnavailable onOpen={vi.fn()} />);
+    expect(screen.getByText("Not available")).toBeTruthy();
   });
 });

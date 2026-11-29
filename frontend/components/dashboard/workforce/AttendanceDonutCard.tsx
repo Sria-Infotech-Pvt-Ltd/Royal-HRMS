@@ -1,6 +1,7 @@
 "use client";
 
-// Today's attendance split as a donut: present (late arrivals included), on leave and absent, from /dashboard/hr/attendance-summary/.
+// Today's attendance split as a donut: present (late arrivals, half days and open punches included), on leave and absent, from
+// /dashboard/hr/attendance-summary/. Three theme colours that differ clearly from each other and from the track (WCAG 1.4.11).
 // Each legend row opens the attendance page filtered to that status; the page itself decides which employees the viewer may see.
 
 import Link from "next/link";
@@ -39,8 +40,8 @@ export default function AttendanceDonutCard({ data }: { data: WorkforceDashboard
   const summary = attendance.data;
   const slices: Slice[] = [
     { key: "present", label: t("Present"), count: summary?.present ?? 0, colour: "var(--brand)", href: "/dashboard/attendance?status=present" },
-    { key: "leave", label: t("On leave"), count: summary?.leave ?? 0, colour: "color-mix(in srgb, var(--brand) 40%, var(--surface))", href: "/dashboard/attendance?status=on_leave" },
-    { key: "absent", label: t("Absent"), count: summary?.absent ?? 0, colour: "var(--line)", href: "/dashboard/attendance?status=absent" },
+    { key: "leave", label: t("On leave"), count: summary?.leave ?? 0, colour: "var(--info)", href: "/dashboard/attendance?status=on_leave" },
+    { key: "absent", label: t("Absent"), count: summary?.absent ?? 0, colour: "var(--crit)", href: "/dashboard/attendance?status=absent" },
   ];
   const total = slices.reduce((sum, slice) => sum + slice.count, 0);
 

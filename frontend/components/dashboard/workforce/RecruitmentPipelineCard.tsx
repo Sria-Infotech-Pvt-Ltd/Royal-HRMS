@@ -2,7 +2,8 @@
 
 // Candidates in each hiring stage: Applications → Screening → Interview → Offer → Hired, from the HR recruitment funnel.
 // Applications counts every candidate (rejected included); each later stage counts the candidates currently in it.
-// The funnel is company-wide with no filters on the backend, so none are offered here.
+// Scoped to the viewer's branch by the backend (company-wide with dashboard.view_company_wide); it has no other filters, so
+// none are offered here. Needs recruitment.view: without it the card says the viewer has no access.
 
 import Link from "next/link";
 import { useT } from "@/hooks/useI18n";
@@ -13,7 +14,7 @@ import WidgetState from "./WidgetState";
 
 export default function RecruitmentPipelineCard({ data }: { data: WorkforceDashboardData }) {
   const t = useT();
-  const { funnel } = data;
+  const { funnel } = data;   // not requested without recruitment.view: shown as "no access" below
   const stages = pipelineStages(funnel.data);
 
   return (
@@ -22,12 +23,12 @@ export default function RecruitmentPipelineCard({ data }: { data: WorkforceDashb
         <span className="wfx-head-ico">{WfIcon.userPlus}</span>
         <div>
           <h2 id="wfx-pipe-title">{t("Recruitment pipeline")}</h2>
-          <p>{t("{count} open positions", { count: funnel.data?.open_positions ?? 0 })}</p>
+          <p>{funnel.data?.open_positions == null ? t("Candidates by hiring stage") : t("{count} open positions", { count: funnel.data.open_positions })}</p>
         </div>
         <Link href="/dashboard/interview-list" className="wf-link">{t("Open recruitment")}</Link>
       </header>
       <WidgetState
-        loading={funnel.loading} status={funnel.status} error={funnel.error}
+        loading={funnel.loading} status={data.canViewRecruitment ? funnel.status : 403} error={funnel.error}
         isEmpty={!funnel.data} emptyText={t("No candidates yet.")} onRetry={funnel.refetch}
       >
         <ol className="wfx-funnel" aria-label={t("Recruitment pipeline")}>

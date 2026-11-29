@@ -47,7 +47,7 @@ class RecruitmentFunnelStagesTests(TestCase):
     def setUp(self):
         cache.clear()
         self.client = APIClient()
-        _login_as(self.client, make_user('funnel-hr@example.com', role=make_role('funnel_hr', permission_codenames=['employees.view'])))
+        _login_as(self.client, make_user('funnel-hr@example.com', role=make_role('funnel_hr', permission_codenames=['employees.view', 'recruitment.view'])))
 
     def test_each_candidate_counts_in_one_stage_and_rejected_only_in_applications(self):
         for status in [Candidate.STATUS_PENDING, Candidate.STATUS_SCREENING, Candidate.STATUS_INTERVIEW_SCHEDULED,
@@ -64,6 +64,11 @@ class RecruitmentFunnelStagesTests(TestCase):
         )
         # The original fields keep their meaning.
         self.assertEqual((data['interviews_scheduled'], data['interviewed'], data['selected'], data['onboarded']), (1, 1, 1, 1))
+
+    def test_dashboard_access_without_recruitment_access_is_refused(self):
+        client = APIClient()
+        _login_as(client, make_user('funnel-viewer@example.com', role=make_role('funnel_viewer', permission_codenames=['employees.view'])))
+        self.assertEqual(client.get(FUNNEL_URL).status_code, 403)
 
     def test_someone_without_employee_access_is_refused(self):
         client = APIClient()

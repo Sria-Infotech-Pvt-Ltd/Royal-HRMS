@@ -345,6 +345,8 @@ class EmployeeListCreateView(APIView):
         paginator = Paginator(qs, page_size)
         page_obj  = paginator.get_page(page_num)
         page_cache: dict = {}  # shared by every row of this page: org-unit parents and each unit's chief are looked up once
+        if page_size > LIST_MAX_PAGE_SIZE:
+            _audit_export(request, page_obj, paginator.count)
 
         return success('Employees retrieved.', data={
             'count':       paginator.count,
@@ -751,3 +753,29 @@ class EmployeeStatsView(APIView):
             # Employment Stage counts (active accounts). Separate from the buckets above, which keep their definitions.
             'stages':            counts['stages'],
         })
+
+
+# Filters worth recording on an export; anything else the client sends is ignored, so the log stays small and holds no free text.
+_EXPORT_FILTER_KEYS = frozenset({
+    'search', 'branch', 'department', 'status', 'employment_stage', 'account_status', 'onboarding_stage', 'reporting_manager_id', 'hr_id',
+})
+# A search can be a name or an email (personal data): the log says one was used, not what it was.
+_EXPORT_FREE_TEXT_FILTERS = frozenset({'search'})
+_EXPORT_FILTER_VALUE_MAX = 100
+
+
+def _audit_export(request, page_obj, total) -> None:
+    """A page larger than the normal list cap is only allowed with employees.export and is what the Employee Directory and
+    Workforce dashboard exports download, so each one is recorded: who, how many rows, which page and filters, and from where.
+    Personal data leaving the system must be traceable (DPDP); the CSV itself is built in the browser from this response."""
+    filters = {
+        key: ('<given>' if key in _EXPORT_FREE_TEXT_FILTERS else value[:_EXPORT_FILTER_VALUE_MAX])
+        for key, value in request.query_params.items()
+        if key in _EXPORT_FILTER_KEYS and value
+    }
+    AuditLog.objects.create(
+        user=request.user, action='employees_exported', module='employees', object_id='',
+        changes={'rows': len(page_obj.object_list), 'total': total, 'page': page_obj.number, 'filters': filters},
+        ip_address=get_client_ip(request),
+    )
+    logger.info('Employee list exported by %s: %s rows (page %s)', request.user.pk, len(page_obj.object_list), page_obj.number)

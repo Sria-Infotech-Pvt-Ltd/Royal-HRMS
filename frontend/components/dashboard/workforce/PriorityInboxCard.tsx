@@ -1,26 +1,34 @@
 "use client";
 
-// Work waiting on HR, most urgent first: blocked payroll records and today's attendance exceptions, then approvals, candidate
-// and onboarding reviews, then document compliance. Counts come from the overview and the HR action queue; each row opens the
-// page where the work is done.
+// Work waiting on HR, most urgent first: blocked payroll records (critical in the week before the pay date), then approvals,
+// timesheets, exits and work-from-home requests, then attendance exceptions, candidate and onboarding reviews, probations due and
+// Face ID registrations, then document compliance. Counts come from the overview and the HR action queue (which sends a kind only
+// to people who may act on it); each row opens the page where the work is done.
 
 import Link from "next/link";
 import { useT } from "@/hooks/useI18n";
 import type { WorkforceDashboardData } from "@/hooks/useWorkforceDashboard";
-import { priorityItems } from "@/lib/workforceDashboard";
+import { localIsoDate, priorityItems } from "@/lib/workforceDashboard";
+import { useAfterMount } from "@/hooks/useAfterMount";
 import type { DashboardOverview } from "@/types/dashboard";
 import { WfIcon } from "@/components/dashboard/WorkforceWidgets";
 import WidgetState from "./WidgetState";
 import { WfxIcon } from "./WfxIcon";
 
 const VISIBLE_ROWS = 5;
+// Module-level so useAfterMount gets a stable function; the viewer's own day decides how near the pay date is.
+const todayIso = () => localIsoDate(new Date());
 
 interface Props { overview: DashboardOverview | null; overviewLoading: boolean; data: WorkforceDashboardData }
 
 export default function PriorityInboxCard({ overview, overviewLoading, data }: Props) {
   const t = useT();
-  const { actionQueue } = data;
-  const items = priorityItems(actionQueue.data, overview);
+  const { actionQueue, payroll } = data;
+  const today = useAfterMount(todayIso, "");
+  // A paid or closed cycle has no pay date ahead: its past pay date must not keep blocked records critical.
+  const cycle = payroll.data;
+  const payDate = cycle && !["paid", "closed"].includes(cycle.cycle_status) ? cycle.pay_date : "";
+  const items = priorityItems(actionQueue.data, overview, payDate, today);
   const isLoading = overviewLoading || actionQueue.loading;
 
   return (

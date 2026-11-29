@@ -27,7 +27,7 @@ export default function UpcomingEventsCard({ data }: { data: WorkforceDashboardD
   const events = today ? upcomingEvents({
     today,
     holidays: holidays.data?.holidays ?? [],
-    anniversaries: lifecycle.data?.work_anniversaries.employees ?? [],
+    anniversaries: lifecycle.data?.upcoming_anniversaries?.employees ?? [],
     payroll: payroll.data,
   }) : [];
 

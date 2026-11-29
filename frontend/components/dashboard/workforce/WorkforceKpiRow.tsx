@@ -28,7 +28,8 @@ export default function WorkforceKpiRow({ overview, overviewLoading, data }: Pro
   const attendanceChange: KpiChange | null = attendancePoints === null ? null : { text: signed(attendancePoints, " pp"), isUp: attendancePoints >= 0, isGood: attendancePoints >= 0 };
 
   const payrollPct = overview && overview.payroll_total > 0 ? Math.round((overview.payroll_ready / overview.payroll_total) * 100) : null;
-  const pending = actionQueue.data?.total_pending ?? overview?.open_requests ?? 0;
+  // Only the action queue counts all five kinds the tooltip names, so without it the card shows a dash, not another figure.
+  const pending = actionQueue.data?.total_pending ?? 0;
 
   return (
     <div className="wfx-kpis wf-reveal" style={{ animationDelay: "0.05s" }}>
@@ -41,25 +42,25 @@ export default function WorkforceKpiRow({ overview, overviewLoading, data }: Pro
       <KpiTile
         label={t("Attendance today")} value={`${overview?.attendance_pct ?? 0}%`} icon={WfIcon.calendar} tone="ok"
         change={attendanceChange} sub={attendanceChange ? t("vs. the past week") : t("{count} present", { count: overview?.present_today ?? 0 })}
-        tooltip={t("Employees who punched in today as a share of headcount. The change is against the average of the previous six days with attendance, in percentage points.")}
+        tooltip={t("Employees marked present today, including anyone still punched in, as a share of headcount. Late arrivals and half days are shown in the attendance split. The change is against the average of the previous six days with attendance, in percentage points.")}
         loading={overviewLoading} isUnavailable={!overview} onOpen={() => router.push("/dashboard/attendance")}
       />
       <KpiTile
         label={t("Open positions")} value={String(funnel.data?.open_positions ?? 0)} icon={WfxIcon.briefcase} tone="warn"
         change={null} sub={t("{count} candidates interviewing", { count: funnel.data?.interview ?? 0 })}
         tooltip={t("Published job openings. Candidates interviewing are those with an interview scheduled or done.")}
-        loading={funnel.loading} isUnavailable={!funnel.data} onOpen={() => router.push("/dashboard/interview-list")}
+        loading={funnel.loading} isUnavailable={funnel.data?.open_positions == null} onOpen={() => router.push("/dashboard/interview-list")}
       />
       <KpiTile
         label={t("Pending approvals")} value={String(pending)} icon={WfxIcon.clipboard} tone="info"
         change={null} sub={t("{count} leave requests", { count: actionQueue.data?.leave_approvals ?? 0 })}
         tooltip={t("Leave, attendance corrections, expenses, candidate reviews and onboarding submissions waiting on a decision.")}
-        loading={actionQueue.loading && overviewLoading} isUnavailable={!actionQueue.data && !overview} onOpen={() => router.push("/dashboard/approvals")}
+        loading={actionQueue.loading} isUnavailable={!actionQueue.data} onOpen={() => router.push("/dashboard/approvals")}
       />
       <KpiTile
-        label={t("Payroll readiness")} value={payrollPct === null ? "—" : `${payrollPct}%`} icon={WfxIcon.coins} tone="brand"
+        label={t("Payroll data ready")} value={payrollPct === null ? "—" : `${payrollPct}%`} icon={WfxIcon.coins} tone="brand"
         change={null} sub={t("{count} records blocked", { count: overview?.payroll_blocked ?? 0 })}
-        tooltip={t("Employees with an active salary, a salary structure and complete bank details, as a share of headcount.")}
+        tooltip={t("Employees with an active salary, a salary structure and complete bank details, as a share of headcount. Payslips can be generated without bank details; they are needed for the salary transfer.")}
         loading={overviewLoading} isUnavailable={!overview} onOpen={() => router.push("/dashboard/payroll")}
       />
     </div>

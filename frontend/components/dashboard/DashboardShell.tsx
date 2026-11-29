@@ -20,7 +20,7 @@ import DashboardFooter from "@/components/dashboard/DashboardFooter";
 import { useFetch } from "@/hooks/useFetch";
 import TopNavLinks from "@/components/dashboard/TopNavLinks";
 import NavRail from "@/components/dashboard/NavRail";
-import { railGroups } from "@/lib/navRail";
+import { railGroups, workspaceRailItems } from "@/lib/navRail";
 import ProfileMenu from "@/components/dashboard/ProfileMenu";
 import { useOpenMenu } from "@/hooks/useOpenMenu";
 import { useViewedAccess } from "@/hooks/useViewedAccess";
@@ -125,13 +125,16 @@ export default function DashboardShell({
   // On the workspace the search offers exactly the pages the top bar does: the self-service modules (Leave, Documents ...) live in the
   // workspace's own tabs there, so listing them in the search would bring back what the bar leaves out.
   const searchItems = isEssPage ? topBar.flatMap(entry => (entry.kind === "link" ? [entry.item] : entry.items)) : navItems;
-  // The left rail (tablet width and up) lists every page this person may open, grouped into icon sections, on every page
-  // including the workspace. The role home links (HR Dashboard, Team Dashboard) are added here as the bar adds them.
-  const rail = railGroups([
+  // The left rail (tablet width and up) lists the pages this person may open, grouped into icon sections. On the workspace it
+  // leaves out what the workspace's own tabs offer (as the old top bar did). The role home links are added as the bar adds them.
+  // A single pass over a few dozen pages: cheap enough to recompute each render (navItems itself is rebuilt every render).
+  const railItems = [
     ...(hasHrDashboard && !isSuperuser ? [HR_DASHBOARD_NAV_ITEM] : []),
     ...navItems,
     ...(isTeamManager ? [{ ...TEAM_DASHBOARD_NAV_ITEM, label: "Manager Dashboard" }] : []),
-  ]);
+  ];
+  const canDecideExits = isSuperuser || (navSession.permissions ?? []).includes("separation.approve");
+  const rail = railGroups(isEssPage ? workspaceRailItems(railItems) : railItems, { canDecideExits });
 
   return (
     <div className="flex h-screen overflow-hidden">

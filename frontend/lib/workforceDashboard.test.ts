@@ -46,25 +46,47 @@ describe("payrollSteps", () => {
   it("marks the steps a cycle has passed as done and the next one as current", () => {
     expect(states("processing")).toEqual(["done", "done", "current", "pending", "pending"]);
     expect(states("payslips_generated")).toEqual(["done", "done", "done", "current", "pending"]);
+    expect(states("query_window_open")).toEqual(["done", "done", "done", "done", "current"]);
     expect(states("paid")).toEqual(["done", "done", "done", "done", "done"]);
   });
 
   it("keeps employee data current while records are blocked, and nothing after it is done without a cycle", () => {
     expect(states("", 3)).toEqual(["current", "pending", "pending", "pending", "pending"]);
     expect(states("", 0)).toEqual(["done", "current", "pending", "pending", "pending"]);
-    expect(states("cancelled", 0)).toEqual(["done", "current", "pending", "pending", "pending"]);
+  });
+
+  it("marks employee data as needing attention, not done, when records are blocked in a cycle past attendance", () => {
+    expect(states("paid", 2)).toEqual(["attention", "done", "done", "done", "done"]);
+    expect(states("processing", 2)).toEqual(["attention", "done", "current", "pending", "pending"]);
+    expect(states("attendance_pending", 2)).toEqual(["current", "pending", "pending", "pending", "pending"]);
   });
 });
 
 describe("priorityItems", () => {
-  it("puts blocking problems first, then approvals by size, and leaves out what is zero", () => {
-    const items = priorityItems(queue({ leave_approvals: 14, expense_claims: 2, candidate_reviews: 5 }), overview({ payroll_blocked: 1 }));
-    expect(items.map(item => item.key)).toEqual(["payroll", "leave", "expenses", "candidates"]);
+  it("puts blocking problems first, then approvals by size, attendance exceptions as information, and leaves out zeros", () => {
+    const items = priorityItems(queue({ leave_approvals: 14, expense_claims: 2, candidate_reviews: 5 }), overview({ payroll_blocked: 1, attendance_exceptions_today: 30 }), "2026-12-01", "2026-11-29");
+    expect(items.map(item => item.key)).toEqual(["payroll", "leave", "expenses", "exceptions", "candidates"]);
     expect(items[1].href).toContain("type=leave");
   });
 
-  it("adds document compliance below 100%, and is empty when nothing is waiting", () => {
-    expect(priorityItems(queue(), overview({ payroll_blocked: 0, compliance_pct: 82 })).map(item => item.key)).toEqual(["documents"]);
+  it("makes blocked payroll critical only within a week of the pay date", () => {
+    const tone = (payDate: string) => priorityItems(queue(), overview({ payroll_blocked: 3 }), payDate, "2026-11-01")[0].tone;
+    expect([tone("2026-11-05"), tone("2026-11-30"), tone("")]).toEqual(["crit", "warn", "warn"]);
+  });
+
+  it("adds exits, work from home, timesheets, Face ID and probations only when the viewer may act on them", () => {
+    const keys = priorityItems(queue({ separation_pending: 2, wfh_pending: 1, timesheet_pending: 4, face_id_pending: 1, probation_due: 3 }), null).map(item => item.key);
+    expect(keys).toEqual(["timesheets", "separations", "wfh", "probation", "face-id"]);
+    expect(priorityItems(queue({ separation_pending: null, wfh_pending: null }), null)).toEqual([]);
+  });
+
+  it("makes an exit urgent when one ends within a week, and lists open settlements and probations with no period", () => {
+    const items = priorityItems(queue({ separation_pending: 2, separation_due_soon: 1, settlement_pending: 1, probation_no_period: 4 }), null);
+    expect(items.map(item => [item.key, item.tone])).toEqual([["separations", "crit"], ["settlements", "crit"], ["probation-no-period", "info"]]);
+  });
+
+  it("adds document compliance below 100% always last (it is a percentage, not a count), and is empty when nothing waits", () => {
+    expect(priorityItems(queue({ candidate_reviews: 1 }), overview({ payroll_blocked: 0, compliance_pct: 2 })).map(item => item.key)).toEqual(["candidates", "documents"]);
     expect(priorityItems(queue(), overview({ payroll_blocked: 0 }))).toEqual([]);
     expect(priorityItems(null, null)).toEqual([]);
   });
@@ -85,14 +107,14 @@ describe("upcomingEvents", () => {
     const events = upcomingEvents({
       ...base,
       holidays: [{ id: "1", name: "Christmas", date: "2026-12-25" }, { id: "0", name: "Past holiday", date: "2026-11-01" }],
-      anniversaries: [{ employee_id: "E1", full_name: "Asha", anniversary_date: "2026-11-30", years_completed: 3 }],
-      payroll: { cycle_label: "November 2026", pay_date: "2026-12-01", cycle_end: "2026-11-30", cycle_status: "processing" },
+      anniversaries: [{ key: "E1", full_name: "Asha", anniversary_date: "2026-11-30", years_completed: 3 }],
+      payroll: { cycle_label: "November 2026", pay_date: "2026-12-01", cycle_status: "processing" },
     });
     expect(events.map(event => event.key)).toEqual(["anniversary-E1", "payroll", "holiday-1"]);
   });
 
   it("leaves out the pay date of a cycle already paid, and keeps to the limit", () => {
-    const paid = upcomingEvents({ ...base, payroll: { cycle_label: "Nov", pay_date: "2026-12-01", cycle_end: "", cycle_status: "paid" } });
+    const paid = upcomingEvents({ ...base, payroll: { cycle_label: "Nov", pay_date: "2026-12-01", cycle_status: "paid" } });
     expect(paid).toEqual([]);
     const holidays = ["2026-12-01", "2026-12-02", "2026-12-03"].map((date, index) => ({ id: String(index), name: "H", date }));
     expect(upcomingEvents({ ...base, holidays }, 2)).toHaveLength(2);

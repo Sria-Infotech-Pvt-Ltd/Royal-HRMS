@@ -8,12 +8,13 @@ here is a genuine query against that module's own models — never hardcoded.
 import datetime
 import logging
 
-from django.db.models import Count, Q
+from django.core.cache import cache
+from django.db.models import Count, Q, Sum
 from django.utils import timezone
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.views import APIView
 
-from apps.accounts.services_headcount import current_workforce
+from apps.accounts.services_headcount import _in_branch, current_workforce
 from core.permissions import has_perm as _has_perm
 from core.responses import error, success
 
@@ -130,6 +131,9 @@ class LeaveOverviewView(APIView):
         })
 
 
+_TTL_PAYROLL_OVERVIEW = 60   # seconds
+
+
 class PayrollOverviewView(APIView):
     permission_classes = [IsAuthenticated]
 
@@ -141,8 +145,27 @@ class PayrollOverviewView(APIView):
         from apps.hrms.models import SEP_APPROVED, SeparationRequest
         from apps.payroll.models import EmployeePayslip, EmployeeSalaryConfig, PayrollCycle
 
-        cycle = PayrollCycle.objects.order_by('-cycle_start').first()
-        employees = current_workforce()
+        # Scoped to the viewer's branch like the HR dashboard (company-wide only with dashboard.view_company_wide). A cancelled
+        # cycle never hides the live one; a branch-scoped viewer sees their own branch's cycles and legacy company-wide ones,
+        # with every total summed over their branch's people only.
+        from apps.dashboard.views.overview import _hr_dashboard_branch
+
+        branch = _hr_dashboard_branch(request.user)
+        # Read on every dashboard load: a short cache, one per branch scope, so another branch's figures are never served.
+        cache_key = f'dashboard:module:payroll_overview:{branch or "all"}'
+        cached = cache.get(cache_key)
+        if cached is not None:
+            return success('Payroll overview retrieved.', cached)
+        cycles = PayrollCycle.objects.exclude(status=PayrollCycle.STATUS_CANCELLED)
+        if branch:
+            # A cycle with no branch is a legacy company-wide one: its status applies to this branch too, but its totals below
+            # are summed over this branch's people only.
+            cycles = cycles.filter(Q(branch__branch_name__iexact=branch) | Q(branch__isnull=True))
+        cycle = cycles.order_by('-cycle_start').first()
+        employees = current_workforce(branch)
+        # Everyone of the branch, people who left included (their payslips and separations still belong to it), matched the
+        # same way as the headcount (branch name, case-insensitive, or the linked branch).
+        branch_people = _in_branch(User.objects.all(), branch)
         total_headcount = employees.count()
 
         # The one shared "payroll ready" definition (services_payroll_readiness): an active, effective salary record, a
@@ -157,20 +180,24 @@ class PayrollOverviewView(APIView):
         gross = deductions = net = 0
         if cycle:
             payslips = EmployeePayslip.objects.filter(cycle=cycle)
-            for p in payslips:
-                gross += p.gross_earnings
-                deductions += p.total_deductions
-                net += p.net_pay
+            if branch:
+                payslips = payslips.filter(employee__in=branch_people)
+            totals = payslips.aggregate(gross=Sum('gross_earnings'), deductions=Sum('total_deductions'), net=Sum('net_pay'))
+            gross, deductions, net = (totals[key] or 0 for key in ('gross', 'deductions', 'net'))
 
         today = timezone.localdate()
-        salary_revisions_this_month = EmployeeSalaryConfig.objects.filter(
-            effective_from__year=today.year, effective_from__month=today.month,
-        ).count()
+        salary_revisions = EmployeeSalaryConfig.objects.filter(effective_from__year=today.year, effective_from__month=today.month)
+        separations = SeparationRequest.objects.filter(status=SEP_APPROVED)
+        if branch:
+            # People who left still count in their own branch's figures, so filter by branch rather than current workforce.
+            salary_revisions = salary_revisions.filter(employee__in=branch_people)
+            separations = separations.filter(employee__in=branch_people)
+        salary_revisions_this_month = salary_revisions.count()
         new_joiners = employees.filter(date_of_joining__year=today.year, date_of_joining__month=today.month).count()
         new_joiners_no_ctc = employees.filter(
             date_of_joining__year=today.year, date_of_joining__month=today.month,
         ).filter(id__in=snapshot.missing_ids).count()
-        exit_settlements = SeparationRequest.objects.filter(status=SEP_APPROVED).count()
+        exit_settlements = separations.count()
 
         attendance_status = 'Not started'
         if cycle:
@@ -217,8 +244,9 @@ class PayrollOverviewView(APIView):
             },
         ]
 
-        return success('Payroll overview retrieved.', {
-            'gross_pay': float(gross), 'deductions': float(deductions), 'net_pay': float(net),
+        data = {
+            # Exact decimal strings, never floats (money); the dashboard only shows the cycle and counts.
+            'gross_pay': f'{gross:.2f}', 'deductions': f'{deductions:.2f}', 'net_pay': f'{net:.2f}',
             'blocked': blocked, 'employee_count': total_headcount,
             'cycle_label': cycle.cycle_start.strftime('%B %Y') if cycle else 'No cycle yet',
             'cycle_status_display': cycle.get_status_display() if cycle else '',
@@ -229,8 +257,9 @@ class PayrollOverviewView(APIView):
             'pay_date': str(cycle.pay_date) if cycle and cycle.pay_date else '',
             'salary_revisions_this_month': salary_revisions_this_month,
             'overview_rows': overview_rows,
-            'weekly_chart': [{'label': l, 'count': 0} for l in ['M', 'T', 'W', 'T', 'F', 'S', 'S']],
-        })
+        }
+        cache.set(cache_key, data, _TTL_PAYROLL_OVERVIEW)
+        return success('Payroll overview retrieved.', data)
 
 
 class PerformanceOverviewView(APIView):
@@ -321,7 +350,6 @@ class PerformanceOverviewView(APIView):
             'manager_reviews_done': mgr_done, 'manager_reviews_total': mgr_total, 'manager_reviews_pct': manager_pct,
             'goals_at_risk': goals_at_risk, 'my_review_tasks': my_review_tasks, 'active_goals': active_goals,
             'overview_rows': overview_rows,
-            'weekly_chart': [{'label': l, 'count': 0} for l in ['M', 'T', 'W', 'T', 'F', 'S', 'S']],
         })
 
 

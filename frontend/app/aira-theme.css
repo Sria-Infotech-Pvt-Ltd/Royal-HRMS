@@ -7,6 +7,8 @@
   --crit:#c23a2f; --crit-bg:#fcebe9; --info:#2563eb; --info-bg:#e9f0fe;
   --onbrand:#ffffff; --panel-dark:#15151f; --panel-dark-ink:#f2f2f7;
   --r-card:16px; --r-field:10px;
+  /* AIRA brand accents (Workforce dashboard banner, sparkle) and the left navigation rail. */
+  --accent-cyan:#00c6cd; --brand-deep:#5b21b6; --rail-bg:#3b1f8f; --rail-bg-2:#2a1468;
   --sans:"Inter",system-ui,-apple-system,"Segoe UI",sans-serif;
 }
 @media (prefers-color-scheme: dark){ :root:not([data-theme="light"]){
@@ -17,6 +19,7 @@
   --ok:#4ecb8c; --ok-bg:#12301f; --warn:#e0a45c; --warn-bg:#33240f;
   --crit:#f08279; --crit-bg:#38181a; --info:#7ea8f8; --info-bg:#16213a;
   --onbrand:#0c0d14; --panel-dark:#191a25; --panel-dark-ink:#eceef5;
+  --brand-deep:#c4b5fd; --rail-bg:#241458; --rail-bg-2:#160b3a;
 }}
 :root[data-theme="dark"]{
   --ground:#0c0d14; --surface:#14151e; --surface-2:#191a25; --sunken:#101119;
@@ -26,6 +29,7 @@
   --ok:#4ecb8c; --ok-bg:#12301f; --warn:#e0a45c; --warn-bg:#33240f;
   --crit:#f08279; --crit-bg:#38181a; --info:#7ea8f8; --info-bg:#16213a;
   --onbrand:#0c0d14; --panel-dark:#191a25; --panel-dark-ink:#eceef5;
+  --brand-deep:#c4b5fd; --rail-bg:#241458; --rail-bg-2:#160b3a;
 }
 *{box-sizing:border-box}
 html{min-height:100%;background:var(--ground)}

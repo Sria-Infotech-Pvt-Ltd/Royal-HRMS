@@ -39,8 +39,17 @@ export function employeesToCsv(rows: ApiEmployee[]): string {
     r.account_status ? ACCOUNT_LABEL[r.account_status] : "",
     r.onboarding_stage ? ONBOARDING_LABEL[r.onboarding_stage] : "",
   ]);
-  const escape = (v: unknown) => `"${String(v ?? "").replace(/"/g, '""')}"`;
-  return [headers, ...csvRows].map(row => row.map(escape).join(",")).join("\r\n");
+  return [headers, ...csvRows].map(row => row.map(csvCell).join(",")).join("\r\n");
+}
+
+// A cell starting with = + - @ (or a tab / carriage return) is run as a formula by Excel and Sheets, and names and phone
+// numbers are typed by employees: prefix those with an apostrophe so they open as text (CSV injection).
+const FORMULA_START = /^[=+\-@\t\r]/;
+
+/** One quoted CSV cell, safe to open in a spreadsheet. */
+export function csvCell(value: unknown): string {
+  const text = String(value ?? "");
+  return `"${(FORMULA_START.test(text) ? `'${text}` : text).replace(/"/g, '""')}"`;
 }
 
 export function downloadCsv(csv: string, filename: string): void {

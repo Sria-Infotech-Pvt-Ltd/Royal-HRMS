@@ -1,3 +1,4 @@
+import hashlib
 import logging
 from datetime import timedelta
 
@@ -11,7 +12,7 @@ from rest_framework.views import APIView
 from core.pagination import paginate, paginated_data
 from core.permissions import HasCompletedOnboarding
 from core.responses import error, success
-from apps.dashboard.views.overview import _is_system_admin, _is_hr_or_admin
+from apps.dashboard.views.overview import _hr_dashboard_branch, _is_system_admin, _is_hr_or_admin
 
 logger = logging.getLogger(__name__)
 _DENIED = 'You do not have permission to perform this action.'
@@ -201,11 +202,18 @@ class HREmployeeLifecycleView(APIView):
         if not _is_hr_or_admin(request.user):
             return error(_DENIED, http_status=403)
 
-        cached = cache.get('dashboard:hr:lifecycle')
+        # Scoped to the viewer's branch like the rest of the HR dashboard; the key carries the branch so one branch's people
+        # are never served from another branch's cache.
+        branch = _hr_dashboard_branch(request.user)
+        cache_key = f'dashboard:hr:lifecycle:{branch or "all"}'
+        cached = cache.get(cache_key)
         if cached is not None:
             return success('Employee lifecycle retrieved.', data=cached)
 
         from apps.accounts.models import User
+        from apps.accounts.services_headcount import _in_branch
+
+        people = _in_branch(User.objects.all(), branch)
 
         today      = timezone.localdate()
         thirty_ago = today - timedelta(days=30)
@@ -221,7 +229,7 @@ class HREmployeeLifecycleView(APIView):
                 'designation':     u.designation or '',
                 'date_of_joining': str(u.date_of_joining),
             }
-            for u in User.objects
+            for u in people
             .only('employee_id', 'full_name', 'department', 'designation', 'date_of_joining')
             .filter(is_active=True, date_of_joining__isnull=False, date_of_joining__gte=thirty_ago)
             .order_by('-date_of_joining')[:_WIDGET_CAP]
@@ -233,9 +241,9 @@ class HREmployeeLifecycleView(APIView):
                 'full_name':        u.full_name,
                 'department':       u.department or '',
                 'years_completed':  today.year - u.date_of_joining.year,
-                'anniversary_date': str(u.date_of_joining.replace(year=today.year)),
+                'anniversary_date': str(_anniversary_in(u.date_of_joining, today.year)),
             }
-            for u in User.objects
+            for u in people
             .only('employee_id', 'full_name', 'department', 'date_of_joining')
             .filter(is_active=True, date_of_joining__isnull=False, date_of_joining__month=today.month)
             .exclude(date_of_joining__year=today.year)
@@ -243,13 +251,68 @@ class HREmployeeLifecycleView(APIView):
             .order_by('doj_day')[:_WIDGET_CAP]
         ]
 
+        notice, notice_total = _serving_notice(people, today, _WIDGET_CAP)
+        upcoming, upcoming_total = _upcoming_anniversaries(people, today, _WIDGET_CAP)
         data = {
             'new_joiners':        {'count': len(new_joiners),   'employees': new_joiners},
-            'notice_period':      {'count': 0,                  'employees': []},
+            'notice_period':      {'count': notice_total,       'employees': notice},   # count is the full total, the list is capped
             'work_anniversaries': {'count': len(anniversaries), 'employees': anniversaries},
+            # The next 30 days, across the month end (work_anniversaries above is this calendar month, as its tab says).
+            'upcoming_anniversaries': {'count': upcoming_total, 'employees': upcoming},
         }
-        cache.set('dashboard:hr:lifecycle', data, _TTL_LIFECYCLE)
+        cache.set(cache_key, data, _TTL_LIFECYCLE)
         return success('Employee lifecycle retrieved.', data=data)
+
+
+_UPCOMING_ANNIVERSARY_DAYS = 30
+
+
+def _serving_notice(people, today, cap):
+    """People whose separation is approved and whose last working day is today or later, soonest first (at most `cap`),
+    and how many there are in all."""
+    from apps.hrms.models import SEP_APPROVED, SeparationRequest
+
+    serving = SeparationRequest.objects.filter(
+        status=SEP_APPROVED, proposed_last_working_day__gte=today, employee__in=people, employee__is_active=True,
+    )
+    requests = serving.select_related('employee').order_by('proposed_last_working_day')[:cap]
+    return [
+        {
+            'employee_id':      r.employee.employee_id or '',
+            'full_name':        r.employee.full_name,
+            'department':       r.employee.department or '',
+            'last_working_day': str(r.proposed_last_working_day),
+            'days_left':        (r.proposed_last_working_day - today).days,
+        }
+        for r in requests
+    ], serving.count()
+
+
+def _upcoming_anniversaries(people, today, cap):
+    """Work anniversaries from today through the next 30 days, soonest first (at most `cap`), and how many there are in all;
+    only name, years and date (the dashboard needs nothing else, so nothing else is sent)."""
+    horizon = today + timedelta(days=_UPCOMING_ANNIVERSARY_DAYS)
+    months = {today.month, horizon.month}
+    rows = []
+    for u in people.only('full_name', 'date_of_joining').filter(
+        is_active=True, date_of_joining__isnull=False, date_of_joining__month__in=months, date_of_joining__lt=today,
+    ):
+        for year in {today.year, horizon.year}:
+            date = _anniversary_in(u.date_of_joining, year)
+            if today <= date <= horizon and year > u.date_of_joining.year:
+                # An opaque key (a hash, not the internal user id): the dashboard only needs it to tell rows apart.
+                key = hashlib.sha256(f'{u.pk}:{year}'.encode()).hexdigest()[:16]
+                rows.append({'key': key, 'full_name': u.full_name, 'years_completed': year - u.date_of_joining.year,
+                             'anniversary_date': str(date)})
+    return sorted(rows, key=lambda row: row['anniversary_date'])[:cap], len(rows)
+
+
+def _anniversary_in(joined, year):
+    """The joining date's anniversary in `year`; someone who joined on 29 February has it on 28 February in other years."""
+    try:
+        return joined.replace(year=year)
+    except ValueError:
+        return joined.replace(year=year, day=28)
 
 
 # ─── HR Birthdays ─────────────────────────────────────────────────────────────

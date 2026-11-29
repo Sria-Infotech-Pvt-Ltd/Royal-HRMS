@@ -20,6 +20,7 @@ export const WfxIcon = {
   directory: icon(<><rect x="3" y="4.5" width="18" height="15" rx="2.5" /><circle cx="9" cy="11" r="2.2" /><path d="M5.8 16.5c.6-1.6 1.8-2.4 3.2-2.4s2.6.8 3.2 2.4M14.5 10h3.5M14.5 13.5h3.5" /></>),
   chart: icon(<><path d="M4 20V10M10 20V4M16 20v-7M21 20H3" /></>),
   beach: icon(<><path d="M12 21V9" /><path d="M4 9a8 8 0 0 1 16 0z" /><path d="M3 21h18" /></>),
+  exit: icon(<><path d="M14 4h4a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-4" /><path d="M10 16l-4-4 4-4M6 12h10" /></>),
   sparkle: icon(<path d="M12 3c.8 4.6 2.4 6.2 7 7-4.6.8-6.2 2.4-7 7-.8-4.6-2.4-6.2-7-7 4.6-.8 6.2-2.4 7-7z" />, 16),
   arrowUp: icon(<path d="m12 5-6 7h4v7h4v-7h4z" />, 12),
   arrowDown: icon(<path d="m12 19 6-7h-4V5h-4v7H6z" />, 12),

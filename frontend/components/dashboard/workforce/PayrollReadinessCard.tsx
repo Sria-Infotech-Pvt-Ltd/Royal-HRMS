@@ -7,7 +7,8 @@
 import Link from "next/link";
 import { useT } from "@/hooks/useI18n";
 import type { WorkforceDashboardData } from "@/hooks/useWorkforceDashboard";
-import { payrollSteps } from "@/lib/workforceDashboard";
+import type { ReactNode } from "react";
+import { payrollSteps, type StepState } from "@/lib/workforceDashboard";
 import type { DashboardOverview } from "@/types/dashboard";
 import { WfIcon } from "@/components/dashboard/WorkforceWidgets";
 import { WfxIcon } from "./WfxIcon";
@@ -15,13 +16,16 @@ import WidgetState from "./WidgetState";
 
 interface Props { overview: DashboardOverview | null; overviewLoading: boolean; data: WorkforceDashboardData }
 
+// What the circle of each step shows: a tick when done, "!" when it needs attention, nothing otherwise.
+const STEP_MARK: Record<StepState, ReactNode> = { done: WfIcon.check, attention: "!", current: null, pending: null };
+
 export default function PayrollReadinessCard({ overview, overviewLoading, data }: Props) {
   const t = useT();
   const { payroll } = data;
   const cycle = payroll.data;
   const readyPct = overview && overview.payroll_total > 0 ? Math.round((overview.payroll_ready / overview.payroll_total) * 100) : null;
   const steps = payrollSteps(cycle?.cycle_status ?? "", overview?.payroll_blocked ?? 0);
-  const stateText = { done: t("Completed"), current: t("In progress"), pending: t("Pending") };
+  const stateText = { done: t("Completed"), attention: t("Needs attention"), current: t("In progress"), pending: t("Pending") };
   // Without payroll.view there is no request (status stays null and data null): show the readiness share only.
   const canSeeCycle = cycle !== null || payroll.loading || payroll.error !== null;
 
@@ -43,7 +47,7 @@ export default function PayrollReadinessCard({ overview, overviewLoading, data }
           <ol className="wfx-steps">
             {steps.map(step => (
               <li key={step.label} className={step.state}>
-                <span className="wfx-step-dot" aria-hidden="true">{step.state === "done" ? WfIcon.check : null}</span>
+                <span className="wfx-step-dot" aria-hidden="true">{STEP_MARK[step.state]}</span>
                 <b>{step.label}</b>
                 <small>{stateText[step.state]}</small>
               </li>
