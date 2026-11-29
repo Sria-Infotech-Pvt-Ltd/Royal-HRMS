@@ -10,7 +10,10 @@ export const CHART_CSS = `
   .oc-scroll { overflow:auto; height:calc(100vh - 330px); min-height:520px; border:1px solid var(--outline-v); border-radius:14px; padding:28px 20px 40px; cursor:grab;
     background-color:var(--bg-low); background-image:radial-gradient(var(--outline-v) 1px, transparent 1px); background-size:20px 20px; }
   .oc-empty { padding:40px; text-align:center; color:var(--on-variant); font-size:13px; }
-  .oc { min-width:100%; text-align:center; }
+  /* The chart is as wide as its content (never squeezed to the scroll area): otherwise the branches shrink, overflow on both sides
+     and "Fit" measures the squeezed width, leaving the left and right edges cut off. */
+  .oc { width:max-content; min-width:100%; text-align:center; }
+  .oc li { flex:none; }
   .oc > ul { display:inline-flex; justify-content:center; padding-top:0; }
   .oc ul { display:flex; justify-content:center; padding-top:22px; margin:0; list-style:none; position:relative; }
   .oc li { position:relative; padding:22px 8px 0; display:flex; flex-direction:column; align-items:center; }
