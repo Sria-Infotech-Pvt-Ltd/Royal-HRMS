@@ -7478,4 +7478,10 @@ export const ASSAMESE: Readonly<Record<string, string>> = {
   "We use cookies to ensure you get the best experience. Check our {policy}.": "আপোনাক সৰ্বোত্তম অভিজ্ঞতা দিবলৈ আমি কুকি ব্যৱহাৰ কৰোঁ। আমাৰ {policy} চাওক।",
   "cookie policy": "কুকি নীতি",
   "Cookie notice": "কুকি জাননী",
+  // Footer
+  "© {year} {company}. All rights reserved.": "© {year} {company}। সৰ্বস্বত্ব সংৰক্ষিত।",
+  "Terms & Conditions": "চৰ্তাৱলী",
+  "Privacy Policy": "গোপনীয়তা নীতি",
+  "Cookie Policy": "কুকি নীতি",
+  "Legal": "আইনী",
 };

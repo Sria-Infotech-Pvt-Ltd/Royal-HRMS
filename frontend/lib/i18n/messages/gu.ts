@@ -7478,4 +7478,10 @@ export const GUJARATI: Readonly<Record<string, string>> = {
   "We use cookies to ensure you get the best experience. Check our {policy}.": "તમને શ્રેષ્ઠ અનુભવ આપવા માટે અમે કૂકીઝનો ઉપયોગ કરીએ છીએ. અમારી {policy} જુઓ.",
   "cookie policy": "કૂકી નીતિ",
   "Cookie notice": "કૂકી સૂચના",
+  // Footer
+  "© {year} {company}. All rights reserved.": "© {year} {company}. સર્વ હક્ક સુરક્ષિત.",
+  "Terms & Conditions": "નિયમો અને શરતો",
+  "Privacy Policy": "ગોપનીયતા નીતિ",
+  "Cookie Policy": "કૂકી નીતિ",
+  "Legal": "કાનૂની",
 };

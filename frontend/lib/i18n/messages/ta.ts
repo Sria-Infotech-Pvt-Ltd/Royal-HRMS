@@ -7478,4 +7478,10 @@ export const TAMIL: Readonly<Record<string, string>> = {
   "We use cookies to ensure you get the best experience. Check our {policy}.": "உங்களுக்குச் சிறந்த அனுபவத்தை வழங்க நாங்கள் குக்கீகளைப் பயன்படுத்துகிறோம். எங்கள் {policy} பார்க்கவும்.",
   "cookie policy": "குக்கீ கொள்கை",
   "Cookie notice": "குக்கீ அறிவிப்பு",
+  // Footer
+  "© {year} {company}. All rights reserved.": "© {year} {company}. அனைத்து உரிமைகளும் பாதுகாக்கப்பட்டவை.",
+  "Terms & Conditions": "விதிமுறைகள் & நிபந்தனைகள்",
+  "Privacy Policy": "தனியுரிமைக் கொள்கை",
+  "Cookie Policy": "குக்கீ கொள்கை",
+  "Legal": "சட்டம்",
 };

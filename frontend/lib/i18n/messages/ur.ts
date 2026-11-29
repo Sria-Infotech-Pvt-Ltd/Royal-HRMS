@@ -7478,4 +7478,10 @@ export const URDU: Readonly<Record<string, string>> = {
   "We use cookies to ensure you get the best experience. Check our {policy}.": "آپ کو بہترین تجربہ دینے کے لیے ہم کوکیز استعمال کرتے ہیں۔ ہماری {policy} دیکھیں۔",
   "cookie policy": "کوکی پالیسی",
   "Cookie notice": "کوکی نوٹس",
+  // Footer
+  "© {year} {company}. All rights reserved.": "© {year} {company}۔ جملہ حقوق محفوظ ہیں۔",
+  "Terms & Conditions": "شرائط و ضوابط",
+  "Privacy Policy": "رازداری کی پالیسی",
+  "Cookie Policy": "کوکی پالیسی",
+  "Legal": "قانونی",
 };

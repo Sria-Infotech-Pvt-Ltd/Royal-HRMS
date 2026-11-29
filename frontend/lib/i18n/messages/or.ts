@@ -7478,4 +7478,10 @@ export const ODIA: Readonly<Record<string, string>> = {
   "We use cookies to ensure you get the best experience. Check our {policy}.": "ଆପଣଙ୍କୁ ସର୍ବୋତ୍ତମ ଅନୁଭୂତି ଦେବା ପାଇଁ ଆମେ କୁକିଜ୍ ବ୍ୟବହାର କରୁ। ଆମର {policy} ଦେଖନ୍ତୁ।",
   "cookie policy": "କୁକି ନୀତି",
   "Cookie notice": "କୁକି ସୂଚନା",
+  // Footer
+  "© {year} {company}. All rights reserved.": "© {year} {company}। ସମସ୍ତ ଅଧିକାର ସଂରକ୍ଷିତ।",
+  "Terms & Conditions": "ନିୟମ ଓ ସର୍ତ୍ତାବଳୀ",
+  "Privacy Policy": "ଗୋପନୀୟତା ନୀତି",
+  "Cookie Policy": "କୁକି ନୀତି",
+  "Legal": "ଆଇନଗତ",
 };

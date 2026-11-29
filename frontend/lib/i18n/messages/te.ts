@@ -7478,4 +7478,10 @@ export const TELUGU: Readonly<Record<string, string>> = {
   "We use cookies to ensure you get the best experience. Check our {policy}.": "మీకు ఉత్తమ అనుభవం అందించడానికి మేము కుకీలను ఉపయోగిస్తాము. మా {policy} చూడండి.",
   "cookie policy": "కుకీ విధానం",
   "Cookie notice": "కుకీ నోటీసు",
+  // Footer
+  "© {year} {company}. All rights reserved.": "© {year} {company}. అన్ని హక్కులు ప్రత్యేకించబడ్డాయి.",
+  "Terms & Conditions": "నిబంధనలు & షరతులు",
+  "Privacy Policy": "గోప్యతా విధానం",
+  "Cookie Policy": "కుకీ విధానం",
+  "Legal": "చట్టపరమైనవి",
 };

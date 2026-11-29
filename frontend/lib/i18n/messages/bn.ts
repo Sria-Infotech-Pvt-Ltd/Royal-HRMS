@@ -7478,4 +7478,10 @@ export const BENGALI: Readonly<Record<string, string>> = {
   "We use cookies to ensure you get the best experience. Check our {policy}.": "আপনাকে সেরা অভিজ্ঞতা দিতে আমরা কুকি ব্যবহার করি। আমাদের {policy} দেখুন।",
   "cookie policy": "কুকি নীতি",
   "Cookie notice": "কুকি বিজ্ঞপ্তি",
+  // Footer
+  "© {year} {company}. All rights reserved.": "© {year} {company}। সর্বস্বত্ব সংরক্ষিত।",
+  "Terms & Conditions": "শর্তাবলী",
+  "Privacy Policy": "গোপনীয়তা নীতি",
+  "Cookie Policy": "কুকি নীতি",
+  "Legal": "আইনি",
 };

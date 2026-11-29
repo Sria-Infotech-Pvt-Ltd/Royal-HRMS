@@ -7478,4 +7478,10 @@ export const MALAYALAM: Readonly<Record<string, string>> = {
   "We use cookies to ensure you get the best experience. Check our {policy}.": "നിങ്ങൾക്ക് മികച്ച അനുഭവം നൽകാൻ ഞങ്ങൾ കുക്കികൾ ഉപയോഗിക്കുന്നു. ഞങ്ങളുടെ {policy} കാണുക.",
   "cookie policy": "കുക്കി നയം",
   "Cookie notice": "കുക്കി അറിയിപ്പ്",
+  // Footer
+  "© {year} {company}. All rights reserved.": "© {year} {company}. എല്ലാ അവകാശങ്ങളും നിക്ഷിപ്തം.",
+  "Terms & Conditions": "നിബന്ധനകളും വ്യവസ്ഥകളും",
+  "Privacy Policy": "സ്വകാര്യതാ നയം",
+  "Cookie Policy": "കുക്കി നയം",
+  "Legal": "നിയമപരം",
 };

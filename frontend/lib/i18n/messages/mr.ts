@@ -7478,4 +7478,10 @@ export const MARATHI: Readonly<Record<string, string>> = {
   "We use cookies to ensure you get the best experience. Check our {policy}.": "तुम्हाला सर्वोत्तम अनुभव देण्यासाठी आम्ही कुकीज वापरतो. आमचे {policy} पहा.",
   "cookie policy": "कुकी धोरण",
   "Cookie notice": "कुकी सूचना",
+  // Footer
+  "© {year} {company}. All rights reserved.": "© {year} {company}. सर्व हक्क राखीव.",
+  "Terms & Conditions": "अटी व शर्ती",
+  "Privacy Policy": "गोपनीयता धोरण",
+  "Cookie Policy": "कुकी धोरण",
+  "Legal": "कायदेशीर",
 };

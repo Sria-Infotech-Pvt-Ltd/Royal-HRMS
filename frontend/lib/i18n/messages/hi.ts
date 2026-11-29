@@ -7478,4 +7478,10 @@ export const HINDI: Readonly<Record<string, string>> = {
   "We use cookies to ensure you get the best experience. Check our {policy}.": "सबसे अच्छा अनुभव देने के लिए हम कुकीज़ का उपयोग करते हैं। हमारी {policy} देखें।",
   "cookie policy": "कुकी नीति",
   "Cookie notice": "कुकी सूचना",
+  // Footer
+  "© {year} {company}. All rights reserved.": "© {year} {company}। सर्वाधिकार सुरक्षित।",
+  "Terms & Conditions": "नियम और शर्तें",
+  "Privacy Policy": "गोपनीयता नीति",
+  "Cookie Policy": "कुकी नीति",
+  "Legal": "कानूनी",
 };

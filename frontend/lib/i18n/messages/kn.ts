@@ -7478,4 +7478,10 @@ export const KANNADA: Readonly<Record<string, string>> = {
   "We use cookies to ensure you get the best experience. Check our {policy}.": "ನಿಮಗೆ ಉತ್ತಮ ಅನುಭವ ನೀಡಲು ನಾವು ಕುಕೀಗಳನ್ನು ಬಳಸುತ್ತೇವೆ. ನಮ್ಮ {policy} ನೋಡಿ.",
   "cookie policy": "ಕುಕೀ ನೀತಿ",
   "Cookie notice": "ಕುಕೀ ಸೂಚನೆ",
+  // Footer
+  "© {year} {company}. All rights reserved.": "© {year} {company}. ಎಲ್ಲ ಹಕ್ಕುಗಳನ್ನು ಕಾಯ್ದಿರಿಸಲಾಗಿದೆ.",
+  "Terms & Conditions": "ನಿಯಮಗಳು ಮತ್ತು ಷರತ್ತುಗಳು",
+  "Privacy Policy": "ಗೌಪ್ಯತಾ ನೀತಿ",
+  "Cookie Policy": "ಕುಕೀ ನೀತಿ",
+  "Legal": "ಕಾನೂನು",
 };

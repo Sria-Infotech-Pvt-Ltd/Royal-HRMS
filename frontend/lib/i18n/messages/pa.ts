@@ -7478,4 +7478,10 @@ export const PUNJABI: Readonly<Record<string, string>> = {
   "We use cookies to ensure you get the best experience. Check our {policy}.": "ਤੁਹਾਨੂੰ ਸਭ ਤੋਂ ਵਧੀਆ ਅਨੁਭਵ ਦੇਣ ਲਈ ਅਸੀਂ ਕੂਕੀਜ਼ ਵਰਤਦੇ ਹਾਂ। ਸਾਡੀ {policy} ਦੇਖੋ।",
   "cookie policy": "ਕੂਕੀ ਨੀਤੀ",
   "Cookie notice": "ਕੂਕੀ ਸੂਚਨਾ",
+  // Footer
+  "© {year} {company}. All rights reserved.": "© {year} {company}। ਸਾਰੇ ਹੱਕ ਰਾਖਵੇਂ ਹਨ।",
+  "Terms & Conditions": "ਨਿਯਮ ਅਤੇ ਸ਼ਰਤਾਂ",
+  "Privacy Policy": "ਪਰਦੇਦਾਰੀ ਨੀਤੀ",
+  "Cookie Policy": "ਕੂਕੀ ਨੀਤੀ",
+  "Legal": "ਕਾਨੂੰਨੀ",
 };
