@@ -63,6 +63,7 @@ em.hl{font-style:italic;color:var(--brand-ink);font-weight:700}
   mask-image:linear-gradient(to right,transparent,black 20px,black calc(100% - 20px),transparent);
 }
 .navlinks::-webkit-scrollbar{display:none}
+.navicon{flex:none;display:block}
 .navlink{display:flex;align-items:center;gap:6px;padding:0 9px;height:64px;font-size:12px;font-weight:600;color:var(--muted);white-space:nowrap;border-bottom:2px solid transparent;background:none;border-left:0;border-right:0;border-top:0}
 .navlink:hover{color:var(--ink-2)}
 .navlink.on{color:var(--ink);font-weight:700;border-bottom-color:var(--ink)}
@@ -846,7 +847,7 @@ main>div:has(>.wf-dashboard){padding:0}
    The current section is a soft brand-tinted pill; hover and an open dropdown get a neutral pill; keyboard focus gets a ring.
    Specificity matches the .topnav .nav-desktop rules above and this block comes later, so it wins without !important. */
 .topnav .nav-desktop .navlink{
-  height:34px;padding:0 12px;border:0;border-radius:10px;gap:6px;
+  height:34px;padding:0 10px;border:0;border-radius:10px;gap:5px;   /* 10px / 5px leave room for the section icons */
   transition:background-color .15s ease,color .15s ease,box-shadow .15s ease;
 }
 .topnav .nav-desktop .navlink:hover,

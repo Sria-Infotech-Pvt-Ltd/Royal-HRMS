@@ -8,6 +8,7 @@ import { useLayoutEffect, useRef, useState } from "react";
 import { MENU_ATTRIBUTE, type OpenMenu } from "@/hooks/useOpenMenu";
 import type { BarEntry, NavItem } from "@/lib/navConfig";
 import NavMenuItems from "@/components/dashboard/NavMenuItems";
+import TopNavIcon from "@/components/dashboard/TopNavIcon";
 import { useT } from "@/hooks/useI18n";
 
 interface Props {
@@ -82,6 +83,7 @@ export default function TopNavLinks({ bar, activeNavId, menu, onNavigate }: Prop
             const { item } = entry;
             return (
               <button key={item.id} type="button" className={`navlink${item.id === activeNavId ? " on" : ""}`} onClick={() => select(item)} suppressHydrationWarning>
+                <TopNavIcon name={item.id} />
                 {t(item.topNavLabel ?? item.label)}
               </button>
             );
@@ -103,6 +105,7 @@ export default function TopNavLinks({ bar, activeNavId, menu, onNavigate }: Prop
                 onClick={event => menu.press(entry.id, event.detail === 0)}
                 suppressHydrationWarning
               >
+                <TopNavIcon name={entry.id} />
                 {t(entry.title)}
                 <i className={`ti ${isOpen ? "ti-chevron-up" : "ti-chevron-down"}`} style={{ fontSize: 12 }} />
               </button>

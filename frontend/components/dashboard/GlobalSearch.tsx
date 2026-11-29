@@ -85,7 +85,7 @@ export default function GlobalSearch({ navItems, canSearchEmployees }: Props) {
   const hasResults = employees.length > 0 || matchingPages.length > 0;
 
   return (
-    <div ref={boxRef} className="relative w-full sm:w-auto sm:min-w-[240px]">
+    <div ref={boxRef} className="relative w-full sm:w-auto sm:min-w-[200px]">
       <div className="navsearch">
         <svg width={13} height={13} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} style={{ flexShrink: 0 }}>
           <circle cx="11" cy="11" r="7" /><path d="m21 21-4.3-4.3" />

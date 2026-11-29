@@ -28,7 +28,7 @@ export default function BrandMark() {
   return (
     <div className="brandmark">
       {/* eslint-disable-next-line @next/next/no-img-element -- the company's own uploaded file, any size and host, not a project asset */}
-      <img src={companyLogo} alt={companyName ?? productName} style={{ height: 34, width: "auto", maxWidth: 150, objectFit: "contain" }} />
+      <img src={companyLogo} alt={companyName ?? productName} style={{ height: 40, width: "auto", maxWidth: 150, objectFit: "contain" }} />
       <span className="branddivider" aria-hidden="true" />
       <AiraWordmark />
     </div>
