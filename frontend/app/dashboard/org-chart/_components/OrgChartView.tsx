@@ -16,7 +16,8 @@ interface Props {
   onSelectUnit: (unitId: string) => void;
 }
 
-const OPEN_DEPTH = 2;       // how many levels start expanded
+// Every level starts expanded, so the whole organisation is on screen at once (the frame fits it to the screen).
+const OPEN_DEPTH = Number.POSITIVE_INFINITY;
 const MAX_AVATARS = 3;
 const MAX_SEATS_SHOWN = 5;
 
@@ -60,6 +61,12 @@ export default function OrgChartView({ units, positions, rollups, selectedUnitId
   }, [query, liveUnits, seatsOf]);
   const isSearching = query.trim() !== "";
 
+  // Sub-units that have no units of their own are stacked in one column under their parent instead of side by side: the
+  // chart stays narrow enough to fit the screen at a readable size.
+  function isLeafColumn(kids: OrgUnit[]): boolean {
+    return kids.length > 1 && kids.every(kid => (childrenOf.get(kid.id) ?? []).length === 0);
+  }
+
   function renderBranch(unit: OrgUnit, depth: number): ReactNode {
     const kids = childrenOf.get(unit.id) ?? [];
     const isOpen = branches.isOpen(unit.id, depth, pathToMatches.has(unit.id));
@@ -71,7 +78,7 @@ export default function OrgChartView({ units, positions, rollups, selectedUnitId
           selected={selectedUnitId === unit.id} state={state} childCount={kids.length} isOpen={isOpen}
           onSelect={() => onSelectUnit(unit.id)} onToggle={() => branches.flip(unit.id)}
         />
-        {kids.length > 0 && isOpen && <ul>{kids.map(child => renderBranch(child, depth + 1))}</ul>}
+        {kids.length > 0 && isOpen && <ul className={isLeafColumn(kids) ? "oc-stack" : undefined}>{kids.map(child => renderBranch(child, depth + 1))}</ul>}
       </li>
     );
   }
@@ -113,11 +120,7 @@ function UnitBox({ unit, rollup, seats, showSeats, selected, state, childCount, 
       <div className={classes} role="button" tabIndex={0} onClick={onSelect}
         onKeyDown={event => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); onSelect(); } }}>
         <div className="oc-name" title={unit.name}>{unit.name}</div>
-        <div className="oc-head">
-          {chief?.holder_name ? <><i className="ti ti-crown" /> {chief.holder_name}</>
-            : chief ? <span className="oc-warn">{t("Head seat vacant")}</span>
-            : <span className="oc-muted">{t("No head set")}</span>}
-        </div>
+        <ChiefRow chief={chief} />
         <div className="oc-bar" title={t("{filled} of {total} seats filled", { filled, total })}><span style={{ width: `${percent}%` }} /></div>
         <div className="oc-foot">
           <span>{t("{filled}/{total} filled", { filled, total })}{openSeats > 0 && <span className="oc-warn"> · {t("{count} open", { count: openSeats })}</span>}</span>
@@ -146,6 +149,24 @@ function UnitBox({ unit, rollup, seats, showSeats, selected, state, childCount, 
           {isOpen ? <i className="ti ti-minus" /> : childCount}
         </button>
       )}
+    </div>
+  );
+}
+
+/** The unit's chief: their profile photo (initials when there is none), name and seat title; or why there is nobody. */
+function ChiefRow({ chief }: { chief: Position | null }) {
+  const t = useT();
+  if (!chief) return <div className="oc-head"><span className="oc-muted">{t("No head set")}</span></div>;
+  const isVacant = !chief.holder_name;
+  return (
+    <div className="oc-chief">
+      <HolderAvatar className={`oc-chief-photo${isVacant ? " oc-avatar-vacant" : ""}`} name={chief.holder_name} photoUrl={chief.holder_photo_url} />
+      <div className="oc-chief-text">
+        <div className="oc-chief-name">
+          {isVacant ? <span className="oc-warn">{t("Head seat vacant")}</span> : <><i className="ti ti-crown" /> {chief.holder_name}</>}
+        </div>
+        <div className="oc-sub" title={chief.title}>{chief.title}</div>
+      </div>
     </div>
   );
 }

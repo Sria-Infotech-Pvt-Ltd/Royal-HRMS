@@ -13,11 +13,12 @@ afterEach(() => cleanup());
 function unit(id: string, name: string, parent: string | null): OrgUnit {
   return { id, name, code: id, parent, cost_center: "", is_active: true, is_department_level: false, position_count: 0, child_count: 0, created_at: "", updated_at: "" };
 }
-function seat(id: string, orgUnit: string, options: { holder?: string; chief?: boolean } = {}): Position {
+function seat(id: string, orgUnit: string, options: { holder?: string; chief?: boolean; photo?: string } = {}): Position {
   return {
     id, org_unit: orgUnit, org_unit_name: "", job_template: null, job_template_name: null, title: `Seat ${id}`, grade: "",
     is_chief: options.chief ?? false, is_active: true,
     holder: options.holder ? `emp-${id}` : null, holder_name: options.holder ?? null, holder_employee_id: null, holder_since: null,
+    holder_photo_url: options.photo ?? null,
     scheduled: null, branch: null, branch_name: null, reports_to: null, created_at: "", updated_at: "",
   };
 }
@@ -58,6 +59,26 @@ describe("OrgChartView", () => {
     expect(screen.getByText("100%")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Zoom out" }));
     expect(screen.getByText("85%")).toBeTruthy();
+  });
+});
+
+describe("OrgChartView chiefs and layout", () => {
+  it("shows the chief's profile photo, and initials when the chief has none", () => {
+    const withPhoto = [seat("1", "co", { holder: "Asha Rao", chief: true, photo: "https://files.example/asha.jpg" }), ...positions.slice(1)];
+    const { container } = render(<OrgChartView units={units} positions={withPhoto} rollups={rollupUnits(units, withPhoto)} selectedUnitId={null} onSelectUnit={() => undefined} />);
+    const photo = container.querySelector(".oc-chief-photo img");
+    expect(photo?.getAttribute("src")).toBe("https://files.example/asha.jpg");
+    expect(screen.getByText("Seat 1")).toBeTruthy();                                    // the chief seat's title under the name
+    expect(container.querySelector(".oc-chief-photo.oc-avatar-vacant")?.textContent).toBe("?");   // Finance's chief seat is empty
+  });
+
+  it("opens every level and stacks sub-units that have none of their own in one column", () => {
+    const deep = [...units, unit("ap", "Payables", "acc"), unit("ar", "Receivables", "acc")];
+    const { container } = render(<OrgChartView units={deep} positions={positions} rollups={rollupUnits(deep, positions)} selectedUnitId={null} onSelectUnit={() => undefined} />);
+    expect(screen.getByText("Payables")).toBeTruthy();                                  // four levels down, already open
+    const stacks = Array.from(container.querySelectorAll("ul.oc-stack"));
+    expect(stacks).toHaveLength(1);                                                     // Payables + Receivables; Company's children do not all qualify
+    expect(stacks[0].textContent).toContain("Receivables");
   });
 });
 
