@@ -222,6 +222,11 @@ class PayrollOverviewView(APIView):
             'blocked': blocked, 'employee_count': total_headcount,
             'cycle_label': cycle.cycle_start.strftime('%B %Y') if cycle else 'No cycle yet',
             'cycle_status_display': cycle.get_status_display() if cycle else '',
+            # Raw status and dates, for the Workforce dashboard's payroll steps and its "payroll closes" event.
+            'cycle_status': cycle.status if cycle else '',
+            'cycle_start': str(cycle.cycle_start) if cycle else '',
+            'cycle_end': str(cycle.cycle_end) if cycle else '',
+            'pay_date': str(cycle.pay_date) if cycle and cycle.pay_date else '',
             'salary_revisions_this_month': salary_revisions_this_month,
             'overview_rows': overview_rows,
             'weekly_chart': [{'label': l, 'count': 0} for l in ['M', 'T', 'W', 'T', 'F', 'S', 'S']],

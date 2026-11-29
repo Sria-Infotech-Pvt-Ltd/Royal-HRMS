@@ -16,6 +16,7 @@ import CorrectionsTab    from "./CorrectionsTab";
 import EmployeeMonthView from "./EmployeeMonthView";
 import WeeklyOffAssignmentTab from "./WeeklyOffAssignmentTab";
 import { buildAttendanceSearch, parseAttendanceLocation, type AttendanceTabId } from "./attendanceTabs";
+import { STATUS_TABS } from "./attendanceView";
 import { useAfterMount } from "@/hooks/useAfterMount";
 import { useT } from "@/hooks/useI18n";
 
@@ -52,6 +53,9 @@ export default function AttendanceDetailClient({ initialTab, onBack }: { initial
       setViewMode(location.view);
       if (params.get("employee")) setPreEmployee(params.get("employee"));
       if (params.get("month")) setPreMonth(params.get("month"));
+      // ?status=present|absent|on_leave... (e.g. from the Workforce dashboard's attendance donut) pre-selects that status tab.
+      const status = params.get("status");
+      if (status && STATUS_TABS.some(tab => tab.key === status)) setStatusFilter(status);
     }
     syncFromUrl();
     window.addEventListener("popstate", syncFromUrl);

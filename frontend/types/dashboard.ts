@@ -129,6 +129,13 @@ export interface RecruitmentFunnel {
   selected:             number;
   details_submitted:    number;
   onboarded:            number;
+  // Pipeline stages (each candidate in exactly one; rejected ones only in applications) and published openings.
+  applications?:        number;
+  screening?:           number;
+  interview?:           number;
+  offer?:               number;
+  hired?:               number;
+  open_positions?:      number;
 }
 
 export interface AttendanceSummary {
@@ -220,3 +227,18 @@ export interface LifecycleActionRow {
   state: LifecycleActionState;
   link: string;
 }
+
+// ── Workforce dashboard: payroll overview (backend/apps/dashboard/views/module_overviews.py PayrollOverviewView) ──
+export interface PayrollOverview {
+  blocked:              number;
+  employee_count:       number;
+  cycle_label:          string;
+  cycle_status_display: string;
+  /** Raw PayrollCycle.status, "" when no cycle exists yet. */
+  cycle_status:         string;
+  cycle_start:          string;
+  cycle_end:            string;
+  pay_date:             string;
+}
+
+export interface HeadcountTrendPoint { label: string; count: number }

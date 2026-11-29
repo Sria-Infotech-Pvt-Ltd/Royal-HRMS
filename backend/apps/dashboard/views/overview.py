@@ -478,21 +478,43 @@ class HRRecruitmentFunnelView(APIView):
         if not _is_hr_or_admin(request.user):
             return error(_DENIED, http_status=403)
 
-        cached = cache.get('dashboard:hr:recruitment:funnel')
+        # v2: the stage counts and open_positions were added; a new key so a cached v1 payload is never served without them.
+        cache_key = 'dashboard:hr:recruitment:funnel:v2'
+        cached = cache.get(cache_key)
         if cached is not None:
             return success('Recruitment funnel retrieved.', data=cached)
 
-        from apps.recruitment.models import Candidate
-
-        data = {
-            'interviews_scheduled': Candidate.objects.filter(status=Candidate.STATUS_INTERVIEW_SCHEDULED).count(),
-            'interviewed':          Candidate.objects.filter(status=Candidate.STATUS_INTERVIEW_DONE).count(),
-            'selected':             Candidate.objects.filter(status=Candidate.STATUS_SELECTED).count(),
-            'details_submitted':    Candidate.objects.filter(details_filled=True).count(),
-            'onboarded':            Candidate.objects.filter(status=Candidate.STATUS_CONVERTED).count(),
-        }
-        cache.set('dashboard:hr:recruitment:funnel', data, _TTL_FUNNEL)
+        data = _recruitment_funnel_counts()
+        cache.set(cache_key, data, _TTL_FUNNEL)
         return success('Recruitment funnel retrieved.', data=data)
+
+
+def _recruitment_funnel_counts():
+    """Candidate counts per status, folded into the five pipeline stages the dashboard shows, plus the published openings."""
+    from django.db.models import Count
+
+    from apps.recruitment.models import Candidate, JobOpening
+
+    by_status = dict(Candidate.objects.order_by().values('status').annotate(total=Count('id')).values_list('status', 'total'))
+
+    def total(*statuses):
+        return sum(by_status.get(status, 0) for status in statuses)
+
+    return {
+        # The original fields, unchanged (other screens read them).
+        'interviews_scheduled': total(Candidate.STATUS_INTERVIEW_SCHEDULED),
+        'interviewed':          total(Candidate.STATUS_INTERVIEW_DONE),
+        'selected':             total(Candidate.STATUS_SELECTED),
+        'details_submitted':    Candidate.objects.filter(details_filled=True).count(),
+        'onboarded':            total(Candidate.STATUS_CONVERTED),
+        # Pipeline stages: every candidate is in exactly one; rejected candidates are counted only in applications.
+        'applications':         sum(by_status.values()),
+        'screening':            total(Candidate.STATUS_PENDING, Candidate.STATUS_SCREENING),
+        'interview':            total(Candidate.STATUS_INTERVIEW_SCHEDULED, Candidate.STATUS_INTERVIEW_DONE),
+        'offer':                total(Candidate.STATUS_SELECTED, Candidate.STATUS_OFFER_SENT),
+        'hired':                total(Candidate.STATUS_CONVERTED),
+        'open_positions':       JobOpening.objects.filter(status=JobOpening.STATUS_PUBLISHED).count(),
+    }
 
 
 # ─── HR Attendance Summary ────────────────────────────────────────────────────

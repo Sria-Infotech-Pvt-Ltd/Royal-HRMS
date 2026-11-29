@@ -23,7 +23,8 @@ node .claude/skills/run-aira-hrms/driver.mjs /dashboard /dashboard/employees /da
 /dashboard  ->  $TMPDIR/aira-run/shots/dashboard.png   top bar fits (links need 844px of 866px)
 ```
 Screenshots: `$TMPDIR/aira-run/shots/<page>.png` (1600x900 viewport) and `<page>-topbar.png` (top 52px). Read the PNG to look at it.
-Options: `--width 1440` (viewport width), `--scale 2` (sharper close-ups). Other logins: `AIRA_EMAIL=... AIRA_PASSWORD=...`.
+Options: `--width 1440` (viewport width), `--scale 2` (sharper close-ups), `--height 2800` (taller viewport: the app
+scrolls inside its own container, so Playwright's fullPage does not capture below the fold), `--dark` (dark colour scheme). Other logins: `AIRA_EMAIL=... AIRA_PASSWORD=...`.
 
 Stop everything (servers + database container):
 ```bash
