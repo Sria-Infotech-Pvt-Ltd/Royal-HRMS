@@ -12,7 +12,7 @@
 :root[data-header="custom"] .topnav .navlink,
 :root[data-header="custom"] .topnav .brandmark,
 :root[data-header="custom"] .topnav .brandcopy small,
-:root[data-header="custom"] .topnav .brandproduct,
+:root[data-header="custom"] .topnav .airamark-tag,
 :root[data-header="custom"] .topnav .navsearch,
 :root[data-header="custom"] .topnav .iconbtn{color:var(--header-ink)}
 :root[data-header="custom"] .topnav .navlink.on,
@@ -70,3 +70,6 @@
 :root[data-style="contrast"] .btn,:root[data-style="contrast"] .iconbtn,:root[data-style="contrast"] .chip{border-width:2px;font-weight:700}
 :root[data-style="contrast"] :focus-visible{outline-width:4px;outline-offset:3px}
 :root[data-style="contrast"] a{text-decoration:underline}
+/* On an own header colour the gradient could vanish into the background: the wordmark takes the header's text colour instead. */
+:root[data-header="custom"] .topnav .airamark-word{background:none;color:var(--header-ink)}
+:root[data-header="custom"] .topnav .branddivider{background:color-mix(in srgb,var(--header-ink) 30%,transparent)}
