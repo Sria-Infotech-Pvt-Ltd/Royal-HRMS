@@ -625,6 +625,9 @@ RUNNING_TESTS = len(sys.argv) > 1 and sys.argv[1] == 'test'
 # worker, the Beat sweep or the resend command, and every pending invitation stays exactly as it is. The test runner turns it on
 # (every test mocks the mail function) so the pipeline can be exercised; tests of the hold itself switch it off again.
 EMPLOYEE_IMPORT_INVITES_ENABLED = True if RUNNING_TESTS else env.bool('EMPLOYEE_IMPORT_INVITES_ENABLED', default=False)
+# The test runner never talks to ImageKit: CI only has placeholder keys, so every real upload came back 403 and each test that stores a
+# file failed or answered 500. core.storage keeps uploaded files in memory instead (see _OfflineImageKit). Never on outside tests.
+IMAGEKIT_OFFLINE = RUNNING_TESTS
 _LOG_DIR = (LOGS_DIR / 'test') if RUNNING_TESTS else LOGS_DIR
 _LOG_DIR.mkdir(exist_ok=True)
 
@@ -638,6 +641,18 @@ _ROTATING_FILE_HANDLER = (
     else 'logging.handlers.RotatingFileHandler'
 )
 
+# Sign-in and error logs are security logs: CERT-In's 2022 directions require keeping them for 180 days. Several processes
+# (gunicorn workers, Celery) write the same files, so the app must not rotate them itself (each process would rename the file
+# under the others and lose lines). On the server they are written with WatchedFileHandler, which reopens the file after an
+# outside rotation, and the system's logrotate rotates them daily keeping 180 days: deploy/logrotate-aira.conf, installed by
+# deploy/deploy.sh. Copy them off the server as well (backup or log shipping), so a compromised server cannot erase its own trail.
+def _security_log_handler(level: str, filename: str) -> dict:
+    handler = {'level': level, 'filename': _LOG_DIR / filename, 'formatter': 'verbose', 'encoding': 'utf-8'}
+    if sys.platform == 'win32':   # local Windows development only: see _ROTATING_FILE_HANDLER above
+        return {**handler, 'class': _ROTATING_FILE_HANDLER, 'maxBytes': 5 * 1024 * 1024, 'backupCount': 5}
+    return {**handler, 'class': 'logging.handlers.WatchedFileHandler'}
+
+
 LOGGING = {
     'version': 1,
     'disable_existing_loggers': False,
@@ -648,24 +663,8 @@ LOGGING = {
         },
     },
     'handlers': {
-        'auth_file': {
-            'level': 'INFO',
-            'class': _ROTATING_FILE_HANDLER,
-            'filename': _LOG_DIR / 'auth.log',
-            'maxBytes': 5 * 1024 * 1024,  # 5 MB per file
-            'backupCount': 5,
-            'formatter': 'verbose',
-            'encoding': 'utf-8',
-        },
-        'error_file': {
-            'level': 'WARNING',
-            'class': _ROTATING_FILE_HANDLER,
-            'filename': _LOG_DIR / 'errors.log',
-            'maxBytes': 5 * 1024 * 1024,  # 5 MB per file
-            'backupCount': 5,
-            'formatter': 'verbose',
-            'encoding': 'utf-8',
-        },
+        'auth_file': _security_log_handler('INFO', 'auth.log'),
+        'error_file': _security_log_handler('WARNING', 'errors.log'),
         'voice_commands_file': {
             'level': 'INFO',
             'class': _ROTATING_FILE_HANDLER,

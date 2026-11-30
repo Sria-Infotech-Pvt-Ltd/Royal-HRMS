@@ -66,6 +66,10 @@ class DashboardTrendsPermissionTests(TestCase):
             self.assertEqual(resp.status_code, 200, path)
             self.assertEqual(len(resp.data['data']['series']), 6, path)
 
+        # Net pay totals are payroll data: employees.view alone is refused; with payroll.view as well they are returned.
+        self.assertEqual(self.client.get('/api/dashboard/trends/payroll-cost/').status_code, 403)
+        payroll_admin = make_user('trends-payroll@test.com', role=make_role('trends_payroll', permission_codenames=['employees.view', 'payroll.view']))
+        self.client.force_authenticate(user=payroll_admin)
         resp = self.client.get('/api/dashboard/trends/payroll-cost/')
         self.assertEqual(resp.status_code, 200, resp.data)
         self.assertIsInstance(resp.data['data']['series'], list)
@@ -127,7 +131,7 @@ class PayrollCostTrendTests(TestCase):
     def setUp(self):
         cache.clear()
         self.client = APIClient()
-        self.admin = make_user('payroll-trend-admin@test.com', role=make_role('payroll_trend_admin', permission_codenames=['employees.view']))
+        self.admin = make_user('payroll-trend-admin@test.com', role=make_role('payroll_trend_admin', permission_codenames=['employees.view', 'payroll.view']))
         self.employee = make_user('payroll-trend-emp@test.com')
         self.client.force_authenticate(user=self.admin)
 
@@ -144,5 +148,6 @@ class PayrollCostTrendTests(TestCase):
         self.assertEqual(resp.status_code, 200, resp.data)
         series = resp.data['data']['series']
         amounts = [row['amount'] for row in series]
-        self.assertIn(80000.0, amounts)
-        self.assertNotIn(999999.0, amounts)
+        # Exact decimal strings (money is never sent as a float).
+        self.assertIn('80000.00', amounts)
+        self.assertNotIn('999999.00', amounts)

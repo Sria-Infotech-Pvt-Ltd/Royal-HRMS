@@ -19,6 +19,7 @@ from __future__ import annotations
 import logging
 import os
 import time
+from types import SimpleNamespace
 
 from django.conf import settings
 from django.core.files.storage import Storage
@@ -51,10 +52,41 @@ class StorageUnavailable(Exception):
     """Storage did not answer in time or could not be reached. Safe to retry: nothing was stored."""
 
 
+class _OfflineImageKit:
+    """The ImageKit client used while the test suite runs (settings.IMAGEKIT_OFFLINE): uploads, look-ups and deletes are kept in
+    memory, so tests never reach the network with placeholder keys. URLs are built by the real SDK helper, which works offline."""
+
+    def __init__(self, real: ImageKit):
+        self.helper = real.helper
+        self._stored: dict[str, str] = {}   # stored path ("/folder/name") -> file id
+        self._uploads = 0
+        self.files = self
+        self.assets = self
+
+    def upload(self, *, file, file_name, folder, is_private_file=False, **_ignored):
+        self._uploads += 1
+        file_id = f'offline-{self._uploads}'
+        # Like ImageKit's default use_unique_file_name: every stored name gets a unique suffix, so a re-upload is a new file.
+        stem, extension = os.path.splitext(file_name)
+        file_name = f'{stem}_{self._uploads}{extension}'
+        path = f'{folder.rstrip("/")}/{file_name}'
+        self._stored[path] = file_id
+        return SimpleNamespace(file_path=path, file_id=file_id, name=file_name)
+
+    def delete(self, file_id):
+        self._stored = {path: stored_id for path, stored_id in self._stored.items() if stored_id != file_id}
+
+    def list(self, *, path, search_query='', **_ignored):
+        wanted = search_query.split('"')[1] if search_query.count('"') >= 2 else ''
+        target = f'{path.rstrip("/")}/{wanted}'
+        return [SimpleNamespace(file_id=self._stored[target])] if target in self._stored else []
+
+
 def _get_client() -> ImageKit:
     global _client
     if _client is None:
-        _client = ImageKit(private_key=settings.IMAGEKIT_PRIVATE_KEY, timeout=STORAGE_TIMEOUT, max_retries=STORAGE_MAX_RETRIES)
+        real = ImageKit(private_key=settings.IMAGEKIT_PRIVATE_KEY, timeout=STORAGE_TIMEOUT, max_retries=STORAGE_MAX_RETRIES)
+        _client = _OfflineImageKit(real) if getattr(settings, 'IMAGEKIT_OFFLINE', False) else real
     return _client
 
 

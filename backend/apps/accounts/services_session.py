@@ -6,6 +6,8 @@ about what a session carries or how its cookies are set (httpOnly, SameSite=Lax,
 """
 from __future__ import annotations
 
+from datetime import timedelta
+
 from django.conf import settings
 
 from core.access import can_manage_branch, can_manage_team
@@ -47,9 +49,39 @@ def login_user_payload(user) -> dict:
     }
 
 
+# Claim in the refresh token recording the "Remember me" choice. SimpleJWT copies a refresh token's claims when it rotates,
+# so every refreshed cookie keeps the choice made at sign-in.
+REMEMBER_CLAIM = 'remember'
+# Without "Remember me" the refresh token itself also expires sooner, not only its cookie, so a token copied out of a
+# session-only browser is useless after this long. Renewed while the person keeps using the app.
+SESSION_ONLY_REFRESH_LIFETIME = timedelta(hours=12)
+
+
+def is_persistent(refresh) -> bool:
+    """True unless the person signed in with "Remember me" unticked. Tokens issued before the claim existed count as remembered."""
+    return bool(refresh.get(REMEMBER_CLAIM, True))
+
+
+def apply_remember_choice(refresh, remember: bool) -> None:
+    """Record the "Remember me" choice on a refresh token and, when it is off, shorten the token's life."""
+    refresh[REMEMBER_CLAIM] = bool(remember)
+    if not remember:
+        refresh.set_exp(lifetime=SESSION_ONLY_REFRESH_LIFETIME)
+
+
+def set_access_cookie(response, access_token: str, persistent: bool = True) -> None:
+    response.set_cookie('royal_access_token', access_token, max_age=ACCESS_COOKIE_MAX_AGE if persistent else None,
+                        httponly=True, secure=not settings.DEBUG, samesite='Lax', domain=None)
+
+
+def set_refresh_cookie(response, refresh_token: str, persistent: bool = True) -> None:
+    # Not persistent: a session cookie (no Max-Age), which the browser drops when it closes. The token itself also expires
+    # server-side: after 7 days when remembered, after SESSION_ONLY_REFRESH_LIFETIME (12 hours) when not.
+    response.set_cookie('royal_refresh_token', refresh_token, max_age=REFRESH_COOKIE_MAX_AGE if persistent else None,
+                        httponly=True, secure=not settings.DEBUG, samesite='Lax', domain=None)
+
+
 def set_auth_cookies(response, refresh) -> None:
-    secure = not settings.DEBUG
-    response.set_cookie('royal_access_token', str(refresh.access_token), max_age=ACCESS_COOKIE_MAX_AGE,
-                        httponly=True, secure=secure, samesite='Lax', domain=None)
-    response.set_cookie('royal_refresh_token', str(refresh), max_age=REFRESH_COOKIE_MAX_AGE,
-                        httponly=True, secure=secure, samesite='Lax', domain=None)
+    persistent = is_persistent(refresh)
+    set_access_cookie(response, str(refresh.access_token), persistent)
+    set_refresh_cookie(response, str(refresh), persistent)

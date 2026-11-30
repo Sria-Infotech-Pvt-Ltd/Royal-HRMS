@@ -22,7 +22,7 @@ from django.db.models import Sum
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.views import APIView
 
-from apps.dashboard.views.overview import _DENIED, _is_hr_or_admin
+from apps.dashboard.views.overview import _DENIED, _has_perm, _hr_dashboard_branch, _is_hr_or_admin
 from core.responses import error, success
 
 logger = logging.getLogger(__name__)
@@ -52,7 +52,9 @@ class HeadcountTrendView(APIView):
         if not _is_hr_or_admin(request.user):
             return error(_DENIED, http_status=403)
 
-        cache_key = f'dashboard:trends:headcount:{date.today().isoformat()}'
+        # Same branch scope as the dashboard's headcount KPI, so "vs. last month" compares like with like.
+        branch = _hr_dashboard_branch(request.user)
+        cache_key = f'dashboard:trends:headcount:{date.today().isoformat()}:{branch or "all"}'
         cached = cache.get(cache_key)
         if cached is not None:
             return success('Headcount trend retrieved.', data=cached)
@@ -60,7 +62,7 @@ class HeadcountTrendView(APIView):
         from apps.accounts.services_headcount import get_headcount
 
         series = [
-            {'label': month_end.strftime('%b %Y'), 'count': get_headcount(as_of=month_end)['total']}
+            {'label': month_end.strftime('%b %Y'), 'count': get_headcount(branch=branch, as_of=month_end)['total']}
             for month_end in _trailing_month_ends()
         ]
         data = {'series': series}
@@ -78,20 +80,22 @@ class LeaveTrendView(APIView):
         if not _is_hr_or_admin(request.user):
             return error(_DENIED, http_status=403)
 
-        cache_key = f'dashboard:trends:leave:{date.today().isoformat()}'
+        branch = _hr_dashboard_branch(request.user)
+        cache_key = f'dashboard:trends:leave:{date.today().isoformat()}:{branch or "all"}'
         cached = cache.get(cache_key)
         if cached is not None:
             return success('Leave trend retrieved.', data=cached)
 
+        from apps.accounts.models import User
+        from apps.accounts.services_headcount import in_branch
         from apps.hrms.models import LeaveRequest, REQ_APPROVED, REQ_REJECTED
 
         month_ends = _trailing_month_ends()
         range_start = month_ends[0].replace(day=1)
-        rows = (
-            LeaveRequest.objects
-            .filter(created_at__date__gte=range_start, status__in=[REQ_APPROVED, REQ_REJECTED])
-            .values_list('status', 'created_at')
-        )
+        requests = LeaveRequest.objects.filter(created_at__date__gte=range_start, status__in=[REQ_APPROVED, REQ_REJECTED])
+        if branch:
+            requests = requests.filter(employee__in=in_branch(User.objects.all(), branch))
+        rows = requests.values_list('status', 'created_at')
         counts: dict[tuple[int, int], dict[str, int]] = {}
         for status, created_at in rows:
             key = (created_at.year, created_at.month)
@@ -119,28 +123,38 @@ class PayrollCostTrendView(APIView):
     permission_classes = [IsAuthenticated]
 
     def get(self, request):
-        if not _is_hr_or_admin(request.user):
+        # Net pay totals are payroll data: dashboard access alone is not enough (it used to be).
+        if not _is_hr_or_admin(request.user) or not _has_perm(request.user, 'payroll.view'):
             return error(_DENIED, http_status=403)
 
-        cache_key = f'dashboard:trends:payroll-cost:{date.today().isoformat()}'
+        branch = _hr_dashboard_branch(request.user)
+        cache_key = f'dashboard:trends:payroll-cost:{date.today().isoformat()}:{branch or "all"}'
         cached = cache.get(cache_key)
         if cached is not None:
             return success('Payroll cost trend retrieved.', data=cached)
 
+        from django.db.models import Q
+
+        from apps.accounts.models import User
+        from apps.accounts.services_headcount import in_branch
         from apps.payroll.models import PayrollCycle
 
         excluded_statuses = [PayrollCycle.STATUS_DRAFT, PayrollCycle.STATUS_CANCELLED, PayrollCycle.STATUS_ATTENDANCE_PENDING, PayrollCycle.STATUS_ATTENDANCE_APPROVED, PayrollCycle.STATUS_PROCESSING]
-        cycles = (
-            PayrollCycle.objects
-            .exclude(status__in=excluded_statuses)
-            .order_by('-cycle_start')[:_TRAILING_MONTHS]
-        )
+        cycles = PayrollCycle.objects.exclude(status__in=excluded_statuses)
+        people = None
+        if branch:
+            # The branch's own cycles and legacy company-wide ones, summed over the branch's people only.
+            cycles = cycles.filter(Q(branch__branch_name__iexact=branch) | Q(branch__isnull=True))
+            people = in_branch(User.objects.all(), branch)
+
+        def net_total(cycle):
+            payslips = cycle.payslips.all() if people is None else cycle.payslips.filter(employee__in=people)
+            # An exact decimal string, never a float (money); the chart parses it for drawing only.
+            return f"{payslips.aggregate(total=Sum('net_pay'))['total'] or 0:.2f}"
+
         series = [
-            {
-                'label': cycle.cycle_start.strftime('%b %Y'),
-                'amount': float(cycle.payslips.aggregate(total=Sum('net_pay'))['total'] or 0),
-            }
-            for cycle in reversed(list(cycles))
+            {'label': cycle.cycle_start.strftime('%b %Y'), 'amount': net_total(cycle)}
+            for cycle in reversed(list(cycles.order_by('-cycle_start')[:_TRAILING_MONTHS]))
         ]
         data = {'series': series}
         cache.set(cache_key, data, _TTL_TREND)

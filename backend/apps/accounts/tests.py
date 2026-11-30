@@ -61,13 +61,15 @@ class LoginFlowTests(TestCase):
         self.assertIsNotNone(self.user.locked_until)
         self.assertTrue(self.user.is_locked())
 
-        # Even the correct password must be rejected while locked.
+        # Even the correct password must be rejected while locked, with the same answer as a wrong password so the form does not
+        # reveal that the account exists (the owner is told about the lock by email instead).
         resp = self.client.post(
             reverse('login'),
             {'email': 'employee@test.com', 'password': 'CorrectPass123!'},
             format='json',
         )
-        self.assertEqual(resp.status_code, 403)
+        self.assertEqual(resp.status_code, 401)
+        self.assertEqual(resp.json()['message'], 'Invalid email or password.')
 
     def test_inactive_user_cannot_login(self):
         self.user.is_active = False

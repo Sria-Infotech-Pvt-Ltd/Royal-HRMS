@@ -8,6 +8,7 @@ import { useVoiceMutePreference } from "@/hooks/useVoiceMutePreference";
 import { useT } from "@/hooks/useI18n";
 import VoiceConversationPanel from "@/components/VoiceConversationPanel";
 import FaceVerificationModal from "@/components/FaceVerificationModal";
+import { OPEN_ASSISTANT_EVENT } from "@/lib/assistantEvents";
 
 // One button, one size — no separate idle-orb/expanded-row states any more.
 // Clicking it always opens the same VoiceConversationPanel (greeting phase,
@@ -60,6 +61,14 @@ export default function VoiceCommandButton() {
   // existing yet — the launcher's only job is opening this, voice vs typed
   // is then whichever the user picks inside VoiceInputControls.
   const [isPanelOpen, setIsPanelOpen] = useState(false);
+
+  // "Ask AIRA" buttons elsewhere (e.g. the Workforce dashboard) open this same panel; see lib/assistantEvents.ts.
+  useEffect(() => {
+    if (!isAuthenticated) return;
+    const open = () => setIsPanelOpen(true);
+    window.addEventListener(OPEN_ASSISTANT_EVENT, open);
+    return () => window.removeEventListener(OPEN_ASSISTANT_EVENT, open);
+  }, [isAuthenticated]);
 
   const isListening  = status === "listening";
   const isProcessing = status === "processing";

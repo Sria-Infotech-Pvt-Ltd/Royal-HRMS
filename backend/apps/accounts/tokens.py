@@ -105,6 +105,10 @@ class FreshClaimsTokenRefreshSerializer(TokenRefreshSerializer):
             new_refresh = self.token_class(data['refresh'])
             for key, value in fresh.items():
                 new_refresh[key] = value
+            # Rotation resets the expiry to the full 7 days; a "Remember me"-off session keeps its short life instead.
+            from apps.accounts.services_session import is_persistent, SESSION_ONLY_REFRESH_LIFETIME
+            if not is_persistent(new_refresh):
+                new_refresh.set_exp(lifetime=SESSION_ONLY_REFRESH_LIFETIME)
             data['refresh'] = str(new_refresh)
 
         return data

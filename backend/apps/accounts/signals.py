@@ -116,3 +116,31 @@ def on_position_change_sync_manager(sender, instance, **kwargs):
 @receiver(post_save, sender='accounts.OrgUnit')
 def on_org_unit_change_sync_manager(sender, instance, **kwargs):
     _schedule_manager_sync(unit_id=instance.pk)
+
+
+# --- A deactivated account is signed out everywhere ------------------------------------------------------------------------------
+# Deactivation (exit, HR action, admin) must end every open session at once, not leave refresh tokens usable until they expire.
+# Done on the model so every path that saves is_active=False is covered. Blacklisting is idempotent, so saving an account that is
+# already inactive costs one query and changes nothing.
+@receiver(post_save, sender='accounts.User')
+def sign_out_deactivated_user(sender, instance, created=False, update_fields=None, **kwargs):
+    if created or instance.is_active:
+        return
+    if update_fields is not None and 'is_active' not in update_fields:
+        return
+    from django.db import transaction
+
+    def _revoke():
+        from apps.accounts.services_sessions import end_sessions_now
+        try:
+            revoked = end_sessions_now([instance.pk])
+        except Exception:
+            logger.exception('Could not sign out deactivated user %s', instance.pk)
+            return
+        if revoked:
+            from apps.accounts.models import AuditLog
+            AuditLog.objects.create(user=instance, action='sessions_revoked', module='accounts',
+                                    changes={'reason': 'account deactivated', 'sessions_ended': revoked})
+            logger.info('Signed out deactivated user %s (%s sessions)', instance.pk, revoked)
+
+    transaction.on_commit(_revoke)

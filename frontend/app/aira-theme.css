@@ -7,6 +7,8 @@
   --crit:#c23a2f; --crit-bg:#fcebe9; --info:#2563eb; --info-bg:#e9f0fe;
   --onbrand:#ffffff; --panel-dark:#15151f; --panel-dark-ink:#f2f2f7;
   --r-card:16px; --r-field:10px;
+  /* AIRA brand accents (Workforce dashboard banner, sparkle) and the left navigation rail. */
+  --accent-cyan:#00c6cd; --brand-deep:#5b21b6; --rail-bg:#3b1f8f; --rail-bg-2:#2a1468;
   --sans:"Inter",system-ui,-apple-system,"Segoe UI",sans-serif;
 }
 @media (prefers-color-scheme: dark){ :root:not([data-theme="light"]){
@@ -17,6 +19,7 @@
   --ok:#4ecb8c; --ok-bg:#12301f; --warn:#e0a45c; --warn-bg:#33240f;
   --crit:#f08279; --crit-bg:#38181a; --info:#7ea8f8; --info-bg:#16213a;
   --onbrand:#0c0d14; --panel-dark:#191a25; --panel-dark-ink:#eceef5;
+  --brand-deep:#c4b5fd; --rail-bg:#241458; --rail-bg-2:#160b3a;
 }}
 :root[data-theme="dark"]{
   --ground:#0c0d14; --surface:#14151e; --surface-2:#191a25; --sunken:#101119;
@@ -26,6 +29,7 @@
   --ok:#4ecb8c; --ok-bg:#12301f; --warn:#e0a45c; --warn-bg:#33240f;
   --crit:#f08279; --crit-bg:#38181a; --info:#7ea8f8; --info-bg:#16213a;
   --onbrand:#0c0d14; --panel-dark:#191a25; --panel-dark-ink:#eceef5;
+  --brand-deep:#c4b5fd; --rail-bg:#241458; --rail-bg-2:#160b3a;
 }
 *{box-sizing:border-box}
 html{min-height:100%;background:var(--ground)}
@@ -47,6 +51,12 @@ em.hl{font-style:italic;color:var(--brand-ink);font-weight:700}
 .topnav{background:color-mix(in srgb,var(--surface) 96%,transparent);backdrop-filter:blur(14px);border-bottom:1px solid var(--line);display:flex;align-items:center;justify-content:space-between;gap:16px;padding:0 20px;height:64px;min-height:64px;flex:none;position:relative;z-index:40;box-shadow:0 6px 22px rgba(24,20,48,.05)}
 .brandmark{display:flex;align-items:center;gap:10px;flex:none;color:var(--ink);min-width:200px}
 .brandmark .sq{width:32px;height:32px;border-radius:9px;background:linear-gradient(145deg,var(--brand),var(--brand-2));color:var(--onbrand);display:flex;align-items:center;justify-content:center;box-shadow:0 5px 14px color-mix(in srgb,var(--brand) 25%,transparent)}
+.branddivider{width:1px;align-self:stretch;margin:12px 2px;background:var(--line)}
+.airamark{display:inline-flex;flex-direction:column;align-items:flex-start;line-height:1;white-space:nowrap}
+.airamark-word{position:relative;font-size:21px;font-weight:800;letter-spacing:.03em;padding-right:9px;background:linear-gradient(90deg,#8b2fd9,#5b21b6);-webkit-background-clip:text;background-clip:text;color:transparent}
+.airamark-spark{position:absolute;top:-5px;right:-2px;width:9px;height:9px;fill:#22d3ee}
+.airamark-swoosh{display:block;width:100%;height:5px;margin-top:1px}
+.airamark-tag{font-size:8.5px;font-weight:600;letter-spacing:.02em;color:var(--muted);margin-top:2px}
 .brandcopy{display:flex;flex-direction:column;line-height:1}.brandcopy strong{font-size:16px;letter-spacing:.08em}.brandcopy small{font-size:8.5px;letter-spacing:.035em;color:var(--muted);margin-top:4px;white-space:nowrap}
 .navlinks{display:flex;align-items:center;gap:2px;flex:1;min-width:0;overflow-x:auto;scrollbar-width:none;height:100%;
   /* The scrollbar itself is hidden (no visible scrollbar to hint there's
@@ -57,6 +67,7 @@ em.hl{font-style:italic;color:var(--brand-ink);font-weight:700}
   mask-image:linear-gradient(to right,transparent,black 20px,black calc(100% - 20px),transparent);
 }
 .navlinks::-webkit-scrollbar{display:none}
+.navicon{flex:none;display:block}
 .navlink{display:flex;align-items:center;gap:6px;padding:0 9px;height:64px;font-size:12px;font-weight:600;color:var(--muted);white-space:nowrap;border-bottom:2px solid transparent;background:none;border-left:0;border-right:0;border-top:0}
 .navlink:hover{color:var(--ink-2)}
 .navlink.on{color:var(--ink);font-weight:700;border-bottom-color:var(--ink)}
@@ -484,13 +495,17 @@ select.finput{background-image:url("data:image/svg+xml;utf8,<svg xmlns='http://w
 .footer-inner{justify-content:space-between;align-items:center;gap:18px;max-width:1400px;margin:0 auto;display:flex}
 .footer-brand{align-items:center;gap:10px;display:flex}
 .footer-logo{background:linear-gradient(145deg,var(--brand),var(--brand-2));width:28px;height:28px;color:var(--onbrand);border-radius:8px;place-items:center;font-size:10px;font-weight:900;display:grid}
-.footer-brand b{font-size:12px;display:block}
+.footer-brand b{font-size:12px;display:block;white-space:nowrap}
+.footer-copy{color:var(--muted);font-size:12px;padding-left:12px;margin-left:2px;border-left:1px solid var(--line);white-space:nowrap}
+.footer-links{display:flex;align-items:center;gap:22px;flex-wrap:wrap;justify-content:flex-end}
+.footer-links a{color:var(--ink-2);font-size:12.5px;font-weight:500;white-space:nowrap;text-decoration:none}
+.footer-links a:hover{color:var(--brand);text-decoration:underline}
 .footer-brand small,.footer-meta{color:var(--muted);font-size:10px}
 .footer-links{flex-wrap:wrap;align-items:center;gap:16px;display:flex}
 .footer-links button{color:var(--muted);background:0 0;border:0;padding:4px;font-size:10.5px}
 .footer-links button:hover{color:var(--ink)}
 @media (max-width:1100px){.brandmark{min-width:auto}}
-@media (max-width:1100px){.brandcopy small,.navright .who-chip span{display:none}}
+@media (max-width:1100px){.airamark-tag,.brandcopy small,.navright .who-chip span{display:none}}
 @media (max-width:760px){.topnav{flex-wrap:wrap;gap:8px;height:auto;min-height:98px;padding:0 12px}}
 @media (max-width:760px){.brandmark{height:54px}}
 @media (max-width:760px){.navlinks{order:3;width:100%;height:44px}}
@@ -499,7 +514,7 @@ select.finput{background-image:url("data:image/svg+xml;utf8,<svg xmlns='http://w
 @media (max-width:760px){.navright .sel{display:none}}
 @media (max-width:760px){.site-footer{padding:9px 14px}}
 @media (max-width:760px){.footer-inner{flex-direction:row;align-items:center}}
-@media (max-width:760px){.footer-brand small,.footer-meta,.footer-links{display:none}}
+@media (max-width:760px){.footer-brand small,.footer-meta,.footer-links,.footer-copy{display:none}}
 @media (max-width:760px){.page{overflow:auto}}
 @media (max-width:760px){.page .panel{flex:none;min-height:420px}}
 @media (max-width:760px){.page .tbl-wrap{max-height:55vh}}
@@ -730,6 +745,7 @@ main>div:has(>.wf-dashboard){padding:0}
   .topnav .brandmark{min-width:174px}
   .topnav .brandmark .sq{width:28px;height:28px}
   .topnav .brandcopy strong{font-size:14px}
+  .topnav .airamark-word{font-size:18px}
   .topnav .brandcopy small{font-size:7.5px}
   .topnav .navlink{height:52px;padding-inline:7px;font-size:11.5px;font-weight:700;line-height:normal}
   .topnav .navsearch{height:30px;min-width:150px}
@@ -795,7 +811,7 @@ main>div:has(>.wf-dashboard){padding:0}
   .topnav .who-chip .ti-chevron-down,.topnav .who-chip .ti-chevron-up{display:none}
 }
 /* Very narrow phones: the brand shrinks to its logo so Menu and the controls never overflow. */
-@media (max-width:400px){.topnav .brandcopy{display:none}.topnav .nav-mobile .who-chip{padding-right:7px}}
+@media (max-width:400px){.topnav .brandcopy,.topnav .airamark,.topnav .branddivider{display:none}.topnav .nav-mobile .who-chip{padding-right:7px}}
 
 /* Workforce dashboard — compact variant. Scoped to .wf-compact so the module overview pages that share the wf-* classes keep
    their current sizes. Tighter cards, smaller numbers, slimmer rows. */
@@ -839,7 +855,7 @@ main>div:has(>.wf-dashboard){padding:0}
    The current section is a soft brand-tinted pill; hover and an open dropdown get a neutral pill; keyboard focus gets a ring.
    Specificity matches the .topnav .nav-desktop rules above and this block comes later, so it wins without !important. */
 .topnav .nav-desktop .navlink{
-  height:34px;padding:0 12px;border:0;border-radius:10px;gap:6px;
+  height:34px;padding:0 10px;border:0;border-radius:10px;gap:5px;   /* 10px / 5px leave room for the section icons */
   transition:background-color .15s ease,color .15s ease,box-shadow .15s ease;
 }
 .topnav .nav-desktop .navlink:hover,
@@ -994,3 +1010,23 @@ main>div:has(>.wf-dashboard){padding:0}
 .togline.compact span { font-size: 12.5px; }
 .togline.compact .seg { border-radius: 8px; }
 .togline.compact .seg button { height: 26px; padding: 0 12px; font-size: 12px; }
+
+/* ---- Cookie notice (components/CookieNotice.tsx) and the cookie policy page (app/cookie-policy) ---- */
+.cookie-notice{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);z-index:60;display:flex;align-items:center;gap:12px;width:min(640px,calc(100vw - 32px));padding:12px 14px 12px 16px;border:1px solid var(--line);border-radius:14px;background:var(--surface);color:var(--ink-2);box-shadow:0 14px 40px rgba(24,20,48,.16)}
+.cookie-notice .ti-cookie{font-size:20px;color:var(--brand);flex:none}
+.cookie-notice p{margin:0;flex:1;font-size:13px;line-height:1.45}
+.cookie-notice a{color:var(--brand);font-weight:600;text-decoration:underline}
+.cookie-notice .rvbtn{flex:none}
+@media (max-width:560px){.cookie-notice{flex-wrap:wrap;bottom:12px}.cookie-notice .rvbtn{width:100%}}
+@media print{.cookie-notice{display:none}}
+.cookie-policy{max-width:860px;margin:0 auto;padding:40px 24px 64px;color:var(--ink-2);background:var(--ground);min-height:100vh}
+.cookie-policy h1{font-size:30px;color:var(--ink);margin:0}
+.cookie-policy .lede{color:var(--muted);margin:6px 0 24px}
+.cookie-policy h2{font-size:17px;color:var(--ink);margin:28px 0 8px}
+.cookie-policy p{font-size:14px;line-height:1.6;margin:0 0 12px}
+.cookie-policy a{color:var(--brand);font-weight:600}
+.cookie-table{width:100%;border-collapse:collapse;margin:8px 0 4px;font-size:13px;background:var(--surface);border:1px solid var(--line);border-radius:var(--r-field);overflow:hidden}
+.cookie-table caption{text-align:left;font-weight:700;color:var(--ink);padding:0 0 6px}
+.cookie-table th,.cookie-table td{text-align:left;vertical-align:top;padding:9px 12px;border-top:1px solid var(--line)}
+.cookie-table th{background:var(--surface-2);color:var(--muted);font-weight:600;border-top:0}
+.cookie-table code{font-size:12px;color:var(--ink)}

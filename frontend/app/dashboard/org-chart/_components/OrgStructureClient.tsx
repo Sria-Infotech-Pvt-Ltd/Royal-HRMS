@@ -82,7 +82,8 @@ export default function OrgStructureClient({ onBack, initialSelectedUnitId }: { 
   const detailRef = useRef<HTMLDivElement>(null);
   const [search,   setSearch]   = useState("");
   const [branchFilter, setBranchFilter] = useState("");
-  const [view, setView] = useState<OrgView>("tree");
+  // Opens on the unit chart: the whole organisation, every unit with its chief, fitted to the screen.
+  const [view, setView] = useState<OrgView>("chart");
   const [seatFilter, setSeatFilter] = useState<SeatFilter>("all");
   const [treeCommand, setTreeCommand] = useState<TreeCommand | null>(null);
 

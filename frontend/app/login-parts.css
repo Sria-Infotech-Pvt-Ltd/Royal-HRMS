@@ -1,0 +1,224 @@
+/* Sign-in page: brand lockup, Remember me row, help line, app-store badges and the legal note (components/auth/Login*.tsx). */
+
+/* ── Login: brand lockup (company logo | AIRA wordmark) ── */
+.login-brand-wrap {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 20px;
+  margin-bottom: 36px;
+}
+
+.login-brand-logo {
+  width: auto;
+  max-width: 170px;
+  height: auto;
+  max-height: 72px;
+  object-fit: contain;
+}
+
+.login-brand-divider {
+  align-self: stretch;
+  width: 1px;
+  background: #d9d6e6;
+}
+
+/* The wordmark is drawn for the top bar; zoom scales it up whatever units it uses. */
+.login-brand-aira {
+  zoom: 1.6;
+  display: inline-flex;
+}
+
+/* Remember me (left) and Forgot password (right) */
+.login-options-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 18px 0 22px;
+}
+
+.login-remember {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 14px;
+  font-weight: 500;
+  color: #1e1b4b;
+  cursor: pointer;
+}
+
+.login-remember input {
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  accent-color: #6d28d9;
+  cursor: pointer;
+}
+
+.login-remember input:focus-visible {
+  outline: 3px solid #9a76ec;
+  outline-offset: 2px;
+}
+
+/* ── Login: "Need help?" line ── */
+.login-help {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 24px 0 0;
+  padding-top: 22px;
+  border-top: 1px solid #ece9f5;
+  font-size: 14px;
+  color: #1e1b4b;
+}
+
+.login-help svg {
+  width: 20px;
+  height: 20px;
+  color: #6d28d9;
+}
+
+.login-help a {
+  font-weight: 600;
+  color: #5b21b6;
+}
+
+.login-help a:focus-visible {
+  outline: 3px solid #9a76ec;
+  outline-offset: 3px;
+  border-radius: 4px;
+}
+
+/* ── Login: app-store badges (shown only when store links are configured) ── */
+.login-store-badges {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 12px;
+  margin-top: 22px;
+}
+
+.login-store-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 150px;
+  padding: 7px 14px;
+  border-radius: 9px;
+  background: #000;
+  color: #fff;
+  border: 1px solid #a6a6a6;
+  text-decoration: none;
+  line-height: 1.05;
+}
+
+.login-store-badge small {
+  display: block;
+  font-size: 11px;
+  letter-spacing: 0.02em;
+}
+
+.login-store-badge b {
+  display: block;
+  font-size: 18px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+
+.login-store-badge:focus-visible,
+.login-legal a:focus-visible {
+  outline: 3px solid #9a76ec;
+  outline-offset: 3px;
+}
+
+/* ── Login: "By signing in, you agree to ..." ── */
+.login-legal {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  margin: 22px 0 0;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--on-variant);
+}
+
+.login-legal img {
+  flex-shrink: 0;
+}
+
+.login-legal a {
+  color: var(--on-variant);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  text-decoration-color: currentColor;
+}
+
+.login-legal a:hover {
+  color: #5b21b6;
+}
+
+/* Phone and tablet layouts for the whole sign-in page (kept last so they win over the desktop rules above and in login.css). */
+/* ── Mobile: single column, content always fully visible ── */
+@media (max-width: 768px) {
+  /* Remove the fixed viewport lock on mobile so content is never clipped */
+  .login-page-root {
+    width: 100%;
+    height: auto;
+    min-height: 100svh;   /* svh = small viewport height, excludes mobile browser chrome */
+    overflow-x: hidden;
+    overflow-y: auto;
+  }
+
+  .login-layout {
+    grid-template-columns: 1fr;   /* single column */
+    height: auto;
+    min-height: 100svh;
+  }
+
+  /* Use flex-start + padding on inner div instead of justify-content:center
+     so content can never be clipped at the bottom on small viewports */
+  .login-form-panel {
+    min-height: 100svh;
+    overflow: hidden;
+  }
+
+  .login-form-main {
+    justify-content: flex-start;
+    overflow-y: visible;
+    padding: 40px 24px 24px;
+  }
+
+  .login-form-inner {
+    max-width: 100%;
+    width: 100%;
+  }
+
+  .login-title {
+    font-size: 32px;
+  }
+}
+
+/* Mid-size screens: give the form more room and shrink the hero's copy */
+@media (min-width: 769px) and (max-width: 1100px) {
+  .login-layout {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+
+@media (max-width: 400px) {
+  .login-form-main {
+    padding: 32px 20px 20px;
+  }
+
+  .login-brand-wrap {
+    gap: 12px;
+  }
+
+  .login-brand-aira {
+    zoom: 1.25;
+  }
+}

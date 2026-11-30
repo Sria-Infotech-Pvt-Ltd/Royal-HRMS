@@ -25,7 +25,7 @@ from apps.accounts.models import User
 from apps.accounts.services_onboarding import fully_onboarded_q, onboarding_q
 
 
-def _in_branch(queryset: QuerySet, branch) -> QuerySet:
+def in_branch(queryset: QuerySet, branch) -> QuerySet:
     """`branch` is a Branch instance or a branch name; matches the linked branch or the legacy name text."""
     if not branch:
         return queryset
@@ -35,6 +35,10 @@ def _in_branch(queryset: QuerySet, branch) -> QuerySet:
     if branch_pk is not None:
         condition |= Q(branch_fk_id=branch_pk)
     return queryset.filter(condition)
+
+
+# The old private name, kept for callers that still import it.
+_in_branch = in_branch
 
 
 def current_workforce(branch=None) -> QuerySet:

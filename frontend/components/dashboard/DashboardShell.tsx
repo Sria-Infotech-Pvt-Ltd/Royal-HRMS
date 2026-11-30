@@ -19,6 +19,8 @@ import LanguagePicker from "@/components/dashboard/LanguagePicker";
 import DashboardFooter from "@/components/dashboard/DashboardFooter";
 import { useFetch } from "@/hooks/useFetch";
 import TopNavLinks from "@/components/dashboard/TopNavLinks";
+import NavRail from "@/components/dashboard/NavRail";
+import { railGroups, workspaceRailItems } from "@/lib/navRail";
 import ProfileMenu from "@/components/dashboard/ProfileMenu";
 import { useOpenMenu } from "@/hooks/useOpenMenu";
 import { useViewedAccess } from "@/hooks/useViewedAccess";
@@ -123,19 +125,35 @@ export default function DashboardShell({
   // On the workspace the search offers exactly the pages the top bar does: the self-service modules (Leave, Documents ...) live in the
   // workspace's own tabs there, so listing them in the search would bring back what the bar leaves out.
   const searchItems = isEssPage ? topBar.flatMap(entry => (entry.kind === "link" ? [entry.item] : entry.items)) : navItems;
+  // The left rail (tablet width and up) lists the pages this person may open, grouped into icon sections. On the workspace it
+  // leaves out what the workspace's own tabs offer (as the old top bar did). The role home links are added as the bar adds them.
+  // A single pass over a few dozen pages: cheap enough to recompute each render (navItems itself is rebuilt every render).
+  const railItems = [
+    ...(hasHrDashboard && !isSuperuser ? [HR_DASHBOARD_NAV_ITEM] : []),
+    ...navItems,
+    ...(isTeamManager ? [{ ...TEAM_DASHBOARD_NAV_ITEM, label: "Manager Dashboard" }] : []),
+  ];
+  const canDecideExits = isSuperuser || (navSession.permissions ?? []).includes("separation.approve");
+  const rail = railGroups(isEssPage ? workspaceRailItems(railItems) : railItems, { canDecideExits });
 
   return (
-    <div className="flex flex-col h-screen overflow-hidden">
+    <div className="flex h-screen overflow-hidden">
+      <NavRail groups={rail} activeNavId={activeNavId} menu={menu} onNavigate={navigate} />
+      <div className="flex min-w-0 flex-1 flex-col">
 
       {/* ══════════════════ TOP NAV ══════════════════ */}
       <header className="topnav flex-wrap md:flex-nowrap">
         {/* Brand */}
         <BrandMark />
 
-        {/* Page links grouped into dropdowns. On the workspace (ESS) only the modules extra permissions add are shown. */}
-        {topBar.length > 0
-          ? <TopNavLinks bar={topBar} activeNavId={activeNavId} menu={menu} onNavigate={navigate} />
-          : <div className="flex-1" />}
+        {/* From tablet width up the pages are in the left rail; on a phone the bar keeps its links, collapsing into "Menu".
+            On the workspace (ESS) only the modules extra permissions add are shown there. */}
+        <div className="topnav-spacer" />
+        <div className="topnav-links">
+          {topBar.length > 0
+            ? <TopNavLinks bar={topBar} activeNavId={activeNavId} menu={menu} onNavigate={navigate} />
+            : <div className="flex-1" />}
+        </div>
 
         {/* Right-side utilities */}
         <div className="navright order-2 md:order-none">
@@ -163,8 +181,10 @@ export default function DashboardShell({
         {/* The ESS shell uses the reference's .module-page spacing
             (16px 24px 40px) instead of the standard page gutter.
             The Employee Directory is a "fit" page (as in the reference): the wrapper fills <main>
-            so the page header, KPIs and banner stay put and only the table body scrolls. */}
-        <div className={`${pathname.startsWith("/dashboard/ess") ? "px-4 sm:px-6 pt-4 pb-16 sm:pb-10" : isFitPage ? "px-4 py-3 md:px-5 md:pt-2 md:pb-2.5" : "px-6 py-4 md:px-10 md:py-6"}${isFitPage ? " flex-1 min-h-0 flex flex-col w-full max-w-[1400px] mx-auto" : ""}`}>
+            so the page header, KPIs and banner stay put and only the table body scrolls. It uses the
+            same full width and side gutters as the other pages (it used to be capped at 1400px and
+            centred, which left empty space at the sides on a wide screen). */}
+        <div className={`${pathname.startsWith("/dashboard/ess") ? "px-4 sm:px-6 pt-4 pb-16 sm:pb-10" : isFitPage ? "px-6 py-3 md:px-10 md:pt-4 md:pb-3" : "px-6 py-4 md:px-10 md:py-6"}${isFitPage ? " flex-1 min-h-0 flex flex-col w-full" : ""}`}>
           {/* Face ID: warm the models in the background, and nudge anyone who still needs to register. */}
           <FaceModelPreloader />
           <FaceRegistrationBanner />
@@ -177,6 +197,7 @@ export default function DashboardShell({
           it stays put at the bottom of the viewport (like the header stays
           put at the top) instead of scrolling away with page content. */}
       <DashboardFooter />
+      </div>
     </div>
   );
 }

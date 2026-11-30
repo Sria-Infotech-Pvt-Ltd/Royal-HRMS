@@ -1,0 +1,267 @@
+/* Sign-in page (app/login) and the forgot-password form. Moved out of globals.css; uses its tokens (--primary, --outline-v, ...) and its @keyframes spin. */
+
+/* ============================================================
+   LOGIN PAGE LAYOUT
+   ============================================================ */
+
+/* ── Desktop (default — two-column: image | form) ── */
+.login-page-root {
+  width: 100vw;
+  height: 100vh;
+  overflow: hidden;
+  background: #fff;
+}
+
+.login-layout {
+  display: grid;
+  grid-template-columns: 6fr 4fr;
+  width: 100%;
+  height: 100%;
+}
+
+/* White panel with a faint purple curve in the top-right corner; the grey footer band sits at the bottom. */
+.login-form-panel {
+  position: relative;
+  background: #fff;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  color: #1e1b4b;
+}
+
+.login-form-panel::before {
+  content: "";
+  position: absolute;
+  top: -140px;
+  right: -120px;
+  width: 340px;
+  height: 340px;
+  border-radius: 50%;
+  background: linear-gradient(135deg, #e6d9ff, #f7f2ff);
+  pointer-events: none;
+}
+
+.login-form-main {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  padding: 40px 44px 24px;
+}
+
+.login-form-inner {
+  width: 100%;
+  max-width: 440px;
+  margin: 0 auto;
+}
+
+.login-form-footer {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 14px 24px 16px;
+  background: #f4f3fa;
+  font-size: 13px;
+  color: #4b5563;
+}
+
+.login-form-footer-lang > div {
+  margin-top: 0 !important; /* LoginLanguageSwitch carries an inline top margin made for the old stacked layout */
+}
+
+/* ── Login: guaranteed input style (no Tailwind purge risk) ── */
+.login-input {
+  width: 100%;
+  padding: 12px 16px;
+  border: 1.5px solid var(--outline-v);
+  border-radius: var(--radius-lg);
+  background: var(--bg);
+  color: var(--on-bg);
+  font-size: 14px;
+  font-family: inherit;
+  outline: none;
+  transition: border-color 0.15s, background 0.15s;
+}
+
+.login-input:focus {
+  border-color: var(--primary);
+  background: #fff;
+}
+
+/* Placeholder dark enough to read (WCAG AA 4.5:1 on the light input background) */
+.login-input::placeholder {
+  color: #5f6b7e;
+}
+
+.login-input-pwd {
+  padding-right: 46px;
+}
+
+/* Field with a leading icon (mail, lock) */
+.login-input-icon-wrap {
+  position: relative;
+}
+
+.login-input-lead {
+  padding-left: 46px;
+  height: 52px;
+  background: #fff;
+}
+
+.login-field-icon {
+  position: absolute;
+  left: 14px;
+  top: 50%;
+  width: 20px;
+  height: 20px;
+  transform: translateY(-50%);
+  color: #5f6b7e;
+  pointer-events: none;
+}
+
+.login-input:focus-visible {
+  outline: 3px solid #9a76ec;
+  outline-offset: 2px;
+}
+
+/* ── Login: guaranteed submit button style ── */
+.login-submit-btn {
+  width: 100%;
+  padding: 14px 20px;
+  background: linear-gradient(100deg, #7c3aed, #5420ba);
+  color: #fff;
+  border: none;
+  border-radius: var(--radius-lg);
+  font-size: 15px;
+  font-weight: 600;
+  font-family: inherit;
+  letter-spacing: 0.01em;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  transition: background 0.15s;
+}
+
+.login-submit-arrow {
+  width: 20px;
+  height: 20px;
+}
+
+.login-submit-btn:hover {
+  background: linear-gradient(100deg, #6d28d9, #4c1d95);
+}
+
+.login-submit-btn:focus-visible,
+.login-forgot-btn:focus-visible,
+.login-pwd-toggle:focus-visible {
+  outline: 3px solid #9a76ec;
+  outline-offset: 3px;
+}
+
+.login-submit-btn:active {
+  background: #5b21b6;
+  transform: scale(0.99);
+}
+
+.login-submit-btn:disabled {
+  opacity: 0.7;
+  cursor: not-allowed;
+}
+
+/* ── Login: typography ── */
+.login-title {
+  font-size: 38px;
+  font-weight: 800;
+  line-height: 1.1;
+  margin: 0 0 6px;
+  color: #1e1b4b;
+  letter-spacing: -0.03em;
+}
+
+.login-subtitle {
+  font-size: 16px;
+  margin: 0 0 28px;
+  color: #4b5563;
+}
+
+/* ── Login: error banner ── */
+.login-error-banner {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 14px;
+  border-radius: var(--radius);
+  background: var(--error-c);
+  color: var(--error);
+  border: 1px solid #ffb3ae;
+  font-size: 13px;
+  margin-bottom: 16px;
+}
+
+/* ── Login: form field wrappers ── */
+.login-field {
+  margin-bottom: 16px;
+}
+
+/* ── Login: labels ── */
+.login-label {
+  display: block;
+  font-size: 14px;
+  font-weight: 600;
+  margin-bottom: 6px;
+  color: #1e1b4b;
+}
+
+/* ── Login: forgot password inline link-button ── */
+.login-forgot-btn {
+  background: none;
+  border: none;
+  padding: 0;
+  cursor: pointer;
+  font-size: 14px;
+  font-weight: 600;
+  color: #5b21b6;
+  font-family: inherit;
+}
+
+.login-forgot-btn:hover {
+  text-decoration: underline;
+}
+
+/* ── Login: password input wrapper + eye toggle ── */
+.login-pwd-wrap {
+  position: relative;
+}
+
+.login-pwd-toggle {
+  position: absolute;
+  right: 12px;
+  top: 50%;
+  transform: translateY(-50%);
+  background: none;
+  border: none;
+  cursor: pointer;
+  font-size: 18px;
+  line-height: 1;
+  padding: 4px;
+  color: var(--outline);
+}
+
+/* ── Login: button spinner ── */
+.login-spinner {
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  border: 2px solid rgba(255, 255, 255, 0.35);
+  border-top-color: #fff;
+  display: inline-block;
+  flex-shrink: 0;
+  animation: spin 0.7s linear infinite;
+}

@@ -1,0 +1,65 @@
+"use client";
+
+// The next few dated events: company holidays, this month's work anniversaries and the payroll pay date. Built from the holiday
+// calendar, the HR lifecycle widget and the payroll overview; anything the viewer may not see is simply left out.
+
+import Link from "next/link";
+import { useAfterMount } from "@/hooks/useAfterMount";
+import { useT } from "@/hooks/useI18n";
+import type { WorkforceDashboardData } from "@/hooks/useWorkforceDashboard";
+import { localIsoDate, upcomingEvents } from "@/lib/workforceDashboard";
+import { WfIcon } from "@/components/dashboard/WorkforceWidgets";
+import WidgetState from "./WidgetState";
+
+// Module-level so useAfterMount gets a stable function.
+const todayIso = () => localIsoDate(new Date());
+
+function dayParts(iso: string): { month: string; day: string } {
+  const [year, month, day] = iso.slice(0, 10).split("-").map(Number);
+  const date = new Date(year, month - 1, day);
+  return { month: date.toLocaleDateString("en-IN", { month: "short" }), day: String(day).padStart(2, "0") };
+}
+
+export default function UpcomingEventsCard({ data }: { data: WorkforceDashboardData }) {
+  const t = useT();
+  const today = useAfterMount(todayIso, "");   // the viewer's own day, read after mount
+  const { holidays, lifecycle, payroll } = data;
+  const events = today ? upcomingEvents({
+    today,
+    holidays: holidays.data?.holidays ?? [],
+    anniversaries: lifecycle.data?.upcoming_anniversaries?.employees ?? [],
+    payroll: payroll.data,
+  }) : [];
+
+  return (
+    <section className="wf-card wfx-card" aria-labelledby="wfx-events-title">
+      <header className="wfx-card-head">
+        <span className="wfx-head-ico">{WfIcon.calendar}</span>
+        <div>
+          <h2 id="wfx-events-title">{t("Upcoming events")}</h2>
+          <p>{t("Holidays, anniversaries and pay day")}</p>
+        </div>
+        <Link href="/dashboard/leave?tab=calendar" className="wf-link">{t("View calendar")}</Link>
+      </header>
+      <WidgetState
+        loading={!today || holidays.loading || lifecycle.loading} status={null} error={null}
+        isEmpty={events.length === 0} emptyText={t("Nothing scheduled in the coming weeks.")} onRetry={holidays.refetch}
+      >
+        <ul className="wfx-events">
+          {events.map(event => {
+            const { month, day } = dayParts(event.date);
+            return (
+              <li key={event.key}>
+                <Link href={event.href}>
+                  <span className="wfx-date"><small>{month}</small><b>{day}</b></span>
+                  <span className="wfx-event-text"><b>{event.title}</b><small>{event.detail}</small></span>
+                  <span className={`wfx-tag ${event.tone}`}>{event.tag}</span>
+                </Link>
+              </li>
+            );
+          })}
+        </ul>
+      </WidgetState>
+    </section>
+  );
+}

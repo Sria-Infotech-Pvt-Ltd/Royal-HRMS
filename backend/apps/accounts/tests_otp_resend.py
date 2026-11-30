@@ -78,7 +78,8 @@ class OtpResendTests(TestCase):
     def test_a_failed_email_does_not_block_the_next_attempt(self):
         with mock.patch(SEND, side_effect=RuntimeError('smtp down')):
             failed = self.client.post(reverse('forgot-password'), {'email': 'otp-user@test.com'}, format='json')
-        self.assertEqual(failed.status_code, 500)
+        # Same answer as for an unknown email (the failure is logged for the administrator), so it cannot reveal which accounts exist.
+        self.assertEqual(failed.status_code, 200)
         _, retry = self._ask()
         retry.assert_called_once()                       # not swallowed by the cooldown
         self.assertEqual(self._verify(self._issued_code(retry)).status_code, 200)

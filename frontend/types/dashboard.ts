@@ -110,6 +110,19 @@ export interface HRKPIs {
 
 export interface HRActionQueue {
   total_pending:          number;
+  // Extra kinds for the Workforce dashboard's priority inbox: null when the viewer may not act on that kind.
+  separation_pending?:    number | null;
+  /** Pending exits whose last working day is within a week. */
+  separation_due_soon?:   number | null;
+  /** Past the last working day without a finalized full-and-final settlement. */
+  settlement_pending?:    number | null;
+  wfh_pending?:           number | null;
+  face_id_pending?:       number | null;
+  timesheet_pending?:     number | null;
+  /** Probations ending within 30 days (or already ended), for people who can confirm employees. */
+  probation_due?:         number | null;
+  /** On probation with no probation period recorded (can never come due). */
+  probation_no_period?:   number | null;
   candidate_reviews:      number;
   leave_approvals:        number;
   attendance_corrections: number;
@@ -129,6 +142,14 @@ export interface RecruitmentFunnel {
   selected:             number;
   details_submitted:    number;
   onboarded:            number;
+  // Pipeline stages (each candidate in exactly one; rejected ones only in applications) and published openings.
+  applications?:        number;
+  screening?:           number;
+  interview?:           number;
+  offer?:               number;
+  hired?:               number;
+  /** Null for a branch-scoped viewer: job openings are not linked to a branch. */
+  open_positions?:      number | null;
 }
 
 export interface AttendanceSummary {
@@ -150,10 +171,14 @@ export interface HRLifecycleEmployee {
   anniversary_date?: string;
 }
 
+export interface HRUpcomingAnniversary { key: string; full_name: string; years_completed: number; anniversary_date: string }
+
 export interface HREmployeeLifecycle {
   new_joiners:        { count: number; employees: HRLifecycleEmployee[] };
   notice_period:      { count: number; employees: HRLifecycleEmployee[] };
   work_anniversaries: { count: number; employees: HRLifecycleEmployee[] };
+  /** The next 30 days, across the month end. */
+  upcoming_anniversaries?: { count: number; employees: HRUpcomingAnniversary[] };
 }
 
 export interface AttendancePunch {
@@ -220,3 +245,18 @@ export interface LifecycleActionRow {
   state: LifecycleActionState;
   link: string;
 }
+
+// ── Workforce dashboard: payroll overview (backend/apps/dashboard/views/module_overviews.py PayrollOverviewView) ──
+export interface PayrollOverview {
+  blocked:              number;
+  employee_count:       number;
+  cycle_label:          string;
+  cycle_status_display: string;
+  /** Raw PayrollCycle.status, "" when no cycle exists yet. */
+  cycle_status:         string;
+  cycle_start:          string;
+  cycle_end:            string;
+  pay_date:             string;
+}
+
+export interface HeadcountTrendPoint { label: string; count: number }

@@ -1,6 +1,12 @@
 import type { Metadata } from "next";
 import "./globals.css";
 import "./aira-theme.css";
+import "./workforce-dashboard.css";
+import "./nav-rail.css";
+import "./login.css";
+import "./login-hero.css";
+import "./login-forgot.css";
+import "./login-parts.css";
 import "./ess-theme.css";
 import "./directory-theme.css";
 import "./new-ui-bridge.css";
@@ -14,6 +20,7 @@ import "./responsive.css";
 import "@tabler/icons-webfont/dist/tabler-icons.min.css";
 import SessionExpiredOverlay from "@/components/SessionExpiredOverlay";
 import VoiceCommandButton from "@/components/VoiceCommandButton";
+import CookieNotice from "@/components/CookieNotice";
 import { ToastProvider } from "@/components/ToastProvider";
 import { DialogProvider } from "@/components/DialogProvider";
 import { THEME_BOOT_SCRIPT } from "@/lib/theme";
@@ -56,6 +63,7 @@ export default function RootLayout({
               Lives here, not inside DashboardShell, so it isn't tied to the
               dashboard route tree or duplicated per role. */}
           <VoiceCommandButton />
+          <CookieNotice />
           </DialogProvider>
         </ToastProvider>
         <SessionExpiredOverlay />

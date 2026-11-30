@@ -35,3 +35,34 @@ def current_holder_ids(position) -> list:
 
 def active_user_ids() -> list:
     return list(User.objects.filter(is_active=True).values_list('id', flat=True))
+
+
+# ── Ending sessions at once (security events) ────────────────────────────────────────────────────────────────────────────────
+# Blacklisting refresh tokens stops a session at its next renewal, but an access token already issued is a signed, stateless
+# token that stays valid for up to 15 minutes. For a security event (password reset or change, deactivation, "sign out
+# everyone") that is too long, so the time of the event is also kept in the shared cache (Redis in production) and
+# CookieJWTAuthentication refuses any access token issued before it. Permission changes keep using force_relogin alone: a
+# few minutes' delay there is harmless and does not throw an administrator out mid-edit.
+_SESSION_CUTOFF_KEY = 'auth:session_cutoff:{}'
+_SESSION_CUTOFF_TTL_SECONDS = 15 * 60 + 60   # the access-token lifetime plus a margin; older tokens have expired anyway
+
+
+def end_sessions_now(user_ids) -> int:
+    """force_relogin, and also refuse the users' already-issued access tokens from this second on. Returns sessions ended."""
+    import time
+
+    from django.core.cache import cache
+
+    ids = list(user_ids)
+    ended = force_relogin(ids)
+    now = int(time.time())
+    cache.set_many({_SESSION_CUTOFF_KEY.format(user_id): now for user_id in ids}, timeout=_SESSION_CUTOFF_TTL_SECONDS)
+    return ended
+
+
+def issued_before_cutoff(user_id, issued_at) -> bool:
+    """True when an access token issued at `issued_at` (epoch seconds) predates a security sign-out of this user."""
+    from django.core.cache import cache
+
+    cutoff = cache.get(_SESSION_CUTOFF_KEY.format(user_id))
+    return cutoff is not None and int(issued_at or 0) < cutoff

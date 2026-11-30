@@ -14,11 +14,19 @@ beforeEach(() => { push.mockReset(); back.mockReset(); });
 afterEach(cleanup);
 
 describe("the footer", () => {
-  it("shows the AIRA mark (not two letters) and has no footer links", () => {
+  it("shows the AIRA mark (not two letters), the maker's copyright and the legal links", () => {
     const { container } = render(<DashboardFooter />);
     expect(container.querySelector(".footer-logo svg")).toBeTruthy();
     expect(container.querySelector(".footer-logo")?.textContent).toBe("");
-    expect(container.querySelector(".footer-links")).toBeNull();
+    expect(container.textContent).toContain(`© ${new Date().getFullYear()} Sria Infotech Pvt Ltd. All rights reserved.`);
+    const links = within(screen.getByRole("navigation", { name: "Legal" })).getAllByRole("link");
+    expect(links.map(link => [link.textContent, link.getAttribute("href")])).toEqual([
+      ["Terms & Conditions", "https://www.sriainfotech.com/terms-and-conditions/"],
+      ["Privacy Policy", "/dashboard/privacy"],
+      ["Cookie Policy", "/cookie-policy"],
+      ["Security", "/dashboard/security"],
+    ]);
+    expect(links[0].getAttribute("target")).toBe("_blank");   // the maker's page opens in a new tab
     expect(screen.queryAllByRole("button")).toHaveLength(0);
   });
 });

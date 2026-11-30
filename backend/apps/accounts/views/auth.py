@@ -150,39 +150,43 @@ class LoginView(APIView):
         email    = serializer.validated_data['email']
         password = serializer.validated_data['password']
 
-        return self._authenticate(request, email, password)
+        return self._authenticate(request, email, password, serializer.validated_data['remember_me'])
 
-    def _authenticate(self, request, email, password):
-        try:
-            user = (
-                User.objects
-                    .get(email__iexact=email)
-            )
-        except User.DoesNotExist:
-            return error('Invalid email or password.', http_status=status.HTTP_401_UNAUTHORIZED)
+    def _authenticate(self, request, email, password, remember_me=True):
+        from apps.accounts.services_login_security import record_account_locked, spend_password_check_time
+
+        # Unknown email, wrong password and a locked account all get the same answer in about the same time, so this form cannot be
+        # used to learn which addresses have accounts. The owner of a locked account is told by email (record_account_locked).
+        invalid = error('Invalid email or password.', http_status=status.HTTP_401_UNAUTHORIZED)
+        user = User.objects.filter(email__iexact=email).first()
+        if user is None:
+            spend_password_check_time(password)
+            return invalid
+
+        if user.is_locked():
+            spend_password_check_time(password)  # a locked account never has its real password checked
+            ip = get_client_ip(request)
+            logger.warning('Sign-in refused for locked user %s from %s', user.pk, ip)
+            AuditLog.objects.create(user=user, action='login_refused_locked', module='accounts', ip_address=ip)
+            return invalid
+
+        if not user.check_password(password):
+            was_locked = user.locked_until is not None
+            user.increment_failed_login()
+            ip = get_client_ip(request)
+            logger.warning('Failed login attempt for user %s from %s (attempt %d)', user.pk, ip, user.failed_login_attempts)
+            AuditLog.objects.create(user=user, action='login_failed', module='accounts', ip_address=ip,
+                                    changes={'attempt': user.failed_login_attempts})
+            if not was_locked and user.locked_until is not None and user.is_active:   # no email to a former employee
+                record_account_locked(user, ip)
+            return invalid
 
         if not user.is_active:
+            # Only someone who knows the password learns the account is deactivated.
             return error(
                 'Your account has been deactivated. Please contact the administrator.',
                 http_status=status.HTTP_403_FORBIDDEN,
             )
-
-        if user.is_locked():
-            remaining = user.locked_until - timezone.now()
-            minutes   = int(remaining.total_seconds() // 60) + 1
-            return error(
-                f'Account locked due to multiple failed login attempts. '
-                f'Try again in {minutes} minute(s).',
-                http_status=status.HTTP_403_FORBIDDEN,
-            )
-
-        if not user.check_password(password):
-            user.increment_failed_login()
-            logger.warning(
-                'Failed login attempt for %s from %s (attempt %d)',
-                email, get_client_ip(request), user.failed_login_attempts,
-            )
-            return error('Invalid email or password.', http_status=status.HTTP_401_UNAUTHORIZED)
 
         ip = get_client_ip(request)
         user.reset_failed_login(ip_address=ip)
@@ -190,11 +194,13 @@ class LoginView(APIView):
         on_first_login(user)
 
         refresh = RoleBasedRefreshToken.for_user(user)
+        from apps.accounts.services_session import apply_remember_choice
+        apply_remember_choice(refresh, remember_me)
 
         AuditLog.objects.create(
             user=user, action='login', module='accounts', ip_address=ip,
         )
-        logger.info('User %s logged in from %s', email, ip)
+        logger.info('User %s logged in from %s', user.pk, ip)
 
         from apps.accounts.services_session import login_user_payload, set_auth_cookies
         resp = success('Login successful.', data={'user': login_user_payload(user)})
@@ -231,16 +237,15 @@ class TokenRefreshAPIView(APIView):
             serializer.is_valid(raise_exception=True)
         except (TokenError, InvalidToken):
             return error('Token is invalid or expired.', http_status=status.HTTP_401_UNAUTHORIZED)
+        from apps.accounts.services_session import is_persistent, set_access_cookie, set_refresh_cookie
+        validated = serializer.validated_data
+        # Keep the "Remember me" choice: a session-only sign-in must not turn into a 7-day cookie when it refreshes.
+        # The rotated refresh token carries the claim; without rotation, the presented token still does.
+        persistent = is_persistent(RefreshToken(validated.get('refresh', refresh_str), verify=False))
         resp = success('Token refreshed successfully.', data={})
-        resp.set_cookie(
-            'royal_access_token', serializer.validated_data['access'],
-            max_age=900, httponly=True, secure=not settings.DEBUG, samesite='Lax', domain=None,
-        )
-        if 'refresh' in serializer.validated_data:
-            resp.set_cookie(
-                'royal_refresh_token', serializer.validated_data['refresh'],
-                max_age=604800, httponly=True, secure=not settings.DEBUG, samesite='Lax', domain=None,
-            )
+        set_access_cookie(resp, validated['access'], persistent)
+        if 'refresh' in validated:
+            set_refresh_cookie(resp, validated['refresh'], persistent)
         return resp
 
 
@@ -259,7 +264,7 @@ class LogoutView(APIView):
             user=request.user, action='logout', module='accounts',
             ip_address=get_client_ip(request),
         )
-        logger.info('User %s logged out', request.user.email)
+        logger.info('User %s logged out', request.user.pk)
         resp = success('Logged out successfully.')
         resp.delete_cookie('royal_access_token', path='/')
         resp.delete_cookie('royal_refresh_token', path='/')
@@ -291,30 +296,26 @@ class ForgotPasswordView(APIView):
         # code from the email they are looking at into a form that now expects a different one. Answer the same as a fresh send.
         cooldown = timedelta(seconds=getattr(settings, 'OTP_RESEND_COOLDOWN_SECONDS', 60))
         if OTPVerification.objects.filter(user=user, is_used=False, created_at__gte=timezone.now() - cooldown).exists():
-            logger.info('OTP requested again within the cooldown for %s: keeping the code already sent', user.email)
+            logger.info('OTP requested again within the cooldown for user %s: keeping the code already sent', user.pk)
+            return success('OTP sent to your email address. It is valid for 10 minutes.')
+
+        # A failure below is logged for the administrator, but the caller gets the same answer as for an unknown email: an error
+        # that only real accounts can reach would tell an outsider which addresses exist.
+        try:
+            otp_record, plain_otp = OTPVerification.create_for_user(user)
+        except Exception:
+            logger.exception('Failed to create OTP for user %s', user.pk)
             return success('OTP sent to your email address. It is valid for 10 minutes.')
 
         try:
-            otp_record, plain_otp = OTPVerification.create_for_user(user)
-        except Exception as exc:
-            logger.exception('Failed to create OTP for %s: %s', user.email, exc)
-            return error(
-                'Could not generate OTP. Please try again later.',
-                http_status=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            )
-
-        try:
             send_otp_email(user.email, plain_otp, user.full_name)
-        except Exception as exc:
+        except Exception:
             # No email went out, so this code is useless: free the cooldown so the person's next try sends a fresh one.
             OTPVerification.objects.filter(pk=otp_record.pk).update(is_used=True)
-            logger.exception('Failed to send OTP email to %s: %s', user.email, exc)
-            return error(
-                'Failed to send OTP email. Please check your SMTP settings or try again later.',
-                http_status=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            )
+            logger.exception('Failed to send OTP email to user %s', user.pk)
+            return success('OTP sent to your email address. It is valid for 10 minutes.')
 
-        logger.info('OTP sent to %s', user.email)
+        logger.info('OTP sent to user %s', user.pk)
         return success('OTP sent to your email address. It is valid for 10 minutes.')
 
 
@@ -336,7 +337,8 @@ class VerifyOTPView(APIView):
         try:
             user = User.objects.get(email__iexact=email, is_active=True)
         except User.DoesNotExist:
-            return error('No active account found with this email address.')
+            # Same answer as a real account with no code pending, so this step cannot be used to test which emails exist.
+            return error('No OTP found. Please request a new OTP.')
 
         otp_obj = (
             OTPVerification.objects
@@ -367,7 +369,7 @@ class VerifyOTPView(APIView):
             otp_obj.save(update_fields=['is_used'])
             reset_token = PasswordResetToken.create_for_user(user)
 
-        logger.info('OTP verified for %s', email)
+        logger.info('OTP verified for user %s', user.pk)
         return success('OTP verified successfully.', data={'reset_token': str(reset_token.id)})
 
 
@@ -420,6 +422,11 @@ class ResetPasswordView(APIView):
             from apps.accounts.services_onboarding import on_password_set
             on_password_set(user)
 
+        # A reset is how someone takes back an account they think is compromised: end every session the old password opened,
+        # on every device, so whoever stole one cannot keep using it.
+        from apps.accounts.services_sessions import end_sessions_now
+        end_sessions_now([user.id])
+
         AuditLog.objects.create(
             user=user, action='account_activated' if is_activation else 'password_reset', module='accounts',
             ip_address=get_client_ip(request),
@@ -439,8 +446,8 @@ class ResetPasswordView(APIView):
                     'password_reset', 'security', str(user.id), category='system',
                 )
         except Exception:
-            logger.exception('Failed to send password-reset notification for %s', user.email)
-        logger.info('Password reset for %s', user.email)
+            logger.exception('Failed to send password-reset notification for user %s', user.pk)
+        logger.info('Password reset for user %s', user.pk)
         return success(
             'Your account is now active. Please log in.' if is_activation else
             'Password has been reset successfully. Please log in with your new password.'
@@ -542,19 +549,15 @@ class ChangePasswordView(APIView):
         from apps.accounts.services_onboarding import on_password_set
         on_password_set(user)
 
-        # Blacklist the refresh token so the old session cannot be reused
-        refresh_str = request.COOKIES.get('royal_refresh_token')
-        if refresh_str:
-            try:
-                RefreshToken(refresh_str).blacklist()
-            except TokenError:
-                pass
+        # End every session the old password opened (this device and any other), so a stolen session cannot outlive the change.
+        from apps.accounts.services_sessions import end_sessions_now
+        end_sessions_now([user.id])
 
         AuditLog.objects.create(
             user=user, action='account_activated' if is_first_activation else 'password_changed', module='accounts',
             ip_address=get_client_ip(request),
         )
-        logger.info('Password changed for %s', user.email)
+        logger.info('Password changed for user %s', user.pk)
         resp = success('Password changed successfully. Please log in again with your new password.')
         resp.delete_cookie('royal_access_token', path='/')
         resp.delete_cookie('royal_refresh_token', path='/')

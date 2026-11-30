@@ -356,7 +356,7 @@ class HRActionQueueView(APIView):
         cache_key = f'dashboard:hr:action_queue:{branch or "all"}'
         cached = cache.get(cache_key)
         if cached is not None:
-            return success('Action queue retrieved.', data=cached)
+            return success('Action queue retrieved.', data={**cached, **_approval_extras(request.user, branch)})
 
         from apps.accounts.models import User
         from apps.attendance.models import AttendanceCorrection
@@ -371,11 +371,14 @@ class HRActionQueueView(APIView):
         expense_qs    = Expense.objects.filter(status='pending')
         onboarding_qs = User.objects.filter(onboarding_status=User.ONBOARDING_SUBMITTED, is_active=True)
         if branch:
-            candidate_qs  = candidate_qs.filter(branch__branch_name=branch)
-            leave_qs      = leave_qs.filter(employee__branch=branch)
-            correction_qs = correction_qs.filter(employee__branch=branch)
-            expense_qs    = expense_qs.filter(employee__branch=branch)
-            onboarding_qs = onboarding_qs.filter(branch=branch)
+            # Same branch matching as the headcount (any case, or the linked branch), so a differently typed branch never reads 0.
+            from apps.accounts.services_headcount import in_branch
+            people        = in_branch(User.objects.all(), branch)
+            candidate_qs  = candidate_qs.filter(branch__branch_name__iexact=str(branch).strip())
+            leave_qs      = leave_qs.filter(employee__in=people)
+            correction_qs = correction_qs.filter(employee__in=people)
+            expense_qs    = expense_qs.filter(employee__in=people)
+            onboarding_qs = onboarding_qs.filter(pk__in=people)
 
         candidate_reviews      = candidate_qs.count()
         leave_approvals        = leave_qs.count()
@@ -395,8 +398,78 @@ class HRActionQueueView(APIView):
             'separation_requests':     0,
         }
         cache.set(cache_key, data, _TTL_ACTION_QUEUE)
-        return success('Action queue retrieved.', data=data)
+        # Not cached with the counts above: each depends on what this viewer may approve, not just on the branch.
+        return success('Action queue retrieved.', data={**data, **_approval_extras(request.user, branch)})
 
+
+# Days ahead that a probation end counts as "due for confirmation" on the dashboard.
+_PROBATION_DUE_WINDOW_DAYS = 30
+
+
+def _approval_extras(user, branch):
+    """Work beyond the cached action queue, for the Workforce dashboard's priority inbox: pending separations (and how many end
+    within a week), settlements still open after the last working day, work-from-home requests, Face ID registrations and
+    submitted timesheets, plus probations ending within 30 days. Each is the count for the viewer's branch, without the viewer's
+    own requests (nobody decides their own), or None when the viewer may not act on that kind (so the inbox leaves it out).
+    These are additive keys; total_pending above keeps its meaning (other widgets add some of these kinds to it themselves)."""
+    from apps.accounts.models import User
+    from apps.accounts.services_headcount import in_branch
+    from apps.attendance.models import FaceRegistrationRequest
+    from apps.attendance.models_timesheet import STATUS_SUBMITTED, Timesheet
+    from apps.hrms.models import (
+        REQ_L2_PENDING, REQ_PENDING, SEP_APPROVED, SEP_PENDING, SEP_SETTLEMENT_FINALIZED, SEP_STAGE2_PENDING,
+        SeparationRequest, WorkFromHomeRequest,
+    )
+
+    people = in_branch(User.objects.all(), branch) if branch else None
+    today = timezone.localdate()
+
+    def scoped(queryset):
+        queryset = queryset.exclude(employee=user)
+        return queryset if people is None else queryset.filter(employee__in=people)
+
+    def count_if(permission, queryset):
+        return scoped(queryset).count() if _has_perm(user, permission) else None
+
+    pending_exits = SeparationRequest.objects.filter(status__in=[SEP_PENDING, SEP_STAGE2_PENDING])
+    unsettled = (
+        SeparationRequest.objects.filter(status=SEP_APPROVED, proposed_last_working_day__lt=today)
+        .exclude(settlement__status=SEP_SETTLEMENT_FINALIZED)
+    )
+    return {
+        'separation_pending': count_if('separation.approve', pending_exits),
+        # Pending exits whose last working day is within a week: urgent, or the settlement misses the pay run.
+        'separation_due_soon': count_if('separation.approve', pending_exits.filter(proposed_last_working_day__lte=today + timezone.timedelta(days=7))),
+        # Past the last working day with no finalized full-and-final settlement.
+        'settlement_pending': count_if('separation.approve', unsettled),
+        'wfh_pending': count_if('wfh.approve', WorkFromHomeRequest.objects.filter(status__in=[REQ_PENDING, REQ_L2_PENDING])),
+        'face_id_pending': count_if('facial_recognition.approve', FaceRegistrationRequest.objects.filter(status=FaceRegistrationRequest.STATUS_PENDING)),
+        'timesheet_pending': count_if('timesheet.approve', Timesheet.objects.filter(status=STATUS_SUBMITTED)),
+        **_probation_counts(user, people),
+    }
+
+
+def _probation_counts(user, people):
+    """For people who can confirm employees (employees.confirm, the Confirmation action's own check): employees on probation
+    whose period (from the joining date) ends within 30 days or already ended, and those on probation with no period recorded
+    (they can never come due, so they are counted separately). Both None for anyone else. Confirmation is never automatic."""
+    from dateutil.relativedelta import relativedelta
+
+    from apps.accounts.models import User
+
+    if not _has_perm(user, 'employees.confirm'):
+        return {'probation_due': None, 'probation_no_period': None}
+    horizon = timezone.localdate() + timezone.timedelta(days=_PROBATION_DUE_WINDOW_DAYS)
+    on_probation = (people if people is not None else User.objects.all()).filter(
+        is_active=True, employment_status=User.EMPLOYMENT_STATUS_PROBATION,
+    ).values_list('date_of_joining', 'probation_period_months')
+    due = no_period = 0
+    for joined, months in on_probation:
+        if joined is None or months is None:
+            no_period += 1
+        elif joined + relativedelta(months=months) <= horizon:
+            due += 1
+    return {'probation_due': due, 'probation_no_period': no_period}
 
 def push_leave_update(approving_user_id) -> None:
     """
@@ -423,11 +496,14 @@ def push_leave_update(approving_user_id) -> None:
     )
     correction_qs = AttendanceCorrection.objects.filter(status=AttendanceCorrection.STATUS_PENDING)
     if branch:
-        leave_qs      = leave_qs.filter(employee__branch=branch)
-        expense_qs    = expense_qs.filter(employee__branch=branch)
-        onboarding_qs = onboarding_qs.filter(branch=branch)
-        candidate_qs  = candidate_qs.filter(branch__branch_name=branch)
-        correction_qs = correction_qs.filter(employee__branch=branch)
+        # Matched like HRActionQueueView (and the headcount), so the pushed counts equal the fetched ones.
+        from apps.accounts.services_headcount import in_branch
+        people        = in_branch(User.objects.all(), branch)
+        leave_qs      = leave_qs.filter(employee__in=people)
+        expense_qs    = expense_qs.filter(employee__in=people)
+        onboarding_qs = onboarding_qs.filter(pk__in=people)
+        candidate_qs  = candidate_qs.filter(branch__branch_name__iexact=str(branch).strip())
+        correction_qs = correction_qs.filter(employee__in=people)
 
     leave_approvals        = leave_qs.count()
     expense_claims         = expense_qs.count()
@@ -472,27 +548,57 @@ def push_leave_update(approving_user_id) -> None:
 # ─── HR Recruitment Funnel ────────────────────────────────────────────────────
 
 class HRRecruitmentFunnelView(APIView):
+    """Candidate pipeline counts. Needs recruitment.view as well as dashboard access (every recruitment API checks it), and is
+    scoped to the viewer's branch like the rest of the HR dashboard (_hr_dashboard_branch)."""
     permission_classes = [IsAuthenticated]
 
     def get(self, request):
-        if not _is_hr_or_admin(request.user):
+        if not _is_hr_or_admin(request.user) or not _has_perm(request.user, 'recruitment.view'):
             return error(_DENIED, http_status=403)
 
-        cached = cache.get('dashboard:hr:recruitment:funnel')
+        branch = _hr_dashboard_branch(request.user)
+        # v3: scoped by branch; the key carries it so one branch's counts are never served to another.
+        cache_key = f'dashboard:hr:recruitment:funnel:v3:{branch or "all"}'
+        cached = cache.get(cache_key)
         if cached is not None:
             return success('Recruitment funnel retrieved.', data=cached)
 
-        from apps.recruitment.models import Candidate
-
-        data = {
-            'interviews_scheduled': Candidate.objects.filter(status=Candidate.STATUS_INTERVIEW_SCHEDULED).count(),
-            'interviewed':          Candidate.objects.filter(status=Candidate.STATUS_INTERVIEW_DONE).count(),
-            'selected':             Candidate.objects.filter(status=Candidate.STATUS_SELECTED).count(),
-            'details_submitted':    Candidate.objects.filter(details_filled=True).count(),
-            'onboarded':            Candidate.objects.filter(status=Candidate.STATUS_CONVERTED).count(),
-        }
-        cache.set('dashboard:hr:recruitment:funnel', data, _TTL_FUNNEL)
+        data = _recruitment_funnel_counts(branch)
+        cache.set(cache_key, data, _TTL_FUNNEL)
         return success('Recruitment funnel retrieved.', data=data)
+
+
+def _recruitment_funnel_counts(branch):
+    """Candidate counts per status, folded into the five pipeline stages the dashboard shows, plus the published openings.
+    `branch` is a branch name, or None for company-wide."""
+    from django.db.models import Count
+
+    from apps.recruitment.models import Candidate, JobOpening
+
+    candidates = Candidate.objects.order_by()
+    if branch:
+        candidates = candidates.filter(branch__branch_name__iexact=str(branch).strip())
+    by_status = dict(candidates.values('status').annotate(total=Count('id')).values_list('status', 'total'))
+
+    def total(*statuses):
+        return sum(by_status.get(status, 0) for status in statuses)
+
+    return {
+        # The original fields, unchanged (other screens read them).
+        'interviews_scheduled': total(Candidate.STATUS_INTERVIEW_SCHEDULED),
+        'interviewed':          total(Candidate.STATUS_INTERVIEW_DONE),
+        'selected':             total(Candidate.STATUS_SELECTED),
+        'details_submitted':    candidates.filter(details_filled=True).count(),
+        'onboarded':            total(Candidate.STATUS_CONVERTED),
+        # Pipeline stages: every candidate is in exactly one; rejected candidates are counted only in applications.
+        'applications':         sum(by_status.values()),
+        'screening':            total(Candidate.STATUS_PENDING, Candidate.STATUS_SCREENING),
+        'interview':            total(Candidate.STATUS_INTERVIEW_SCHEDULED, Candidate.STATUS_INTERVIEW_DONE),
+        'offer':                total(Candidate.STATUS_SELECTED, Candidate.STATUS_OFFER_SENT),
+        'hired':                total(Candidate.STATUS_CONVERTED),
+        # Job openings are not linked to a branch, so a branch-scoped viewer gets None rather than the company's count.
+        'open_positions':       None if branch else JobOpening.objects.filter(status=JobOpening.STATUS_PUBLISHED).count(),
+    }
 
 
 # ─── HR Attendance Summary ────────────────────────────────────────────────────
@@ -505,7 +611,8 @@ class HRAttendanceSummaryView(APIView):
             return error(_DENIED, http_status=403)
 
         today = timezone.localdate()
-        cache_key = f'dashboard:hr:attendance_summary:{today.isoformat()}'
+        branch = _hr_dashboard_branch(request.user)
+        cache_key = f'dashboard:hr:attendance_summary:{today.isoformat()}:{branch or "all"}'
         cached = cache.get(cache_key)
         if cached is not None:
             return success('Attendance summary retrieved.', data=cached)
@@ -513,9 +620,15 @@ class HRAttendanceSummaryView(APIView):
         from apps.attendance.models import AttendanceRecord
         from apps.attendance.services_hr import CAME_IN
 
+        records = AttendanceRecord.objects.filter(date=today)
+        if branch:
+            # Matched like the headcount (services_headcount._in_branch): branch name in any case, or the linked branch.
+            from apps.accounts.models import User
+            from apps.accounts.services_headcount import _in_branch
+
+            records = records.filter(employee__in=_in_branch(User.objects.all(), branch))
         counts = dict(
-            AttendanceRecord.objects
-            .filter(date=today)
+            records
             .values('status')
             .annotate(n=Count('id'))
             .values_list('status', 'n')
@@ -529,7 +642,7 @@ class HRAttendanceSummaryView(APIView):
                           counts.get(AttendanceRecord.STATUS_HALF_DAY, 0) +
                           counts.get(AttendanceRecord.STATUS_INCOMPLETE, 0),
             'absent':     counts.get(AttendanceRecord.STATUS_ABSENT, 0),
-            'late':       AttendanceRecord.objects.filter(date=today, status__in=CAME_IN).filter(
+            'late':       records.filter(status__in=CAME_IN).filter(
                               Q(status=AttendanceRecord.STATUS_LATE) | Q(is_late=True)).count(),
             'leave':      counts.get(AttendanceRecord.STATUS_ON_LEAVE, 0),
             'weekly_off': counts.get(AttendanceRecord.STATUS_WEEKLY_OFF, 0),

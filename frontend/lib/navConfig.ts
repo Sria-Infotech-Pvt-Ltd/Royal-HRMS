@@ -118,6 +118,18 @@ export type BarEntry =
   | { kind: "link"; item: NavItem }
   | { kind: "menu"; id: string; title: string; items: NavItem[] };
 
+const sectionIdOf = (section: NavSection) => section.section.toLowerCase().replace(/\W+/g, "-");
+
+/** The id of the top-bar section a page belongs to ("workforce", "time-pay", ...), or undefined for a page outside ALL_NAV. */
+export function navSectionOf(itemId: string): string | undefined {
+  let current: NavSection | undefined;
+  for (const entry of ALL_NAV) {
+    if (isSection(entry)) current = entry;
+    else if (entry.id === itemId) return current ? sectionIdOf(current) : undefined;
+  }
+  return undefined;
+}
+
 export interface NavGroups {
   bar: BarEntry[];
   /** The pages shown in the profile menu. */
@@ -144,7 +156,7 @@ export function groupNav(entries: NavEntry[]): NavGroups {
     const inMenu = items.filter(item => !item.pinned);
     items.filter(item => item.pinned).forEach(item => groups.bar.push({ kind: "link", item }));
     if (inMenu.length === 1) groups.bar.push({ kind: "link", item: inMenu[0] });
-    else if (inMenu.length > 1) groups.bar.push({ kind: "menu", id: section.section.toLowerCase().replace(/\W+/g, "-"), title: section.section, items: inMenu });
+    else if (inMenu.length > 1) groups.bar.push({ kind: "menu", id: sectionIdOf(section), title: section.section, items: inMenu });
   }
   return groups;
 }

@@ -10,10 +10,12 @@ import { useFetch } from "@/hooks/useFetch";
 import { API } from "@/lib/api/endpoints";
 import { buildApprovalsLink } from "@/lib/approvalLink";
 import { useT } from "@/hooks/useI18n";
+import { usePermission } from "@/hooks/usePermission";
 
 interface HeadcountPoint { label: string; count: number }
 interface LeavePoint { label: string; month?: string; approved: number; rejected: number }
-interface PayrollCostPoint { label: string; amount: number }
+/** `amount` is an exact decimal string from the API (money is never sent as a float); parsed only to draw the bars. */
+interface PayrollCostPoint { label: string; amount: string }
 
 function LoadingRow() {
   const t = useT();
@@ -150,8 +152,11 @@ function formatInr(amount: number): string {
 
 export function PayrollCostTrendCard() {
   const t = useT();
-  const { data, loading } = useFetch<{ series: PayrollCostPoint[] }>(API.dashboard.payrollCostTrend);
-  const series = data?.series ?? [];
+  // Net pay totals need payroll.view (the endpoint refuses without it): without it nothing is requested or shown.
+  const canViewPayroll = usePermission("payroll.view");
+  const { data, loading } = useFetch<{ series: PayrollCostPoint[] }>(canViewPayroll ? API.dashboard.payrollCostTrend : null);
+  if (!canViewPayroll) return null;
+  const series = (data?.series ?? []).map(point => ({ label: point.label, amount: Number(point.amount) }));
   const max = Math.max(1, ...series.map(s => s.amount));
 
   return (

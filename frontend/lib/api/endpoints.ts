@@ -6,6 +6,7 @@ export const API = {
     verifyOtp: "/verify-otp/",
     resetPassword: "/reset-password/",
     changePassword: "/change-password/",
+    signOutEveryone: "/security/sign-out-everyone/",
     inviteCheck: (token: string) => `/invite/${token}/`,
     adminResetCheck: (token: string) => `/password-reset-link/${token}/`,
     onboardingLink: "/onboarding/link/",

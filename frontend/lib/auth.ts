@@ -20,16 +20,32 @@ export interface UserInfo {
   is_superuser:      boolean;
 }
 
-export function saveAuth(user: UserInfo) {
+// Set while the person signed in with "Remember me" unticked: the marker cookies below are then session cookies too, like
+// the httpOnly token cookies the server set, so closing the browser signs them out completely. Holds no data, only "1".
+const SESSION_ONLY_COOKIE = "royal_hrms_session_only";
+
+function isSessionOnly(): boolean {
+  return typeof document !== "undefined" && document.cookie.split("; ").some(row => row === `${SESSION_ONLY_COOKIE}=1`);
+}
+
+/**
+ * Store the signed-in user's marker cookies. `persistent` is the "Remember me" choice at sign-in; later calls (status
+ * updates) leave it out and keep whatever was chosen then.
+ */
+export function saveAuth(user: UserInfo, persistent?: boolean) {
+  const keep = persistent ?? !isSessionOnly();
+  const lifetime = keep ? `; max-age=${COOKIE_MAX_AGE}` : "";
+  document.cookie = keep ? `${SESSION_ONLY_COOKIE}=; path=/; max-age=0` : `${SESSION_ONLY_COOKIE}=1; path=/; samesite=lax`;
   // Signal cookie — lets middleware know the user is authenticated
-  document.cookie = `${AUTH_COOKIE}=1; path=/; max-age=${COOKIE_MAX_AGE}; samesite=lax`;
+  document.cookie = `${AUTH_COOKIE}=1; path=/${lifetime}; samesite=lax`;
   // User info cookie — lets server components and middleware read name/designation/permissions
-  document.cookie = `${USER_COOKIE}=${encodeURIComponent(JSON.stringify(user))}; path=/; max-age=${COOKIE_MAX_AGE}; samesite=lax`;
+  document.cookie = `${USER_COOKIE}=${encodeURIComponent(JSON.stringify(user))}; path=/${lifetime}; samesite=lax`;
 }
 
 export function clearAuth() {
   document.cookie = `${AUTH_COOKIE}=; path=/; max-age=0`;
   document.cookie = `${USER_COOKIE}=; path=/; max-age=0`;
+  document.cookie = `${SESSION_ONLY_COOKIE}=; path=/; max-age=0`;
 }
 
 export function setOnboardingStatus(newStatus: string) {
