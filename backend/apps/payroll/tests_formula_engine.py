@@ -97,3 +97,28 @@ class StructureOrderTests(SimpleTestCase):
     def test_a_cycle_shows_up_as_a_forward_reference(self):
         problems = check_rows(self.rows(('A', 'B + 1', ''), ('B', 'A + 1', '')))
         self.assertTrue(any('"B" is calculated later' in problem for problem in problems))
+
+
+class RoundingTests(SimpleTestCase):
+    """Fix 1: round() and per-component rounding use half-up by default; half-even is the alternative setting."""
+
+    def test_half_up_is_the_default(self):
+        from apps.payroll.formula_engine import evaluate_amount
+        self.assertEqual(evaluate_amount('round(2.5)', {}), Decimal('3'))
+        self.assertEqual(evaluate_amount('round(-2.5)', {}), Decimal('-3'))
+        self.assertEqual(evaluate_amount('round(2.45, 1)', {}), Decimal('2.5'))
+
+    def test_half_even_when_chosen(self):
+        from apps.payroll.formula_engine import evaluate_amount
+        self.assertEqual(evaluate_amount('round(2.5)', {}, rounding='half_even'), Decimal('2'))
+        self.assertEqual(evaluate_amount('round(3.5)', {}, rounding='half_even'), Decimal('4'))
+
+    def test_component_rounding_modes_and_steps(self):
+        from apps.payroll.formula_engine import round_component
+        self.assertEqual(round_component(Decimal('1234.5'), 'round', 1), Decimal('1235'))
+        self.assertEqual(round_component(Decimal('-2.5'), 'round', 1), Decimal('-3'))
+        self.assertEqual(round_component(Decimal('2.5'), 'round', 1, rounding='half_even'), Decimal('2'))
+        self.assertEqual(round_component(Decimal('1234.01'), 'ceiling', 1), Decimal('1235'))
+        self.assertEqual(round_component(Decimal('1239.99'), 'floor', 10), Decimal('1230'))
+        self.assertEqual(round_component(Decimal('2.45'), 'round', Decimal('0.1')), Decimal('2.5'))
+        self.assertEqual(round_component(Decimal('7.777'), 'none', 1), Decimal('7.777'))

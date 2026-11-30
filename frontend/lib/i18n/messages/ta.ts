@@ -7589,4 +7589,10 @@ export const TAMIL: Readonly<Record<string, string>> = {
   "Statistical (calculated, not added to totals)": "புள்ளிவிவரம் (கணக்கிடப்படும், மொத்தங்களில் சேர்க்கப்படாது)",
   "This is the income tax component": "இது வருமான வரிக் கூறு",
   "Components, structures and tax rules for the new payroll engine.": "புதிய சம்பளப் பட்டியல் இயந்திரத்திற்கான கூறுகள், கட்டமைப்புகள் மற்றும் வரி விதிகள்.",
+  "Rounding of halves": "பாதி மதிப்புகளின் முழுமையாக்கல்",
+  "Half up (2.5 becomes 3)": "பாதி மேலே (2.5 ஆனது 3)",
+  "Half even (2.5 becomes 2)": "பாதி இரட்டைக்கு (2.5 ஆனது 2)",
+  "Used by round() in formulas and by each component's own rounding.": "சூத்திரங்களில் உள்ள round() மற்றும் ஒவ்வொரு கூறின் சொந்த முழுமையாக்கலுக்கும் பயன்படுகிறது.",
+  "Password pattern": "கடவுச்சொல் வடிவம்",
+  "Built for each employee from parts of their record, for example the first five letters of the PAN and the birth year.": "ஒவ்வொரு ஊழியருக்கும் அவர்களின் பதிவின் பகுதிகளிலிருந்து உருவாகிறது, எ.கா. PAN-இன் முதல் ஐந்து எழுத்துகள் மற்றும் பிறந்த ஆண்டு.",
 };

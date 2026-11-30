@@ -6885,3 +6885,21 @@ monthly only, existing CTC configs converted to assignments in Phase 2 for revie
 - Tests: tests_formula_engine.py (13), tests_payroll_setup_api.py (17); whole apps.payroll suite 299 OK before the last small fixes;
   vitest StructureEditor.test.tsx + lib/payrollSetup.test.ts; tsc/eslint clean; next build OK (separate copy).
 NEXT = Phase 2 (salary slip engine) only after the user says "continue".
+
+### Payroll Phase 1 fixes (user review, 2026-11-30) - branch feature/payroll-engine (NOT New-AI)
+- Branch: payroll work moved to `feature/payroll-engine`; local New-AI reset to origin/New-AI. This folder is checked out on the
+  feature branch (hrms_dev has payroll 0042/0043 applied; switching back to New-AI needs `migrate payroll 0041` first).
+- User answers: India only, all states (Phase 7); maker-checker = approver must differ from preparer; single company;
+  slip PDF password optional (PayrollSettings.slip_password_pattern, off by default).
+- Rounding: formula round() + per-component rounding default HALF_UP; PayrollSettings.formula_rounding = half_up|half_even;
+  formula_engine.function_table(rounding) / round_component(value, mode, step, rounding). Tests 2.5->3, -2.5->-3, 2.45@1dp->2.5.
+- Code lock: services_salary_masters.code_usage/usage_problem. Rename/delete refused if any structure row or any formula/condition
+  uses the code (lists structures with status + components); switching off refused if a SUBMITTED structure uses it. DELETE endpoint
+  added for unused components.
+- DB rule: UniqueConstraint comp_one_submitted_per_employee_date (employee+from_date, status=submitted AND submitted_at not null, so
+  legacy hire/edit rows are unaffected) + the service check. Migration 0043_phase1_fixes.
+- Tax % round trip test (0.5% / 12.5% / 30%). Structure cancel with submitted assignments refused (was already, tested).
+- Translation review tracking: frontend/lib/i18n/needsReview.ts (NEW convention: screens whose machine-drafted texts await native
+  review; delete an entry once reviewed) + needsReview.test.ts. Payroll setup's 120 texts are listed.
+- Employee fields exposed to formulas: grade, designation, branch, department, date_of_joining, years_of_service ONLY
+  (structure_rules.BASE_CONTEXT_NAMES); no bank/ID/contact/personal fields. Division by zero / missing names: see Phase 2 notes.

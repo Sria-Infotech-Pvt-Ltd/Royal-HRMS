@@ -7589,4 +7589,10 @@ export const MARATHI: Readonly<Record<string, string>> = {
   "Statistical (calculated, not added to totals)": "सांख्यिकीय (मोजले जाते, एकूणात जोडले जात नाही)",
   "This is the income tax component": "हा आयकर घटक आहे",
   "Components, structures and tax rules for the new payroll engine.": "नवीन पेरोल इंजिनसाठी घटक, रचना आणि कर नियम.",
+  "Rounding of halves": "अर्ध्याचे पूर्णांकन",
+  "Half up (2.5 becomes 3)": "अर्धा वर (2.5 होईल 3)",
+  "Half even (2.5 becomes 2)": "अर्धा सम (2.5 होईल 2)",
+  "Used by round() in formulas and by each component's own rounding.": "सूत्रांमधील round() आणि प्रत्येक घटकाच्या स्वतःच्या पूर्णांकनासाठी वापरले जाते.",
+  "Password pattern": "पासवर्ड नमुना",
+  "Built for each employee from parts of their record, for example the first five letters of the PAN and the birth year.": "प्रत्येक कर्मचाऱ्यासाठी त्यांच्या नोंदीतील भागांपासून बनतो, उदा. PAN ची पहिली पाच अक्षरे आणि जन्मवर्ष.",
 };

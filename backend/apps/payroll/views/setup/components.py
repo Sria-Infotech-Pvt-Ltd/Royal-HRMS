@@ -1,5 +1,7 @@
-"""Salary components: list (search, type, active filter), create, read, change. Components are never deleted; switch
-`is_active` off instead (an inactive component cannot be put in a structure that is being submitted)."""
+"""Salary components: list (search, type, active filter), create, read, change, delete.
+
+A code that any structure (draft, submitted or cancelled) or another component's formula uses can be neither renamed nor
+deleted, and one used by a submitted structure cannot be switched off; the refusal lists where it is used."""
 from __future__ import annotations
 
 from django.db.models import Q
@@ -7,9 +9,9 @@ from django.shortcuts import get_object_or_404
 
 from apps.payroll.models_pay_component import PayComponent
 from apps.payroll.serializers_masters import ComponentSerializer
-from apps.payroll.services_salary_masters import audit
+from apps.payroll.services_salary_masters import audit, usage_problem
 from apps.payroll.views.setup.shared import SetupView, invalid, page_of
-from core.responses import success
+from core.responses import error, success
 
 
 class ComponentListView(SetupView):
@@ -45,3 +47,12 @@ class ComponentDetailView(SetupView):
         component = serializer.save()
         audit(request.user, 'salary_component_changed', component, {'code': component.code, 'fields': sorted(request.data.keys())})
         return success('Salary component saved.', data=ComponentSerializer(component).data)
+
+    def delete(self, request, pk):
+        component = get_object_or_404(PayComponent, pk=pk)
+        problem = usage_problem(component.code, 'deleted')
+        if problem:
+            return error(problem, data={'abbreviation': problem})
+        audit(request.user, 'salary_component_deleted', component, {'code': component.code})
+        component.delete()
+        return success('Salary component deleted.')

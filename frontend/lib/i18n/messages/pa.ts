@@ -7589,4 +7589,10 @@ export const PUNJABI: Readonly<Record<string, string>> = {
   "Statistical (calculated, not added to totals)": "ਅੰਕੜਾਤਮਕ (ਗਿਣਿਆ ਜਾਂਦਾ ਹੈ, ਕੁੱਲ ਵਿੱਚ ਨਹੀਂ ਜੋੜਿਆ ਜਾਂਦਾ)",
   "This is the income tax component": "ਇਹ ਆਮਦਨ ਕਰ ਮੱਦ ਹੈ",
   "Components, structures and tax rules for the new payroll engine.": "ਨਵੇਂ ਪੇਰੋਲ ਇੰਜਣ ਲਈ ਮੱਦਾਂ, ਢਾਂਚੇ ਅਤੇ ਟੈਕਸ ਨਿਯਮ।",
+  "Rounding of halves": "ਅੱਧੇ ਦੀ ਰਾਊਂਡਿੰਗ",
+  "Half up (2.5 becomes 3)": "ਅੱਧਾ ਉੱਪਰ (2.5 ਬਣੇਗਾ 3)",
+  "Half even (2.5 becomes 2)": "ਅੱਧਾ ਜਿਸਤ (2.5 ਬਣੇਗਾ 2)",
+  "Used by round() in formulas and by each component's own rounding.": "ਫਾਰਮੂਲਿਆਂ ਵਿੱਚ round() ਅਤੇ ਹਰ ਮੱਦ ਦੀ ਆਪਣੀ ਰਾਊਂਡਿੰਗ ਲਈ ਵਰਤਿਆ ਜਾਂਦਾ ਹੈ।",
+  "Password pattern": "ਪਾਸਵਰਡ ਪੈਟਰਨ",
+  "Built for each employee from parts of their record, for example the first five letters of the PAN and the birth year.": "ਹਰ ਕਰਮਚਾਰੀ ਲਈ ਉਸਦੇ ਰਿਕਾਰਡ ਦੇ ਹਿੱਸਿਆਂ ਤੋਂ ਬਣਦਾ ਹੈ, ਜਿਵੇਂ PAN ਦੇ ਪਹਿਲੇ ਪੰਜ ਅੱਖਰ ਅਤੇ ਜਨਮ ਸਾਲ।",
 };

@@ -7589,4 +7589,10 @@ export const TELUGU: Readonly<Record<string, string>> = {
   "Statistical (calculated, not added to totals)": "గణాంకపరమైనది (లెక్కించబడుతుంది, మొత్తాలలో కలపబడదు)",
   "This is the income tax component": "ఇది ఆదాయపు పన్ను భాగం",
   "Components, structures and tax rules for the new payroll engine.": "కొత్త పేరోల్ ఇంజిన్ కోసం భాగాలు, నిర్మాణాలు మరియు పన్ను నియమాలు.",
+  "Rounding of halves": "సగం విలువల రౌండింగ్",
+  "Half up (2.5 becomes 3)": "సగం పైకి (2.5 అవుతుంది 3)",
+  "Half even (2.5 becomes 2)": "సగం సరి సంఖ్యకు (2.5 అవుతుంది 2)",
+  "Used by round() in formulas and by each component's own rounding.": "ఫార్ములాలలోని round() మరియు ప్రతి భాగపు స్వంత రౌండింగ్‌కు వాడబడుతుంది.",
+  "Password pattern": "పాస్‌వర్డ్ నమూనా",
+  "Built for each employee from parts of their record, for example the first five letters of the PAN and the birth year.": "ప్రతి ఉద్యోగికి వారి రికార్డు భాగాల నుండి తయారవుతుంది, ఉదా. PAN మొదటి ఐదు అక్షరాలు మరియు పుట్టిన సంవత్సరం.",
 };

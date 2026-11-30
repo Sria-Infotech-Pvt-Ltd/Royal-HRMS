@@ -7589,4 +7589,10 @@ export const BENGALI: Readonly<Record<string, string>> = {
   "Statistical (calculated, not added to totals)": "পরিসংখ্যানগত (গণনা করা হয়, মোটে যোগ হয় না)",
   "This is the income tax component": "এটি আয়কর উপাদান",
   "Components, structures and tax rules for the new payroll engine.": "নতুন পে-রোল ইঞ্জিনের জন্য উপাদান, কাঠামো ও কর নিয়ম।",
+  "Rounding of halves": "অর্ধেকের রাউন্ডিং",
+  "Half up (2.5 becomes 3)": "অর্ধেক উপরে (2.5 হবে 3)",
+  "Half even (2.5 becomes 2)": "অর্ধেক জোড়ে (2.5 হবে 2)",
+  "Used by round() in formulas and by each component's own rounding.": "সূত্রে round() এবং প্রতিটি উপাদানের নিজস্ব রাউন্ডিংয়ে ব্যবহৃত হয়।",
+  "Password pattern": "পাসওয়ার্ড প্যাটার্ন",
+  "Built for each employee from parts of their record, for example the first five letters of the PAN and the birth year.": "প্রতিটি কর্মচারীর রেকর্ডের অংশ থেকে তৈরি হয়, যেমন PAN-এর প্রথম পাঁচটি অক্ষর ও জন্মসাল।",
 };

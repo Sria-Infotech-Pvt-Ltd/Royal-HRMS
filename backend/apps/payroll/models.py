@@ -102,6 +102,14 @@ class PayrollSettings(models.Model):
     )
     email_salary_slip_to_employee = models.BooleanField(default=False)
     password_protect_slip_pdf = models.BooleanField(default=False)
+    slip_password_pattern = models.CharField(
+        max_length=60, blank=True, default='',
+        help_text='How the slip PDF password is built, e.g. "{pan_first5}{birth_year}". Used only when password protection is on.',
+    )
+    # How round() in formulas and per-component rounding treat an exact half: half-up (2.5 -> 3) or half-even (2.5 -> 2).
+    formula_rounding = models.CharField(
+        max_length=10, default='half_up', choices=[('half_up', 'Half up (2.5 -> 3)'), ('half_even', 'Half even (2.5 -> 2)')],
+    )
     ROUND_NONE, ROUND_NEAREST, ROUND_UP, ROUND_DOWN = 'none', 'nearest', 'up', 'down'
     net_pay_rounding = models.CharField(
         max_length=10, default=ROUND_NEAREST,

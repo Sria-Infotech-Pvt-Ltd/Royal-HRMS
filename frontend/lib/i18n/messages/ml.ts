@@ -7589,4 +7589,10 @@ export const MALAYALAM: Readonly<Record<string, string>> = {
   "Statistical (calculated, not added to totals)": "സ്റ്റാറ്റിസ്റ്റിക്കൽ (കണക്കാക്കുന്നത്, ആകെയിൽ ചേർക്കില്ല)",
   "This is the income tax component": "ഇത് ആദായനികുതി ഘടകമാണ്",
   "Components, structures and tax rules for the new payroll engine.": "പുതിയ പേറോൾ എഞ്ചിനുള്ള ഘടകങ്ങൾ, ഘടനകൾ, നികുതി നിയമങ്ങൾ.",
+  "Rounding of halves": "പകുതികളുടെ റൗണ്ടിംഗ്",
+  "Half up (2.5 becomes 3)": "പകുതി മുകളിലേക്ക് (2.5 ആകും 3)",
+  "Half even (2.5 becomes 2)": "പകുതി ഇരട്ടയിലേക്ക് (2.5 ആകും 2)",
+  "Used by round() in formulas and by each component's own rounding.": "ഫോർമുലകളിലെ round()-നും ഓരോ ഘടകത്തിന്റെയും സ്വന്തം റൗണ്ടിംഗിനും ഉപയോഗിക്കുന്നു.",
+  "Password pattern": "പാസ്‌വേഡ് രീതി",
+  "Built for each employee from parts of their record, for example the first five letters of the PAN and the birth year.": "ഓരോ ജീവനക്കാരനും അവരുടെ രേഖയിലെ ഭാഗങ്ങളിൽ നിന്ന് ഉണ്ടാക്കുന്നു, ഉദാ. PAN-ന്റെ ആദ്യ അഞ്ച് അക്ഷരങ്ങളും ജനന വർഷവും.",
 };

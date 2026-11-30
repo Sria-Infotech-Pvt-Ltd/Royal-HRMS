@@ -7589,4 +7589,10 @@ export const KANNADA: Readonly<Record<string, string>> = {
   "Statistical (calculated, not added to totals)": "ಅಂಕಿಅಂಶ (ಲೆಕ್ಕಿಸಲಾಗುತ್ತದೆ, ಒಟ್ಟಿಗೆ ಸೇರಿಸುವುದಿಲ್ಲ)",
   "This is the income tax component": "ಇದು ಆದಾಯ ತೆರಿಗೆ ಘಟಕ",
   "Components, structures and tax rules for the new payroll engine.": "ಹೊಸ ಪೇರೋಲ್ ಎಂಜಿನ್‌ಗಾಗಿ ಘಟಕಗಳು, ರಚನೆಗಳು ಮತ್ತು ತೆರಿಗೆ ನಿಯಮಗಳು.",
+  "Rounding of halves": "ಅರ್ಧದ ಪೂರ್ಣಾಂಕೀಕರಣ",
+  "Half up (2.5 becomes 3)": "ಅರ್ಧ ಮೇಲಕ್ಕೆ (2.5 ಆಗುತ್ತದೆ 3)",
+  "Half even (2.5 becomes 2)": "ಅರ್ಧ ಸಮ ಸಂಖ್ಯೆಗೆ (2.5 ಆಗುತ್ತದೆ 2)",
+  "Used by round() in formulas and by each component's own rounding.": "ಸೂತ್ರಗಳಲ್ಲಿನ round() ಮತ್ತು ಪ್ರತಿಯೊಂದು ಘಟಕದ ಸ್ವಂತ ಪೂರ್ಣಾಂಕೀಕರಣಕ್ಕೆ ಬಳಸಲಾಗುತ್ತದೆ.",
+  "Password pattern": "ಪಾಸ್‌ವರ್ಡ್ ಮಾದರಿ",
+  "Built for each employee from parts of their record, for example the first five letters of the PAN and the birth year.": "ಪ್ರತಿ ಉದ್ಯೋಗಿಗೆ ಅವರ ದಾಖಲೆಯ ಭಾಗಗಳಿಂದ ರಚಿಸಲಾಗುತ್ತದೆ, ಉದಾ. PAN ನ ಮೊದಲ ಐದು ಅಕ್ಷರಗಳು ಮತ್ತು ಹುಟ್ಟಿದ ವರ್ಷ.",
 };

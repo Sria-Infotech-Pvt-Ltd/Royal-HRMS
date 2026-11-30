@@ -7589,4 +7589,10 @@ export const ASSAMESE: Readonly<Record<string, string>> = {
   "Statistical (calculated, not added to totals)": "পৰিসংখ্যাগত (গণনা কৰা, মুঠত যোগ নহয়)",
   "This is the income tax component": "এয়া আয়কৰ উপাদান",
   "Components, structures and tax rules for the new payroll engine.": "নতুন পে-ৰ'ল ইঞ্জিনৰ বাবে উপাদান, গাঁথনি আৰু কৰ নিয়ম।",
+  "Rounding of halves": "আধাৰ ৰাউণ্ডিং",
+  "Half up (2.5 becomes 3)": "আধা ওপৰলৈ (2.5 হ'ব 3)",
+  "Half even (2.5 becomes 2)": "আধা যুগ্মলৈ (2.5 হ'ব 2)",
+  "Used by round() in formulas and by each component's own rounding.": "সূত্ৰত round() আৰু প্ৰতিটো উপাদানৰ নিজা ৰাউণ্ডিঙত ব্যৱহাৰ হয়।",
+  "Password pattern": "পাছৱৰ্ড আৰ্হি",
+  "Built for each employee from parts of their record, for example the first five letters of the PAN and the birth year.": "প্ৰতিজন কৰ্মচাৰীৰ বাবে তেওঁৰ ৰেকৰ্ডৰ অংশৰ পৰা তৈয়াৰ হয়, যেনে PAN-ৰ প্ৰথম পাঁচটা আখৰ আৰু জন্মৰ বছৰ।",
 };

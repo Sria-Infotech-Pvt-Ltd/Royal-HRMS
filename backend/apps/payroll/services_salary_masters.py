@@ -173,3 +173,39 @@ def active_assignment(employee, on_date):
         .order_by('-effective_from', '-submitted_at', '-created_at')
         .first()
     )
+
+
+# ── Where a component code is used (for the rename / delete / deactivate lock) ─────
+
+def _mentions(source: str, code: str) -> bool:
+    from apps.payroll.formula_engine import FormulaError, referenced_names
+    try:
+        return code in referenced_names(source)
+    except FormulaError:
+        return False
+
+
+def code_usage(code: str) -> dict:
+    """Every structure that has `code` as a row or uses it in a row formula/condition, and every other component whose
+    formula/condition uses it. Cancelled structures are listed too (they are history that must stay readable)."""
+    structures = {}
+    for row in PayStructureComponent.objects.select_related('structure'):
+        if row.component_code == code or _mentions(row.formula, code) or _mentions(row.condition, code):
+            structures[row.structure.code] = row.structure.get_status_display()
+    components = sorted(
+        component.code for component in PayComponent.objects.exclude(code=code)
+        if _mentions(component.formula, code) or _mentions(component.condition, code)
+    )
+    return {'structures': dict(sorted(structures.items())), 'components': components}
+
+
+def usage_problem(code: str, action: str, include_drafts: bool = True) -> str | None:
+    """Why `action` ("renamed", "deleted", "switched off") is refused for this code, or None when it is free."""
+    usage = code_usage(code)
+    blocking = {name: status for name, status in usage['structures'].items() if include_drafts or status == 'Submitted'}
+    if not blocking and not (include_drafts and usage['components']):
+        return None
+    parts = [f'{name} ({status})' for name, status in blocking.items()]
+    if include_drafts and usage['components']:
+        parts.append('components ' + ', '.join(usage['components']))
+    return f'{code} cannot be {action}: it is used by ' + '; '.join(parts) + '.'

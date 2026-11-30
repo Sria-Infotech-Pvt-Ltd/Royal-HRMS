@@ -70,10 +70,12 @@ class ComponentTests(_SetupBase):
             self.assertEqual(response.status_code, 400, body)
             self.assertIn(field, response.json()['data'], body)
 
-    def test_the_abbreviation_cannot_change(self):
-        data = self.component('DA', formula='base * 0.1')
-        response = self.api.patch(f'{API}/components/{data["id"]}/', {'abbreviation': 'DA2'}, format='json')
+    def test_renaming_to_an_abbreviation_another_component_has_is_refused(self):
+        self.component('DA', formula='base * 0.1')
+        other = self.component('DA_X', formula='base * 0.2')
+        response = self.api.patch(f'{API}/components/{other["id"]}/', {'abbreviation': 'DA'}, format='json')
         self.assertEqual(response.status_code, 400)
+        self.assertIn('already uses this abbreviation', response.json()['message'])
 
 
 class StructureTests(_SetupBase):
@@ -222,3 +224,55 @@ class PlainNumberTests(SimpleTestCase):
         self.assertEqual([plain_number(Decimal(v)) for v in ('10.0', '0.0000', '4.000', '12.500', '-0')], ['10', '0', '4', '12.5', '0'])
         rows = slabs_to_api([{'start': '300000.00', 'end': None, 'rate': '0.1'}])
         self.assertEqual((rows[0]['from_amount'], rows[0]['percent']), ('300000', '10'))   # not 1E+1
+
+
+class PhaseOneFixTests(_SetupBase):
+    def test_a_code_used_by_a_structure_cannot_be_renamed_deleted_or_switched_off_and_the_message_lists_them(self):
+        self.submitted_structure('LOCKED')
+        basic = next(row for row in self.api.get(f'{API}/components/', {'q': 'BASIC'}).json()['data']['results'] if row['abbreviation'] == 'BASIC')
+        rename = self.api.patch(f'{API}/components/{basic["id"]}/', {'abbreviation': 'BASIC2'}, format='json')
+        self.assertEqual(rename.status_code, 400)
+        self.assertIn('LOCKED (Submitted)', rename.json()['message'])
+        self.assertIn('components HRA, PF', rename.json()['message'])   # their formulas read BASIC
+        delete = self.api.delete(f'{API}/components/{basic["id"]}/')
+        self.assertEqual(delete.status_code, 400)
+        self.assertIn('cannot be deleted', delete.json()['message'])
+        off = self.api.patch(f'{API}/components/{basic["id"]}/', {'is_active': False}, format='json')
+        self.assertIn('cannot be switched off', off.json()['message'])
+
+    def test_an_unused_code_can_be_renamed_and_deleted(self):
+        free = self.component('SPARE', formula='base * 0.01')
+        renamed = self.api.patch(f'{API}/components/{free["id"]}/', {'abbreviation': 'SPARE_2'}, format='json')
+        self.assertEqual(renamed.json()['data']['abbreviation'], 'SPARE_2')
+        self.assertEqual(self.api.delete(f'{API}/components/{free["id"]}/').status_code, 200)
+
+    def test_tax_rates_round_trip_from_percent_to_fraction_and_back(self):
+        TaxRegime.objects.get_or_create(code='old')
+        body = {'regime': 'old', 'financial_year_start': 2040, 'standard_exemption_amount': '0', 'slab_rows': [
+            {'from_amount': '0', 'to_amount': '100000', 'percent': '0.5'},
+            {'from_amount': '100000', 'to_amount': '500000', 'percent': '12.5'},
+            {'from_amount': '500000', 'to_amount': None, 'percent': '30'}]}
+        created = self.api.post(f'{API}/tax-slabs/', body, format='json').json()['data']
+        stored = TaxYearConfig.objects.get(pk=created['id']).slabs
+        self.assertEqual([Decimal(row['rate']) for row in stored], [Decimal('0.005'), Decimal('0.125'), Decimal('0.3')])
+        self.assertEqual([row['percent'] for row in created['slabs']], ['0.5', '12.5', '30'])
+        again = self.api.get(f'{API}/tax-slabs/{created["id"]}/').json()['data']['slabs']
+        self.assertEqual([row['percent'] for row in again], ['0.5', '12.5', '30'])
+
+    def test_the_database_refuses_a_second_submitted_assignment_for_the_same_employee_and_date(self):
+        from django.db import IntegrityError, transaction
+        from django.utils import timezone
+        structure = PayStructure.objects.create(code='DBRULE', name='x', status=PayStructure.STATUS_PUBLISHED)
+        kwargs = dict(employee=self.employee, pay_structure=structure, annual_ctc=Decimal('1'), effective_from=date(2026, 4, 1),
+                      status=EmployeeCompensation.STATUS_SUBMITTED, submitted_at=timezone.now())
+        EmployeeCompensation.objects.create(**kwargs)
+        with self.assertRaises(IntegrityError), transaction.atomic():
+            EmployeeCompensation.objects.create(**kwargs)
+        # Older salary rows (no submitted_at) are left alone, as before.
+        EmployeeCompensation.objects.create(**{**kwargs, 'submitted_at': None})
+
+    def test_rounding_setting_is_saved(self):
+        PayrollSettings.objects.get_or_create()
+        response = self.api.put('/api/payroll/settings/', {'formula_rounding': 'half_even', 'slip_password_pattern': '{pan_first5}{birth_year}'}, format='json')
+        self.assertEqual(response.status_code, 200, response.content)
+        self.assertEqual(PayrollSettings.objects.first().formula_rounding, 'half_even')

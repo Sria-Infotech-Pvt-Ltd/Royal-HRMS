@@ -7589,4 +7589,10 @@ export const GUJARATI: Readonly<Record<string, string>> = {
   "Statistical (calculated, not added to totals)": "આંકડાકીય (ગણતરી થાય છે, કુલમાં ઉમેરાતું નથી)",
   "This is the income tax component": "આ આવકવેરા ઘટક છે",
   "Components, structures and tax rules for the new payroll engine.": "નવા પેરોલ એન્જિન માટે ઘટકો, માળખાં અને કર નિયમો.",
+  "Rounding of halves": "અડધાનું રાઉન્ડિંગ",
+  "Half up (2.5 becomes 3)": "અડધું ઉપર (2.5 થશે 3)",
+  "Half even (2.5 becomes 2)": "અડધું બેકી (2.5 થશે 2)",
+  "Used by round() in formulas and by each component's own rounding.": "સૂત્રોમાં round() અને દરેક ઘટકના પોતાના રાઉન્ડિંગમાં વપરાય છે.",
+  "Password pattern": "પાસવર્ડ પેટર્ન",
+  "Built for each employee from parts of their record, for example the first five letters of the PAN and the birth year.": "દરેક કર્મચારી માટે તેમના રેકોર્ડના ભાગોમાંથી બને છે, દા.ત. PAN ના પહેલા પાંચ અક્ષર અને જન્મ વર્ષ.",
 };

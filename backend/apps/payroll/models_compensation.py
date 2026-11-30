@@ -90,6 +90,12 @@ class EmployeeCompensation(models.Model):
         db_table = 'payroll_employee_compensation_v2'
         ordering = ['-effective_from']
         indexes = [models.Index(fields=['employee', 'status', 'effective_from'], name='comp_emp_status_from_idx')]
+        # Two submitted assignments for one employee from the same date can never both exist. Limited to assignments submitted
+        # through Payroll setup (submitted_at set) so the older salary rows the hire/edit flows wrote stay valid as they are.
+        constraints = [models.UniqueConstraint(
+            fields=['employee', 'effective_from'], condition=models.Q(status='submitted', submitted_at__isnull=False),
+            name='comp_one_submitted_per_employee_date',
+        )]
 
     def __str__(self):
         return f'{self.employee_id} — {self.annual_ctc}/yr from {self.effective_from}'

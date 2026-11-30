@@ -7589,4 +7589,10 @@ export const HINDI: Readonly<Record<string, string>> = {
   "Statistical (calculated, not added to totals)": "सांख्यिकीय (परिकलित, कुल में नहीं जुड़ता)",
   "This is the income tax component": "यह आयकर घटक है",
   "Components, structures and tax rules for the new payroll engine.": "नए पेरोल इंजन के लिए घटक, संरचनाएँ और कर नियम।",
+  "Rounding of halves": "आधे का पूर्णांकन",
+  "Half up (2.5 becomes 3)": "आधा ऊपर (2.5 बनेगा 3)",
+  "Half even (2.5 becomes 2)": "आधा सम (2.5 बनेगा 2)",
+  "Used by round() in formulas and by each component's own rounding.": "सूत्रों में round() और हर घटक के अपने पूर्णांकन में उपयोग होता है।",
+  "Password pattern": "पासवर्ड पैटर्न",
+  "Built for each employee from parts of their record, for example the first five letters of the PAN and the birth year.": "हर कर्मचारी के लिए उनके रिकॉर्ड के हिस्सों से बनता है, जैसे PAN के पहले पाँच अक्षर और जन्म वर्ष।",
 };

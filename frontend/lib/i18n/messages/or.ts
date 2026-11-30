@@ -7589,4 +7589,10 @@ export const ODIA: Readonly<Record<string, string>> = {
   "Statistical (calculated, not added to totals)": "ପରିସଂଖ୍ୟାନିକ (ଗଣିତ, ମୋଟରେ ଯୋଗ ହୁଏ ନାହିଁ)",
   "This is the income tax component": "ଏହା ଆୟକର ଅଂଶ",
   "Components, structures and tax rules for the new payroll engine.": "ନୂଆ ପେରୋଲ୍ ଇଞ୍ଜିନ୍ ପାଇଁ ଅଂଶ, ଗଠନ ଓ କର ନିୟମ।",
+  "Rounding of halves": "ଅଧାର ରାଉଣ୍ଡିଂ",
+  "Half up (2.5 becomes 3)": "ଅଧା ଉପରକୁ (2.5 ହେବ 3)",
+  "Half even (2.5 becomes 2)": "ଅଧା ଯୁଗ୍ମକୁ (2.5 ହେବ 2)",
+  "Used by round() in formulas and by each component's own rounding.": "ସୂତ୍ରରେ round() ଏବଂ ପ୍ରତ୍ୟେକ ଅଂଶର ନିଜ ରାଉଣ୍ଡିଂରେ ବ୍ୟବହୃତ ହୁଏ।",
+  "Password pattern": "ପାସୱାର୍ଡ ଢାଞ୍ଚା",
+  "Built for each employee from parts of their record, for example the first five letters of the PAN and the birth year.": "ପ୍ରତ୍ୟେକ କର୍ମଚାରୀଙ୍କ ପାଇଁ ତାଙ୍କ ରେକର୍ଡର ଅଂଶରୁ ତିଆରି ହୁଏ, ଯେପରି PAN ର ପ୍ରଥମ ପାଞ୍ଚ ଅକ୍ଷର ଓ ଜନ୍ମ ବର୍ଷ।",
 };

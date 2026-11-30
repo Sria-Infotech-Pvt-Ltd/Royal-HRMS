@@ -55,6 +55,8 @@ class PayrollSettingsSerializer(serializers.ModelSerializer):
             'unmarked_day_rule',
             'email_salary_slip_to_employee',
             'password_protect_slip_pdf',
+            'slip_password_pattern',
+            'formula_rounding',
             'net_pay_rounding',
             'created_at',
             'updated_at',

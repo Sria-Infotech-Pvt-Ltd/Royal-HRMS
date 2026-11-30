@@ -17,6 +17,8 @@ interface EngineSettings {
   net_pay_rounding: "none" | "nearest" | "up" | "down";
   email_salary_slip_to_employee: boolean;
   password_protect_slip_pdf: boolean;
+  slip_password_pattern: string;
+  formula_rounding: "half_up" | "half_even";
 }
 
 interface SettingsTabProps { canEdit: boolean }
@@ -71,10 +73,26 @@ export default function SettingsTab({ canEdit }: SettingsTabProps) {
             <option value="none">{t("No rounding")}</option>
           </select>
         </div>
+        <div className="f">
+          <label htmlFor="setting-formula-rounding">{t("Rounding of halves")}</label>
+          <select id="setting-formula-rounding" className="finput" value={form.formula_rounding} disabled={!canEdit} onChange={event => set({ formula_rounding: event.target.value as EngineSettings["formula_rounding"] })}>
+            <option value="half_up">{t("Half up (2.5 becomes 3)")}</option>
+            <option value="half_even">{t("Half even (2.5 becomes 2)")}</option>
+          </select>
+          <span className="hint">{t("Used by round() in formulas and by each component's own rounding.")}</span>
+        </div>
       </div>
       <label className="chkline"><input type="checkbox" checked={form.include_holidays_in_total_working_days} disabled={!canEdit} onChange={event => set({ include_holidays_in_total_working_days: event.target.checked })} />{t("Count holidays as working days")}</label>
       <label className="chkline"><input type="checkbox" checked={form.email_salary_slip_to_employee} disabled={!canEdit} onChange={event => set({ email_salary_slip_to_employee: event.target.checked })} />{t("Email each salary slip to the employee")}</label>
       <label className="chkline"><input type="checkbox" checked={form.password_protect_slip_pdf} disabled={!canEdit} onChange={event => set({ password_protect_slip_pdf: event.target.checked })} />{t("Password-protect the slip PDF")}</label>
+      {form.password_protect_slip_pdf && (
+        <div className="f" style={{ maxWidth: 420 }}>
+          <label htmlFor="setting-password-pattern">{t("Password pattern")}</label>
+          <input id="setting-password-pattern" className="finput" value={form.slip_password_pattern} disabled={!canEdit} placeholder="{pan_first5}{birth_year}"
+            onChange={event => set({ slip_password_pattern: event.target.value })} />
+          <span className="hint">{t("Built for each employee from parts of their record, for example the first five letters of the PAN and the birth year.")}</span>
+        </div>
+      )}
       {canEdit && (
         <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
           <button className="btn btn-filled" type="button" onClick={save} disabled={isSending}>{isSending ? t("Saving…") : t("Save settings")}</button>

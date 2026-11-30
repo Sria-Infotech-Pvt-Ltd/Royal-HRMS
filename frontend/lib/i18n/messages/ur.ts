@@ -7589,4 +7589,10 @@ export const URDU: Readonly<Record<string, string>> = {
   "Statistical (calculated, not added to totals)": "شماریاتی (شمار ہوتا ہے، کل میں شامل نہیں)",
   "This is the income tax component": "یہ انکم ٹیکس کا جزو ہے",
   "Components, structures and tax rules for the new payroll engine.": "نئے پے رول انجن کے لیے اجزاء، ڈھانچے اور ٹیکس کے قواعد۔",
+  "Rounding of halves": "آدھے کی گولائی",
+  "Half up (2.5 becomes 3)": "آدھا اوپر (2.5 بنے گا 3)",
+  "Half even (2.5 becomes 2)": "آدھا جفت (2.5 بنے گا 2)",
+  "Used by round() in formulas and by each component's own rounding.": "فارمولوں میں round() اور ہر جز کی اپنی گولائی میں استعمال ہوتا ہے۔",
+  "Password pattern": "پاس ورڈ کا نمونہ",
+  "Built for each employee from parts of their record, for example the first five letters of the PAN and the birth year.": "ہر ملازم کے لیے اس کے ریکارڈ کے حصوں سے بنتا ہے، مثلاً PAN کے پہلے پانچ حروف اور پیدائش کا سال۔",
 };

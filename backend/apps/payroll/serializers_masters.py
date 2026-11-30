@@ -72,8 +72,11 @@ class ComponentSerializer(serializers.ModelSerializer):
         if value.lower() in BASE_CONTEXT_NAMES:
             raise serializers.ValidationError(f'{value} is a reserved name.')
         if self.instance is not None and value != self.instance.code:
-            raise serializers.ValidationError('The abbreviation cannot change once created: formulas refer to it.')
-        if self.instance is None and PayComponent.objects.filter(code=value).exists():
+            from apps.payroll.services_salary_masters import usage_problem
+            problem = usage_problem(self.instance.code, 'renamed')
+            if problem:
+                raise serializers.ValidationError(problem)
+        if PayComponent.objects.filter(code=value).exclude(pk=getattr(self.instance, 'pk', None)).exists():
             raise serializers.ValidationError('Another component already uses this abbreviation.')
         return value
 
@@ -89,6 +92,11 @@ class ComponentSerializer(serializers.ModelSerializer):
         return _checked_expression(value, 'Condition')
 
     def validate(self, attrs):
+        if self.instance is not None and self.instance.is_active and attrs.get('is_active') is False:
+            from apps.payroll.services_salary_masters import usage_problem
+            problem = usage_problem(self.instance.code, 'switched off', include_drafts=False)
+            if problem:
+                raise serializers.ValidationError({'is_active': problem})
         method = attrs.get('calculation_method', getattr(self.instance, 'calculation_method', ''))
         formula = attrs.get('formula', getattr(self.instance, 'formula', ''))
         if method == PayComponent.METHOD_FORMULA and not formula and not attrs.get('variable_based_on_taxable_salary'):
