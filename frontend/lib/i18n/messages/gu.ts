@@ -2,6 +2,16 @@
 // A native speaker should review these before wider release.
 
 export const GUJARATI: Readonly<Record<string, string>> = {
+  // Sign-in page redesign
+  "Great work begins with": "શ્રેષ્ઠ કામની શરૂઆત થાય છે",
+  "great people.": "શ્રેષ્ઠ લોકોથી.",
+  "Together, we learn, innovate and deliver meaningful digital transformation.": "સાથે મળીને અમે શીખીએ છીએ, નવીનતા લાવીએ છીએ અને અર્થપૂર્ણ ડિજિટલ પરિવર્તન પહોંચાડીએ છીએ.",
+  "Sign in to your employee workspace": "તમારા કર્મચારી વર્કસ્પેસમાં સાઇન ઇન કરો",
+  "Work email address": "કાર્ય ઈમેલ સરનામું",
+  "Enter your work email address": "તમારું કાર્ય ઈમેલ સરનામું દાખલ કરો",
+  "Remember me on this device": "આ ઉપકરણ પર મને યાદ રાખો",
+  "Need help signing in?": "સાઇન ઇન કરવામાં મદદ જોઈએ છે?",
+  "Contact HR / IT support": "HR / IT સપોર્ટનો સંપર્ક કરો",
   // Navigation: pages
   "Dashboard": "ડેશબોર્ડ",
   "Announcements": "જાહેરાતો",
@@ -7582,4 +7592,21 @@ export const GUJARATI: Readonly<Record<string, string>> = {
   "Collaboration": "સહયોગ",
   "Innovation": "નવીનતા",
   "Together, we build the future.": "સાથે મળીને, અમે ભવિષ્ય ઘડીએ છીએ.",
+  // Company Info: sign-in support email
+  "Support email": "સહાય ઇમેઇલ",
+  "Shown on the sign-in page as \"Need help? Contact HR / IT support\". Visible to anyone who opens the sign-in page. Leave blank to hide it.": "સાઇન-ઇન પેજ પર \"મદદ જોઈએ છે? HR / IT સહાયનો સંપર્ક કરો\" તરીકે બતાવાય છે. સાઇન-ઇન પેજ ખોલનાર કોઈપણ જોઈ શકે છે. છુપાવવા માટે ખાલી રાખો.",
+  // Sign-in page: legal note and app badges
+  "By signing in, you agree to the {product} {terms} and {privacy}.": "સાઇન ઇન કરીને, તમે {product} ની {terms} અને {privacy} સાથે સંમત થાઓ છો.",
+  "Terms of Use": "ઉપયોગની શરતો",
+  "Download the app from the App Store": "App Store પરથી એપ ડાઉનલોડ કરો",
+  "Get the app on Google Play": "Google Play પર એપ મેળવો",
+  // Audit log: emergency sign-out
+  "Suspected security breach?": "સુરક્ષા ભંગની શંકા?",
+  "Sign every account out at once. Everyone, including you, must sign in again with their password. Recorded in this log.": "બધા ખાતાં એકસાથે સાઇન આઉટ કરો. તમારા સહિત બધાએ પાસવર્ડથી ફરી સાઇન ઇન કરવું પડશે. આ લૉગમાં નોંધાય છે.",
+  "Sign out everyone": "બધાને સાઇન આઉટ કરો",
+  "Done: {count} sessions ended. You will be asked to sign in again shortly.": "થઈ ગયું: {count} સત્રો સમાપ્ત. ટૂંક સમયમાં તમને ફરી સાઇન ઇન કરવા કહેવાશે.",
+  "Reason (kept in the audit log)": "કારણ (ઓડિટ લૉગમાં રાખવામાં આવે છે)",
+  "Type {words} to confirm": "પુષ્ટિ માટે {words} લખો",
+  "Signing everyone out…": "બધાને સાઇન આઉટ કરી રહ્યા છીએ…",
+  "Sign out everyone now": "હમણાં જ બધાને સાઇન આઉટ કરો",
 };

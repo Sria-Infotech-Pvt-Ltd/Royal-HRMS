@@ -19,19 +19,59 @@
   height: 100%;
 }
 
+/* White panel with a faint purple curve in the top-right corner; the grey footer band sits at the bottom. */
 .login-form-panel {
-  background: linear-gradient(145deg, #fff 65%, #f5f0ff);
-  padding: 48px 44px;
+  position: relative;
+  background: #fff;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  color: #1e1b4b;
+}
+
+.login-form-panel::before {
+  content: "";
+  position: absolute;
+  top: -140px;
+  right: -120px;
+  width: 340px;
+  height: 340px;
+  border-radius: 50%;
+  background: linear-gradient(135deg, #e6d9ff, #f7f2ff);
+  pointer-events: none;
+}
+
+.login-form-main {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
   display: flex;
   flex-direction: column;
   justify-content: center;
-  overflow-y: auto;
+  padding: 40px 44px 24px;
 }
 
 .login-form-inner {
   width: 100%;
-  max-width: 420px;
+  max-width: 440px;
   margin: 0 auto;
+}
+
+.login-form-footer {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 14px 24px 16px;
+  background: #f4f3fa;
+  font-size: 13px;
+  color: #4b5563;
+}
+
+.login-form-footer-lang > div {
+  margin-top: 0 !important; /* LoginLanguageSwitch carries an inline top margin made for the old stacked layout */
 }
 
 /* ── Login: guaranteed input style (no Tailwind purge risk) ── */
@@ -62,6 +102,33 @@
   padding-right: 46px;
 }
 
+/* Field with a leading icon (mail, lock) */
+.login-input-icon-wrap {
+  position: relative;
+}
+
+.login-input-lead {
+  padding-left: 46px;
+  height: 52px;
+  background: #fff;
+}
+
+.login-field-icon {
+  position: absolute;
+  left: 14px;
+  top: 50%;
+  width: 20px;
+  height: 20px;
+  transform: translateY(-50%);
+  color: #5f6b7e;
+  pointer-events: none;
+}
+
+.login-input:focus-visible {
+  outline: 3px solid #9a76ec;
+  outline-offset: 2px;
+}
+
 /* ── Login: guaranteed submit button style ── */
 .login-submit-btn {
   width: 100%;
@@ -80,6 +147,11 @@
   justify-content: center;
   gap: 8px;
   transition: background 0.15s;
+}
+
+.login-submit-arrow {
+  width: 20px;
+  height: 20px;
 }
 
 .login-submit-btn:hover {
@@ -103,38 +175,20 @@
   cursor: not-allowed;
 }
 
-/* ── Login: brand icon ── */
-.login-brand-wrap {
-  display: flex;
-  justify-content: flex-start;
-  margin-bottom: 32px;
-}
-
-.login-brand-icon {
-  width: 56px;
-  height: 56px;
-  border-radius: 16px;
-  background: color-mix(in srgb, var(--primary) 8%, transparent);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 28px;
-}
-
 /* ── Login: typography ── */
 .login-title {
-  font-size: 34px;
+  font-size: 38px;
   font-weight: 800;
   line-height: 1.1;
-  margin-bottom: 8px;
-  color: var(--on-bg);
+  margin: 0 0 6px;
+  color: #1e1b4b;
   letter-spacing: -0.03em;
 }
 
 .login-subtitle {
-  font-size: 15px;
-  margin-bottom: 28px;
-  color: var(--on-variant);
+  font-size: 16px;
+  margin: 0 0 28px;
+  color: #4b5563;
 }
 
 /* ── Login: error banner ── */
@@ -156,24 +210,13 @@
   margin-bottom: 16px;
 }
 
-.login-field-pwd {
-  margin-bottom: 24px;
-}
-
 /* ── Login: labels ── */
 .login-label {
   display: block;
   font-size: 14px;
-  font-weight: 500;
+  font-weight: 600;
   margin-bottom: 6px;
-  color: var(--on-bg);
-}
-
-.login-label-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  margin-bottom: 6px;
+  color: #1e1b4b;
 }
 
 /* ── Login: forgot password inline link-button ── */
@@ -184,7 +227,7 @@
   cursor: pointer;
   font-size: 14px;
   font-weight: 600;
-  color: var(--primary);
+  color: #5b21b6;
   font-family: inherit;
 }
 
@@ -211,14 +254,6 @@
   color: var(--outline);
 }
 
-/* ── Login: footer text ── */
-.login-footer-text {
-  font-size: 12px;
-  text-align: center;
-  margin-top: 20px;
-  color: var(--on-variant);
-}
-
 /* ── Login: button spinner ── */
 .login-spinner {
   width: 16px;
@@ -229,57 +264,4 @@
   display: inline-block;
   flex-shrink: 0;
   animation: spin 0.7s linear infinite;
-}
-
-/* ── Mobile: single column, content always fully visible ── */
-@media (max-width: 768px) {
-  /* Remove the fixed viewport lock on mobile so content is never clipped */
-  .login-page-root {
-    width: 100%;
-    height: auto;
-    min-height: 100svh;   /* svh = small viewport height, excludes mobile browser chrome */
-    overflow-x: hidden;
-    overflow-y: auto;
-  }
-
-  .login-layout {
-    grid-template-columns: 1fr;   /* single column */
-    height: auto;
-    min-height: 100svh;
-  }
-
-  /* Use flex-start + padding on inner div instead of justify-content:center
-     so content can never be clipped at the bottom on small viewports */
-  .login-form-panel {
-    justify-content: flex-start;
-    align-items: center;
-    padding: 0 24px;
-    min-height: 100svh;
-    overflow-y: auto;
-  }
-
-  .login-form-inner {
-    max-width: 100%;
-    width: 100%;
-    padding-top: 48px;
-    padding-bottom: 40px;
-  }
-}
-
-/* Mid-size screens: give the form more room and shrink the hero's copy */
-@media (min-width: 769px) and (max-width: 1100px) {
-  .login-layout {
-    grid-template-columns: 1fr 1fr;
-  }
-}
-
-@media (max-width: 400px) {
-  .login-form-panel {
-    padding: 0 20px;
-  }
-
-  .login-form-inner {
-    padding-top: 40px;
-    padding-bottom: 32px;
-  }
 }

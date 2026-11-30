@@ -71,6 +71,7 @@ export interface CompanyData {
   primary_email: string;
   website: string;
   official_phone: string;
+  support_email: string;   // shown on the sign-in page as the HR / IT help contact; blank hides it
   portal_url: string;
   updated_at?: string;
 }

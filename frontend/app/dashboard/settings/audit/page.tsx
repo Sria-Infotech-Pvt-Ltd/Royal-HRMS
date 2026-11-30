@@ -6,6 +6,7 @@ import { useT } from "@/hooks/useI18n";
 import { useAuditLog } from "@/hooks/useAuditLog";
 import AuditFilters from "./_components/AuditFilters";
 import AuditTable from "./_components/AuditTable";
+import EmergencySignOutCard from "@/components/settings/EmergencySignOutCard";
 import { rangeDates } from "./_components/auditView";
 import { localISODate } from "@/app/dashboard/attendance/_components/monthView";
 
@@ -42,6 +43,8 @@ function AuditLogPageInner() {
           </button>
         </div>
       </div>
+
+      <EmergencySignOutCard />
 
       <AuditFilters
         filters={filters} todayISO={todayISO} isChanged={isChanged} onChange={applyFilters}

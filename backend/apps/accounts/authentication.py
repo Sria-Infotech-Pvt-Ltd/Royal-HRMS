@@ -49,6 +49,12 @@ class CookieJWTAuthentication(_JWTAuthentication):
         except Exception:
             return None
 
+        # Sessions ended by a security event (password reset or change, deactivation, sign out everyone) stop at once, not
+        # when this access token would have expired (services_sessions.end_sessions_now).
+        from apps.accounts.services_sessions import issued_before_cutoff
+        if issued_before_cutoff(user.pk, validated.get('iat')):
+            return None
+
         target_id = request.META.get(VIEW_AS_HEADER, '').strip()
         if target_id:
             user = self._view_as(request, user, target_id)

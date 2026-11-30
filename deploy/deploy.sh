@@ -99,6 +99,14 @@ fi
 echo "==> Collecting static files"
 "$VENV/bin/python" manage.py collectstatic --noinput
 
+echo "==> Security log rotation (180 days)"
+# Needs a sudoers rule for exactly this install command; without it the deploy carries on and says what to do by hand.
+if sudo -n /usr/bin/install -m 0644 "$REPO_DIR/deploy/logrotate-aira.conf" /etc/logrotate.d/aira-hrms 2>/dev/null; then
+    echo "    installed /etc/logrotate.d/aira-hrms"
+else
+    echo "    WARNING: could not install /etc/logrotate.d/aira-hrms (no sudo rule). Install deploy/logrotate-aira.conf there by hand."
+fi
+
 echo "==> Restarting services"
 sudo /usr/bin/systemctl restart aira-web.service
 sudo /usr/bin/systemctl restart aira-celery.service

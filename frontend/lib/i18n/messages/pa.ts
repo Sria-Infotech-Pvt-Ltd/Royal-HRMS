@@ -2,6 +2,16 @@
 // A native speaker should review these before wider release.
 
 export const PUNJABI: Readonly<Record<string, string>> = {
+  // Sign-in page redesign
+  "Great work begins with": "ਵਧੀਆ ਕੰਮ ਦੀ ਸ਼ੁਰੂਆਤ ਹੁੰਦੀ ਹੈ",
+  "great people.": "ਵਧੀਆ ਲੋਕਾਂ ਨਾਲ।",
+  "Together, we learn, innovate and deliver meaningful digital transformation.": "ਅਸੀਂ ਇਕੱਠੇ ਸਿੱਖਦੇ ਹਾਂ, ਨਵੀਨਤਾ ਲਿਆਉਂਦੇ ਹਾਂ ਅਤੇ ਅਰਥਪੂਰਨ ਡਿਜੀਟਲ ਤਬਦੀਲੀ ਲਿਆਉਂਦੇ ਹਾਂ।",
+  "Sign in to your employee workspace": "ਆਪਣੇ ਕਰਮਚਾਰੀ ਵਰਕਸਪੇਸ ਵਿੱਚ ਸਾਈਨ ਇਨ ਕਰੋ",
+  "Work email address": "ਕੰਮ ਦਾ ਈਮੇਲ ਪਤਾ",
+  "Enter your work email address": "ਆਪਣਾ ਕੰਮ ਦਾ ਈਮੇਲ ਪਤਾ ਦਰਜ ਕਰੋ",
+  "Remember me on this device": "ਇਸ ਡਿਵਾਈਸ 'ਤੇ ਮੈਨੂੰ ਯਾਦ ਰੱਖੋ",
+  "Need help signing in?": "ਸਾਈਨ ਇਨ ਕਰਨ ਵਿੱਚ ਮਦਦ ਚਾਹੀਦੀ ਹੈ?",
+  "Contact HR / IT support": "HR / IT ਸਹਾਇਤਾ ਨਾਲ ਸੰਪਰਕ ਕਰੋ",
   // Navigation: pages
   "Dashboard": "ਡੈਸ਼ਬੋਰਡ",
   "Announcements": "ਐਲਾਨ",
@@ -7582,4 +7592,21 @@ export const PUNJABI: Readonly<Record<string, string>> = {
   "Collaboration": "ਸਹਿਯੋਗ",
   "Innovation": "ਨਵੀਨਤਾ",
   "Together, we build the future.": "ਇਕੱਠੇ, ਅਸੀਂ ਭਵਿੱਖ ਬਣਾਉਂਦੇ ਹਾਂ।",
+  // Company Info: sign-in support email
+  "Support email": "ਸਹਾਇਤਾ ਈਮੇਲ",
+  "Shown on the sign-in page as \"Need help? Contact HR / IT support\". Visible to anyone who opens the sign-in page. Leave blank to hide it.": "ਸਾਈਨ-ਇਨ ਪੰਨੇ 'ਤੇ \"ਮਦਦ ਚਾਹੀਦੀ ਹੈ? HR / IT ਸਹਾਇਤਾ ਨਾਲ ਸੰਪਰਕ ਕਰੋ\" ਵਜੋਂ ਦਿਖਾਇਆ ਜਾਂਦਾ ਹੈ। ਸਾਈਨ-ਇਨ ਪੰਨਾ ਖੋਲ੍ਹਣ ਵਾਲਾ ਕੋਈ ਵੀ ਦੇਖ ਸਕਦਾ ਹੈ। ਲੁਕਾਉਣ ਲਈ ਖਾਲੀ ਛੱਡੋ।",
+  // Sign-in page: legal note and app badges
+  "By signing in, you agree to the {product} {terms} and {privacy}.": "ਸਾਈਨ ਇਨ ਕਰਕੇ, ਤੁਸੀਂ {product} ਦੀਆਂ {terms} ਅਤੇ {privacy} ਨਾਲ ਸਹਿਮਤ ਹੁੰਦੇ ਹੋ।",
+  "Terms of Use": "ਵਰਤੋਂ ਦੀਆਂ ਸ਼ਰਤਾਂ",
+  "Download the app from the App Store": "App Store ਤੋਂ ਐਪ ਡਾਊਨਲੋਡ ਕਰੋ",
+  "Get the app on Google Play": "Google Play 'ਤੇ ਐਪ ਪ੍ਰਾਪਤ ਕਰੋ",
+  // Audit log: emergency sign-out
+  "Suspected security breach?": "ਸੁਰੱਖਿਆ ਉਲੰਘਣਾ ਦਾ ਸ਼ੱਕ?",
+  "Sign every account out at once. Everyone, including you, must sign in again with their password. Recorded in this log.": "ਸਾਰੇ ਖਾਤੇ ਇੱਕੋ ਵਾਰ ਸਾਈਨ ਆਊਟ ਕਰੋ। ਤੁਹਾਡੇ ਸਮੇਤ ਸਾਰਿਆਂ ਨੂੰ ਪਾਸਵਰਡ ਨਾਲ ਦੁਬਾਰਾ ਸਾਈਨ ਇਨ ਕਰਨਾ ਪਵੇਗਾ। ਇਹ ਇਸ ਲੌਗ ਵਿੱਚ ਦਰਜ ਹੁੰਦਾ ਹੈ।",
+  "Sign out everyone": "ਸਾਰਿਆਂ ਨੂੰ ਸਾਈਨ ਆਊਟ ਕਰੋ",
+  "Done: {count} sessions ended. You will be asked to sign in again shortly.": "ਹੋ ਗਿਆ: {count} ਸੈਸ਼ਨ ਖਤਮ। ਜਲਦੀ ਹੀ ਤੁਹਾਨੂੰ ਦੁਬਾਰਾ ਸਾਈਨ ਇਨ ਕਰਨ ਲਈ ਕਿਹਾ ਜਾਵੇਗਾ।",
+  "Reason (kept in the audit log)": "ਕਾਰਨ (ਆਡਿਟ ਲੌਗ ਵਿੱਚ ਰੱਖਿਆ ਜਾਂਦਾ ਹੈ)",
+  "Type {words} to confirm": "ਪੁਸ਼ਟੀ ਲਈ {words} ਟਾਈਪ ਕਰੋ",
+  "Signing everyone out…": "ਸਾਰਿਆਂ ਨੂੰ ਸਾਈਨ ਆਊਟ ਕੀਤਾ ਜਾ ਰਿਹਾ ਹੈ…",
+  "Sign out everyone now": "ਹੁਣੇ ਸਾਰਿਆਂ ਨੂੰ ਸਾਈਨ ਆਊਟ ਕਰੋ",
 };

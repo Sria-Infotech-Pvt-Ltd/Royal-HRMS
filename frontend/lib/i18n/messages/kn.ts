@@ -2,6 +2,16 @@
 // A native speaker should review these before wider release.
 
 export const KANNADA: Readonly<Record<string, string>> = {
+  // Sign-in page redesign
+  "Great work begins with": "ಉತ್ತಮ ಕೆಲಸ ಆರಂಭವಾಗುವುದು",
+  "great people.": "ಉತ್ತಮ ಜನರಿಂದ.",
+  "Together, we learn, innovate and deliver meaningful digital transformation.": "ಒಟ್ಟಾಗಿ ನಾವು ಕಲಿಯುತ್ತೇವೆ, ನಾವೀನ್ಯತೆ ತರುತ್ತೇವೆ ಮತ್ತು ಅರ್ಥಪೂರ್ಣ ಡಿಜಿಟಲ್ ರೂಪಾಂತರವನ್ನು ನೀಡುತ್ತೇವೆ.",
+  "Sign in to your employee workspace": "ನಿಮ್ಮ ಉದ್ಯೋಗಿ ವರ್ಕ್‌ಸ್ಪೇಸ್‌ಗೆ ಸೈನ್ ಇನ್ ಮಾಡಿ",
+  "Work email address": "ಕೆಲಸದ ಇಮೇಲ್ ವಿಳಾಸ",
+  "Enter your work email address": "ನಿಮ್ಮ ಕೆಲಸದ ಇಮೇಲ್ ವಿಳಾಸವನ್ನು ನಮೂದಿಸಿ",
+  "Remember me on this device": "ಈ ಸಾಧನದಲ್ಲಿ ನನ್ನನ್ನು ನೆನಪಿಡಿ",
+  "Need help signing in?": "ಸೈನ್ ಇನ್ ಮಾಡಲು ಸಹಾಯ ಬೇಕೇ?",
+  "Contact HR / IT support": "HR / IT ಬೆಂಬಲವನ್ನು ಸಂಪರ್ಕಿಸಿ",
   // Navigation: pages
   "Dashboard": "ಡ್ಯಾಶ್‌ಬೋರ್ಡ್",
   "Announcements": "ಪ್ರಕಟಣೆಗಳು",
@@ -7582,4 +7592,21 @@ export const KANNADA: Readonly<Record<string, string>> = {
   "Collaboration": "ಸಹಯೋಗ",
   "Innovation": "ನಾವೀನ್ಯತೆ",
   "Together, we build the future.": "ಒಟ್ಟಾಗಿ, ನಾವು ಭವಿಷ್ಯವನ್ನು ನಿರ್ಮಿಸುತ್ತೇವೆ.",
+  // Company Info: sign-in support email
+  "Support email": "ಸಹಾಯ ಇಮೇಲ್",
+  "Shown on the sign-in page as \"Need help? Contact HR / IT support\". Visible to anyone who opens the sign-in page. Leave blank to hide it.": "ಸೈನ್-ಇನ್ ಪುಟದಲ್ಲಿ \"ಸಹಾಯ ಬೇಕೇ? HR / IT ಬೆಂಬಲವನ್ನು ಸಂಪರ್ಕಿಸಿ\" ಎಂದು ತೋರಿಸಲಾಗುತ್ತದೆ. ಸೈನ್-ಇನ್ ಪುಟ ತೆರೆಯುವ ಯಾರಾದರೂ ನೋಡಬಹುದು. ಮರೆಮಾಡಲು ಖಾಲಿ ಬಿಡಿ.",
+  // Sign-in page: legal note and app badges
+  "By signing in, you agree to the {product} {terms} and {privacy}.": "ಸೈನ್ ಇನ್ ಮಾಡುವ ಮೂಲಕ, ನೀವು {product} {terms} ಮತ್ತು {privacy} ಗೆ ಒಪ್ಪುತ್ತೀರಿ.",
+  "Terms of Use": "ಬಳಕೆಯ ನಿಯಮಗಳು",
+  "Download the app from the App Store": "App Store ನಿಂದ ಆ್ಯಪ್ ಡೌನ್‌ಲೋಡ್ ಮಾಡಿ",
+  "Get the app on Google Play": "Google Play ನಲ್ಲಿ ಆ್ಯಪ್ ಪಡೆಯಿರಿ",
+  // Audit log: emergency sign-out
+  "Suspected security breach?": "ಭದ್ರತಾ ಉಲ್ಲಂಘನೆಯ ಶಂಕೆಯೇ?",
+  "Sign every account out at once. Everyone, including you, must sign in again with their password. Recorded in this log.": "ಎಲ್ಲ ಖಾತೆಗಳನ್ನು ಒಮ್ಮೆಗೇ ಸೈನ್ ಔಟ್ ಮಾಡಿ. ನಿಮ್ಮನ್ನೂ ಸೇರಿ ಎಲ್ಲರೂ ಪಾಸ್‌ವರ್ಡ್‌ನೊಂದಿಗೆ ಮತ್ತೆ ಸೈನ್ ಇನ್ ಮಾಡಬೇಕು. ಇದು ಈ ಲಾಗ್‌ನಲ್ಲಿ ದಾಖಲಾಗುತ್ತದೆ.",
+  "Sign out everyone": "ಎಲ್ಲರನ್ನೂ ಸೈನ್ ಔಟ್ ಮಾಡಿ",
+  "Done: {count} sessions ended. You will be asked to sign in again shortly.": "ಮುಗಿದಿದೆ: {count} ಸೆಷನ್‌ಗಳು ಕೊನೆಗೊಂಡಿವೆ. ಶೀಘ್ರದಲ್ಲೇ ಮತ್ತೆ ಸೈನ್ ಇನ್ ಮಾಡಲು ಕೇಳಲಾಗುತ್ತದೆ.",
+  "Reason (kept in the audit log)": "ಕಾರಣ (ಆಡಿಟ್ ಲಾಗ್‌ನಲ್ಲಿ ಇರಿಸಲಾಗುತ್ತದೆ)",
+  "Type {words} to confirm": "ದೃಢೀಕರಿಸಲು {words} ಟೈಪ್ ಮಾಡಿ",
+  "Signing everyone out…": "ಎಲ್ಲರನ್ನೂ ಸೈನ್ ಔಟ್ ಮಾಡಲಾಗುತ್ತಿದೆ…",
+  "Sign out everyone now": "ಈಗಲೇ ಎಲ್ಲರನ್ನೂ ಸೈನ್ ಔಟ್ ಮಾಡಿ",
 };

@@ -2,6 +2,16 @@
 // A native speaker should review these before wider release.
 
 export const URDU: Readonly<Record<string, string>> = {
+  // Sign-in page redesign
+  "Great work begins with": "بہترین کام کا آغاز ہوتا ہے",
+  "great people.": "بہترین لوگوں سے۔",
+  "Together, we learn, innovate and deliver meaningful digital transformation.": "ہم مل کر سیکھتے ہیں، جدت لاتے ہیں اور بامعنی ڈیجیٹل تبدیلی فراہم کرتے ہیں۔",
+  "Sign in to your employee workspace": "اپنے ملازم ورک اسپیس میں سائن ان کریں",
+  "Work email address": "کام کا ای میل پتہ",
+  "Enter your work email address": "اپنا کام کا ای میل پتہ درج کریں",
+  "Remember me on this device": "اس ڈیوائس پر مجھے یاد رکھیں",
+  "Need help signing in?": "سائن ان میں مدد چاہیے؟",
+  "Contact HR / IT support": "HR / IT سپورٹ سے رابطہ کریں",
   // Navigation: pages
   "Dashboard": "ڈیش بورڈ",
   "Announcements": "اعلانات",
@@ -7582,4 +7592,21 @@ export const URDU: Readonly<Record<string, string>> = {
   "Collaboration": "تعاون",
   "Innovation": "جدت",
   "Together, we build the future.": "مل کر، ہم مستقبل بناتے ہیں۔",
+  // Company Info: sign-in support email
+  "Support email": "معاونت ای میل",
+  "Shown on the sign-in page as \"Need help? Contact HR / IT support\". Visible to anyone who opens the sign-in page. Leave blank to hide it.": "سائن اِن صفحے پر \"مدد چاہیے؟ HR / IT معاونت سے رابطہ کریں\" کے طور پر دکھایا جاتا ہے۔ سائن اِن صفحہ کھولنے والا کوئی بھی دیکھ سکتا ہے۔ چھپانے کے لیے خالی چھوڑیں۔",
+  // Sign-in page: legal note and app badges
+  "By signing in, you agree to the {product} {terms} and {privacy}.": "سائن اِن کر کے، آپ {product} کی {terms} اور {privacy} سے اتفاق کرتے ہیں۔",
+  "Terms of Use": "استعمال کی شرائط",
+  "Download the app from the App Store": "App Store سے ایپ ڈاؤن لوڈ کریں",
+  "Get the app on Google Play": "Google Play پر ایپ حاصل کریں",
+  // Audit log: emergency sign-out
+  "Suspected security breach?": "سکیورٹی خلاف ورزی کا شبہ؟",
+  "Sign every account out at once. Everyone, including you, must sign in again with their password. Recorded in this log.": "تمام اکاؤنٹس کو ایک ساتھ سائن آؤٹ کریں۔ آپ سمیت سب کو اپنے پاس ورڈ سے دوبارہ سائن اِن کرنا ہوگا۔ یہ اس لاگ میں درج ہوتا ہے۔",
+  "Sign out everyone": "سب کو سائن آؤٹ کریں",
+  "Done: {count} sessions ended. You will be asked to sign in again shortly.": "ہو گیا: {count} سیشن ختم۔ جلد ہی آپ سے دوبارہ سائن اِن کرنے کو کہا جائے گا۔",
+  "Reason (kept in the audit log)": "وجہ (آڈٹ لاگ میں رکھی جاتی ہے)",
+  "Type {words} to confirm": "تصدیق کے لیے {words} لکھیں",
+  "Signing everyone out…": "سب کو سائن آؤٹ کیا جا رہا ہے…",
+  "Sign out everyone now": "ابھی سب کو سائن آؤٹ کریں",
 };

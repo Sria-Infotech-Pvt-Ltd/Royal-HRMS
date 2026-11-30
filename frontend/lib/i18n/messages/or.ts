@@ -2,6 +2,16 @@
 // A native speaker should review these before wider release.
 
 export const ODIA: Readonly<Record<string, string>> = {
+  // Sign-in page redesign
+  "Great work begins with": "ଉତ୍କୃଷ୍ଟ କାମର ଆରମ୍ଭ ହୁଏ",
+  "great people.": "ଉତ୍କୃଷ୍ଟ ଲୋକମାନଙ୍କ ସହିତ।",
+  "Together, we learn, innovate and deliver meaningful digital transformation.": "ଏକାଠି ଆମେ ଶିଖୁ, ନବସୃଜନ କରୁ ଏବଂ ଅର୍ଥପୂର୍ଣ୍ଣ ଡିଜିଟାଲ ପରିବର୍ତ୍ତନ ଆଣୁ।",
+  "Sign in to your employee workspace": "ଆପଣଙ୍କ କର୍ମଚାରୀ ୱାର୍କସ୍ପେସରେ ସାଇନ୍ ଇନ୍ କରନ୍ତୁ",
+  "Work email address": "କାର୍ଯ୍ୟ ଇମେଲ୍ ଠିକଣା",
+  "Enter your work email address": "ଆପଣଙ୍କ କାର୍ଯ୍ୟ ଇମେଲ୍ ଠିକଣା ଦିଅନ୍ତୁ",
+  "Remember me on this device": "ଏହି ଡିଭାଇସରେ ମୋତେ ମନେ ରଖନ୍ତୁ",
+  "Need help signing in?": "ସାଇନ୍ ଇନ୍ ପାଇଁ ସାହାଯ୍ୟ ଦରକାର?",
+  "Contact HR / IT support": "HR / IT ସହାୟତାକୁ ଯୋଗାଯୋଗ କରନ୍ତୁ",
   // Navigation: pages
   "Dashboard": "ଡ୍ୟାଶବୋର୍ଡ",
   "Announcements": "ଘୋଷଣା",
@@ -7582,4 +7592,21 @@ export const ODIA: Readonly<Record<string, string>> = {
   "Collaboration": "ସହଯୋଗ",
   "Innovation": "ନବସୃଜନ",
   "Together, we build the future.": "ଏକାଠି, ଆମେ ଭବିଷ୍ୟତ ଗଢୁ।",
+  // Company Info: sign-in support email
+  "Support email": "ସହାୟତା ଇମେଲ",
+  "Shown on the sign-in page as \"Need help? Contact HR / IT support\". Visible to anyone who opens the sign-in page. Leave blank to hide it.": "ସାଇନ-ଇନ ପୃଷ୍ଠାରେ \"ସାହାଯ୍ୟ ଦରକାର? HR / IT ସହାୟତା ସହ ଯୋଗାଯୋଗ କରନ୍ତୁ\" ଭାବେ ଦେଖାଯାଏ। ସାଇନ-ଇନ ପୃଷ୍ଠା ଖୋଲୁଥିବା ଯେକେହି ଦେଖିପାରିବେ। ଲୁଚାଇବାକୁ ଖାଲି ରଖନ୍ତୁ।",
+  // Sign-in page: legal note and app badges
+  "By signing in, you agree to the {product} {terms} and {privacy}.": "ସାଇନ ଇନ କରି, ଆପଣ {product} ର {terms} ଏବଂ {privacy} ସହ ସହମତ ହେଉଛନ୍ତି।",
+  "Terms of Use": "ବ୍ୟବହାର ସର୍ତ୍ତାବଳୀ",
+  "Download the app from the App Store": "App Store ରୁ ଆପ୍ ଡାଉନଲୋଡ୍ କରନ୍ତୁ",
+  "Get the app on Google Play": "Google Play ରେ ଆପ୍ ପାଆନ୍ତୁ",
+  // Audit log: emergency sign-out
+  "Suspected security breach?": "ସୁରକ୍ଷା ଉଲ୍ଲଂଘନ ସନ୍ଦେହ?",
+  "Sign every account out at once. Everyone, including you, must sign in again with their password. Recorded in this log.": "ସମସ୍ତ ଖାତାକୁ ଏକାସାଙ୍ଗରେ ସାଇନ ଆଉଟ କରନ୍ତୁ। ଆପଣଙ୍କ ସମେତ ସମସ୍ତଙ୍କୁ ପାସୱାର୍ଡ ସହ ପୁଣି ସାଇନ ଇନ କରିବାକୁ ପଡ଼ିବ। ଏହା ଏହି ଲଗରେ ରେକର୍ଡ ହୁଏ।",
+  "Sign out everyone": "ସମସ୍ତଙ୍କୁ ସାଇନ ଆଉଟ କରନ୍ତୁ",
+  "Done: {count} sessions ended. You will be asked to sign in again shortly.": "ହୋଇଗଲା: {count}ଟି ସେସନ ଶେଷ। ଶୀଘ୍ର ଆପଣଙ୍କୁ ପୁଣି ସାଇନ ଇନ କରିବାକୁ କୁହାଯିବ।",
+  "Reason (kept in the audit log)": "କାରଣ (ଅଡିଟ ଲଗରେ ରଖାଯାଏ)",
+  "Type {words} to confirm": "ନିଶ୍ଚିତ କରିବାକୁ {words} ଟାଇପ କରନ୍ତୁ",
+  "Signing everyone out…": "ସମସ୍ତଙ୍କୁ ସାଇନ ଆଉଟ କରାଯାଉଛି…",
+  "Sign out everyone now": "ବର୍ତ୍ତମାନ ସମସ୍ତଙ୍କୁ ସାଇନ ଆଉଟ କରନ୍ତୁ",
 };

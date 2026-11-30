@@ -2,6 +2,16 @@
 // A native speaker should review these before wider release.
 
 export const BENGALI: Readonly<Record<string, string>> = {
+  // Sign-in page redesign
+  "Great work begins with": "দুর্দান্ত কাজ শুরু হয়",
+  "great people.": "দুর্দান্ত মানুষদের নিয়ে।",
+  "Together, we learn, innovate and deliver meaningful digital transformation.": "একসাথে আমরা শিখি, উদ্ভাবন করি এবং অর্থবহ ডিজিটাল রূপান্তর সম্পন্ন করি।",
+  "Sign in to your employee workspace": "আপনার কর্মী ওয়ার্কস্পেসে সাইন ইন করুন",
+  "Work email address": "অফিসের ইমেল ঠিকানা",
+  "Enter your work email address": "আপনার অফিসের ইমেল ঠিকানা লিখুন",
+  "Remember me on this device": "এই ডিভাইসে আমাকে মনে রাখুন",
+  "Need help signing in?": "সাইন ইন করতে সাহায্য দরকার?",
+  "Contact HR / IT support": "HR / IT সহায়তার সাথে যোগাযোগ করুন",
   // Navigation: pages
   "Dashboard": "ড্যাশবোর্ড",
   "Announcements": "ঘোষণা",
@@ -7582,4 +7592,21 @@ export const BENGALI: Readonly<Record<string, string>> = {
   "Collaboration": "সহযোগিতা",
   "Innovation": "উদ্ভাবন",
   "Together, we build the future.": "একসাথে, আমরা ভবিষ্যৎ গড়ি।",
+  // Company Info: sign-in support email
+  "Support email": "সহায়তা ইমেল",
+  "Shown on the sign-in page as \"Need help? Contact HR / IT support\". Visible to anyone who opens the sign-in page. Leave blank to hide it.": "সাইন-ইন পেজে \"সাহায্য দরকার? HR / IT সহায়তার সাথে যোগাযোগ করুন\" হিসেবে দেখানো হয়। সাইন-ইন পেজ খোলা যে কেউ দেখতে পারেন। লুকাতে খালি রাখুন।",
+  // Sign-in page: legal note and app badges
+  "By signing in, you agree to the {product} {terms} and {privacy}.": "সাইন ইন করে, আপনি {product}-এর {terms} এবং {privacy}-তে সম্মত হচ্ছেন।",
+  "Terms of Use": "ব্যবহারের শর্তাবলি",
+  "Download the app from the App Store": "App Store থেকে অ্যাপ ডাউনলোড করুন",
+  "Get the app on Google Play": "Google Play-তে অ্যাপ পান",
+  // Audit log: emergency sign-out
+  "Suspected security breach?": "নিরাপত্তা লঙ্ঘনের সন্দেহ?",
+  "Sign every account out at once. Everyone, including you, must sign in again with their password. Recorded in this log.": "সব অ্যাকাউন্ট একসাথে সাইন আউট করুন। আপনি সহ সবাইকে পাসওয়ার্ড দিয়ে আবার সাইন ইন করতে হবে। এই লগে রেকর্ড হয়।",
+  "Sign out everyone": "সবাইকে সাইন আউট করুন",
+  "Done: {count} sessions ended. You will be asked to sign in again shortly.": "সম্পন্ন: {count}টি সেশন শেষ। শীঘ্রই আপনাকে আবার সাইন ইন করতে বলা হবে।",
+  "Reason (kept in the audit log)": "কারণ (অডিট লগে রাখা হয়)",
+  "Type {words} to confirm": "নিশ্চিত করতে {words} লিখুন",
+  "Signing everyone out…": "সবাইকে সাইন আউট করা হচ্ছে…",
+  "Sign out everyone now": "এখনই সবাইকে সাইন আউট করুন",
 };

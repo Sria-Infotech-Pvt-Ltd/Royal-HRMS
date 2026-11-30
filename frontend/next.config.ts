@@ -58,6 +58,13 @@ const nextConfig: NextConfig = {
           { key: "X-Frame-Options",           value: "DENY" },
           { key: "X-Content-Type-Options",     value: "nosniff" },
           { key: "Referrer-Policy",            value: "strict-origin-when-cross-origin" },
+          // HTTPS only for a year (the site is served over HTTPS by nginx; browsers ignore this header on plain-HTTP localhost).
+          { key: "Strict-Transport-Security",  value: "max-age=31536000; includeSubDomains" },
+          // Camera is used by Face ID punching and microphone by the voice assistant, on this site only; nothing else is allowed.
+          { key: "Permissions-Policy",         value: "camera=(self), microphone=(self), geolocation=(self), payment=(), usb=(), interest-cohort=()" },
+          // The directives below cannot break the app's own scripts or styles: no framing, no plugins, no <base> hijack, and
+          // forms post only to this site. A full script/style policy needs nonces from proxy.ts and is a separate change.
+          { key: "Content-Security-Policy",    value: "frame-ancestors 'none'; object-src 'none'; base-uri 'self'; form-action 'self'" },
         ],
       },
       {

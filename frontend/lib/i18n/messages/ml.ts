@@ -2,6 +2,16 @@
 // A native speaker should review these before wider release.
 
 export const MALAYALAM: Readonly<Record<string, string>> = {
+  // Sign-in page redesign
+  "Great work begins with": "മികച്ച ജോലി തുടങ്ങുന്നത്",
+  "great people.": "മികച്ച ആളുകളിലൂടെ.",
+  "Together, we learn, innovate and deliver meaningful digital transformation.": "ഒരുമിച്ച് ഞങ്ങൾ പഠിക്കുകയും നവീകരിക്കുകയും അർത്ഥവത്തായ ഡിജിറ്റൽ പരിവർത്തനം നൽകുകയും ചെയ്യുന്നു.",
+  "Sign in to your employee workspace": "നിങ്ങളുടെ ജീവനക്കാരുടെ വർക്ക്‌സ്‌പേസിലേക്ക് സൈൻ ഇൻ ചെയ്യുക",
+  "Work email address": "ഔദ്യോഗിക ഇമെയിൽ വിലാസം",
+  "Enter your work email address": "നിങ്ങളുടെ ഔദ്യോഗിക ഇമെയിൽ വിലാസം നൽകുക",
+  "Remember me on this device": "ഈ ഉപകരണത്തിൽ എന്നെ ഓർമ്മിക്കുക",
+  "Need help signing in?": "സൈൻ ഇൻ ചെയ്യാൻ സഹായം വേണോ?",
+  "Contact HR / IT support": "HR / IT പിന്തുണയുമായി ബന്ധപ്പെടുക",
   // Navigation: pages
   "Dashboard": "ഡാഷ്ബോർഡ്",
   "Announcements": "അറിയിപ്പുകൾ",
@@ -7582,4 +7592,21 @@ export const MALAYALAM: Readonly<Record<string, string>> = {
   "Collaboration": "സഹകരണം",
   "Innovation": "നവീകരണം",
   "Together, we build the future.": "ഒരുമിച്ച്, ഞങ്ങൾ ഭാവി നിർമ്മിക്കുന്നു.",
+  // Company Info: sign-in support email
+  "Support email": "സഹായ ഇമെയിൽ",
+  "Shown on the sign-in page as \"Need help? Contact HR / IT support\". Visible to anyone who opens the sign-in page. Leave blank to hide it.": "സൈൻ-ഇൻ പേജിൽ \"സഹായം വേണോ? HR / IT സപ്പോർട്ടുമായി ബന്ധപ്പെടുക\" എന്ന് കാണിക്കും. സൈൻ-ഇൻ പേജ് തുറക്കുന്ന ആർക്കും കാണാം. മറയ്ക്കാൻ ശൂന്യമായി വിടുക.",
+  // Sign-in page: legal note and app badges
+  "By signing in, you agree to the {product} {terms} and {privacy}.": "സൈൻ ഇൻ ചെയ്യുന്നതിലൂടെ, നിങ്ങൾ {product} {terms}, {privacy} എന്നിവ അംഗീകരിക്കുന്നു.",
+  "Terms of Use": "ഉപയോഗ നിബന്ധനകൾ",
+  "Download the app from the App Store": "App Store-ൽ നിന്ന് ആപ്പ് ഡൗൺലോഡ് ചെയ്യുക",
+  "Get the app on Google Play": "Google Play-ൽ ആപ്പ് നേടുക",
+  // Audit log: emergency sign-out
+  "Suspected security breach?": "സുരക്ഷാ ലംഘനം സംശയിക്കുന്നുണ്ടോ?",
+  "Sign every account out at once. Everyone, including you, must sign in again with their password. Recorded in this log.": "എല്ലാ അക്കൗണ്ടുകളും ഒറ്റയടിക്ക് സൈൻ ഔട്ട് ചെയ്യുക. നിങ്ങളുൾപ്പെടെ എല്ലാവരും പാസ്‌വേഡ് ഉപയോഗിച്ച് വീണ്ടും സൈൻ ഇൻ ചെയ്യണം. ഈ ലോഗിൽ രേഖപ്പെടുത്തും.",
+  "Sign out everyone": "എല്ലാവരെയും സൈൻ ഔട്ട് ചെയ്യുക",
+  "Done: {count} sessions ended. You will be asked to sign in again shortly.": "പൂർത്തിയായി: {count} സെഷനുകൾ അവസാനിച്ചു. ഉടൻ വീണ്ടും സൈൻ ഇൻ ചെയ്യാൻ ആവശ്യപ്പെടും.",
+  "Reason (kept in the audit log)": "കാരണം (ഓഡിറ്റ് ലോഗിൽ സൂക്ഷിക്കും)",
+  "Type {words} to confirm": "സ്ഥിരീകരിക്കാൻ {words} ടൈപ്പ് ചെയ്യുക",
+  "Signing everyone out…": "എല്ലാവരെയും സൈൻ ഔട്ട് ചെയ്യുന്നു…",
+  "Sign out everyone now": "ഇപ്പോൾ എല്ലാവരെയും സൈൻ ഔട്ട് ചെയ്യുക",
 };

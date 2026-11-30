@@ -7,6 +7,7 @@ const push = vi.hoisted(() => vi.fn());
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push }), useSearchParams: () => new URLSearchParams("module=branch") }));
 vi.mock("@/lib/api/endpoints", () => ({ API: { settings: { audit: "/settings/audit/" } } }));
+vi.mock("@/components/settings/EmergencySignOutCard", () => ({ default: () => null }));   // tested on its own (EmergencySignOutCard.test.tsx)
 vi.mock("@/hooks/useFetch", () => ({
   useFetch: (url: string) => {
     mock.urls.push(url);

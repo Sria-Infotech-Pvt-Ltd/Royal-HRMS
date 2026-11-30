@@ -2,6 +2,16 @@
 // A native speaker should review these before wider release.
 
 export const TELUGU: Readonly<Record<string, string>> = {
+  // Sign-in page redesign
+  "Great work begins with": "గొప్ప పని ప్రారంభం",
+  "great people.": "గొప్ప వ్యక్తులతో.",
+  "Together, we learn, innovate and deliver meaningful digital transformation.": "కలిసి మేము నేర్చుకుంటాము, ఆవిష్కరిస్తాము మరియు అర్థవంతమైన డిజిటల్ పరివర్తనను అందిస్తాము.",
+  "Sign in to your employee workspace": "మీ ఉద్యోగి వర్క్‌స్పేస్‌కు సైన్ ఇన్ చేయండి",
+  "Work email address": "వర్క్ ఈమెయిల్ చిరునామా",
+  "Enter your work email address": "మీ వర్క్ ఈమెయిల్ చిరునామాను నమోదు చేయండి",
+  "Remember me on this device": "ఈ పరికరంలో నన్ను గుర్తుంచుకోండి",
+  "Need help signing in?": "సైన్ ఇన్ చేయడంలో సహాయం కావాలా?",
+  "Contact HR / IT support": "HR / IT సపోర్ట్‌ను సంప్రదించండి",
   // Navigation: pages
   "Dashboard": "డ్యాష్‌బోర్డ్",
   "Announcements": "ప్రకటనలు",
@@ -7582,4 +7592,21 @@ export const TELUGU: Readonly<Record<string, string>> = {
   "Collaboration": "సహకారం",
   "Innovation": "ఆవిష్కరణ",
   "Together, we build the future.": "కలిసి, మేము భవిష్యత్తును నిర్మిస్తాం.",
+  // Company Info: sign-in support email
+  "Support email": "సహాయ ఇమెయిల్",
+  "Shown on the sign-in page as \"Need help? Contact HR / IT support\". Visible to anyone who opens the sign-in page. Leave blank to hide it.": "సైన్-ఇన్ పేజీలో \"సహాయం కావాలా? HR / IT సహాయాన్ని సంప్రదించండి\"గా చూపబడుతుంది. సైన్-ఇన్ పేజీ తెరిచే ఎవరైనా చూడగలరు. దాచడానికి ఖాళీగా ఉంచండి.",
+  // Sign-in page: legal note and app badges
+  "By signing in, you agree to the {product} {terms} and {privacy}.": "సైన్ ఇన్ చేయడం ద్వారా, మీరు {product} {terms} మరియు {privacy}కు అంగీకరిస్తున్నారు.",
+  "Terms of Use": "వినియోగ నిబంధనలు",
+  "Download the app from the App Store": "App Store నుండి యాప్ డౌన్‌లోడ్ చేయండి",
+  "Get the app on Google Play": "Google Playలో యాప్ పొందండి",
+  // Audit log: emergency sign-out
+  "Suspected security breach?": "భద్రతా ఉల్లంఘన అనుమానమా?",
+  "Sign every account out at once. Everyone, including you, must sign in again with their password. Recorded in this log.": "అన్ని ఖాతాలను ఒకేసారి సైన్ అవుట్ చేయండి. మీతో సహా అందరూ తమ పాస్‌వర్డ్‌తో మళ్లీ సైన్ ఇన్ చేయాలి. ఇది ఈ లాగ్‌లో నమోదవుతుంది.",
+  "Sign out everyone": "అందరినీ సైన్ అవుట్ చేయండి",
+  "Done: {count} sessions ended. You will be asked to sign in again shortly.": "పూర్తయింది: {count} సెషన్లు ముగిశాయి. త్వరలో మిమ్మల్ని మళ్లీ సైన్ ఇన్ చేయమని అడుగుతారు.",
+  "Reason (kept in the audit log)": "కారణం (ఆడిట్ లాగ్‌లో ఉంచబడుతుంది)",
+  "Type {words} to confirm": "నిర్ధారించడానికి {words} టైప్ చేయండి",
+  "Signing everyone out…": "అందరినీ సైన్ అవుట్ చేస్తోంది…",
+  "Sign out everyone now": "ఇప్పుడే అందరినీ సైన్ అవుట్ చేయండి",
 };

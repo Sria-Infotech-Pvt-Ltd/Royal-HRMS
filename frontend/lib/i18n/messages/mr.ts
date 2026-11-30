@@ -2,6 +2,16 @@
 // A native speaker should review these before wider release.
 
 export const MARATHI: Readonly<Record<string, string>> = {
+  // Sign-in page redesign
+  "Great work begins with": "उत्कृष्ट कामाची सुरुवात होते",
+  "great people.": "उत्कृष्ट लोकांपासून.",
+  "Together, we learn, innovate and deliver meaningful digital transformation.": "आम्ही एकत्र शिकतो, नवनिर्मिती करतो आणि अर्थपूर्ण डिजिटल परिवर्तन घडवून आणतो.",
+  "Sign in to your employee workspace": "तुमच्या कर्मचारी वर्कस्पेसमध्ये साइन इन करा",
+  "Work email address": "कार्यालयीन ईमेल पत्ता",
+  "Enter your work email address": "तुमचा कार्यालयीन ईमेल पत्ता टाका",
+  "Remember me on this device": "या डिव्हाइसवर मला लक्षात ठेवा",
+  "Need help signing in?": "साइन इन करण्यास मदत हवी आहे का?",
+  "Contact HR / IT support": "HR / IT सहाय्याशी संपर्क साधा",
   // Navigation: pages
   "Dashboard": "डॅशबोर्ड",
   "Announcements": "घोषणा",
@@ -7582,4 +7592,21 @@ export const MARATHI: Readonly<Record<string, string>> = {
   "Collaboration": "सहकार्य",
   "Innovation": "नवोपक्रम",
   "Together, we build the future.": "एकत्र, आम्ही भविष्य घडवतो.",
+  // Company Info: sign-in support email
+  "Support email": "सहाय्य ईमेल",
+  "Shown on the sign-in page as \"Need help? Contact HR / IT support\". Visible to anyone who opens the sign-in page. Leave blank to hide it.": "साइन-इन पेजवर \"मदत हवी आहे? HR / IT सहाय्याशी संपर्क साधा\" म्हणून दाखवले जाते. साइन-इन पेज उघडणारा कोणीही पाहू शकतो. लपवण्यासाठी रिकामे ठेवा.",
+  // Sign-in page: legal note and app badges
+  "By signing in, you agree to the {product} {terms} and {privacy}.": "साइन इन करून, तुम्ही {product} च्या {terms} आणि {privacy} शी सहमत होता.",
+  "Terms of Use": "वापराच्या अटी",
+  "Download the app from the App Store": "App Store वरून ॲप डाउनलोड करा",
+  "Get the app on Google Play": "Google Play वर ॲप मिळवा",
+  // Audit log: emergency sign-out
+  "Suspected security breach?": "सुरक्षा भंगाचा संशय?",
+  "Sign every account out at once. Everyone, including you, must sign in again with their password. Recorded in this log.": "सर्व खाती एकाच वेळी साइन आउट करा. तुमच्यासह सर्वांना पासवर्डने पुन्हा साइन इन करावे लागेल. हे या लॉगमध्ये नोंदवले जाते.",
+  "Sign out everyone": "सर्वांना साइन आउट करा",
+  "Done: {count} sessions ended. You will be asked to sign in again shortly.": "झाले: {count} सत्रे संपली. लवकरच तुम्हाला पुन्हा साइन इन करण्यास सांगितले जाईल.",
+  "Reason (kept in the audit log)": "कारण (ऑडिट लॉगमध्ये ठेवले जाते)",
+  "Type {words} to confirm": "पुष्टीसाठी {words} टाइप करा",
+  "Signing everyone out…": "सर्वांना साइन आउट करत आहे…",
+  "Sign out everyone now": "आत्ताच सर्वांना साइन आउट करा",
 };

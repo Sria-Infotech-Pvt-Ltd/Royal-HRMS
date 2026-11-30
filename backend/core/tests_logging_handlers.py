@@ -66,10 +66,14 @@ class WindowsSafeRotatingFileHandlerTests(SimpleTestCase):
 
 class LoggingSettingsTests(SimpleTestCase):
     def test_file_handlers_use_the_windows_safe_class_only_on_windows(self):
-        expected = (
+        rotating = (
             'core.logging_handlers.WindowsSafeRotatingFileHandler'
             if sys.platform == 'win32'
             else 'logging.handlers.RotatingFileHandler'
         )
-        for name in ('auth_file', 'error_file', 'voice_commands_file'):
-            self.assertEqual(settings.LOGGING['handlers'][name]['class'], expected, name)
+        self.assertEqual(settings.LOGGING['handlers']['voice_commands_file']['class'], rotating)
+        # The security logs are rotated by the server's logrotate (180 days, deploy/logrotate-aira.conf), so on the server the
+        # app only reopens them after rotation; several processes write them, and must not each rotate the file.
+        security = rotating if sys.platform == 'win32' else 'logging.handlers.WatchedFileHandler'
+        for name in ('auth_file', 'error_file'):
+            self.assertEqual(settings.LOGGING['handlers'][name]['class'], security, name)

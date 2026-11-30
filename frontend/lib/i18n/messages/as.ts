@@ -2,6 +2,16 @@
 // A native speaker should review these before wider release.
 
 export const ASSAMESE: Readonly<Record<string, string>> = {
+  // Sign-in page redesign
+  "Great work begins with": "ভাল কামৰ আৰম্ভণি হয়",
+  "great people.": "ভাল মানুহৰ পৰা।",
+  "Together, we learn, innovate and deliver meaningful digital transformation.": "একেলগে আমি শিকোঁ, নতুনত্ব আনোঁ আৰু অৰ্থপূৰ্ণ ডিজিটেল ৰূপান্তৰ দিওঁ।",
+  "Sign in to your employee workspace": "আপোনাৰ কৰ্মচাৰী ৱৰ্কস্পেচত ছাইন ইন কৰক",
+  "Work email address": "কামৰ ইমেইল ঠিকনা",
+  "Enter your work email address": "আপোনাৰ কামৰ ইমেইল ঠিকনা দিয়ক",
+  "Remember me on this device": "এই ডিভাইচত মোক মনত ৰাখক",
+  "Need help signing in?": "ছাইন ইন কৰাত সহায় লাগে নেকি?",
+  "Contact HR / IT support": "HR / IT সহায়ৰ সৈতে যোগাযোগ কৰক",
   // Navigation: pages
   "Dashboard": "ডেশ্বব’ৰ্ড",
   "Announcements": "ঘোষণাসমূহ",
@@ -7582,4 +7592,21 @@ export const ASSAMESE: Readonly<Record<string, string>> = {
   "Collaboration": "সহযোগিতা",
   "Innovation": "উদ্ভাৱন",
   "Together, we build the future.": "একেলগে, আমি ভৱিষ্যৎ গঢ়োঁ।",
+  // Company Info: sign-in support email
+  "Support email": "সহায় ইমেইল",
+  "Shown on the sign-in page as \"Need help? Contact HR / IT support\". Visible to anyone who opens the sign-in page. Leave blank to hide it.": "ছাইন-ইন পৃষ্ঠাত \"সহায় লাগে নেকি? HR / IT সহায়ৰ সৈতে যোগাযোগ কৰক\" হিচাপে দেখুওৱা হয়। ছাইন-ইন পৃষ্ঠা খোলা যিকোনো লোকে চাব পাৰে। লুকুৱাবলৈ খালী ৰাখক।",
+  // Sign-in page: legal note and app badges
+  "By signing in, you agree to the {product} {terms} and {privacy}.": "ছাইন ইন কৰি, আপুনি {product}ৰ {terms} আৰু {privacy}ত সন্মত হয়।",
+  "Terms of Use": "ব্যৱহাৰৰ চৰ্তাৱলী",
+  "Download the app from the App Store": "App Storeৰ পৰা এপ ডাউনলোড কৰক",
+  "Get the app on Google Play": "Google Playত এপ লাভ কৰক",
+  // Audit log: emergency sign-out
+  "Suspected security breach?": "সুৰক্ষা উলংঘনৰ সন্দেহ?",
+  "Sign every account out at once. Everyone, including you, must sign in again with their password. Recorded in this log.": "সকলো একাউণ্ট একেলগে ছাইন আউট কৰক। আপোনাকে ধৰি সকলোৱে পাছৱৰ্ডেৰে পুনৰ ছাইন ইন কৰিব লাগিব। এই লগত লিপিবদ্ধ হয়।",
+  "Sign out everyone": "সকলোকে ছাইন আউট কৰক",
+  "Done: {count} sessions ended. You will be asked to sign in again shortly.": "সম্পূৰ্ণ: {count}টা ছেছন শেষ। সোনকালে আপোনাক পুনৰ ছাইন ইন কৰিবলৈ কোৱা হ'ব।",
+  "Reason (kept in the audit log)": "কাৰণ (অডিট লগত ৰখা হয়)",
+  "Type {words} to confirm": "নিশ্চিত কৰিবলৈ {words} লিখক",
+  "Signing everyone out…": "সকলোকে ছাইন আউট কৰা হৈছে…",
+  "Sign out everyone now": "এতিয়াই সকলোকে ছাইন আউট কৰক",
 };

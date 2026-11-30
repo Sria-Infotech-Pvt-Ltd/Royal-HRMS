@@ -1,7 +1,6 @@
 "use client";
 
-import PoweredBy from "@/components/PoweredBy";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { useRouter } from "next/navigation";
 import clientApi, { resetSessionExpired } from "@/lib/clientApi";
 import { saveAuth } from "@/lib/auth";
@@ -9,8 +8,16 @@ import type { UserInfo } from "@/lib/auth";
 import ForgotPasswordForm from "@/components/auth/ForgotPasswordForm";
 import LoginLanguageSwitch from "@/components/auth/LoginLanguageSwitch";
 import LoginHero from "@/components/auth/LoginHero";
+import LoginBrandLockup from "@/components/auth/LoginBrandLockup";
+import LoginForm from "@/components/auth/LoginForm";
+import type { LoginFormValues } from "@/components/auth/LoginForm";
+import LoginHelpLine from "@/components/auth/LoginHelpLine";
+import LoginAppBadges from "@/components/auth/LoginAppBadges";
+import LoginLegalNote from "@/components/auth/LoginLegalNote";
 import { API } from "@/lib/api/endpoints";
+import { VENDOR } from "@/lib/brand";
 import { useT } from "@/hooks/useI18n";
+import { useLoginBranding } from "@/hooks/useLoginBranding";
 
 interface LoginApiResponse {
   status: string;
@@ -34,47 +41,23 @@ interface LoginApiResponse {
   };
 }
 
-// Fallback only — used until the real company branding loads (or if it
-// fails to load/isn't configured yet). This app is single-tenant, so in
-// practice the fetched company_name always wins once it resolves.
-const FALLBACK_BRAND_NAME = "Aira HRMS";
-const FALLBACK_BRAND_LOGO = "/logo-icon.png";
-
 export default function LoginPage() {
   const t = useT();
   const router = useRouter();
-  const [email, setEmail] = useState("");
-  const [password, setPassword] = useState("");
-  const [loading, setLoading] = useState(false);
+  const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState("");
-  const [showPwd, setShowPwd] = useState(false);
   const [showForgot, setShowForgot] = useState(false);
   const [forgotSent, setForgotSent] = useState(false);
-  const [brandName, setBrandName] = useState(FALLBACK_BRAND_NAME);
-  const [brandLogo, setBrandLogo] = useState(FALLBACK_BRAND_LOGO);
+  const { brandName, brandLogo, supportEmail } = useLoginBranding();
 
-  useEffect(() => {
-    clientApi.get<{ data: { company_name: string | null; logo_url: string | null } }>(
-      API.companyPublicBranding,
-    ).then(r => {
-      const d = r.data?.data;
-      if (d?.company_name) setBrandName(d.company_name);
-      if (d?.logo_url) setBrandLogo(d.logo_url);
-    }).catch(() => {
-      // Real company info couldn't load — keep the fallback brand rather
-      // than showing a broken/blank login screen.
-    });
-  }, []);
-
-  async function handleSubmit(e: React.SyntheticEvent<HTMLFormElement>) {
-    e.preventDefault();
+  async function handleSubmit({ email, password, rememberMe }: LoginFormValues) {
     if (!email.trim()) { setError(t("Please enter your email address.")); return; }
     if (!password) { setError(t("Please enter your password.")); return; }
-    setLoading(true);
+    setIsLoading(true);
     setError("");
     try {
       const { data } = await clientApi.post<LoginApiResponse>(API.auth.login, {
-        email, password,
+        email, password, remember_me: rememberMe,
       });
       const d = data.data;
       const user: UserInfo = {
@@ -91,7 +74,7 @@ export default function LoginPage() {
         can_manage_branch: d.user.can_manage_branch ?? false,
         is_superuser:      d.user.is_superuser ?? false,
       };
-      saveAuth(user);
+      saveAuth(user, rememberMe);
       resetSessionExpired();
       let dest = "/dashboard";
       // A temporary or admin-reset password must be replaced before anything
@@ -117,144 +100,63 @@ export default function LoginPage() {
       const { message } = err as { message: string };
       setError(message || t("Login failed. Please check your credentials."));
     } finally {
-      setLoading(false);
+      setIsLoading(false);
     }
   }
-
-  const subtitle = t("Sign in to your {brand} account", { brand: brandName });
 
   return (
     <div className="login-page-root">
       <div className="login-layout">
 
         {/* Left panel: culture message and team photo, hidden on mobile */}
-        <LoginHero brandName={brandName} />
+        <LoginHero />
 
         {/* Right panel — sign-in form */}
         <div className="login-form-panel">
-          <div className="login-form-inner">
+          <div className="login-form-main">
+            <div className="login-form-inner">
 
-            {/* Brand logo */}
-            <div className="login-brand-wrap">
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img
-                src={brandLogo}
-                alt={brandName}
-                width={240}
-                height={160}
-                style={{ width: 240, height: "auto", maxHeight: 110, objectFit: "contain", objectPosition: "left center" }}
-              />
+              <LoginBrandLockup brandName={brandName} brandLogo={brandLogo} />
+
+              <h1 className="login-title">{t("Welcome back")}</h1>
+              <p className="login-subtitle">{t("Sign in to your employee workspace")}</p>
+
+              {/* Error banner */}
+              {error && (
+                <div className="login-error-banner" role="alert">
+                  <span aria-hidden="true">⚠</span> {error}
+                </div>
+              )}
+
+              {showForgot ? (
+                <ForgotPasswordForm
+                  onBack={() => { setShowForgot(false); setForgotSent(false); }}
+                  sent={forgotSent}
+                  onSend={() => setForgotSent(true)}
+                />
+              ) : (
+                <LoginForm
+                  isLoading={isLoading}
+                  onSubmit={handleSubmit}
+                  onFieldFocus={() => setError("")}
+                  onForgotPassword={() => setShowForgot(true)}
+                />
+              )}
+
+              <LoginHelpLine supportEmail={supportEmail} />
+              <LoginAppBadges />
+              <LoginLegalNote />
+
             </div>
+          </div>
 
-            <h1 className="login-title">{t("Welcome back")}</h1>
-            <p className="login-subtitle">{subtitle}</p>
-
-            {/* Error banner */}
-            {error && (
-              <div className="login-error-banner" role="alert">
-                <span aria-hidden="true">⚠</span> {error}
-              </div>
-            )}
-
-            {showForgot ? (
-              <ForgotPasswordForm
-                onBack={() => { setShowForgot(false); setForgotSent(false); }}
-                sent={forgotSent}
-                onSend={() => setForgotSent(true)}
-              />
-            ) : (
-              <form onSubmit={handleSubmit} noValidate>
-
-                {/* Email field */}
-                <div className="login-field">
-                  <label htmlFor="login-email" className="login-label">
-                    {t("Email")}
-                  </label>
-                  <input
-                    id="login-email"
-                    type="email"
-                    className="login-input"
-                    placeholder="you@company.com"
-                    value={email}
-                    onChange={e => setEmail(e.target.value)}
-                    onFocus={() => setError("")}
-                    required
-                    autoComplete="email"
-                    suppressHydrationWarning
-                  />
-                </div>
-
-                {/* Password field */}
-                <div className="login-field-pwd">
-                  <div className="login-label-row">
-                    <label htmlFor="login-password" className="login-label">
-                      {t("Password")}
-                    </label>
-                    <button
-                      type="button"
-                      className="login-forgot-btn"
-                      onClick={() => setShowForgot(true)}
-                      suppressHydrationWarning
-                    >
-                      {t("Forgot password?")}
-                    </button>
-                  </div>
-                  <div className="login-pwd-wrap">
-                    <input
-                      id="login-password"
-                      type={showPwd ? "text" : "password"}
-                      className="login-input login-input-pwd"
-                      placeholder={t("Enter your password")}
-                      value={password}
-                      onChange={e => setPassword(e.target.value)}
-                      onFocus={() => setError("")}
-                      required
-                      autoComplete="current-password"
-                      suppressHydrationWarning
-                    />
-                    <button
-                      type="button"
-                      aria-pressed={showPwd}
-                      aria-label={showPwd ? t("Hide password") : t("Show password")}
-                      className="login-pwd-toggle"
-                      onClick={() => setShowPwd(v => !v)}
-                      suppressHydrationWarning
-                    >
-                      {showPwd ? <i className="ti ti-eye-off" aria-hidden="true" /> : <i className="ti ti-eye" aria-hidden="true" />}
-                    </button>
-                  </div>
-                </div>
-
-                {/* Sign in button */}
-                <button
-                  type="submit"
-                  className="login-submit-btn"
-                  disabled={loading}
-                  suppressHydrationWarning
-                >
-                  {loading && <Spinner />}
-                  {loading ? t("Signing in…") : t("Sign in")}
-                </button>
-
-              </form>
-            )}
-
-            <p className="login-footer-text">
-              {t("Protected by {brand} · Enterprise SSO available", { brand: brandName })}
-            </p>
-
-            <LoginLanguageSwitch />
-
-            <div style={{ display: "flex", justifyContent: "center", marginTop: 14 }}><PoweredBy /></div>
-
+          <div className="login-form-footer">
+            <span>{t("Powered by {brand}", { brand: VENDOR.name })}</span>
+            <div className="login-form-footer-lang"><LoginLanguageSwitch /></div>
           </div>
         </div>
 
       </div>
     </div>
   );
-}
-
-function Spinner() {
-  return <span className="login-spinner" />;
 }

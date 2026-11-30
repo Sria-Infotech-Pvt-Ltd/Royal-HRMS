@@ -6,6 +6,7 @@ import "./nav-rail.css";
 import "./login.css";
 import "./login-hero.css";
 import "./login-forgot.css";
+import "./login-parts.css";
 import "./ess-theme.css";
 import "./directory-theme.css";
 import "./new-ui-bridge.css";

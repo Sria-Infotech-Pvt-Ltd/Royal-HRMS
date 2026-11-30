@@ -126,7 +126,8 @@ class CompanyPublicBrandingView(APIView):
     logo, product name shown before anyone has signed in). This app is
     single-tenant (Company.objects.first() is always the one and only
     company — see Company's own docstring), so there's no risk of leaking
-    one tenant's name to another; this deliberately returns nothing else
+    one tenant's name to another; besides the optional support email shown as
+    the sign-in help contact, this deliberately returns nothing else
     (no address, no GST/PAN, no financial config) since it's reachable by
     literally anyone who can reach this server, logged in or not.
     """
@@ -136,7 +137,7 @@ class CompanyPublicBrandingView(APIView):
         from core.cache_service import CompanyCacheService
         company = CompanyCacheService.get()
         if not company or not company.company_name:
-            return success('No company info found.', data={'company_name': None, 'logo_url': None})
+            return success('No company info found.', data={'company_name': None, 'logo_url': None, 'support_email': None})
         logo_url = None
         if company.logo:
             try:
@@ -146,6 +147,8 @@ class CompanyPublicBrandingView(APIView):
         return success('Company branding retrieved.', data={
             'company_name': company.company_name,
             'logo_url': logo_url,
+            # The help contact the company chose to publish on the sign-in page; nothing else about the company is exposed here.
+            'support_email': company.support_email or None,
         })
 
 

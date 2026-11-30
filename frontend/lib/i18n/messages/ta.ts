@@ -2,6 +2,16 @@
 // A native speaker should review these before wider release.
 
 export const TAMIL: Readonly<Record<string, string>> = {
+  // Sign-in page redesign
+  "Great work begins with": "சிறந்த பணி தொடங்குவது",
+  "great people.": "சிறந்த மனிதர்களுடன்.",
+  "Together, we learn, innovate and deliver meaningful digital transformation.": "ஒன்றாக இணைந்து கற்கிறோம், புதுமை செய்கிறோம், அர்த்தமுள்ள டிஜிட்டல் மாற்றத்தை வழங்குகிறோம்.",
+  "Sign in to your employee workspace": "உங்கள் ஊழியர் பணியிடத்தில் உள்நுழையவும்",
+  "Work email address": "பணி மின்னஞ்சல் முகவரி",
+  "Enter your work email address": "உங்கள் பணி மின்னஞ்சல் முகவரியை உள்ளிடவும்",
+  "Remember me on this device": "இந்தச் சாதனத்தில் என்னை நினைவில் வைத்துக்கொள்",
+  "Need help signing in?": "உள்நுழைவதில் உதவி தேவையா?",
+  "Contact HR / IT support": "HR / IT ஆதரவைத் தொடர்பு கொள்ளவும்",
   // Navigation: pages
   "Dashboard": "டாஷ்போர்டு",
   "Announcements": "அறிவிப்புகள்",
@@ -7582,4 +7592,21 @@ export const TAMIL: Readonly<Record<string, string>> = {
   "Collaboration": "ஒத்துழைப்பு",
   "Innovation": "புதுமை",
   "Together, we build the future.": "ஒன்றாக, நாம் எதிர்காலத்தை உருவாக்குகிறோம்.",
+  // Company Info: sign-in support email
+  "Support email": "உதவி மின்னஞ்சல்",
+  "Shown on the sign-in page as \"Need help? Contact HR / IT support\". Visible to anyone who opens the sign-in page. Leave blank to hide it.": "உள்நுழைவு பக்கத்தில் \"உதவி வேண்டுமா? HR / IT ஆதரவைத் தொடர்புகொள்ளுங்கள்\" எனக் காட்டப்படும். உள்நுழைவு பக்கத்தைத் திறக்கும் எவரும் பார்க்கலாம். மறைக்க காலியாக விடுங்கள்.",
+  // Sign-in page: legal note and app badges
+  "By signing in, you agree to the {product} {terms} and {privacy}.": "உள்நுழைவதன் மூலம், {product} {terms} மற்றும் {privacy} ஆகியவற்றை ஏற்கிறீர்கள்.",
+  "Terms of Use": "பயன்பாட்டு விதிமுறைகள்",
+  "Download the app from the App Store": "App Store இலிருந்து செயலியைப் பதிவிறக்குங்கள்",
+  "Get the app on Google Play": "Google Play இல் செயலியைப் பெறுங்கள்",
+  // Audit log: emergency sign-out
+  "Suspected security breach?": "பாதுகாப்பு மீறல் சந்தேகமா?",
+  "Sign every account out at once. Everyone, including you, must sign in again with their password. Recorded in this log.": "எல்லா கணக்குகளையும் ஒரே நேரத்தில் வெளியேற்றுங்கள். நீங்கள் உட்பட அனைவரும் கடவுச்சொல்லுடன் மீண்டும் உள்நுழைய வேண்டும். இந்த பதிவில் சேமிக்கப்படும்.",
+  "Sign out everyone": "அனைவரையும் வெளியேற்று",
+  "Done: {count} sessions ended. You will be asked to sign in again shortly.": "முடிந்தது: {count} அமர்வுகள் முடிந்தன. விரைவில் மீண்டும் உள்நுழையக் கேட்கப்படுவீர்கள்.",
+  "Reason (kept in the audit log)": "காரணம் (தணிக்கைப் பதிவில் வைக்கப்படும்)",
+  "Type {words} to confirm": "உறுதிப்படுத்த {words} என தட்டச்சு செய்யவும்",
+  "Signing everyone out…": "அனைவரையும் வெளியேற்றுகிறது…",
+  "Sign out everyone now": "இப்போதே அனைவரையும் வெளியேற்று",
 };
