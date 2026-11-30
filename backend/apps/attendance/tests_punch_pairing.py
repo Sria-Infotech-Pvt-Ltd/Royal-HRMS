@@ -108,9 +108,13 @@ class SessionMatchesRecordTests(TestCase):
         self.assertEqual(record.total_working_minutes + session['break_seconds'] // 60, 9 * 60)
 
     def test_while_still_in_the_open_session_starts_at_the_corrected_time(self, *_):
+        # The session runs from 09:00 to "now", so "now" is pinned after it: run before 09:00 (early morning, or a CI server on
+        # UTC) the open session would otherwise come out negative.
+        midday = timezone.make_aware(dt.datetime.combine(timezone.localdate(), dt.time(13, 0)))
         self._punch(IN, 11, 38)
         self._punch(IN, 9, 0, source='manual')
-        session = PunchService.get_today_session(self.employee)
+        with mock.patch('django.utils.timezone.now', return_value=midday):
+            session = PunchService.get_today_session(self.employee)
         self.assertTrue(session['is_clocked_in'])
         self.assertGreaterEqual(session['session_seconds'], 0)
         self.assertEqual(session['session_seconds'], session['total_seconds'])

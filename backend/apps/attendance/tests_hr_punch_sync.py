@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import datetime
+from unittest import mock
 
 from django.core.cache import cache
 from django.test import TestCase
@@ -19,6 +20,12 @@ TODAY = timezone.localdate()
 
 class HrPunchSyncTests(TestCase):
     def setUp(self):
+        # These tests mark a 09:05 clock-in and then punch out "now". Run before 09:05 (early morning, or a CI server on UTC),
+        # the punch-out would come before the clock-in and the day could not close. Pin "now" to the middle of the working day.
+        midday = timezone.make_aware(datetime.datetime.combine(TODAY, datetime.time(13, 0)))
+        clock = mock.patch('django.utils.timezone.now', return_value=midday)
+        clock.start()
+        self.addCleanup(clock.stop)
         cache.clear()
         self.hr = make_user('sync-hr@test.com', role=make_role('sync_hr', permission_codenames=['attendance.create', 'attendance.edit', 'attendance.view']), branch='Mulugu')
         self.employee = make_user('sync-emp@test.com', employee_id='EMPSY001', role=make_role('sync_emp'), branch='Mulugu',
