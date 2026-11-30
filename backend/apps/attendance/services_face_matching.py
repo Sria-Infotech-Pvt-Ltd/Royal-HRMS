@@ -13,10 +13,15 @@ truth for the whole feature:
     approved registration must submit a live face descriptor that matches it
     before the punch is accepted.
 
-Only 'web' and 'voice' punches are gated (see PunchService.record_punch) —
-both originate from a browser tab with camera access (see AttendancePunch's
-own docstring for 'voice'). Mobile, biometric, manual and system-sourced
-punches never carry a camera and are never required to verify.
+Every self-service punch is gated — web, voice and mobile alike, punch in
+and punch out. The client-supplied `source` never decides whether a face is
+checked: an exemption by source let anyone send source=mobile from a browser
+and punch without a face. The only people not asked are the ones
+services_face_policy.is_exempt names (seat-based: superuser or settings.edit
+holder) and the organisation's Face ID fallback policy. HR 'manual' punches
+never come through here — services_manual_punches / services_hr_corrections /
+services_invalid_punch create them directly behind their own permission
+checks — and the punch endpoint refuses 'manual'/'biometric' (422).
 
 Matching stays server-side deliberately (Euclidean distance only — see
 _euclidean_distance below) rather than shipping the stored embedding to the
@@ -202,8 +207,7 @@ class FaceVerificationService:
         capture_session_id: str = '', liveness_passed: Optional[bool] = None,
         liveness_score: Optional[float] = None, is_secure: bool = True,
     ) -> FaceVerificationOutcome:
-        if source not in (AttendancePunch.SOURCE_WEB, AttendancePunch.SOURCE_VOICE):
-            return cls._not_required(submitted_embedding)
+        # `source` is recorded on the attempt row only; it never exempts a punch (see module docstring).
         if not is_face_verification_mandatory():
             # Org-wide toggle is off — the feature is switched off entirely,
             # even for someone who has an approved registration from before.

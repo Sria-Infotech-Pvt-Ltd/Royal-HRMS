@@ -8,14 +8,16 @@
 // like-for-like detection, just on a lighting-corrected frame.
 import type { PixelBuffer } from './clahe';
 
-/** Draws the video's current frame into `workingCanvas` (resized to match
- *  the video's native resolution if needed) and returns its pixel data. */
-export function grabVideoFrame(video: HTMLVideoElement, workingCanvas: HTMLCanvasElement): ImageData {
-  const width = video.videoWidth;
-  const height = video.videoHeight;
-  if (width === 0 || height === 0) {
+/** Draws the video's current frame into `workingCanvas` and returns its pixel data. When `maxWidth` is given and the
+ *  video is wider, the frame is downscaled (aspect ratio kept): CLAHE and the pixel scans grow with the pixel count,
+ *  and the detector only looks at a 224 px input anyway, so full webcam resolution is wasted work. A 640x480 camera
+ *  (what useFaceLivenessCapture asks for) is never touched. Callers must use the returned ImageData's own
+ *  width/height (not the video's) for any ratio against the frame. */
+export function grabVideoFrame(video: HTMLVideoElement, workingCanvas: HTMLCanvasElement, maxWidth?: number): ImageData {
+  if (video.videoWidth === 0 || video.videoHeight === 0) {
     throw new Error('grabVideoFrame: video has no dimensions yet.');
   }
+  const { width, height } = scaledFrameSize(video.videoWidth, video.videoHeight, maxWidth);
   if (workingCanvas.width !== width) workingCanvas.width = width;
   if (workingCanvas.height !== height) workingCanvas.height = height;
 
@@ -26,6 +28,12 @@ export function grabVideoFrame(video: HTMLVideoElement, workingCanvas: HTMLCanva
   if (!ctx) throw new Error('grabVideoFrame: 2D canvas context unavailable.');
   ctx.drawImage(video, 0, 0, width, height);
   return ctx.getImageData(0, 0, width, height);
+}
+
+/** The frame size grabVideoFrame uses: the native size, or scaled down (aspect kept) to at most `maxWidth` wide. */
+export function scaledFrameSize(videoWidth: number, videoHeight: number, maxWidth?: number): { width: number; height: number } {
+  const scale = maxWidth && maxWidth > 0 && videoWidth > maxWidth ? maxWidth / videoWidth : 1;
+  return { width: Math.round(videoWidth * scale), height: Math.round(videoHeight * scale) };
 }
 
 /** Writes normalized pixel data back onto the same canvas it came from, so

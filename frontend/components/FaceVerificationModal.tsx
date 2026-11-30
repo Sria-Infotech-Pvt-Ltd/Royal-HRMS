@@ -11,8 +11,9 @@ import { useFaceLivenessCapture } from "@/hooks/useFaceLivenessCapture";
 import FaceStatusPanel from "@/components/FaceStatusPanel";
 import FaceCaptureStage from "@/components/FaceCaptureStage";
 import { FACE_FLOW_V2 } from "@/lib/faceApi/flowConfig";
-import { fillLightState } from "@/lib/faceApi/flowParams";
+import { faceBackdropStyle, fillLightState } from "@/lib/faceApi/flowParams";
 import { useT } from "@/hooks/useI18n";
+import { useModelLoadMessage } from "@/hooks/useModelLoadMessage";
 
 interface FaceVerificationModalProps {
   isOpen:     boolean;
@@ -36,6 +37,7 @@ const VERIFICATION_FRAMES_TO_CAPTURE = 3;
 
 export default function FaceVerificationModal({ isOpen, onCaptured, onClose }: FaceVerificationModalProps) {
   const t = useT();
+  const modelLoadMessage = useModelLoadMessage();
   const { phase, errorMessage, liveHint, lowLight, livenessProgress, modelProgress, videoRef, canvasRef, start, retry, stop } = useFaceLivenessCapture({
     // Punch In / Punch Out: a head turn is the single liveness step (registration still requires blink AND turn).
     livenessMode: "turn_only",
@@ -64,8 +66,11 @@ export default function FaceVerificationModal({ isOpen, onCaptured, onClose }: F
   }
 
   useEffect(() => {
+    // Closed from OUTSIDE too (e.g. the geofence check running alongside the camera refused the punch): release the
+    // camera and void any start() still waiting for the permission prompt or the models - stop() is idempotent.
     if (isOpen) start();
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- start() is stable; only isOpen should re-trigger this
+    else stop();
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- start()/stop() are stable; only isOpen should re-trigger this
   }, [isOpen]);
 
   useEffect(() => {
@@ -88,11 +93,7 @@ export default function FaceVerificationModal({ isOpen, onCaptured, onClose }: F
   const overlay = (
     <div
       className="fixed inset-0 flex items-center justify-center p-6"
-      style={{
-        background: screenLight ? "#ffffff" : "rgba(0,0,0,0.55)",
-        zIndex: 9999,
-        transition: screenLight ? "background 1.6s ease-in" : "background 0.4s ease-out",
-      }}
+      style={{ ...faceBackdropStyle(screenLight), zIndex: 9999 }}
       onClick={handleClose}
     >
       <div
@@ -130,7 +131,7 @@ export default function FaceVerificationModal({ isOpen, onCaptured, onClose }: F
           {(phase === "idle" || phase === "loading_models") && (
             <FaceStatusPanel
               icon="ti-loader-2" iconColor="var(--primary)" iconBg="color-mix(in srgb, var(--brand) 8%, transparent)" spinning
-              title={t("Preparing face verification")} message={t("Downloading face models (first time only)…")} progress={modelProgress}
+              title={t("Preparing face verification")} message={t(modelLoadMessage)} progress={modelProgress}
             />
           )}
 

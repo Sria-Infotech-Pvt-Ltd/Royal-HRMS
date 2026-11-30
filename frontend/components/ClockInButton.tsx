@@ -1,12 +1,11 @@
 "use client";
 
 import { useState } from "react";
-import { useClockWidget } from "@/hooks/useClockWidget";
+import { usePunchFlow } from "@/hooks/usePunchFlow";
 import { useTodayAttendanceMode } from "@/hooks/useTodayAttendanceMode";
 import CorrectionModal from "@/app/dashboard/my-attendance/_components/CorrectionModal";
 import FaceVerificationModal from "@/components/FaceVerificationModal";
 import { formatLockoutCountdown } from "@/lib/faceApi/lockout";
-import type { PunchLocation } from "@/types/attendance";
 import { tr } from "@/lib/i18n/tr";
 
 function todayString() {
@@ -26,58 +25,27 @@ interface Props {
 export default function ClockInButton({ onPunchSuccess, variant = "default" }: Props) {
   // "wfh" on an approved work-from-home day, so this button checks the WFH location like the My Attendance clock does.
   const MODE = useTodayAttendanceMode();
+  // The whole punch sequence (face gate, camera at once with the geofence check alongside, stale-attempt guards)
+  // lives in usePunchFlow, shared with the My Attendance ClockWidget.
   const {
-    session, isLoading, isPunching, faceVerificationRequired, prepareLocation, punch,
-    ensureFaceReady, isLockedOut, lockoutSecondsRemaining,
-  } = useClockWidget();
+    session, isPunching, isClockedIn, isBusy, isLockedOut, lockoutSecondsRemaining, handlePunch, faceModal,
+  } = usePunchFlow({ mode: MODE, onPunchSuccess });
   const [showModal, setShowModal] = useState(false);
-  const [showFaceModal, setShowFaceModal] = useState(false);
-  const [pendingLocation, setPendingLocation] = useState<PunchLocation | null>(null);
 
-  const isClockedIn = session?.is_clocked_in ?? false;
   // One punch in and one punch out a day: once both are used, there is nothing left to press.
   const isDayComplete = session?.is_day_complete ?? false;
   // After too many failed face attempts the button stays disabled and counts down ("Please wait mm:ss").
-  const isBusy      = isLoading || isPunching || isLockedOut;
   const waitLabel   = tr("Please wait {time}", { time: formatLockoutCountdown(lockoutSecondsRemaining) });
-
-  async function handlePunch() {
-    // Not registered / pending / rejected: stop here with the server's instruction. No location request, no camera.
-    if (!ensureFaceReady()) return;
-
-    // Location is fetched and geofence-validated BEFORE face verification —
-    // same order the voice clock-in/out flow enforces.
-    const { ok, location } = await prepareLocation(MODE);
-    if (!ok) return;
-
-    if (faceVerificationRequired) {
-      setPendingLocation(location);
-      setShowFaceModal(true);
-      return;
-    }
-    const punchOk = await punch(isClockedIn ? "OUT" : "IN", MODE, location);
-    if (punchOk) onPunchSuccess?.();
-  }
-
-  async function handleFaceCaptured(embedding: number[], livenessScore: number, captureSessionId: string) {
-    setShowFaceModal(false);
-    const ok = await punch(isClockedIn ? "OUT" : "IN", MODE, pendingLocation, embedding, livenessScore, captureSessionId);
-    if (ok) onPunchSuccess?.();
-  }
 
   if (variant === "ess" && isDayComplete) return null;
 
   if (variant === "ess") {
     return (
       <>
-        <button type="button" className="btn" onClick={handlePunch} disabled={isBusy} aria-pressed={isClockedIn} suppressHydrationWarning>
+        <button type="button" className="btn" onClick={() => void handlePunch()} disabled={isBusy} aria-pressed={isClockedIn} suppressHydrationWarning>
           {isLockedOut ? waitLabel : isPunching ? tr("Please wait…") : isClockedIn ? tr("Punch out") : tr("Punch in")}
         </button>
-        <FaceVerificationModal
-          isOpen={showFaceModal}
-          onCaptured={handleFaceCaptured}
-          onClose={() => setShowFaceModal(false)}
-        />
+        <FaceVerificationModal {...faceModal} />
       </>
     );
   }
@@ -99,7 +67,7 @@ export default function ClockInButton({ onPunchSuccess, variant = "default" }: P
           </div>
         ) : (
         <button
-          onClick={handlePunch}
+          onClick={() => void handlePunch()}
           disabled={isBusy}
           style={{
             display: "inline-flex", alignItems: "center", gap: 7,
@@ -166,11 +134,7 @@ export default function ClockInButton({ onPunchSuccess, variant = "default" }: P
         onSuccess={() => setShowModal(false)}
       />
 
-      <FaceVerificationModal
-        isOpen={showFaceModal}
-        onCaptured={handleFaceCaptured}
-        onClose={() => setShowFaceModal(false)}
-      />
+      <FaceVerificationModal {...faceModal} />
     </>
   );
 }

@@ -36,7 +36,7 @@ export default function AssignAssessmentModal({
       footer={
         <>
           <button className="btn btn-ghost" onClick={onClose}>{t("Close")}</button>
-          <button className="btn btn-primary" onClick={doAssign} disabled={assigning || assignCids.length === 0}>
+          <button className="btn btn-filled" onClick={doAssign} disabled={assigning || assignCids.length === 0}>
             {assigning
               ? <><i className="ti ti-loader-2 spin" /> {t("Assigning…")}</>
               : <><i className="ti ti-user-plus" /> {assignCids.length > 1 ? t("Assign ({count})", { count: assignCids.length }) : t("Assign")}</>}

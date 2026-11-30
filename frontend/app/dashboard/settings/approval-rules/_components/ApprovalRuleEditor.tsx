@@ -58,7 +58,7 @@ export default function ApprovalRuleEditor({ editing, workflowCount, applyAll, s
           : <span />}
         <div style={{ display: "flex", gap: 8 }}>
           <button className="btn btn-ghost" onClick={onClose} disabled={saving}>{t("Cancel")}</button>
-          <button className="btn btn-primary" onClick={onSave} disabled={saving || !editing.l1_choice}>
+          <button className="btn btn-filled" onClick={onSave} disabled={saving || !editing.l1_choice}>
             {saving ? <><i className="ti ti-loader-2 spin" /> {t("Saving…")}</> : applyAll ? t("Save to all") : t("Save Rule")}
           </button>
         </div>

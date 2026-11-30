@@ -15,18 +15,22 @@
 // the quality gate and the consistency check are identical either way.
 import { useCallback, useEffect, useRef, useState, type RefObject } from "react";
 import {
-  faceapi, loadDetectionModels, loadRecognitionModel, isRecognitionReady,
-  getModelLoadProgress, subscribeModelLoadProgress,
+  faceapi, loadDetectionModels, loadRecognitionModel, isDetectionReady, isRecognitionReady,
+  getModelLoadProgress, subscribeModelLoadProgress, getModelLoadInfo, describeModelLoadFailure,
 } from "@/lib/faceApi/loadModels";
+import { isValidDescriptor } from "@/lib/faceApi/descriptor";
+import {
+  DETECTOR_INPUT, FAST_DETECTOR_INPUT, liveDetectorInput, openFaceCamera, prepareCameraBoost, type CameraBoostState,
+} from "@/lib/faceApi/camera";
 import { faceInsideGuide } from "@/lib/faceApi/guide";
 import { LivenessTracker, type LivenessMode } from "@/lib/faceApi/liveness";
 import { syncCanvasSize, drawDetectionBox, clearOverlay, OVERLAY_COLOR } from "@/lib/faceApi/overlay";
 import { grabVideoFrame, putImageData, meanLuminanceOfBox, assessEyeOcclusion, sampleFaceAndFrameLuminance } from "@/lib/faceApi/frameCapture";
 import { assessLiveReadiness } from "@/lib/faceApi/readiness";
 import { CaptureTelemetry, type CapturePurpose } from "@/lib/faceApi/telemetry";
-import { FACE_FLOW_V2 } from "@/lib/faceApi/flowConfig";
+import { FACE_FLOW_V2, isFaceLoaderV2 } from "@/lib/faceApi/flowConfig";
 import { flowParams } from "@/lib/faceApi/flowParams";
-import { pickBoostControl, nextBoostValue, type BoostCaps, type BoostControl, type RangeCaps } from "@/lib/faceApi/cameraBoost";
+import { nextBoostValue } from "@/lib/faceApi/cameraBoost";
 import { applyClahe } from "@/lib/faceApi/clahe";
 import {
   assessFrameQuality, computeFrontality, assessCaptureConsistency, averageDescriptors,
@@ -65,7 +69,12 @@ const STABLE_FRAMES_TO_START_LIVENESS = FLOW.stableFramesToStartLiveness;
 // One liveness window. With V2's on-screen prompts ("now blink" / "now turn") telling the
 // person exactly what is still missing, 9s is enough; the original flow keeps its longer window.
 const LIVENESS_TIMEOUT_MS = FLOW.livenessTimeoutMs;
-const DETECTOR_OPTIONS = new faceapi.TinyFaceDetectorOptions({ inputSize: 224, scoreThreshold: 0.5 });
+// Capture-time detection (the frames that become the descriptor) always uses DETECTOR_OPTIONS. Only the live preview
+// loop may drop to FAST_DETECTOR_OPTIONS on a device without WebGL or with a low detection rate (see camera.ts).
+const DETECTOR_OPTIONS = new faceapi.TinyFaceDetectorOptions({ inputSize: DETECTOR_INPUT, scoreThreshold: 0.5 });
+const FAST_DETECTOR_OPTIONS = new faceapi.TinyFaceDetectorOptions({ inputSize: FAST_DETECTOR_INPUT, scoreThreshold: 0.5 });
+// Captured frames wider than this are downscaled before CLAHE + detection (a 640x480 camera is never touched).
+const CAPTURE_MAX_FRAME_WIDTH = 800;
 // Detections per second are sampled over this many frames - for telemetry only (no behaviour changes).
 const FPS_WINDOW_FRAMES = 20;
 // Consecutive dim preview frames before the screen fill light turns on (latched
@@ -220,7 +229,9 @@ export function useFaceLivenessCapture(
   const fpsTimesRef         = useRef<number[]>([]);
   const wakeLockRef         = useRef<WakeLockSentinelLike | null>(null);
   const sessionRef          = useRef(0);          // bumped by start()/stop(): a late camera/model result for a closed session is discarded
-  const boostRef            = useRef<{ track: MediaStreamTrack; control: BoostControl; range: RangeCaps; original: number; value: number; lastAt: number } | null>(null);
+  const boostRef            = useRef<CameraBoostState | null>(null);
+  const liveOptionsRef      = useRef(DETECTOR_OPTIONS);   // preview loop only; back to the normal size each session
+  const modelsWaitMsRef     = useRef(0);                  // time this session spent waiting for models (telemetry)
 
   useEffect(() => { phaseRef.current = phase; }, [phase]);
   useEffect(() => { onCapturedRef.current = onCaptured; }, [onCaptured]);
@@ -281,6 +292,34 @@ export function useFaceLivenessCapture(
     telemetryRef.current.recordFlag("camera_boost", boost.control);
   }, []);
 
+  // Adds to the time this session spent waiting for face models, and notes whether the big files came from the
+  // browser cache: the two numbers that show whether the preload is doing its job (see face_clockin_report).
+  const recordModelsWait = useCallback((addedMs: number) => {
+    modelsWaitMsRef.current += Math.max(0, Math.round(addedMs));
+    telemetryRef.current.recordFlag("models_wait_ms", modelsWaitMsRef.current);
+    telemetryRef.current.recordFlag("models_cache", getModelLoadInfo().cache);
+  }, []);
+
+  // A model-load failure ends the session with the matching code and message (timeout / self-test / generic).
+  const failOnModels = useCallback((err: unknown) => {
+    // Logged, not just shown: a proxy rule answering /models/* with an HTML page otherwise looks like a network drop.
+    console.error("[useFaceLivenessCapture] failed to load face-api models:", err);
+    const failure = describeModelLoadFailure(err);
+    setErrorMessage(failure.message);
+    telemetryRef.current.recordFailure(failure.code);
+    telemetryRef.current.finish("error");
+    stopCamera();
+    setPhase("error");
+  }, [stopCamera]);
+
+  // Switches the live preview to the cheaper detector input once per session when the device needs it (camera.ts).
+  const applyLiveDetectorInput = useCallback((backend: string, fps: number | null) => {
+    if (!FACE_FLOW_V2 || liveOptionsRef.current === FAST_DETECTOR_OPTIONS) return;
+    if (liveDetectorInput(DETECTOR_INPUT, backend, fps) !== FAST_DETECTOR_INPUT) return;
+    liveOptionsRef.current = FAST_DETECTOR_OPTIONS;
+    telemetryRef.current.recordFlag("detector_input_160", true);
+  }, []);
+
   // One quality-gated frame, used by every capture (registration's
   // multi-frame average AND punch-time's averaged frames alike): grabs the
   // video's current frame onto the offscreen working canvas, optionally
@@ -308,7 +347,7 @@ export function useFaceLivenessCapture(
 
     let imageData: ImageData;
     try {
-      imageData = grabVideoFrame(video, workingCanvas);
+      imageData = grabVideoFrame(video, workingCanvas, CAPTURE_MAX_FRAME_WIDTH);
     } catch {
       return { descriptor: null, reasons: [], codes: [] }; // video not ready this instant - try again next attempt
     }
@@ -326,7 +365,7 @@ export function useFaceLivenessCapture(
     const nose = result.landmarks.getNose();
     const metrics: FrameQualityMetrics = {
       detectionScore: result.detection.score,
-      faceWidthRatio: result.detection.box.width / video.videoWidth,
+      faceWidthRatio: result.detection.box.width / imageData.width, // the box is in the (possibly downscaled) frame's pixels
       frontality: computeFrontality(result.landmarks.getLeftEye(), result.landmarks.getRightEye(), nose[3]),
       meanLuminance: meanLuminanceOfBox(imageData, result.detection.box),
     };
@@ -366,16 +405,12 @@ export function useFaceLivenessCapture(
         await loadRecognitionModel();
       } catch (err: unknown) {
         if (isStale()) return;
-        console.error("[useFaceLivenessCapture] failed to load face recognition model:", err);
-        setErrorMessage("Could not load face-recognition models. Check your connection and try again.");
-        telemetryRef.current.recordFailure("models_failed");
-        telemetryRef.current.finish("error");
-        stopCamera();
-        setPhase("error");
+        failOnModels(err);
         return;
       }
       if (isStale()) return;
       telemetryRef.current.recordFlag("recognition_wait_ms", Date.now() - waitStartedAt);
+      recordModelsWait(Date.now() - waitStartedAt);
     }
     showHint(null, null); // framing hints are done - the stage shows "Hold still" now
 
@@ -417,13 +452,26 @@ export function useFaceLivenessCapture(
       return;
     }
 
+    const finalDescriptor = averageDescriptors(collected);
+    // Last line of defence before anything is submitted: exactly 128 finite values. A malformed vector would only be
+    // refused by the server as a mismatch - and counted towards the employee's lockout - so it is stopped here with a
+    // retryable error instead. Always on: it can never stop a valid descriptor. (Never logs the values.)
+    if (!isValidDescriptor(finalDescriptor)) {
+      telemetryRef.current.recordFailure("descriptor_invalid");
+      telemetryRef.current.finish("error");
+      stopCamera();
+      setErrorMessage("Face capture didn't produce a valid result. Please try again.");
+      setPhase("error");
+      return;
+    }
+
     telemetryRef.current.finish("captured");
     setPhase("captured");
-    onCapturedRef.current(averageDescriptors(collected), livenessScore, captureSessionIdRef.current, {
+    onCapturedRef.current(finalDescriptor, livenessScore, captureSessionIdRef.current, {
       frameCount: collected.length,
       variance: consistency.meanPairwiseDistance,
     });
-  }, [framesToCapture, captureOneQualityGatedFrame, showHint, stopCamera]);
+  }, [framesToCapture, captureOneQualityGatedFrame, showHint, stopCamera, failOnModels, recordModelsWait]);
 
   const captureAndFinish = useCallback(async (livenessScore: number) => {
     await captureMultipleFrames(livenessScore);
@@ -533,15 +581,18 @@ export function useFaceLivenessCapture(
     }
 
     faceapi
-      .detectSingleFace(video, DETECTOR_OPTIONS)
+      .detectSingleFace(video, liveOptionsRef.current)
       .withFaceLandmarks()
       .then(result => {
         if (FACE_FLOW_V2) {
-          // Detection rate over a sliding window - reported for diagnostics only.
+          // Detection rate over a sliding window: reported for diagnostics, and used to drop the PREVIEW loop to the
+          // cheaper detector input on a slow device (capture-time detection is unaffected).
           const times = fpsTimesRef.current;
           times.push(performance.now());
           if (times.length >= FPS_WINDOW_FRAMES) {
-            telemetryRef.current.recordFps(((times.length - 1) * 1000) / (times[times.length - 1] - times[0]));
+            const fps = ((times.length - 1) * 1000) / (times[times.length - 1] - times[0]);
+            telemetryRef.current.recordFps(fps);
+            applyLiveDetectorInput("", fps);
             fpsTimesRef.current = [];
           }
         }
@@ -550,60 +601,17 @@ export function useFaceLivenessCapture(
         return undefined;
       })
       .catch(() => { rafRef.current = requestAnimationFrame(runDetectionLoop); });
-  }, [handleFrame]);
+  }, [handleFrame, applyLiveDetectorInput]);
 
-  const start = useCallback(async () => {
-    setErrorMessage(null);
-    stableFrameCountRef.current = 0;
-    captureSessionIdRef.current = generateCaptureSessionId(); // fresh camera session
-    telemetryRef.current.begin(captureSessionIdRef.current, "");
-    lowLightFramesRef.current = 0;
-    lowLightLatchedRef.current = false;
-    lumaRef.current = null;
-    frameTickRef.current = 0;
-    fpsTimesRef.current = [];
-    hintCodeRef.current = null;
-    setLiveHint(null);
-    setLowLight(false);
-    resetProgress();
-
-    const session = ++sessionRef.current;
-    const isStale = () => sessionRef.current !== session;
-
-    // Stage 1: only the small detector + landmark models gate the camera (normally already loaded
-    // and warm - see FaceModelPreloader). The large recognition model keeps downloading in the
-    // background and is awaited only at the final capture step.
-    setPhase("loading_models");
-    try {
-      await loadDetectionModels();
-    } catch (err: unknown) {
-      if (isStale()) return;
-      // Logged (not just surfaced as a generic banner) because this failure
-      // mode has more than one real cause in practice - e.g. a proxy/rewrite
-      // rule intercepting /models/* and returning HTML instead of the actual
-      // weight files, not just a genuine network drop - and the console is
-      // the only place that distinction is visible.
-      console.error("[useFaceLivenessCapture] failed to load face-api models:", err);
-      setErrorMessage("Could not load face-recognition models. Check your connection and try again.");
-      telemetryRef.current.recordFailure("models_failed");
-      telemetryRef.current.finish("error");
-      setPhase("error");
-      return;
-    }
-    if (isStale()) return;
-    void loadRecognitionModel().catch(() => undefined); // stage 2, in the background
-
-    let backend = "";
-    try { backend = faceapi.tf.getBackend() ?? ""; } catch { /* diagnostics only */ }
-    telemetryRef.current.setTfBackend(backend);
-
-    setPhase("requesting_camera");
+  // Opens the camera for this session and starts the preview. Returns false (phase already set to the right error)
+  // when the camera is denied or unavailable, or when the session went stale meanwhile (camera released again).
+  const startCamera = useCallback(async (isStale: () => boolean): Promise<boolean> => {
     let stream: MediaStream;
     try {
-      stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "user" } });
+      stream = await openFaceCamera(navigator.mediaDevices, FACE_FLOW_V2);
     } catch (err: unknown) {
-      if (isStale()) return;
-      const name = (err as { name?: string })?.name;
+      if (isStale()) return false;
+      const name = (err as { name?: string } | null)?.name;
       const denied = name === "NotAllowedError" || name === "PermissionDeniedError";
       telemetryRef.current.recordFailure(denied ? "camera_denied" : "camera_error");
       telemetryRef.current.finish("error");
@@ -613,33 +621,13 @@ export function useFaceLivenessCapture(
         setErrorMessage("Could not access the camera. Please check it isn't in use by another app.");
         setPhase("error");
       }
-      return;
+      return false;
     }
-    if (isStale()) { stream.getTracks().forEach(track => track.stop()); return; }
-
-    if (FLOW.cameraBoost) {
-      // Best effort: continuous auto-exposure where the camera exposes it, and note which
-      // brightness control (if any) the camera offers for the dim-room boost.
-      try {
-        const track = stream.getVideoTracks()[0];
-        const caps = track?.getCapabilities?.() as (BoostCaps & { exposureMode?: string[] }) | undefined;
-        if (track && caps?.exposureMode?.includes("continuous")) {
-          await track.applyConstraints({ advanced: [{ exposureMode: "continuous" } as unknown as MediaTrackConstraintSet] });
-        }
-        const picked = pickBoostControl(caps);
-        if (track && picked) {
-          const settings = track.getSettings?.() as unknown as Record<string, number | undefined> | undefined;
-          const current = settings?.[picked.control];
-          const original = typeof current === "number"
-            ? current
-            : picked.control === "exposureCompensation" ? 0 : (picked.range.min + picked.range.max) / 2;
-          boostRef.current = { track, control: picked.control, range: picked.range, original, value: original, lastAt: 0 };
-        }
-      } catch { /* unsupported - harmless */ }
-    }
+    if (isStale()) { stream.getTracks().forEach(track => track.stop()); return false; }
 
     try {
       streamRef.current = stream;
+      boostRef.current = FLOW.cameraBoost ? await prepareCameraBoost(stream) : null;
       // Keep the screen awake (and from dimming) while the camera is in use.
       try {
         const nav = navigator as Navigator & { wakeLock?: { request: (type: "screen") => Promise<WakeLockSentinelLike> } };
@@ -650,19 +638,70 @@ export function useFaceLivenessCapture(
         await videoRef.current.play();
       }
     } catch {
-      if (isStale()) return;
+      if (isStale()) return false;
       telemetryRef.current.recordFailure("camera_error");
       telemetryRef.current.finish("error");
       stopCamera();
       setErrorMessage("Could not access the camera. Please check it isn't in use by another app.");
       setPhase("error");
+      return false;
+    }
+    if (isStale()) { stopCamera(); return false; }
+    return true;
+  }, [stopCamera]);
+
+  const start = useCallback(async () => {
+    setErrorMessage(null);
+    stableFrameCountRef.current = 0;
+    captureSessionIdRef.current = generateCaptureSessionId(); // fresh camera session
+    telemetryRef.current.begin(captureSessionIdRef.current, "");
+    telemetryRef.current.recordFlag("loader_v2", isFaceLoaderV2()); // face_clockin_report splits load times by it
+    lowLightFramesRef.current = 0;
+    lowLightLatchedRef.current = false;
+    lumaRef.current = null;
+    frameTickRef.current = 0;
+    fpsTimesRef.current = [];
+    liveOptionsRef.current = DETECTOR_OPTIONS;
+    modelsWaitMsRef.current = 0;
+    hintCodeRef.current = null;
+    setLiveHint(null);
+    setLowLight(false);
+    resetProgress();
+
+    const session = ++sessionRef.current;
+    const isStale = () => sessionRef.current !== session;
+
+    // Ask for the camera at once and load the models alongside it: the permission prompt appears the moment Punch In
+    // is clicked, and the person can be allowing it while any remaining model / warm-up work finishes (normally
+    // already done - see FaceModelPreloader). Only the small detector + landmark models gate the flow; the large
+    // recognition model keeps downloading in the background and is awaited only at the final capture step.
+    setPhase("requesting_camera");
+    const modelsOutcome: Promise<unknown> = loadDetectionModels().then(() => null, (err: unknown) => err ?? new Error("models"));
+    void loadRecognitionModel().catch(() => undefined);
+
+    const isLive = await startCamera(isStale);
+    if (!isLive) return;
+
+    // Camera is live; only now wait for the models (usually already loaded, so this is instant).
+    if (!isDetectionReady()) setPhase("loading_models");
+    const modelsWaitStartedAt = Date.now();
+    const modelsError = await modelsOutcome;
+    if (isStale()) return;
+    recordModelsWait(Date.now() - modelsWaitStartedAt);
+    if (modelsError) {
+      failOnModels(modelsError);
       return;
     }
-    if (isStale()) { stopCamera(); return; }
+
+    let backend = "";
+    try { backend = faceapi.tf.getBackend() ?? ""; } catch { /* diagnostics only */ }
+    telemetryRef.current.setTfBackend(backend);
+    // No WebGL means every detection runs on the CPU: start the preview on the cheaper detector input at once.
+    applyLiveDetectorInput(backend, null);
 
     setPhase("detecting");
     rafRef.current = requestAnimationFrame(runDetectionLoop);
-  }, [runDetectionLoop, resetProgress, stopCamera]);
+  }, [runDetectionLoop, resetProgress, startCamera, recordModelsWait, failOnModels, applyLiveDetectorInput]);
 
   const retry = useCallback(() => {
     setErrorMessage(null);

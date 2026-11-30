@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { assessEyeOcclusion } from "./frameCapture";
+import { assessEyeOcclusion, scaledFrameSize } from "./frameCapture";
 
 // Synthetic RGBA buffers — no browser/canvas needed, same "plain function
 // over pixel data" testability clahe.ts and qualityGate.ts already have.
@@ -105,5 +105,22 @@ describe("assessEyeOcclusion", () => {
     const result = assessEyeOcclusion(buffer, LEFT_EYE_POINTS, RIGHT_EYE_POINTS);
 
     expect(result.suspected).toBe(false);
+  });
+});
+
+describe("scaledFrameSize", () => {
+  it("leaves a frame at or under the limit untouched (a 640x480 camera is never rescaled)", () => {
+    expect(scaledFrameSize(640, 480, 800)).toEqual({ width: 640, height: 480 });
+    expect(scaledFrameSize(800, 600, 800)).toEqual({ width: 800, height: 600 });
+  });
+
+  it("scales a wider frame down to the limit, keeping the aspect ratio", () => {
+    expect(scaledFrameSize(1920, 1080, 800)).toEqual({ width: 800, height: 450 });
+    expect(scaledFrameSize(1280, 960, 800)).toEqual({ width: 800, height: 600 });
+  });
+
+  it("uses the native size when no limit is given", () => {
+    expect(scaledFrameSize(1920, 1080)).toEqual({ width: 1920, height: 1080 });
+    expect(scaledFrameSize(1920, 1080, 0)).toEqual({ width: 1920, height: 1080 });
   });
 });

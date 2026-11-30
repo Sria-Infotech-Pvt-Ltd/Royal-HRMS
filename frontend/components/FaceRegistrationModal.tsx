@@ -11,6 +11,9 @@ import FaceCaptureStage from "@/components/FaceCaptureStage";
 import FaceConsentPanel from "@/components/FaceConsentPanel";
 import { FACE_CONSENT_NOTICE_EMPLOYEE } from "@/lib/faceApi/consentText";
 import { useT } from "@/hooks/useI18n";
+import { useModelLoadMessage } from "@/hooks/useModelLoadMessage";
+import { FACE_FLOW_V2 } from "@/lib/faceApi/flowConfig";
+import { faceBackdropStyle, fillLightState } from "@/lib/faceApi/flowParams";
 
 interface FaceRegistrationModalProps {
   onClose: () => void;
@@ -22,7 +25,8 @@ interface FaceRegistrationModalProps {
 
 export default function FaceRegistrationModal({ onClose, mode = "register" }: FaceRegistrationModalProps) {
   const t = useT();
-  const { phase, errorMessage, submittedRequest, modelProgress, liveHint, livenessProgress, videoRef, canvasRef, start, retry, stop } = useFaceRegistrationCapture();
+  const modelLoadMessage = useModelLoadMessage();
+  const { phase, errorMessage, submittedRequest, modelProgress, liveHint, lowLight, livenessProgress, videoRef, canvasRef, start, retry, stop } = useFaceRegistrationCapture();
   // Gates everything below — the camera never opens (start() is never
   // called) until this is true. Reset per modal open (no persisted "don't
   // ask again"), since mode="update" is a materially new capture, not a
@@ -42,6 +46,10 @@ export default function FaceRegistrationModal({ onClose, mode = "register" }: Fa
   }, []);
 
   const showCameraPreview = phase === "detecting" || phase === "liveness_checking" || phase === "capturing_multi";
+  // Same "screen as a light" as Punch In / Punch Out: while the camera is live the page behind the window fades to white
+  // (a soft frontal light on the face), and a tip appears once the preview has stayed dim. A brighter face here gives a
+  // better registered reference, which is what every later punch is matched against.
+  const { screenLight, fillLight } = fillLightState(FACE_FLOW_V2, showCameraPreview, lowLight);
   const headerTitle = mode === "update" ? t("Update My Face") : t("Register My Face");
   const idleTitle   = mode === "update" ? t("Update your face ID") : t("Register your face");
   const idleMessage = mode === "update"
@@ -51,7 +59,7 @@ export default function FaceRegistrationModal({ onClose, mode = "register" }: Fa
   const overlay = (
     <div
       className="fixed inset-0 flex items-center justify-center p-6"
-      style={{ background: "rgba(0,0,0,0.55)", zIndex: 9999 }}
+      style={{ ...faceBackdropStyle(screenLight), zIndex: 9999 }}
       onClick={handleClose}
     >
       <div
@@ -86,6 +94,11 @@ export default function FaceRegistrationModal({ onClose, mode = "register" }: Fa
           <>
           <div style={{ display: showCameraPreview ? "block" : "none" }}>
             <FaceCaptureStage videoRef={videoRef} canvasRef={canvasRef} phase={phase} hint={liveHint} progress={livenessProgress} />
+            {fillLight && (
+              <p className="text-center text-[12px] mt-3" style={{ color: "#475569" }}>
+                {t("Low light detected — your screen is now acting as a light. Raising your screen brightness helps.")}
+              </p>
+            )}
           </div>
 
           {phase === "idle" && (
@@ -100,7 +113,7 @@ export default function FaceRegistrationModal({ onClose, mode = "register" }: Fa
           {phase === "loading_models" && (
             <FaceStatusPanel
               icon="ti-loader-2" iconColor="var(--primary)" iconBg="color-mix(in srgb, var(--brand) 8%, transparent)" spinning
-              title={t("Preparing face recognition")} message={t("Downloading face models (first time only)…")} progress={modelProgress}
+              title={t("Preparing face recognition")} message={t(modelLoadMessage)} progress={modelProgress}
             />
           )}
 

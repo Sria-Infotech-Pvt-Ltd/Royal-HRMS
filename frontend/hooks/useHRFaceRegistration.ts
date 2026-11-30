@@ -50,6 +50,8 @@ interface UseHRFaceCapture {
   registeredRequest: FaceRegistrationRequest | null;
   modelProgress:     number;
   liveHint:          string | null;
+  /** True once the preview has been consistently dim - the modal then shows the "raise your brightness" tip. */
+  lowLight:          boolean;
   livenessProgress:  { blink: boolean; turn: boolean };
   videoRef:          ReturnType<typeof useFaceLivenessCapture>["videoRef"];
   canvasRef:         ReturnType<typeof useFaceLivenessCapture>["canvasRef"];
@@ -153,7 +155,7 @@ export function useHRFaceCapture(employeeUuid: string | null): UseHRFaceCapture 
 
   return {
     phase, errorMessage, registeredRequest, modelProgress: capture.modelProgress,
-    liveHint: capture.liveHint, livenessProgress: capture.livenessProgress,
+    liveHint: capture.liveHint, lowLight: capture.lowLight, livenessProgress: capture.livenessProgress,
     videoRef: capture.videoRef, canvasRef: capture.canvasRef,
     start, retry, stop,
   };

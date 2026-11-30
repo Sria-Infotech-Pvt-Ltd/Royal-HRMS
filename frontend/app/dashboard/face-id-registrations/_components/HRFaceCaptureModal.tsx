@@ -13,6 +13,9 @@ import FaceCaptureStage from "@/components/FaceCaptureStage";
 import FaceConsentPanel from "@/components/FaceConsentPanel";
 import { FACE_CONSENT_NOTICE_HR } from "@/lib/faceApi/consentText";
 import { useT } from "@/hooks/useI18n";
+import { useModelLoadMessage } from "@/hooks/useModelLoadMessage";
+import { FACE_FLOW_V2 } from "@/lib/faceApi/flowConfig";
+import { faceBackdropStyle, fillLightState } from "@/lib/faceApi/flowParams";
 
 interface HRFaceCaptureModalProps {
   employeeUuid: string;
@@ -25,10 +28,11 @@ interface HRFaceCaptureModalProps {
 export default function HRFaceCaptureModal({
   employeeUuid, employeeName, isUpdate, onClose, onRegistered,
 }: HRFaceCaptureModalProps) {
-  const { phase, errorMessage, registeredRequest, modelProgress, liveHint, livenessProgress, videoRef, canvasRef, start, retry, stop } =
+  const { phase, errorMessage, registeredRequest, modelProgress, liveHint, lowLight, livenessProgress, videoRef, canvasRef, start, retry, stop } =
     useHRFaceCapture(employeeUuid);
   const [consentAcknowledged, setConsentAcknowledged] = useState(false);
   const t = useT();
+  const modelLoadMessage = useModelLoadMessage();
 
   function handleClose() {
     stop(); // always release the camera, whatever phase we're in
@@ -48,11 +52,15 @@ export default function HRFaceCaptureModal({
   }, []);
 
   const showCameraPreview = phase === "detecting" || phase === "liveness_checking" || phase === "capturing_multi";
+  // Same "screen as a light" as Punch In / Punch Out: while the camera is live the page behind the window fades to white
+  // (a soft frontal light on the face), and a tip appears once the preview has stayed dim. A brighter face here gives a
+  // better registered reference, which is what every later punch is matched against.
+  const { screenLight, fillLight } = fillLightState(FACE_FLOW_V2, showCameraPreview, lowLight);
 
   const overlay = (
     <div
       className="fixed inset-0 flex items-center justify-center p-6"
-      style={{ background: "rgba(0,0,0,0.55)", zIndex: 9999 }}
+      style={{ ...faceBackdropStyle(screenLight), zIndex: 9999 }}
       onClick={handleClose}
     >
       <div
@@ -90,6 +98,11 @@ export default function HRFaceCaptureModal({
           <>
           <div style={{ display: showCameraPreview ? "block" : "none" }}>
             <FaceCaptureStage videoRef={videoRef} canvasRef={canvasRef} phase={phase} hint={liveHint} progress={livenessProgress} />
+            {fillLight && (
+              <p className="text-center text-[12px] mt-3" style={{ color: "#475569" }}>
+                {t("Low light detected — your screen is now acting as a light. Raising your screen brightness helps.")}
+              </p>
+            )}
           </div>
 
           {phase === "idle" && (
@@ -108,7 +121,7 @@ export default function HRFaceCaptureModal({
           {phase === "loading_models" && (
             <FaceStatusPanel
               icon="ti-loader-2" iconColor="var(--primary)" iconBg="color-mix(in srgb, var(--brand) 8%, transparent)" spinning
-              title={t("Preparing face recognition")} message={t("Downloading face models (first time only)…")} progress={modelProgress}
+              title={t("Preparing face recognition")} message={t(modelLoadMessage)} progress={modelProgress}
             />
           )}
 

@@ -107,6 +107,8 @@ class Command(BaseCommand):
                 f'sessions where a blink was seen={signals["blink_seen"]}, head turn seen={signals["turn_seen"]}'
             )
 
+        self._model_loading_lines(rows)
+
         by_device: defaultdict = defaultdict(lambda: [0, 0])
         for r in captured:
             ua = r.user_agent or ''
@@ -119,6 +121,38 @@ class Command(BaseCommand):
             self.stdout.write('    First-try success by platform:')
             for family, (total, ok) in sorted(by_device.items(), key=lambda kv: -kv[1][0]):
                 self.stdout.write(f'      - {family}: {_pct(ok, total)} of {total}')
+
+    def _model_loading_lines(self, rows):
+        """How long sessions waited for the face models (details.models_wait_ms) and whether the files came from the
+        browser cache (details.models_cache): the before/after measure of the model-loading speed work. Sessions
+        recorded before that telemetry existed simply have no value and are left out."""
+        waits = sorted(
+            r.details['models_wait_ms'] for r in rows
+            if isinstance(r.details, dict) and isinstance(r.details.get('models_wait_ms'), (int, float))
+        )
+        if not waits:
+            return
+        p90 = waits[min(len(waits) - 1, int(round(0.9 * (len(waits) - 1))))]
+        ready = sum(1 for w in waits if w <= 100)
+        self.stdout.write(
+            f'    Waiting for face models: median {median(waits) / 1000:.1f}s, 90th percentile {p90 / 1000:.1f}s; '
+            f'already loaded (<= 0.1s) in {_pct(ready, len(waits))} of {len(waits)} sessions'
+        )
+        cache = Counter(
+            str(r.details.get('models_cache')) for r in rows
+            if isinstance(r.details, dict) and r.details.get('models_cache')
+        )
+        if cache:
+            self.stdout.write('    Model files from browser cache: ' + ', '.join(f'{k}={v}' for k, v in cache.most_common()))
+        switches = Counter()
+        for r in rows:
+            d = r.details if isinstance(r.details, dict) else {}
+            if d.get('loader_v2') is True:
+                switches['loader_v2_on'] += 1
+            if d.get('detector_input_160') is True:
+                switches['cheaper_preview_detector'] += 1
+        if switches:
+            self.stdout.write('    Loader / detector: ' + ', '.join(f'{k}={v}' for k, v in sorted(switches.items())))
 
     # -- server-side matches -------------------------------------------------
     def _attempts_section(self, model, since, weak_median, min_attempts):

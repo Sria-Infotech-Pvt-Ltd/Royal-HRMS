@@ -54,11 +54,11 @@ export default function FaceConsentPanel({ noticeText, onAcknowledge, onCancel }
       </label>
 
       <div className="flex justify-end gap-3">
-        <button className="btn btn-ghost btn-sm" suppressHydrationWarning onClick={onCancel} type="button">
+        <button className="btn btn-outline btn-sm" suppressHydrationWarning onClick={onCancel} type="button">
           {t("Cancel")}
         </button>
         <button
-          className="btn btn-primary btn-sm"
+          className="btn btn-filled btn-sm"
           suppressHydrationWarning
           disabled={!checked}
           onClick={onAcknowledge}

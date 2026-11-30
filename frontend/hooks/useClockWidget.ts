@@ -9,6 +9,7 @@ import { useToast } from "@/components/ToastProvider";
 import { API } from "@/lib/api/endpoints";
 import { useFaceVerificationStatus } from "@/hooks/useFaceVerificationStatus";
 import { faceGateFor } from "@/lib/faceApi/punchGate";
+import { acquirePunchPosition, isGeoPermissionDenied } from "@/lib/geolocation";
 import {
   formatLockoutCountdown, loadLockoutUntil, lockoutUntilFromError, saveLockoutUntil, secondsRemaining,
 } from "@/lib/faceApi/lockout";
@@ -107,14 +108,11 @@ export function useClockWidget() {
     };
   }, [serverSession, isClockedIn, elapsedSinceSync]);
 
-  // Fetches GPS and validates it against the employee's geofence via a
-  // read-only backend check — BEFORE any face verification modal opens.
-  // Mirrors the order the voice flow enforces in conversation_clock_in_face.
-  // start_voice_clock_punch (geofence check, then facial proof): callers
-  // must call this first and only proceed to the face step (or straight to
-  // punch()) once `ok` comes back true. Office and WFH punches carry a
-  // location check; the other modes have no geofence and pass through with
-  // no location captured.
+  // Fetches GPS and validates it against the employee's geofence via a read-only backend check. When a face is
+  // required, usePunchFlow runs this IN PARALLEL with the face modal (the camera opens at once) and the punch waits
+  // for its verdict, so the geofence still gates every punch; otherwise it runs before the punch. The server re-checks
+  // the geofence authoritatively on the punch itself, before the face check. Office and WFH punches carry a location
+  // check; the other modes have no geofence and pass through with no location captured.
   const prepareLocation = useCallback(
     async (attendanceMode: AttendanceMode): Promise<{ ok: boolean; location: PunchLocation | null }> => {
       if (!LOCATION_CHECKED_MODES.includes(attendanceMode)) return { ok: true, location: null };
@@ -127,12 +125,11 @@ export function useClockWidget() {
       setIsLocating(true);
       let location: PunchLocation;
       try {
-        const pos = await new Promise<GeolocationPosition>((resolve, reject) => {
-          navigator.geolocation.getCurrentPosition(resolve, reject, { enableHighAccuracy: true, timeout: 10000, maximumAge: 0 });
-        });
+        // Fast path (recent / network fix) first, a fresh high-accuracy lock only when needed - see lib/geolocation.ts.
+        const pos = await acquirePunchPosition(navigator.geolocation);
         location = { latitude: pos.coords.latitude, longitude: pos.coords.longitude, accuracy: pos.coords.accuracy };
       } catch (geoErr: unknown) {
-        const isPermissionDenied = (geoErr as GeolocationPositionError).code === 1;
+        const isPermissionDenied = isGeoPermissionDenied(geoErr);
         showToast(
           isPermissionDenied
             ? (attendanceMode === "wfh"

@@ -50,12 +50,12 @@ export default function FaceStatusPanel({
       {(action || secondaryAction) && (
         <div className="flex gap-3">
           {secondaryAction && (
-            <button className="btn btn-ghost btn-sm" suppressHydrationWarning onClick={secondaryAction.onClick}>
+            <button type="button" className="btn btn-outline btn-sm" suppressHydrationWarning onClick={secondaryAction.onClick}>
               {secondaryAction.label}
             </button>
           )}
           {action && (
-            <button className="btn btn-primary btn-sm" suppressHydrationWarning onClick={action.onClick}>
+            <button type="button" className="btn btn-filled btn-sm" suppressHydrationWarning onClick={action.onClick}>
               {action.label}
             </button>
           )}

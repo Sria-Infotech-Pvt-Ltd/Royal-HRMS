@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { fillLightState, flowParams } from "./flowParams";
+import { faceBackdropStyle, fillLightState, flowParams } from "./flowParams";
 
 describe("flowParams(true) - flow V2 ON", () => {
   it("uses the V2 timing", () => {
@@ -50,5 +50,14 @@ describe("fillLightState - the white screen-as-a-light experience", () => {
         expect(fillLightState(false, live, dim)).toEqual({ screenLight: false, fillLight: false });
       }
     }
+  });
+});
+
+describe("faceBackdropStyle (shared by Punch In/Out and both registration windows)", () => {
+  it("is white while the camera is live, so the screen lights the face", () => {
+    expect(faceBackdropStyle(true).background).toBe("#ffffff");
+  });
+  it("is the usual dim overlay otherwise", () => {
+    expect(faceBackdropStyle(false).background).toBe("rgba(0,0,0,0.55)");
   });
 });
