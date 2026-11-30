@@ -3,7 +3,11 @@ from django.urls import path
 from apps.payroll.views.setup.assignments import (
     ActiveAssignmentView, AssignmentCancelView, AssignmentDetailView, AssignmentListView, AssignmentSubmitView,
 )
+from apps.payroll.views.setup.additional_shadow import (
+    AdditionalSalaryActionView, AdditionalSalaryListView, CtcConversionView, ShadowCompareView, ShadowRunView,
+)
 from apps.payroll.views.setup.components import ComponentDetailView, ComponentListView
+from apps.payroll.views.setup.slips import SlipActionView, SlipDetailView, SlipListView, SlipPdfView
 from apps.payroll.views.setup.periods_slabs import (
     FormulaCheckView, PayrollPeriodDetailView, PayrollPeriodListView, TaxSlabDetailView, TaxSlabListView,
 )
@@ -209,4 +213,18 @@ urlpatterns = [
     path('setup/tax-slabs/', TaxSlabListView.as_view(), name='payroll-setup-tax-slab-list'),
     path('setup/tax-slabs/<uuid:pk>/', TaxSlabDetailView.as_view(), name='payroll-setup-tax-slab-detail'),
     path('setup/formula-check/', FormulaCheckView.as_view(), name='payroll-setup-formula-check'),
+
+    # ── Payroll setup (new engine): salary slips (shadow), additional salary, comparison, CTC conversion ──
+    path('setup/slips/', SlipListView.as_view(), name='payroll-setup-slip-list'),
+    path('setup/slips/<uuid:pk>/', SlipDetailView.as_view(), name='payroll-setup-slip-detail'),
+    path('setup/slips/<uuid:pk>/recalculate/', SlipActionView.as_view(slip_action='recalculate'), name='payroll-setup-slip-recalculate'),
+    path('setup/slips/<uuid:pk>/submit/', SlipActionView.as_view(slip_action='submit'), name='payroll-setup-slip-submit'),
+    path('setup/slips/<uuid:pk>/cancel/', SlipActionView.as_view(slip_action='cancel'), name='payroll-setup-slip-cancel'),
+    path('setup/slips/<uuid:pk>/pdf/', SlipPdfView.as_view(), name='payroll-setup-slip-pdf'),
+    path('setup/additional-salary/', AdditionalSalaryListView.as_view(), name='payroll-setup-additional-list'),
+    path('setup/additional-salary/<uuid:pk>/submit/', AdditionalSalaryActionView.as_view(move='submit'), name='payroll-setup-additional-submit'),
+    path('setup/additional-salary/<uuid:pk>/cancel/', AdditionalSalaryActionView.as_view(move='cancel'), name='payroll-setup-additional-cancel'),
+    path('setup/shadow/run/', ShadowRunView.as_view(), name='payroll-setup-shadow-run'),
+    path('setup/shadow/compare/', ShadowCompareView.as_view(), name='payroll-setup-shadow-compare'),
+    path('setup/ctc-conversion/', CtcConversionView.as_view(), name='payroll-setup-ctc-conversion'),
 ]

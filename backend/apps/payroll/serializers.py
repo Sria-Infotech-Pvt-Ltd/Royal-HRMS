@@ -58,6 +58,8 @@ class PayrollSettingsSerializer(serializers.ModelSerializer):
             'slip_password_pattern',
             'formula_rounding',
             'net_pay_rounding',
+            'shadow_tolerance',
+            'shadow_component_map',
             'created_at',
             'updated_at',
         ]

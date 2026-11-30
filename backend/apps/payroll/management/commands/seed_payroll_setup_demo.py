@@ -22,8 +22,8 @@ FORMULA, FIXED = PayComponent.METHOD_FORMULA, PayComponent.METHOD_FIXED
 # (abbreviation, name, type, method, formula, condition, fixed amount, prorated, taxable, is income tax)
 COMPONENTS = [
     ('DEMO_BASIC', 'Basic (demo)', EARN, FORMULA, 'base * 0.5', '', None, True, True, False),
-    ('DEMO_HRA', 'House rent allowance (demo)', EARN, FORMULA, 'DEMO_BASIC * 0.4', '', None, True, True, False),
-    ('DEMO_SPECIAL', 'Special allowance (demo)', EARN, FORMULA, 'base - DEMO_BASIC - DEMO_HRA', '', None, True, True, False),
+    ('DEMO_HRA', 'House rent allowance (demo)', EARN, FORMULA, 'DEMO_BASIC * 0.4', '', None, False, True, False),
+    ('DEMO_SPECIAL', 'Special allowance (demo)', EARN, FORMULA, 'base * 0.3', '', None, True, True, False),
     ('DEMO_BONUS', 'Bonus (demo)', EARN, FIXED, '', '', Decimal('0'), False, True, False),
     ('DEMO_PF', 'Provident fund (demo)', DED, FORMULA, 'round(min(DEMO_BASIC, 15000) * 0.12)', '', None, False, False, False),
     ('DEMO_PT', 'Professional tax (demo)', DED, FORMULA, '200 if base > 20000 else 0', '', None, False, False, False),

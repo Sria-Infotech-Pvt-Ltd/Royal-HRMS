@@ -7,10 +7,14 @@ import Link from "next/link";
 import { useState } from "react";
 import { usePermission } from "@/hooks/usePermission";
 import { useT } from "@/hooks/useI18n";
+import AdditionalSalaryTab from "./AdditionalSalaryTab";
 import AssignmentsTab from "./AssignmentsTab";
 import ComponentsTab from "./ComponentsTab";
+import CtcConversionTab from "./CtcConversionTab";
 import PeriodsTab from "./PeriodsTab";
 import SettingsTab from "./SettingsTab";
+import ShadowTab from "./ShadowTab";
+import SlipsTab from "./SlipsTab";
 import StructuresTab from "./StructuresTab";
 import TaxSlabsTab from "./TaxSlabsTab";
 
@@ -20,6 +24,10 @@ const TABS = [
   { key: "assignments", label: "Assignments" },
   { key: "periods", label: "Payroll periods" },
   { key: "tax", label: "Income tax slabs" },
+  { key: "slips", label: "Salary slips" },
+  { key: "additional", label: "Additional salary" },
+  { key: "shadow", label: "Shadow comparison" },
+  { key: "conversion", label: "CTC conversion" },
   { key: "settings", label: "Settings" },
 ] as const;
 type TabKey = (typeof TABS)[number]["key"];
@@ -51,6 +59,10 @@ export default function PayrollSetupClient() {
         {tab === "assignments" && <AssignmentsTab canEdit={canEdit} />}
         {tab === "periods" && <PeriodsTab canEdit={canEdit} />}
         {tab === "tax" && <TaxSlabsTab canEdit={canEdit} />}
+        {tab === "slips" && <SlipsTab canEdit={canEdit} />}
+        {tab === "additional" && <AdditionalSalaryTab canEdit={canEdit} />}
+        {tab === "shadow" && <ShadowTab canEdit={canEdit} />}
+        {tab === "conversion" && <CtcConversionTab canEdit={canEdit} />}
         {tab === "settings" && <SettingsTab canEdit={canEdit} />}
       </div>
     </div>

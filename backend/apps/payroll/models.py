@@ -106,6 +106,11 @@ class PayrollSettings(models.Model):
         max_length=60, blank=True, default='',
         help_text='How the slip PDF password is built, e.g. "{pan_first5}{birth_year}". Used only when password protection is on.',
     )
+    # Shadow comparison (new engine vs live payroll): differences at or below this many rupees are not flagged.
+    shadow_tolerance = models.DecimalField(max_digits=8, decimal_places=2, default=Decimal('1.00'))
+    # Which new-engine component code each live payslip column is compared with, e.g. {"basic": "BASIC", "pf_employee": "PF_EE"}.
+    # Blank keys fall back to services_shadow_compare.DEFAULT_COMPONENT_MAP.
+    shadow_component_map = models.JSONField(default=dict, blank=True)
     # How round() in formulas and per-component rounding treat an exact half: half-up (2.5 -> 3) or half-even (2.5 -> 2).
     formula_rounding = models.CharField(
         max_length=10, default='half_up', choices=[('half_up', 'Half up (2.5 -> 3)'), ('half_even', 'Half even (2.5 -> 2)')],
@@ -1069,3 +1074,4 @@ from apps.payroll.models_payslip_template import PayslipTemplate  # noqa: E402,F
 from apps.payroll.models_ops_v2 import PayrollOpsV2Entitlement  # noqa: E402,F401
 
 from apps.payroll.models_payroll_period import PayrollPeriod  # noqa: E402,F401
+from apps.payroll.models_salary_slip import AdditionalSalary, SalarySlip, SalarySlipLine  # noqa: E402,F401

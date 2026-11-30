@@ -11,6 +11,7 @@ import { parseApiError } from "@/lib/apiError";
 import { rowsOf } from "@/lib/listResponse";
 import { tr } from "@/lib/i18n/tr";
 import { API } from "@/lib/api/endpoints";
+import { downloadBlob, filenameFromDisposition } from "@/lib/downloadBlob";
 import type { FormulaCheck, Paged } from "@/types/payrollSetup";
 
 export interface SendResult<T> {
@@ -70,4 +71,30 @@ export function useFormulaCheck(expression: string, known: string[], delayMs = 4
     return () => { isCurrent = false; window.clearTimeout(timer); };
   }, [expression, knownKey, delayMs]);
   return result;
+}
+
+interface EmployeeRow { uuid: string; employee_id: string; full_name: string }
+
+/** Active employees as picker options (value = database id). */
+export function useEmployeeOptions() {
+  const { data } = useFetch<{ results: EmployeeRow[] }>(`${API.employees.list}?page_size=200&status=active`);
+  return useMemo(() => rowsOf<EmployeeRow>(data).map(person => ({ value: person.uuid, label: `${person.full_name} (${person.employee_id})` })), [data]);
+}
+
+/** Downloads a file (PDF / CSV) from the setup API with the signed-in session. Returns an error message or "". */
+export function useSetupDownload() {
+  const [isDownloading, setIsDownloading] = useState(false);
+  const download = useCallback(async (url: string, fallbackName: string, params?: Record<string, string>): Promise<string> => {
+    setIsDownloading(true);
+    try {
+      const response = await clientApi.get<Blob>(url, { responseType: "blob", params });
+      downloadBlob(response.data, filenameFromDisposition(response.headers["content-disposition"], fallbackName));
+      return "";
+    } catch (err: unknown) {
+      return parseApiError(err, tr("Could not download the file.")).message;
+    } finally {
+      setIsDownloading(false);
+    }
+  }, []);
+  return { download, isDownloading };
 }

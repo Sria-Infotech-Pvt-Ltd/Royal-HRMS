@@ -6903,3 +6903,35 @@ NEXT = Phase 2 (salary slip engine) only after the user says "continue".
   review; delete an entry once reviewed) + needsReview.test.ts. Payroll setup's 120 texts are listed.
 - Employee fields exposed to formulas: grade, designation, branch, department, date_of_joining, years_of_service ONLY
   (structure_rules.BASE_CONTEXT_NAMES); no bank/ID/contact/personal fields. Division by zero / missing names: see Phase 2 notes.
+
+## PAYROLL MODULE - PHASE 2 DONE 2026-11-30 (salary slip engine, shadow) - branch feature/payroll-engine
+User asked: stop after Phase 2 with a 4-part summary + sample comparison report. NEXT = Phase 3 only after "continue".
+- slip_engine.py (pure): segments (one per assignment in the period), formula context = base, variable, payment_days (segment),
+  total_working_days (whole period) + grade/designation/branch/department/date_of_joining/years_of_service; earnings then deductions;
+  false condition -> 0; formula or fixed; depends_on_payment_days scales by segment days / total days; component rounding; additional
+  salary added or overwritten; tax component takes tax_amount (Phase 4; 0 until then); statistical excluded from totals; net rounding
+  (nearest/up/down/none); net pay in words (amount_words.py, Indian lakh/crore). A prorated component is SUMMED across segments, a
+  non-prorated one is taken from the LAST segment (so a fixed allowance is not paid twice after a mid-period revision).
+  Failures: SlipCalculationError, one line per component "CODE: Label (ABBR) formula "..." - problem" (no amounts); Division by zero
+  fails that component (tested with payment_days = 0).
+- services_slip_days.py: total working days = period minus branch/company holidays (non-optional) unless include_holidays; employed
+  window = joining date .. latest approved separation last working day; payment days = working days in window minus unpaid share:
+  leave basis = approved LWP (half-day 0.5, partly-LOP leave pays its share); attendance basis also Absent (1), Half Day
+  (1 - daily_wages_fraction_for_half_day), unmarked past days per unmarked_day_rule. Never unpaid twice for one day.
+- Models (migration 0044): SalarySlip (+SalarySlipLine), AdditionalSalary; 0045 shadow_component_map. SalarySlip.is_shadow (all slips
+  are shadow until cutover is approved). DB unique (employee, period_start, period_end) for non-cancelled; overlapping periods refused
+  by services_salary_slip.create_slip under a row lock. Re-running the same period recalculates the draft.
+- API /api/payroll/setup/: slips (+recalculate/submit/cancel/pdf), additional-salary (+submit/cancel), shadow/run, shadow/compare
+  (?export=csv; NOT ?format, DRF reserves it), ctc-conversion. Settings: shadow_tolerance (default 1.00), shadow_component_map.
+- services_shadow_compare.py: shadow_run_cycle makes draft slips for a live cycle's employees (live payslips only READ), compare_cycle
+  per employee per component + GROSS/TOTAL DEDUCTIONS/NET PAY, flagged above tolerance, employee CODE only.
+- services_ctc_conversion.py: DRAFT assignments (reason=ctc_conversion) from each employee's latest EmployeeSalaryConfig + review report
+  (old = estimate_salary_breakdown, new = full-month new engine, mismatches flagged). Never submits; skips employees who already have a
+  Payroll-setup assignment (re-run safe).
+- Slip PDF: services_salary_slip_pdf.py (company logo/name, Powered by AIRA, SHADOW watermark).
+- UI: Payroll setup has 4 more tabs: Salary slips, Additional salary, Shadow comparison, CTC conversion (browser-checked).
+- Demo: `manage.py payroll_shadow_demo` prints a sample comparison on fictional data and rolls everything back.
+- Known live-vs-new difference: the live engine deducts LOP on a 26-day basis (settings default), the new engine on real working days.
+- Tests: tests_slip_engine (12), tests_salary_slip_service (14: joiner, leaver, full-month LWP, half days, holidays in/out, attendance
+  basis, mid-month revision, additional add/overwrite, net rounding, duplicates, formula failure), tests_slip_api_shadow (7).
+  Whole apps.payroll suite 341+ OK. 48 more payroll labels in 12 languages (machine-drafted, listed in lib/i18n/needsReview.ts).

@@ -119,3 +119,90 @@ export interface FormulaCheck {
   problem: string;
   unknown_names: string[];
 }
+
+// ── Phase 2: salary slips (shadow), additional salary, comparison, CTC conversion ──
+
+export interface SlipLine {
+  component_code: string;
+  label: string;
+  group: "earning" | "deduction";
+  amount: string;
+  default_amount: string;
+  additional_amount: string;
+  is_statistical: boolean;
+}
+
+export type SlipStatus = "draft" | "submitted" | "cancelled" | "withheld";
+
+export interface SalarySlip {
+  id: string;
+  employee: string;
+  employee_code: string;
+  employee_name: string;
+  period_start: string;
+  period_end: string;
+  structure_code: string;
+  segments: { start: string; end: string; structure: string; payment_days: string }[];
+  total_working_days: string;
+  payment_days: string;
+  leave_without_pay: string;
+  absent_days: string;
+  gross_pay: string;
+  total_deduction: string;
+  net_pay: string;
+  rounded_total: string;
+  net_pay_in_words: string;
+  status: SlipStatus;
+  status_label: string;
+  is_shadow: boolean;
+  lines: SlipLine[];
+}
+
+export interface AdditionalSalaryItem {
+  id: string;
+  employee: string;
+  employee_code: string;
+  employee_name: string;
+  component: string;
+  component_name: string;
+  amount: string;
+  payroll_date: string;
+  overwrite_existing: boolean;
+  reason: string;
+  status: "draft" | "submitted" | "cancelled";
+  status_label: string;
+}
+
+export interface ComparisonRow {
+  employee_code: string;
+  component: string;
+  live: string;
+  new: string;
+  difference: string;
+  flagged: boolean;
+}
+
+export interface ComparisonReport {
+  period: { start: string; end: string };
+  tolerance: string;
+  rows: ComparisonRow[];
+  summary: { employees_compared: number; without_new_slip: string[]; differences_flagged: number; employees_with_differences: number };
+}
+
+export interface ConversionEntry {
+  employee_code: string;
+  annual_ctc: string;
+  from_date: string;
+  base: string;
+  assignment_id: string;
+  mismatches: number;
+  error: string;
+  rows: ComparisonRow[];
+}
+
+export interface ConversionReport {
+  structure: string;
+  tolerance: string;
+  employees: ConversionEntry[];
+  skipped: { employee_code: string; reason: string }[];
+}
