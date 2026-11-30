@@ -1,5 +1,17 @@
 from django.urls import path
 
+from apps.payroll.views.setup.assignments import (
+    ActiveAssignmentView, AssignmentCancelView, AssignmentDetailView, AssignmentListView, AssignmentSubmitView,
+)
+from apps.payroll.views.setup.components import ComponentDetailView, ComponentListView
+from apps.payroll.views.setup.periods_slabs import (
+    FormulaCheckView, PayrollPeriodDetailView, PayrollPeriodListView, TaxSlabDetailView, TaxSlabListView,
+)
+from apps.payroll.views.setup.structures import (
+    StructureCancelView, StructureCheckView, StructureCopyView, StructureDetailView, StructureListView, StructureRowsView,
+    StructureSubmitView,
+)
+
 from apps.payroll.views.settings import PayrollSettingsView
 from apps.payroll.views.salary_preview import SalaryPreviewView
 from apps.payroll.views.structures import (
@@ -176,4 +188,25 @@ urlpatterns = [
     path('tax-declarations/me/', MyTaxDeclarationView.as_view(), name='my-tax-declaration'),
     path('tax-declarations/me/submit/', SubmitTaxDeclarationView.as_view(), name='submit-tax-declaration'),
     path('tax-declarations/<uuid:pk>/approve/', ApproveTaxDeclarationView.as_view(), name='approve-tax-declaration'),
+
+    # ── Payroll setup (new engine): masters ──────────────────────────────────
+    path('setup/components/', ComponentListView.as_view(), name='payroll-setup-component-list'),
+    path('setup/components/<uuid:pk>/', ComponentDetailView.as_view(), name='payroll-setup-component-detail'),
+    path('setup/structures/', StructureListView.as_view(), name='payroll-setup-structure-list'),
+    path('setup/structures/<uuid:pk>/', StructureDetailView.as_view(), name='payroll-setup-structure-detail'),
+    path('setup/structures/<uuid:pk>/rows/', StructureRowsView.as_view(), name='payroll-setup-structure-rows'),
+    path('setup/structures/<uuid:pk>/check/', StructureCheckView.as_view(), name='payroll-setup-structure-check'),
+    path('setup/structures/<uuid:pk>/submit/', StructureSubmitView.as_view(), name='payroll-setup-structure-submit'),
+    path('setup/structures/<uuid:pk>/cancel/', StructureCancelView.as_view(), name='payroll-setup-structure-cancel'),
+    path('setup/structures/<uuid:pk>/copy/', StructureCopyView.as_view(), name='payroll-setup-structure-copy'),
+    path('setup/assignments/', AssignmentListView.as_view(), name='payroll-setup-assignment-list'),
+    path('setup/assignments/active/', ActiveAssignmentView.as_view(), name='payroll-setup-assignment-active'),
+    path('setup/assignments/<uuid:pk>/', AssignmentDetailView.as_view(), name='payroll-setup-assignment-detail'),
+    path('setup/assignments/<uuid:pk>/submit/', AssignmentSubmitView.as_view(), name='payroll-setup-assignment-submit'),
+    path('setup/assignments/<uuid:pk>/cancel/', AssignmentCancelView.as_view(), name='payroll-setup-assignment-cancel'),
+    path('setup/periods/', PayrollPeriodListView.as_view(), name='payroll-setup-period-list'),
+    path('setup/periods/<uuid:pk>/', PayrollPeriodDetailView.as_view(), name='payroll-setup-period-detail'),
+    path('setup/tax-slabs/', TaxSlabListView.as_view(), name='payroll-setup-tax-slab-list'),
+    path('setup/tax-slabs/<uuid:pk>/', TaxSlabDetailView.as_view(), name='payroll-setup-tax-slab-detail'),
+    path('setup/formula-check/', FormulaCheckView.as_view(), name='payroll-setup-formula-check'),
 ]

@@ -47,10 +47,24 @@ class PayrollSettingsSerializer(serializers.ModelSerializer):
             # not persisted per payslip anywhere (see the model docstring),
             # so this stays a live estimate rather than a historical record.
             'gratuity_rate',
+            # Rules for the new salary-slip engine (Payroll setup > Settings).
+            'payroll_based_on',
+            'include_holidays_in_total_working_days',
+            'max_working_hours_against_timesheet',
+            'daily_wages_fraction_for_half_day',
+            'unmarked_day_rule',
+            'email_salary_slip_to_employee',
+            'password_protect_slip_pdf',
+            'net_pay_rounding',
             'created_at',
             'updated_at',
         ]
         read_only_fields = ['id', 'created_at', 'updated_at']
+
+    def validate_daily_wages_fraction_for_half_day(self, value):
+        if value is None or not (0 <= value <= 1):
+            raise serializers.ValidationError('Use a fraction between 0 and 1 (0.5 = half a day is paid).')
+        return value
 
     def validate_basic_pay_visible_lines(self, value):
         if not isinstance(value, list):

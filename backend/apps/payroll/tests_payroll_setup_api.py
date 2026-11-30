@@ -1,0 +1,224 @@
+"""Payroll setup (new engine), Phase 1: components, structures, assignments, payroll periods, tax slabs, settings."""
+from __future__ import annotations
+
+from datetime import date
+from decimal import Decimal
+
+from django.core.cache import cache
+from django.test import SimpleTestCase, TestCase
+from rest_framework.test import APIClient
+
+from apps.accounts.factories import make_role, make_user
+from apps.accounts.models import AuditLog
+from apps.payroll.models import PayrollSettings
+from apps.payroll.models_compensation import EmployeeCompensation
+from apps.payroll.models_pay_structure import PayStructure
+from apps.payroll.models_tax_year import TaxRegime, TaxYearConfig
+from apps.payroll.period_dates import remaining_sub_periods, sub_periods
+
+API = '/api/payroll/setup'
+
+
+def _client(user):
+    client = APIClient()
+    client.force_authenticate(user)
+    return client
+
+
+class _SetupBase(TestCase):
+    def setUp(self):
+        cache.clear()
+        self.admin = make_user('setup-admin@test.com', role=make_role('setup_admin', permission_codenames=['payroll.view', 'payroll.edit']))
+        self.viewer = make_user('setup-viewer@test.com', role=make_role('setup_viewer', permission_codenames=['payroll.view']))
+        self.outsider = make_user('setup-none@test.com', role=make_role('setup_none', permission_codenames=[]))
+        self.employee = make_user('setup-emp@test.com', employee_id='SE001', full_name='Fictional Employee')
+        self.api = _client(self.admin)
+
+    def component(self, abbreviation, kind='earning', **extra):
+        body = {'abbreviation': abbreviation, 'name': abbreviation.title(), 'type': kind, 'calculation_method': 'formula', **extra}
+        response = self.api.post(f'{API}/components/', body, format='json')
+        self.assertEqual(response.status_code, 201, response.content)
+        return response.json()['data']
+
+    def submitted_structure(self, code='STD'):
+        for abbreviation, kind, formula in (('BASIC', 'earning', 'base * 0.5'), ('HRA', 'earning', 'BASIC * 0.4'),
+                                            ('PF', 'deduction', 'min(BASIC, 15000) * 0.12')):
+            found = self.api.get(f'{API}/components/', {'q': abbreviation, 'page_size': 100}).json()['data']['results']
+            if not any(row['abbreviation'] == abbreviation for row in found):
+                self.component(abbreviation, kind, formula=formula)
+        structure = self.api.post(f'{API}/structures/', {'code': code, 'name': 'Standard'}, format='json').json()['data']
+        rows = [{'abbreviation': 'PF', 'sequence': 1}, {'abbreviation': 'BASIC', 'sequence': 1}, {'abbreviation': 'HRA', 'sequence': 2}]
+        self.assertEqual(self.api.put(f'{API}/structures/{structure["id"]}/rows/', {'rows': rows}, format='json').status_code, 200)
+        response = self.api.post(f'{API}/structures/{structure["id"]}/submit/')
+        self.assertEqual(response.status_code, 200, response.content)
+        return response.json()['data']
+
+
+class ComponentTests(_SetupBase):
+    def test_create_and_read_back_with_spec_names(self):
+        data = self.component('BASIC', formula='base * 0.5', depends_on_payment_days=True, is_statistical=False)
+        self.assertEqual((data['abbreviation'], data['type'], data['amount_based_on_formula']), ('BASIC', 'earning', True))
+        self.assertTrue(data['depends_on_payment_days'])
+        self.assertTrue(AuditLog.objects.filter(action='salary_component_created', changes__code='BASIC').exists())
+
+    def test_bad_abbreviation_reserved_name_duplicate_and_bad_formula_are_refused(self):
+        self.component('HRA', formula='base * 0.2')
+        for body, field in (({'abbreviation': '1BAD'}, 'abbreviation'), ({'abbreviation': 'BASE'}, 'abbreviation'),
+                            ({'abbreviation': 'HRA'}, 'abbreviation'), ({'abbreviation': 'X1', 'formula': 'base *'}, 'formula')):
+            response = self.api.post(f'{API}/components/', {'name': 'x', 'type': 'earning', 'calculation_method': 'formula',
+                                                            'formula': 'base', **body}, format='json')
+            self.assertEqual(response.status_code, 400, body)
+            self.assertIn(field, response.json()['data'], body)
+
+    def test_the_abbreviation_cannot_change(self):
+        data = self.component('DA', formula='base * 0.1')
+        response = self.api.patch(f'{API}/components/{data["id"]}/', {'abbreviation': 'DA2'}, format='json')
+        self.assertEqual(response.status_code, 400)
+
+
+class StructureTests(_SetupBase):
+    def test_rows_are_checked_in_evaluation_order_and_a_forward_reference_blocks_submit(self):
+        self.component('BASIC', formula='base * 0.5')
+        self.component('HRA', formula='BASIC * 0.4')
+        structure = self.api.post(f'{API}/structures/', {'code': 'BAD', 'name': 'Bad order'}, format='json').json()['data']
+        response = self.api.put(f'{API}/structures/{structure["id"]}/rows/',
+                                {'rows': [{'abbreviation': 'HRA', 'sequence': 1}, {'abbreviation': 'BASIC', 'sequence': 2}]}, format='json')
+        self.assertTrue(any('calculated later' in problem for problem in response.json()['data']['problems']))
+        submit = self.api.post(f'{API}/structures/{structure["id"]}/submit/')
+        self.assertEqual(submit.status_code, 400)
+        self.assertIn('calculated later', ' '.join(submit.json()['data']['problems']))
+
+    def test_submitted_structure_is_locked_and_a_copy_is_the_next_draft_version(self):
+        structure = self.submitted_structure()
+        self.assertEqual(structure['status_label'], 'Submitted')
+        self.assertEqual(self.api.patch(f'{API}/structures/{structure["id"]}/', {'name': 'x'}, format='json').status_code, 400)
+        self.assertEqual(self.api.put(f'{API}/structures/{structure["id"]}/rows/', {'rows': []}, format='json').status_code, 400)
+        copy = self.api.post(f'{API}/structures/{structure["id"]}/copy/').json()['data']
+        self.assertEqual((copy['code'], copy['version'], copy['status'], len(copy['rows'])), ('STD-V2', 2, 'draft', 3))
+        self.assertTrue(AuditLog.objects.filter(action='salary_structure_submitted').exists())
+
+    def test_deductions_are_evaluated_after_earnings_whatever_their_sequence(self):
+        structure = self.submitted_structure()   # PF (a deduction) has sequence 1 but reads BASIC: allowed, deductions go last
+        self.assertEqual(structure['status'], 'published')
+
+    def test_only_monthly_can_be_submitted_for_now(self):
+        self.component('BASIC', formula='base')
+        structure = self.api.post(f'{API}/structures/', {'code': 'WK', 'name': 'Weekly', 'payroll_frequency': 'weekly'}, format='json').json()['data']
+        self.api.put(f'{API}/structures/{structure["id"]}/rows/', {'rows': [{'abbreviation': 'BASIC'}]}, format='json')
+        response = self.api.post(f'{API}/structures/{structure["id"]}/submit/')
+        self.assertIn('Only monthly', response.json()['message'])
+
+
+class AssignmentTests(_SetupBase):
+    def create(self, structure_id, from_date, base='30000'):
+        body = {'employee': str(self.employee.pk), 'pay_structure': structure_id, 'from_date': from_date, 'base': base}
+        response = self.api.post(f'{API}/assignments/', body, format='json')
+        self.assertEqual(response.status_code, 201, response.content)
+        return response.json()['data']
+
+    def test_history_is_kept_and_the_latest_submitted_one_on_or_before_the_date_applies(self):
+        structure = self.submitted_structure()
+        first = self.create(structure['id'], '2026-04-01')
+        revised = self.create(structure['id'], '2026-10-01', base='36000')
+        draft_only = self.create(structure['id'], '2026-11-01', base='99000')
+        for assignment in (first, revised):
+            self.assertEqual(self.api.post(f'{API}/assignments/{assignment["id"]}/submit/').status_code, 200)
+        active = lambda day: self.api.get(f'{API}/assignments/active/', {'employee': 'SE001', 'date': day}).json()['data']['assignment']
+        self.assertEqual(active('2026-06-15')['id'], first['id'])
+        self.assertEqual(active('2026-11-15')['id'], revised['id'])   # the draft from 1 Nov does not count
+        self.assertIsNone(active('2026-03-31'))
+        self.assertEqual(draft_only['status'], 'draft')
+
+    def test_rules_on_submit_and_change(self):
+        draft_structure = self.api.post(f'{API}/structures/', {'code': 'DRAFTONLY', 'name': 'x'}, format='json').json()['data']
+        assignment = self.create(draft_structure['id'], '2026-04-01')
+        self.assertIn('submitted salary structure', self.api.post(f'{API}/assignments/{assignment["id"]}/submit/').json()['message'])
+        structure = self.submitted_structure()
+        one, two = self.create(structure['id'], '2026-04-01'), self.create(structure['id'], '2026-04-01')
+        self.api.post(f'{API}/assignments/{one["id"]}/submit/')
+        self.assertIn('already has a submitted assignment', self.api.post(f'{API}/assignments/{two["id"]}/submit/').json()['message'])
+        self.assertEqual(self.api.patch(f'{API}/assignments/{one["id"]}/', {'base': '1'}, format='json').status_code, 400)
+        blocked = self.api.post(f'{API}/structures/{structure["id"]}/cancel/')
+        self.assertIn('submitted assignment(s) use this structure', blocked.json()['message'])
+        self.assertEqual(self.api.post(f'{API}/assignments/{one["id"]}/cancel/').status_code, 200)
+        self.assertEqual(self.api.post(f'{API}/structures/{structure["id"]}/cancel/').status_code, 200)
+
+    def test_rows_made_by_the_existing_salary_flow_count_as_submitted(self):
+        legacy = EmployeeCompensation.objects.create(employee=self.employee, annual_ctc=Decimal('600000'), effective_from=date(2026, 1, 1))
+        self.assertEqual(legacy.status, EmployeeCompensation.STATUS_SUBMITTED)
+
+
+class PeriodSlabSettingsTests(_SetupBase):
+    def test_payroll_period_sub_periods_and_overlap(self):
+        period = self.api.post(f'{API}/periods/', {'name': 'FY 2026-27', 'start_date': '2026-04-01', 'end_date': '2027-03-31'}, format='json')
+        self.assertEqual(period.status_code, 201, period.content)
+        self.assertEqual(len(period.json()['data']['sub_periods']), 12)
+        overlap = self.api.post(f'{API}/periods/', {'name': 'x', 'start_date': '2027-01-01', 'end_date': '2027-06-30'}, format='json')
+        self.assertEqual(overlap.status_code, 400)
+
+    def test_tax_slab_rows_are_checked_and_stored_as_fractions_with_cess_in_step(self):
+        TaxRegime.objects.get_or_create(code='new')
+        body = {'name': 'New regime 2030', 'regime': 'new', 'financial_year_start': 2030, 'standard_exemption_amount': '75000',
+                'other_charges': [{'name': 'Health and education cess', 'percent_of_tax': '4'}],
+                'slab_rows': [{'from_amount': '0', 'to_amount': '400000', 'percent': '0'},
+                              {'from_amount': '400000', 'to_amount': None, 'percent': '5'}]}
+        response = self.api.post(f'{API}/tax-slabs/', body, format='json')
+        self.assertEqual(response.status_code, 201, response.content)
+        stored = TaxYearConfig.objects.get(pk=response.json()['data']['id'])
+        self.assertEqual(Decimal(stored.slabs[1]['rate']), Decimal('0.05'))
+        self.assertEqual(stored.cess_rate, Decimal('0.04'))
+        self.assertEqual(response.json()['data']['slabs'][1]['percent'], '5')
+        gap = {**body, 'financial_year_start': 2031, 'slab_rows': [{'from_amount': '0', 'to_amount': '100', 'percent': '0'},
+                                                                   {'from_amount': '200', 'to_amount': None, 'percent': '5'}]}
+        self.assertIn('no gaps or overlaps', self.api.post(f'{API}/tax-slabs/', gap, format='json').json()['message'])
+
+    def test_new_engine_settings_round_trip(self):
+        PayrollSettings.objects.get_or_create()
+        response = self.api.put('/api/payroll/settings/', {'payroll_based_on': 'leave', 'daily_wages_fraction_for_half_day': '0.5',
+                                                           'net_pay_rounding': 'up'}, format='json')
+        self.assertEqual(response.status_code, 200, response.content)
+        self.assertEqual(PayrollSettings.objects.first().payroll_based_on, 'leave')
+        bad = self.api.put('/api/payroll/settings/', {'daily_wages_fraction_for_half_day': '1.5'}, format='json')
+        self.assertEqual(bad.status_code, 400)
+
+
+class PermissionTests(_SetupBase):
+    def test_view_can_read_only_and_others_cannot_read(self):
+        self.assertEqual(_client(self.viewer).get(f'{API}/components/').status_code, 200)
+        self.assertEqual(_client(self.viewer).post(f'{API}/components/', {}, format='json').status_code, 403)
+        self.assertEqual(_client(self.outsider).get(f'{API}/structures/').status_code, 403)
+        check = _client(self.viewer).post(f'{API}/formula-check/', {'expression': 'BASIC * 2', 'known': ['BASIC']}, format='json')
+        self.assertEqual((check.status_code, check.json()['data']['is_valid']), (200, True))
+        unknown = _client(self.viewer).post(f'{API}/formula-check/', {'expression': 'DA * 2'}, format='json').json()['data']
+        self.assertEqual(unknown['unknown_names'], ['DA'])
+
+
+class PeriodDateTests(SimpleTestCase):
+    def test_monthly_biweekly_and_remaining(self):
+        months = sub_periods(date(2026, 4, 15), date(2026, 6, 10), 'monthly')
+        self.assertEqual(months, [(date(2026, 4, 15), date(2026, 4, 30)), (date(2026, 5, 1), date(2026, 5, 31)), (date(2026, 6, 1), date(2026, 6, 10))])
+        self.assertEqual(len(sub_periods(date(2026, 1, 1), date(2026, 1, 28), 'biweekly')), 2)
+        self.assertEqual(remaining_sub_periods(date(2026, 4, 1), date(2027, 3, 31), 'monthly', date(2026, 10, 1)), 6)
+        with self.assertRaises(ValueError):
+            sub_periods(date(2026, 1, 1), date(2026, 1, 2), 'yearly')
+
+
+class DemoSeedTests(TestCase):
+    def test_the_demo_seed_runs_twice_and_its_structure_passes_every_check(self):
+        from django.core.management import call_command
+        from apps.payroll.services_salary_masters import check_structure
+        call_command('seed_payroll_setup_demo')
+        call_command('seed_payroll_setup_demo')
+        structure = PayStructure.objects.get(code='DEMO-STAFF')
+        self.assertEqual(structure.status, PayStructure.STATUS_PUBLISHED)
+        self.assertEqual(check_structure(structure), [])
+        self.assertEqual(structure.structure_components.count(), 7)
+
+
+class PlainNumberTests(SimpleTestCase):
+    def test_amounts_and_percents_never_show_exponents_or_trailing_zeros(self):
+        from apps.payroll.serializers_masters import plain_number
+        from apps.payroll.serializers_tax_slab import slabs_to_api
+        self.assertEqual([plain_number(Decimal(v)) for v in ('10.0', '0.0000', '4.000', '12.500', '-0')], ['10', '0', '4', '12.5', '0'])
+        rows = slabs_to_api([{'start': '300000.00', 'end': None, 'rate': '0.1'}])
+        self.assertEqual((rows[0]['from_amount'], rows[0]['percent']), ('300000', '10'))   # not 1E+1

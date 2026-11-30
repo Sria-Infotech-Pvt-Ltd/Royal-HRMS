@@ -58,6 +58,25 @@ class EmployeeCompensation(models.Model):
     # module docstring. SET_NULL (not CASCADE): the compensation-history row
     # must survive even if the legacy row it was created alongside is later
     # deleted some other way.
+    # Salary Structure Assignment fields. `base` and `variable` are per-period amounts the structure's formulas read.
+    # Rows created by the existing hire/salary flows are recorded as submitted (they are already in force); an
+    # assignment made in Payroll setup starts as a draft and is submitted when checked.
+    STATUS_DRAFT, STATUS_SUBMITTED, STATUS_CANCELLED = 'draft', 'submitted', 'cancelled'
+    STATUS_CHOICES = [(STATUS_DRAFT, 'Draft'), (STATUS_SUBMITTED, 'Submitted'), (STATUS_CANCELLED, 'Cancelled')]
+    status = models.CharField(max_length=20, choices=STATUS_CHOICES, default=STATUS_SUBMITTED, db_index=True)
+    legal_entity = models.ForeignKey(
+        'platform_core.LegalEntity', on_delete=models.PROTECT, null=True, blank=True, related_name='compensation_assignments',
+    )
+    base = models.DecimalField(max_digits=12, decimal_places=2, default=0)
+    variable = models.DecimalField(max_digits=12, decimal_places=2, default=0)
+    income_tax_slab = models.ForeignKey(
+        'payroll.TaxYearConfig', on_delete=models.PROTECT, null=True, blank=True, related_name='assignments',
+    )
+    payroll_payable_account = models.CharField(max_length=40, blank=True)
+    submitted_at = models.DateTimeField(null=True, blank=True)
+    submitted_by = models.ForeignKey('accounts.User', on_delete=models.SET_NULL, null=True, blank=True, related_name='+')
+    cancelled_at = models.DateTimeField(null=True, blank=True)
+    cancelled_by = models.ForeignKey('accounts.User', on_delete=models.SET_NULL, null=True, blank=True, related_name='+')
     legacy_salary_config = models.OneToOneField(
         'payroll.EmployeeSalaryConfig', on_delete=models.SET_NULL, null=True, blank=True,
         related_name='compensation_v2',
@@ -70,6 +89,7 @@ class EmployeeCompensation(models.Model):
     class Meta:
         db_table = 'payroll_employee_compensation_v2'
         ordering = ['-effective_from']
+        indexes = [models.Index(fields=['employee', 'status', 'effective_from'], name='comp_emp_status_from_idx')]
 
     def __str__(self):
         return f'{self.employee_id} — {self.annual_ctc}/yr from {self.effective_from}'

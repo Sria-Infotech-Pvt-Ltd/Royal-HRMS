@@ -6861,3 +6861,27 @@ rejects a junctioned node_modules). Run manage.py with backend/H/Scripts/python.
 - PUSHED 2026-11-26 (night): Org assignment move (6c39dc5c). Checks: backend tests (org assignment, personnel actions, assignment
   guards), related vitest suites incl. translations, tsc, eslint, Turbopack `next build` in the separate copy. No migrations.
   Verify by hand on the live site: Perform Action > Org assignment with a vacant position (HR), and a manager-raised one approved by HR.
+
+## PAYROLL MODULE (new engine) - PHASE 1 DONE 2026-11-30 (masters + formula engine) - user said stop after each phase
+Spec: user's 7-phase payroll prompt (Frappe-like CONCEPTS, clean-room, no Frappe code). Decision: EXTEND the unused "Phase 7A v2" payroll
+models instead of new tables; live payroll (engine/legacy.py) is untouched. Defaults taken (user did not answer): shadow-first cutover,
+monthly only, existing CTC configs converted to assignments in Phase 2 for review.
+- Mapping: Salary Component = PayComponent (code = abbreviation); Structure = PayStructure (+rows PayStructureComponent);
+  Assignment = EmployeeCompensation; Income Tax Slab = TaxYearConfig (API from/to/percent, stored start/end/rate-fraction);
+  Payroll Period = NEW PayrollPeriod (+ period_dates.sub_periods); Payroll Settings = PayrollSettings (+8 new-engine fields).
+- Migration 0042_salary_masters_phase1 (fields only + the payroll_payroll_periods table). EmployeeCompensation.status defaults 'submitted'
+  so rows from the existing hire/salary flows count as in force; setup API creates drafts.
+- formula_engine.py (pure, no Django): ast whitelist, Decimal, and/or/not, comparisons, x if c else y, min/max/round/floor/ceil/abs.
+  structure_rules.check_rows: names must be base values or EARLIER components (forward refs/self refs/unknown/duplicates/bad syntax).
+  Evaluation order = earnings first, then deductions, each by sequence. Only monthly structures can be submitted (ENABLED_FREQUENCIES).
+- services_salary_masters.py: check/submit/cancel/copy structure (submitted = locked; copy = next version draft), assignment
+  submit/cancel/active_assignment (latest submitted with from_date <= date). AuditLog module='payroll', codes/statuses only.
+- API /api/payroll/setup/ (components, structures (+rows/check/submit/cancel/copy), assignments (+submit/cancel/active),
+  periods, tax-slabs, formula-check). payroll.view reads, payroll.edit writes (Phase 6 adds payroll.approve).
+- UI /dashboard/payroll/setup (button "Payroll setup" on the Payroll page): components/payrollSetup/* (6 tabs), hooks/usePayrollSetup.ts,
+  lib/payrollSetup.ts. Labels in 12 languages (machine-drafted). Checked in a browser preview; fixed 1E+1 percents and 0.0000 amounts
+  (PlainDecimalField / plain_number).
+- Demo data: `manage.py seed_payroll_setup_demo` (codes DEMO_*, FY 2099, fictional).
+- Tests: tests_formula_engine.py (13), tests_payroll_setup_api.py (17); whole apps.payroll suite 299 OK before the last small fixes;
+  vitest StructureEditor.test.tsx + lib/payrollSetup.test.ts; tsc/eslint clean; next build OK (separate copy).
+NEXT = Phase 2 (salary slip engine) only after the user says "continue".

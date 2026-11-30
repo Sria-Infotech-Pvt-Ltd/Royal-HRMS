@@ -43,7 +43,15 @@ class TaxYearConfig(models.Model):
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     regime = models.ForeignKey(TaxRegime, on_delete=models.CASCADE, related_name='year_configs')
     financial_year_start = models.PositiveIntegerField(help_text='Calendar year the FY starts in, e.g. 2026 for FY2026-27.')
-    # [{"start": "0", "end": "400000"|null, "rate": "0.00"}, ...] — annual, rupees.
+    # Income Tax Slab fields. `slabs` rows are {"start", "end" (null = no upper limit), "rate" (a fraction: 0.05 = 5%),
+    # "condition" (optional, formula language)}; `standard_deduction` is the standard exemption amount. `other_charges`
+    # are taxes on the tax itself: [{"name": "Cess", "percent_of_tax": "4"}]; `cess_rate` stays for the existing code.
+    name = models.CharField(max_length=100, blank=True)
+    effective_from = models.DateField(null=True, blank=True)
+    currency = models.ForeignKey('platform_core.Currency', on_delete=models.PROTECT, null=True, blank=True, related_name='+')
+    allow_tax_exemption = models.BooleanField(default=True, help_text='Approved declarations reduce taxable income.')
+    other_charges = models.JSONField(default=list, blank=True)
+    is_active = models.BooleanField(default=True)
     slabs = models.JSONField(default=list)
     rebate_threshold = models.DecimalField(max_digits=12, decimal_places=2)
     standard_deduction = models.DecimalField(max_digits=12, decimal_places=2)

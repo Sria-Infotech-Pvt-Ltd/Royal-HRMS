@@ -524,6 +524,28 @@ export const API = {
   },
 
   payroll: {
+    // Payroll setup (new engine): salary components, structures, assignments, payroll periods, tax slabs
+    setup: {
+      components: "/payroll/setup/components/",
+      component: (id: string) => `/payroll/setup/components/${id}/`,
+      structures: "/payroll/setup/structures/",
+      structure: (id: string) => `/payroll/setup/structures/${id}/`,
+      structureRows: (id: string) => `/payroll/setup/structures/${id}/rows/`,
+      structureCheck: (id: string) => `/payroll/setup/structures/${id}/check/`,
+      structureSubmit: (id: string) => `/payroll/setup/structures/${id}/submit/`,
+      structureCancel: (id: string) => `/payroll/setup/structures/${id}/cancel/`,
+      structureCopy: (id: string) => `/payroll/setup/structures/${id}/copy/`,
+      assignments: "/payroll/setup/assignments/",
+      assignment: (id: string) => `/payroll/setup/assignments/${id}/`,
+      assignmentSubmit: (id: string) => `/payroll/setup/assignments/${id}/submit/`,
+      assignmentCancel: (id: string) => `/payroll/setup/assignments/${id}/cancel/`,
+      assignmentActive: "/payroll/setup/assignments/active/",
+      periods: "/payroll/setup/periods/",
+      period: (id: string) => `/payroll/setup/periods/${id}/`,
+      taxSlabs: "/payroll/setup/tax-slabs/",
+      taxSlab: (id: string) => `/payroll/setup/tax-slabs/${id}/`,
+      formulaCheck: "/payroll/setup/formula-check/",
+    },
     // Settings
     settings: "/payroll/settings/",
     salaryPreview: "/payroll/salary-preview/",

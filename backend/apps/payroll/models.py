@@ -1,4 +1,5 @@
 import uuid
+from decimal import Decimal
 from django.db import models
 from django.conf import settings
 
@@ -86,6 +87,26 @@ class PayrollSettings(models.Model):
     # estimate_salary_breakdown() service, following the same configurable-
     # rate convention as eps_rate/edli_rate above rather than hardcoding the
     # standard 4.81%-of-Basic+DA formula inline.
+    # Rules for the new salary-slip engine (read only by it; the current engine ignores them).
+    BASED_ON_LEAVE, BASED_ON_ATTENDANCE = 'leave', 'attendance'
+    payroll_based_on = models.CharField(
+        max_length=20, choices=[(BASED_ON_LEAVE, 'Leave'), (BASED_ON_ATTENDANCE, 'Attendance')], default=BASED_ON_ATTENDANCE,
+    )
+    include_holidays_in_total_working_days = models.BooleanField(default=False)
+    max_working_hours_against_timesheet = models.DecimalField(max_digits=5, decimal_places=2, null=True, blank=True)
+    daily_wages_fraction_for_half_day = models.DecimalField(max_digits=3, decimal_places=2, default=Decimal('0.50'))
+    UNMARKED_AS_PRESENT, UNMARKED_AS_ABSENT = 'present', 'absent'
+    unmarked_day_rule = models.CharField(
+        max_length=10, choices=[(UNMARKED_AS_PRESENT, 'Count as present'), (UNMARKED_AS_ABSENT, 'Count as absent')],
+        default=UNMARKED_AS_PRESENT,
+    )
+    email_salary_slip_to_employee = models.BooleanField(default=False)
+    password_protect_slip_pdf = models.BooleanField(default=False)
+    ROUND_NONE, ROUND_NEAREST, ROUND_UP, ROUND_DOWN = 'none', 'nearest', 'up', 'down'
+    net_pay_rounding = models.CharField(
+        max_length=10, default=ROUND_NEAREST,
+        choices=[(ROUND_NONE, 'No rounding'), (ROUND_NEAREST, 'Nearest rupee'), (ROUND_UP, 'Round up'), (ROUND_DOWN, 'Round down')],
+    )
     gratuity_rate = models.DecimalField(
         max_digits=5, decimal_places=2, default=4.81,
         help_text='Employer gratuity provision % of Basic+DA (standard formula: 15/26/12)',
@@ -1038,3 +1059,5 @@ from apps.payroll.models_statutory_file import StatutoryFileTemplate, GeneratedS
 from apps.payroll.models_payslip_template import PayslipTemplate  # noqa: E402,F401
 # Phase 7B Task O.
 from apps.payroll.models_ops_v2 import PayrollOpsV2Entitlement  # noqa: E402,F401
+
+from apps.payroll.models_payroll_period import PayrollPeriod  # noqa: E402,F401

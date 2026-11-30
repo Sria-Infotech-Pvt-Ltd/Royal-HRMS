@@ -96,6 +96,7 @@ class PayComponent(models.Model):
         ),
     )
     name = models.CharField(max_length=100, help_text='Internal name — safe to change freely; never referenced by code.')
+    description = models.TextField(blank=True)
     payslip_label = models.CharField(
         max_length=100, blank=True,
         help_text='What actually prints on the payslip. Falls back to `name` when blank.',
@@ -133,9 +134,23 @@ class PayComponent(models.Model):
     )
     rounding_step = models.DecimalField(max_digits=6, decimal_places=2, default=1)
 
+    # A formula (used when calculation_method is 'formula') and an optional condition; both use the payroll formula
+    # language (formula_engine.py) and may read the slip's base values and any component calculated before this one.
+    formula = models.TextField(blank=True)
+    condition = models.TextField(blank=True, help_text='When set and false for an employee, this component is 0 on their slip.')
+    is_statistical = models.BooleanField(
+        default=False, help_text='Calculated and available to later formulas, but not added to gross pay or deductions.',
+    )
+    variable_based_on_taxable_salary = models.BooleanField(
+        default=False, help_text='Marks the income-tax component: its amount comes from the tax projection, not a formula.',
+    )
+
     # ── Proration and attendance ─────────────────────────────────────────
     proration = models.CharField(max_length=20, choices=PRORATION_CHOICES, default=PRORATION_NONE)
     affected_by_lop = models.BooleanField(default=False)
+    depends_on_payment_days = models.BooleanField(
+        default=False, help_text='Scaled by payment days / total working days on each slip.',
+    )
 
     # ── Tax ──────────────────────────────────────────────────────────────
     is_taxable = models.BooleanField(default=True)

@@ -1,0 +1,58 @@
+"use client";
+
+// Payroll setup (new engine): salary components, structures, assignments, payroll periods, tax slabs and settings.
+// Anyone with payroll.view can look; payroll.edit can change. The current payroll runs are untouched by this screen.
+
+import Link from "next/link";
+import { useState } from "react";
+import { usePermission } from "@/hooks/usePermission";
+import { useT } from "@/hooks/useI18n";
+import AssignmentsTab from "./AssignmentsTab";
+import ComponentsTab from "./ComponentsTab";
+import PeriodsTab from "./PeriodsTab";
+import SettingsTab from "./SettingsTab";
+import StructuresTab from "./StructuresTab";
+import TaxSlabsTab from "./TaxSlabsTab";
+
+const TABS = [
+  { key: "components", label: "Salary components" },
+  { key: "structures", label: "Salary structures" },
+  { key: "assignments", label: "Assignments" },
+  { key: "periods", label: "Payroll periods" },
+  { key: "tax", label: "Income tax slabs" },
+  { key: "settings", label: "Settings" },
+] as const;
+type TabKey = (typeof TABS)[number]["key"];
+
+export default function PayrollSetupClient() {
+  const t = useT();
+  const canEdit = usePermission("payroll.edit");
+  const [tab, setTab] = useState<TabKey>("components");
+
+  return (
+    <div className="page">
+      <div className="pagehead">
+        <div>
+          <div className="crumb"><Link href="/dashboard/payroll">{t("Payroll")}</Link> / <b>{t("Setup")}</b></div>
+          <h1>{t("Payroll setup")}</h1>
+          <p className="lede">{t("Components, structures and tax rules for the new payroll engine.")}</p>
+        </div>
+      </div>
+      <div className="seg" role="group" aria-label={t("Payroll setup")} style={{ flexWrap: "wrap" }}>
+        {TABS.map(item => (
+          <button key={item.key} type="button" aria-pressed={tab === item.key} onClick={() => setTab(item.key)}>
+            {t(item.label)}
+          </button>
+        ))}
+      </div>
+      <div>
+        {tab === "components" && <ComponentsTab canEdit={canEdit} />}
+        {tab === "structures" && <StructuresTab canEdit={canEdit} />}
+        {tab === "assignments" && <AssignmentsTab canEdit={canEdit} />}
+        {tab === "periods" && <PeriodsTab canEdit={canEdit} />}
+        {tab === "tax" && <TaxSlabsTab canEdit={canEdit} />}
+        {tab === "settings" && <SettingsTab canEdit={canEdit} />}
+      </div>
+    </div>
+  );
+}

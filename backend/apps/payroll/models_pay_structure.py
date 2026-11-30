@@ -20,15 +20,29 @@ class PayStructure(models.Model):
     STATUS_DRAFT     = 'draft'
     STATUS_PUBLISHED = 'published'
     STATUS_RETIRED   = 'retired'
+    # 'published' is shown as Submitted and 'retired' as Cancelled. A submitted structure never changes: edits are made
+    # on a copy (a new version, `copied_from` pointing back).
     STATUS_CHOICES = [
         (STATUS_DRAFT,     'Draft'),
-        (STATUS_PUBLISHED, 'Published'),
-        (STATUS_RETIRED,   'Retired'),
+        (STATUS_PUBLISHED, 'Submitted'),
+        (STATUS_RETIRED,   'Cancelled'),
+    ]
+    FREQ_MONTHLY, FREQ_BIWEEKLY, FREQ_WEEKLY, FREQ_FORTNIGHTLY, FREQ_DAILY = 'monthly', 'biweekly', 'weekly', 'fortnightly', 'daily'
+    FREQUENCY_CHOICES = [
+        (FREQ_MONTHLY, 'Monthly'), (FREQ_BIWEEKLY, 'Bi-weekly'), (FREQ_WEEKLY, 'Weekly'),
+        (FREQ_FORTNIGHTLY, 'Fortnightly'), (FREQ_DAILY, 'Daily'),
     ]
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     code = models.CharField(max_length=40, unique=True)
     name = models.CharField(max_length=100)
+    description = models.TextField(blank=True)
+    payroll_frequency = models.CharField(max_length=20, choices=FREQUENCY_CHOICES, default=FREQ_MONTHLY)
+    copied_from = models.ForeignKey('self', on_delete=models.SET_NULL, null=True, blank=True, related_name='copies')
+    submitted_at = models.DateTimeField(null=True, blank=True)
+    submitted_by = models.ForeignKey('accounts.User', on_delete=models.SET_NULL, null=True, blank=True, related_name='+')
+    cancelled_at = models.DateTimeField(null=True, blank=True)
+    cancelled_by = models.ForeignKey('accounts.User', on_delete=models.SET_NULL, null=True, blank=True, related_name='+')
     legal_entity = models.ForeignKey(
         'platform_core.LegalEntity', on_delete=models.PROTECT, null=True, blank=True,
         related_name='pay_structures',
@@ -86,6 +100,8 @@ class PayStructureComponent(models.Model):
     # operators only (see services_pay_structure._SAFE_NODES) — never
     # `eval()` on raw untrusted input.
     formula = models.TextField(blank=True)
+    # Overrides the component's own condition for this structure (blank = use the component's).
+    condition = models.TextField(blank=True)
 
     mandatory = models.BooleanField(default=True)
     editable_per_employee = models.BooleanField(default=False)
