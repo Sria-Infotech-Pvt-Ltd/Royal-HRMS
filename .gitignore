@@ -63,3 +63,10 @@ backend/celerybeat-schedule.dir
 backend/celerybeat-schedule
 backend/celerybeat-schedule-shm
 backend/celerybeat-schedule-wal
+
+# Browser (end-to-end) test artifacts
+frontend/.next-e2e/
+frontend/e2e/.auth/
+frontend/test-results/
+frontend/playwright-report/
+frontend/e2e/.results/

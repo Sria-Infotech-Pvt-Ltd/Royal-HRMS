@@ -75,9 +75,9 @@ export function useFormulaCheck(expression: string, known: string[], delayMs = 4
 
 interface EmployeeRow { uuid: string; employee_id: string; full_name: string }
 
-/** Active employees as picker options (value = database id). */
+/** Active employees as picker options (value = database id): code and name only, readable with payroll.view. */
 export function useEmployeeOptions() {
-  const { data } = useFetch<{ results: EmployeeRow[] }>(`${API.employees.list}?page_size=200&status=active`);
+  const { data } = useFetch<{ results: EmployeeRow[] }>(`${API.payroll.setup.employeeOptions}?page_size=100`);
   return useMemo(() => rowsOf<EmployeeRow>(data).map(person => ({ value: person.uuid, label: `${person.full_name} (${person.employee_id})` })), [data]);
 }
 

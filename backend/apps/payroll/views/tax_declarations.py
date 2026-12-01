@@ -64,6 +64,12 @@ class MyTaxDeclarationView(APIView):
         declaration = self._get_or_create(request.user)
         if declaration.status == EmployeeTaxDeclaration.STATUS_APPROVED:
             return error('This declaration has already been approved and can no longer be edited.', http_status=409)
+        wanted = request.data.get('tax_regime')
+        if wanted and wanted != declaration.tax_regime:
+            from ..services_tax_inputs import regime_lock_message
+            locked = regime_lock_message(declaration.financial_year_start)
+            if locked:
+                return error(locked, http_status=409)
         serializer = EmployeeTaxDeclarationSaveSerializer(declaration, data=request.data, partial=True)
         if not serializer.is_valid():
             return error(first_error(serializer.errors))

@@ -6950,3 +6950,15 @@ User asked: stop after Phase 3 with a 4-part summary. NEXT = Phase 4 only after 
 - UI: Payroll setup > "Payroll entry" tab (PayrollEntryTab, PayrollEntryDetail, PreRunReportView, hooks/usePayrollEntry.ts) and a
   Payment days divisor select in Settings. 34 new labels x 12 languages machine-drafted, listed in lib/i18n/needsReview.ts.
 - Tests: tests_payroll_entry.py (24), tests_payment_days_divisor.py (13), tests_slip_engine MidPeriodRevisionTests (7).
+
+## PAYROLL MODULE - PHASE 4 DONE 2026-12-01 (income tax, shadow) + E2E browser tests - branch feature/payroll-engine, LOCAL commits only (owner pushes)
+NO PUSH until full testing is complete: the owner pushes manually. Claude does all testing (human-style browser tests: frontend/e2e, see docs/payroll/E2E_README.md,
+results in docs/payroll/TEST_REPORT.md). Stop after Phase 4 with the 4-part summary; Phase 5 only after "continue".
+- tax_calc.py (pure): slabs, standard deduction, rebate (threshold + max + marginal relief), surcharge bands (+ marginal relief), cess, whole rupees half-up.
+  services_slip_tax.py: projection, regime per employee per FY (declaration row, default new), exemptions (old regime; declared until the proof cut-off, approved proofs after),
+  previous employer income/tax, one-offs (flagged "deduct full tax" = taxed in that month), this month's tax; stored on SalarySlip.tax_sheet (migration 0048).
+  services_tax_inputs.py + views/setup/tax_inputs.py: regime lock (TaxDeclarationWindow.regime_lock_date), proofs (employee submits, tax_declarations.approve reviews),
+  previous employer income (payroll.view/edit), windows, GET /api/payroll/tax-sheets/<slip>/ (payroll.view or the slip's employee). Slab editor has rebate + surcharge.
+- Also: /api/payroll/setup/employee-options/ (payroll pickers no longer need the HR directory permission), cancel rules (draft needs edit, submitted needs approve and not the preparer),
+  failed-employee confirmation recorded, seed_payroll_setup_demo + CTC conversion use no rounding for prorated components.
+- e2e database hrms_e2e (never hrms_dev), servers on 8012 (Django) and 3100 (Next, NEXT_DIST_DIR=.next-e2e); `git checkout frontend/tsconfig.json` after next dev edits it.

@@ -56,6 +56,14 @@ class TaxYearConfig(models.Model):
     rebate_threshold = models.DecimalField(max_digits=12, decimal_places=2)
     standard_deduction = models.DecimalField(max_digits=12, decimal_places=2)
     cess_rate = models.DecimalField(max_digits=5, decimal_places=4, default=0.04)
+    # Rebate: given on taxable income up to `rebate_threshold`, at most `rebate_max` (blank = all the slab tax). Just above the threshold
+    # the tax is capped at the income above it when `rebate_marginal_relief` is on. Surcharge: [{"from": "5000000", "rate": "0.10"}],
+    # ascending; `surcharge_marginal_relief` stops the tax plus surcharge growing faster than the extra income. All of it is data:
+    # verify the figures with a chartered accountant (the Income-tax Act, 2025 applies from 1 April 2026).
+    rebate_max = models.DecimalField(max_digits=12, decimal_places=2, null=True, blank=True)
+    rebate_marginal_relief = models.BooleanField(default=True)
+    surcharge_bands = models.JSONField(default=list, blank=True)
+    surcharge_marginal_relief = models.BooleanField(default=True)
     source_citation = models.CharField(max_length=200, blank=True)
     is_default = models.BooleanField(default=True)
 

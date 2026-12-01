@@ -32,6 +32,7 @@ class TaxDeclarationWindow(models.Model):
     proof_open_from = models.DateField()
     proof_open_to = models.DateField()
     is_active = models.BooleanField(default=True)
+    regime_lock_date = models.DateField(null=True, blank=True, help_text='After this date an employee can no longer change the tax regime for the year.')
 
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)

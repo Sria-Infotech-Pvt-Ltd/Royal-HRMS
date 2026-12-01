@@ -107,6 +107,15 @@ export interface TaxSlab {
   other_charges: TaxCharge[];
   is_active: boolean;
   slabs: SlabRow[];
+  rebate_max: string | null;
+  rebate_marginal_relief: boolean;
+  surcharge: SurchargeRow[];
+  surcharge_marginal_relief: boolean;
+}
+
+export interface SurchargeRow {
+  from_amount: string;
+  percent: string;
 }
 
 export interface Paged<T> {
@@ -155,6 +164,7 @@ export interface SalarySlip {
   status: SlipStatus;
   status_label: string;
   is_shadow: boolean;
+  has_tax_sheet: boolean;
   lines: SlipLine[];
 }
 
@@ -267,4 +277,65 @@ export interface EntryRequest {
   branch: string;
   department: string;
   designation: string;
+}
+
+// ── Income tax inputs (Phase 4) ───────────────────────────────────────────────
+export interface PreviousIncome {
+  id: string;
+  employee_code: string;
+  employee_name: string;
+  financial_year_start: number;
+  income: string;
+  tax_deducted: string;
+  note: string;
+}
+
+export interface TaxProof {
+  id: string;
+  employee_code: string;
+  employee_name: string;
+  financial_year_start: number;
+  section_code: string;
+  declared_amount: string;
+  approved_amount: string | null;
+  status: "pending" | "approved" | "rejected";
+  remarks: string;
+}
+
+export interface TaxWindow {
+  id: string;
+  financial_year_start: number;
+  declaration_open_from: string;
+  declaration_open_to: string;
+  proof_open_from: string;
+  proof_open_to: string;
+  regime_lock_date: string | null;
+  is_active: boolean;
+}
+
+export interface TaxSheet {
+  regime: "old" | "new";
+  financial_year_start: number;
+  slab: string;
+  remaining_months: number;
+  taxable_earnings: string;
+  recurring_this_month: string;
+  one_off_spread: string;
+  one_off_full_tax: string;
+  earned_so_far: string;
+  previous_employer_income: string;
+  previous_employer_tax: string;
+  projected_income: string;
+  exemptions: Record<string, string>;
+  exemptions_total: string;
+  exemption_basis: string;
+  standard_deduction: string;
+  taxable_income: string;
+  slab_tax: string;
+  rebate: string;
+  surcharge: string;
+  cess: string;
+  annual_tax: string;
+  tax_already_deducted: string;
+  this_month_tax: string;
 }

@@ -7,6 +7,10 @@ from apps.payroll.views.setup.additional_shadow import (
     AdditionalSalaryActionView, AdditionalSalaryListView, CtcConversionView, ShadowCompareView, ShadowRunView,
 )
 from apps.payroll.views.setup.components import ComponentDetailView, ComponentListView
+from apps.payroll.views.setup.employee_options import EmployeeOptionsView
+from apps.payroll.views.setup.tax_inputs import (
+    MyProofsView, PreviousIncomeView, ProofQueueView, ProofReviewView, TaxSheetView, TaxWindowView,
+)
 from apps.payroll.views.setup.entries import (
     EntryCancelView, EntryDetailView, EntryErrorsView, EntryListView, EntryRunView, EntrySubmitView, EntryValidateView,
 )
@@ -230,6 +234,14 @@ urlpatterns = [
     path('setup/shadow/run/', ShadowRunView.as_view(), name='payroll-setup-shadow-run'),
     path('setup/shadow/compare/', ShadowCompareView.as_view(), name='payroll-setup-shadow-compare'),
     # ── Payroll setup (new engine): payroll entry (bulk run, shadow) ──
+    path('tax-declarations/me/proofs/', MyProofsView.as_view(), name='my-tax-proof'),
+    path('tax-sheets/<uuid:pk>/', TaxSheetView.as_view(), name='tax-sheet'),
+    path('setup/previous-employer-income/', PreviousIncomeView.as_view(), name='payroll-setup-previous-income'),
+    path('setup/tax-windows/', TaxWindowView.as_view(), name='payroll-setup-tax-windows'),
+    path('setup/tax-proofs/', ProofQueueView.as_view(), name='payroll-setup-tax-proofs'),
+    path('setup/tax-proofs/<uuid:pk>/approve/', ProofReviewView.as_view(approve=True), name='payroll-setup-tax-proof-approve'),
+    path('setup/tax-proofs/<uuid:pk>/reject/', ProofReviewView.as_view(approve=False), name='payroll-setup-tax-proof-reject'),
+    path('setup/employee-options/', EmployeeOptionsView.as_view(), name='payroll-setup-employee-options'),
     path('setup/entries/', EntryListView.as_view(), name='payroll-setup-entry-list'),
     path('setup/entries/validate/', EntryValidateView.as_view(), name='payroll-setup-entry-validate'),
     path('setup/entries/<uuid:pk>/', EntryDetailView.as_view(), name='payroll-setup-entry-detail'),

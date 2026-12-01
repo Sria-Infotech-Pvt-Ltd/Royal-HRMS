@@ -1,0 +1,20 @@
+[
+  {
+    "severity": "medium",
+    "description": "A Payroll Admin (payroll.view + payroll.edit) saw an EMPTY employee picker on Assignments, Salary slips and Additional salary, with only \"No matches\". The picker used the HR employee directory, which needs a different permission, so the screens silently stopped working for a payroll-only user.",
+    "steps": "Sign in as a user with only payroll.view and payroll.edit, open Payroll setup > Additional salary, click Select an employee and type a code.",
+    "fixed": "Yes. New endpoint /api/payroll/setup/employee-options/ (payroll.view; code and name only) used by all three pickers; backend test added."
+  },
+  {
+    "severity": "medium",
+    "description": "The new tab names 'Payroll entry' and 'Tax inputs', and the Tax inputs sections 'Exemption proofs' and 'Declaration windows', had no translation, so they showed in English for every language. The automatic text check missed them because the labels are read from a list in the code.",
+    "steps": "Switch the language to Hindi and open Payroll setup.",
+    "fixed": "Yes. Translated in all 12 languages (machine-drafted, listed for review); the Hindi browser test now guards every tab."
+  },
+  {
+    "severity": "low",
+    "description": "Test tooling, not product: saved logins went stale during long runs (access tokens last 15 minutes and direct API calls do not renew them), and two overlapping test runs on one database corrupted each other. Fixed in the test helpers (sign in again every 8 minutes) and by running one suite at a time.",
+    "steps": "Run the browser suite for more than 15 minutes.",
+    "fixed": "Yes (test helpers)."
+  }
+]

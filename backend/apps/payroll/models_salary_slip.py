@@ -33,6 +33,7 @@ class SalarySlip(models.Model):
     net_pay = models.DecimalField(max_digits=14, decimal_places=2, default=0)
     rounded_total = models.DecimalField(max_digits=14, decimal_places=2, default=0)
     net_pay_in_words = models.CharField(max_length=300, blank=True)
+    tax_sheet = models.JSONField(null=True, blank=True, help_text='Income tax computation behind this slip tax line (shadow). Amounts only for payroll.view and the employee.')
     status = models.CharField(max_length=20, choices=STATUS_CHOICES, default=STATUS_DRAFT, db_index=True)
     is_shadow = models.BooleanField(default=True, help_text='Made alongside live payroll for comparison; never paid.')
     created_by = models.ForeignKey('accounts.User', on_delete=models.SET_NULL, null=True, blank=True, related_name='+')

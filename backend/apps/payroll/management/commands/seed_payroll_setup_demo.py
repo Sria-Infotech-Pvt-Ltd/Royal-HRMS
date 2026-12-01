@@ -61,7 +61,8 @@ class Command(BaseCommand):
             structure.save(update_fields=['status', 'updated_at'])
         regime, _ = TaxRegime.objects.get_or_create(code=TaxRegime.CODE_NEW)
         TaxYearConfig.objects.get_or_create(regime=regime, financial_year_start=2099, defaults=dict(
-            name='Demo slab (fictional)', rebate_threshold=Decimal('0'), standard_deduction=Decimal('50000'), cess_rate=Decimal('0.04'),
+            name='Demo slab (fictional)', source_citation='FICTIONAL demo figures - verify with a chartered accountant before any real use',
+            rebate_threshold=Decimal('0'), surcharge_bands=[{'from': '5000000', 'rate': '0.10'}], standard_deduction=Decimal('50000'), cess_rate=Decimal('0.04'),
             other_charges=[{'name': 'Cess (demo)', 'percent_of_tax': '4'}],
             slabs=[{'start': '0', 'end': '300000', 'rate': '0', 'condition': ''},
                    {'start': '300000', 'end': '900000', 'rate': '0.1', 'condition': ''},

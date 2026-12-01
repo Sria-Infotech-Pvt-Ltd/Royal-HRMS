@@ -9,7 +9,8 @@ import Modal from "@/components/Modal";
 import { useSetupSend } from "@/hooks/usePayrollSetup";
 import { useT } from "@/hooks/useI18n";
 import { API } from "@/lib/api/endpoints";
-import type { SlabRow, TaxCharge, TaxSlab } from "@/types/payrollSetup";
+import type { SlabRow, SurchargeRow, TaxCharge, TaxSlab } from "@/types/payrollSetup";
+import TaxRebateSurcharge, { type RebateForm } from "./TaxRebateSurcharge";
 import styles from "./setup.module.css";
 
 interface TaxSlabEditorProps { slab: TaxSlab | null; canEdit: boolean; onClose: () => void; onSaved: () => void }
@@ -23,13 +24,18 @@ export default function TaxSlabEditor({ slab, canEdit, onClose, onSaved }: TaxSl
     name: slab?.name ?? "", regime: slab?.regime ?? "new", financial_year_start: String(slab?.financial_year_start ?? new Date().getFullYear()),
     standard_exemption_amount: slab?.standard_exemption_amount ?? "0", allow_tax_exemption: slab?.allow_tax_exemption ?? true,
   });
+  const [rebate, setRebate] = useState<RebateForm>({
+    rebate_threshold: slab?.rebate_threshold ?? "0", rebate_max: slab?.rebate_max ?? "", rebate_marginal_relief: slab?.rebate_marginal_relief ?? true,
+    surcharge_marginal_relief: slab?.surcharge_marginal_relief ?? true,
+  });
+  const [surcharge, setSurcharge] = useState<SurchargeRow[]>(slab?.surcharge ?? []);
   const [rows, setRows] = useState<SlabRow[]>(slab?.slabs.length ? slab.slabs : [{ ...EMPTY_ROW, from_amount: "0" }]);
   const [charges, setCharges] = useState<TaxCharge[]>(slab?.other_charges ?? [{ name: "Health and education cess", percent_of_tax: "4" }]);
   const [message, setMessage] = useState("");
   const updateRow = (index: number, patch: Partial<SlabRow>) => setRows(rows.map((row, at) => (at === index ? { ...row, ...patch } : row)));
 
   async function save() {
-    const body = { ...form, financial_year_start: Number(form.financial_year_start), slab_rows: rows.map(row => ({ ...row, to_amount: row.to_amount || null })), other_charges: charges };
+    const body = { ...form, ...rebate, rebate_max: rebate.rebate_max || null, surcharge_rows: surcharge, financial_year_start: Number(form.financial_year_start), slab_rows: rows.map(row => ({ ...row, to_amount: row.to_amount || null })), other_charges: charges };
     const result = slab ? await send<TaxSlab>("patch", API.payroll.setup.taxSlab(slab.id), body) : await send<TaxSlab>("post", API.payroll.setup.taxSlabs, body);
     if (result.ok) { onSaved(); onClose(); return; }
     setMessage(result.message);
@@ -72,6 +78,7 @@ export default function TaxSlabEditor({ slab, canEdit, onClose, onSaved }: TaxSl
           </tbody>
         </table>
         {canEdit && <button type="button" className="add" onClick={() => setRows([...rows, { ...EMPTY_ROW, from_amount: rows[rows.length - 1]?.to_amount ?? "" }])}>{t("+ Add slab row")}</button>}
+        <TaxRebateSurcharge form={rebate} surcharge={surcharge} canEdit={canEdit} onForm={patch => setRebate({ ...rebate, ...patch })} onSurcharge={setSurcharge} />
         <div className="sechead">{t("CHARGES ON THE TAX")}</div>
         {charges.map((charge, index) => (
           <div key={index} className="g2">

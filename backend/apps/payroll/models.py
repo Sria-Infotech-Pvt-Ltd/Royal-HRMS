@@ -1088,3 +1088,4 @@ from apps.payroll.models_ops_v2 import PayrollOpsV2Entitlement  # noqa: E402,F40
 from apps.payroll.models_payroll_period import PayrollPeriod  # noqa: E402,F401
 from apps.payroll.models_salary_slip import AdditionalSalary, SalarySlip, SalarySlipLine  # noqa: E402,F401
 from apps.payroll.models_payroll_entry import PayrollEntry, PayrollEntryEmployee  # noqa: E402,F401
+from apps.payroll.models_tax_previous import PreviousEmployerIncome  # noqa: E402,F401

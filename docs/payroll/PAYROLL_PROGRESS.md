@@ -1,6 +1,6 @@
 # Payroll engine (new) - progress and handoff
 
-Last updated: 2026-12-01. Branch: `feature/payroll-engine` (pushed; never merged to `New-AI`). Phases 1, 2 and 3 are done (Phase 3 uncommitted at last update); Phase 4 is next.
+Last updated: 2026-12-01. Branch: `feature/payroll-engine` (pushed; never merged to `New-AI`). Phases 1 to 4 are done (committed locally on this branch, NOT pushed); Phase 5 is next.
 **WORKING RULES (owner, 2026-12-01): No push until full testing is complete. The user pushes manually. Claude does all testing
 (including human-style UI testing) and commits locally only, as checkpoints after each completed fix set and phase. No merges without asking.**
 Rule from the owner: **do not merge any other branch into `feature/payroll-engine` without asking first**, and stop after each phase with a 4-part summary (built / tests / assumptions and questions / deviations).
@@ -72,7 +72,7 @@ TaxSlabs, Slips, Additional, Shadow, CtcConversion, Settings tabs; `StructureEdi
 | Payroll Entry, Withholding, Loan hook | not built yet (Phase 3) | v2 `PayrollRun`, `EmployeeLoan`, `PayrollHold` already exist unused |
 | Ledger mapping / journal | `GLMapping`, `JournalEntry` (existing v2, unused) | Phase 5 |
 
-Migrations: `0042_salary_masters_phase1`, `0043_phase1_fixes`, `0044_salary_slips_phase2`, `0045_shadow_component_map`, `0046_payment_days_divisor`, `0047_payroll_entries`.
+Migrations: `0042_salary_masters_phase1`, `0043_phase1_fixes`, `0044_salary_slips_phase2`, `0045_shadow_component_map`, `0046_payment_days_divisor`, `0047_payroll_entries`, `0048_phase4_income_tax`.
 The local `hrms_dev` database has all four applied; switching this folder back to `New-AI` needs `manage.py migrate payroll 0041` first.
 
 ## 5. Decisions and settings agreed
@@ -218,3 +218,16 @@ for large employee counts, progress status, per-employee error reporting.
 6. Filters: branch, department, designation (all three) tested in `tests_entry_rules.py`. Company is the single company; frequency is monthly only.
 7. Test labels: permissions tests are `apps.accounts.tests_permission_registry` and `apps.accounts.tests_directory_permissions` (there is no `tests_permissions`).
 8. B.9 text added above (section 9).
+
+## 11. Phase 4 (2026-12-01): income tax in shadow mode
+
+- Everything rate-related is data in the Income Tax Slab (slabs, standard deduction, rebate threshold and maximum, surcharge bands with marginal relief, cess). Names are
+  descriptive (Rebate, Standard deduction) because section numbers changed with the Income-tax Act, 2025. Demo slabs are fictional: verify with a CA before any use.
+- Regime per employee per FY: `EmployeeTaxDeclaration.tax_regime`, default new. The Tax declaration window has `regime_lock_date`; after it the employee cannot change regime (409).
+- Projection: previous employer income + earned so far + this month's recurring pay x months left + one-offs. Old regime exemptions: declared (capped per section) until the proof
+  cut-off, then approved proofs only. This month's tax = (annual tax - already deducted) / months left, the last month takes the exact remainder. A one-off flagged "deduct the full tax
+  on the payroll date" pays its extra tax that month. The sheet is stored on the slip (`tax_sheet`); read by payroll.view and the employee themselves.
+- A structure with an income tax component and no slab for the regime/year stops the slip with a clear message (never a silent zero).
+- Shadow comparison: the TDS line is compared with live payroll's income_tax column like any other component (default map income_tax -> TDS). Live tax is a flat estimate
+  (gross x 12, FY2026-27 constants), so expect differences; they are listed and flagged.
+- Tests: tests_tax_calc (13), tests_slip_tax (16), tests_tax_inputs_api (5); browser: e2e/tax.spec.ts. Run: see docs/payroll/E2E_README.md.

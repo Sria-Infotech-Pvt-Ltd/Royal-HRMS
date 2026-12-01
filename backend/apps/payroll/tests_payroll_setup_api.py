@@ -276,3 +276,21 @@ class PhaseOneFixTests(_SetupBase):
         response = self.api.put('/api/payroll/settings/', {'formula_rounding': 'half_even', 'slip_password_pattern': '{pan_first5}{birth_year}'}, format='json')
         self.assertEqual(response.status_code, 200, response.content)
         self.assertEqual(PayrollSettings.objects.first().formula_rounding, 'half_even')
+
+
+class EmployeeOptionsApiTests(TestCase):
+    """A payroll user can pick employees without the HR directory permission; only code and name are returned."""
+
+    def test_payroll_view_is_enough_and_nothing_else_leaks(self):
+        from rest_framework.test import APIClient
+        from apps.accounts.factories import make_role, make_user
+        viewer = make_user('opt-viewer@test.com', role=make_role('opt_viewer', permission_codenames=['payroll.view']))
+        make_user('opt-emp@test.com', employee_id='OPT001', full_name='Fictional Picker')
+        outsider = make_user('opt-out@test.com', role=make_role('opt_out', permission_codenames=['attendance.view']))
+        client = APIClient()
+        client.force_authenticate(viewer)
+        body = client.get('/api/payroll/setup/employee-options/?q=OPT001').json()['data']
+        self.assertEqual([set(row) for row in body['results']], [{'uuid', 'employee_id', 'full_name'}])
+        self.assertEqual(body['results'][0]['employee_id'], 'OPT001')
+        client.force_authenticate(outsider)
+        self.assertEqual(client.get('/api/payroll/setup/employee-options/').status_code, 403)

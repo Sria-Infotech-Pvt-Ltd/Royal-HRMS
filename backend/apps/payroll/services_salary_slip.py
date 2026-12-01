@@ -12,7 +12,7 @@ Slips are shadow slips (see models_salary_slip). One live slip per employee per 
 """
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import date, timedelta
 from decimal import Decimal
 
@@ -26,6 +26,7 @@ from apps.payroll.models_salary_slip import AdditionalSalary, SalarySlip, Salary
 from apps.payroll.services_salary_masters import (
     DEDUCTION_CATEGORIES, MastersError, audit, ordered_rows, row_condition, row_formula,
 )
+from apps.payroll.services_slip_tax import compute_tax_sheet
 from apps.payroll.services_slip_days import HolidayIndex, build_day_book
 from apps.payroll.slip_engine import AdditionalItem, ComponentSpec, Segment, SlipCalculationError, SlipInput, calculate
 
@@ -83,7 +84,7 @@ def structure_specs(structure) -> tuple:
             formula='' if is_fixed else row_formula(row, component), condition=row_condition(row, component),
             fixed_amount=row.value if row.value is not None else component.default_value,
             depends_on_payment_days=component.depends_on_payment_days, is_statistical=component.is_statistical,
-            is_tax_component=component.variable_based_on_taxable_salary,
+            is_tax_component=component.variable_based_on_taxable_salary, is_taxable=component.is_taxable,
             rounding_mode=component.rounding_mode, rounding_step=component.rounding_step,
         ))
     return tuple(specs)
@@ -115,7 +116,7 @@ def build_input(employee: User, start: date, end: date, settings: PayrollSetting
     additional = tuple(
         AdditionalItem(item.component.code, item.component.payslip_label or item.component.name,
                        'deduction' if item.component.category in DEDUCTION_CATEGORIES else 'earning',
-                       item.amount, item.overwrite_existing, item.component.is_statistical)
+                       item.amount, item.overwrite_existing, item.component.is_statistical, item.component.is_taxable)
         for item in AdditionalSalary.objects.filter(employee=employee, status=AdditionalSalary.STATUS_SUBMITTED,
                                                     payroll_date__range=(start, end)).select_related('component')
     )
@@ -127,7 +128,7 @@ def build_input(employee: User, start: date, end: date, settings: PayrollSetting
     return slip_input, book, pieces
 
 
-def _store(slip: SalarySlip, result, book, pieces) -> SalarySlip:
+def _store(slip: SalarySlip, result, book, pieces, sheet=None) -> SalarySlip:
     lwp, absent = book.totals()
     last_assignment = pieces[-1][0]
     slip.structure, slip.assignment = last_assignment.pay_structure, last_assignment
@@ -137,6 +138,7 @@ def _store(slip: SalarySlip, result, book, pieces) -> SalarySlip:
     slip.leave_without_pay, slip.absent_days = lwp, absent
     slip.gross_pay, slip.total_deduction, slip.net_pay = result.gross_pay, result.total_deduction, result.net_pay
     slip.rounded_total, slip.net_pay_in_words = result.rounded_total, result.net_pay_in_words
+    slip.tax_sheet = sheet
     slip.save()
     slip.lines.all().delete()
     SalarySlipLine.objects.bulk_create([
@@ -148,10 +150,21 @@ def _store(slip: SalarySlip, result, book, pieces) -> SalarySlip:
     return slip
 
 
+def _has_tax_component(slip_input) -> bool:
+    return any(row.is_tax_component for segment in slip_input.segments for row in segment.rows)
+
+
 def _calculated(employee, start, end, cache: RunCache | None = None):
+    """(result, book, pieces, tax_sheet). A structure with an income tax component gets its tax from the projection (services_slip_tax):
+    the slip is worked out once without tax to find the taxable pay, then again with this month's tax."""
     slip_input, book, pieces = build_input(employee, start, end, cache=cache)
     try:
-        return calculate(slip_input), book, pieces
+        result = calculate(slip_input)
+        sheet = None
+        if _has_tax_component(slip_input):
+            sheet = compute_tax_sheet(employee, start, end, result)
+            result = calculate(replace(slip_input, tax_amount=Decimal(sheet['this_month_tax'])))
+        return result, book, pieces, sheet
     except SlipCalculationError as exc:
         raise MastersError(exc.problems) from exc
 
@@ -166,10 +179,10 @@ def create_slip(employee: User, start: date, end: date, user, posting_date: date
     if overlapping.exclude(pk=getattr(same, 'pk', None)).exists():
         clash = overlapping.exclude(pk=getattr(same, 'pk', None)).first()
         raise MastersError(f'{employee.employee_id} already has a {clash.get_status_display().lower()} slip for {clash.period_start} to {clash.period_end}.')
-    result, book, pieces = _calculated(employee, start, end, cache)
+    result, book, pieces, sheet = _calculated(employee, start, end, cache)
     slip = same or SalarySlip(employee=employee, period_start=start, period_end=end, created_by=user)
     slip.posting_date = posting_date or end
-    slip = _store(slip, result, book, pieces)
+    slip = _store(slip, result, book, pieces, sheet)
     audit(user, 'salary_slip_created' if same is None else 'salary_slip_recalculated', slip,
           {'employee_id': employee.employee_id, 'period': f'{start}..{end}'})
     return slip
@@ -179,8 +192,8 @@ def create_slip(employee: User, start: date, end: date, user, posting_date: date
 def recalculate_slip(slip: SalarySlip, user) -> SalarySlip:
     if slip.status != SalarySlip.STATUS_DRAFT:
         raise MastersError('Only a draft slip can be recalculated.')
-    result, book, pieces = _calculated(slip.employee, slip.period_start, slip.period_end)
-    slip = _store(slip, result, book, pieces)
+    result, book, pieces, sheet = _calculated(slip.employee, slip.period_start, slip.period_end)
+    slip = _store(slip, result, book, pieces, sheet)
     audit(user, 'salary_slip_recalculated', slip, {'employee_id': slip.employee.employee_id})
     return slip
 

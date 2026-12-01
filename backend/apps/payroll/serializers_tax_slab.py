@@ -46,6 +46,25 @@ def check_slab_rows(rows: list) -> list:
     } for row in rows]
 
 
+class SurchargeRowSerializer(serializers.Serializer):
+    """Surcharge band: from this taxable income, this percent of the tax (ascending, no duplicates)."""
+    from_amount = serializers.DecimalField(max_digits=14, decimal_places=2, min_value=Decimal('0'))
+    percent = serializers.DecimalField(max_digits=6, decimal_places=3, min_value=Decimal('0'), max_value=Decimal('100'))
+
+
+def surcharge_to_api(stored: list) -> list:
+    return [{'from_amount': plain_number(Decimal(str(band['from']))), 'percent': plain_number(Decimal(str(band['rate'])) * HUNDRED)}
+            for band in (stored or [])]
+
+
+def check_surcharge_rows(rows: list) -> list:
+    rows = sorted(rows, key=lambda row: row['from_amount'])
+    starts = [row['from_amount'] for row in rows]
+    if len(set(starts)) != len(starts):
+        raise serializers.ValidationError('Two surcharge bands start at the same income.')
+    return [{'from': str(row['from_amount']), 'rate': str(row['percent'] / HUNDRED)} for row in rows]
+
+
 class TaxSlabSerializer(serializers.ModelSerializer):
     regime = serializers.SlugRelatedField(slug_field='code', queryset=TaxRegime.objects.all())
     standard_exemption_amount = serializers.DecimalField(source='standard_deduction', max_digits=12, decimal_places=2, min_value=Decimal('0'))
@@ -53,17 +72,27 @@ class TaxSlabSerializer(serializers.ModelSerializer):
     slab_rows = SlabRowSerializer(many=True, write_only=True)
     slabs = serializers.SerializerMethodField()
     other_charges = ChargeSerializer(many=True, required=False)
+    rebate_max = serializers.DecimalField(max_digits=12, decimal_places=2, required=False, allow_null=True, min_value=Decimal('0'))
+    surcharge_rows = SurchargeRowSerializer(many=True, write_only=True, required=False)
+    surcharge = serializers.SerializerMethodField()
 
     class Meta:
         model = TaxYearConfig
         fields = (
             'id', 'name', 'regime', 'financial_year_start', 'effective_from', 'standard_exemption_amount', 'rebate_threshold',
             'allow_tax_exemption', 'other_charges', 'is_active', 'slab_rows', 'slabs', 'created_at', 'updated_at',
+            'rebate_max', 'rebate_marginal_relief', 'surcharge_rows', 'surcharge', 'surcharge_marginal_relief',
         )
         read_only_fields = ('id', 'created_at', 'updated_at')
 
     def get_slabs(self, obj) -> list:
         return slabs_to_api(obj.slabs)
+
+    def get_surcharge(self, obj) -> list:
+        return surcharge_to_api(obj.surcharge_bands)
+
+    def validate_surcharge_rows(self, rows):
+        return check_surcharge_rows(rows)
 
     def validate_slab_rows(self, rows):
         return check_slab_rows(rows)
@@ -81,6 +110,8 @@ class TaxSlabSerializer(serializers.ModelSerializer):
     def _apply(self, attrs):
         if 'slab_rows' in attrs:
             attrs['slabs'] = attrs.pop('slab_rows')
+        if 'surcharge_rows' in attrs:
+            attrs['surcharge_bands'] = attrs.pop('surcharge_rows')
         if 'other_charges' in attrs:
             charges = [{'name': c['name'], 'percent_of_tax': plain_number(c['percent_of_tax'])} for c in attrs['other_charges']]
             attrs['other_charges'] = charges

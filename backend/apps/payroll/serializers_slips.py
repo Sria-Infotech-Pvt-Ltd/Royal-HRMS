@@ -36,6 +36,7 @@ class SalarySlipSerializer(serializers.ModelSerializer):
     total_deduction = PlainDecimalField(read_only=True, **MONEY)
     net_pay = PlainDecimalField(read_only=True, **MONEY)
     rounded_total = PlainDecimalField(read_only=True, **MONEY)
+    has_tax_sheet = serializers.SerializerMethodField()
 
     class Meta:
         model = SalarySlip
@@ -43,9 +44,12 @@ class SalarySlipSerializer(serializers.ModelSerializer):
             'id', 'employee', 'employee_code', 'employee_name', 'period_start', 'period_end', 'posting_date', 'structure_code',
             'segments', 'currency', 'total_working_days', 'payment_days', 'leave_without_pay', 'absent_days', 'gross_pay',
             'total_deduction', 'net_pay', 'rounded_total', 'net_pay_in_words', 'status', 'status_label', 'is_shadow', 'lines',
-            'submitted_at', 'cancelled_at', 'created_at',
+            'submitted_at', 'cancelled_at', 'created_at', 'has_tax_sheet',
         )
         read_only_fields = fields
+
+    def get_has_tax_sheet(self, obj) -> bool:
+        return bool(obj.tax_sheet)
 
 
 class SlipRequestSerializer(serializers.Serializer):

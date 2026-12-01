@@ -16,6 +16,7 @@ import PeriodsTab from "./PeriodsTab";
 import SettingsTab from "./SettingsTab";
 import ShadowTab from "./ShadowTab";
 import SlipsTab from "./SlipsTab";
+import TaxInputsTab from "./TaxInputsTab";
 import StructuresTab from "./StructuresTab";
 import TaxSlabsTab from "./TaxSlabsTab";
 
@@ -27,6 +28,7 @@ const TABS = [
   { key: "tax", label: "Income tax slabs" },
   { key: "slips", label: "Salary slips" },
   { key: "entries", label: "Payroll entry" },
+  { key: "taxinputs", label: "Tax inputs" },
   { key: "additional", label: "Additional salary" },
   { key: "shadow", label: "Shadow comparison" },
   { key: "conversion", label: "CTC conversion" },
@@ -63,6 +65,7 @@ export default function PayrollSetupClient() {
         {tab === "tax" && <TaxSlabsTab canEdit={canEdit} />}
         {tab === "slips" && <SlipsTab canEdit={canEdit} />}
         {tab === "entries" && <PayrollEntryTab canEdit={canEdit} />}
+        {tab === "taxinputs" && <TaxInputsTab canEdit={canEdit} />}
         {tab === "additional" && <AdditionalSalaryTab canEdit={canEdit} />}
         {tab === "shadow" && <ShadowTab canEdit={canEdit} />}
         {tab === "conversion" && <CtcConversionTab canEdit={canEdit} />}

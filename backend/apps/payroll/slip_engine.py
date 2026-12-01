@@ -49,6 +49,7 @@ class ComponentSpec:
     depends_on_payment_days: bool = False
     is_statistical: bool = False
     is_tax_component: bool = False
+    is_taxable: bool = True
     rounding_mode: str = 'none'
     rounding_step: Decimal = Decimal('1')
 
@@ -72,6 +73,7 @@ class AdditionalItem:
     amount: Decimal
     overwrite: bool = False
     is_statistical: bool = False
+    is_taxable: bool = True
 
 
 @dataclass(frozen=True)
@@ -96,6 +98,7 @@ class SlipLine:
     default_amount: Decimal = ZERO
     additional_amount: Decimal = ZERO
     is_statistical: bool = False
+    is_taxable: bool = True
 
 
 @dataclass
@@ -155,7 +158,7 @@ def _collect_lines(slip: SlipInput, problems: list) -> dict:
     for index, segment in enumerate(slip.segments):
         is_last = index == len(slip.segments) - 1
         for row, amount, default in _segment_amounts(slip, segment, problems):
-            line = lines.setdefault(row.abbreviation, SlipLine(row.abbreviation, row.label, row.group, is_statistical=row.is_statistical))
+            line = lines.setdefault(row.abbreviation, SlipLine(row.abbreviation, row.label, row.group, is_statistical=row.is_statistical, is_taxable=row.is_taxable))
             if row.depends_on_payment_days:
                 line.amount += amount
             elif is_last:
@@ -210,7 +213,7 @@ def _recalculate_dependents(slip: SlipInput, lines: dict, problems: list) -> Non
 
 def _merge(lines: dict, items, *, allow_overwrite: bool) -> None:
     for item in items:
-        line = lines.setdefault(item.abbreviation, SlipLine(item.abbreviation, item.label, item.group, is_statistical=item.is_statistical))
+        line = lines.setdefault(item.abbreviation, SlipLine(item.abbreviation, item.label, item.group, is_statistical=item.is_statistical, is_taxable=item.is_taxable))
         if allow_overwrite and item.overwrite:
             line.amount = item.amount
             line.additional_amount = item.amount

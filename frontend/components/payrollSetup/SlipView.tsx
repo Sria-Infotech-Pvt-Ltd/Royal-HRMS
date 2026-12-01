@@ -10,6 +10,7 @@ import { useSetupDownload, useSetupSend } from "@/hooks/usePayrollSetup";
 import { useT } from "@/hooks/useI18n";
 import { API } from "@/lib/api/endpoints";
 import type { SalarySlip, SlipLine } from "@/types/payrollSetup";
+import TaxSheetPanel from "./TaxSheetPanel";
 import styles from "./setup.module.css";
 
 interface SlipViewProps { slip: SalarySlip; canEdit: boolean; onClose: () => void; onChanged: (slip: SalarySlip) => void }
@@ -83,6 +84,7 @@ export default function SlipView({ slip, canEdit, onClose, onChanged }: SlipView
           <div className="flex items-center justify-between" style={{ fontSize: 16 }}><span>{t("Net pay")}</span><b>{slip.rounded_total}</b></div>
           <span className={styles.muted}>{slip.net_pay_in_words}</span>
         </div>
+        {slip.has_tax_sheet && <TaxSheetPanel slipId={slip.id} />}
       </div>
     </Modal>
   );

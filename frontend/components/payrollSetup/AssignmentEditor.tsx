@@ -20,7 +20,7 @@ interface AssignmentEditorProps { assignment: StructureAssignment | null; canEdi
 export default function AssignmentEditor({ assignment, canEdit, onClose, onSaved }: AssignmentEditorProps) {
   const t = useT();
   const { send, isSending } = useSetupSend();
-  const { data: employeePage } = useFetch<{ results: EmployeeOption[] }>(assignment ? null : `${API.employees.list}?page_size=200&status=active`);
+  const { data: employeePage } = useFetch<{ results: EmployeeOption[] }>(assignment ? null : `${API.payroll.setup.employeeOptions}?page_size=100`);
   const { rows: structures } = useSetupList<SalaryStructure>(API.payroll.setup.structures, { status: "published" });
   const { rows: slabs } = useSetupList<TaxSlab>(API.payroll.setup.taxSlabs);
   const [form, setForm] = useState({ employee: "", pay_structure: "", from_date: "", base: "", variable: "0", income_tax_slab: "", payroll_payable_account: "" });

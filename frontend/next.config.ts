@@ -18,6 +18,9 @@ const API_HOST =
   process.env.INTERNAL_API_URL ?? process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000";
 
 const nextConfig: NextConfig = {
+  // The browser (end-to-end) tests run their own dev server from this folder; a separate build folder keeps it from clashing with
+  // the one you run yourself. Unset (the normal case) means the usual `.next`.
+  distDir: process.env.NEXT_DIST_DIR || ".next",
   // Pins the workspace root to this directory. Without this, Turbopack walks
   // up looking for lockfiles and finds the repo-root package-lock.json above
   // frontend/ too, so it guesses the wrong root and warns on every dev/build.
