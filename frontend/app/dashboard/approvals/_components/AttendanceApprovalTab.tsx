@@ -85,9 +85,15 @@ export default function AttendanceApprovalTab() {
   const approvalInfo      = summary?.cycle.approval;
   const configured        = approvalInfo?.mode === "configured";
   const anyOne            = configured && approvalInfo?.l1_condition === "any";
-  const canDoL1 = currentUserPending && !l1Done;
+  // Nothing is left to approve once the cycle has left "awaiting approval"
+  // (e.g. an L1-only company: L1 completes the approval).
+  const stillPending      = summary?.cycle.status === "attendance_pending";
+  const l2Needed          = approvalInfo ? approvalInfo.l2_required : true;
+  const fullyApproved     = !!summary && !stillPending && l1Done;
+  const canDoL1 = stillPending && currentUserPending && !l1Done;
   // Rule-based cycles: only the configured L2 approver(s); otherwise as before.
-  const canDoL2 = l1Done && !l2Done && (configured ? !!approvalInfo?.current_user_can_l2 : true);
+  const canDoL2 = stillPending && l2Needed && l1Done && !l2Done
+    && (configured ? !!approvalInfo?.current_user_can_l2 : true);
   const approvalLevel: 1 | 2 | null = canDoL1 ? 1 : canDoL2 ? 2 : null;
 
   async function approve() {
@@ -205,8 +211,8 @@ export default function AttendanceApprovalTab() {
                       : "L1 Pending"
                   }
                 </span>
-                {/* L2 */}
-                <span style={{
+                {/* L2 (not shown when the company uses L1 only) */}
+                {(l2Needed || l2Done) && <span style={{
                   padding: "4px 12px", borderRadius: 20, fontSize: 11, fontWeight: 600,
                   background: l2Done ? "rgba(34,197,94,0.12)" : "rgba(100,116,139,0.10)",
                   color: l2Done ? "#15803d" : "var(--on-variant)",
@@ -216,7 +222,7 @@ export default function AttendanceApprovalTab() {
                     : configured && approvalInfo?.l2_approvers.length
                       ? `L2 Waiting · ${approvalInfo.l2_approvers.map(a => a.name).join(", ")}`
                       : "L2 Waiting"}
-                </span>
+                </span>}
                 {summary.cycle.hr_self_approved_at && (
                   <span style={{
                     padding: "4px 12px", borderRadius: 20, fontSize: 11, fontWeight: 700,
@@ -378,10 +384,11 @@ export default function AttendanceApprovalTab() {
           )}
 
           {/* Fully approved */}
-          {!approvalLevel && (l1Done && l2Done) && !summaryLoading && summary && (
+          {!approvalLevel && fullyApproved && !summaryLoading && summary && (
             <div style={{ padding: "14px 20px", borderTop: "1px solid var(--outline-v)", background: "rgba(34,197,94,0.06)", display: "flex", alignItems: "center", gap: 8, fontSize: 13, color: "#15803d", fontWeight: 600 }}>
               <i className="ti ti-circle-check" style={{ fontSize: 16 }} />
-              Attendance fully approved — L1 and L2 sign-off complete.
+              {l2Done ? "Attendance fully approved — L1 and L2 sign-off complete."
+                : "Attendance approved — payroll can now be processed."}
             </div>
           )}
 

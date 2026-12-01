@@ -289,7 +289,9 @@ def approval_status(cycle, user) -> dict:
         'l2_type': cfg.get('l2_type'),
         'l2_approvers': [{'id': str(u.pk), 'name': u.full_name} for u in approvers],
         'l2_blocked': bool(cfg) and requires_l2() and not approvers,
-        'current_user_can_l2': can_approve_l2(user, cycle),
+        # Only while L2 is still actually needed on this cycle.
+        'current_user_can_l2': (requires_l2() and cycle.status == PayrollCycle.STATUS_ATTENDANCE_PENDING
+                                and not cycle.attendance_approved_by_l2_id and can_approve_l2(user, cycle)),
         'can_reassign': (can_reassign_approvers(user, cycle)
                          and cycle.status == PayrollCycle.STATUS_ATTENDANCE_PENDING),
     }
