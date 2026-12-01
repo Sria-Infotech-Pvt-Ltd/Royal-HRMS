@@ -117,9 +117,11 @@ class LeaveTrendView(APIView):
 
 
 class PayrollCostTrendView(APIView):
-    """GET /dashboard/trends/payroll-cost/ — total net pay per payroll
-    cycle for the last 6 cycles that actually reached payslip generation
-    (drafts/cancelled cycles carry no meaningful cost yet)."""
+    """GET /dashboard/trends/payroll-cost/ — total net pay per pay month
+    (by cycle_start) for the last 6 months that have a cycle which actually
+    reached payslip generation (drafts/cancelled cycles carry no meaningful
+    cost yet). A month can hold several cycles — one per branch, pay group,
+    or an off-cycle run — so they are summed into one point per month."""
     permission_classes = [IsAuthenticated]
 
     def get(self, request):
@@ -134,10 +136,11 @@ class PayrollCostTrendView(APIView):
             return success('Payroll cost trend retrieved.', data=cached)
 
         from django.db.models import Q
+        from django.db.models.functions import TruncMonth
 
         from apps.accounts.models import User
         from apps.accounts.services_headcount import in_branch
-        from apps.payroll.models import PayrollCycle
+        from apps.payroll.models import EmployeePayslip, PayrollCycle
 
         excluded_statuses = [PayrollCycle.STATUS_DRAFT, PayrollCycle.STATUS_CANCELLED, PayrollCycle.STATUS_ATTENDANCE_PENDING, PayrollCycle.STATUS_ATTENDANCE_APPROVED, PayrollCycle.STATUS_PROCESSING]
         cycles = PayrollCycle.objects.exclude(status__in=excluded_statuses)
@@ -147,14 +150,31 @@ class PayrollCostTrendView(APIView):
             cycles = cycles.filter(Q(branch__branch_name__iexact=branch) | Q(branch__isnull=True))
             people = in_branch(User.objects.all(), branch)
 
-        def net_total(cycle):
-            payslips = cycle.payslips.all() if people is None else cycle.payslips.filter(employee__in=people)
-            # An exact decimal string, never a float (money); the chart parses it for drawing only.
-            return f"{payslips.aggregate(total=Sum('net_pay'))['total'] or 0:.2f}"
+        # The last N distinct pay months that have a qualifying cycle, oldest first.
+        months = sorted(
+            cycles.annotate(month=TruncMonth('cycle_start'))
+            .order_by('-month').values_list('month', flat=True).distinct()[:_TRAILING_MONTHS]
+        )
+
+        totals = {}
+        if months:
+            payslips = EmployeePayslip.objects.filter(cycle__in=cycles, cycle__cycle_start__gte=months[0])
+            if people is not None:
+                payslips = payslips.filter(employee__in=people)
+            totals = {
+                (row['month'].year, row['month'].month): row['total']
+                for row in payslips.annotate(month=TruncMonth('cycle__cycle_start'))
+                .values('month').annotate(total=Sum('net_pay')).order_by()
+            }
 
         series = [
-            {'label': cycle.cycle_start.strftime('%b %Y'), 'amount': net_total(cycle)}
-            for cycle in reversed(list(cycles.order_by('-cycle_start')[:_TRAILING_MONTHS]))
+            {
+                'label': month.strftime('%b %Y'),
+                'month': month.strftime('%Y-%m'),   # unique per point, unlike a per-cycle series
+                # An exact decimal string, never a float (money); the chart parses it for drawing only.
+                'amount': f"{totals.get((month.year, month.month)) or 0:.2f}",
+            }
+            for month in months
         ]
         data = {'series': series}
         cache.set(cache_key, data, _TTL_TREND)

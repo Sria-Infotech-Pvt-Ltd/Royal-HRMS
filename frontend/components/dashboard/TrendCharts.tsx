@@ -15,7 +15,7 @@ import { usePermission } from "@/hooks/usePermission";
 interface HeadcountPoint { label: string; count: number }
 interface LeavePoint { label: string; month?: string; approved: number; rejected: number }
 /** `amount` is an exact decimal string from the API (money is never sent as a float); parsed only to draw the bars. */
-interface PayrollCostPoint { label: string; amount: string }
+interface PayrollCostPoint { label: string; month?: string; amount: string }
 
 function LoadingRow() {
   const t = useT();
@@ -156,7 +156,8 @@ export function PayrollCostTrendCard() {
   const canViewPayroll = usePermission("payroll.view");
   const { data, loading } = useFetch<{ series: PayrollCostPoint[] }>(canViewPayroll ? API.dashboard.payrollCostTrend : null);
   if (!canViewPayroll) return null;
-  const series = (data?.series ?? []).map(point => ({ label: point.label, amount: Number(point.amount) }));
+  // One point per pay month; the index fallback keeps keys unique for an older per-cycle response (several cycles can share a month label).
+  const series = (data?.series ?? []).map((point, index) => ({ key: point.month ?? `${point.label}-${index}`, label: point.label, amount: Number(point.amount) }));
   const max = Math.max(1, ...series.map(s => s.amount));
 
   return (
@@ -169,7 +170,7 @@ export function PayrollCostTrendCard() {
       ) : (
         <div style={{ padding: "16px 20px", display: "flex", alignItems: "flex-end", gap: 10, height: 140 }}>
           {series.map(point => (
-            <div key={point.label} style={{ flex: 1, display: "flex", flexDirection: "column", alignItems: "center", gap: 6, height: "100%", justifyContent: "flex-end" }}>
+            <div key={point.key} style={{ flex: 1, display: "flex", flexDirection: "column", alignItems: "center", gap: 6, height: "100%", justifyContent: "flex-end" }}>
               <span style={{ fontSize: 11, fontWeight: 700, color: "var(--on-bg)" }}>{formatInr(point.amount)}</span>
               <div
                 title={t("{label}: {count}", { label: point.label, count: formatInr(point.amount) })}
