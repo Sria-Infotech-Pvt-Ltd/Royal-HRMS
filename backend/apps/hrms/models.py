@@ -2,6 +2,7 @@ import uuid
 import logging
 
 from django.db import models
+from django.db.models.functions import Upper
 
 from core.storage import (
     AuthenticatedRawMediaCloudinaryStorage,
@@ -896,3 +897,172 @@ class WFHSavedLocation(models.Model):
 
     def __str__(self) -> str:
         return f'{self.employee.full_name} — {self.label}'
+
+
+
+# ─── Projects & Timesheets ('projects' module) ────────────────────────────────
+# Projects, who works on them, and daily project-wise timesheets. Hours are for
+# project tracking only: nothing here changes attendance, overtime or payroll.
+
+class ProjectSettings(models.Model):
+    """Singleton row (pk=1, per company) — the Project ID suffix format and the
+    company-wide project sequence. Same pattern as EmployeeCodeSettings."""
+
+    SUFFIX_CHOICES = [(3, '001'), (4, '0001'), (5, '00001')]
+
+    suffix_digits = models.PositiveSmallIntegerField(choices=SUFFIX_CHOICES, default=3)
+    # Next number for an automatically generated Project ID. Only ever moves forward:
+    # a format change, a manual ID or an archived project never resets or reuses it.
+    next_sequence = models.PositiveIntegerField(default=1)
+    require_full_hours_to_submit = models.BooleanField(
+        default=False, help_text='Timesheets may be submitted only when they cover the expected shift hours.')
+    # Logged hours may exceed attendance hours by this much before a justification is needed.
+    discrepancy_tolerance_minutes = models.PositiveSmallIntegerField(default=0)
+    # How many calendar days back a timesheet may be filled; null = no limit.
+    backdate_limit_days = models.PositiveSmallIntegerField(null=True, blank=True)
+    updated_at = models.DateTimeField(auto_now=True)
+    updated_by = models.ForeignKey('accounts.User', on_delete=models.SET_NULL, null=True, blank=True,
+                                   related_name='+')
+
+    class Meta:
+        db_table = 'hrms_project_settings'
+
+    @classmethod
+    def get(cls) -> 'ProjectSettings':
+        obj, _ = cls.objects.get_or_create(pk=1)
+        return obj
+
+
+class Project(models.Model):
+    STATUS_ACTIVE = 'active'
+    STATUS_ON_HOLD = 'on_hold'
+    STATUS_COMPLETED = 'completed'
+    STATUS_ARCHIVED = 'archived'
+    STATUS_CHOICES = [
+        (STATUS_ACTIVE, 'Active'), (STATUS_ON_HOLD, 'Inactive'),
+        (STATUS_COMPLETED, 'Completed'), (STATUS_ARCHIVED, 'Archived'),
+    ]
+    ID_AUTO, ID_MANUAL = 'auto', 'manual'
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    # Unique ignoring case (constraint below); never changes after creation.
+    project_code = models.CharField(max_length=30)
+    name = models.CharField(max_length=150)
+    description = models.TextField(blank=True, default='')
+    start_date = models.DateField(null=True, blank=True)
+    end_date = models.DateField(null=True, blank=True)
+    status = models.CharField(max_length=20, choices=STATUS_CHOICES, default=STATUS_ACTIVE, db_index=True)
+    # A project that is not active takes no new timesheet hours unless this is ticked.
+    allow_entries_when_inactive = models.BooleanField(default=False)
+    code_mode = models.CharField(max_length=10, default=ID_AUTO,
+                                 choices=[(ID_AUTO, 'Auto Suggest'), (ID_MANUAL, 'Manual Entry')])
+    sequence_number = models.PositiveIntegerField(null=True, blank=True)   # set for auto IDs only
+    created_by = models.ForeignKey('accounts.User', on_delete=models.SET_NULL, null=True, blank=True,
+                                   related_name='+')
+    updated_by = models.ForeignKey('accounts.User', on_delete=models.SET_NULL, null=True, blank=True,
+                                   related_name='+')
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        db_table = 'hrms_projects'
+        ordering = ['-created_at']
+        constraints = [
+            models.UniqueConstraint(Upper('project_code'), name='uniq_project_code_ci'),
+        ]
+
+    def __str__(self) -> str:
+        return f'{self.project_code} — {self.name}'
+
+
+class ProjectMember(models.Model):
+    """An employee's assignment to a project for a date range. end_date = null means
+    open-ended. Ending an assignment sets end_date; rows are kept for history."""
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    project = models.ForeignKey(Project, on_delete=models.PROTECT, related_name='members')
+    employee = models.ForeignKey('accounts.User', on_delete=models.CASCADE, related_name='project_memberships')
+    start_date = models.DateField()
+    end_date = models.DateField(null=True, blank=True)
+    assigned_by = models.ForeignKey('accounts.User', on_delete=models.SET_NULL, null=True, blank=True,
+                                    related_name='+')
+    ended_by = models.ForeignKey('accounts.User', on_delete=models.SET_NULL, null=True, blank=True,
+                                 related_name='+')
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        db_table = 'hrms_project_members'
+        ordering = ['-start_date']
+        indexes = [models.Index(fields=['employee', 'start_date'], name='pm_emp_start_idx')]
+        constraints = [
+            models.UniqueConstraint(fields=['project', 'employee'], condition=models.Q(end_date__isnull=True),
+                                    name='uniq_open_project_member'),
+        ]
+
+    def covers(self, day) -> bool:
+        return self.start_date <= day and (self.end_date is None or self.end_date >= day)
+
+
+class Timesheet(models.Model):
+    """One employee's project hours for one day. The shift and expected minutes are
+    copied in on every draft save and frozen at submission, so a later shift change
+    never alters a submitted or approved day."""
+
+    STATUS_DRAFT, STATUS_SUBMITTED, STATUS_APPROVED, STATUS_REJECTED = 'draft', 'submitted', 'approved', 'rejected'
+    STATUS_RETURNED = 'returned'          # sent back for correction; the employee edits and resubmits
+    STATUS_CHOICES = [(STATUS_DRAFT, 'Draft'), (STATUS_SUBMITTED, 'Submitted'),
+                      (STATUS_APPROVED, 'Approved'), (STATUS_REJECTED, 'Rejected'),
+                      (STATUS_RETURNED, 'Returned for Correction')]
+    DAY_WORKING, DAY_HOLIDAY, DAY_WEEKLY_OFF = 'working', 'holiday', 'weekly_off'
+    DAY_LEAVE, DAY_HALF_LEAVE = 'leave', 'half_day_leave'
+    DAY_CHOICES = [(DAY_WORKING, 'Working day'), (DAY_HOLIDAY, 'Holiday'), (DAY_WEEKLY_OFF, 'Weekly off'),
+                   (DAY_LEAVE, 'Full-day leave'), (DAY_HALF_LEAVE, 'Half-day leave')]
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    employee = models.ForeignKey('accounts.User', on_delete=models.CASCADE, related_name='timesheets')
+    work_date = models.DateField()
+    status = models.CharField(max_length=20, choices=STATUS_CHOICES, default=STATUS_DRAFT, db_index=True)
+    # Snapshot of the shift that applied on work_date.
+    day_type = models.CharField(max_length=20, choices=DAY_CHOICES, default=DAY_WORKING)
+    shift_code = models.CharField(max_length=30, blank=True, default='')   # blank = company working hours
+    shift_start = models.TimeField(null=True, blank=True)
+    shift_end = models.TimeField(null=True, blank=True)
+    break_minutes = models.PositiveIntegerField(default=0)
+    expected_minutes = models.PositiveIntegerField(default=0)
+    total_minutes = models.PositiveIntegerField(default=0)
+    additional_minutes = models.PositiveIntegerField(default=0)
+    additional_reason = models.TextField(blank=True, default='')
+    # Attendance check, saved at submission (see apps.hrms.views.projects.attendance_check).
+    attendance_status = models.CharField(max_length=20, blank=True, default='')
+    attendance_minutes = models.PositiveIntegerField(null=True, blank=True)
+    discrepancy_minutes = models.PositiveIntegerField(default=0)
+    discrepancy_reason = models.TextField(blank=True, default='')
+    flagged = models.BooleanField(default=False)
+    # Reporting manager at submission; null = authorised HR approves.
+    approver = models.ForeignKey('accounts.User', on_delete=models.SET_NULL, null=True, blank=True,
+                                 related_name='timesheets_to_approve')
+    submitted_at = models.DateTimeField(null=True, blank=True)
+    actioned_by = models.ForeignKey('accounts.User', on_delete=models.SET_NULL, null=True, blank=True,
+                                    related_name='+')
+    actioned_at = models.DateTimeField(null=True, blank=True)
+    remarks = models.TextField(blank=True, default='')
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        db_table = 'hrms_timesheets'
+        ordering = ['-work_date']
+        constraints = [models.UniqueConstraint(fields=['employee', 'work_date'], name='uniq_timesheet_per_day')]
+
+
+class TimesheetEntry(models.Model):
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    timesheet = models.ForeignKey(Timesheet, on_delete=models.CASCADE, related_name='entries')
+    project = models.ForeignKey(Project, on_delete=models.PROTECT, related_name='timesheet_entries')
+    minutes = models.PositiveIntegerField()
+    description = models.TextField(blank=True, default='')
+
+    class Meta:
+        db_table = 'hrms_timesheet_entries'
+        constraints = [models.UniqueConstraint(fields=['timesheet', 'project'], name='uniq_timesheet_project')]

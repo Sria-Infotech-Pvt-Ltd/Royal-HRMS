@@ -37,10 +37,10 @@ _INVALID_PERIOD_MESSAGE = 'Invalid month or offset parameter. Use ?month=YYYY-MM
 def _resolve_branches(user) -> list[Branch]:
     """Same admin-vs-branch-scoped-user split BranchPayrollStatusView uses
     (views/cycles.py) — reused here rather than reimplemented."""
-    if _is_admin(user):
-        return list(Branch.objects.filter(status=Branch.STATUS_ACTIVE).order_by('branch_name'))
-    branch_obj = _resolve_user_branch(user)
-    return [branch_obj] if branch_obj else []
+    from apps.payroll.services_payroll_approval import payroll_branch_ids
+    ids = payroll_branch_ids(user)
+    branches = Branch.objects.filter(status=Branch.STATUS_ACTIVE).order_by('branch_name')
+    return list(branches if ids is None else branches.filter(pk__in=ids))
 
 
 def _parse_month_param(request) -> tuple[Optional[int], Optional[int]]:

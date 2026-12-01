@@ -40,6 +40,8 @@ interface Props {
   initialBranchId?: string;
   /** True when the opening user is a system admin. */
   isAdmin?: boolean;
+  /** Branches within the user's payroll access (multi-branch users). */
+  branchOptions?: { id: string; branch_name: string; branch_code: string }[];
 }
 
 interface StepDef { key: string; label: string; icon: string; }
@@ -53,6 +55,7 @@ export default function RunPayrollWizard({
   lockedBranch,
   initialBranchId,
   isAdmin,
+  branchOptions,
 }: Props) {
   const { data: settings } = useFetch<PayrollSettings>(API.payroll.settings);
   const [step,    setStep]    = useState(0);
@@ -157,6 +160,7 @@ export default function RunPayrollWizard({
           lockedBranch={lockedBranch}
           initialBranchId={initialBranchId}
           isAdmin={isAdmin}
+          branchOptions={branchOptions}
         />
       )}
       {currentKey === "approval" && cycleId && (

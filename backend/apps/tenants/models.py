@@ -50,6 +50,11 @@ MODULE_ASSETS             = 'assets'
 MODULE_WFH                = 'wfh'
 # Strict from the start: off for every company until a Platform Admin enables it.
 MODULE_TRAINING           = 'training'
+# Strict from the start too; sold separately, built in one app (apps.performance).
+MODULE_PERFORMANCE        = 'performance'
+MODULE_APPRAISAL          = 'appraisal'
+# Strict too: projects, project assignment and timesheets (built in apps.hrms).
+MODULE_PROJECTS           = 'projects'
 
 ALL_MODULES = [
     MODULE_ANNOUNCEMENTS,
@@ -66,6 +71,9 @@ ALL_MODULES = [
     MODULE_ASSETS,
     MODULE_WFH,
     MODULE_TRAINING,
+    MODULE_PERFORMANCE,
+    MODULE_APPRAISAL,
+    MODULE_PROJECTS,
 ]
 
 MODULE_LABELS = {
@@ -83,6 +91,9 @@ MODULE_LABELS = {
     MODULE_ASSETS:          'Asset Management',
     MODULE_WFH:             'Work From Home',
     MODULE_TRAINING:        'Training & Learning',
+    MODULE_PERFORMANCE:     'Performance Management',
+    MODULE_APPRAISAL:       'Appraisal Cycles',
+    MODULE_PROJECTS:        'Projects & Timesheets',
 }
 
 

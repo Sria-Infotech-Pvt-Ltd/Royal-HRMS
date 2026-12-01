@@ -8,6 +8,7 @@ import clientApi from "@/lib/clientApi";
 import type { GlobalApprovalRule, ApprovalWorkflowType } from "@/types/approvalMatrix";
 import Modal from "@/components/Modal";
 import EscalationSettingsCard from "./_components/EscalationSettingsCard";
+import PayrollApprovalSettings from "./_components/PayrollApprovalSettings";
 
 interface RoleOption {
   id:           number;
@@ -154,6 +155,8 @@ export default function ApprovalRulesPage() {
           </div>
         </div>
       )}
+
+      <PayrollApprovalSettings />
 
       <EscalationSettingsCard />
 

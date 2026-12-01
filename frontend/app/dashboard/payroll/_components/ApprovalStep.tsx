@@ -1,7 +1,10 @@
 "use client";
 
+import { useState } from "react";
 import { useFetch } from "@/hooks/useFetch";
 import { API } from "@/lib/api/endpoints";
+import clientApi from "@/lib/clientApi";
+import Modal from "@/components/Modal";
 import type { PayrollCycle, PayrollSettings, ManagerApprovalStatus } from "@/types/payroll";
 
 interface Props {
@@ -25,6 +28,7 @@ export default function ApprovalStep({ cycleId, settings, onNext, onBack }: Prop
 
   const { data: mgrs, loading: mgrsLoading, refetch: refetchMgrs } =
     useFetch<ManagerApprovalStatus>(API.payroll.managerApprovals(cycleId));
+  const [reassign, setReassign] = useState<{ level: "L1" | "L2"; approvalId?: string; label: string } | null>(null);
 
   const approvalLevels = settings?.approval_levels ?? "L1";
   const isL1L2         = approvalLevels === "L1_L2";
@@ -38,6 +42,9 @@ export default function ApprovalStep({ cycleId, settings, onNext, onBack }: Prop
   const allMgrsApproved   = mgrs?.all_approved ?? false;
   const myRowPending      = mgrs?.current_user_pending ?? false;
   const noManagersSeeded  = totalCount === 0;
+  const info              = mgrs?.approval;
+  const configured        = info?.mode === "configured";
+  const anyOne            = configured && info?.l1_condition === "any";
 
   function refetchAll() { refetchCycle(); refetchMgrs(); }
 
@@ -91,7 +98,9 @@ export default function ApprovalStep({ cycleId, settings, onNext, onBack }: Prop
               <div>
                 <div style={{ fontWeight: 600, fontSize: 14 }}>Manager Approval (L1)</div>
                 <div style={{ fontSize: 12, color: "var(--on-variant)" }}>
-                  Each manager must sign off on their team&apos;s attendance
+                  {configured
+                    ? anyOne ? "Any one approver can sign off" : "Every approver signs off on their employees"
+                    : <>Each manager must sign off on their team&apos;s attendance</>}
                 </div>
               </div>
             </div>
@@ -169,9 +178,28 @@ export default function ApprovalStep({ cycleId, settings, onNext, onBack }: Prop
                     </div>
                     <div style={{ flex: 1, minWidth: 0 }}>
                       <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, flexWrap: "wrap" }}>
-                        <span style={{ fontWeight: 600, fontSize: 13 }}>{row.manager_name}</span>
-                        <span className={isApprovedRow ? "badge badge-success" : "badge badge-neutral"}>
-                          {isApprovedRow ? "Approved" : "Pending"}
+                        <span style={{ fontWeight: 600, fontSize: 13 }}>
+                          {row.manager_name ?? "Unassigned"}
+                          {row.employee_count != null && (
+                            <span style={{ fontWeight: 400, color: "var(--on-variant)" }}> · {row.employee_count} employee(s)</span>
+                          )}
+                          {row.reassigned_from_name && (
+                            <span style={{ fontWeight: 400, color: "var(--on-variant)" }}> · reassigned from {row.reassigned_from_name}</span>
+                          )}
+                        </span>
+                        <span style={{ display: "flex", gap: 6, alignItems: "center" }}>
+                          {!isApprovedRow && row.manager_active === false && (
+                            <span className="badge badge-error">No active approver</span>
+                          )}
+                          <span className={isApprovedRow ? "badge badge-success" : "badge badge-neutral"}>
+                            {isApprovedRow ? "Approved" : "Pending"}
+                          </span>
+                          {info?.can_reassign && !isApprovedRow && !isL1Done && (
+                            <button className="btn btn-ghost btn-sm"
+                              onClick={() => setReassign({ level: "L1", approvalId: row.id, label: row.manager_name ?? "Unassigned" })}>
+                              <i className="ti ti-user-share" /> Reassign
+                            </button>
+                          )}
                         </span>
                       </div>
                       {isApprovedRow && (
@@ -231,13 +259,27 @@ export default function ApprovalStep({ cycleId, settings, onNext, onBack }: Prop
               </div>
               <div>
                 <div style={{ fontWeight: 600, fontSize: 14, color: isL1Done ? "var(--on-bg)" : "var(--on-variant)" }}>
-                  HR Approval (L2)
+                  {configured ? "Final Approval (L2)" : "HR Approval (L2)"}
                 </div>
                 <div style={{ fontSize: 12, color: "var(--on-variant)" }}>
-                  HR verifies and signs off — unlocks payroll processing
+                  {configured
+                    ? `Approver: ${info?.l2_approvers.map(a => a.name).join(", ") || "none available"}`
+                    : "HR verifies and signs off — unlocks payroll processing"}
                 </div>
               </div>
+              {configured && info?.can_reassign && !isL2Done && (
+                <button className="btn btn-ghost btn-sm" style={{ marginLeft: "auto" }}
+                  onClick={() => setReassign({ level: "L2", label: "L2 approver" })}>
+                  <i className="ti ti-user-share" /> Reassign
+                </button>
+              )}
             </div>
+            {configured && info?.l2_blocked && !isL2Done && (
+              <div className="alert alert-warn" style={{ marginBottom: 10 }}>
+                <i className="ti ti-alert-triangle" />
+                <span>No active L2 approver for this cycle — an administrator must reassign it.</span>
+              </div>
+            )}
 
             <div style={{
               padding: "14px 16px", borderRadius: "var(--radius)",
@@ -276,6 +318,11 @@ export default function ApprovalStep({ cycleId, settings, onNext, onBack }: Prop
 
       </div>
 
+      {reassign && (
+        <ReassignModal cycleId={cycleId} target={reassign}
+          onClose={() => setReassign(null)} onDone={() => { setReassign(null); refetchAll(); }} />
+      )}
+
       <div style={{ padding: "16px 20px", borderTop: "1px solid var(--outline-v)", display: "flex", justifyContent: "space-between", gap: 10 }}>
         <div>
           {cycle && (
@@ -297,5 +344,63 @@ export default function ApprovalStep({ cycleId, settings, onNext, onBack }: Prop
         </div>
       </div>
     </div>
+  );
+}
+
+/** Administrator replaces an L1 or L2 approver (audited; it never approves anything). */
+function ReassignModal({ cycleId, target, onClose, onDone }: {
+  cycleId: string;
+  target: { level: "L1" | "L2"; approvalId?: string; label: string };
+  onClose: () => void;
+  onDone: () => void;
+}) {
+  const { data: emps } = useFetch<{ results: { id: string; full_name: string; employee_id: string }[] }>(
+    `${API.employees.list}?page_size=500`);
+  const [userId, setUserId] = useState("");
+  const [reason, setReason] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState("");
+
+  async function save() {
+    setBusy(true); setErr("");
+    try {
+      await clientApi.post(API.payroll.reassignApprover(cycleId), {
+        level: target.level, approval_id: target.approvalId, user_id: userId, reason: reason.trim(),
+      });
+      onDone();
+    } catch (e) {
+      setErr((e as { response?: { data?: { message?: string } } })?.response?.data?.message ?? "Could not reassign.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <Modal title={`Reassign ${target.level} approver — ${target.label}`} onClose={onClose} maxWidth={460}
+      footer={<>
+        <button className="btn btn-ghost" onClick={onClose}>Cancel</button>
+        <button className="btn btn-primary" onClick={save} disabled={busy || !userId || !reason.trim()}>
+          {busy ? "Saving…" : "Reassign"}
+        </button>
+      </>}>
+      {err && <div className="alert alert-error mb-16"><i className="ti ti-alert-circle" /> {err}</div>}
+      <div className="field-group mb-16">
+        <label className="field-label">New approver *</label>
+        <select className="field-input field-select" value={userId} onChange={e => setUserId(e.target.value)}>
+          <option value="">— Select employee —</option>
+          {(emps?.results ?? []).map(e => (
+            <option key={e.id} value={e.id}>{e.full_name}{e.employee_id ? ` (${e.employee_id})` : ""}</option>
+          ))}
+        </select>
+      </div>
+      <div className="field-group">
+        <label className="field-label">Reason *</label>
+        <textarea className="field-input" rows={2} value={reason} onChange={e => setReason(e.target.value)}
+          placeholder="e.g. Approver has left the company" />
+      </div>
+      <div style={{ fontSize: 12, color: "var(--on-variant)", marginTop: 8 }}>
+        The reassignment is recorded in the audit log. The new approver still has to approve.
+      </div>
+    </Modal>
   );
 }

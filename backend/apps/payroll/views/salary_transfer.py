@@ -55,12 +55,10 @@ def _cycle_ready_for_transfer_confirmation(cycle) -> tuple:
 
 def _branch_scoped_or_403(request, cycle):
     """Returns an error response if a non-admin's branch doesn't match the cycle's, else None."""
-    if _is_admin(request.user):
+    from apps.payroll.services_payroll_approval import cycle_in_scope
+    if cycle_in_scope(request.user, cycle):
         return None
-    branch_obj = _resolve_user_branch(request.user)
-    if branch_obj is None or cycle.branch_id != branch_obj.pk:
-        return error('You can only act on payroll for your own branch.', http_status=403)
-    return None
+    return error('You can only act on payroll for your own branch.', http_status=403)
 
 
 class SalaryTransferStatusView(APIView):

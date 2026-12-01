@@ -3,6 +3,7 @@ from apps.hrms.views.leave_cancellation import (
     LeaveCancellationDecisionView, LeaveCancellationListView, LeaveCancellationRequestView,
 )
 from apps.hrms.views.wfh_reports import WFHDailyReportListCreateView, WFHDailyReportReviewView
+from apps.hrms.views import projects as project_views
 
 from .views import (
     BirthdaySettingsView,
@@ -155,4 +156,18 @@ urlpatterns = [
 
     # Separation — activity log
     path('separation/requests/<str:request_id>/activities/', SeparationActivityListView.as_view(), name='separation-activity-list'),
+
+    # Projects & Timesheets ('projects' module)
+    path('projects/',                       project_views.ProjectListView.as_view(),         name='project-list'),
+    path('projects/suggest-code/',          project_views.ProjectCodeSuggestView.as_view(),  name='project-suggest-code'),
+    path('projects/settings/',              project_views.ProjectSettingsView.as_view(),     name='project-settings'),
+    path('projects/employees/',             project_views.ProjectEmployeesView.as_view(),    name='project-employees'),
+    path('projects/members/<uuid:pk>/',     project_views.ProjectMemberDetailView.as_view(), name='project-member-detail'),
+    path('projects/<uuid:pk>/',             project_views.ProjectDetailView.as_view(),       name='project-detail'),
+    path('projects/<uuid:pk>/members/',     project_views.ProjectMembersView.as_view(),      name='project-members'),
+    path('timesheets/',                     project_views.TimesheetListView.as_view(),       name='timesheet-list'),
+    path('timesheets/day/',                 project_views.TimesheetDayView.as_view(),        name='timesheet-day'),
+    path('timesheets/<uuid:pk>/',           project_views.TimesheetDetailView.as_view(),     name='timesheet-detail'),
+    path('timesheets/<uuid:pk>/history/',    project_views.TimesheetHistoryView.as_view(), name='timesheet-history'),
+    path('timesheets/<uuid:pk>/<str:action>/', project_views.TimesheetActionView.as_view(),  name='timesheet-action'),
 ]

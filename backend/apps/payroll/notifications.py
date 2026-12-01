@@ -79,6 +79,10 @@ def notify_l1_approval_required(cycle) -> None:
     ).select_related('role')
     if cycle.branch:
         manager_qs = manager_qs.filter(branch=cycle.branch.branch_name)
+    if cycle.approval_config is not None:
+        # Cycle from an approval rule: exactly its L1 approvers.
+        from apps.payroll.services_payroll_approval import notification_recipients
+        manager_qs = notification_recipients(cycle, 'L1')
 
     month_label = cycle.cycle_start.strftime('%B %Y')
     ref_id = str(cycle.id)
@@ -113,6 +117,10 @@ def notify_l2_approval_required(cycle) -> None:
     ).distinct()
     if cycle.branch:
         hr_qs = hr_qs.filter(branch=cycle.branch.branch_name)
+    if cycle.approval_config is not None:
+        # Cycle from an approval rule: exactly its L2 approvers.
+        from apps.payroll.services_payroll_approval import notification_recipients
+        hr_qs = notification_recipients(cycle, 'L2')
 
     month_label = cycle.cycle_start.strftime('%B %Y')
     ref_id = str(cycle.id)

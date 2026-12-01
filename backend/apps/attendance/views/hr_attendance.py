@@ -10,6 +10,7 @@ import datetime
 import logging
 import re
 
+from django.db.models import Q
 from django.http import HttpResponse
 from rest_framework.parsers import MultiPartParser
 from rest_framework.permissions import IsAuthenticated
@@ -271,6 +272,10 @@ class HRAttendanceDetailView(APIView):
             cycle_start__lte=record.date,
             cycle_end__gte=record.date,
             status__in=['paid', 'closed'],
+        ).filter(
+            # Only payroll of this employee's branch (or a company-wide cycle)
+            # locks the date — another branch's payroll never does.
+            Q(branch__isnull=True) | Q(branch__branch_name=record.employee.branch),
         ).first()
         if locked:
             return error(
@@ -366,6 +371,10 @@ class HRAttendanceCreateView(APIView):
             cycle_start__lte=target_date,
             cycle_end__gte=target_date,
             status__in=['paid', 'closed'],
+        ).filter(
+            # Only payroll of this employee's branch (or a company-wide cycle)
+            # locks the date — another branch's payroll never does.
+            Q(branch__isnull=True) | Q(branch__branch_name=employee.branch),
         ).first()
         if locked:
             return error(

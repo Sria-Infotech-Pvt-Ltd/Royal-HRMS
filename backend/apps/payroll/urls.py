@@ -1,6 +1,15 @@
 from django.urls import path
 
 from apps.payroll.views.analytics import PayrollCostSummaryView, BranchPayrollBreakdownView
+from apps.payroll.views.approval_config import (
+    BatchProcessPayrollView,
+    MyPayrollScopeView,
+    PayrollAccessScopeDetailView,
+    PayrollAccessScopeView,
+    PayrollApprovalRuleDetailView,
+    PayrollApprovalRuleView,
+    ReassignApproverView,
+)
 from apps.payroll.views.settings import PayrollSettingsView, PayrollStampView
 from apps.payroll.views.structures import (
     SalaryStructureListView,
@@ -121,6 +130,13 @@ urlpatterns = [
     path('cycles/', PayrollCycleListView.as_view(), name='payroll-cycle-list'),
     path('cycles/<uuid:pk>/', PayrollCycleDetailView.as_view(), name='payroll-cycle-detail'),
     path('cycles/<uuid:pk>/approve-attendance/', AttendanceApprovalView.as_view(), name='payroll-approve-attendance'),
+    path('cycles/<uuid:pk>/reassign-approver/', ReassignApproverView.as_view(), name='payroll-reassign-approver'),
+    path('cycles/process-batch/', BatchProcessPayrollView.as_view(), name='payroll-process-batch'),
+    path('approval-rules/', PayrollApprovalRuleView.as_view(), name='payroll-approval-rules'),
+    path('approval-rules/<uuid:pk>/', PayrollApprovalRuleDetailView.as_view(), name='payroll-approval-rule-detail'),
+    path('access-scopes/', PayrollAccessScopeView.as_view(), name='payroll-access-scopes'),
+    path('access-scopes/me/', MyPayrollScopeView.as_view(), name='payroll-access-scope-me'),
+    path('access-scopes/<uuid:user_id>/', PayrollAccessScopeDetailView.as_view(), name='payroll-access-scope-detail'),
     path('cycles/<uuid:pk>/manager-approvals/', ManagerAttendanceApprovalListView.as_view(), name='payroll-manager-approvals'),
     path('cycles/<uuid:pk>/process/', ProcessPayrollView.as_view(), name='payroll-process'),
     path('cycles/<uuid:pk>/eligible-employees/', CycleEligibleEmployeesView.as_view(), name='payroll-cycle-eligible-employees'),

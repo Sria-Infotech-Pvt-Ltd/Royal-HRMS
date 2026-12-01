@@ -544,6 +544,12 @@ class PayrollCycle(models.Model):
 
     notes = models.TextField(blank=True)
 
+    # Approvers taken from the Payroll Attendance approval rule when the cycle
+    # was created (see services_payroll_approval). Null = no rule applied (cycles
+    # created before rules existed, or none configured): the original
+    # manager-row workflow applies unchanged.
+    approval_config = models.JSONField(null=True, blank=True)
+
     cancelled_at = models.DateTimeField(null=True, blank=True)
     cancelled_by = models.ForeignKey(
         settings.AUTH_USER_MODEL,
@@ -751,10 +757,24 @@ class ManagerAttendanceApproval(models.Model):
         on_delete=models.CASCADE,
         related_name='manager_approvals',
     )
+    # Null only on cycles created from an approval rule when no approver could
+    # be found (e.g. employees without a reporting manager) — the stage is then
+    # blocked until an administrator reassigns it.
     manager    = models.ForeignKey(
         settings.AUTH_USER_MODEL,
         on_delete=models.CASCADE,
+        null=True, blank=True,
         related_name='payroll_attendance_approvals',
+    )
+    # Employees (User ids as strings) this sign-off covers. Null on rows of
+    # cycles without an approval rule: there it is the manager's reportees.
+    employee_ids = models.JSONField(null=True, blank=True)
+    # Set when an administrator reassigned the row: the original approver.
+    reassigned_from = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True, blank=True,
+        related_name='+',
     )
     approved_at = models.DateTimeField(null=True, blank=True)
     # Set alongside approved_at when the manager also self-attests their own
@@ -772,7 +792,8 @@ class ManagerAttendanceApproval(models.Model):
 
     def __str__(self):
         status = 'approved' if self.approved_at else 'pending'
-        return f'{self.manager.full_name} – {self.cycle} [{status}]'
+        name = self.manager.full_name if self.manager else 'Unassigned'
+        return f'{name} – {self.cycle} [{status}]'
 
 
 class PayrollAdjustment(models.Model):
@@ -933,3 +954,95 @@ class SalaryTransferItem(models.Model):
     def __str__(self):
         return f'{self.employee.full_name} — ₹{self.amount}'
 
+
+
+class PayrollApprovalRule(models.Model):
+    """Who approves attendance for payroll (Settings → Approval Rules).
+
+    One company-wide default (branch empty) plus optional per-branch rules. A
+    cycle copies the applicable rule when it is created, so later changes
+    never affect cycles already under approval.
+    """
+
+    L1_REPORTING_MANAGER = 'reporting_manager'
+    L1_ROLE = 'role'
+    L1_EMPLOYEE = 'employee'
+    L1_CHOICES = [
+        (L1_REPORTING_MANAGER, 'Reporting manager'),
+        (L1_ROLE, 'Role'),
+        (L1_EMPLOYEE, 'Specific employee'),
+    ]
+    CONDITION_ALL = 'all'
+    CONDITION_ANY = 'any'
+    CONDITION_CHOICES = [
+        (CONDITION_ALL, 'All approvers must approve'),
+        (CONDITION_ANY, 'Any one approver'),
+    ]
+    L2_BRANCH_ADMIN = 'branch_admin'
+    L2_ROLE = 'role'
+    L2_EMPLOYEE = 'employee'
+    L2_CHOICES = [
+        (L2_BRANCH_ADMIN, 'Branch Admin'),
+        (L2_ROLE, 'Role'),
+        (L2_EMPLOYEE, 'Specific employee'),
+    ]
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    # 'company' for the default rule, otherwise the branch id (keeps one rule per scope).
+    scope_key = models.CharField(max_length=40, unique=True)
+    branch = models.ForeignKey('branch.Branch', on_delete=models.CASCADE, null=True, blank=True,
+                               related_name='payroll_approval_rules')
+    l1_type = models.CharField(max_length=20, choices=L1_CHOICES, default=L1_REPORTING_MANAGER)
+    l1_condition = models.CharField(max_length=10, choices=CONDITION_CHOICES, default=CONDITION_ALL)
+    l1_role = models.ForeignKey('accounts.Role', on_delete=models.SET_NULL, null=True, blank=True,
+                                related_name='+')
+    l1_user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True,
+                                related_name='+')
+    l2_type = models.CharField(max_length=20, choices=L2_CHOICES, default=L2_BRANCH_ADMIN)
+    l2_role = models.ForeignKey('accounts.Role', on_delete=models.SET_NULL, null=True, blank=True,
+                                related_name='+')
+    l2_user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True,
+                                related_name='+')
+    updated_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True,
+                                   related_name='+')
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        db_table = 'payroll_approval_rules'
+
+    def __str__(self):
+        return f'Payroll approval rule ({self.branch.branch_name if self.branch else "company default"})'
+
+
+class PayrollAccessScope(models.Model):
+    """Branches a user may run payroll for. No row = their own branch only.
+
+    Widens only the payroll branch scope; payroll permissions are still
+    required, and it gives no approval rights or other-module access.
+    """
+
+    SCOPE_OWN = 'own'
+    SCOPE_SELECTED = 'selected'
+    SCOPE_ALL = 'all'
+    SCOPE_CHOICES = [
+        (SCOPE_OWN, 'Own branch only'),
+        (SCOPE_SELECTED, 'Selected branches'),
+        (SCOPE_ALL, 'All branches'),
+    ]
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    user = models.OneToOneField(settings.AUTH_USER_MODEL, on_delete=models.CASCADE,
+                                related_name='payroll_access_scope')
+    scope = models.CharField(max_length=10, choices=SCOPE_CHOICES, default=SCOPE_OWN)
+    branches = models.ManyToManyField('branch.Branch', blank=True, related_name='+')
+    updated_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True,
+                                   related_name='+')
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        db_table = 'payroll_access_scopes'
+
+    def __str__(self):
+        return f'{self.user} – payroll {self.scope}'

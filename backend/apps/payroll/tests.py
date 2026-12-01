@@ -17,7 +17,7 @@ from apps.accounts.factories import make_role, make_user
 from apps.attendance.models import AttendanceRecord
 from apps.branch.models import Branch, City, State
 from apps.notifications.models import Notification
-from apps.payroll.models import EmployeePayslip, PayrollCycle, PayrollSettings
+from apps.payroll.models import EmployeePayslip, PayrollAccessScope, PayrollCycle, PayrollSettings
 from config.test_runner import TEST_COMPANY_CODE
 
 
@@ -142,6 +142,9 @@ class UpdatePayslipReimbBonusDecimalTests(TestCase):
         self.client = APIClient()
         hr_role = make_role('hr', permission_codenames=['payroll.view', 'payroll.edit'])
         self.hr_user = make_user('hrpay@test.com', role=hr_role, password='TestPass123!')
+        # The cycle below is company-wide (no branch): editing its payslips needs
+        # all-branch payroll access.
+        PayrollAccessScope.objects.create(user=self.hr_user, scope=PayrollAccessScope.SCOPE_ALL)
         employee_role = make_role('employee')
         self.employee = make_user('payee@test.com', role=employee_role, password='TestPass123!')
 
@@ -193,3 +196,264 @@ class UpdatePayslipReimbBonusDecimalTests(TestCase):
     def test_invalid_reimbursements_returns_clean_validation_error_not_500(self):
         resp = self.client.patch(self._url(), {'reimbursements': 'not-a-number'}, format='json')
         self.assertEqual(resp.status_code, 400)
+
+
+# ── Branch-wise payroll: approval rules, payroll access scope, isolation ─────
+
+JAN = (datetime.date(2026, 1, 1), datetime.date(2026, 1, 31), datetime.date(2026, 2, 1))
+
+
+class _BranchPayrollFixture(TestCase):
+    """Two branches (Surat, Hyderabad), a Branch Admin for each, a company
+    administrator, managers (one of them managing across branches) and a
+    role with no payroll permissions used as a configured L2 approver."""
+
+    def setUp(self):
+        cache.clear()
+        state, _ = State.objects.get_or_create(code='GJ', defaults={'name': 'Gujarat'})
+        city, _ = City.objects.get_or_create(name='Surat', state=state)
+
+        def branch(code, name):
+            return Branch.objects.create(branch_code=code, branch_name=name, address='Addr', state=state, city=city,
+                                         latitude=Decimal('21.1'), longitude=Decimal('72.8'),
+                                         allowed_radius_meters=150, geofencing_enabled=False)
+        self.surat, self.hyd = branch('PS01', 'PA Surat'), branch('PH01', 'PA Hyderabad')
+
+        ba = make_role('pa_branch_admin', permission_codenames=['payroll.view', 'payroll.create', 'payroll.edit'])
+        ba.can_manage_branch = True
+        ba.save()
+        admin_role = make_role('pa_admin', permission_codenames=[
+            'settings.edit', 'payroll.view', 'payroll.create', 'payroll.edit',
+            'attendance.view', 'attendance.create', 'attendance.edit'])
+        mgr_role = make_role('pa_manager', can_manage_team=True)
+        emp_role = make_role('pa_employee')
+        self.checker_role = make_role('pa_checker')
+
+        def user(email, role, branch_obj=None, **kw):
+            return make_user(email, role=role, branch=branch_obj.branch_name if branch_obj else '', **kw)
+        self.admin = user('pa.admin@test.com', admin_role)
+        self.surat_admin = user('pa.sba@test.com', ba, self.surat)
+        self.hyd_admin = user('pa.hba@test.com', ba, self.hyd)
+        self.mgr_s = user('pa.mgrs@test.com', mgr_role, self.surat)
+        self.mgr_h = user('pa.mgrh@test.com', mgr_role, self.hyd)
+        self.emp_s1 = user('pa.es1@test.com', emp_role, self.surat, reporting_manager=self.mgr_s)
+        self.emp_s2 = user('pa.es2@test.com', emp_role, self.surat, reporting_manager=self.mgr_h)  # cross-branch
+        self.emp_h1 = user('pa.eh1@test.com', emp_role, self.hyd, reporting_manager=self.mgr_h)
+        self.checker = user('pa.chk@test.com', self.checker_role, self.surat)
+        PayrollSettings.objects.create(approval_levels=PayrollSettings.APPROVAL_L1_L2)
+        for emp in (self.emp_s1, self.emp_s2, self.emp_h1):
+            AttendanceRecord.objects.create(employee=emp, date=datetime.date(2026, 1, 15),
+                                            status=AttendanceRecord.STATUS_PRESENT)
+        self._clients = {}
+
+    def api(self, u):
+        if u.pk not in self._clients:
+            c = APIClient()
+            _login(c, u.email)
+            self._clients[u.pk] = c
+        return self._clients[u.pk]
+
+    def cycle(self, branch, status=PayrollCycle.STATUS_ATTENDANCE_PENDING, start=JAN):
+        return PayrollCycle.objects.create(cycle_start=start[0], cycle_end=start[1], pay_date=start[2],
+                                           branch=branch, status=status, created_by=self.admin)
+
+    def approve(self, u, cycle, level):
+        return self.api(u).post(reverse('payroll-approve-attendance', args=[cycle.pk]), {'level': level},
+                                format='json')
+
+    def summary(self, u, cycle):
+        return self.api(u).get(reverse('payroll-attendance-summary', args=[cycle.pk]))
+
+    def create_cycle(self, u, **extra):
+        return self.api(u).post(reverse('payroll-cycle-list'), {
+            'cycle_start': '2026-01-01', 'cycle_end': '2026-01-31', 'pay_date': '2026-02-01', **extra,
+        }, format='json')
+
+    def rule(self, **data):
+        r = self.api(self.admin).put(reverse('payroll-approval-rules'), data, format='json')
+        self.assertEqual(r.status_code, 200, r.data)
+        return r
+
+
+class PayrollBranchIsolationTests(_BranchPayrollFixture):
+
+    def test_attendance_approval_shows_only_the_cycles_branch(self):
+        s, h = self.cycle(self.surat), self.cycle(self.hyd)
+        self.assertEqual(self.summary(self.hyd_admin, s).status_code, 403)
+        names = [e['employee_id'] for e in self.summary(self.hyd_admin, h).data['data']['employees']]
+        self.assertEqual(names, [self.emp_h1.employee_id])
+        self.assertEqual(self.summary(self.hyd_admin, self.cycle(None, start=(
+            datetime.date(2026, 3, 1), datetime.date(2026, 3, 31), datetime.date(2026, 4, 1)))).status_code, 403)
+        daily = reverse('payroll-employee-daily', args=[h.pk, str(self.emp_s1.pk)])
+        self.assertEqual(self.api(self.hyd_admin).get(daily).status_code, 403)       # other branch's employee
+
+    def test_other_branch_cannot_approve_or_open_the_cycle(self):
+        s = self.cycle(self.surat)
+        s.attendance_approved_by_l1 = self.mgr_s
+        s.save()
+        self.assertEqual(self.approve(self.hyd_admin, s, 'L2').status_code, 403)
+        self.assertEqual(self.api(self.hyd_admin).get(reverse('payroll-cycle-detail', args=[s.pk])).status_code, 403)
+        self.assertEqual(self.approve(self.surat_admin, s, 'L2').status_code, 200)
+
+    def test_payslip_edit_dispatch_and_exports_are_branch_scoped(self):
+        s = self.cycle(self.surat, status=PayrollCycle.STATUS_PAYSLIPS_GENERATED)
+        slip = EmployeePayslip.objects.create(cycle=s, employee=self.emp_s1, annual_ctc=Decimal('1'),
+                                              monthly_ctc=Decimal('1'), total_working_days=26)
+        hyd = self.api(self.hyd_admin)
+        self.assertEqual(hyd.patch(reverse('payslip-reimb-bonus', args=[slip.pk]), {'bonus': 1},
+                                   format='json').status_code, 404)
+        self.assertEqual(hyd.post(reverse('payslip-dispatch', args=[s.pk])).status_code, 404)
+        self.assertEqual(hyd.get(reverse('cycle-expense-summary', args=[s.pk])).status_code, 404)
+        self.assertEqual(hyd.get(reverse('payroll-cycle-esic', args=[s.pk])).status_code, 403)
+        # The Surat admin can now reach their own branch's statutory export (was always refused).
+        self.assertNotEqual(self.api(self.surat_admin).get(reverse('payroll-cycle-esic', args=[s.pk])).status_code,
+                            403)
+
+    def test_overlapping_company_wide_and_branch_cycles_are_refused(self):
+        self.cycle(self.surat)
+        r = self.create_cycle(self.admin)                                  # company-wide over a branch cycle
+        self.assertEqual(r.status_code, 400)
+        self.assertIn('PA Surat', r.data['message'])
+        self.assertEqual(self.create_cycle(self.admin, branch_id=str(self.hyd.pk)).status_code, 201)
+        self.cycle(None, start=(datetime.date(2026, 3, 1), datetime.date(2026, 3, 31), datetime.date(2026, 4, 1)))
+        r = self.api(self.surat_admin).post(reverse('payroll-cycle-list'), {
+            'cycle_start': '2026-03-01', 'cycle_end': '2026-03-31', 'pay_date': '2026-04-01'}, format='json')
+        self.assertEqual(r.status_code, 400)
+        self.assertIn('company-wide', r.data['message'])
+
+    def test_already_paid_employees_are_left_out_of_an_overlapping_cycle(self):
+        wide = self.cycle(None, status=PayrollCycle.STATUS_PAID)           # existing overlap (old data)
+        EmployeePayslip.objects.create(cycle=wide, employee=self.emp_s1, annual_ctc=Decimal('1'),
+                                       monthly_ctc=Decimal('1'), total_working_days=26)
+        s = self.cycle(self.surat, status=PayrollCycle.STATUS_ATTENDANCE_APPROVED)
+        d = self.api(self.surat_admin).get(reverse('payroll-cycle-eligible-employees', args=[s.pk])).data['data']
+        self.assertNotIn(self.emp_s1.pk, [e['id'] for e in d['results']])
+        self.assertEqual([e['id'] for e in d['already_in_other_cycle']], [self.emp_s1.pk])
+
+    def test_paid_payroll_locks_only_its_own_branch_attendance(self):
+        rec = AttendanceRecord.objects.get(employee=self.emp_s1)
+        url = reverse('hr-attendance-detail', args=[rec.pk])
+        body = {'status': 'present', 'reason': 'Correction'}
+        self.cycle(self.hyd, status=PayrollCycle.STATUS_PAID)
+        self.assertNotEqual(self.api(self.admin).patch(url, body, format='json').status_code, 409)
+        self.cycle(self.surat, status=PayrollCycle.STATUS_PAID)
+        self.assertEqual(self.api(self.admin).patch(url, body, format='json').status_code, 409)
+
+
+class PayrollApprovalRuleTests(_BranchPayrollFixture):
+
+    def test_reporting_managers_any_one_and_role_l2_without_payroll_permission(self):
+        self.rule(l1_type='reporting_manager', l1_condition='any', l2_type='role', l2_role_id=self.checker_role.pk)
+        r = self.create_cycle(self.surat_admin)
+        self.assertEqual(r.status_code, 201, r.data)
+        cycle = PayrollCycle.objects.get(pk=r.data['data']['id'])
+        rows = {a.manager_id: a for a in cycle.manager_approvals.all()}
+        self.assertEqual(set(rows), {self.mgr_s.pk, self.mgr_h.pk})        # actual managers, incl. other branch
+        self.assertEqual(rows[self.mgr_h.pk].employee_ids, [str(self.emp_s2.pk)])
+        # The Hyderabad manager sees only their own Surat reportee.
+        seen = [e['employee_id'] for e in self.summary(self.mgr_h, cycle).data['data']['employees']]
+        self.assertEqual(seen, [self.emp_s2.employee_id])
+        self.assertEqual(self.approve(self.mgr_h, cycle, 'L1').status_code, 200)
+        cycle.refresh_from_db()
+        self.assertIsNotNone(cycle.attendance_l1_approved_at)            # any one approval completes L1
+        self.assertEqual(self.approve(self.mgr_s, cycle, 'L1').status_code, 400)
+        # L2: only the configured role — payroll.edit alone is not enough, and the
+        # checker needs no payroll permission.
+        self.assertEqual(self.approve(self.surat_admin, cycle, 'L2').status_code, 403)
+        pending = self.api(self.checker).get(reverse('payroll-pending-approval')).data['data']
+        self.assertEqual([c['id'] for c in pending], [str(cycle.pk)])
+        self.assertEqual(self.approve(self.checker, cycle, 'L2').status_code, 200)
+        cycle.refresh_from_db()
+        self.assertEqual(cycle.status, PayrollCycle.STATUS_ATTENDANCE_APPROVED)
+
+    def test_all_condition_blocked_approver_and_audited_reassignment(self):
+        self.rule(l1_type='role', l1_condition='all', l1_role_id=self.checker_role.pk, l2_type='branch_admin')
+        self.checker.is_active = False
+        self.checker.save()                                              # nobody holds the role any more
+        cycle = PayrollCycle.objects.get(pk=self.create_cycle(self.admin, branch_id=str(self.surat.pk)).data['data']['id'])
+        row = cycle.manager_approvals.get()
+        self.assertIsNone(row.manager_id)
+        status_ = self.api(self.admin).get(reverse('payroll-manager-approvals', args=[cycle.pk])).data['data']
+        self.assertEqual(len(status_['approval']['l1_blocked']), 1)
+        url = reverse('payroll-reassign-approver', args=[cycle.pk])
+        body = {'level': 'L1', 'approval_id': str(row.pk), 'user_id': str(self.mgr_s.pk), 'reason': 'Role vacant'}
+        self.assertEqual(self.api(self.surat_admin).post(url, body, format='json').status_code, 403)
+        self.assertEqual(self.api(self.admin).post(url, {**body, 'reason': ''}, format='json').status_code, 400)
+        self.assertEqual(self.api(self.admin).post(url, body, format='json').status_code, 200)
+        from apps.accounts.models import AuditLog
+        log = AuditLog.objects.get(action='payroll_approver_reassigned', object_id=str(cycle.pk))
+        self.assertEqual(log.changes['reason'], 'Role vacant')
+        # The administrator can't approve themselves; the reassigned approver can.
+        self.assertEqual(self.approve(self.admin, cycle, 'L1').status_code, 403)
+        self.assertEqual(self.approve(self.mgr_s, cycle, 'L1').status_code, 200)
+        # L2 = Branch Admin of Surat only.
+        self.assertEqual(self.approve(self.hyd_admin, cycle, 'L2').status_code, 403)
+        self.assertEqual(self.approve(self.surat_admin, cycle, 'L2').status_code, 200)
+
+    def test_branch_rule_wins_and_later_changes_do_not_touch_existing_cycles(self):
+        self.rule(l1_type='reporting_manager', l1_condition='all', l2_type='branch_admin')
+        self.rule(branch_id=str(self.hyd.pk), l1_type='employee', l1_user_id=str(self.mgr_h.pk),
+                  l2_type='employee', l2_user_id=str(self.hyd_admin.pk))
+        h = PayrollCycle.objects.get(pk=self.create_cycle(self.hyd_admin).data['data']['id'])
+        self.assertEqual(h.approval_config['l1_type'], 'employee')
+        self.rule(branch_id=str(self.hyd.pk), l1_type='reporting_manager', l2_type='branch_admin')
+        h.refresh_from_db()
+        self.assertEqual((h.approval_config['l1_type'], h.manager_approvals.get().manager_id),
+                         ('employee', self.mgr_h.pk))
+
+    def test_without_a_rule_the_original_workflow_is_unchanged(self):
+        cycle = PayrollCycle.objects.get(pk=self.create_cycle(self.surat_admin).data['data']['id'])
+        self.assertIsNone(cycle.approval_config)
+        self.assertEqual(set(cycle.manager_approvals.values_list('manager_id', flat=True)), {self.mgr_s.pk})
+
+    def test_only_administrators_change_rules_and_payroll_access(self):
+        sba = self.api(self.surat_admin)
+        self.assertEqual(sba.put(reverse('payroll-approval-rules'), {'l1_type': 'reporting_manager',
+                                                                    'l2_type': 'branch_admin'},
+                                 format='json').status_code, 403)
+        self.assertEqual(sba.put(reverse('payroll-access-scopes'), {'user_id': str(self.surat_admin.pk),
+                                                                   'scope': 'all'}, format='json').status_code, 403)
+
+
+class PayrollAccessScopeTests(_BranchPayrollFixture):
+
+    def test_selected_branches_widen_payroll_only(self):
+        h = self.cycle(self.hyd)
+        sba = self.api(self.surat_admin)
+        self.assertEqual(sba.get(reverse('payroll-cycle-detail', args=[h.pk])).status_code, 403)
+        r = self.api(self.admin).put(reverse('payroll-access-scopes'), {
+            'user_id': str(self.surat_admin.pk), 'scope': 'selected', 'branch_ids': [str(self.hyd.pk)]},
+            format='json')
+        self.assertEqual(r.status_code, 200, r.data)
+        me = sba.get(reverse('payroll-access-scope-me')).data['data']
+        self.assertEqual(sorted(b['branch_name'] for b in me['branches']), ['PA Hyderabad', 'PA Surat'])
+        self.assertEqual(sba.get(reverse('payroll-cycle-detail', args=[h.pk])).status_code, 200)
+        self.assertEqual(len(sba.get(reverse('payroll-branch-status')).data['data']), 2)
+        # Payroll scope gives no approval rights: the Hyderabad L2 is still Hyderabad's.
+        h.attendance_approved_by_l1 = self.mgr_h
+        h.save()
+        self.rule(l1_type='reporting_manager', l2_type='branch_admin')
+        h2 = self.create_cycle(self.surat_admin, branch_id=str(self.hyd.pk),
+                               cycle_start='2026-03-01', cycle_end='2026-03-31', pay_date='2026-04-01')
+        self.assertEqual(h2.status_code, 201, h2.data)
+        self.assertEqual(self.api(self.admin).delete(
+            reverse('payroll-access-scope-detail', args=[self.surat_admin.pk])).status_code, 200)
+        self.assertEqual(sba.get(reverse('payroll-cycle-detail', args=[h.pk])).status_code, 403)
+
+    def test_batch_processing_runs_only_fully_approved_branches(self):
+        PayrollAccessScope.objects.create(user=self.surat_admin, scope=PayrollAccessScope.SCOPE_ALL)
+        s = self.cycle(self.surat, status=PayrollCycle.STATUS_ATTENDANCE_APPROVED)
+        h = self.cycle(self.hyd)
+        url = reverse('payroll-process-batch')
+        ids = [str(s.pk), str(h.pk)]
+        preview = self.api(self.surat_admin).post(url, {'cycle_ids': ids}, format='json').data['data']['cycles']
+        self.assertEqual({c['branch']: c['ready'] for c in preview}, {'PA Surat': True, 'PA Hyderabad': False})
+        done = self.api(self.surat_admin).post(url, {'cycle_ids': ids, 'confirm': True},
+                                               format='json').data['data']['cycles']
+        self.assertEqual({c['branch']: c['processed'] for c in done}, {'PA Surat': True, 'PA Hyderabad': False})
+        h.refresh_from_db()
+        s.refresh_from_db()
+        self.assertEqual((s.status, h.status), (PayrollCycle.STATUS_PAYSLIPS_GENERATED,
+                                                PayrollCycle.STATUS_ATTENDANCE_PENDING))
+        # Out-of-scope cycles are refused outright.
+        self.assertEqual(self.api(self.hyd_admin).post(url, {'cycle_ids': ids}, format='json').status_code, 404)

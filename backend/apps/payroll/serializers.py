@@ -367,8 +367,19 @@ class PayrollCycleSerializer(serializers.ModelSerializer):
 
 
 class ManagerAttendanceApprovalSerializer(serializers.ModelSerializer):
-    manager_name = serializers.CharField(source='manager.full_name', read_only=True)
-    manager_email = serializers.CharField(source='manager.email', read_only=True)
+    manager_name = serializers.CharField(source='manager.full_name', read_only=True, default=None)
+    manager_email = serializers.CharField(source='manager.email', read_only=True, default=None)
+    # Rule-based cycles: how many employees the row covers, and whether its
+    # approver can act (missing / inactive = blocked until reassigned).
+    employee_count = serializers.SerializerMethodField()
+    manager_active = serializers.SerializerMethodField()
+    reassigned_from_name = serializers.CharField(source='reassigned_from.full_name', read_only=True, default=None)
+
+    def get_employee_count(self, obj):
+        return None if obj.employee_ids is None else len(obj.employee_ids)
+
+    def get_manager_active(self, obj):
+        return bool(obj.manager and obj.manager.is_active)
 
     class Meta:
         model = ManagerAttendanceApproval
@@ -378,6 +389,9 @@ class ManagerAttendanceApprovalSerializer(serializers.ModelSerializer):
             'manager',
             'manager_name',
             'manager_email',
+            'employee_count',
+            'manager_active',
+            'reassigned_from_name',
             'approved_at',
             'self_approved_at',
             'note',

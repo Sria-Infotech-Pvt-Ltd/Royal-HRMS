@@ -54,10 +54,11 @@ def _get_authorized_cycle(request, cycle_pk, resource_label: str = 'ECR file'):
     # necessarily an admin, and the previous version of this check silently
     # let such a user through to every branch's cycle once user_branch_id
     # was None, since `user_branch_id and ...` short-circuited to False.
-    if not _is_admin(request.user):
-        user_branch_id = getattr(request.user, 'branch_id', None)
-        if cycle.branch_id != user_branch_id:
-            return None, error('You do not have access to this payroll cycle.', http_status=403)
+    # (User.branch is the branch *name*, so the user's own branch is resolved
+    # via the payroll scope helper; company-wide cycles need all-branch access.)
+    from apps.payroll.services_payroll_approval import cycle_in_scope
+    if not cycle_in_scope(request.user, cycle):
+        return None, error('You do not have access to this payroll cycle.', http_status=403)
 
     if cycle.status not in ('payslips_generated', 'query_window_open', 'paid', 'closed'):
         return None, error(

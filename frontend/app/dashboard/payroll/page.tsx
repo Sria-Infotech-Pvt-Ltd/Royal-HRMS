@@ -3,6 +3,9 @@
 import { useState } from "react";
 import { usePermission } from "@/hooks/usePermission";
 import { useCurrentUser } from "@/hooks/useCurrentUser";
+import { useFetch } from "@/hooks/useFetch";
+import { API } from "@/lib/api/endpoints";
+import type { PayrollScope } from "@/types/payroll";
 import PayrollDashboard   from "./_components/PayrollDashboard";
 import RunPayrollWizard   from "./_components/RunPayrollWizard";
 import BranchStatusOverview from "./_components/BranchStatusOverview";
@@ -30,8 +33,12 @@ export default function PayrollPage() {
   const canCreate = usePermission("payroll.create");
   const user      = useCurrentUser();
 
+  const canView   = usePermission("payroll.view");
   const isAdmin = user?.is_superuser === true;
   const userBranch = user?.branch ?? "";
+  // Branches this user may run payroll for (own branch unless an administrator widened it).
+  const { data: scope } = useFetch<PayrollScope>(canView ? API.payroll.myAccessScope : null);
+  const multiBranch = isAdmin || (scope?.branches.length ?? 0) > 1;
 
   const [active,    setActive]    = useState<TabId>("dashboard");
   const [runWizard, setRunWizard] = useState(false);
@@ -71,9 +78,10 @@ export default function PayrollPage() {
   }
 
   // Build wizard props depending on role
-  const wizardProps = isAdmin
+  const wizardProps = multiBranch
     ? {
         isAdmin: true as const,
+        branchOptions: scope?.branches,
         initialBranchId: branchWizard.branchId,
         initialMonth: pendingPeriod.month,
         initialYear: pendingPeriod.year,
@@ -97,7 +105,7 @@ export default function PayrollPage() {
               ? new Date(resume.cycleStart)
               : new Date()
             ).toLocaleString("en-IN", { month: "long", year: "numeric" })}
-            {!isAdmin && userBranch && (
+            {!multiBranch && userBranch && (
               <span style={{ marginLeft: 10, fontSize: 12, color: "var(--primary)", fontWeight: 600 }}>
                 <i className="ti ti-building" style={{ marginRight: 4 }} />{userBranch}
               </span>
@@ -109,7 +117,7 @@ export default function PayrollPage() {
             {canCreate && (
               <button className="btn btn-filled btn-sm" onClick={() => openFresh()}>
                 <i className="ti ti-player-play" />
-                {isAdmin ? "Run Payroll" : `Run Payroll — ${userBranch}`}
+                {multiBranch ? "Run Payroll" : `Run Payroll — ${userBranch}`}
               </button>
             )}
           </div>
@@ -152,7 +160,7 @@ export default function PayrollPage() {
             <>
               {/* Admin sees every branch; branch-scoped users (branch_admin, HR) see only
                   their own branch — the backend scopes the response accordingly. */}
-              {(isAdmin || userBranch) && (
+              {(multiBranch || userBranch) && (
                 <BranchStatusOverview
                   onRunBranch={openForBranch}
                   onResumeBranch={openResume}

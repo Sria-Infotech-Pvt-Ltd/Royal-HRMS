@@ -94,6 +94,7 @@ TENANT_APPS = (
     'apps.notifications',
     'apps.approvals',
     'apps.training',
+    'apps.performance',
     'apps.dashboard',
     'apps.payroll',
     'apps.voice_commands',
@@ -422,6 +423,12 @@ CELERY_BEAT_SCHEDULE = {
     'training-deadline-notifications': {
         'task':     'apps.training.tasks.training_deadline_notifications',
         'schedule': crontab(hour=8, minute=0),
+    },
+    # Runs daily at 08:10 IST — overdue goals (Performance Management) and appraisal
+    # deadline reminders (Appraisal Cycles); companies with each module only.
+    'performance-daily': {
+        'task':     'apps.performance.tasks.performance_daily',
+        'schedule': crontab(hour=8, minute=10),
     },
     # Runs daily at 00:05 IST — sends birthday wishes (email + in-app
     # notifications) to employees. Offset 5 min past midnight rather than

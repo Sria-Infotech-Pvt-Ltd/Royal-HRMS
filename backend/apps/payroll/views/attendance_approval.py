@@ -10,6 +10,9 @@ from core.permissions import has_perm as _has_perm
 from apps.branch.models import Branch
 from apps.payroll.models import PayrollCycle, ManagerAttendanceApproval
 from apps.payroll.serializers import PayrollCycleSerializer, ManagerAttendanceApprovalSerializer
+from apps.payroll.services_payroll_approval import (
+    approval_status, can_approve_l2, cycle_population, is_configured, scope_cycles, visible_employee_ids,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -50,40 +53,39 @@ class AttendancePendingCyclesView(APIView):
     permission_classes = [IsAuthenticated]
 
     def get(self, request):
-        if not _can_view_approvals(request.user):
+        user = request.user
+        pending = PayrollCycle.objects.filter(status=PayrollCycle.STATUS_ATTENDANCE_PENDING)
+        # Cycles from an approval rule: where this user is a configured L1
+        # approver (L1 still open) or an eligible L2 approver (L1 done). No
+        # payroll permission is needed for these — approval rights are separate.
+        ids = set(ManagerAttendanceApproval.objects.filter(
+            manager=user, approved_at__isnull=True,
+            cycle__status=PayrollCycle.STATUS_ATTENDANCE_PENDING,
+            cycle__approval_config__isnull=False,
+            cycle__attendance_approved_by_l1__isnull=True,
+        ).values_list('cycle_id', flat=True))
+        for c in pending.filter(approval_config__isnull=False, attendance_approved_by_l1__isnull=False,
+                                attendance_approved_by_l2__isnull=True).select_related('branch'):
+            if can_approve_l2(user, c):
+                ids.add(c.pk)
+
+        # Cycles without a rule: the original listing. Pure HR sees pending
+        # cycles within their payroll access; managers those with their row.
+        if _can_view_approvals(user):
+            legacy = pending.filter(approval_config__isnull=True)
+            if _is_hr(user) and not _is_manager(user):
+                legacy = scope_cycles(user, legacy)
+            else:
+                legacy = legacy.filter(id__in=ManagerAttendanceApproval.objects.filter(
+                    manager=user, approved_at__isnull=True,
+                ).values_list('cycle_id', flat=True))
+            ids |= set(legacy.values_list('pk', flat=True))
+        elif not ids:
             return error('Access denied.', http_status=403)
 
-        if _is_hr(request.user) and not _is_manager(request.user):
-            # Pure HR: show pending cycles they may need to do L2 on — company-
-            # wide only for an org-wide user (settings.edit); otherwise scoped
-            # to their own branch, same as every other payroll list.
-            cycles = PayrollCycle.objects.filter(
-                status=PayrollCycle.STATUS_ATTENDANCE_PENDING,
-            )
-            if not _has_perm(request.user, 'settings.edit'):
-                branch_obj = _resolve_user_branch(request.user)
-                if branch_obj is None:
-                    return error(
-                        'Your account is not assigned to a branch. Contact an administrator.',
-                        http_status=400,
-                    )
-                cycles = cycles.filter(branch=branch_obj)
-            cycles = cycles.select_related(
-                'created_by', 'attendance_approved_by_l1', 'attendance_approved_by_l2',
-            ).order_by('-cycle_start')
-        else:
-            # Manager: show cycles where this user's row is still pending
-            pending_cycle_ids = ManagerAttendanceApproval.objects.filter(
-                manager=request.user,
-                approved_at__isnull=True,
-            ).values_list('cycle_id', flat=True)
-
-            cycles = PayrollCycle.objects.filter(
-                id__in=pending_cycle_ids,
-                status=PayrollCycle.STATUS_ATTENDANCE_PENDING,
-            ).select_related(
-                'created_by', 'attendance_approved_by_l1', 'attendance_approved_by_l2',
-            ).order_by('-cycle_start')
+        cycles = PayrollCycle.objects.filter(pk__in=ids).select_related(
+            'created_by', 'attendance_approved_by_l1', 'attendance_approved_by_l2',
+        ).order_by('-cycle_start')
 
         serializer = PayrollCycleSerializer(cycles, many=True)
         return success('Pending attendance approval cycles.', serializer.data)
@@ -100,22 +102,23 @@ class CycleAttendanceSummaryView(APIView):
     permission_classes = [IsAuthenticated]
 
     def get(self, request, pk):
-        if not _can_view_approvals(request.user):
+        cycle = get_object_or_404(PayrollCycle.objects.select_related('branch'), pk=pk)
+        # Whose attendance this user reviews on this cycle (None = everyone in it).
+        visible = visible_employee_ids(request.user, cycle)
+        if visible is not None and not visible:
             return error('Access denied.', http_status=403)
-
-        cycle = get_object_or_404(PayrollCycle, pk=pk)
 
         from apps.attendance.models import AttendanceRecord
 
+        # Only employees this payroll cycle covers (its branch), never other
+        # branches' — and of those only the ones this user reviews.
         records = AttendanceRecord.objects.filter(
             date__range=[cycle.cycle_start, cycle.cycle_end],
             employee__is_active=True,
+            employee__in=cycle_population(cycle),
         ).select_related('employee')
-
-        if _is_manager(request.user) and not _is_hr(request.user):
-            # Always scope to direct reportees — a manager with no reportees
-            # configured must see an empty table, never every employee.
-            records = records.filter(employee__reporting_manager=request.user)
+        if visible is not None:
+            records = records.filter(employee_id__in=visible)
 
         summary = (
             records
@@ -149,7 +152,7 @@ class CycleAttendanceSummaryView(APIView):
         approved_mgrs = mgr_rows.filter(approved_at__isnull=False).count()
         current_user_pending = mgr_rows.filter(
             manager=request.user, approved_at__isnull=True,
-        ).exists()
+        ).exists() and not (is_configured(cycle) and cycle.attendance_approved_by_l1_id)
 
         cycle_data = {
             'id':                  str(cycle.id),
@@ -169,6 +172,8 @@ class CycleAttendanceSummaryView(APIView):
             'mgr_total_count':         total_mgrs,
             'mgr_all_approved':        total_mgrs > 0 and approved_mgrs == total_mgrs,
             'current_user_pending':    current_user_pending,
+            # Rule details (mode, any/all, L2 approvers, blocked stages).
+            'approval':                approval_status(cycle, request.user),
         }
 
         employees = [
@@ -199,9 +204,6 @@ class CycleEmployeeDailyView(APIView):
     permission_classes = [IsAuthenticated]
 
     def get(self, request, pk, employee_pk):
-        if not _can_view_approvals(request.user):
-            return error('Access denied.', http_status=403)
-
         cycle = get_object_or_404(PayrollCycle, pk=pk)
 
         import uuid as _uuid_mod
@@ -216,10 +218,11 @@ class CycleEmployeeDailyView(APIView):
         if not employee:
             return error('Employee not found.', http_status=404)
 
-        # Managers can only drill into their own direct reportees
-        if _is_manager(request.user) and not _is_hr(request.user):
-            if employee.reporting_manager_id != request.user.pk:
-                return error('Access denied.', http_status=403)
+        # Only employees this cycle covers (its branch) whom this user reviews.
+        visible = visible_employee_ids(request.user, cycle)
+        if (not cycle_population(cycle).filter(pk=employee.pk).exists()
+                or (visible is not None and str(employee.pk) not in visible)):
+            return error('Access denied.', http_status=403)
 
         from apps.attendance.models import AttendanceRecord
         from datetime import timedelta

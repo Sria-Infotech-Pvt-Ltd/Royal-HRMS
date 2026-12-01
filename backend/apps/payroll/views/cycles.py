@@ -4,6 +4,7 @@ from datetime import date
 from decimal import Decimal
 
 from django.db import transaction
+from django.db.models import Q
 from django.utils import timezone
 from django.utils.dateparse import parse_date
 from django.shortcuts import get_object_or_404
@@ -33,6 +34,11 @@ from apps.accounts.models import AuditLog, User
 from apps.attendance.models import AttendanceRecord, AttendanceSettings
 from apps.attendance.services_policy import late_mark_lop_days
 from apps.branch.models import Branch
+from apps.payroll.services_payroll_approval import (
+    can_approve_l2, cycle_in_scope, cycle_population, employees_paid_in_other_cycles, is_configured,
+    l1_condition, l1_is_complete, l2_approvers, overlapping_cycles, payroll_branch_ids, requires_l2,
+    seed_configured_approvals, approval_status,
+)
 from apps.payroll.services_salary_components import (
     applicable_configs, calculate, specs_for_revision, specs_from_structure,
 )
@@ -302,15 +308,13 @@ def _eligible_employees_qs(cycle: PayrollCycle):
     _run_payroll_processing() and CycleEligibleEmployeesView so the
     "who will this touch" preview the frontend shows can never drift from
     what actually gets processed."""
-    employees_qs = User.objects.filter(
-        is_active=True,
-    ).exclude(
-        role__name__in=['system_admin'],
-    ).select_related('role')
-
-    if cycle.branch:
-        employees_qs = employees_qs.filter(branch=cycle.branch.branch_name)
-
+    employees_qs = cycle_population(cycle)
+    # Never pay anyone twice for the same period: employees who already have
+    # a payslip in another active, overlapping cycle (e.g. a company-wide and
+    # a branch cycle) are left out.
+    paid_elsewhere = employees_paid_in_other_cycles(cycle)
+    if paid_elsewhere:
+        employees_qs = employees_qs.exclude(pk__in=paid_elsewhere)
     return employees_qs
 
 
@@ -623,14 +627,14 @@ class PayrollCycleListView(APIView):
             'created_by', 'branch',
         ).order_by('-cycle_start')
 
-        if not _is_admin(request.user):
-            branch_obj = _resolve_user_branch(request.user)
-            if branch_obj is None:
+        scope_ids = payroll_branch_ids(request.user)
+        if scope_ids is not None:
+            if not scope_ids:
                 return error(
                     'Your account is not assigned to a branch. Contact an administrator.',
                     http_status=400,
                 )
-            cycles = cycles.filter(branch=branch_obj)
+            cycles = cycles.filter(branch_id__in=scope_ids)
 
         page_obj, paginator = paginate(cycles, request)
         serializer = PayrollCycleSerializer(page_obj.object_list, many=True)
@@ -656,15 +660,20 @@ class PayrollCycleListView(APIView):
         if not all([cycle_start, cycle_end, pay_date]):
             return error('cycle_start, cycle_end, and pay_date are required and must be valid YYYY-MM-DD dates.')
 
-        # Resolve branch: admin may pass branch_id, HR uses their own branch
-        if _is_admin(request.user):
-            branch_id = request.data.get('branch_id')
-            if branch_id:
-                branch_obj = Branch.objects.filter(pk=branch_id, status=Branch.STATUS_ACTIVE).first()
-                if not branch_obj:
-                    return error('Selected branch not found or inactive.')
-            else:
-                branch_obj = None  # admin global cycle (legacy path, no branch restriction)
+        # Resolve branch: any branch within the user's payroll access (default:
+        # their own). No branch = a company-wide cycle, only with all-branch access.
+        scope_ids = payroll_branch_ids(request.user)
+        branch_id = request.data.get('branch_id')
+        if branch_id:
+            if not str(branch_id).isdigit():
+                return error('Selected branch not found or inactive.')
+            branch_obj = Branch.objects.filter(pk=int(branch_id), status=Branch.STATUS_ACTIVE).first()
+            if not branch_obj:
+                return error('Selected branch not found or inactive.')
+            if scope_ids is not None and branch_obj.pk not in scope_ids:
+                return error('This branch is outside your payroll access.', http_status=403)
+        elif scope_ids is None:
+            branch_obj = None  # company-wide cycle
         else:
             branch_obj = _resolve_user_branch(request.user)
             if branch_obj is None:
@@ -673,33 +682,32 @@ class PayrollCycleListView(APIView):
                     http_status=400,
                 )
 
-        # Prevent overlapping cycles within the same branch (branch-scoped uniqueness)
-        overlap_qs = PayrollCycle.objects.filter(
-            cycle_start__lte=cycle_end,
-            cycle_end__gte=cycle_start,
-        ).exclude(status=PayrollCycle.STATUS_CANCELLED)
-
+        # One active cycle per employee and period: a branch cycle can't overlap
+        # another cycle of that branch or a company-wide cycle, and a
+        # company-wide cycle can't overlap any cycle.
+        overlap_qs = overlapping_cycles(cycle_start, cycle_end)
         if branch_obj is not None:
-            overlap_qs = overlap_qs.filter(branch=branch_obj)
-        else:
-            overlap_qs = overlap_qs.filter(branch__isnull=True)
-
-        if overlap_qs.exists():
-            branch_label = f' in {branch_obj.branch_name}' if branch_obj else ''
+            overlap_qs = overlap_qs.filter(Q(branch=branch_obj) | Q(branch__isnull=True))
+        clash = overlap_qs.select_related('branch').first()
+        if clash is not None:
+            branch_label = f' in {clash.branch.branch_name}' if clash.branch else ' (company-wide cycle)'
             return error(
                 f'A payroll cycle already exists for this period{branch_label}.'
                 ' Cancel the existing cycle first.',
             )
 
-        cycle = PayrollCycle.objects.create(
-            cycle_start=cycle_start,
-            cycle_end=cycle_end,
-            pay_date=pay_date,
-            branch=branch_obj,
-            status=PayrollCycle.STATUS_ATTENDANCE_PENDING,
-            created_by=request.user,
-            notes=request.data.get('notes', ''),
-        )
+        with transaction.atomic():
+            cycle = PayrollCycle.objects.create(
+                cycle_start=cycle_start,
+                cycle_end=cycle_end,
+                pay_date=pay_date,
+                branch=branch_obj,
+                status=PayrollCycle.STATUS_ATTENDANCE_PENDING,
+                created_by=request.user,
+                notes=request.data.get('notes', ''),
+            )
+            # Approvers from the Payroll Attendance approval rule, if one applies.
+            configured = seed_configured_approvals(cycle)
         logger.info(
             'PayrollCycle %s created by %s (branch: %s)',
             cycle.id, request.user.email,
@@ -711,6 +719,7 @@ class PayrollCycleListView(APIView):
             changes={
                 'cycle_start': str(cycle_start), 'cycle_end': str(cycle_end),
                 'branch': branch_obj.branch_name if branch_obj else 'global',
+                'approval_rule': cycle.approval_config,
             },
             branch=branch_obj.branch_name if branch_obj else '',
             ip_address=get_client_ip(request),
@@ -718,19 +727,20 @@ class PayrollCycleListView(APIView):
 
         # Seed one approval row per active manager in this branch (or all if global)
         try:
-            manager_qs = User.objects.filter(
-                is_active=True, role__can_manage_team=True,
-            ).exclude(pk=request.user.pk).select_related('role')
+            if not configured:
+                manager_qs = User.objects.filter(
+                    is_active=True, role__can_manage_team=True,
+                ).exclude(pk=request.user.pk).select_related('role')
 
-            if branch_obj is not None:
-                manager_qs = manager_qs.filter(branch=branch_obj.branch_name)
+                if branch_obj is not None:
+                    manager_qs = manager_qs.filter(branch=branch_obj.branch_name)
 
-            managers = list(manager_qs)
+                managers = list(manager_qs)
 
-            ManagerAttendanceApproval.objects.bulk_create([
-                ManagerAttendanceApproval(cycle=cycle, manager=m)
-                for m in managers
-            ])
+                ManagerAttendanceApproval.objects.bulk_create([
+                    ManagerAttendanceApproval(cycle=cycle, manager=m)
+                    for m in managers
+                ])
 
             from apps.payroll.notifications import notify_l1_approval_required
             notify_l1_approval_required(cycle)
@@ -762,11 +772,10 @@ class PayrollCycleDetailView(APIView):
             pk=pk,
         )
 
-        # HR can only access cycles for their own branch
-        if not _is_admin(request.user) and cycle.branch:
-            branch_obj = _resolve_user_branch(request.user)
-            if branch_obj is None or cycle.branch_id != branch_obj.pk:
-                return error('Access denied.', http_status=403)
+        # Only cycles within the user's payroll access (company-wide cycles
+        # need all-branch access).
+        if not cycle_in_scope(request.user, cycle):
+            return error('Access denied.', http_status=403)
 
         return success('Payroll cycle retrieved.', PayrollCycleSerializer(cycle).data)
 
@@ -782,16 +791,15 @@ class BranchPayrollStatusView(APIView):
         if not _has_perm(request.user, 'payroll.view'):
             return error('Access denied.', http_status=403)
 
-        if _is_admin(request.user):
-            branches = Branch.objects.filter(status=Branch.STATUS_ACTIVE).order_by('branch_name')
-        else:
-            branch_obj = _resolve_user_branch(request.user)
-            if branch_obj is None:
+        scope_ids = payroll_branch_ids(request.user)
+        branches = Branch.objects.filter(status=Branch.STATUS_ACTIVE).order_by('branch_name')
+        if scope_ids is not None:
+            if not scope_ids:
                 return error(
                     'Your account is not assigned to a branch. Contact an administrator.',
                     http_status=400,
                 )
-            branches = Branch.objects.filter(pk=branch_obj.pk)
+            branches = branches.filter(pk__in=scope_ids)
 
         result = []
         for branch in branches:
@@ -811,9 +819,87 @@ class BranchPayrollStatusView(APIView):
                 'cycle_start': str(latest.cycle_start) if latest else None,
                 'cycle_end':   str(latest.cycle_end) if latest else None,
                 'paid_at':     latest.paid_at.isoformat() if latest and latest.paid_at else None,
+                'l1_approved': bool(latest and latest.attendance_l1_approved_at),
+                'l2_approved': bool(latest and latest.attendance_l2_approved_at),
             })
 
         return success('Branch payroll status retrieved.', result)
+
+
+def _configured_approval(request, cycle, level, note, self_approve):
+    """L1/L2 on a cycle created from a Payroll Attendance approval rule. Only the
+    approvers fixed for the cycle may approve; there is no payroll.edit or
+    administrator fallback (an administrator reassigns instead)."""
+    user = request.user
+    branch_label = cycle.branch.branch_name if cycle.branch else ''
+    now = timezone.now()
+    if level == 'L1':
+        if cycle.attendance_approved_by_l1_id:
+            return error('L1 approval is already complete for this cycle.')
+        row = ManagerAttendanceApproval.objects.filter(cycle=cycle, manager=user).first()
+        if row is None:
+            return error('You are not an L1 approver for this payroll cycle.', http_status=403)
+        if row.approved_at:
+            return error('You have already approved attendance for this cycle.')
+        row.approved_at = now
+        row.note = note
+        fields = ['approved_at', 'note', 'updated_at']
+        if self_approve:
+            row.self_approved_at = now
+            fields.append('self_approved_at')
+        row.save(update_fields=fields)
+        AuditLog.objects.create(
+            user=user, action='payroll_attendance_l1_approved', module='payroll',
+            object_id=str(cycle.id), changes={'note': note, 'employee_count': len(row.employee_ids or [])},
+            branch=branch_label, ip_address=get_client_ip(request),
+        )
+        if l1_is_complete(cycle):
+            need_l2 = requires_l2()
+            cycle.attendance_approved_by_l1 = user
+            cycle.attendance_l1_approved_at = now
+            if not need_l2:
+                cycle.status = PayrollCycle.STATUS_ATTENDANCE_APPROVED
+            cycle.save(update_fields=['attendance_approved_by_l1', 'attendance_l1_approved_at', 'status', 'updated_at'])
+            AuditLog.objects.create(
+                user=user, action='payroll_attendance_l1_complete', module='payroll',
+                object_id=str(cycle.id), changes={'requires_l2': need_l2, 'condition': l1_condition(cycle)},
+                branch=branch_label,
+            )
+            if need_l2:
+                try:
+                    from apps.payroll.notifications import notify_l2_approval_required
+                    notify_l2_approval_required(cycle)
+                except Exception:
+                    logger.exception('Failed to send L2 payroll notifications for cycle %s', cycle.pk)
+        return success('Your attendance approval recorded.', PayrollCycleSerializer(cycle).data)
+
+    if level == 'L2':
+        if not cycle.attendance_approved_by_l1_id:
+            return error('L1 approval must be completed first.')
+        if cycle.attendance_approved_by_l2_id:
+            return error('L2 approval already recorded.')
+        approvers = l2_approvers(cycle)
+        if not approvers:
+            return error('No active L2 approver is available for this cycle. '
+                         'An administrator must reassign the L2 approver.', http_status=409)
+        if not any(u.pk == user.pk for u in approvers):
+            return error('You are not the L2 approver for this payroll cycle.', http_status=403)
+        cycle.attendance_approved_by_l2 = user
+        cycle.attendance_l2_approved_at = now
+        cycle.status = PayrollCycle.STATUS_ATTENDANCE_APPROVED
+        fields = ['attendance_approved_by_l2', 'attendance_l2_approved_at', 'status', 'updated_at']
+        if self_approve:
+            cycle.hr_self_approved_at = now
+            fields.append('hr_self_approved_at')
+        cycle.save(update_fields=fields)
+        AuditLog.objects.create(
+            user=user, action='payroll_attendance_l2_approved', module='payroll',
+            object_id=str(cycle.id), changes={'note': note},
+            branch=branch_label, ip_address=get_client_ip(request),
+        )
+        return success('L2 attendance approval recorded.', PayrollCycleSerializer(cycle).data)
+
+    return error('level must be "L1" or "L2".')
 
 
 class AttendanceApprovalView(APIView):
@@ -843,6 +929,9 @@ class AttendanceApprovalView(APIView):
         level = request.data.get('level', '').upper()
         note = request.data.get('comment', '').strip()
         self_approve = bool(request.data.get('self_approve', False))
+
+        if is_configured(cycle):
+            return _configured_approval(request, cycle, level, note, self_approve)
 
         if level == 'L1':
             manager_row = ManagerAttendanceApproval.objects.filter(
@@ -876,6 +965,9 @@ class AttendanceApprovalView(APIView):
                     )
                 if not _can_l2_approve(request.user):
                     return error('Manager or HR role required for L1 approval.', http_status=403)
+                if not cycle_in_scope(request.user, cycle):
+                    return error('You can only approve payroll for branches in your payroll access.',
+                                 http_status=403)
                 if cycle.attendance_approved_by_l1_id:
                     return error('L1 approval already recorded.')
                 cycle.attendance_approved_by_l1 = request.user
@@ -930,6 +1022,9 @@ class AttendanceApprovalView(APIView):
         elif level == 'L2':
             if not _can_l2_approve(request.user):
                 return error('HR admin role required for L2 approval.', http_status=403)
+            if not cycle_in_scope(request.user, cycle):
+                return error('You can only approve payroll for branches in your payroll access.',
+                             http_status=403)
             if not cycle.attendance_approved_by_l1_id:
                 return error('L1 approval must be completed first.')
             if cycle.attendance_approved_by_l2_id:
@@ -967,13 +1062,19 @@ class ManagerAttendanceApprovalListView(APIView):
 
     def get(self, request, pk):
         cycle = get_object_or_404(PayrollCycle, pk=pk)
-        if not _has_perm(request.user, 'payroll.view') and not _can_l1_approve(request.user):
+        allowed = (
+            (_has_perm(request.user, 'payroll.view') and cycle_in_scope(request.user, cycle))
+            or ManagerAttendanceApproval.objects.filter(cycle=cycle, manager=request.user).exists()
+            or (is_configured(cycle) and can_approve_l2(request.user, cycle))
+        )
+        if not allowed:
             return error('Access denied.', http_status=403)
 
         # Auto-seed rows for cycles created before this feature existed.
         # Only runs when the cycle is still pending and no rows exist yet.
         if (
-            cycle.status == PayrollCycle.STATUS_ATTENDANCE_PENDING
+            not is_configured(cycle)
+            and cycle.status == PayrollCycle.STATUS_ATTENDANCE_PENDING
             and not ManagerAttendanceApproval.objects.filter(cycle=cycle).exists()
         ):
             manager_qs = User.objects.filter(
@@ -1009,6 +1110,7 @@ class ManagerAttendanceApprovalListView(APIView):
             'total_count': total,
             'all_approved': total > 0 and approved == total,
             'current_user_pending': current_user_pending,
+            'approval': approval_status(cycle, request.user),
         })
 
 
@@ -1032,13 +1134,10 @@ class ProcessPayrollView(APIView):
 
         cycle = get_object_or_404(PayrollCycle, pk=pk)
 
-        # HR can only process cycles for their own branch.
-        # Guard must not short-circuit on cycle.branch being None — a NULL-branch
-        # (global/legacy) cycle must still be blocked for non-admins, not opened.
-        if not _is_admin(request.user):
-            branch_obj = _resolve_user_branch(request.user)
-            if branch_obj is None or cycle.branch_id != branch_obj.pk:
-                return error('You can only process payroll for your own branch.', http_status=403)
+        # Only cycles within the user's payroll access; a NULL-branch
+        # (company-wide) cycle needs all-branch access.
+        if not cycle_in_scope(request.user, cycle):
+            return error('You can only process payroll for your own branch.', http_status=403)
 
         is_reprocess = cycle.status == PayrollCycle.STATUS_PAYSLIPS_GENERATED
         if cycle.status not in (
@@ -1119,17 +1218,24 @@ class CycleEligibleEmployeesView(APIView):
 
         cycle = get_object_or_404(PayrollCycle, pk=pk)
 
-        if not _is_admin(request.user):
-            branch_obj = _resolve_user_branch(request.user)
-            if branch_obj is None or cycle.branch_id != branch_obj.pk:
-                return error('You can only view payroll for your own branch.', http_status=403)
+        if not cycle_in_scope(request.user, cycle):
+            return error('You can only view payroll for your own branch.', http_status=403)
 
         employees = list(
             _eligible_employees_qs(cycle)
             .order_by('full_name')
             .values('id', 'employee_id', 'full_name', 'department', 'designation')
         )
-        return success('Eligible employees retrieved.', {'results': employees, 'count': len(employees)})
+        paid_elsewhere = list(
+            User.objects.filter(pk__in=employees_paid_in_other_cycles(cycle))
+            .filter(pk__in=cycle_population(cycle)).order_by('full_name')
+            .values('id', 'employee_id', 'full_name')
+        )
+        return success('Eligible employees retrieved.', {
+            'results': employees, 'count': len(employees),
+            # Left out: already paid in another cycle for an overlapping period.
+            'already_in_other_cycle': paid_elsewhere,
+        })
 
 
 class MarkCyclePaidView(APIView):
@@ -1143,10 +1249,8 @@ class MarkCyclePaidView(APIView):
 
         cycle = get_object_or_404(PayrollCycle, pk=pk)
 
-        if not _is_admin(request.user):
-            branch_obj = _resolve_user_branch(request.user)
-            if branch_obj is None or cycle.branch_id != branch_obj.pk:
-                return error('You can only update payroll for your own branch.', http_status=403)
+        if not cycle_in_scope(request.user, cycle):
+            return error('You can only update payroll for your own branch.', http_status=403)
 
         if cycle.status not in [
             PayrollCycle.STATUS_QUERY_WINDOW_OPEN,
@@ -1234,10 +1338,8 @@ class CancelPayrollCycleView(APIView):
 
         cycle = get_object_or_404(PayrollCycle, pk=pk)
 
-        if not _is_admin(request.user):
-            branch_obj = _resolve_user_branch(request.user)
-            if branch_obj is None or cycle.branch_id != branch_obj.pk:
-                return error('You can only cancel payroll for your own branch.', http_status=403)
+        if not cycle_in_scope(request.user, cycle):
+            return error('You can only cancel payroll for your own branch.', http_status=403)
 
         if cycle.status == PayrollCycle.STATUS_CANCELLED:
             return error('This cycle is already cancelled.')

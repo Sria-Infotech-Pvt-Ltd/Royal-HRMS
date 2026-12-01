@@ -1,0 +1,85 @@
+import { describe, expect, it } from "vitest";
+import { moduleForPath } from "./modules";
+import { buildNav, isSection, type NavItem } from "./navConfig";
+import { codePrefix, fmtMinutes, manualCodeError, parseHours, previewAttendance, type AttendanceCheck } from "./projects";
+
+const ids = (perms: string[], modules?: string[]) =>
+  buildNav(perms, modules).filter(e => !isSection(e)).map(e => (e as NavItem).id);
+
+describe("projects module wiring", () => {
+  it("maps both areas to the projects module", () => {
+    expect(moduleForPath("/dashboard/projects")).toBe("projects");
+    expect(moduleForPath("/dashboard/my-timesheet")).toBe("projects");
+  });
+
+  it("hides everything when the module is off", () => {
+    const nav = ids(["projects.view", "projects.manage"], ["attendance"]);
+    expect(nav).not.toContain("projects");
+    expect(nav).not.toContain("my-timesheet");
+  });
+
+  it("shows the HR area only with a permission; My Timesheet to everyone", () => {
+    expect(ids([], ["projects"])).toEqual(expect.arrayContaining(["my-timesheet"]));
+    expect(ids([], ["projects"])).not.toContain("projects");
+    expect(ids(["timesheets.approve"], ["projects"])).toContain("projects");
+  });
+});
+
+describe("Project ID prefix (mirrors the backend)", () => {
+  it.each([
+    ["Career Buddy", "CB"], ["Royal HRMS", "RH"], ["Smart Check", "SC"], ["Project Management System", "PMS"],
+    ["  Smart   Check ", "SC"], ["Payroll", "PAY"], ["Bank of India", "BI"], ["The Office", "OFF"],
+    ["Smart-Check 2026!", "SC"], ["2026", "PRJ"], ["Of The And", "OTA"],
+  ])("%s → %s", (name, prefix) => expect(codePrefix(name)).toBe(prefix));
+
+  it("validates manual IDs", () => {
+    expect(manualCodeError("career001")).toBeNull();
+    expect(manualCodeError("RH-2026")).toBeNull();
+    expect(manualCodeError("")).not.toBeNull();
+    expect(manualCodeError("A")).not.toBeNull();
+    expect(manualCodeError("RH 2026")).not.toBeNull();
+    expect(manualCodeError("-RH")).not.toBeNull();
+    expect(manualCodeError("X".repeat(31))).not.toBeNull();
+  });
+});
+
+describe("hours input (mirrors the backend)", () => {
+  it("accepts decimals and H:MM as whole minutes", () => {
+    expect(parseHours("3")).toBe(180);
+    expect(parseHours("2.5")).toBe(150);
+    expect(parseHours("0.25")).toBe(15);
+    expect(parseHours("2:30")).toBe(150);
+    expect(parseHours(" 8 ")).toBe(480);
+  });
+  it("rejects zero, negative, invalid, fractional minutes and more than a day", () => {
+    for (const v of ["", "0", "-1", "abc", "2:75", "1.333", "0.01", "25", "1e2"]) expect(parseHours(v)).toBeNull();
+  });
+  it("formats minutes", () => {
+    expect(fmtMinutes(480)).toBe("8h");
+    expect(fmtMinutes(510)).toBe("8h 30m");
+    expect(fmtMinutes(0)).toBe("0h");
+  });
+});
+
+describe("attendance cross-check preview (mirrors the backend)", () => {
+  const att = (over: Partial<AttendanceCheck> = {}): AttendanceCheck => ({
+    status: "verified", minutes: 300, minutes_hours: "5.00", work_mode: "office", punch_in: "09:00", punch_out: "14:30",
+    corrected: false, discrepancy_minutes: 0, discrepancy_hours: "0.00", tolerance_minutes: 0, flagged: false,
+    needs_justification: false, recorded_minutes: 300, source: "punches", ...over,
+  });
+  it("logged above attendance needs a justification on a working day", () => {
+    expect(previewAttendance(att(), "working", 510)).toEqual({ discrepancy: 210, overTolerance: true, needsJustification: true });
+    expect(previewAttendance(att(), "working", 300).needsJustification).toBe(false);
+  });
+  it("the tolerance hides small differences but still reports them", () => {
+    expect(previewAttendance(att({ tolerance_minutes: 30 }), "working", 330))
+      .toEqual({ discrepancy: 30, overTolerance: false, needsJustification: false });
+  });
+  it("unreliable attendance needs a justification; unverifiable and holidays do not", () => {
+    expect(previewAttendance(att({ status: "missing", minutes: 0 }), "working", 60).needsJustification).toBe(true);
+    expect(previewAttendance(att({ status: "pending_correction" }), "half_day_leave", 60).needsJustification).toBe(true);
+    expect(previewAttendance(att({ status: "unverifiable" }), "working", 480).needsJustification).toBe(false);
+    expect(previewAttendance(att({ status: "not_expected", minutes: null }), "holiday", 120).needsJustification).toBe(false);
+    expect(previewAttendance(null, "working", 480).needsJustification).toBe(false);
+  });
+});

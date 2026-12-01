@@ -23,6 +23,9 @@ from apps.payroll.models import (
 from apps.payroll.notifications import notify_query_raised, notify_query_resolved
 from apps.payroll.serializers import EmployeePayslipSerializer, PayslipQuerySerializer
 from apps.payroll.views.cycles import _is_admin, component_gross, esi_employee_share, recompute_payslip_totals
+from apps.payroll.services_payroll_approval import (
+    cycle_in_scope, employee_branch_in_scope, payroll_branch_ids,
+)
 from apps.payroll.views.employee_salary import _resolve_employee
 
 logger = logging.getLogger(__name__)
@@ -49,7 +52,7 @@ class EmployeePayslipHistoryView(APIView):
         employee = _resolve_employee(employee_pk)
         if not employee:
             return error('Employee not found.', http_status=404)
-        if not _is_admin(request.user) and employee.branch != request.user.branch:
+        if not employee_branch_in_scope(request.user, employee):
             return error('Access denied.', http_status=403)
 
         payslips = EmployeePayslip.objects.filter(
@@ -78,10 +81,8 @@ class CyclePayslipListView(APIView):
         # non-org-wide user (e.g. Branch Admin, who has payroll.view but not
         # settings.edit) could otherwise list every branch's payslips just by
         # knowing/guessing a cycle id from another branch.
-        if not _has_perm(request.user, 'settings.edit'):
-            branch_obj = _resolve_user_branch(request.user)
-            if branch_obj is None or cycle.branch_id != branch_obj.id:
-                return error('Payroll cycle not found.', http_status=404)
+        if not cycle_in_scope(request.user, cycle):
+            return error('Payroll cycle not found.', http_status=404)
         payslips = cycle.payslips.select_related('employee__profile').order_by('employee__full_name')
 
         page_obj, paginator = paginate(payslips, request)
@@ -112,10 +113,8 @@ class PayslipDetailView(APIView):
                 return error('Payslip not found.', http_status=404)
         # Same branch scoping as CyclePayslipListView: without settings.edit,
         # only payslips of your own branch's cycles (your own payslip always).
-        if not is_own and not _has_perm(request.user, 'settings.edit'):
-            branch_obj = _resolve_user_branch(request.user)
-            if branch_obj is None or payslip.cycle.branch_id != branch_obj.id:
-                return error('Payslip not found.', http_status=404)
+        if not is_own and not cycle_in_scope(request.user, payslip.cycle):
+            return error('Payslip not found.', http_status=404)
 
         return success('Payslip retrieved.', EmployeePayslipSerializer(payslip).data)
 
@@ -157,7 +156,9 @@ class UpdatePayslipReimbBonusView(APIView):
         if not _has_perm(request.user, 'payroll.edit'):
             return error('Only HR admin can update payslip reimbursements.', http_status=403)
 
-        payslip = get_object_or_404(EmployeePayslip, pk=pk)
+        payslip = get_object_or_404(EmployeePayslip.objects.select_related('cycle'), pk=pk)
+        if not cycle_in_scope(request.user, payslip.cycle):
+            return error('Payslip not found.', http_status=404)
         if payslip.status != EmployeePayslip.STATUS_DRAFT:
             return error('Only draft payslips can be updated.')
 
@@ -231,6 +232,8 @@ class ExpenseSummaryForCycleView(APIView):
             return error('Only HR admin can view this.', http_status=403)
 
         cycle = get_object_or_404(PayrollCycle, pk=cycle_pk)
+        if not cycle_in_scope(request.user, cycle):
+            return error('Payroll cycle not found.', http_status=404)
         payslips = list(cycle.payslips.select_related('employee').all())
         if not payslips:
             return success('No payslips in this cycle.', [])
@@ -288,6 +291,8 @@ class ReferralBonusSummaryForCycleView(APIView):
             return error('Only HR admin can view this.', http_status=403)
 
         cycle = get_object_or_404(PayrollCycle, pk=cycle_pk)
+        if not cycle_in_scope(request.user, cycle):
+            return error('Payroll cycle not found.', http_status=404)
         payslips = list(cycle.payslips.select_related('employee').all())
         if not payslips:
             return success('No payslips in this cycle.', [])
@@ -337,6 +342,8 @@ class DispatchPayslipsView(APIView):
             return error('Only HR admin can dispatch payslips.', http_status=403)
 
         cycle = get_object_or_404(PayrollCycle, pk=cycle_pk)
+        if not cycle_in_scope(request.user, cycle):
+            return error('Payroll cycle not found.', http_status=404)
         if cycle.status != PayrollCycle.STATUS_PAYSLIPS_GENERATED:
             return error('Payslips must be generated before dispatching.')
 
@@ -433,12 +440,10 @@ def _queries_in_scope(user, qs):
     Branch scoping for HR, same rule as CyclePayslipListView / PayslipDetailView:
     without settings.edit, only queries on payslips of your own branch's cycles.
     """
-    if _has_perm(user, 'settings.edit'):
+    ids = payroll_branch_ids(user)
+    if ids is None:
         return qs
-    branch_obj = _resolve_user_branch(user)
-    if branch_obj is None:
-        return qs.none()
-    return qs.filter(payslip__cycle__branch=branch_obj)
+    return qs.filter(payslip__cycle__branch_id__in=ids)
 
 
 class PayslipQueryListView(APIView):

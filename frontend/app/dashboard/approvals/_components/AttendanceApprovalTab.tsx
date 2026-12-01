@@ -4,7 +4,7 @@ import { useState } from "react";
 import { useFetch } from "@/hooks/useFetch";
 import clientApi from "@/lib/clientApi";
 import { API } from "@/lib/api/endpoints";
-import type { ManagerApproval } from "@/types/payroll";
+import type { ManagerApproval, PayrollApprovalInfo } from "@/types/payroll";
 import EmployeeAttendanceRow, { type EmployeeRow } from "./EmployeeAttendanceRow";
 
 // ── Types ─────────────────────────────────────────────────────────────────────
@@ -39,6 +39,7 @@ interface CycleSummary {
     mgr_total_count: number;
     mgr_all_approved: boolean;
     current_user_pending: boolean;
+    approval?: PayrollApprovalInfo;
   };
   employees: EmployeeRow[];
 }
@@ -81,8 +82,12 @@ export default function AttendanceApprovalTab() {
   const mgrTotalCount     = summary?.cycle.mgr_total_count ?? 0;
 
   // Determine what action the current user can take
+  const approvalInfo      = summary?.cycle.approval;
+  const configured        = approvalInfo?.mode === "configured";
+  const anyOne            = configured && approvalInfo?.l1_condition === "any";
   const canDoL1 = currentUserPending && !l1Done;
-  const canDoL2 = l1Done && !l2Done;
+  // Rule-based cycles: only the configured L2 approver(s); otherwise as before.
+  const canDoL2 = l1Done && !l2Done && (configured ? !!approvalInfo?.current_user_can_l2 : true);
   const approvalLevel: 1 | 2 | null = canDoL1 ? 1 : canDoL2 ? 2 : null;
 
   async function approve() {
@@ -193,8 +198,8 @@ export default function AttendanceApprovalTab() {
                 }}>
                   {mgrTotalCount > 0
                     ? l1Done
-                      ? `L1 ✓ All managers (${mgrTotalCount})`
-                      : `L1 ${mgrApprovedCount}/${mgrTotalCount} managers`
+                      ? anyOne ? "L1 ✓ Approved" : `L1 ✓ All approvers (${mgrTotalCount})`
+                      : anyOne ? `L1 any one of ${mgrTotalCount}` : `L1 ${mgrApprovedCount}/${mgrTotalCount} approvers`
                     : l1Done
                       ? "L1 ✓ Approved"
                       : "L1 Pending"
@@ -206,7 +211,11 @@ export default function AttendanceApprovalTab() {
                   background: l2Done ? "rgba(34,197,94,0.12)" : "rgba(100,116,139,0.10)",
                   color: l2Done ? "#15803d" : "var(--on-variant)",
                 }}>
-                  {l2Done ? `L2 ✓ ${summary.cycle.l2_approver}` : "L2 Waiting"}
+                  {l2Done ? `L2 ✓ ${summary.cycle.l2_approver}`
+                    : approvalInfo?.l2_blocked ? "L2 blocked — no approver"
+                    : configured && approvalInfo?.l2_approvers.length
+                      ? `L2 Waiting · ${approvalInfo.l2_approvers.map(a => a.name).join(", ")}`
+                      : "L2 Waiting"}
                 </span>
                 {summary.cycle.hr_self_approved_at && (
                   <span style={{
@@ -220,11 +229,23 @@ export default function AttendanceApprovalTab() {
             )}
           </div>
 
+          {/* Stages nobody can approve until an administrator reassigns them */}
+          {!summaryLoading && approvalInfo && (approvalInfo.l1_blocked.length > 0 || approvalInfo.l2_blocked) && (
+            <div className="alert alert-warn" style={{ margin: "12px 20px 0" }}>
+              <i className="ti ti-alert-triangle" />
+              <span>
+                {approvalInfo.l1_blocked.length > 0 && `${approvalInfo.l1_blocked.length} L1 approval group(s) have no active approver. `}
+                {approvalInfo.l2_blocked && "No active L2 approver. "}
+                An administrator must reassign the approver from the payroll run&apos;s approval step.
+              </span>
+            </div>
+          )}
+
           {/* Per-manager approval breakdown — shown when there are manager rows */}
           {!summaryLoading && mgrTotalCount > 0 && (
             <div style={{ padding: "12px 20px", borderBottom: "1px solid var(--outline-v)", display: "flex", flexDirection: "column", gap: 8 }}>
               <div style={{ fontSize: 11, fontWeight: 700, color: "var(--on-variant)", textTransform: "uppercase", letterSpacing: "0.05em", marginBottom: 4 }}>
-                Manager Sign-offs ({mgrApprovedCount}/{mgrTotalCount} approved)
+                {anyOne ? "L1 Sign-off (any one approver)" : "Manager Sign-offs"} ({mgrApprovedCount}/{mgrTotalCount} approved)
               </div>
               {/* Progress bar */}
               <div style={{ height: 4, borderRadius: 99, background: "var(--bg-high)", overflow: "hidden", marginBottom: 4 }}>
@@ -251,7 +272,7 @@ export default function AttendanceApprovalTab() {
                       className={`ti ${row.approved_at ? "ti-circle-check" : "ti-clock"}`}
                       style={{ color: row.approved_at ? "var(--success)" : "var(--on-variant)", fontSize: 13 }}
                     />
-                    <span style={{ fontWeight: 600 }}>{row.manager_name}</span>
+                    <span style={{ fontWeight: 600 }}>{row.manager_name ?? "Unassigned"}</span>
                     {row.approved_at && (
                       <span style={{ color: "var(--on-variant)", fontSize: 11 }}>
                         {fmtDateTime(row.approved_at)}
@@ -313,7 +334,7 @@ export default function AttendanceApprovalTab() {
                 <i className="ti ti-user-check" style={{ marginRight: 6, color: "var(--primary)" }} />
                 {approvalLevel === 1
                   ? "Your sign-off is required — review your team's attendance and approve"
-                  : "HR (L2) — Final sign-off on attendance"}
+                  : "L2 — Final sign-off on attendance"}
               </div>
               <textarea
                 className="field-input"
@@ -350,7 +371,9 @@ export default function AttendanceApprovalTab() {
           {!approvalLevel && !currentUserPending && !l1Done && !summaryLoading && summary && (
             <div style={{ padding: "14px 20px", borderTop: "1px solid var(--outline-v)", display: "flex", alignItems: "center", gap: 8, fontSize: 13, color: "var(--on-variant)" }}>
               <i className="ti ti-clock" />
-              You have approved. Waiting for {mgrTotalCount - mgrApprovedCount} other manager(s) to sign off.
+              {anyOne
+                ? "Waiting for one of the L1 approvers to sign off."
+                : `Waiting for ${mgrTotalCount - mgrApprovedCount} L1 approver(s) to sign off.`}
             </div>
           )}
 

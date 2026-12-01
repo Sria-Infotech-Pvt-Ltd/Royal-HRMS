@@ -1,7 +1,11 @@
 "use client";
 
+import { useState } from "react";
 import { useFetch } from "@/hooks/useFetch";
+import { usePermission } from "@/hooks/usePermission";
 import { API } from "@/lib/api/endpoints";
+import clientApi from "@/lib/clientApi";
+import Modal from "@/components/Modal";
 
 interface BranchPayrollStatus {
   branch_id:   string;
@@ -13,6 +17,15 @@ interface BranchPayrollStatus {
   cycle_end:   string | null;
   paid_at:     string | null;
 }
+
+/** One branch cycle in a multi-branch processing run (preview or result). */
+interface BatchRow {
+  cycle_id: string; branch: string; cycle_start: string; cycle_end: string; status: string;
+  ready: boolean; reason: string; processed?: boolean; payslip_count?: number;
+}
+
+/** Cycles that can be put into a multi-branch run (the server re-checks readiness). */
+const BATCHABLE = new Set(["attendance_pending", "attendance_approved"]);
 
 interface Props {
   onRunBranch:    (branchId: string, branchName: string) => void;
@@ -60,6 +73,26 @@ function fmt(dateStr: string | null) {
 export default function BranchStatusOverview({ onRunBranch, onResumeBranch }: Props) {
   const { data, loading, error, refetch } =
     useFetch<BranchPayrollStatus[]>(API.payroll.branchStatus);
+  const canProcess = usePermission("payroll.edit");
+  const [picked, setPicked] = useState<string[]>([]);
+  const [batch, setBatch] = useState<{ rows: BatchRow[]; done: boolean } | null>(null);
+  const [batchBusy, setBatchBusy] = useState(false);
+  const [batchErr, setBatchErr] = useState("");
+
+  async function runBatch(confirm: boolean) {
+    setBatchBusy(true); setBatchErr("");
+    try {
+      const r = await clientApi.post<{ data: { cycles: BatchRow[] } }>(API.payroll.processBatch,
+        { cycle_ids: picked, confirm });
+      setBatch({ rows: r.data.data.cycles, done: confirm });
+      if (confirm) { setPicked([]); refetch(); }
+    } catch (e) {
+      setBatchErr((e as { response?: { data?: { message?: string } } })?.response?.data?.message ?? "Could not process payroll.");
+      if (!confirm) setBatch({ rows: [], done: false });
+    } finally {
+      setBatchBusy(false);
+    }
+  }
 
   if (loading) {
     return (
@@ -104,11 +137,57 @@ export default function BranchStatusOverview({ onRunBranch, onResumeBranch }: Pr
           <span style={{ fontSize: 12, color: "var(--on-variant)" }}>
             {branches.length} branch{branches.length !== 1 ? "es" : ""}
           </span>
+          {canProcess && picked.length > 0 && (
+            <button className="btn btn-filled btn-sm" onClick={() => runBatch(false)} disabled={batchBusy}>
+              <i className="ti ti-player-play" /> Process selected ({picked.length})
+            </button>
+          )}
           <button className="btn btn-ghost btn-sm" onClick={refetch}>
             <i className="ti ti-refresh" /> Refresh
           </button>
         </div>
       </div>
+
+      {batch && (
+        <Modal title={batch.done ? "Payroll processing result" : "Process payroll for selected branches"}
+          onClose={() => setBatch(null)} maxWidth={560}
+          footer={batch.done ? (
+            <button className="btn btn-primary" onClick={() => setBatch(null)}>Close</button>
+          ) : (<>
+            <button className="btn btn-ghost" onClick={() => setBatch(null)}>Cancel</button>
+            <button className="btn btn-primary" onClick={() => runBatch(true)}
+              disabled={batchBusy || !batch.rows.some(r => r.ready)}>
+              {batchBusy ? "Processing…" : `Process ${batch.rows.filter(r => r.ready).length} ready branch(es)`}
+            </button>
+          </>)}>
+          {batchErr && <div className="alert alert-error mb-16"><i className="ti ti-alert-circle" /> {batchErr}</div>}
+          {!batch.done && batch.rows.some(r => !r.ready) && (
+            <div className="alert alert-warn mb-16">
+              <i className="ti ti-alert-triangle" />
+              <span>Branches that are not ready are left out and keep their current status.</span>
+            </div>
+          )}
+          <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 13 }}>
+            <tbody>
+              {batch.rows.map(r => (
+                <tr key={r.cycle_id} style={{ borderBottom: "1px solid var(--outline-v)" }}>
+                  <td style={{ padding: "8px 6px", fontWeight: 600 }}>{r.branch}</td>
+                  <td style={{ padding: "8px 6px", color: "var(--on-variant)" }}>{fmt(r.cycle_start)} – {fmt(r.cycle_end)}</td>
+                  <td style={{ padding: "8px 6px", textAlign: "right" }}>
+                    {batch.done
+                      ? r.processed
+                        ? <span className="badge badge-success">Processed · {r.payslip_count ?? 0} payslips</span>
+                        : <span className="badge badge-neutral">Not processed — {r.reason}</span>
+                      : r.ready
+                        ? <span className="badge badge-success">Ready</span>
+                        : <span className="badge badge-warn">{r.reason}</span>}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </Modal>
+      )}
 
       {/* Summary strip */}
       <div style={{
@@ -145,7 +224,7 @@ export default function BranchStatusOverview({ onRunBranch, onResumeBranch }: Pr
           <table style={{ width: "100%", borderCollapse: "collapse" }}>
             <thead>
               <tr style={{ background: "var(--bg-low)" }}>
-                {["Branch", "Code", "Current Cycle", "Period", "Status", "Action"].map(h => (
+                {[...(canProcess ? [""] : []), "Branch", "Code", "Current Cycle", "Period", "Status", "Action"].map(h => (
                   <th key={h} style={{
                     padding: "10px 16px", textAlign: "left",
                     fontSize: 11, fontWeight: 700, color: "var(--on-variant)",
@@ -165,6 +244,16 @@ export default function BranchStatusOverview({ onRunBranch, onResumeBranch }: Pr
                     background: idx % 2 === 0 ? "var(--bg)" : "var(--bg-low)",
                     borderBottom: "1px solid var(--outline-v)",
                   }}>
+                    {canProcess && (
+                      <td style={{ padding: "12px 0 12px 16px", width: 28 }}>
+                        {branch.cycle_id && branch.status && BATCHABLE.has(branch.status) && (
+                          <input type="checkbox" aria-label={`Select ${branch.branch_name}`}
+                            checked={picked.includes(branch.cycle_id)}
+                            onChange={e => setPicked(p => e.target.checked
+                              ? [...p, branch.cycle_id!] : p.filter(x => x !== branch.cycle_id))} />
+                        )}
+                      </td>
+                    )}
                     <td style={{ padding: "12px 16px", fontWeight: 600, fontSize: 14 }}>
                       <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
                         <i className="ti ti-building" style={{ color: "var(--primary)", fontSize: 14 }} />

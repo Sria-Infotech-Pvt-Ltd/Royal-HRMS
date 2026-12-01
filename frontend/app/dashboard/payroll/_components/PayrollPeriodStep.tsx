@@ -29,6 +29,8 @@ interface Props {
   isAdmin?: boolean;
   /** Pre-selected branch for admin (e.g. when opening from branch overview). */
   initialBranchId?: string;
+  /** Branches within the user's payroll access (replaces the full branch list). */
+  branchOptions?: BranchOption[];
 }
 
 interface PagedBranches { results: BranchOption[]; count: number; }
@@ -78,6 +80,7 @@ export default function PayrollPeriodStep({
   lockedBranch,
   isAdmin,
   initialBranchId,
+  branchOptions,
 }: Props) {
   const today = new Date();
   const [month, setMonth]   = useState(initialMonth ?? MONTHS[today.getMonth()]);
@@ -88,9 +91,9 @@ export default function PayrollPeriodStep({
   const [formError, setFormError]   = useState<string | null>(null);
 
   const { data: branchesPage } = useFetch<PagedBranches>(
-    isAdmin ? `${API.branches.list}?page_size=100` : null,
+    isAdmin && !branchOptions ? `${API.branches.list}?page_size=100` : null,
   );
-  const branches = branchesPage?.results ?? [];
+  const branches = branchOptions ?? branchesPage?.results ?? [];
 
   const { cycle_start, cycle_end, pay_date } = computeDates(month, year, settings);
 

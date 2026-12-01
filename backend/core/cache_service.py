@@ -487,6 +487,10 @@ class ShiftCacheService:
     default so existing positional/partial-keyword construction (tests)
     keeps working unchanged.
 
+    break_minutes (also trailing, default None) is the shift's break — used by
+    timesheets for net working hours. None only from the hardcoded 09:00-18:00
+    floor, i.e. the company has no working hours configured at all.
+
     Not cached per-employee, same reasoning as WeeklyOffCacheService: the
     assignment lookup is a single indexed query, cheap even during batch daily
     processing; the global-default branch reuses
@@ -494,8 +498,8 @@ class ShiftCacheService:
     """
 
     _Shift = namedtuple(
-        '_Shift', ['start_time', 'end_time', 'grace_period_minutes', 'policy_code'],
-        defaults=[None],
+        '_Shift', ['start_time', 'end_time', 'grace_period_minutes', 'policy_code', 'break_minutes'],
+        defaults=[None, None],
     )
 
     @classmethod
@@ -503,7 +507,7 @@ class ShiftCacheService:
         cfg = AttendanceSettingsCacheService.get()
         if cfg is not None and getattr(cfg, 'working_hours', None) is not None:
             wh = cfg.working_hours
-            return cls._Shift(wh.shift_start, wh.shift_end, wh.grace_period_minutes, None)
+            return cls._Shift(wh.shift_start, wh.shift_end, wh.grace_period_minutes, None, wh.break_duration_minutes)
         from datetime import time as _time
         return cls._Shift(_time(9, 0), _time(18, 0), 15, None)
 
@@ -529,7 +533,7 @@ class ShiftCacheService:
                 assignment = None
             if assignment is not None:
                 p = assignment.policy
-                return cls._Shift(p.start_time, p.end_time, p.grace_period, p.policy_code)
+                return cls._Shift(p.start_time, p.end_time, p.grace_period, p.policy_code, p.break_duration)
         return cls._global_default()
 
     @classmethod
@@ -562,7 +566,8 @@ class ShiftCacheService:
                     continue  # already kept the most-recently-started covering row for this employee
                 seen.add(a.employee_id)
                 p = a.policy
-                result[a.employee_id] = cls._Shift(p.start_time, p.end_time, p.grace_period, p.policy_code)
+                result[a.employee_id] = cls._Shift(p.start_time, p.end_time, p.grace_period, p.policy_code,
+                                                   p.break_duration)
         except Exception:
             logger.warning('Bulk shift assignment lookup failed for %d employee(s)', len(employee_ids))
         return result

@@ -3232,8 +3232,9 @@ data are not recorded here; employees are referred to by employee ID only.
 | `4406a8b3` | 11-23 | Attendance: punch endpoint accepts `source` = `web`, `mobile`, `voice` only (`manual`/`biometric` refused, 422) |
 | `2f5f0b64` | 11-23 | Attendance: **mobile punches now require face verification** (no source-based exemption) |
 
-**Deployment status of `4406a8b3` and `2f5f0b64` to be confirmed** with
-`git log --oneline -1` on the server. All changes are backend restart only
+**`4406a8b3` and `2f5f0b64` deployed to production on 2026-11-23** (reported
+by the team). Mobile clock-in/out is refused until the updated mobile app is
+released. All changes are backend restart only
 (`royalhrms_backend`) except `06567132` (frontend build + restart) and the
 Training module (migration).
 
@@ -3354,8 +3355,10 @@ Training module (migration).
     claim and need a separate clean-up.
 
 ## Open items
--   Confirm `4406a8b3` / `2f5f0b64` are deployed; mobile app face capture
-    (then retest mobile end to end); show `face_verified` to HR.
+-   Mobile app: code and 22 new tests done by the mobile team (Info.plist
+    camera permission, friendly lookup errors); still to do: move
+    `lib/debug/*` demo files out of `lib/`, camera-denied wording, real-device
+    tests on DEMO2026, then release. Show `face_verified` to HR.
 -   Delete `/tmp/del_att_day.py` and the `/tmp/attendance_backup_*` files.
 -   2 Pink Leave balances with credit history for HR to reverse.
 -   Purpose of the `risone` sslip hostnames; staging decision.

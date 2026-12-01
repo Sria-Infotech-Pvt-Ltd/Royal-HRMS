@@ -245,9 +245,14 @@ export interface SalaryTransferStatus {
 export interface ManagerApproval {
   id: string;
   cycle: string;
-  manager: string;
-  manager_name: string;
-  manager_email: string;
+  /** Null when no approver could be found (blocked until reassigned). */
+  manager: string | null;
+  manager_name: string | null;
+  manager_email: string | null;
+  /** Rule-based cycles: employees this sign-off covers (null = the manager's reportees). */
+  employee_count?: number | null;
+  manager_active?: boolean;
+  reassigned_from_name?: string | null;
   approved_at: string | null;
   self_approved_at: string | null;
   note: string;
@@ -261,6 +266,29 @@ export interface ManagerApprovalStatus {
   total_count: number;
   all_approved: boolean;
   current_user_pending: boolean;
+  approval?: PayrollApprovalInfo;
+}
+
+/** Approval details of a cycle; mode "configured" = created from a Payroll Attendance approval rule. */
+export interface PayrollApprovalInfo {
+  mode: "configured" | "legacy";
+  l1_type: "reporting_manager" | "role" | "employee" | null;
+  l1_condition: "all" | "any";
+  l1_blocked: { id: string; employee_count: number; reason: string }[];
+  l2_only_employee_count?: number;
+  l2_required: boolean;
+  l2_type: "branch_admin" | "role" | "employee" | null;
+  l2_approvers: { id: string; name: string }[];
+  l2_blocked: boolean;
+  current_user_can_l2: boolean;
+  can_reassign: boolean;
+}
+
+/** GET /payroll/access-scopes/me/ */
+export interface PayrollScope {
+  scope: "own" | "selected" | "all";
+  company_wide: boolean;
+  branches: { id: string; branch_name: string; branch_code: string }[];
 }
 
 export interface PayslipAdjustmentItem {

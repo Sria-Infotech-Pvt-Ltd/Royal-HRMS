@@ -52,6 +52,17 @@ const ALL_NAV: NavEntry[] = [
   { id: "separation", icon: "ti-logout", label: "Separation & Exit", path: "/dashboard/separation", permission: null },
   { id: "documents", icon: "ti-folder", label: "Document Center", path: "/dashboard/documents", permission: "documents.view" },
   { id: "training", icon: "ti-school", label: "Training & Learning", path: "/dashboard/training", permission: "training.view" },
+  // HR areas of the two performance modules (each hidden when its module is off).
+  { id: "performance", icon: "ti-target-arrow", label: "Performance", path: "/dashboard/performance",
+    permission: ["performance.view", "performance.manage_goals", "performance.view_reports", "settings.edit"] },
+  { id: "appraisals", icon: "ti-star", label: "Appraisals", path: "/dashboard/appraisals",
+    permission: ["performance.view", "performance.manage_cycles", "performance.manage_templates", "performance.finalize",
+                 "performance.view_reports", "settings.edit"] },
+
+  // Projects & Timesheets (module 'projects'): projects, assignments, all timesheets, settings.
+  { id: "projects", icon: "ti-briefcase", label: "Projects", path: "/dashboard/projects",
+    permission: ["projects.view", "projects.manage", "projects.assign", "projects.manage_settings", "timesheets.approve",
+                 "settings.edit"] },
 
   { section: "My" },
   { id: "my-attendance", icon: "ti-clock-check", label: "My Attendance", path: "/dashboard/my-attendance", permission: null },
@@ -72,6 +83,11 @@ const ALL_NAV: NavEntry[] = [
   { id: "my-assessments", icon: "ti-clipboard-check", label: "My Assessments", path: "/dashboard/assessments", permission: null },
   // Self-service: the courses assigned to me (the API returns only my own).
   { id: "my-learning", icon: "ti-book", label: "My Learning", path: "/dashboard/my-learning", permission: null },
+  // Self-service: own goals / feedback, and own appraisals (plus a My Team view for managers).
+  { id: "my-performance", icon: "ti-target", label: "My Performance", path: "/dashboard/my-performance", permission: null },
+  { id: "my-appraisals", icon: "ti-star-half", label: "My Appraisals", path: "/dashboard/my-appraisals", permission: null },
+  // Self-service: my daily project hours, plus approvals for reporting managers.
+  { id: "my-timesheet", icon: "ti-clock-hour-4", label: "My Timesheet", path: "/dashboard/my-timesheet", permission: null },
   { id: "referrals", icon: "ti-user-plus", label: "My Referrals", path: "/dashboard/referrals", permission: null },
   { id: "profile", icon: "ti-user-circle", label: "My Profile", path: "/dashboard/profile", permission: null },
 

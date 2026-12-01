@@ -345,6 +345,60 @@ export const API = {
     myAssessment:     (id: string, action: "start" | "submit") => `/training/my/${id}/assessment/${action}/`,
   },
 
+  // Performance Management ('performance' module)
+  performance: {
+    goals:        "/performance/goals/",
+    goal:         (id: string) => `/performance/goals/${id}/`,
+    goalProgress: (id: string) => `/performance/goals/${id}/progress/`,
+    goalFeedback: (id: string) => `/performance/goals/${id}/feedback/`,
+    goalVerify:   (id: string) => `/performance/goals/${id}/verify/`,
+    settings:     "/performance/settings/",
+    feedback:     "/performance/feedback/",
+    employees:    "/performance/employees/",
+    my:           "/performance/my/",
+    team:         "/performance/team/",
+    dashboard:    "/performance/dashboard/",
+    reports:      "/performance/reports/",
+  },
+
+  // Appraisal Cycles ('appraisal' module)
+  appraisals: {
+    scales:       "/appraisals/scales/",
+    scale:        (id: string) => `/appraisals/scales/${id}/`,
+    templates:    "/appraisals/templates/",
+    template:     (id: string) => `/appraisals/templates/${id}/`,
+    duplicate:    (id: string) => `/appraisals/templates/${id}/duplicate/`,
+    cycles:       "/appraisals/cycles/",
+    cycle:        (id: string) => `/appraisals/cycles/${id}/`,
+    preview:      (id: string) => `/appraisals/cycles/${id}/preview/`,
+    cycleAction:  (id: string, action: "launch" | "close" | "cancel") => `/appraisals/cycles/${id}/${action}/`,
+    records:      "/appraisals/records/",
+    record:       (id: string) => `/appraisals/records/${id}/`,
+    recordAction: (id: string, action: "save" | "submit" | "return" | "acknowledge" | "reopen" | "reassign") =>
+                    `/appraisals/records/${id}/${action}/`,
+    my:           "/appraisals/my/",
+    dashboard:    "/appraisals/dashboard/",
+    reports:      "/appraisals/reports/",
+  },
+
+  // Projects & Timesheets ('projects' module)
+  projects: {
+    list:        "/projects/",
+    detail:      (id: string) => `/projects/${id}/`,
+    suggestCode: "/projects/suggest-code/",
+    settings:    "/projects/settings/",
+    employees:   "/projects/employees/",
+    members:     (id: string) => `/projects/${id}/members/`,
+    member:      (id: string) => `/projects/members/${id}/`,
+  },
+  timesheets: {
+    list:   "/timesheets/",
+    day:    "/timesheets/day/",
+    detail: (id: string) => `/timesheets/${id}/`,
+    history: (id: string) => `/timesheets/${id}/history/`,
+    action: (id: string, action: "submit" | "approve" | "reject" | "return" | "reopen") => `/timesheets/${id}/${action}/`,
+  },
+
   workFromHome: {
     requests:            "/wfh/requests/",
     requestDetail:       (id: string) => `/wfh/requests/${id}/`,
@@ -538,6 +592,16 @@ export const API = {
 
     // Branch payroll status overview (admin only)
     branchStatus: "/payroll/branch-status/",
+
+    // Payroll attendance approval rules, per-user payroll branch access,
+    // approver reassignment and multi-branch processing
+    approvalRules: "/payroll/approval-rules/",
+    approvalRule: (id: string) => `/payroll/approval-rules/${id}/`,
+    accessScopes: "/payroll/access-scopes/",
+    accessScope: (userId: string) => `/payroll/access-scopes/${userId}/`,
+    myAccessScope: "/payroll/access-scopes/me/",
+    reassignApprover: (id: string) => `/payroll/cycles/${id}/reassign-approver/`,
+    processBatch: "/payroll/cycles/process-batch/",
   },
 
   dashboard: {

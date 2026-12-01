@@ -16,8 +16,8 @@ from __future__ import annotations
 
 from apps.tenants.models import (
     MODULE_ANNOUNCEMENTS, MODULE_ASSESSMENTS, MODULE_ASSETS, MODULE_ATTENDANCE, MODULE_DOCUMENTS,
-    MODULE_EXPENSES, MODULE_FACE_ATTENDANCE, MODULE_LEAVE, MODULE_PAYROLL, MODULE_RECRUITMENT,
-    MODULE_SEPARATION, MODULE_TRAINING, MODULE_VOICE_COMMANDS, MODULE_WFH,
+    MODULE_APPRAISAL, MODULE_EXPENSES, MODULE_FACE_ATTENDANCE, MODULE_LEAVE, MODULE_PAYROLL, MODULE_PERFORMANCE,
+    MODULE_PROJECTS, MODULE_RECRUITMENT, MODULE_SEPARATION, MODULE_TRAINING, MODULE_VOICE_COMMANDS, MODULE_WFH,
 )
 
 CORE, MODULE, DISPLAY, COMING_SOON = 'core', 'module', 'display', 'coming_soon'
@@ -44,6 +44,10 @@ FEATURES: list[dict] = [
     # Course tests reuse Assessments' MCQ questions and scoring.
     {'key': MODULE_TRAINING, 'label': 'Training & Learning', 'category': 'Talent', 'kind': MODULE,
      'depends_on': [MODULE_ASSESSMENTS]},
+    # Independent: either can be sold alone; with both, appraisals can include goals.
+    {'key': MODULE_PERFORMANCE, 'label': 'Performance Management', 'category': 'Talent', 'kind': MODULE},
+    {'key': MODULE_APPRAISAL, 'label': 'Appraisal Cycles', 'category': 'Talent', 'kind': MODULE},
+    {'key': MODULE_PROJECTS, 'label': 'Projects & Timesheets', 'category': 'Time', 'kind': MODULE},
     {'key': MODULE_SEPARATION, 'label': 'Exit Management (Separation)', 'category': 'Core HR', 'kind': MODULE},
     {'key': MODULE_DOCUMENTS, 'label': 'Document Management', 'category': 'Core HR', 'kind': MODULE},
     {'key': MODULE_ASSETS, 'label': 'Asset Management', 'category': 'Operations', 'kind': MODULE},
@@ -58,8 +62,6 @@ FEATURES: list[dict] = [
     {'key': 'priority_support', 'label': 'Priority Support', 'category': 'Platform', 'kind': DISPLAY},
     # ── Not built yet ──
     {'key': 'tds', 'label': 'TDS Workflows', 'category': 'Payroll', 'kind': COMING_SOON},
-    {'key': 'performance', 'label': 'Performance Management', 'category': 'Talent', 'kind': COMING_SOON},
-    {'key': 'appraisal', 'label': 'Appraisal Cycles', 'category': 'Talent', 'kind': COMING_SOON},
     {'key': 'advanced_reports', 'label': 'Advanced Reports', 'category': 'Reports', 'kind': COMING_SOON},
     {'key': 'hr_analytics', 'label': 'Advanced HR Analytics', 'category': 'Reports', 'kind': COMING_SOON},
     {'key': 'roster', 'label': 'Shift Roster Planning', 'category': 'Time', 'kind': COMING_SOON},
@@ -97,8 +99,9 @@ DESCRIPTIONS = {
     'advanced_rbac': 'Finer-grained roles and branch-level access control.',
     'priority_support': 'Faster responses from the support team.',
     'tds': 'Income-tax (TDS) declarations and calculations.',
-    'performance': 'Goals, reviews and performance tracking.',
-    'appraisal': 'Periodic appraisal cycles and ratings.',
+    MODULE_PERFORMANCE: 'Employee goals, progress tracking and performance feedback.',
+    MODULE_APPRAISAL: 'Appraisal cycles with review templates, self, manager and final reviews, and ratings.',
+    MODULE_PROJECTS: 'Projects, employee project assignment and daily project-wise timesheets with approval.',
     MODULE_TRAINING: 'Training courses with videos and documents, assignment, progress tracking and assessments.',
     'advanced_reports': 'Custom report builder across modules.',
     'hr_analytics': 'Workforce analytics and insights.',

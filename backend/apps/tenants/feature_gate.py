@@ -16,6 +16,7 @@ from apps.tenants.models import (
     MODULE_ANNOUNCEMENTS, MODULE_ASSESSMENTS, MODULE_ATTENDANCE, MODULE_EXPENSES,
     MODULE_FACE_ATTENDANCE, MODULE_LEAVE, MODULE_PAYROLL, MODULE_RECRUITMENT,
     MODULE_SEPARATION, MODULE_VOICE_COMMANDS, MODULE_DOCUMENTS, MODULE_ASSETS, MODULE_WFH, MODULE_TRAINING,
+    MODULE_PERFORMANCE, MODULE_APPRAISAL, MODULE_PROJECTS,
 )
 
 # Order matters — more specific prefixes must come before broader ones
@@ -40,6 +41,10 @@ MODULE_URL_PREFIXES = (
     ('/api/voice/',          MODULE_VOICE_COMMANDS),
     ('/api/assessments/',    MODULE_ASSESSMENTS),
     ('/api/training/',       MODULE_TRAINING),
+    ('/api/performance/',    MODULE_PERFORMANCE),
+    ('/api/appraisals/',     MODULE_APPRAISAL),
+    ('/api/projects/',       MODULE_PROJECTS),
+    ('/api/timesheets/',     MODULE_PROJECTS),
 )
 
 
