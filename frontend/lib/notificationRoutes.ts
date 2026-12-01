@@ -25,6 +25,9 @@ export const MODULE_ROUTES: Record<NotificationModule, string> = {
   timesheet:      "/dashboard/ess?tab=timesheet",
 };
 
+/** Payroll attendance sign-off (Approvals > Attendance Approval). */
+const PAYROLL_SIGNOFF_ROUTE = "/dashboard/approvals?section=attendance";
+
 /** Where a notice that asks the person to ACT as an approver opens: the approvals screens (and the Attendance corrections tab for a
  *  regularization), never the person's own pages. A module not listed here has no approver screen and uses MODULE_ROUTES. */
 export const APPROVER_ROUTES: Partial<Record<NotificationModule, string>> = {
@@ -35,7 +38,8 @@ export const APPROVER_ROUTES: Partial<Record<NotificationModule, string>> = {
   regularization: "/dashboard/attendance?tab=corrections",
   separation:     "/dashboard/separation",
   facial_recognition: "/dashboard/approvals?section=face_registration",
-  payroll:        "/dashboard/payroll",
+  // A payroll notice to an approver is a cycle's attendance sign-off (manager L1 or HR L2): both happen on this tab.
+  payroll:        PAYROLL_SIGNOFF_ROUTE,
 };
 
 /** System notifications that concern one employee carry a `reference_id` saying where to go. */
@@ -59,6 +63,8 @@ function timesheetRoute({ notification_type: type, reference_id: reference }: Pi
     every other module keeps its fixed page, and an unknown module falls back to the dashboard. */
 export function notificationRoute(notification: Pick<Notification, "module" | "reference_id"> & Partial<Pick<Notification, "notification_type" | "is_for_approver">>): string {
   if (notification.module === "timesheet") return timesheetRoute(notification);
+  // Sign-off requests and reminders, including ones sent before they were flagged is_for_approver (those opened the person's own payslips).
+  if (notification.module === "payroll" && notification.notification_type === "payroll_approval") return PAYROLL_SIGNOFF_ROUTE;
   if (notification.module === "system") {
     const reference = notification.reference_id ?? "";
     if (reference === OWN_PROFILE_REFERENCE) return "/dashboard"; // the employee's own welcome notice opens the dashboard

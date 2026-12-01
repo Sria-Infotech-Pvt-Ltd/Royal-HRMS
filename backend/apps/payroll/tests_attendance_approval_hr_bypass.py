@@ -234,3 +234,90 @@ class ManagersConfiguredExistingFlowTests(TestCase):
         cycle.refresh_from_db()
         self.assertEqual(cycle.status, PayrollCycle.STATUS_ATTENDANCE_APPROVED)
         self.assertIsNone(cycle.hr_self_approved_at, 'A normal L2 approval without self_approve must not set hr_self_approved_at.')
+
+
+class ReportingManagerWithoutTeamSeatTests(TestCase):
+    """A reporting manager whose seat is NOT a team-manager seat (can_manage_team=False) is still given a sign-off row — the
+    cycle waits on them and they are emailed every day — so they must be able to see the cycle, their own team's attendance,
+    and approve. Before the fix the list and summary refused them, so the email pointed at a screen with nothing on it."""
+
+    def setUp(self):
+        cache.clear()
+        PayrollSettings.objects.update_or_create(pk=1, defaults={'approval_levels': PayrollSettings.APPROVAL_L1_L2})
+        self.branch = _make_branch('RMNS1', 'Reporting Manager Branch')
+        hr = make_user(
+            'hr-rmns@test.com', role=make_role('hr_rmns_test', permission_codenames=['payroll.create', 'payroll.view', 'payroll.edit']),
+            password='TestPass123!', branch=self.branch.branch_name,
+        )
+        self.manager = make_user(
+            'manager-rmns@test.com', role=make_role('plain_manager_rmns_test', permission_codenames=['leave.approve']),
+            password='TestPass123!', branch=self.branch.branch_name,
+        )
+        self.report = make_user(
+            'report-rmns@test.com', role=make_role('employee_rmns_test'), password='TestPass123!',
+            branch=self.branch.branch_name, employee_id='RMNS001', reporting_manager=self.manager,
+            onboarding_status=User.ONBOARDING_COMPLETE,
+        )
+        self.other = make_user(
+            'other-rmns@test.com', role=make_role('other_rmns_test'), password='TestPass123!',
+            branch=self.branch.branch_name, employee_id='RMNS002', onboarding_status=User.ONBOARDING_COMPLETE,
+        )
+        hr_client = APIClient()
+        _login(hr_client, hr.email)
+        resp = hr_client.post(
+            reverse('payroll-cycle-list'),
+            {'cycle_start': '2026-03-01', 'cycle_end': '2026-03-31', 'pay_date': '2026-04-01'},
+            format='json',
+        )
+        assert resp.status_code == 201, resp.data
+        self.cycle_id = resp.data['data']['id']
+        self.client = APIClient()
+        _login(self.client, self.manager.email)
+
+    def test_precondition_row_exists_although_the_seat_cannot_manage_a_team(self):
+        from core.access import can_manage_team
+        self.assertFalse(can_manage_team(self.manager))
+        self.assertTrue(ManagerAttendanceApproval.objects.filter(cycle_id=self.cycle_id, manager=self.manager).exists())
+
+    def test_the_cycle_is_listed_for_them(self):
+        resp = self.client.get(reverse('payroll-pending-approval'))
+        self.assertEqual(resp.status_code, 200, resp.data)
+        self.assertIn(str(self.cycle_id), [c['id'] for c in resp.data['data']])
+
+    def test_summary_shows_only_their_own_reportees(self):
+        from apps.attendance.models import AttendanceRecord
+        for employee in (self.report, self.other):
+            AttendanceRecord.objects.create(employee=employee, date=datetime.date(2026, 3, 2), status='present')
+        resp = self.client.get(reverse('payroll-attendance-summary', args=[self.cycle_id]))
+        self.assertEqual(resp.status_code, 200, resp.data)
+        self.assertEqual([e['employee_id'] for e in resp.data['data']['employees']], ['RMNS001'])
+        self.assertTrue(resp.data['data']['cycle']['current_user_pending'])
+
+    def test_daily_drill_down_is_limited_to_their_reportees(self):
+        own = self.client.get(reverse('payroll-employee-daily', args=[self.cycle_id, 'RMNS001']))
+        self.assertEqual(own.status_code, 200, own.data)
+        other = self.client.get(reverse('payroll-employee-daily', args=[self.cycle_id, 'RMNS002']))
+        self.assertEqual(other.status_code, 403)
+
+    def test_they_can_approve_and_l1_completes(self):
+        resp = self.client.post(reverse('payroll-approve-attendance', args=[self.cycle_id]), {'level': 'L1'}, format='json')
+        self.assertEqual(resp.status_code, 200, resp.data)
+        self.assertIsNotNone(PayrollCycle.objects.get(pk=self.cycle_id).attendance_approved_by_l1_id)
+        # Once approved, the cycle is no longer waiting on them.
+        listed = self.client.get(reverse('payroll-pending-approval'))
+        self.assertNotIn(str(self.cycle_id), [c['id'] for c in listed.data['data']])
+
+    def test_someone_with_no_assignment_gets_an_empty_list_and_no_summary(self):
+        client = APIClient()
+        _login(client, self.other.email)
+        listed = client.get(reverse('payroll-pending-approval'))
+        self.assertEqual(listed.status_code, 200, listed.data)
+        self.assertEqual(listed.data['data'], [])
+        summary = client.get(reverse('payroll-attendance-summary', args=[self.cycle_id]))
+        self.assertEqual(summary.status_code, 403)
+
+    def test_the_bell_notice_is_flagged_for_the_approver(self):
+        from apps.notifications.models import Notification
+        notice = Notification.objects.filter(user=self.manager, notification_type='payroll_approval').first()
+        self.assertIsNotNone(notice)
+        self.assertTrue(notice.is_for_approver)

@@ -31,10 +31,12 @@ def _notify(user, title: str, message: str, ref_id: str = '') -> None:
         from apps.notifications.signals import _category_enabled, _push_live
         if not _category_enabled(user, 'payroll'):
             return
+        # Every notice sent from here asks the person to sign off a cycle, so it opens the approver screen
+        # (Approvals > Attendance Approval), not the person's own payslips.
         notification = Notification.objects.create(
             user=user, title=title, message=message,
             notification_type='payroll_approval', module='payroll',
-            reference_id=ref_id,
+            reference_id=ref_id, is_for_approver=True,
         )
         _push_live(notification)
     except Exception:
