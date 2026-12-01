@@ -83,6 +83,10 @@ interface RulesData {
   /** False for a Branch Admin: only their own branch's rule is editable. */
   is_company_admin: boolean;
   editable_branches: { id: string; branch_name: string }[] | null;
+  /** May set Payroll Branch Access: System Admin, or a Branch Admin holding settings.edit. */
+  can_manage_access?: boolean;
+  /** Every active branch, for the Payroll Branch Access picker. */
+  access_branches?: { id: string; branch_name: string }[];
 }
 
 interface RuleForm {
@@ -212,7 +216,7 @@ function RulesCard({ opts, data, loading, error, refetch }: {
 
 // ── Payroll branch access ────────────────────────────────────────────────────
 
-function AccessCard({ opts }: { opts: ReturnType<typeof useOptions> }) {
+function AccessCard({ opts, branches }: { opts: ReturnType<typeof useOptions>; branches: Option[] }) {
   const { data, loading, error, refetch } = useFetch<AccessRow[]>(API.payroll.accessScopes);
   const [form, setForm] = useState<{ user_id: string; scope: string; branch_ids: string[] } | null>(null);
   const [busy, setBusy] = useState(false);
@@ -286,7 +290,7 @@ function AccessCard({ opts }: { opts: ReturnType<typeof useOptions> }) {
             <div className="field-group mb-16">
               <label className="field-label">Additional branches * <span style={{ fontWeight: 400, color: "var(--on-variant)" }}>(their own branch is always included)</span></label>
               <div style={{ display: "flex", flexDirection: "column", gap: 6, maxHeight: 200, overflowY: "auto" }}>
-                {opts.branches.map(b => (
+                {branches.map(b => (
                   <label key={b.id} style={{ display: "flex", gap: 8, fontSize: 13, alignItems: "center" }}>
                     <input type="checkbox" checked={form.branch_ids.includes(b.id)}
                       onChange={e => setForm(f => f ? { ...f, branch_ids: e.target.checked ? [...f.branch_ids, b.id] : f.branch_ids.filter(x => x !== b.id) } : f)} />
@@ -307,7 +311,11 @@ export default function PayrollApprovalSettings() {
   const { data, loading, error, refetch } = useFetch<RulesData>(API.payroll.approvalRules);
   return (<>
     <RulesCard opts={opts} data={data} loading={loading} error={error} refetch={refetch} />
-    {/* Payroll branch access: System Admin only (a Branch Admin must not widen their own scope). */}
-    {data?.is_company_admin && <AccessCard opts={opts} />}
+    {/* Payroll branch access: System Admin, or a Branch Admin whose role holds settings.edit. */}
+    {(data?.is_company_admin || data?.can_manage_access) && (
+      <AccessCard opts={opts} branches={data?.access_branches?.length
+        ? data.access_branches.map(b => ({ id: b.id, label: b.branch_name }))
+        : opts.branches} />
+    )}
   </>);
 }

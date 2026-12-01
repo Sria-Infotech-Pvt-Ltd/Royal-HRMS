@@ -34,7 +34,7 @@ from apps.payroll.services_payroll_approval import (
     can_reassign_approvers, cycle_in_scope, is_company_admin, is_configured, manageable_rule_branch_ids,
     scope_summary,
 )
-from core.permissions import has_perm
+from core.permissions import can_edit_settings, has_perm
 from core.responses import error, get_client_ip, success
 
 logger = logging.getLogger(__name__)
@@ -112,6 +112,12 @@ class PayrollApprovalRuleView(APIView):
             # Branch Admin: the branch(es) they may set a rule for (None = any branch).
             'editable_branches': None if ids is None else [
                 {'id': str(b.pk), 'branch_name': b.branch_name} for b in Branch.objects.filter(pk__in=ids)],
+            # Payroll Branch Access: System Admin and a Branch Admin whose role holds settings.edit.
+            'can_manage_access': _can_manage_access(request.user),
+            'access_branches': [
+                {'id': str(b.pk), 'branch_name': b.branch_name}
+                for b in Branch.objects.filter(status=Branch.STATUS_ACTIVE).order_by('branch_name')
+            ] if _can_manage_access(request.user) else [],
         })
 
     def put(self, request):
@@ -210,11 +216,17 @@ def _scope_out(s: PayrollAccessScope) -> dict:
     }
 
 
+def _can_manage_access(user) -> bool:
+    """Who may set Payroll Branch Access (for anyone, themselves included):
+    a company administrator, or a Branch Admin whose role holds settings.edit."""
+    return is_company_admin(user) or can_edit_settings(user)
+
+
 class PayrollAccessScopeView(APIView):
     permission_classes = [IsAuthenticated]
 
     def get(self, request):
-        if not is_company_admin(request.user):
+        if not _can_manage_access(request.user):
             return _deny()
         rows = (PayrollAccessScope.objects.select_related('user', 'updated_by').prefetch_related('branches')
                 .exclude(scope=PayrollAccessScope.SCOPE_OWN).order_by('user__full_name'))
@@ -223,7 +235,7 @@ class PayrollAccessScopeView(APIView):
     def put(self, request):
         """Set one user's payroll branch access. It widens branches only: the
         user still needs payroll permissions, and gets no approval rights."""
-        if not is_company_admin(request.user):
+        if not _can_manage_access(request.user):
             return _deny()
         user = _active_user(request.data.get('user_id'))
         if user is None:
@@ -256,7 +268,7 @@ class PayrollAccessScopeDetailView(APIView):
     permission_classes = [IsAuthenticated]
 
     def delete(self, request, user_id):
-        if not is_company_admin(request.user):
+        if not _can_manage_access(request.user):
             return _deny()
         row = PayrollAccessScope.objects.filter(user_id=_uuid(user_id)).select_related('user').first()
         if row is None:

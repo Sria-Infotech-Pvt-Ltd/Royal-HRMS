@@ -407,6 +407,7 @@ class PayrollApprovalRuleTests(_BranchPayrollFixture):
         self.assertEqual(set(cycle.manager_approvals.values_list('manager_id', flat=True)), {self.mgr_s.pk})
 
     def test_only_administrators_change_rules_and_payroll_access(self):
+        # Branch Admin role without settings.edit: neither rules nor payroll branch access.
         sba = self.api(self.surat_admin)
         self.assertEqual(sba.put(reverse('payroll-approval-rules'), {'l1_type': 'reporting_manager',
                                                                     'l2_type': 'branch_admin'},
@@ -514,9 +515,16 @@ class BranchAdminPayrollSettingsTests(_BranchPayrollFixture):
         self.assertEqual({(r['branch']['branch_name'] if r['branch'] else None, r['editable']) for r in d['rules']},
                          {(None, False), ('PA Surat', True)})                              # Hyderabad not shown
         self.assertEqual(c.delete(reverse('payroll-approval-rule-detail', args=[hyd_rule['id']])).status_code, 403)
-        self.assertEqual(c.get(reverse('payroll-access-scopes')).status_code, 403)
-        self.assertEqual(c.put(reverse('payroll-access-scopes'), {'user_id': str(self.sba.pk), 'scope': 'all'},
-                               format='json').status_code, 403)
+        # Payroll Branch Access: allowed for this Branch Admin, their own access included.
+        self.assertTrue(d['can_manage_access'])
+        self.assertEqual({b['branch_name'] for b in d['access_branches']} >= {'PA Surat', 'PA Hyderabad'}, True)
+        self.assertEqual(c.get(reverse('payroll-access-scopes')).status_code, 200)
+        self.assertEqual(c.put(reverse('payroll-access-scopes'), {
+            'user_id': str(self.sba.pk), 'scope': 'selected', 'branch_ids': [str(self.hyd.pk)]},
+            format='json').status_code, 200)
+        me = c.get(reverse('payroll-access-scope-me')).data['data']
+        self.assertEqual(sorted(b['branch_name'] for b in me['branches']), ['PA Hyderabad', 'PA Surat'])
+        self.assertEqual(c.delete(reverse('payroll-access-scope-detail', args=[self.sba.pk])).status_code, 200)
 
     def test_reassigns_only_on_own_branch(self):
         self.rule(l1_type='employee', l1_user_id=str(self.mgr_s.pk), l2_type='branch_admin')
