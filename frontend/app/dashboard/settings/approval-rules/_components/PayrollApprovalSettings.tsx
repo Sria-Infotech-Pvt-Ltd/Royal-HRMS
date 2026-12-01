@@ -176,8 +176,17 @@ function RulesCard({ opts, data, loading, error, refetch }: {
             <button className="btn btn-primary" onClick={save} disabled={busy}>{busy ? "Saving…" : "Save rule"}</button>
           </>}>
           {err && <div className="alert alert-error mb-16"><i className="ti ti-alert-circle" /> {err}</div>}
-          <Select label="Applies to" value={form.branch_id} onChange={set("branch_id")}
-            placeholder={companyAdmin ? "Company default (all branches)" : "— Select your branch —"} options={branchOptions} />
+          {companyAdmin ? (
+            <Select label="Applies to" value={form.branch_id} onChange={set("branch_id")}
+              placeholder="Company default (all branches)" options={branchOptions} />
+          ) : (
+            /* Branch Admin: always their own branch — shown, not chosen. */
+            <div className="field-group mb-16">
+              <label className="field-label">Applies to</label>
+              <input className="field-input" readOnly
+                value={branchOptions.find(b => b.id === form.branch_id)?.label ?? branchOptions[0]?.label ?? "Your branch"} />
+            </div>
+          )}
           <Select label="L1 approver *" value={form.l1_type} onChange={set("l1_type")} placeholder="— Select —"
             options={Object.entries(L1_LABEL).map(([id, label]) => ({ id, label }))} />
           {form.l1_type === "role" && <Select label="L1 role *" value={form.l1_role_id} onChange={set("l1_role_id")} placeholder="— Select role —" options={opts.roles} />}
@@ -191,6 +200,7 @@ function RulesCard({ opts, data, loading, error, refetch }: {
           {form.l2_type === "role" && <Select label="L2 role *" value={form.l2_role_id} onChange={set("l2_role_id")} placeholder="— Select role —" options={opts.roles} />}
           {form.l2_type === "employee" && <Select label="L2 employee *" value={form.l2_user_id} onChange={set("l2_user_id")} placeholder="— Select employee —" options={opts.employees} />}
           <div style={{ fontSize: 12, color: "var(--on-variant)" }}>
+            The same person may be chosen for L1 and L2 (they then approve both stages).
             Approvers approve without needing payroll permissions; this grants no other access.
             L2 applies when Payroll Settings require L1 + L2. Employees without a reporting manager are reviewed at L2.
           </div>

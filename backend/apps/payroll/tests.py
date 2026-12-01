@@ -499,3 +499,17 @@ class BranchAdminPayrollSettingsTests(_BranchPayrollFixture):
                                 {**body, 'approval_id': str(h.manager_approvals.get().pk)}, format='json').status_code, 403)
         self.assertEqual(c.post(reverse('payroll-reassign-approver', args=[s.pk]),
                                 {**body, 'approval_id': str(s.manager_approvals.get().pk)}, format='json').status_code, 200)
+
+
+class SamePersonBothLevelsTests(_BranchPayrollFixture):
+
+    def test_one_employee_can_be_l1_and_l2(self):
+        self.rule(l1_type='employee', l1_user_id=str(self.checker.pk),
+                  l2_type='employee', l2_user_id=str(self.checker.pk))
+        cycle = PayrollCycle.objects.get(pk=self.create_cycle(self.surat_admin).data['data']['id'])
+        self.assertEqual(self.approve(self.checker, cycle, 'L1').status_code, 200)
+        pending = self.api(self.checker).get(reverse('payroll-pending-approval')).data['data']
+        self.assertEqual([c['id'] for c in pending], [str(cycle.pk)])             # now waiting for their L2
+        self.assertEqual(self.approve(self.checker, cycle, 'L2').status_code, 200)
+        cycle.refresh_from_db()
+        self.assertEqual(cycle.status, PayrollCycle.STATUS_ATTENDANCE_APPROVED)
