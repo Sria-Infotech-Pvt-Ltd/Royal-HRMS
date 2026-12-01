@@ -10,6 +10,7 @@ from decimal import Decimal
 from django.core.management.base import BaseCommand
 from django.db import transaction
 
+from apps.payroll.models import PayrollSettings
 from apps.payroll.models_pay_component import PayComponent
 from apps.payroll.models_pay_structure import PayStructure, PayStructureComponent
 from apps.payroll.models_payroll_period import PayrollPeriod
@@ -41,7 +42,14 @@ class Command(BaseCommand):
                 name=name, category=kind, calculation_method=method, formula=formula, condition=condition, default_value=amount,
                 depends_on_payment_days=prorated, is_taxable=taxable, variable_based_on_taxable_salary=is_tax,
                 display_order=order, status=PayComponent.STATUS_PUBLISHED,
+                # Live payroll keeps paise (13846.15). A prorated amount must not be rounded to the whole rupee or the two sides
+                # differ by up to a rupee per component, so prorated components start with "No rounding".
+                rounding_mode='none' if prorated else 'round',
             ))
+        settings, _ = PayrollSettings.objects.get_or_create()
+        if settings.net_pay_rounding != PayrollSettings.ROUND_NONE:     # live payroll stores net pay as calculated (paise), not rounded
+            settings.net_pay_rounding = PayrollSettings.ROUND_NONE
+            settings.save(update_fields=['net_pay_rounding', 'updated_at'])
         structure, created = PayStructure.objects.get_or_create(code='DEMO-STAFF', defaults={'name': 'Staff (demo)'})
         if created:
             for order, row in enumerate(COMPONENTS, start=1):

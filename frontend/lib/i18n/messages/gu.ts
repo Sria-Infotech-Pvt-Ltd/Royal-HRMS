@@ -7813,4 +7813,10 @@ export const GUJARATI: Readonly<Record<string, string>> = {
   "Calendar days of the month": "મહિનાના કેલેન્ડર દિવસ",
   "Calendar days minus holidays": "કેલેન્ડર દિવસ બાદ રજાઓ",
   "Each day of unpaid leave takes one of these days off. Payment days never go below 0.": "બિનપગારી રજાનો દરેક દિવસ આમાંથી એક દિવસ ઘટાડે છે. ચુકવણી દિવસ 0 થી નીચે જતા નથી.",
+  "{count} employees failed and will not be paid in this run": "{count} કર્મચારીઓ નિષ્ફળ ગયા અને આ રનમાં તેમને ચુકવણી થશે નહીં",
+  "I confirm they are left out of this payroll.": "હું પુષ્ટિ કરું છું કે તેઓ આ પેરોલમાંથી બાકાત છે.",
+  "Reason for cancelling": "રદ કરવાનું કારણ",
+  "Confirm cancel": "રદ કરવાની પુષ્ટિ કરો",
+  "Keep entry": "એન્ટ્રી રાખો",
+  "Give a reason for cancelling.": "રદ કરવાનું કારણ આપો.",
 };

@@ -201,3 +201,20 @@ After each phase: stop and give the 4-part summary; wait for "continue".
 Payroll Entry (bulk run): Filters: company, payroll period / start-end dates, frequency, branch, department, designation. Actions: Get
 Employees, Create Draft Salary Slips, Submit Salary Slips, Make Accrual Journal Entry, Make Bank/Payment Entry (Phase 5). Background job
 for large employee counts, progress status, per-employee error reporting.
+
+## 10. Phase 3 fix set (2026-12-01)
+
+1. Failed employees: the approver must tick "N employees failed and will not be paid in this run"; the screen no longer sends the
+   acknowledgement by itself. The backend records `payroll_entry_failed_acknowledged` (user, time, failed count) in the audit log.
+2. Cancel: a draft entry needs `payroll.edit`; a SUBMITTED entry needs `payroll.approve`, and its preparer or slip-run starter can never cancel it
+   (backend, tested). The cancel reason is typed on the screen (no browser prompt).
+3. Rounding for real data: `seed_payroll_setup_demo` now gives prorated components "No rounding" and sets net pay rounding to "No rounding"
+   (live payroll stores net pay as gross minus deductions, paise kept, no rupee rounding). CTC conversion compares prorated rows without rounding
+   and lists `rounding_warnings` for any prorated component of the chosen structure that still rounds to the rupee in real slips.
+4. HRA test change 3840 -> 6640 (mid-month revision on the 15th, April 2026, 30 days). Assignment 1: base 30,000 from 1 Apr to 14 Apr (14 days);
+   assignment 2: base 36,000 from 15 Apr (16 days). BASIC = base x 50%, prorated: 15,000 x 14/30 = 7,000 and 18,000 x 16/30 = 9,600, so BASIC = 16,600.
+   HRA = BASIC x 40%. OLD rule (last assignment only): 9,600 x 40% = 3,840. NEW rule (combined amount): 16,600 x 40% = 6,640.
+5. Fixed-26 coverage: `tests_fixed26_scenarios.py` repeats the leaver, half-day, holiday, attendance-basis and revision scenarios on fixed 26.
+6. Filters: branch, department, designation (all three) tested in `tests_entry_rules.py`. Company is the single company; frequency is monthly only.
+7. Test labels: permissions tests are `apps.accounts.tests_permission_registry` and `apps.accounts.tests_directory_permissions` (there is no `tests_permissions`).
+8. B.9 text added above (section 9).

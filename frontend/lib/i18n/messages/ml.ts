@@ -7813,4 +7813,10 @@ export const MALAYALAM: Readonly<Record<string, string>> = {
   "Calendar days of the month": "മാസത്തിലെ കലണ്ടർ ദിവസങ്ങൾ",
   "Calendar days minus holidays": "കലണ്ടർ ദിവസങ്ങൾ കുറച്ച് അവധികൾ",
   "Each day of unpaid leave takes one of these days off. Payment days never go below 0.": "ശമ്പളമില്ലാത്ത അവധിയുടെ ഓരോ ദിവസവും ഇതിൽ ഒരു ദിവസം കുറയ്ക്കുന്നു. പേയ്‌മെന്റ് ദിവസങ്ങൾ 0-ൽ താഴെ പോകില്ല.",
+  "{count} employees failed and will not be paid in this run": "{count} ജീവനക്കാർ പരാജയപ്പെട്ടു, ഈ റണ്ണിൽ അവർക്ക് പണം നൽകില്ല",
+  "I confirm they are left out of this payroll.": "അവരെ ഈ പേറോളിൽ നിന്ന് ഒഴിവാക്കിയതായി ഞാൻ സ്ഥിരീകരിക്കുന്നു.",
+  "Reason for cancelling": "റദ്ദാക്കാനുള്ള കാരണം",
+  "Confirm cancel": "റദ്ദാക്കൽ സ്ഥിരീകരിക്കുക",
+  "Keep entry": "എൻട്രി നിലനിർത്തുക",
+  "Give a reason for cancelling.": "റദ്ദാക്കാനുള്ള കാരണം നൽകുക.",
 };

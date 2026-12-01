@@ -15,9 +15,10 @@ from django.utils import timezone
 
 from apps.payroll.models_payroll_entry import PayrollEntry, PayrollEntryEmployee
 from apps.payroll.models_salary_slip import SalarySlip
-from apps.payroll.services_payroll_entry import EntryError, SeparationOfDutiesError, refresh_counts
+from apps.payroll.services_payroll_entry import EntryError, EntryPermissionError, SeparationOfDutiesError, refresh_counts
 from apps.payroll.services_salary_masters import audit
 from apps.payroll.services_salary_slip import cancel_slip, submit_slip
+from core.permissions import has_perm
 
 
 def _locked(entry_id) -> PayrollEntry:
@@ -34,8 +35,11 @@ def submit_entry(entry_id, user, acknowledge_failed: bool = False) -> PayrollEnt
             raise EntryError(f'Only an entry whose slips are created can be submitted. This one is {entry.get_status_display().lower()}.')
         if entry.employees.filter(status=PayrollEntryEmployee.STATUS_PENDING).exists():
             raise EntryError('Some employees have not been processed yet.')
-        if entry.employees.filter(status=PayrollEntryEmployee.STATUS_FAILED).exists() and not acknowledge_failed:
-            raise EntryError('Some employees failed. Fix and retry them, or confirm that they are left out of this payroll.')
+        failed_count = entry.employees.filter(status=PayrollEntryEmployee.STATUS_FAILED).count()
+        if failed_count and not acknowledge_failed:
+            raise EntryError(f'{failed_count} employees failed and will not be paid in this run. Fix and retry them, or confirm that they are left out.')
+        if failed_count:
+            audit(user, 'payroll_entry_failed_acknowledged', entry, {'failed_count': failed_count, 'confirmed_at': timezone.now().isoformat()})
         rows = entry.employees.filter(status=PayrollEntryEmployee.STATUS_CREATED).select_related('slip', 'slip__employee')
         for row in rows:
             if row.slip.status == SalarySlip.STATUS_DRAFT:
@@ -49,7 +53,9 @@ def submit_entry(entry_id, user, acknowledge_failed: bool = False) -> PayrollEnt
 
 
 def cancel_entry(entry_id, user, reason: str) -> PayrollEntry:
-    """Cancel the entry and its live slips. A reason is required; the rows and slips stay as the audit trail."""
+    """Cancel the entry and its live slips. A reason is required; the rows and slips stay as the audit trail.
+    A draft (not yet submitted) entry needs payroll.edit. A SUBMITTED entry needs payroll.approve, and the person who prepared it
+    or started its slip run can never cancel it (same separation of duties as submitting)."""
     reason = (reason or '').strip()
     if not reason:
         raise EntryError('Give a reason for cancelling.')
@@ -57,6 +63,13 @@ def cancel_entry(entry_id, user, reason: str) -> PayrollEntry:
         entry = _locked(entry_id)
         if entry.status == PayrollEntry.STATUS_CANCELLED:
             raise EntryError('This entry is already cancelled.')
+        if entry.status == PayrollEntry.STATUS_SUBMITTED:
+            if user.pk in (entry.prepared_by_id, entry.run_by_id):
+                raise SeparationOfDutiesError('You prepared this payroll entry, so someone else must cancel it once it is submitted.')
+            if not has_perm(user, 'payroll.approve'):
+                raise EntryPermissionError('Cancelling a submitted payroll entry needs the payroll.approve permission.')
+        elif not has_perm(user, 'payroll.edit'):
+            raise EntryPermissionError('Cancelling a draft payroll entry needs the payroll.edit permission.')
         rows = entry.employees.exclude(slip__isnull=True).select_related('slip', 'slip__employee')
         for row in rows:
             if row.slip.status != SalarySlip.STATUS_CANCELLED:

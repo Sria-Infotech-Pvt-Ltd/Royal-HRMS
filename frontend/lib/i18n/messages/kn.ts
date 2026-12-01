@@ -7813,4 +7813,10 @@ export const KANNADA: Readonly<Record<string, string>> = {
   "Calendar days of the month": "ತಿಂಗಳ ಕ್ಯಾಲೆಂಡರ್ ದಿನಗಳು",
   "Calendar days minus holidays": "ಕ್ಯಾಲೆಂಡರ್ ದಿನಗಳು ಮೈನಸ್ ರಜೆಗಳು",
   "Each day of unpaid leave takes one of these days off. Payment days never go below 0.": "ವೇತನರಹಿತ ರಜೆಯ ಪ್ರತಿ ದಿನ ಇದರಲ್ಲಿ ಒಂದು ದಿನವನ್ನು ಕಡಿಮೆ ಮಾಡುತ್ತದೆ. ಪಾವತಿ ದಿನಗಳು 0 ಕ್ಕಿಂತ ಕಡಿಮೆಯಾಗುವುದಿಲ್ಲ.",
+  "{count} employees failed and will not be paid in this run": "{count} ಉದ್ಯೋಗಿಗಳು ವಿಫಲರಾದರು ಮತ್ತು ಈ ರನ್‌ನಲ್ಲಿ ಅವರಿಗೆ ಪಾವತಿ ಇರುವುದಿಲ್ಲ",
+  "I confirm they are left out of this payroll.": "ಅವರನ್ನು ಈ ವೇತನಪಟ್ಟಿಯಿಂದ ಹೊರಗಿಡಲಾಗಿದೆ ಎಂದು ನಾನು ದೃಢೀಕರಿಸುತ್ತೇನೆ.",
+  "Reason for cancelling": "ರದ್ದತಿಯ ಕಾರಣ",
+  "Confirm cancel": "ರದ್ದತಿಯನ್ನು ದೃಢೀಕರಿಸಿ",
+  "Keep entry": "ನಮೂದನ್ನು ಉಳಿಸಿ",
+  "Give a reason for cancelling.": "ರದ್ದತಿಯ ಕಾರಣ ನೀಡಿ.",
 };

@@ -20,6 +20,9 @@ export default function PayrollEntryDetail({ entryId, canEdit, onChanged }: Payr
   const { entry, failedRows, reload } = usePayrollEntry(entryId);
   const actions = usePayrollEntryActions();
   const [problems, setProblems] = useState<string[]>([]);
+  const [isConfirmed, setIsConfirmed] = useState(false);
+  const [isCancelling, setIsCancelling] = useState(false);
+  const [reason, setReason] = useState("");
   if (!entry) return <div className={styles.empty}>{t("Loading…")}</div>;
 
   async function act(call: () => Promise<{ ok: boolean; message: string; problems: string[] }>) {
@@ -28,12 +31,17 @@ export default function PayrollEntryDetail({ entryId, canEdit, onChanged }: Payr
     reload();
     onChanged();
   }
+  const currentId = entry.id;
   const percent = entry.total_employees ? Math.round((entry.processed_count / entry.total_employees) * 100) : 0;
-  const isOpen = entry.status !== "cancelled" && entry.status !== "submitted";
-  const cancelNow = () => {
-    const reason = window.prompt(t("Why is this entry being cancelled?"));
-    if (reason) void act(() => actions.cancel(entry.id, reason));
-  };
+  // A draft entry is cancelled with payroll.edit; a submitted one needs payroll.approve (the server also refuses its preparer).
+  const canCancel = entry.status === "cancelled" ? false : entry.status === "submitted" ? canApprove : canEdit;
+  const needsConfirmation = entry.status === "slips_created" && entry.failed_count > 0;
+  async function cancelNow() {
+    if (!reason.trim()) { setProblems([t("Give a reason for cancelling.")]); return; }
+    await act(() => actions.cancel(currentId, reason.trim()));
+    setIsCancelling(false);
+    setReason("");
+  }
 
   return (
     <div style={{ marginTop: 16 }}>
@@ -60,12 +68,25 @@ export default function PayrollEntryDetail({ entryId, canEdit, onChanged }: Payr
           <button className="btn" type="button" disabled={actions.isSending} onClick={() => act(() => actions.run(entry.id, true))}>{t("Retry failed")}</button>
         )}
         {canApprove && entry.status === "slips_created" && (
-          <button className="btn btn-filled" type="button" disabled={actions.isSending} onClick={() => act(() => actions.submit(entry.id, entry.failed_count > 0))}>
+          <button className="btn btn-filled" type="button" disabled={actions.isSending || (needsConfirmation && !isConfirmed)} onClick={() => act(() => actions.submit(entry.id, isConfirmed))}>
             <i className="ti ti-check" /> {t("Submit entry")}
           </button>
         )}
-        {(canEdit || canApprove) && isOpen && <button className="btn" type="button" disabled={actions.isSending} onClick={cancelNow}>{t("Cancel entry")}</button>}
+        {canCancel && !isCancelling && <button className="btn" type="button" disabled={actions.isSending} onClick={() => setIsCancelling(true)}>{t("Cancel entry")}</button>}
       </div>
+      {canApprove && needsConfirmation && (
+        <label className="chkline" style={{ marginBottom: 8 }}>
+          <input type="checkbox" checked={isConfirmed} onChange={event => setIsConfirmed(event.target.checked)} />
+          <span><b>{t("{count} employees failed and will not be paid in this run", { count: entry.failed_count })}</b> {t("I confirm they are left out of this payroll.")}</span>
+        </label>
+      )}
+      {isCancelling && (
+        <div className={styles.toolbar}>
+          <input className="finput" style={{ width: 320, height: 38 }} value={reason} onChange={event => setReason(event.target.value)} placeholder={t("Reason for cancelling")} aria-label={t("Reason for cancelling")} maxLength={300} />
+          <button className="btn btn-filled" type="button" disabled={actions.isSending} onClick={cancelNow}>{t("Confirm cancel")}</button>
+          <button className="btn" type="button" onClick={() => { setIsCancelling(false); setReason(""); setProblems([]); }}>{t("Keep entry")}</button>
+        </div>
+      )}
       {entry.cancel_reason && <div className={styles.muted}>{t("Cancelled because")}: {entry.cancel_reason}</div>}
       {failedRows.length > 0 && (
         <table className={styles.table}>

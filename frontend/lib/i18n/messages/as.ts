@@ -7813,4 +7813,10 @@ export const ASSAMESE: Readonly<Record<string, string>> = {
   "Calendar days of the month": "মাহৰ কেলেণ্ডাৰ দিন",
   "Calendar days minus holidays": "কেলেণ্ডাৰ দিন বিয়োগ ছুটী",
   "Each day of unpaid leave takes one of these days off. Payment days never go below 0.": "দৰমহাবিহীন ছুটীৰ প্ৰতিটো দিনে ইয়াৰ পৰা এটা দিন কমায়। পেমেণ্ট দিন ০ তকৈ কম নহয়।",
+  "{count} employees failed and will not be paid in this run": "{count} জন কৰ্মচাৰী বিফল হ'ল আৰু এই ৰানত তেওঁলোকক পেমেণ্ট নহ'ব",
+  "I confirm they are left out of this payroll.": "তেওঁলোক এই পে-ৰোলৰ পৰা বাদ বুলি মই নিশ্চিত কৰোঁ।",
+  "Reason for cancelling": "বাতিলৰ কাৰণ",
+  "Confirm cancel": "বাতিল নিশ্চিত কৰক",
+  "Keep entry": "এণ্ট্ৰি ৰাখক",
+  "Give a reason for cancelling.": "বাতিলৰ কাৰণ দিয়ক।",
 };

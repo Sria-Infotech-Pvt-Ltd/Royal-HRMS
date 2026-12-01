@@ -7813,4 +7813,10 @@ export const BENGALI: Readonly<Record<string, string>> = {
   "Calendar days of the month": "মাসের ক্যালেন্ডার দিন",
   "Calendar days minus holidays": "ক্যালেন্ডার দিন বাদ ছুটি",
   "Each day of unpaid leave takes one of these days off. Payment days never go below 0.": "বিনা বেতনের ছুটির প্রতিটি দিন এর মধ্যে একটি দিন কমায়। পেমেন্ট দিন ০ এর নিচে যায় না।",
+  "{count} employees failed and will not be paid in this run": "{count} জন কর্মী ব্যর্থ হয়েছেন এবং এই রানে তাঁদের বেতন দেওয়া হবে না",
+  "I confirm they are left out of this payroll.": "আমি নিশ্চিত করছি তাঁরা এই পে-রোল থেকে বাদ।",
+  "Reason for cancelling": "বাতিলের কারণ",
+  "Confirm cancel": "বাতিল নিশ্চিত করুন",
+  "Keep entry": "এন্ট্রি রাখুন",
+  "Give a reason for cancelling.": "বাতিলের কারণ দিন।",
 };

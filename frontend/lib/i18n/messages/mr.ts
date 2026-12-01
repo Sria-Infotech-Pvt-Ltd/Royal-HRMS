@@ -7813,4 +7813,10 @@ export const MARATHI: Readonly<Record<string, string>> = {
   "Calendar days of the month": "महिन्याचे कॅलेंडर दिवस",
   "Calendar days minus holidays": "कॅलेंडर दिवस वजा सुट्ट्या",
   "Each day of unpaid leave takes one of these days off. Payment days never go below 0.": "बिनपगारी रजेचा प्रत्येक दिवस यातील एक दिवस कमी करतो. देय दिवस ० पेक्षा कमी होत नाहीत.",
+  "{count} employees failed and will not be paid in this run": "{count} कर्मचारी अयशस्वी झाले आणि या रनमध्ये त्यांना पगार मिळणार नाही",
+  "I confirm they are left out of this payroll.": "ते या पेरोलमधून वगळले आहेत याची मी पुष्टी करतो/करते.",
+  "Reason for cancelling": "रद्द करण्याचे कारण",
+  "Confirm cancel": "रद्द करणे निश्चित करा",
+  "Keep entry": "एंट्री ठेवा",
+  "Give a reason for cancelling.": "रद्द करण्याचे कारण द्या.",
 };

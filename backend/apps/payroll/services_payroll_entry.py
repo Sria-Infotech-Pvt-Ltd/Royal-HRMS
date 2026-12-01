@@ -39,6 +39,10 @@ class EntryError(MastersError):
     """The entry cannot do that (wrong state, duplicate period, nobody picked ...). `problems` lists the reasons."""
 
 
+class EntryPermissionError(EntryError):
+    """The person lacks the permission this step needs (the view turns it into a 403)."""
+
+
 class SeparationOfDutiesError(EntryError):
     """The person who prepared an entry tried to submit it."""
 

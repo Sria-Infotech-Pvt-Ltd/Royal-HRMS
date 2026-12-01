@@ -7813,4 +7813,10 @@ export const TAMIL: Readonly<Record<string, string>> = {
   "Calendar days of the month": "மாதத்தின் நாட்காட்டி நாட்கள்",
   "Calendar days minus holidays": "நாட்காட்டி நாட்கள் கழித்தல் விடுமுறைகள்",
   "Each day of unpaid leave takes one of these days off. Payment days never go below 0.": "ஊதியமில்லா விடுப்பின் ஒவ்வொரு நாளும் இதில் ஒரு நாளைக் குறைக்கும். ஊதிய நாட்கள் 0-க்குக் கீழே போகாது.",
+  "{count} employees failed and will not be paid in this run": "{count} ஊழியர்கள் தோல்வியடைந்தனர்; இந்த ஓட்டத்தில் அவர்களுக்கு ஊதியம் வழங்கப்படாது",
+  "I confirm they are left out of this payroll.": "அவர்கள் இந்த ஊதியப்பட்டியலில் இருந்து விலக்கப்பட்டதை உறுதிப்படுத்துகிறேன்.",
+  "Reason for cancelling": "ரத்துக்கான காரணம்",
+  "Confirm cancel": "ரத்தை உறுதிப்படுத்தவும்",
+  "Keep entry": "பதிவை வைத்திருக்கவும்",
+  "Give a reason for cancelling.": "ரத்துக்கான காரணத்தைக் கொடுக்கவும்.",
 };

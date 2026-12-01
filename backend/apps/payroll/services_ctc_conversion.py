@@ -13,6 +13,7 @@ For each active employee whose latest CTC config is in force:
 """
 from __future__ import annotations
 
+from dataclasses import replace
 from decimal import Decimal
 
 from django.db import transaction
@@ -42,11 +43,22 @@ def _old_breakdown(config: EmployeeSalaryConfig) -> dict:
     return {live: estimate[key] for key, live in ESTIMATE_TO_LIVE.items() if key in estimate}
 
 
+def live_style_specs(structure) -> tuple:
+    """The structure's rows with "No rounding" on every prorated component, so the comparison matches live payroll, which keeps paise."""
+    return tuple(replace(spec, rounding_mode='none') if spec.depends_on_payment_days else spec for spec in structure_specs(structure))
+
+
+def rounding_warnings(structure) -> list:
+    """Prorated components of the structure that round to the whole rupee in real slips (so real slips will differ from live by paise)."""
+    return [f'{spec.abbreviation}: rounds to {spec.rounding_step} but is prorated; live payroll keeps paise. Set its rounding to "No rounding".'
+            for spec in structure_specs(structure) if spec.depends_on_payment_days and spec.rounding_mode != 'none']
+
+
 def _new_breakdown(employee: User, structure, base: Decimal, on_date) -> dict:
     settings = payroll_settings()
     slip_input = SlipInput(
         employee_code=employee.employee_id, total_working_days=FULL_MONTH, employee_fields=employee_fields(employee, on_date),
-        segments=(Segment(start=on_date, end=on_date, base=base, variable=Decimal('0'), payment_days=FULL_MONTH, rows=structure_specs(structure)),),
+        segments=(Segment(start=on_date, end=on_date, base=base, variable=Decimal('0'), payment_days=FULL_MONTH, rows=live_style_specs(structure)),),
         rounding=settings.formula_rounding, net_pay_rounding='none',
     )
     result = calculate(slip_input)
@@ -71,7 +83,7 @@ def convert_ctc_configs(structure, user, on_date=None) -> dict:
     mapping, tolerance = component_map(), payroll_settings().shadow_tolerance
     already = set(EmployeeCompensation.objects.filter(submitted_at__isnull=False).values_list('employee_id', flat=True)) | set(
         EmployeeCompensation.objects.filter(status=EmployeeCompensation.STATUS_DRAFT).values_list('employee_id', flat=True))
-    report = {'structure': structure.code, 'tolerance': tolerance, 'employees': [], 'skipped': []}
+    report = {'structure': structure.code, 'tolerance': tolerance, 'employees': [], 'skipped': [], 'rounding_warnings': rounding_warnings(structure)}
     for config in sorted(_latest_configs(on_date), key=lambda c: c.employee.employee_id or ''):
         code = config.employee.employee_id or str(config.employee_id)
         if config.employee_id in already:

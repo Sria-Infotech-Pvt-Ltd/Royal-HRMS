@@ -7813,4 +7813,10 @@ export const ODIA: Readonly<Record<string, string>> = {
   "Calendar days of the month": "ମାସର କ୍ୟାଲେଣ୍ଡର ଦିନ",
   "Calendar days minus holidays": "କ୍ୟାଲେଣ୍ଡର ଦିନ ବିୟୋଗ ଛୁଟି",
   "Each day of unpaid leave takes one of these days off. Payment days never go below 0.": "ବିନା ଦରମା ଛୁଟିର ପ୍ରତ୍ୟେକ ଦିନ ଏଥିରୁ ଏକ ଦିନ କମାଏ। ଦେୟ ଦିନ ୦ ରୁ କମ୍ ହୁଏ ନାହିଁ।",
+  "{count} employees failed and will not be paid in this run": "{count} ଜଣ କର୍ମଚାରୀ ବିଫଳ ହୋଇଛନ୍ତି ଏବଂ ଏହି ରନ୍‌ରେ ସେମାନଙ୍କୁ ଦେୟ ମିଳିବ ନାହିଁ",
+  "I confirm they are left out of this payroll.": "ସେମାନେ ଏହି ପେରୋଲରୁ ବାଦ୍ ହୋଇଛନ୍ତି ବୋଲି ମୁଁ ନିଶ୍ଚିତ କରୁଛି।",
+  "Reason for cancelling": "ବାତିଲର କାରଣ",
+  "Confirm cancel": "ବାତିଲ ନିଶ୍ଚିତ କରନ୍ତୁ",
+  "Keep entry": "ଏଣ୍ଟ୍ରି ରଖନ୍ତୁ",
+  "Give a reason for cancelling.": "ବାତିଲର କାରଣ ଦିଅନ୍ତୁ।",
 };
