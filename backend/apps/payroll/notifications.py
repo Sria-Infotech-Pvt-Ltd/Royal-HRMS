@@ -62,18 +62,30 @@ def _send_email(user, template_name: str, context: dict) -> None:
     threading.Thread(target=_send, daemon=True).start()
 
 
+def l1_email_context(manager, cycle, signoff_link: str) -> dict:
+    """Context for the 'payroll_l1_approval_required' template — the first notice and the daily reminder send the same email."""
+    return {
+        'manager_name': manager.full_name or manager.email,
+        'month':        cycle.cycle_start.strftime('%B %Y'),
+        'cycle_start':  format_date_display(cycle.cycle_start),
+        'cycle_end':    format_date_display(cycle.cycle_end),
+        'pay_date':     format_date_display(cycle.pay_date),
+        'signoff_link': signoff_link,
+    }
+
+
 def notify_l1_approval_required(cycle) -> None:
     """
-    Notify only the managers assigned to this cycle's attendance sign-off.
+    Notify only the managers this cycle's attendance sign-off is waiting on
+    (apps.payroll.signoff — the same rows the Attendance Approval list shows).
     Called immediately when a payroll cycle is created.
     """
-    from apps.payroll.models import ManagerAttendanceApproval
-    manager_rows = ManagerAttendanceApproval.objects.filter(
-        cycle=cycle, manager__is_active=True,
-    ).select_related('manager')
+    from apps.payroll.signoff import pending_signoffs, signoff_link_html
+    manager_rows = pending_signoffs().filter(cycle=cycle).select_related('manager')
 
     month_label = cycle.cycle_start.strftime('%B %Y')
     ref_id = str(cycle.id)
+    signoff_link = signoff_link_html()
 
     for approval in manager_rows:
         manager = approval.manager
@@ -83,13 +95,7 @@ def notify_l1_approval_required(cycle) -> None:
             f'Attendance sign-off needed for {month_label} payroll. Please review and approve your team\'s attendance.',
             ref_id,
         )
-        _send_email(manager, 'payroll_l1_approval_required', {
-            'manager_name': manager.full_name or manager.email,
-            'month':        month_label,
-            'cycle_start':  format_date_display(cycle.cycle_start),
-            'cycle_end':    format_date_display(cycle.cycle_end),
-            'pay_date':     format_date_display(cycle.pay_date),
-        })
+        _send_email(manager, 'payroll_l1_approval_required', l1_email_context(manager, cycle, signoff_link))
 
 
 def notify_l2_approval_required(cycle) -> None:

@@ -321,3 +321,30 @@ class ReportingManagerWithoutTeamSeatTests(TestCase):
         notice = Notification.objects.filter(user=self.manager, notification_type='payroll_approval').first()
         self.assertIsNotNone(notice)
         self.assertTrue(notice.is_for_approver)
+
+    def test_token_claim_opens_approvals_only_while_a_signoff_waits_on_them(self):
+        from apps.accounts.tokens import _volatile_claims
+        self.assertTrue(_volatile_claims(self.manager)['has_payroll_signoff'])
+        self.assertFalse(_volatile_claims(self.other)['has_payroll_signoff'])
+        self.client.post(reverse('payroll-approve-attendance', args=[self.cycle_id]), {'level': 'L1'}, format='json')
+        self.assertFalse(_volatile_claims(self.manager)['has_payroll_signoff'])
+
+    def test_daily_reminder_goes_only_to_managers_with_a_signoff_waiting(self):
+        from datetime import timedelta
+        from unittest import mock
+
+        from django.utils import timezone
+
+        from apps.payroll.tasks import send_payroll_approval_reminders
+
+        PayrollCycle.objects.filter(pk=self.cycle_id).update(created_at=timezone.now() - timedelta(days=2))
+        with mock.patch('apps.payroll.notifications._send_email') as send_email, mock.patch('apps.payroll.notifications._notify'):
+            send_payroll_approval_reminders()
+            self.assertEqual([c.args[0] for c in send_email.call_args_list], [self.manager])
+            self.assertIn('signoff_link', send_email.call_args.args[2])
+
+            # Once they have approved there is nothing waiting on them, so no more emails.
+            send_email.reset_mock()
+            self.client.post(reverse('payroll-approve-attendance', args=[self.cycle_id]), {'level': 'L1'}, format='json')
+            send_payroll_approval_reminders()
+            send_email.assert_not_called()

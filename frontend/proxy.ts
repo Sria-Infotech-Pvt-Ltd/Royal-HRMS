@@ -250,7 +250,10 @@ export function proxy(request: NextRequest) {
       const hasPermission = Array.isArray(needed)
         ? needed.some(p => permissions.includes(p))
         : permissions.includes(needed);
-      if (!hasPermission) {
+      // A payroll attendance sign-off waiting on this person (backend apps/payroll/signoff.py, re-read on every token refresh):
+      // they are emailed to approve it on Approvals > Attendance Approval, so that page must open for them.
+      const hasPayrollSignoff = matchedRoute === "/dashboard/approvals" && getJwtPayload(request).has_payroll_signoff === true;
+      if (!hasPermission && !hasPayrollSignoff) {
         return NextResponse.redirect(new URL("/dashboard", request.url));
       }
     }

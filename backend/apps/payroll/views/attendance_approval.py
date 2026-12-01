@@ -70,11 +70,9 @@ class AttendancePendingCyclesView(APIView):
         user = request.user
 
         # Only the caller's own assignments, so this is safe for everyone; the Approvals page uses it to decide whether a
-        # reporting manager without a team-manager seat gets the Attendance Approval tab.
-        cycle_ids: set = set(ManagerAttendanceApproval.objects.filter(
-            manager=user,
-            approved_at__isnull=True,
-        ).values_list('cycle_id', flat=True))
+        # reporting manager without a team-manager seat gets the Attendance Approval tab. Same rows the sign-off emails go to.
+        from apps.payroll.signoff import pending_signoffs
+        cycle_ids: set = set(pending_signoffs().filter(manager=user).values_list('cycle_id', flat=True))
 
         if _is_hr(user):
             hr_cycles = PayrollCycle.objects.filter(

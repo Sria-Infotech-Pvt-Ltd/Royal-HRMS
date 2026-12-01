@@ -9,8 +9,6 @@ import logging
 
 from celery import shared_task
 
-from core.date_utils import format_date_display
-
 logger = logging.getLogger(__name__)
 
 REMINDER_HOURS = 24
@@ -19,9 +17,10 @@ REMINDER_HOURS = 24
 @shared_task(bind=True, max_retries=3, default_retry_delay=300)
 def send_payroll_approval_reminders(self):
     """
-    Daily task: find payroll cycles stuck in ATTENDANCE_PENDING for more than
-    REMINDER_HOURS and send a reminder bell + email to each manager who still
-    hasn't approved their row.
+    Daily task: send a reminder bell + email for every sign-off still waiting
+    on its manager (apps.payroll.signoff.pending_signoffs — exactly what that
+    manager's Attendance Approval list shows), on cycles created more than
+    REMINDER_HOURS ago. Nothing waiting on someone means no email to them.
 
     Idempotent — re-running sends another reminder, which is the intended
     behaviour for a daily nudge. Does not fire for cycles created less than
@@ -31,43 +30,28 @@ def send_payroll_approval_reminders(self):
 
     from django.utils import timezone
 
-    from apps.payroll.models import ManagerAttendanceApproval, PayrollCycle
-    from apps.payroll.notifications import _notify, _send_email
+    from apps.payroll.notifications import _notify, _send_email, l1_email_context
+    from apps.payroll.signoff import pending_signoffs, signoff_link_html
 
     try:
         threshold = timezone.now() - timedelta(hours=REMINDER_HOURS)
-        cycles = PayrollCycle.objects.filter(
-            status=PayrollCycle.STATUS_ATTENDANCE_PENDING,
-            created_at__lte=threshold,
-        ).select_related('branch')
+        pending_rows = pending_signoffs().filter(
+            cycle__created_at__lte=threshold,
+        ).select_related('manager', 'cycle')
 
+        signoff_link = signoff_link_html() if pending_rows.exists() else ''
         reminded_count = 0
-        for cycle in cycles:
+        for row in pending_rows:
+            manager, cycle = row.manager, row.cycle
             month_label = cycle.cycle_start.strftime('%B %Y')
-            ref_id = str(cycle.id)
-
-            pending_rows = ManagerAttendanceApproval.objects.filter(
-                cycle=cycle, approved_at__isnull=True,
-            ).select_related('manager')
-
-            for row in pending_rows:
-                manager = row.manager
-                if not manager or not manager.is_active:
-                    continue
-                _notify(
-                    manager,
-                    'Reminder: Payroll Approval Pending',
-                    f'Your attendance sign-off for {month_label} payroll is still pending. Please approve at your earliest.',
-                    ref_id,
-                )
-                _send_email(manager, 'payroll_l1_approval_required', {
-                    'manager_name': manager.full_name or manager.email,
-                    'month':        month_label,
-                    'cycle_start':  format_date_display(cycle.cycle_start),
-                    'cycle_end':    format_date_display(cycle.cycle_end),
-                    'pay_date':     format_date_display(cycle.pay_date),
-                })
-                reminded_count += 1
+            _notify(
+                manager,
+                'Reminder: Payroll Approval Pending',
+                f'Your attendance sign-off for {month_label} payroll is still pending. Please approve at your earliest.',
+                str(cycle.id),
+            )
+            _send_email(manager, 'payroll_l1_approval_required', l1_email_context(manager, cycle, signoff_link))
+            reminded_count += 1
 
         result = {'reminded': reminded_count}
         logger.info('send_payroll_approval_reminders: %s', result)
