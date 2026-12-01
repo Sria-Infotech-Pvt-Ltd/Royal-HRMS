@@ -457,3 +457,45 @@ class PayrollAccessScopeTests(_BranchPayrollFixture):
                                                 PayrollCycle.STATUS_ATTENDANCE_PENDING))
         # Out-of-scope cycles are refused outright.
         self.assertEqual(self.api(self.hyd_admin).post(url, {'cycle_ids': ids}, format='json').status_code, 404)
+
+
+class BranchAdminPayrollSettingsTests(_BranchPayrollFixture):
+    """A Branch Admin whose role holds settings.edit manages only their own
+    branch's approval rule and reassignments — never the company default,
+    another branch, or anyone's payroll branch access."""
+
+    def setUp(self):
+        super().setUp()
+        role = make_role('pa_branch_admin_s', permission_codenames=[
+            'payroll.view', 'payroll.create', 'payroll.edit', 'settings.edit'])
+        role.can_manage_branch = True
+        role.save()
+        self.sba = make_user('pa.sba2@test.com', role=role, branch=self.surat.branch_name)
+
+    def test_own_branch_rule_only(self):
+        c, url = self.api(self.sba), reverse('payroll-approval-rules')
+        body = {'l1_type': 'reporting_manager', 'l2_type': 'branch_admin'}
+        self.assertEqual(c.put(url, body, format='json').status_code, 403)                     # company default
+        self.assertEqual(c.put(url, {**body, 'branch_id': str(self.hyd.pk)}, format='json').status_code, 403)
+        self.assertEqual(c.put(url, {**body, 'branch_id': str(self.surat.pk)}, format='json').status_code, 200)
+        self.rule(**body)
+        hyd_rule = self.rule(branch_id=str(self.hyd.pk), **body).data['data']
+        d = c.get(url).data['data']
+        self.assertFalse(d['is_company_admin'])
+        self.assertEqual({(r['branch']['branch_name'] if r['branch'] else None, r['editable']) for r in d['rules']},
+                         {(None, False), ('PA Surat', True)})                              # Hyderabad not shown
+        self.assertEqual(c.delete(reverse('payroll-approval-rule-detail', args=[hyd_rule['id']])).status_code, 403)
+        self.assertEqual(c.get(reverse('payroll-access-scopes')).status_code, 403)
+        self.assertEqual(c.put(reverse('payroll-access-scopes'), {'user_id': str(self.sba.pk), 'scope': 'all'},
+                               format='json').status_code, 403)
+
+    def test_reassigns_only_on_own_branch(self):
+        self.rule(l1_type='employee', l1_user_id=str(self.mgr_s.pk), l2_type='branch_admin')
+        s = PayrollCycle.objects.get(pk=self.create_cycle(self.admin, branch_id=str(self.surat.pk)).data['data']['id'])
+        h = PayrollCycle.objects.get(pk=self.create_cycle(self.admin, branch_id=str(self.hyd.pk)).data['data']['id'])
+        body = {'level': 'L1', 'user_id': str(self.emp_s1.pk), 'reason': 'Approver on leave'}
+        c = self.api(self.sba)
+        self.assertEqual(c.post(reverse('payroll-reassign-approver', args=[h.pk]),
+                                {**body, 'approval_id': str(h.manager_approvals.get().pk)}, format='json').status_code, 403)
+        self.assertEqual(c.post(reverse('payroll-reassign-approver', args=[s.pk]),
+                                {**body, 'approval_id': str(s.manager_approvals.get().pk)}, format='json').status_code, 200)

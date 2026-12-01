@@ -354,7 +354,7 @@ function ReassignModal({ cycleId, target, onClose, onDone }: {
   onClose: () => void;
   onDone: () => void;
 }) {
-  const { data: emps } = useFetch<{ results: { id: string; full_name: string; employee_id: string }[] }>(
+  const { data: emps } = useFetch<{ results: { uuid: string; full_name: string; employee_id: string }[] }>(
     `${API.employees.list}?page_size=500`);
   const [userId, setUserId] = useState("");
   const [reason, setReason] = useState("");
@@ -389,7 +389,7 @@ function ReassignModal({ cycleId, target, onClose, onDone }: {
         <select className="field-input field-select" value={userId} onChange={e => setUserId(e.target.value)}>
           <option value="">— Select employee —</option>
           {(emps?.results ?? []).map(e => (
-            <option key={e.id} value={e.id}>{e.full_name}{e.employee_id ? ` (${e.employee_id})` : ""}</option>
+            <option key={e.uuid} value={e.uuid}>{e.full_name}{e.employee_id ? ` (${e.employee_id})` : ""}</option>
           ))}
         </select>
       </div>

@@ -42,6 +42,28 @@ def is_company_admin(user) -> bool:
     return bool(getattr(user, 'is_superuser', False) or has_perm(user, 'settings.edit'))
 
 
+def manageable_rule_branch_ids(user):
+    """Which Payroll Attendance approval rules `user` may change.
+    None = all, including the company default (company admin); a set of
+    Branch ids = only those branches' rules (a Branch Admin whose role holds
+    settings.edit: their own branch); empty set = none. Payroll branch access
+    (PayrollAccessScope) stays company-admin only and is not covered here."""
+    if is_company_admin(user):
+        return None
+    from core.permissions import can_edit_settings
+    if not can_edit_settings(user) or not user.branch:
+        return set()
+    own = (Branch.objects.filter(branch_name=user.branch, status=Branch.STATUS_ACTIVE)
+           .values_list('pk', flat=True).first())
+    return {own} if own else set()
+
+
+def can_reassign_approvers(user, cycle) -> bool:
+    """Company admin: any cycle; Branch Admin with settings.edit: own branch's cycles."""
+    ids = manageable_rule_branch_ids(user)
+    return ids is None or (cycle.branch_id is not None and cycle.branch_id in ids)
+
+
 def payroll_branch_ids(user):
     """None = every branch of the company; otherwise the set of Branch ids."""
     if is_company_admin(user):
@@ -268,7 +290,8 @@ def approval_status(cycle, user) -> dict:
         'l2_approvers': [{'id': str(u.pk), 'name': u.full_name} for u in approvers],
         'l2_blocked': bool(cfg) and requires_l2() and not approvers,
         'current_user_can_l2': can_approve_l2(user, cycle),
-        'can_reassign': is_company_admin(user) and cycle.status == PayrollCycle.STATUS_ATTENDANCE_PENDING,
+        'can_reassign': (can_reassign_approvers(user, cycle)
+                         and cycle.status == PayrollCycle.STATUS_ATTENDANCE_PENDING),
     }
 
 

@@ -10,15 +10,17 @@ reassignment and multi-branch processing.
   POST       payroll/cycles/<id>/reassign-approver/   audited L1/L2 reassignment (administrator)
   POST       payroll/cycles/process-batch/      several branch cycles at once (preview, then confirm)
 
-"Administrator" = superuser or settings.edit, the same check as Settings →
-Approval Rules. Branch Admins don't hold it, so they can't change rules or
-widen their own payroll access.
+"Administrator" = superuser or company-wide settings.edit. A Branch Admin whose
+role holds settings.edit may change only their own branch's approval rule and
+reassign approvers on their own branch's cycles; the company default rule and
+payroll branch access stay administrator-only, so nobody widens their own scope.
 """
 import logging
 import uuid
 
 from django.contrib.auth import get_user_model
 from django.db import transaction
+from django.db.models import Q
 from django.shortcuts import get_object_or_404
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.views import APIView
@@ -29,7 +31,8 @@ from apps.payroll.models import (
     ManagerAttendanceApproval, PayrollAccessScope, PayrollApprovalRule, PayrollCycle,
 )
 from apps.payroll.services_payroll_approval import (
-    cycle_in_scope, is_company_admin, is_configured, scope_summary,
+    can_reassign_approvers, cycle_in_scope, is_company_admin, is_configured, manageable_rule_branch_ids,
+    scope_summary,
 )
 from core.permissions import has_perm
 from core.responses import error, get_client_ip, success
@@ -96,16 +99,26 @@ class PayrollApprovalRuleView(APIView):
     permission_classes = [IsAuthenticated]
 
     def get(self, request):
-        if not is_company_admin(request.user):
+        ids = manageable_rule_branch_ids(request.user)
+        if ids is not None and not ids:
             return _deny()
         rules = Rule.objects.select_related('branch', 'l1_role', 'l1_user', 'l2_role', 'l2_user', 'updated_by')
+        if ids is not None:      # Branch Admin: the company default (read-only) and their own branch's rule
+            rules = rules.filter(Q(branch__isnull=True) | Q(branch_id__in=ids))
         rows = sorted(rules, key=lambda r: (r.branch_id is not None, r.branch.branch_name if r.branch_id else ''))
-        return success('Payroll approval rules.', [_rule_out(r) for r in rows])
+        return success('Payroll approval rules.', {
+            'rules': [{**_rule_out(r), 'editable': ids is None or r.branch_id in ids} for r in rows],
+            'is_company_admin': ids is None,
+            # Branch Admin: the branch(es) they may set a rule for (None = any branch).
+            'editable_branches': None if ids is None else [
+                {'id': str(b.pk), 'branch_name': b.branch_name} for b in Branch.objects.filter(pk__in=ids)],
+        })
 
     def put(self, request):
         """Create or replace the rule for a branch (branch_id empty = company default).
         Applies only to cycles created afterwards."""
-        if not is_company_admin(request.user):
+        ids = manageable_rule_branch_ids(request.user)
+        if ids is not None and not ids:
             return _deny()
         d = request.data
         branch = None
@@ -114,6 +127,8 @@ class PayrollApprovalRuleView(APIView):
             branch = Branch.objects.filter(pk=pk, status=Branch.STATUS_ACTIVE).first() if pk else None
             if branch is None:
                 return error('Branch not found or inactive.')
+        if ids is not None and (branch is None or branch.pk not in ids):
+            return error('You can only set the payroll approval rule for your own branch.', http_status=403)
 
         l1_type, l2_type = d.get('l1_type'), d.get('l2_type')
         if l1_type not in dict(Rule.L1_CHOICES):
@@ -170,9 +185,12 @@ class PayrollApprovalRuleDetailView(APIView):
     permission_classes = [IsAuthenticated]
 
     def delete(self, request, pk):
-        if not is_company_admin(request.user):
+        ids = manageable_rule_branch_ids(request.user)
+        if ids is not None and not ids:
             return _deny()
         rule = get_object_or_404(Rule.objects.select_related('branch'), pk=pk)
+        if ids is not None and rule.branch_id not in ids:
+            return error('You can only remove the payroll approval rule of your own branch.', http_status=403)
         label = rule.branch.branch_name if rule.branch_id else 'company default'
         _audit(request, 'payroll_approval_rule_removed', rule.pk, {'branch': label, 'rule': _rule_snapshot(rule)},
                rule.branch.branch_name if rule.branch_id else '')
@@ -269,9 +287,10 @@ class ReassignApproverView(APIView):
     permission_classes = [IsAuthenticated]
 
     def post(self, request, pk):
-        if not is_company_admin(request.user):
-            return error('Only an administrator can reassign payroll approvers.', http_status=403)
         cycle = get_object_or_404(PayrollCycle.objects.select_related('branch'), pk=pk)
+        if not can_reassign_approvers(request.user, cycle):
+            return error('Only an administrator can reassign payroll approvers '
+                         '(a Branch Admin: for their own branch).', http_status=403)
         if cycle.status != PayrollCycle.STATUS_ATTENDANCE_PENDING:
             return error('Approvers can only be reassigned while attendance approval is pending.')
         reason = str(request.data.get('reason') or '').strip()

@@ -9,6 +9,7 @@ import type { GlobalApprovalRule, ApprovalWorkflowType } from "@/types/approvalM
 import Modal from "@/components/Modal";
 import EscalationSettingsCard from "./_components/EscalationSettingsCard";
 import PayrollApprovalSettings from "./_components/PayrollApprovalSettings";
+import { usePermission } from "@/hooks/usePermission";
 
 interface RoleOption {
   id:           number;
@@ -37,6 +38,7 @@ interface EditState {
 
 export default function ApprovalRulesPage() {
   const router = useRouter();
+  const isAdmin = usePermission("settings.edit");
 
   const { data, loading, error, refetch } = useFetch<GlobalApprovalRule[]>(API.settings.approvalRules);
   const { data: rolesPage, loading: loadingRoles } = useFetch<RolesPage>(`${API.roles.list}?is_active=true&page_size=100`);
@@ -156,7 +158,8 @@ export default function ApprovalRulesPage() {
         </div>
       )}
 
-      <PayrollApprovalSettings />
+      {/* Administrators only (settings.edit) — the APIs refuse everyone else. */}
+      {isAdmin && <PayrollApprovalSettings />}
 
       <EscalationSettingsCard />
 

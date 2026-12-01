@@ -41,13 +41,14 @@ const errMsg = (e: unknown, fallback: string) =>
 function useOptions() {
   const { data: roles } = useFetch<{ results: { id: number; display_name: string }[] }>(
     `${API.roles.list}?is_active=true&page_size=100`);
-  const { data: emps } = useFetch<{ results: { id: string; full_name: string; employee_id: string }[] }>(
+  // The employee list's `id` is the employee code; `uuid` is the user id the payroll APIs take.
+  const { data: emps } = useFetch<{ results: { uuid: string; full_name: string; employee_id: string }[] }>(
     `${API.employees.list}?page_size=500`);
   const { data: branches } = useFetch<{ results: { id: number; branch_name: string }[] }>(
     `${API.branches.list}?page_size=100`);
   return useMemo(() => ({
     roles: (roles?.results ?? []).map(r => ({ id: String(r.id), label: r.display_name })),
-    employees: (emps?.results ?? []).map(e => ({ id: e.id, label: `${e.full_name}${e.employee_id ? ` (${e.employee_id})` : ""}` })),
+    employees: (emps?.results ?? []).map(e => ({ id: e.uuid, label: `${e.full_name}${e.employee_id ? ` (${e.employee_id})` : ""}` })),
     branches: (branches?.results ?? []).map(b => ({ id: String(b.id), label: b.branch_name })),
   }), [roles, emps, branches]);
 }
@@ -77,22 +78,36 @@ const describeL2 = (r: PayrollRule) =>
 
 // ── Rules ────────────────────────────────────────────────────────────────────
 
+interface RulesData {
+  rules: (PayrollRule & { editable: boolean })[];
+  /** False for a Branch Admin: only their own branch's rule is editable. */
+  is_company_admin: boolean;
+  editable_branches: { id: string; branch_name: string }[] | null;
+}
+
 interface RuleForm {
   branch_id: string; l1_type: string; l1_condition: string; l1_role_id: string; l1_user_id: string;
   l2_type: string; l2_role_id: string; l2_user_id: string;
 }
 
-function RulesCard({ opts }: { opts: ReturnType<typeof useOptions> }) {
-  const { data, loading, error, refetch } = useFetch<PayrollRule[]>(API.payroll.approvalRules);
+function RulesCard({ opts, data, loading, error, refetch }: {
+  opts: ReturnType<typeof useOptions>; data: RulesData | null; loading: boolean; error: string | null;
+  refetch: () => void;
+}) {
   const [form, setForm] = useState<RuleForm | null>(null);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
-  const rules = data ?? [];
+  const rules = data?.rules ?? [];
+  const companyAdmin = data?.is_company_admin ?? false;
+  // Branch Admin: only their own branch (the company default is read-only for them).
+  const branchOptions = companyAdmin
+    ? opts.branches
+    : (data?.editable_branches ?? []).map(b => ({ id: b.id, label: b.branch_name }));
 
   function open(r?: PayrollRule) {
     setErr("");
     setForm({
-      branch_id: r?.branch?.id ?? "", l1_type: r?.l1_type ?? "reporting_manager",
+      branch_id: r?.branch?.id ?? (companyAdmin ? "" : branchOptions[0]?.id ?? ""), l1_type: r?.l1_type ?? "reporting_manager",
       l1_condition: r?.l1_condition ?? "all", l1_role_id: r?.l1_role ? String(r.l1_role.id) : "",
       l1_user_id: r?.l1_user?.id ?? "", l2_type: r?.l2_type ?? "branch_admin",
       l2_role_id: r?.l2_role ? String(r.l2_role.id) : "", l2_user_id: r?.l2_user?.id ?? "",
@@ -144,8 +159,10 @@ function RulesCard({ opts }: { opts: ReturnType<typeof useOptions> }) {
                   <td style={{ padding: "10px 12px" }}>{r.l1_type === "employee" ? "—" : r.l1_condition === "any" ? "Any one" : "All must approve"}</td>
                   <td style={{ padding: "10px 12px" }}>{describeL2(r)}</td>
                   <td style={{ padding: "10px 12px", textAlign: "right", whiteSpace: "nowrap" }}>
-                    <button className="btn btn-ghost btn-sm" onClick={() => open(r)}><i className="ti ti-edit" /> Edit</button>
-                    <button className="btn btn-ghost btn-sm" onClick={() => remove(r)}><i className="ti ti-trash" /></button>
+                    {r.editable ? (<>
+                      <button className="btn btn-ghost btn-sm" onClick={() => open(r)}><i className="ti ti-edit" /> Edit</button>
+                      <button className="btn btn-ghost btn-sm" onClick={() => remove(r)}><i className="ti ti-trash" /></button>
+                    </>) : <span style={{ fontSize: 12, color: "var(--on-variant)" }}>System Admin only</span>}
                   </td>
                 </tr>))}</tbody>
             </table>
@@ -159,7 +176,8 @@ function RulesCard({ opts }: { opts: ReturnType<typeof useOptions> }) {
             <button className="btn btn-primary" onClick={save} disabled={busy}>{busy ? "Saving…" : "Save rule"}</button>
           </>}>
           {err && <div className="alert alert-error mb-16"><i className="ti ti-alert-circle" /> {err}</div>}
-          <Select label="Applies to" value={form.branch_id} onChange={set("branch_id")} placeholder="Company default (all branches)" options={opts.branches} />
+          <Select label="Applies to" value={form.branch_id} onChange={set("branch_id")}
+            placeholder={companyAdmin ? "Company default (all branches)" : "— Select your branch —"} options={branchOptions} />
           <Select label="L1 approver *" value={form.l1_type} onChange={set("l1_type")} placeholder="— Select —"
             options={Object.entries(L1_LABEL).map(([id, label]) => ({ id, label }))} />
           {form.l1_type === "role" && <Select label="L1 role *" value={form.l1_role_id} onChange={set("l1_role_id")} placeholder="— Select role —" options={opts.roles} />}
@@ -195,8 +213,11 @@ function AccessCard({ opts }: { opts: ReturnType<typeof useOptions> }) {
     if (!form) return;
     setBusy(true); setErr("");
     try {
-      if (form.scope === "own") await clientApi.delete(API.payroll.accessScope(form.user_id));
-      else await clientApi.put(API.payroll.accessScopes, form);
+      if (form.scope === "own") {
+        // Already own-branch only (no row to remove) counts as done.
+        await clientApi.delete(API.payroll.accessScope(form.user_id))
+          .catch(e => { if ((e as { response?: { status?: number } })?.response?.status !== 404) throw e; });
+      } else await clientApi.put(API.payroll.accessScopes, form);
       setForm(null); refetch();
     } catch (e) { setErr(errMsg(e, "Could not save payroll access.")); }
     finally { setBusy(false); }
@@ -273,5 +294,10 @@ function AccessCard({ opts }: { opts: ReturnType<typeof useOptions> }) {
 
 export default function PayrollApprovalSettings() {
   const opts = useOptions();
-  return (<><RulesCard opts={opts} /><AccessCard opts={opts} /></>);
+  const { data, loading, error, refetch } = useFetch<RulesData>(API.payroll.approvalRules);
+  return (<>
+    <RulesCard opts={opts} data={data} loading={loading} error={error} refetch={refetch} />
+    {/* Payroll branch access: System Admin only (a Branch Admin must not widen their own scope). */}
+    {data?.is_company_admin && <AccessCard opts={opts} />}
+  </>);
 }
