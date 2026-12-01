@@ -3363,3 +3363,123 @@ Training module (migration).
 -   2 Pink Leave balances with credit history for HR to reverse.
 -   Purpose of the `risone` sslip hostnames; staging decision.
 -   Fix the broken attendance test suites listed above.
+
+---
+
+# 38. Application changes and operations log (2026-11-23 → 2026-12-01)
+
+Production support since §37. Secrets, passwords and personal data are not
+recorded here; employees are referred to by employee ID only.
+
+## Commits (branch `production`)
+| Commit | Date | Change |
+|---|---|---|
+| `1350f836` | 11-23 | Tests: 6 stale attendance/voice tests fixed |
+| `eca4de18` | 11-28 | Payroll: Update CTC starts from the employee's saved salary amounts (Salary Setup prefill) |
+| `3f9bcd11` | 12-01 | **One combined commit**: Payroll approval rules + branch isolation, **Projects & Timesheets**, **Performance / Appraisals**, context-doc edits (details below) |
+| `419b148a` | 12-01 | Payroll: Branch Admin manages own branch's approval rule and reassignments; employee pickers send the user id (was the employee code → 404) |
+| `3b0ae915` | 12-01 | Payroll: Branch Admin sees their branch fixed in the rule dialog; test for one person as L1 and L2 |
+| `aee9564b` | 12-01 | Payroll: no L2 button when the company is L1-only or the cycle is already approved |
+| `33f78cb1` | 12-01 | Payroll: Attendance Approval **history with pagination**; follow-ups of the above |
+
+**Deployed** (payroll approval screens in use on production since 12-01).
+Confirm all migrations below show `[X]` on the server.
+
+## Migrations in this period
+`tenants 0017` (module choices), `hrms 0035–0037` (projects, project
+permissions, timesheet attendance checks), `performance 0001–0003`,
+`payroll 0022` (approval rules, payroll access scopes, cycle approval
+snapshot, approval-row fields). All additive; no data changed. New
+permissions (`projects.*`, `timesheets.approve`, performance) are seeded but
+**not granted to any role**.
+
+New Celery beat task `performance-daily` (08:10 IST) — `royalhrms_celery_beat`
+must be restarted after deploying `3f9bcd11`.
+
+## Payroll — attendance approval and branch isolation
+-   **Settings → Approval Rules → Payroll Attendance Approval**: company
+    default rule + optional per-branch rules. L1 = reporting manager / role /
+    specific employee, condition all or any one; L2 = Branch Admin / role /
+    specific employee. The same person may be L1 and L2. Approval rights do
+    not need payroll permissions and grant nothing else.
+-   A cycle copies the rule when it is **created**; later rule changes never
+    touch existing cycles. Cycles created with no rule keep the original
+    workflow (every manager-role user in the branch must approve; payroll.edit
+    holders give L2). To move a pending cycle to a new rule: cancel it (no
+    payslips yet) and run payroll again.
+-   Whether L2 is needed still comes from **Payroll Settings → Approval
+    levels** (L1 only / L1 + L2); with L1 only the rule's L2 is skipped.
+-   Employees with no reporting manager are reviewed at L2; an inactive or
+    missing approver blocks the stage until an administrator **reassigns** it
+    (reason required, audit `payroll_approver_reassigned`). No administrator
+    bypass of L1/L2.
+-   **Payroll Branch Access** (per user): own branch (default) / selected
+    branches / all branches. System Admin only. Widens payroll only — no
+    approval rights, no other module or employee data.
+-   **Who manages what**: System Admin — everything. Branch Admin whose role
+    holds `settings.edit` — only their own branch's rule (company default is
+    read-only for them) and reassignment on their own branch's cycles; never
+    payroll branch access.
+-   **Branch isolation fixes** (backend): attendance-approval summary and
+    daily drill-down limited to the cycle's branch; approve, payslip edit,
+    dispatch, expense/referral summaries, payslips, queries, analytics, salary
+    transfer and ECR/ESIC all check the user's payroll branch access.
+    ECR/ESIC previously refused a Branch Admin's **own** branch (compared a
+    non-existent `branch_id`) and allowed company-wide cycles — fixed.
+-   **Duplicate payroll prevention**: a branch cycle cannot overlap a
+    company-wide cycle and vice versa; processing skips employees already paid
+    in another active cycle for an overlapping period.
+-   **Attendance lock** after a paid/closed cycle now applies only to that
+    cycle's branch (or a company-wide cycle).
+-   **Multi-branch processing**: Branch Payroll Status → select branches →
+    Process selected; shows which branches are ready, processes only fully
+    approved ones after confirmation.
+-   **Approvals → Attendance Approval**: approval history (newest first,
+    10 per page); past cycles open read-only.
+
+## Projects & Timesheets / Performance (in `3f9bcd11`)
+-   Both are SaaS modules, **off for every company** until enabled in Platform
+    Admin (`projects`; `performance`, `appraisal`).
+-   Projects: project IDs with a company-wide suffix sequence, member
+    assignment with dates, daily timesheets (draft / submit / approve / reject
+    / return, HR reopen), attendance cross-check with tolerance and
+    justification, shift-specific break, overnight shifts, audit history.
+
+## Production support (no code change)
+-   RIS company: salary structure "Bonus 8.33%" had no components → salary
+    import failed; components added in the UI, Basic/HRA set to fixed by a
+    server script (dry run, then `APPLY=1`). 5 auto-created back-dated salary
+    revisions (no payslips) found by a read-only check; a retire script was
+    provided.
+-   DEMO2026: script provided to remove one day's attendance for DEM00028.
+-   RIS company address checked read-only from the server shell.
+
+## Behaviour notes for support
+-   Payroll list names a cycle by its **start** month, Run Payroll by the
+    **end** month (start day 25 → "July 2026" in the list = "August" in Run
+    Payroll). "A payroll cycle already exists…" after cancelling usually means
+    the other-named cycle is still active.
+-   A Branch Admin without `settings.edit` does not see the payroll cards in
+    Approval Rules.
+
+## Test results (local, before push)
+Payroll + attendance regression 202/202; payroll tests 24/24 (incl. 17 new
+branch / rule / scope / history tests); Performance + Projects + SaaS
+133/133; frontend tsc + eslint clean, vitest 447/447. Known pre-existing:
+attendance geofence suites need the `WH-UK` seed (fail on a kept test DB);
+`test_returns_latest_request_when_several_exist` flaky (see §37).
+
+## Rollback
+Restore the pre-deploy `pg_dump` and redeploy `eca4de18`. Migration rollback
+(`payroll 0021`, `hrms 0034`, `performance zero`, `tenants 0016`) is possible
+but `performance zero` drops performance data.
+
+## Open items
+-   Confirm on the server: `showmigrations tenants hrms performance payroll`
+    all `[X]`, and `royalhrms_celery_beat` restarted (performance-daily).
+-   Confirm whether the RIS revision-retire script and the DEMO2026
+    attendance script were run.
+-   Grant `projects.*` / `timesheets.approve` / performance permissions to
+    roles and enable the modules per company when the client is ready.
+-   Optional: same month label in the payroll list and Run Payroll.
+-   Optional (not built): "apply current approval rule" to a pending cycle.

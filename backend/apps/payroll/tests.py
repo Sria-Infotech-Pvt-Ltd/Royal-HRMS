@@ -440,6 +440,35 @@ class PayrollAccessScopeTests(_BranchPayrollFixture):
             reverse('payroll-access-scope-detail', args=[self.surat_admin.pk])).status_code, 200)
         self.assertEqual(sba.get(reverse('payroll-cycle-detail', args=[h.pk])).status_code, 403)
 
+    def test_payroll_branches_open_attendance_view_only(self):
+        role = make_role('pa_ba_att', permission_codenames=['payroll.view', 'attendance.view', 'attendance.edit'])
+        role.can_manage_branch = True
+        role.save()
+        self.surat_admin.role = role
+        self.surat_admin.save()
+        sba = self.api(self.surat_admin)
+
+        def branches(branch):
+            r = sba.get(reverse('hr-attendance-list'), {'date': '2026-01-15', 'branch': branch})
+            self.assertEqual(r.status_code, 200, r.data)
+            return {row['branch'] for row in r.data['data']['results']}
+        rec_h = AttendanceRecord.objects.get(employee=self.emp_h1)
+        detail = reverse('hr-attendance-detail', args=[rec_h.pk])
+        # Own branch only until a System Admin gives Hyderabad in Payroll Branch Access.
+        self.assertEqual(branches('PA Hyderabad'), {'PA Surat'})
+        self.assertEqual(branches(''), {'PA Surat'})
+        self.assertEqual(sba.get(detail).status_code, 404)
+        scope = PayrollAccessScope.objects.create(user=self.surat_admin, scope=PayrollAccessScope.SCOPE_SELECTED)
+        scope.branches.add(self.hyd)
+        self.assertEqual(branches('PA Hyderabad'), {'PA Hyderabad'})
+        self.assertEqual(branches(''), {'PA Surat', 'PA Hyderabad'})      # All = own + given branches
+        self.assertEqual(branches('PA Surat'), {'PA Surat'})
+        stats = sba.get(reverse('hr-attendance-dashboard'), {'date': '2026-01-15', 'branch': 'PA Hyderabad'})
+        self.assertEqual(stats.status_code, 200, stats.data)
+        self.assertEqual(sba.get(detail).status_code, 200)
+        # Viewing only: editing a Hyderabad record is still refused.
+        self.assertEqual(sba.patch(detail, {'status': 'absent'}, format='json').status_code in (403, 404), True)
+
     def test_batch_processing_runs_only_fully_approved_branches(self):
         PayrollAccessScope.objects.create(user=self.surat_admin, scope=PayrollAccessScope.SCOPE_ALL)
         s = self.cycle(self.surat, status=PayrollCycle.STATUS_ATTENDANCE_APPROVED)

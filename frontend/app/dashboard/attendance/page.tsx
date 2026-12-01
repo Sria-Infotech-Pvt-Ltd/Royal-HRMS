@@ -43,9 +43,12 @@ export default function AttendancePage() {
   const user            = useCurrentUser();
   const unrestricted    = isUnrestrictedUser(user);
   const effectiveBranch = getEffectiveBranch(user);
+  // Branch picked in the Attendance tab's filter; the summary cards follow it.
+  const [pickedBranch, setPickedBranch] = useState("");
+  const cardBranch = pickedBranch || effectiveBranch;
 
   const dashboardUrl = user
-    ? `${API.attendance.dashboard}${effectiveBranch ? `?branch=${encodeURIComponent(effectiveBranch)}` : ""}`
+    ? `${API.attendance.dashboard}${cardBranch ? `?branch=${encodeURIComponent(cardBranch)}` : ""}`
     : null;
   const { data: dashboard, refetch: refetchDashboard } = useFetch<DashboardData>(dashboardUrl);
 
@@ -193,7 +196,7 @@ export default function AttendancePage() {
               </button>
             </div>
             {viewMode === "team"
-              ? <AttendanceTab onMutated={refetchDashboard} />
+              ? <AttendanceTab onMutated={refetchDashboard} onBranchChange={setPickedBranch} />
               : <EmployeeMonthView initialEmployee={preEmployee} initialMonth={preMonth} />
             }
           </>

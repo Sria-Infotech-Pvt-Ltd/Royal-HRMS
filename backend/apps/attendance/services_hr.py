@@ -55,7 +55,7 @@ def _dashboard_stats_cache_key(
         # A manager's team can be a long ID list — hash it to keep the key short.
         scope = 'emp:' + hashlib.md5(
             ','.join(sorted(str(i) for i in employee_ids)).encode()
-        ).hexdigest()
+        ).hexdigest() + f':{department or "all"}'
     else:
         scope = f'branch:{branch or "all"}:{department or "all"}'
     return f'attendance_dashboard_stats:{target_date.isoformat()}:{scope}'

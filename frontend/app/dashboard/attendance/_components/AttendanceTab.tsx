@@ -15,11 +15,14 @@ import {
 import { useToast } from "@/components/ToastProvider";
 import BranchFilterSelect from "@/components/BranchFilterSelect";
 import type { DashboardData, PaginatedAttendance } from "@/types/attendance";
+import type { PayrollScope } from "@/types/payroll";
 import ImportModal from "./ImportModal";
 import AttendanceDetailDrawer from "./AttendanceDetailDrawer";
 
 interface Props {
   onMutated?: () => void;
+  /** The branch picked in the filter ("" = all), so the page's summary cards can follow it. */
+  onBranchChange?: (branch: string) => void;
 }
 
 interface BranchOption { id: number; branch_name: string }
@@ -64,13 +67,15 @@ function toQuery(params: Record<string, string | number | undefined>): string {
   return query ? `?${query}` : "";
 }
 
-export default function AttendanceTab({ onMutated }: Props) {
+export default function AttendanceTab({ onMutated, onBranchChange }: Props) {
   const { showToast } = useToast();
   const user            = useCurrentUser();
   const unrestricted    = isUnrestrictedUser(user);
   const effectiveBranch = getEffectiveBranch(user);
   const canExport       = usePermission("attendance.export");
   const canImport       = usePermission("attendance.create");
+  const canPayrollView  = usePermission("payroll.view");
+  const canPayrollEdit  = usePermission("payroll.edit");
 
   const [date, setDate]                 = useState(todayISO());
   const [branchInput, setBranchInput]   = useState("");
@@ -103,16 +108,38 @@ export default function AttendanceTab({ onMutated }: Props) {
   // The export only covers active employees.
   const empOptions = (empResults?.results ?? []).filter(e => e.status !== "inactive").slice(0, 8);
 
+  // Branches given to this user in Payroll Branch Access: their attendance can
+  // be viewed too (the server checks the same setting).
+  const { data: payrollScope } = useFetch<PayrollScope>(
+    user && (canPayrollView || canPayrollEdit) ? API.payroll.myAccessScope : null
+  );
+  const ownBranchKey  = (user?.branch ?? "").trim().toLowerCase();
+  const payrollBranches = payrollScope?.branches ?? [];
+  const hasOtherBranches = payrollBranches.some(b => b.branch_name.trim().toLowerCase() !== ownBranchKey);
+  const branchSelectable = unrestricted || hasOtherBranches;
+
   // hr_admin never gets to choose a branch — it's always their own, locked.
-  const branch = unrestricted ? branchInput : effectiveBranch;
+  const branch = branchSelectable ? branchInput : effectiveBranch;
 
   const { data: branchData } = useFetch<BranchOption[] | { results: BranchOption[] }>(
     unrestricted ? `${API.branches.list}?page_size=100` : null
   );
-  const branches    = Array.isArray(branchData) ? branchData : (branchData?.results ?? []);
+  const branches = useMemo(() => {
+    const listed = Array.isArray(branchData) ? branchData : (branchData?.results ?? []);
+    const seen = new Set(listed.map(b => b.branch_name.trim().toLowerCase()));
+    const extra = (payrollScope?.branches ?? [])
+      .filter(b => !seen.has(b.branch_name.trim().toLowerCase()))
+      .map(b => ({ id: Number(b.id), branch_name: b.branch_name }));
+    return [...listed, ...extra].sort((a, b) => a.branch_name.localeCompare(b.branch_name));
+  }, [branchData, payrollScope]);
   const departments = useDepartmentOptions(unrestricted, effectiveBranch);
 
   const filters = { date, branch, department };
+
+  useEffect(() => {
+    onBranchChange?.(branchSelectable ? branchInput : "");
+    return () => onBranchChange?.("");
+  }, [branchInput, branchSelectable, onBranchChange]);
 
   // Wait for the user to resolve before firing any request — otherwise an
   // hr_admin's very first fetch would briefly go out unscoped.
@@ -188,7 +215,7 @@ export default function AttendanceTab({ onMutated }: Props) {
           branches={branches}
           value={branchInput}
           onChange={value => { setBranchInput(value); setPage(1); }}
-          locked={!unrestricted}
+          locked={!branchSelectable}
           lockedBranchName={effectiveBranch}
         />
         <select

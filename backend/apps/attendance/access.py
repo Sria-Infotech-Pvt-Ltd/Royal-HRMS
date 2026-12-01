@@ -34,3 +34,16 @@ def is_attendance_staff(user) -> bool:
 def can_manage_attendance(user) -> bool:
     """HR attendance actions on other employees: attendance.create *and* staff."""
     return has_perm(user, 'attendance.create') and is_attendance_staff(user)
+
+
+def payroll_view_branch_names(user):
+    """
+    Other branches whose attendance `user` may VIEW because a System Admin gave
+    them those branches in Payroll Branch Access (they run that branch's
+    payroll). None = every branch; empty set = none. Viewing only — editing
+    attendance stays limited to the user's own branch.
+    """
+    if not (has_perm(user, 'payroll.view') or has_perm(user, 'payroll.edit')):
+        return set()
+    from apps.payroll.services_payroll_approval import scope_branch_names
+    return scope_branch_names(user)

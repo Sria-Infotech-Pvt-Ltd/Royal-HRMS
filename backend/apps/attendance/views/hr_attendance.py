@@ -65,6 +65,7 @@ from core.pagination import paginate, paginated_data
 from core.permissions import has_perm as _has_perm, is_branch_restricted
 from apps.attendance.access import can_manage_attendance as _can_manage_attendance
 from apps.attendance.access import is_attendance_staff as _is_attendance_staff
+from apps.attendance.access import payroll_view_branch_names as _payroll_view_branch_names
 
 logger = logging.getLogger(__name__)
 
@@ -98,6 +99,42 @@ def _branch_scope(user, requested: str) -> str:
     return own
 
 
+def _view_branch_scope(user, requested: str) -> str:
+    """
+    Read-only screens: as _branch_scope, but a branch-scoped user may also pick
+    a branch they were given in Payroll Branch Access. Anything else falls back
+    to their own branch, exactly as before.
+    """
+    wanted = (requested or '').strip()
+    if wanted and not _is_unrestricted(user):
+        names = _payroll_view_branch_names(user)
+        if names is None or wanted.lower() in {n.strip().lower() for n in names}:
+            return wanted
+    return _branch_scope(user, requested)
+
+
+def _view_scope(user, requested: str):
+    """
+    (branch, employee_ids) for the read-only Team Day View, dashboard and
+    export. Same as before for everyone, except a branch-scoped user who was
+    given other branches in Payroll Branch Access: "All Branches" (no branch
+    requested) covers their own branch plus those branches.
+    """
+    employee_ids = _manager_scope_employee_ids(user)
+    if employee_ids is None and not (requested or '').strip() and not _is_unrestricted(user):
+        names = _payroll_view_branch_names(user)
+        own = (getattr(user, 'branch', '') or '').strip()
+        if names is None:
+            return '', None                          # given every branch
+        names = {n.strip() for n in names if n and n.strip()}
+        if own and names - {own}:
+            from django.contrib.auth import get_user_model
+            ids = list(get_user_model().objects.filter(is_active=True, branch__in=names | {own})
+                       .values_list('id', flat=True))
+            return '', ids
+    return _view_branch_scope(user, requested), employee_ids
+
+
 def _manager_scope_employee_ids(user) -> list[str] | None:
     """
     Returns the employee IDs a manager is restricted to (their own direct
@@ -122,7 +159,7 @@ def _manager_scope_employee_ids(user) -> list[str] | None:
     return None
 
 
-def _manager_can_access_employee(user, employee) -> bool:
+def _manager_can_access_employee(user, employee, view_only: bool = False) -> bool:
     """
     Single-record gate for manager-scoped users: True when this user is not
     manager-scoped (HR/system_admin, no restriction) or when `employee` is
@@ -139,7 +176,13 @@ def _manager_can_access_employee(user, employee) -> bool:
     branch = (getattr(user, 'branch', '') or '').strip()
     if not branch and is_branch_restricted(user):
         return False                          # Branch Admin without a branch: nobody
-    return not branch or (getattr(employee, 'branch', '') or '').strip() == branch
+    emp_branch = (getattr(employee, 'branch', '') or '').strip()
+    if not branch or emp_branch == branch:
+        return True
+    if view_only and emp_branch:                     # viewing a Payroll Branch Access branch
+        names = _payroll_view_branch_names(user)
+        return names is None or emp_branch.lower() in {n.strip().lower() for n in names}
+    return False
 
 
 def _detail_employee(record_pk, employee_id_str: str = ''):
@@ -178,10 +221,10 @@ class HRAttendanceDashboardView(APIView):
             return error(first_error(ser.errors))
 
         data = ser.validated_data
-        employee_ids = _manager_scope_employee_ids(request.user)
+        branch, employee_ids = _view_scope(request.user, request.query_params.get('branch', ''))
         stats = get_dashboard_stats(
             target_date=data['date'],
-            branch=_branch_scope(request.user, request.query_params.get('branch', '')),
+            branch=branch,
             department=request.query_params.get('department', ''),
             employee_ids=employee_ids,
         )
@@ -202,8 +245,7 @@ class HRAttendanceListView(APIView):
             return error(first_error(ser.errors))
 
         filters = ser.validated_data
-        filters['branch'] = _branch_scope(request.user, filters.get('branch', ''))
-        filters['employee_ids'] = _manager_scope_employee_ids(request.user)
+        filters['branch'], filters['employee_ids'] = _view_scope(request.user, filters.get('branch', ''))
         rows = get_attendance_list(filters)
         page_obj, paginator = paginate(rows, request)
         return success(
@@ -234,7 +276,7 @@ class HRAttendanceDetailView(APIView):
         # Branch HR may only open their branch's records (managers and
         # employees are limited by employee_ids below). Same 404 either way.
         target = _detail_employee(pk, employee_id_str)
-        if target is not None and not _manager_can_access_employee(request.user, target):
+        if target is not None and not _manager_can_access_employee(request.user, target, view_only=True):
             return error('Attendance record not found.', http_status=404)
         detail = get_attendance_detail(
             record_id=str(pk),
@@ -879,8 +921,7 @@ class HRAttendanceExportView(APIView):
             return error(first_error(ser.errors))
 
         filters = ser.validated_data
-        filters['branch'] = _branch_scope(request.user, filters.get('branch', ''))
-        filters['employee_ids'] = _manager_scope_employee_ids(request.user)
+        filters['branch'], filters['employee_ids'] = _view_scope(request.user, filters.get('branch', ''))
         # Single-employee export: same message whether the ID doesn't exist or
         # is outside the caller's scope, so it can't be used to probe IDs.
         employee_prefix = ''
