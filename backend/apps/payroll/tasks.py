@@ -77,3 +77,15 @@ def send_payroll_approval_reminders(self):
         raise self.retry(exc=exc)
 
 
+
+
+@shared_task(bind=True, max_retries=0)
+def run_payroll_entry(self, entry_id: str):
+    """Create the slips of a claimed Payroll Entry. Safe to run again: finished employees are skipped (see services_payroll_entry)."""
+    from apps.payroll.services_payroll_entry import process_entry
+
+    try:
+        process_entry(entry_id)
+    except Exception:
+        logger.exception('Payroll entry %s stopped unexpectedly; it can be resumed.', entry_id)
+        raise

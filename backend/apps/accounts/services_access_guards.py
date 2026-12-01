@@ -34,7 +34,7 @@ SENSITIVE_PERMISSIONS = frozenset({
     'settings.edit', 'settings.view',
     'org_structure.create', 'org_structure.edit', 'org_structure.delete', 'org_structure.backdate',
     # 2. money and company-wide data (payroll.view_own is self-service and stays out)
-    'payroll.create', 'payroll.edit', 'payroll.delete', 'payroll.export', 'payroll.view',
+    'payroll.create', 'payroll.edit', 'payroll.delete', 'payroll.export', 'payroll.view', 'payroll.approve',
     'tax_declarations.approve', 'employees.view_sensitive', 'employees.view_workspace', 'employees.export',
     'employees.delete', 'dashboard.view_company_wide', 'reports.export',
     # 3. account takeover and oversight

@@ -109,8 +109,53 @@ class MidPeriodRevisionTests(SimpleTestCase):
         result = amounts(calculate(slip(first, second)))
         # BASIC is prorated, so each part pays its own days: 15000*14/30 + 18000*16/30 = 7000 + 9600
         self.assertEqual(result['BASIC'], D('16600.00'))
-        # HRA is not prorated: it comes from the salary in force at the end (it reads that segment's BASIC: 9600 * 0.4)
-        self.assertEqual(result['HRA'], D('3840.00'))
+        # HRA depends on BASIC, so it is calculated on the COMBINED basic of the period (16600 * 0.4), not on the last part only
+        self.assertEqual(result['HRA'], D('6640.00'))
+
+    def test_revision_on_the_20th_calculates_pf_on_the_combined_basic(self):
+        pf_uncapped = ComponentSpec('PF_FULL', 'PF on all of basic', 'deduction', formula='BASIC * 0.12')
+        rows = ROWS + (pf_uncapped,)
+        first = seg('19', base=D('30000'), rows=rows, end=date(2026, 4, 19))
+        second = seg('11', base=D('36000'), rows=rows, start=date(2026, 4, 20))
+        result = amounts(calculate(slip(first, second)))
+        # BASIC: 15000*19/30 + 18000*11/30 = 9500 + 6600 = 16100 earned in the period
+        self.assertEqual(result['BASIC'], D('16100.00'))
+        self.assertEqual(result['PF_FULL'], D('1932.00'))                       # 12% of the COMBINED 16100 (the last part alone gave 792)
+        self.assertEqual(result['PF'], D('1800.00'))                            # round(min(16100, 15000) * 0.12): the ceiling applies to the combined basic
+        self.assertEqual(result['HRA'], D('6440.00'))                           # 40% of the combined basic
+        self.assertEqual(result['SPECIAL'], D('9660.00'))                       # prorated parts add up: 9000*19/30 + 10800*11/30 = 5700 + 3960
+
+    def test_a_revision_does_not_change_a_slip_with_one_assignment(self):
+        one = amounts(calculate(slip(seg('30'))))
+        self.assertEqual((one['BASIC'], one['HRA'], one['PF']), (D('15000.00'), D('6000.00'), D('1800.00')))
+
+    def test_an_allowance_added_mid_month_with_a_fixed_amount_is_paid_once_in_full(self):
+        fixed_allowance = ComponentSpec('CAR', 'Car allowance', 'earning', fixed_amount=D('2000'))
+        before = seg('19', rows=(BASIC, HRA), end=date(2026, 4, 19))
+        after = seg('11', rows=(BASIC, HRA, fixed_allowance), start=date(2026, 4, 20))
+        result = amounts(calculate(slip(before, after)))
+        self.assertEqual(result['CAR'], D('2000.00'))                           # from the last assignment only: neither prorated nor doubled
+
+    def test_an_allowance_added_mid_month_that_is_prorated_pays_only_its_own_days(self):
+        prorated_allowance = ComponentSpec('FUEL', 'Fuel allowance', 'earning', formula='base * 0.1', depends_on_payment_days=True)
+        before = seg('19', rows=(BASIC, HRA), end=date(2026, 4, 19))
+        after = seg('11', rows=(BASIC, HRA, prorated_allowance), start=date(2026, 4, 20))
+        self.assertEqual(amounts(calculate(slip(before, after)))['FUEL'], D('1100.00'))      # 3000 * 11/30
+
+    def test_a_component_that_reads_the_new_allowance_uses_its_combined_amount(self):
+        allowance = ComponentSpec('FUEL', 'Fuel allowance', 'earning', formula='base * 0.1', depends_on_payment_days=True)
+        on_fuel = ComponentSpec('FUEL_TAX', 'Tax on fuel', 'deduction', formula='FUEL * 0.1')
+        before = seg('19', rows=(BASIC, HRA), end=date(2026, 4, 19))
+        after = seg('11', rows=(BASIC, HRA, allowance, on_fuel), start=date(2026, 4, 20))
+        self.assertEqual(amounts(calculate(slip(before, after)))['FUEL_TAX'], D('110.00'))   # 10% of the 1100 fuel earned
+
+    def test_a_dependent_component_with_a_failing_formula_still_names_employee_and_component(self):
+        broken = ComponentSpec('BAD', 'Broken', 'deduction', formula='BASIC / 0')
+        first = seg('19', rows=(BASIC, broken), end=date(2026, 4, 19))
+        second = seg('11', rows=(BASIC, broken), start=date(2026, 4, 20))
+        with self.assertRaises(SlipCalculationError) as caught:
+            calculate(slip(first, second))
+        self.assertTrue(any(problem.startswith('FX001: Broken (BAD) formula "BASIC / 0"') for problem in caught.exception.problems))
 
 
 class WordsTests(SimpleTestCase):

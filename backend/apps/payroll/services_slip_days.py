@@ -2,9 +2,14 @@
 Working days and payment days for one employee and one period (spec C.2 and C.3).
 
   * Working days = the days of the period, minus the employee's holidays (company-wide + their branch's, optional holidays
-    excluded) unless "include holidays in total working days" is on. total_working_days counts the WHOLE period.
-  * Payment days = the working days inside the employee's employed window (joining date .. approved last working day) minus
-    unpaid time:
+    excluded) unless "include holidays in total working days" is on (or the divisor is calendar days).
+  * The DIVISOR (Payroll Settings > Payment days divisor) is what a month's pay is divided into: fixed 26, fixed 30, the calendar
+    days of the month, or the calendar days minus holidays. total_working_days IS the divisor, so a prorated component pays
+    payment_days / divisor of its amount. With a fixed divisor, each employed working day is worth divisor / working days of
+    the period (so a joiner on the 16th of a 30-day month gets half of 26) while each unpaid day (leave without pay, absence) takes
+    a whole day of the divisor off: that is how today's payroll counts loss of pay (salary / 26 per day).
+  * Payment days = the employed days' share of the divisor (employed window = joining date .. approved last working day) minus
+    unpaid time, never below 0:
       - Leave basis: approved leave without pay (a half-day leave = 0.5; a leave partly converted to LOP pays its share).
       - Attendance basis: days marked Absent (1), Half Day (1 - the paid half-day fraction), and past working days with no
         attendance when the "unmarked day" rule says absent; approved leave without pay is unpaid here too.
@@ -25,6 +30,8 @@ from apps.attendance.models import AttendanceRecord
 from apps.hrms.models import DURATION_FULL, REQ_APPROVED, Holiday, LeaveRequest
 
 ONE, ZERO = Decimal('1'), Decimal('0')
+PAYMENT_DAYS_STEP = Decimal('0.0001')
+FIXED_DIVISORS = {'fixed_26': Decimal('26'), 'fixed_30': Decimal('30')}
 
 
 @dataclass
@@ -35,14 +42,21 @@ class DayBook:
     unpaid: dict = field(default_factory=dict)              # day -> unpaid share (0..1)
     lwp: dict = field(default_factory=dict)                 # day -> unpaid share caused by leave without pay
     absent: dict = field(default_factory=dict)              # day -> unpaid share caused by attendance
+    divisor: Decimal = ZERO                                 # what a month's pay is divided into (see the module docstring)
 
     @property
     def total_working_days(self) -> Decimal:
-        return Decimal(len(self.working_days))
+        """The divisor. Kept under this name because the slip stores it, and formulas read it, as total_working_days."""
+        return self.divisor
 
     def payment_days(self, start: date, end: date) -> Decimal:
+        """Paid days of [start, end] on the divisor's scale: the employed days' share, less unpaid days, never below 0."""
         days = [day for day in self.working_days if start <= day <= end and day in self.employed]
-        return sum((ONE - self.unpaid.get(day, ZERO) for day in days), ZERO)
+        if not days:
+            return ZERO
+        share = self.divisor * Decimal(len(days)) / Decimal(len(self.working_days))
+        unpaid = sum((self.unpaid.get(day, ZERO) for day in days), ZERO)
+        return max(ZERO, share - unpaid).quantize(PAYMENT_DAYS_STEP)
 
     def totals(self) -> tuple:
         return sum(self.lwp.values(), ZERO), sum(self.absent.values(), ZERO)
@@ -53,6 +67,24 @@ def _days(start: date, end: date):
     while day <= end:
         yield day
         day += timedelta(days=1)
+
+
+class HolidayIndex:
+    """Every holiday of a period, loaded once: company-wide ones plus each branch's. A bulk run builds this once instead of
+    asking the database per employee; for_employee gives the same set holidays_for would."""
+
+    def __init__(self, start: date, end: date):
+        self.company: set = set()
+        self.by_branch: dict = {}
+        rows = Holiday.objects.filter(date__range=(start, end), is_active=True, is_optional=False).values_list('date', 'branch_id')
+        for day, branch_id in rows:
+            if branch_id is None:
+                self.company.add(day)
+            else:
+                self.by_branch.setdefault(branch_id, set()).add(day)
+
+    def for_employee(self, employee) -> set:
+        return self.company | self.by_branch.get(employee.branch_fk_id, set()) if employee.branch_fk_id else set(self.company)
 
 
 def holidays_for(employee, start: date, end: date) -> set:
@@ -96,9 +128,16 @@ def _absence_shares(employee, days: list, settings) -> dict:
     return shares
 
 
-def build_day_book(employee, start: date, end: date, settings) -> DayBook:
-    holidays = set() if settings.include_holidays_in_total_working_days else holidays_for(employee, start, end)
+def build_day_book(employee, start: date, end: date, settings, holiday_index: HolidayIndex | None = None) -> DayBook:
+    """`holiday_index` (bulk runs) saves the per-employee holiday query; the result is the same either way."""
+    mode = getattr(settings, 'payment_days_divisor', 'calendar_minus_holidays')
+    keep_holidays = settings.include_holidays_in_total_working_days or mode == 'calendar_days'
+    if keep_holidays:
+        holidays = set()
+    else:
+        holidays = holiday_index.for_employee(employee) if holiday_index is not None else holidays_for(employee, start, end)
     book = DayBook(working_days=[day for day in _days(start, end) if day not in holidays])
+    book.divisor = FIXED_DIVISORS.get(mode) or Decimal(len(book.working_days))
     first, last = employed_window(employee, start, end)
     book.employed = {day for day in book.working_days if first <= day <= last}
     book.lwp = {day: share for day, share in _lwp_shares(employee, start, end).items() if day in book.employed}

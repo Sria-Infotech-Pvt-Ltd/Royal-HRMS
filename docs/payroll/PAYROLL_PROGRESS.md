@@ -1,6 +1,8 @@
 # Payroll engine (new) - progress and handoff
 
-Last updated: 2026-12-01. Branch: `feature/payroll-engine` (pushed; never merged to `New-AI`). Phases 1 and 2 are done; Phase 3 is next.
+Last updated: 2026-12-01. Branch: `feature/payroll-engine` (pushed; never merged to `New-AI`). Phases 1, 2 and 3 are done (Phase 3 uncommitted at last update); Phase 4 is next.
+**WORKING RULES (owner, 2026-12-01): No push until full testing is complete. The user pushes manually. Claude does all testing
+(including human-style UI testing) and commits locally only, as checkpoints after each completed fix set and phase. No merges without asking.**
 Rule from the owner: **do not merge any other branch into `feature/payroll-engine` without asking first**, and stop after each phase with a 4-part summary (built / tests / assumptions and questions / deviations).
 
 ## 1. What this is
@@ -70,7 +72,7 @@ TaxSlabs, Slips, Additional, Shadow, CtcConversion, Settings tabs; `StructureEdi
 | Payroll Entry, Withholding, Loan hook | not built yet (Phase 3) | v2 `PayrollRun`, `EmployeeLoan`, `PayrollHold` already exist unused |
 | Ledger mapping / journal | `GLMapping`, `JournalEntry` (existing v2, unused) | Phase 5 |
 
-Migrations: `0042_salary_masters_phase1`, `0043_phase1_fixes`, `0044_salary_slips_phase2`, `0045_shadow_component_map`.
+Migrations: `0042_salary_masters_phase1`, `0043_phase1_fixes`, `0044_salary_slips_phase2`, `0045_shadow_component_map`, `0046_payment_days_divisor`, `0047_payroll_entries`.
 The local `hrms_dev` database has all four applied; switching this folder back to `New-AI` needs `manage.py migrate payroll 0041` first.
 
 ## 5. Decisions and settings agreed
@@ -137,9 +139,10 @@ Production build: do NOT run `next build` inside `frontend/` while the owner's d
 
 ## 7. Open items and risks
 
-1. **Loss-of-pay basis (decision needed):** live payroll deducts on a 26-day basis; the new engine uses real working days. The sample
-   report shows the effect (an employee with 2 days LWP differs by about Rs 290 net). Pick the rule before cut-over.
-2. **Mid-period revision rule:** prorated parts summed per assignment, non-prorated parts from the last assignment. Confirm.
+1. **Loss-of-pay basis: RESOLVED (Phase 3).** Fixed 26 chosen (Payroll Settings > Payment days divisor; other options: fixed 30, calendar
+   days, calendar days minus holidays). Payment days never below 0. The shadow demo now shows zero differences.
+2. **Mid-period revision rule: RESOLVED (Phase 3).** Components that depend on other components (PF = BASIC x 12%) are calculated on the
+   COMBINED amount across all assignments in the period; fixed non-prorated allowances come from the last assignment only.
 3. **Component mapping:** live payslips use fixed columns; `shadow_component_map` may need the company's real codes.
 4. **Weekly offs paid / optional holidays not removed / unmarked days count present:** defaults to confirm.
 5. No LOP status exists in attendance (LOP is derived); no per-employee holiday list exists (holidays are company or branch).
@@ -181,3 +184,20 @@ labour welfare fund per state, with dated rates in config tables (see `.claude/s
 implementing any specific pack beyond what the owner has confirmed.
 
 After each phase: stop and give the 4-part summary; wait for "continue".
+
+
+## 7. Phase 3 (2026-12-01): follow-ups and Payroll Entry
+
+- Payment days divisor setting (fixed 26 default, fixed 30, calendar days, calendar days minus holidays); payment days never below 0.
+- Mid-period revision: dependent components use the combined amount across assignments; fixed allowances come from the last assignment.
+- Payroll Entry: `models_payroll_entry.py`, `services_payroll_entry*.py`, `views/setup/entries.py`, Celery `run_payroll_entry`, tab "Payroll entry".
+  One active entry per period (DB constraint + lock); resumable; failures per employee (code + reason, no amounts); maker-checker with the
+  new permission `payroll.approve` (preparer and whoever ran the slips can never submit); cancel keeps everything; money summary only for `payroll.view`.
+- `manage.py payroll_entry_perf --employees 5000`: 195 s, 70,405 queries on a local database (about 14 queries per employee, linear).
+- Tests: `tests_payroll_entry.py` (24), `tests_payment_days_divisor.py` (13).
+
+## 9. Original spec section B.9 (verbatim, supplied by the owner 2026-12-01)
+
+Payroll Entry (bulk run): Filters: company, payroll period / start-end dates, frequency, branch, department, designation. Actions: Get
+Employees, Create Draft Salary Slips, Submit Salary Slips, Make Accrual Journal Entry, Make Bank/Payment Entry (Phase 5). Background job
+for large employee counts, progress status, per-employee error reporting.

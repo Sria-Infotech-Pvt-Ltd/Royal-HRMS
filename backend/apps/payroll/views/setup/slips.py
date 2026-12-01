@@ -58,8 +58,11 @@ class SlipActionView(SetupView):
     MESSAGES = {'recalculate': 'Salary slip recalculated.', 'submit': 'Salary slip submitted.', 'cancel': 'Salary slip cancelled.'}
 
     def post(self, request, pk):
+        slip = get_object_or_404(_slips(), pk=pk)
+        if self.slip_action == 'submit' and slip.entry_rows.exclude(entry__status='cancelled').exists():
+            return error('This slip belongs to a payroll entry. Submit the entry instead (maker-checker).', http_status=400)
         try:
-            slip = self.ACTIONS[self.slip_action](get_object_or_404(_slips(), pk=pk), request.user)
+            slip = self.ACTIONS[self.slip_action](slip, request.user)
         except MastersError as exc:
             return refused(exc)
         return success(self.MESSAGES[self.slip_action], data=SalarySlipSerializer(_slips().get(pk=slip.pk)).data)

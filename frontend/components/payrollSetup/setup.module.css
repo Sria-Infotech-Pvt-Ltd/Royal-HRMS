@@ -42,3 +42,11 @@
   .rowEditor { grid-template-columns: 34px minmax(0, 1fr) minmax(0, 1fr); }
   .rowEditor > :nth-child(n + 4) { grid-column: 2 / -1; }
 }
+
+.report { display: grid; gap: 10px; border: 1px solid var(--line); border-radius: 10px; padding: 14px; margin-bottom: 12px; }
+.reportItem { font-size: 13px; }
+.progress { height: 10px; border-radius: 6px; background: var(--line); overflow: hidden; margin: 8px 0; }
+.progressFill { height: 100%; background: var(--primary); transition: width 0.4s; }
+.summaryGrid { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; margin: 12px 0; }
+.summaryCell { border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; }
+.summaryCell b { display: block; font-size: 18px; }

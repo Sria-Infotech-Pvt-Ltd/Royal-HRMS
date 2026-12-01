@@ -93,6 +93,18 @@ class PayrollSettings(models.Model):
         max_length=20, choices=[(BASED_ON_LEAVE, 'Leave'), (BASED_ON_ATTENDANCE, 'Attendance')], default=BASED_ON_ATTENDANCE,
     )
     include_holidays_in_total_working_days = models.BooleanField(default=False)
+    # The number a day of unpaid time is measured against: a month's pay is divided into this many days, and each day of leave
+    # without pay (or absence) takes one of them off. Fixed 26 is how the current payroll counts loss of pay, so it is the default
+    # and the shadow comparison matches it; the "calendar days minus holidays" option is the new engine's original basis.
+    DIVISOR_FIXED_26, DIVISOR_FIXED_30 = 'fixed_26', 'fixed_30'
+    DIVISOR_CALENDAR, DIVISOR_CALENDAR_MINUS_HOLIDAYS = 'calendar_days', 'calendar_minus_holidays'
+    payment_days_divisor = models.CharField(
+        max_length=24, default=DIVISOR_FIXED_26,
+        choices=[
+            (DIVISOR_FIXED_26, 'Fixed 26 days'), (DIVISOR_FIXED_30, 'Fixed 30 days'),
+            (DIVISOR_CALENDAR, 'Calendar days of the month'), (DIVISOR_CALENDAR_MINUS_HOLIDAYS, 'Calendar days minus holidays'),
+        ],
+    )
     max_working_hours_against_timesheet = models.DecimalField(max_digits=5, decimal_places=2, null=True, blank=True)
     daily_wages_fraction_for_half_day = models.DecimalField(max_digits=3, decimal_places=2, default=Decimal('0.50'))
     UNMARKED_AS_PRESENT, UNMARKED_AS_ABSENT = 'present', 'absent'
@@ -1075,3 +1087,4 @@ from apps.payroll.models_ops_v2 import PayrollOpsV2Entitlement  # noqa: E402,F40
 
 from apps.payroll.models_payroll_period import PayrollPeriod  # noqa: E402,F401
 from apps.payroll.models_salary_slip import AdditionalSalary, SalarySlip, SalarySlipLine  # noqa: E402,F401
+from apps.payroll.models_payroll_entry import PayrollEntry, PayrollEntryEmployee  # noqa: E402,F401

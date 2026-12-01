@@ -206,3 +206,65 @@ export interface ConversionReport {
   employees: ConversionEntry[];
   skipped: { employee_code: string; reason: string }[];
 }
+
+// ── Payroll entry (bulk run, shadow) ──────────────────────────────────────────
+export type EntryStatus = "draft" | "creating" | "slips_created" | "submitted" | "cancelled";
+
+export interface EntrySummary {
+  headcount: number;
+  total_gross: string;
+  total_deductions: string;
+  total_net: string;
+}
+
+export interface PayrollEntry {
+  id: string;
+  period_start: string;
+  period_end: string;
+  posting_date: string;
+  filters: Record<string, string>;
+  status: EntryStatus;
+  status_display: string;
+  is_shadow: boolean;
+  total_employees: number;
+  processed_count: number;
+  created_count: number;
+  failed_count: number;
+  started_at: string | null;
+  finished_at: string | null;
+  prepared_by_name: string;
+  submitted_at: string | null;
+  cancelled_at: string | null;
+  cancel_reason: string;
+  created_at: string;
+  /** Present only when the signed-in person holds payroll.view. */
+  summary?: EntrySummary;
+}
+
+export interface EntryFailure {
+  id: string;
+  employee_code: string;
+  error: string;
+  attempts: number;
+}
+
+interface ReportCodes { count: number; employee_codes: string[]; blocks_slip: boolean }
+interface ReportItems<T> { count: number; items: T[]; blocks_slip: boolean }
+
+export interface PreRunReport {
+  employees: number;
+  no_assignment: ReportCodes;
+  unmarked_attendance: ReportItems<{ employee_code: string; days: number }>;
+  pending_leave: ReportItems<{ employee_code: string; count: number }>;
+  joiners: ReportCodes;
+  leavers: ReportCodes;
+  missing_payment_details: { count: number; blocks_slip: boolean };
+}
+
+export interface EntryRequest {
+  period_start: string;
+  period_end: string;
+  branch: string;
+  department: string;
+  designation: string;
+}

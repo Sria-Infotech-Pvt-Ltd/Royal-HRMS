@@ -7,6 +7,9 @@ from apps.payroll.views.setup.additional_shadow import (
     AdditionalSalaryActionView, AdditionalSalaryListView, CtcConversionView, ShadowCompareView, ShadowRunView,
 )
 from apps.payroll.views.setup.components import ComponentDetailView, ComponentListView
+from apps.payroll.views.setup.entries import (
+    EntryCancelView, EntryDetailView, EntryErrorsView, EntryListView, EntryRunView, EntrySubmitView, EntryValidateView,
+)
 from apps.payroll.views.setup.slips import SlipActionView, SlipDetailView, SlipListView, SlipPdfView
 from apps.payroll.views.setup.periods_slabs import (
     FormulaCheckView, PayrollPeriodDetailView, PayrollPeriodListView, TaxSlabDetailView, TaxSlabListView,
@@ -226,5 +229,13 @@ urlpatterns = [
     path('setup/additional-salary/<uuid:pk>/cancel/', AdditionalSalaryActionView.as_view(move='cancel'), name='payroll-setup-additional-cancel'),
     path('setup/shadow/run/', ShadowRunView.as_view(), name='payroll-setup-shadow-run'),
     path('setup/shadow/compare/', ShadowCompareView.as_view(), name='payroll-setup-shadow-compare'),
+    # ── Payroll setup (new engine): payroll entry (bulk run, shadow) ──
+    path('setup/entries/', EntryListView.as_view(), name='payroll-setup-entry-list'),
+    path('setup/entries/validate/', EntryValidateView.as_view(), name='payroll-setup-entry-validate'),
+    path('setup/entries/<uuid:pk>/', EntryDetailView.as_view(), name='payroll-setup-entry-detail'),
+    path('setup/entries/<uuid:pk>/errors/', EntryErrorsView.as_view(), name='payroll-setup-entry-errors'),
+    path('setup/entries/<uuid:pk>/run/', EntryRunView.as_view(), name='payroll-setup-entry-run'),
+    path('setup/entries/<uuid:pk>/submit/', EntrySubmitView.as_view(), name='payroll-setup-entry-submit'),
+    path('setup/entries/<uuid:pk>/cancel/', EntryCancelView.as_view(), name='payroll-setup-entry-cancel'),
     path('setup/ctc-conversion/', CtcConversionView.as_view(), name='payroll-setup-ctc-conversion'),
 ]

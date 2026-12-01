@@ -11,6 +11,7 @@ import AdditionalSalaryTab from "./AdditionalSalaryTab";
 import AssignmentsTab from "./AssignmentsTab";
 import ComponentsTab from "./ComponentsTab";
 import CtcConversionTab from "./CtcConversionTab";
+import PayrollEntryTab from "./PayrollEntryTab";
 import PeriodsTab from "./PeriodsTab";
 import SettingsTab from "./SettingsTab";
 import ShadowTab from "./ShadowTab";
@@ -25,6 +26,7 @@ const TABS = [
   { key: "periods", label: "Payroll periods" },
   { key: "tax", label: "Income tax slabs" },
   { key: "slips", label: "Salary slips" },
+  { key: "entries", label: "Payroll entry" },
   { key: "additional", label: "Additional salary" },
   { key: "shadow", label: "Shadow comparison" },
   { key: "conversion", label: "CTC conversion" },
@@ -60,6 +62,7 @@ export default function PayrollSetupClient() {
         {tab === "periods" && <PeriodsTab canEdit={canEdit} />}
         {tab === "tax" && <TaxSlabsTab canEdit={canEdit} />}
         {tab === "slips" && <SlipsTab canEdit={canEdit} />}
+        {tab === "entries" && <PayrollEntryTab canEdit={canEdit} />}
         {tab === "additional" && <AdditionalSalaryTab canEdit={canEdit} />}
         {tab === "shadow" && <ShadowTab canEdit={canEdit} />}
         {tab === "conversion" && <CtcConversionTab canEdit={canEdit} />}

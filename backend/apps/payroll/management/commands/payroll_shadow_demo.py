@@ -8,8 +8,12 @@ exactly as it was.
 The three fictional people show the typical findings:
   FXD-001  full month                       -> new engine and live payroll agree
   FXD-002  joined on the 16th               -> agree (both prorate by days)
-  FXD-003  two days of leave without pay    -> differ: live payroll deducts LOP on a 26-day month, the new engine on the
-                                               real 30 working days, so every prorated line differs by a few rupees.
+  FXD-003  two days of leave without pay    -> agree: both deduct loss of pay on the 26-day basis (Payroll Settings > Payment
+                                               days divisor = fixed 26, which is how live payroll counts it).
+
+Two settings make the two sides comparable: the divisor (fixed 26 here) and the components' rounding. Live payroll stores paise
+(13846.15); a salary component rounds to the whole rupee unless its rounding is "No rounding", so the demo sets that on the
+three prorated components. Without it the same run shows differences of under one rupee on FXD-003, inside the tolerance.
 """
 from datetime import date
 from decimal import Decimal
@@ -23,6 +27,7 @@ from apps.accounts.models import User
 from apps.hrms.models import REQ_APPROVED, LeaveRequest
 from apps.payroll.models import EmployeePayslip, PayrollCycle, PayrollSettings
 from apps.payroll.models_compensation import EmployeeCompensation
+from apps.payroll.models_pay_component import PayComponent
 from apps.payroll.models_pay_structure import PayStructure
 from apps.payroll.services_shadow_compare import compare_cycle, shadow_run_cycle
 
@@ -34,6 +39,7 @@ LIVE = {
     'FXD-002': dict(basic='7500', hra='3000', special_allowance='4500', pf_employee='900', pt_deduction='200', gross_earnings='15000', total_deductions='1100', net_pay='13900'),
     'FXD-003': dict(basic='13846.15', hra='5538.46', special_allowance='8307.69', pf_employee='1662', pt_deduction='200', gross_earnings='27692.30', total_deductions='1862', net_pay='25830.30'),
 }
+ROUNDING_OFF = ('DEMO_BASIC', 'DEMO_HRA', 'DEMO_SPECIAL')
 DEMO_MAP = {'basic': 'DEMO_BASIC', 'hra': 'DEMO_HRA', 'special_allowance': 'DEMO_SPECIAL', 'pf_employee': 'DEMO_PF',
             'pt_deduction': 'DEMO_PT', 'esi_employee': '', 'lwf_employee': '', 'income_tax': ''}
 
@@ -51,7 +57,9 @@ class Command(BaseCommand):
         call_command('seed_payroll_setup_demo', verbosity=0)
         settings, _ = PayrollSettings.objects.get_or_create()
         settings.shadow_component_map, settings.payroll_based_on, settings.include_holidays_in_total_working_days = DEMO_MAP, 'leave', True
+        settings.payment_days_divisor = PayrollSettings.DIVISOR_FIXED_26
         settings.save()
+        PayComponent.objects.filter(code__in=ROUNDING_OFF).update(rounding_mode='none')       # rolled back with everything else
         admin = User.objects.create(email='fxd-admin@example.invalid', employee_id='FXD-ADMIN', full_name='Demo Admin')
         structure = PayStructure.objects.get(code='DEMO-STAFF')
         cycle = PayrollCycle.objects.create(cycle_start=START, cycle_end=END, pay_date=END, created_by=admin)

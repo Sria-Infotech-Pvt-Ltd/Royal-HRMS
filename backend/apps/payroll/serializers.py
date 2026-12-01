@@ -50,6 +50,7 @@ class PayrollSettingsSerializer(serializers.ModelSerializer):
             # Rules for the new salary-slip engine (Payroll setup > Settings).
             'payroll_based_on',
             'include_holidays_in_total_working_days',
+            'payment_days_divisor',
             'max_working_hours_against_timesheet',
             'daily_wages_fraction_for_half_day',
             'unmarked_day_rule',

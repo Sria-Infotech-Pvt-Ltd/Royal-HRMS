@@ -12,6 +12,7 @@ Slips are shadow slips (see models_salary_slip). One live slip per employee per 
 """
 from __future__ import annotations
 
+from dataclasses import dataclass, field
 from datetime import date, timedelta
 from decimal import Decimal
 
@@ -25,10 +26,29 @@ from apps.payroll.models_salary_slip import AdditionalSalary, SalarySlip, Salary
 from apps.payroll.services_salary_masters import (
     DEDUCTION_CATEGORIES, MastersError, audit, ordered_rows, row_condition, row_formula,
 )
-from apps.payroll.services_slip_days import build_day_book
+from apps.payroll.services_slip_days import HolidayIndex, build_day_book
 from apps.payroll.slip_engine import AdditionalItem, ComponentSpec, Segment, SlipCalculationError, SlipInput, calculate
 
 ZERO = Decimal('0')
+
+
+@dataclass
+class RunCache:
+    """What every employee of one bulk run shares, loaded once instead of once per employee: the payroll settings, the period's
+    holidays and each structure's rows. Passing it changes how many queries run, never the result."""
+
+    settings: PayrollSettings
+    holiday_index: HolidayIndex
+    specs: dict = field(default_factory=dict)
+
+    @classmethod
+    def for_period(cls, start: date, end: date) -> 'RunCache':
+        return cls(settings=payroll_settings(), holiday_index=HolidayIndex(start, end))
+
+    def specs_for(self, structure) -> tuple:
+        if structure.pk not in self.specs:
+            self.specs[structure.pk] = structure_specs(structure)
+        return self.specs[structure.pk]
 
 
 def payroll_settings() -> PayrollSettings:
@@ -83,14 +103,15 @@ def assignments_for(employee: User, start: date, end: date) -> list:
     return [(by_date[day], day, (dates[i + 1] - timedelta(days=1)) if i + 1 < len(dates) else end) for i, day in enumerate(dates)]
 
 
-def build_input(employee: User, start: date, end: date, settings: PayrollSettings | None = None) -> tuple:
-    settings = settings or payroll_settings()
+def build_input(employee: User, start: date, end: date, settings: PayrollSettings | None = None, cache: RunCache | None = None) -> tuple:
+    settings = settings or (cache.settings if cache else payroll_settings())
     pieces = assignments_for(employee, start, end)
     if not pieces:
         raise MastersError(f'{employee.employee_id}: no submitted salary structure assignment covers {start} to {end}.')
-    book = build_day_book(employee, start, end, settings)
+    book = build_day_book(employee, start, end, settings, cache.holiday_index if cache else None)
+    specs_of = cache.specs_for if cache else structure_specs
     segments = tuple(Segment(start=s, end=e, base=a.base, variable=a.variable, payment_days=book.payment_days(s, e),
-                             rows=structure_specs(a.pay_structure), structure_code=a.pay_structure.code) for a, s, e in pieces)
+                             rows=specs_of(a.pay_structure), structure_code=a.pay_structure.code) for a, s, e in pieces)
     additional = tuple(
         AdditionalItem(item.component.code, item.component.payslip_label or item.component.name,
                        'deduction' if item.component.category in DEDUCTION_CATEGORIES else 'earning',
@@ -127,8 +148,8 @@ def _store(slip: SalarySlip, result, book, pieces) -> SalarySlip:
     return slip
 
 
-def _calculated(employee, start, end):
-    slip_input, book, pieces = build_input(employee, start, end)
+def _calculated(employee, start, end, cache: RunCache | None = None):
+    slip_input, book, pieces = build_input(employee, start, end, cache=cache)
     try:
         return calculate(slip_input), book, pieces
     except SlipCalculationError as exc:
@@ -136,7 +157,7 @@ def _calculated(employee, start, end):
 
 
 @transaction.atomic
-def create_slip(employee: User, start: date, end: date, user, posting_date: date | None = None) -> SalarySlip:
+def create_slip(employee: User, start: date, end: date, user, posting_date: date | None = None, cache: RunCache | None = None) -> SalarySlip:
     """A draft slip for the period. Re-running for the same period recalculates that draft; any other live slip that overlaps
     the period (draft or submitted) is refused."""
     User.objects.select_for_update().filter(pk=employee.pk).first()          # one slip creation per employee at a time
@@ -145,7 +166,7 @@ def create_slip(employee: User, start: date, end: date, user, posting_date: date
     if overlapping.exclude(pk=getattr(same, 'pk', None)).exists():
         clash = overlapping.exclude(pk=getattr(same, 'pk', None)).first()
         raise MastersError(f'{employee.employee_id} already has a {clash.get_status_display().lower()} slip for {clash.period_start} to {clash.period_end}.')
-    result, book, pieces = _calculated(employee, start, end)
+    result, book, pieces = _calculated(employee, start, end, cache)
     slip = same or SalarySlip(employee=employee, period_start=start, period_end=end, created_by=user)
     slip.posting_date = posting_date or end
     slip = _store(slip, result, book, pieces)

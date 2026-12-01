@@ -12,6 +12,7 @@ import { API } from "@/lib/api/endpoints";
 interface EngineSettings {
   payroll_based_on: "leave" | "attendance";
   include_holidays_in_total_working_days: boolean;
+  payment_days_divisor: "fixed_26" | "fixed_30" | "calendar_days" | "calendar_minus_holidays";
   daily_wages_fraction_for_half_day: string;
   unmarked_day_rule: "present" | "absent";
   net_pay_rounding: "none" | "nearest" | "up" | "down";
@@ -56,6 +57,16 @@ export default function SettingsTab({ canEdit }: SettingsTabProps) {
           <input id="setting-half-day" className="finput" inputMode="decimal" value={form.daily_wages_fraction_for_half_day} disabled={!canEdit}
             onChange={event => set({ daily_wages_fraction_for_half_day: event.target.value })} />
           <span className="hint">{t("0.5 = half a day's pay.")}</span>
+        </div>
+        <div className="f">
+          <label htmlFor="setting-divisor">{t("Payment days divisor")}</label>
+          <select id="setting-divisor" className="finput" value={form.payment_days_divisor} disabled={!canEdit} onChange={event => set({ payment_days_divisor: event.target.value as EngineSettings["payment_days_divisor"] })}>
+            <option value="fixed_26">{t("Fixed 26 days")}</option>
+            <option value="fixed_30">{t("Fixed 30 days")}</option>
+            <option value="calendar_days">{t("Calendar days of the month")}</option>
+            <option value="calendar_minus_holidays">{t("Calendar days minus holidays")}</option>
+          </select>
+          <span className="hint">{t("Each day of unpaid leave takes one of these days off. Payment days never go below 0.")}</span>
         </div>
         <div className="f">
           <label htmlFor="setting-unmarked">{t("A day with no attendance marked")}</label>

@@ -10,8 +10,11 @@ Order of work for one employee and one period:
        * amount = formula, or the fixed amount;
        * a component that depends on payment days is scaled by segment payment days / total working days;
        * the component's own rounding is applied; the result is stored under its abbreviation for later rows.
-     A prorated component is ADDED across segments (each segment pays its own days); any other component is taken from the
-     LAST segment only (the salary in force at the end of the period), so a fixed allowance is never paid twice.
+     A prorated component is ADDED across segments (each segment pays its own days); a fixed, non-prorated component is taken
+     from the LAST segment only (the salary in force at the end of the period), so a fixed allowance is never paid twice.
+     A component that DEPENDS ON OTHER COMPONENTS (PF = BASIC * 0.12, HRA = BASIC * 0.4) is not summed or copied from one
+     segment: it is calculated once, on the COMBINED amounts earned across every segment of the period (PF on the combined
+     BASIC), using the last segment's structure and base values.
   2. Additional salary is merged: added to the component's amount, or replacing it when "overwrite" is set.
   3. The income-tax component takes the amount the tax projection supplies (Phase 4; 0 until then).
   4. Plug-in deductions (loan repayments ...) are added.
@@ -27,7 +30,9 @@ from dataclasses import dataclass, field
 from decimal import ROUND_CEILING, ROUND_FLOOR, ROUND_HALF_UP, Decimal
 
 from apps.payroll.amount_words import amount_in_words
-from apps.payroll.formula_engine import FormulaError, ROUNDING_MODES, evaluate_amount, evaluate_condition, round_component
+from apps.payroll.formula_engine import (
+    FormulaError, ROUNDING_MODES, evaluate_amount, evaluate_condition, referenced_names, round_component,
+)
 
 CENT = Decimal('0.01')
 ZERO = Decimal('0')
@@ -157,7 +162,50 @@ def _collect_lines(slip: SlipInput, problems: list) -> dict:
                 line.amount = amount
             if is_last:
                 line.default_amount = default
+    if len(slip.segments) > 1:
+        _recalculate_dependents(slip, lines, problems)
     return lines
+
+
+def _depends_on_components(row: ComponentSpec, names: set) -> bool:
+    """True when the row's formula or condition reads another component of the same structure (BASIC, HRA ...)."""
+    try:
+        used = referenced_names(row.formula) | referenced_names(row.condition)
+    except FormulaError:
+        return False                  # a broken formula is reported when it is evaluated, not here
+    return bool(used & (names - {row.abbreviation}))
+
+
+def _recalculate_dependents(slip: SlipInput, lines: dict, problems: list) -> None:
+    """Mid-period revision: calculate the components that depend on other components on the COMBINED amounts of the period.
+
+    Independent components are already combined (prorated ones added up, the others from the last segment). Walking the last
+    segment's rows in order, each dependent row is evaluated against those combined amounts (and the dependents before it), so
+    PF follows the combined BASIC instead of the last assignment's. A single-segment slip never comes here: nothing differs.
+    """
+    last = slip.segments[-1]
+    names = {row.abbreviation for row in last.rows}
+    if not any(_depends_on_components(row, names) for row in last.rows):
+        return
+    paid_days = sum((segment.payment_days for segment in slip.segments), ZERO)
+    context = {**slip.employee_fields, 'base': last.base, 'variable': last.variable,
+               'payment_days': paid_days, 'total_working_days': slip.total_working_days}
+    for row in last.rows:
+        line = lines[row.abbreviation]
+        if _depends_on_components(row, names):
+            amount = default = ZERO
+            try:
+                if not row.is_tax_component and evaluate_condition(row.condition, context, slip.rounding):
+                    default = evaluate_amount(row.formula, context, slip.rounding) if row.formula else (row.fixed_amount or ZERO)
+                    amount = default
+                    if row.depends_on_payment_days:
+                        amount = amount * paid_days / slip.total_working_days
+                    amount = round_component(amount, row.rounding_mode, row.rounding_step, slip.rounding)
+            except FormulaError as exc:
+                part, source = ('condition', row.condition) if row.condition and _fails(row.condition, context, slip.rounding) else ('formula', row.formula)
+                problems.append(failure_message(slip.employee_code, row, part, source, exc.message))
+            line.amount, line.default_amount = amount, default
+        context[row.abbreviation] = line.amount
 
 
 def _merge(lines: dict, items, *, allow_overwrite: bool) -> None:

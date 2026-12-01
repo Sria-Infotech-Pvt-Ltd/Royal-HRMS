@@ -63,6 +63,12 @@ CODE_DEFINED_PERMISSIONS = [
         True,
     ),
     (
+        'payroll.approve', 'payroll', 'approve',
+        "Submit or cancel a submitted payroll entry (the bulk run of salary slips). The person who prepared the entry can never "
+        "submit it: a second person with this permission must.",
+        True,
+    ),
+    (
         'timesheet.report', 'timesheet', 'report',
         'Run the timesheet reports (employee hours, project hours, billable hours, weekly summary) for your scope.',
         False,

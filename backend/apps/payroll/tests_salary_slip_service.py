@@ -34,6 +34,7 @@ class SlipScenarioTests(TestCase):
         cache.clear()
         self.settings, _ = PayrollSettings.objects.get_or_create()
         self.settings.payroll_based_on = 'leave'
+        self.settings.payment_days_divisor = 'calendar_minus_holidays'     # these scenarios were written on real working days
         self.settings.save()
         self.admin = make_user('slip-admin@test.com')
         self.employee = make_user('slip-emp@test.com', employee_id='FX100', full_name='Fictional Person', branch='Hyderabad',

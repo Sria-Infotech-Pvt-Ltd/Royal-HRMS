@@ -6935,3 +6935,18 @@ User asked: stop after Phase 2 with a 4-part summary + sample comparison report.
 - Tests: tests_slip_engine (12), tests_salary_slip_service (14: joiner, leaver, full-month LWP, half days, holidays in/out, attendance
   basis, mid-month revision, additional add/overwrite, net rounding, duplicates, formula failure), tests_slip_api_shadow (7).
   Whole apps.payroll suite 341+ OK. 48 more payroll labels in 12 languages (machine-drafted, listed in lib/i18n/needsReview.ts).
+
+## PAYROLL MODULE - PHASE 3 DONE 2026-12-01 (Phase 2 follow-ups + Payroll Entry bulk run, shadow) - branch feature/payroll-engine, UNCOMMITTED
+User asked: stop after Phase 3 with a 4-part summary. NEXT = Phase 4 only after "continue". Nothing here touches live payroll.
+- Follow-ups: PayrollSettings.payment_days_divisor (fixed_26 default / fixed_30 / calendar_days / calendar_minus_holidays; migration 0046),
+  payment_days clamped at 0; dependent components (PF = BASIC*0.12) on the COMBINED amount across mid-period assignments, fixed
+  non-prorated from the LAST assignment only; unmarked-attendance pre-run check (code + day count). payroll_shadow_demo: zero differences.
+- Payroll Entry (migration 0047): models_payroll_entry.py, services_payroll_entry.py (create/claim/process), _actions.py (submit/cancel/
+  summary), _report.py (pre-run report), views/setup/entries.py, serializers_entries.py, tasks.run_payroll_entry (Celery), URLs
+  /api/payroll/setup/entries/ (+validate, <id>, errors, run, submit, cancel). One active entry per overlapping period (DB unique + lock).
+  Resumable (per-employee rows; stalled run = no heartbeat for 5 min). Maker-checker: payroll.approve (new, sensitive), preparer AND
+  whoever started the run can never submit (also superusers); individual slip submit of an entry's slip is refused. Summary (money) only
+  for payroll.view. `manage.py payroll_entry_perf --employees 5000` (rolled back): 195 s, 70,405 queries (14 per employee).
+- UI: Payroll setup > "Payroll entry" tab (PayrollEntryTab, PayrollEntryDetail, PreRunReportView, hooks/usePayrollEntry.ts) and a
+  Payment days divisor select in Settings. 34 new labels x 12 languages machine-drafted, listed in lib/i18n/needsReview.ts.
+- Tests: tests_payroll_entry.py (24), tests_payment_days_divisor.py (13), tests_slip_engine MidPeriodRevisionTests (7).

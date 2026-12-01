@@ -558,6 +558,13 @@ export const API = {
       shadowRun: "/payroll/setup/shadow/run/",
       shadowCompare: "/payroll/setup/shadow/compare/",
       ctcConversion: "/payroll/setup/ctc-conversion/",
+      entries: "/payroll/setup/entries/",
+      entryValidate: "/payroll/setup/entries/validate/",
+      entry: (id: string) => `/payroll/setup/entries/${id}/`,
+      entryErrors: (id: string) => `/payroll/setup/entries/${id}/errors/`,
+      entryRun: (id: string) => `/payroll/setup/entries/${id}/run/`,
+      entrySubmit: (id: string) => `/payroll/setup/entries/${id}/submit/`,
+      entryCancel: (id: string) => `/payroll/setup/entries/${id}/cancel/`,
     },
     // Settings
     settings: "/payroll/settings/",
