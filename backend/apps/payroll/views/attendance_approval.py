@@ -6,12 +6,14 @@ from rest_framework.views import APIView
 from rest_framework.permissions import IsAuthenticated
 
 from core.responses import success, error
+from core.pagination import paginate, paginated_data
 from core.permissions import has_perm as _has_perm
 from apps.branch.models import Branch
 from apps.payroll.models import PayrollCycle, ManagerAttendanceApproval
 from apps.payroll.serializers import PayrollCycleSerializer, ManagerAttendanceApprovalSerializer
 from apps.payroll.services_payroll_approval import (
-    approval_status, can_approve_l2, cycle_population, is_configured, scope_cycles, visible_employee_ids,
+    approval_status, can_approve_l2, cycle_population, cycles_in_scope_q, is_configured, scope_cycles,
+    visible_employee_ids,
 )
 
 logger = logging.getLogger(__name__)
@@ -268,3 +270,44 @@ class CycleEmployeeDailyView(APIView):
             'full_name':   employee.full_name,
             'days':        days,
         })
+
+
+class AttendanceApprovalHistoryView(APIView):
+    """Past attendance approvals (cycles no longer awaiting approval), newest
+    first, paginated (?page, ?page_size). Only cycles the user took part in —
+    an approval row, or the recorded L1/L2 approver — plus, for payroll
+    administrators, the cycles within their payroll branch access."""
+
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request):
+        user = request.user
+        mine = (Q(manager_approvals__manager=user) | Q(attendance_approved_by_l1=user)
+                | Q(attendance_approved_by_l2=user))
+        if _is_hr(user):
+            mine |= cycles_in_scope_q(user)
+        ids = (PayrollCycle.objects.filter(mine)
+               .exclude(status__in=[PayrollCycle.STATUS_DRAFT, PayrollCycle.STATUS_ATTENDANCE_PENDING])
+               .values('pk').distinct())
+        cycles = (PayrollCycle.objects.filter(pk__in=ids)
+                  .select_related('branch', 'attendance_approved_by_l1', 'attendance_approved_by_l2')
+                  .order_by('-cycle_start', '-created_at'))
+        page_obj, paginator = paginate(cycles, request, default_page_size=10, max_page_size=50)
+        my_rows = dict(ManagerAttendanceApproval.objects.filter(
+            manager=user, cycle__in=[c.pk for c in page_obj.object_list],
+        ).values_list('cycle_id', 'approved_at'))
+        rows = [{
+            'id':             str(c.pk),
+            'cycle_start':    str(c.cycle_start),
+            'cycle_end':      str(c.cycle_end),
+            'pay_date':       str(c.pay_date),
+            'status':         c.status,
+            'status_label':   c.get_status_display(),
+            'branch_name':    c.branch.branch_name if c.branch else 'Company-wide',
+            'l1_approver':    c.attendance_approved_by_l1.full_name if c.attendance_approved_by_l1 else None,
+            'l1_approved_at': c.attendance_l1_approved_at.isoformat() if c.attendance_l1_approved_at else None,
+            'l2_approver':    c.attendance_approved_by_l2.full_name if c.attendance_approved_by_l2 else None,
+            'l2_approved_at': c.attendance_l2_approved_at.isoformat() if c.attendance_l2_approved_at else None,
+            'my_approved_at': my_rows[c.pk].isoformat() if my_rows.get(c.pk) else None,
+        } for c in page_obj.object_list]
+        return success('Attendance approval history.', paginated_data(paginator, page_obj, rows))

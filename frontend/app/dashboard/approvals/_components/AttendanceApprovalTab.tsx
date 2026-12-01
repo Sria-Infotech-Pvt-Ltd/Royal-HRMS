@@ -44,6 +44,25 @@ interface CycleSummary {
   employees: EmployeeRow[];
 }
 
+interface HistoryCycle {
+  id: string;
+  cycle_start: string;
+  cycle_end: string;
+  pay_date: string;
+  status: string;
+  status_label: string;
+  branch_name: string;
+  l1_approver: string | null;
+  l1_approved_at: string | null;
+  l2_approver: string | null;
+  l2_approved_at: string | null;
+  my_approved_at: string | null;
+}
+
+interface HistoryPage {
+  count: number; page: number; page_size: number; total_pages: number; results: HistoryCycle[];
+}
+
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
 const fmtDate = (d: string) =>
@@ -71,7 +90,10 @@ export default function AttendanceApprovalTab() {
   const { data: summary, loading: summaryLoading, refetch: refetchSummary } =
     useFetch<CycleSummary>(selectedId ? API.payroll.attendanceSummary(selectedId) : null);
 
-  const selected = cycles?.find(c => c.id === selectedId) ?? null;
+  // A cycle opened from the history list (read-only: it is no longer pending).
+  const [openedHistory, setOpenedHistory] = useState<HistoryCycle | null>(null);
+  const selected = cycles?.find(c => c.id === selectedId)
+    ?? (openedHistory && openedHistory.id === selectedId ? openedHistory : null);
 
   const l1Done            = !!summary?.cycle.l1_approver;
   const l2Done            = !!summary?.cycle.l2_approver;
@@ -89,7 +111,7 @@ export default function AttendanceApprovalTab() {
   // (e.g. an L1-only company: L1 completes the approval).
   const stillPending      = summary?.cycle.status === "attendance_pending";
   const l2Needed          = approvalInfo ? approvalInfo.l2_required : true;
-  const fullyApproved     = !!summary && !stillPending && l1Done;
+  const fullyApproved     = !!summary && !stillPending && l1Done && summary.cycle.status !== "cancelled";
   const canDoL1 = stillPending && currentUserPending && !l1Done;
   // Rule-based cycles: only the configured L2 approver(s); otherwise as before.
   const canDoL2 = stillPending && l2Needed && l1Done && !l2Done
@@ -133,14 +155,7 @@ export default function AttendanceApprovalTab() {
     return <div className="alert alert-error"><i className="ti ti-alert-circle" /> {cyclesError}</div>;
   }
 
-  if (!cycles || cycles.length === 0) {
-    return (
-      <div style={{ padding: "60px 20px", textAlign: "center", color: "var(--on-variant)" }}>
-        <i className="ti ti-checks" style={{ fontSize: 40, display: "block", marginBottom: 12, opacity: 0.3 }} />
-        <div style={{ fontSize: 14 }}>No payroll cycles pending your attendance approval.</div>
-      </div>
-    );
-  }
+  const nothingPending = !cycles || cycles.length === 0;
 
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 20 }}>
@@ -148,16 +163,23 @@ export default function AttendanceApprovalTab() {
       {successMsg && <div className="alert alert-success"><i className="ti ti-circle-check" /> {successMsg}</div>}
       {apiErr     && <div className="alert alert-error"><i className="ti ti-alert-circle" /> {apiErr}</div>}
 
+      {nothingPending && (
+        <div style={{ padding: "40px 20px", textAlign: "center", color: "var(--on-variant)" }}>
+          <i className="ti ti-checks" style={{ fontSize: 40, display: "block", marginBottom: 12, opacity: 0.3 }} />
+          <div style={{ fontSize: 14 }}>No payroll cycles pending your attendance approval.</div>
+        </div>
+      )}
+
       {/* Cycle selector */}
-      <div>
+      {!nothingPending && <div>
         <div style={{ fontSize: 12, fontWeight: 600, color: "var(--on-variant)", textTransform: "uppercase", letterSpacing: ".05em", marginBottom: 8 }}>
           Select Payroll Period
         </div>
         <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
-          {cycles.map(c => (
+          {(cycles ?? []).map(c => (
             <button
               key={c.id}
-              onClick={() => { setSelectedId(c.id); setApiErr(null); }}
+              onClick={() => { setSelectedId(c.id); setOpenedHistory(null); setApiErr(null); }}
               style={{
                 padding: "10px 18px", borderRadius: 10, border: "1.5px solid",
                 borderColor: selectedId === c.id ? "var(--primary)" : "var(--outline-v)",
@@ -174,7 +196,7 @@ export default function AttendanceApprovalTab() {
             </button>
           ))}
         </div>
-      </div>
+      </div>}
 
       {/* Summary panel */}
       {selectedId && (
@@ -392,6 +414,88 @@ export default function AttendanceApprovalTab() {
             </div>
           )}
 
+        </div>
+      )}
+
+      <ApprovalHistory
+        selectedId={selectedId}
+        onOpen={c => { setOpenedHistory(c); setSelectedId(c.id); setApiErr(null); }}
+      />
+    </div>
+  );
+}
+
+const fmtStamp = (d: string | null) =>
+  d ? new Date(d).toLocaleString("en-IN", { day: "2-digit", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" }) : "—";
+
+/** Past attendance approvals, newest first, paginated on the server. */
+function ApprovalHistory({ selectedId, onOpen }: { selectedId: string | null; onOpen: (c: HistoryCycle) => void }) {
+  const [page, setPage] = useState(1);
+  const { data, loading, error } = useFetch<HistoryPage>(`${API.payroll.approvalHistory}?page=${page}&page_size=10`);
+  const rows = data?.results ?? [];
+  return (
+    <div className="card">
+      <div style={{ padding: "14px 20px", borderBottom: "1px solid var(--outline-v)", fontWeight: 700, fontSize: 15 }}>
+        <i className="ti ti-history" style={{ marginRight: 6 }} /> Approval History
+        {data && <span style={{ fontWeight: 400, fontSize: 12, color: "var(--on-variant)", marginLeft: 8 }}>{data.count} cycle(s)</span>}
+      </div>
+      {loading ? (
+        <div style={{ padding: 24, fontSize: 13, color: "var(--on-variant)" }}>Loading history…</div>
+      ) : error ? (
+        <div className="alert alert-error" style={{ margin: 16 }}>{error}</div>
+      ) : !rows.length ? (
+        <div style={{ padding: 24, fontSize: 13, color: "var(--on-variant)" }}>No past attendance approvals yet.</div>
+      ) : (
+        <div style={{ overflowX: "auto" }}>
+          <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 13 }}>
+            <thead>
+              <tr style={{ borderBottom: "2px solid var(--outline-v)", textAlign: "left", color: "var(--on-variant)" }}>
+                {["Period", "Branch", "Status", "L1 approved", "L2 approved", "Your sign-off", ""].map(h => (
+                  <th key={h} style={{ padding: "10px 12px", fontSize: 12, fontWeight: 600, whiteSpace: "nowrap" }}>{h}</th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map(r => (
+                <tr key={r.id} style={{ borderBottom: "1px solid var(--outline-v)", background: selectedId === r.id ? "rgba(30,78,140,0.05)" : undefined }}>
+                  <td style={{ padding: "10px 12px", whiteSpace: "nowrap" }}>
+                    <div style={{ fontWeight: 600 }}>{fmtDate(r.cycle_start)} – {fmtDate(r.cycle_end)}</div>
+                    <div style={{ fontSize: 11, color: "var(--on-variant)" }}>Pay date {fmtDate(r.pay_date)}</div>
+                  </td>
+                  <td style={{ padding: "10px 12px" }}>{r.branch_name}</td>
+                  <td style={{ padding: "10px 12px" }}>
+                    <span className={r.status === "cancelled" ? "badge badge-error" : "badge badge-success"}>{r.status_label}</span>
+                  </td>
+                  <td style={{ padding: "10px 12px" }}>
+                    {r.l1_approver ?? "—"}
+                    <div style={{ fontSize: 11, color: "var(--on-variant)" }}>{r.l1_approved_at ? fmtStamp(r.l1_approved_at) : ""}</div>
+                  </td>
+                  <td style={{ padding: "10px 12px" }}>
+                    {r.l2_approver ?? "—"}
+                    <div style={{ fontSize: 11, color: "var(--on-variant)" }}>{r.l2_approved_at ? fmtStamp(r.l2_approved_at) : ""}</div>
+                  </td>
+                  <td style={{ padding: "10px 12px", whiteSpace: "nowrap" }}>{fmtStamp(r.my_approved_at)}</td>
+                  <td style={{ padding: "10px 12px", textAlign: "right" }}>
+                    <button className="btn btn-ghost btn-sm" onClick={() => onOpen(r)}><i className="ti ti-eye" /> View</button>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+      {data && data.total_pages > 1 && (
+        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", padding: "10px 16px", borderTop: "1px solid var(--outline-v)" }}>
+          <span style={{ fontSize: 12, color: "var(--on-variant)" }}>Page {data.page} of {data.total_pages}</span>
+          <div style={{ display: "flex", gap: 8 }}>
+            <button className="btn btn-ghost btn-sm" disabled={page <= 1} onClick={() => setPage(p => Math.max(p - 1, 1))}>
+              <i className="ti ti-chevron-left" /> Prev
+            </button>
+            <button className="btn btn-ghost btn-sm" disabled={page >= data.total_pages}
+              onClick={() => setPage(p => Math.min(p + 1, data.total_pages))}>
+              Next <i className="ti ti-chevron-right" />
+            </button>
+          </div>
         </div>
       )}
     </div>

@@ -513,3 +513,25 @@ class SamePersonBothLevelsTests(_BranchPayrollFixture):
         self.assertEqual(self.approve(self.checker, cycle, 'L2').status_code, 200)
         cycle.refresh_from_db()
         self.assertEqual(cycle.status, PayrollCycle.STATUS_ATTENDANCE_APPROVED)
+
+
+class AttendanceApprovalHistoryTests(_BranchPayrollFixture):
+
+    def test_history_is_scoped_paginated_and_excludes_pending(self):
+        months = [(datetime.date(2026, m, 1), datetime.date(2026, m, 28), datetime.date(2026, m, 28))
+                  for m in (1, 2, 3)]
+        done = [self.cycle(self.surat, status=PayrollCycle.STATUS_ATTENDANCE_APPROVED, start=p) for p in months]
+        self.cycle(self.surat, start=(datetime.date(2026, 4, 1), datetime.date(2026, 4, 28),
+                                      datetime.date(2026, 4, 28)))                    # still pending
+        self.cycle(self.hyd, status=PayrollCycle.STATUS_PAID)                          # other branch
+        for c in done:
+            c.manager_approvals.create(manager=self.mgr_s, approved_at=c.created_at)
+        url = reverse('payroll-approval-history')
+        d = self.api(self.surat_admin).get(url, {'page_size': 2}).data['data']        # payroll admin of Surat
+        self.assertEqual((d['count'], d['total_pages'], len(d['results'])), (3, 2, 2))
+        self.assertEqual(d['results'][0]['cycle_start'], '2026-03-01')                # newest first
+        mine = self.api(self.mgr_s).get(url).data['data']['results']                   # approver: own rows
+        self.assertEqual(len(mine), 3)
+        self.assertTrue(all(r['my_approved_at'] for r in mine))
+        self.assertEqual(self.api(self.mgr_h).get(url).data['data']['count'], 0)       # took no part
+        self.assertEqual(self.api(self.admin).get(url).data['data']['count'], 4)       # company admin: all branches

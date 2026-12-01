@@ -555,6 +555,7 @@ export const API = {
     approveAttendance:   (id: string) => `/payroll/cycles/${id}/approve-attendance/`,
     managerApprovals:    (id: string) => `/payroll/cycles/${id}/manager-approvals/`,
     pendingApprovalCycles: "/payroll/cycles/pending-approval/",
+    approvalHistory: "/payroll/cycles/approval-history/",
     attendanceSummary:   (id: string) => `/payroll/cycles/${id}/attendance-summary/`,
     employeeDailyAttendance: (cycleId: string, employeeId: string) => `/payroll/cycles/${cycleId}/attendance-daily/${employeeId}/`,
     processCycle: (id: string) => `/payroll/cycles/${id}/process/`,

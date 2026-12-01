@@ -306,6 +306,14 @@ def notification_recipients(cycle, level: str) -> list:
     return l2_approvers(cycle)
 
 
+def cycles_in_scope_q(user):
+    """Q filter for cycles within the user's payroll branch access."""
+    from django.db.models import Q
+    ids = payroll_branch_ids(user)
+    # An explicit always-true condition: an empty Q() is dropped when OR-ed.
+    return Q(pk__isnull=False) if ids is None else Q(branch_id__in=ids)
+
+
 def employee_branch_in_scope(user, employee) -> bool:
     names = scope_branch_names(user)
     return names is None or (bool(employee.branch) and employee.branch in names)
