@@ -111,22 +111,48 @@ export function BookIcon({ className }: LoginIconProps) {
   );
 }
 
-export function HandshakeIcon({ className }: LoginIconProps) {
+export function HeartPulseIcon({ className }: LoginIconProps) {
   return (
     <BaseIcon className={className}>
-      <path d="M2.5 11l3.5-4 3 1.5 3-1.5 3 1.5 3-1.5 3.5 4" />
-      <path d="M6 7l-3.5 4 6 6.5c.7.8 1.8.8 2.5 0l1-1M18 7l3.5 4-5.5 6c-.7.8-1.8.8-2.5 0L8.5 12l2.5-2.5c.8-.8 2-.8 2.8 0l1.7 1.7" />
+      <path d="M12 20s-7.5-4.6-8.8-9.5C2.4 7.4 4.3 4.5 7.4 4.5c2 0 3.4 1.1 4.6 2.7 1.2-1.6 2.6-2.7 4.6-2.7 3.1 0 5 2.9 4.2 6-1.3 4.9-8.8 9.5-8.8 9.5z" />
+      <path d="M5 12h3.5l1.5-2.5 2.5 5 1.5-2.5H19" />
     </BaseIcon>
   );
 }
 
-export function UserGroupIcon({ className }: LoginIconProps) {
+export function LeafIcon({ className }: LoginIconProps) {
   return (
     <BaseIcon className={className}>
-      <circle cx="9" cy="8" r="3" />
-      <path d="M3.5 19v-1a5.5 5.5 0 0111 0v1" />
-      <circle cx="17" cy="9" r="2.3" />
-      <path d="M16.5 14.2a4.5 4.5 0 015 4.3v.5" />
+      <path d="M5 19C5 10 10.5 5 20 4.5 19.5 14 14.5 19 5 19z" />
+      <path d="M5 19l8-8" />
+    </BaseIcon>
+  );
+}
+
+export function ShieldCheckIcon({ className }: LoginIconProps) {
+  return (
+    <BaseIcon className={className}>
+      <path d="M12 3l7.5 3v5.5c0 4.5-3.2 8-7.5 9.5-4.3-1.5-7.5-5-7.5-9.5V6L12 3z" />
+      <path d="M8.5 12l2.5 2.5 4.5-5" />
+    </BaseIcon>
+  );
+}
+
+export function DocumentIcon({ className }: LoginIconProps) {
+  return (
+    <BaseIcon className={className}>
+      <path d="M14 3.5H7.5a2 2 0 00-2 2v13a2 2 0 002 2h9a2 2 0 002-2V8L14 3.5z" />
+      <path d="M14 3.5V8h4.5M9 12.5h6M9 16h6" />
+    </BaseIcon>
+  );
+}
+
+export function TargetIcon({ className }: LoginIconProps) {
+  return (
+    <BaseIcon className={className}>
+      <circle cx="11" cy="13" r="7.5" />
+      <circle cx="11" cy="13" r="4" />
+      <path d="M11 13l8.5-8.5M16 4.5h3.5V8" />
     </BaseIcon>
   );
 }

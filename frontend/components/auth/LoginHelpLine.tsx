@@ -1,6 +1,6 @@
 "use client";
 
-// "Need help?" under the sign-in form, with "Contact HR" and "IT Support". Each link opens an email to the address set in Company Info
+// "Need help?" in the sign-in page footer, with "Contact HR" and "IT Support". Each link opens an email to the address set in Company Info
 // (HR support email, IT support email); a link with no address is left out, and with neither the whole block is hidden.
 
 import { useT } from "@/hooks/useI18n";

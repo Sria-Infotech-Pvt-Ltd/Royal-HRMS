@@ -13,6 +13,9 @@ import LoginForm from "@/components/auth/LoginForm";
 import type { LoginFormValues } from "@/components/auth/LoginForm";
 import LoginHelpLine from "@/components/auth/LoginHelpLine";
 import LoginAppBadges from "@/components/auth/LoginAppBadges";
+import LoginSecurityNote from "@/components/auth/LoginSecurityNote";
+import LoginSupportStrip from "@/components/auth/LoginSupportStrip";
+import LoginWelcome from "@/components/auth/LoginWelcome";
 import LoginLegalNote from "@/components/auth/LoginLegalNote";
 import { API } from "@/lib/api/endpoints";
 import { useT } from "@/hooks/useI18n";
@@ -107,55 +110,50 @@ export default function LoginPage() {
     <div className="login-page-root">
       <div className="login-layout">
 
-        {/* Left: logo, portal promise, team photo, what the portal covers, mission. Hidden on phones. */}
+        {/* Left: company logo, the headline and promise, the photo and what the company stands for. Only the logo shows on phones. */}
         <LoginHero brandName={brandName} portalName={portalName} brandLogo={brandLogo} />
 
         {/* Right: the sign-in card */}
         <div className="login-form-panel">
-          <div className="login-form-main">
-            <div className="login-card">
+          <div className="login-card">
+            <LoginBrandLockup />
+            <LoginWelcome portalName={portalName} />
 
-              <LoginBrandLockup brandName={brandName} brandLogo={brandLogo} />
+            {error && (
+              <div className="login-error-banner" role="alert">
+                <span aria-hidden="true">⚠</span> {error}
+              </div>
+            )}
 
-              <h1 className="login-title">
-                {t("Welcome to")}<br />
-                <span>{portalName ? `${portalName} ` : ""}{t("Employee Portal")}</span>
-              </h1>
-              <p className="login-subtitle">{t("Sign in to access your work, people and growth space.")}</p>
+            {showForgot ? (
+              <ForgotPasswordForm
+                onBack={() => { setShowForgot(false); setForgotSent(false); }}
+                sent={forgotSent}
+                onSend={() => setForgotSent(true)}
+              />
+            ) : (
+              <LoginForm
+                isLoading={isLoading}
+                onSubmit={handleSubmit}
+                onFieldFocus={() => setError("")}
+                onForgotPassword={() => setShowForgot(true)}
+              />
+            )}
 
-              {error && (
-                <div className="login-error-banner" role="alert">
-                  <span aria-hidden="true">⚠</span> {error}
-                </div>
-              )}
-
-              {showForgot ? (
-                <ForgotPasswordForm
-                  onBack={() => { setShowForgot(false); setForgotSent(false); }}
-                  sent={forgotSent}
-                  onSend={() => setForgotSent(true)}
-                />
-              ) : (
-                <LoginForm
-                  isLoading={isLoading}
-                  onSubmit={handleSubmit}
-                  onFieldFocus={() => setError("")}
-                  onForgotPassword={() => setShowForgot(true)}
-                />
-              )}
-
-              <LoginHelpLine supportEmail={supportEmail} itSupportEmail={itSupportEmail} />
-            </div>
-
-            <div className="login-below-card">
-              <LoginAppBadges />
-              <LoginLegalNote />
-              <div className="login-form-footer-lang"><LoginLanguageSwitch /></div>
-            </div>
+            <LoginSecurityNote />
           </div>
         </div>
 
       </div>
+
+      <LoginSupportStrip />
+
+      <footer className="login-footer">
+        <LoginHelpLine supportEmail={supportEmail} itSupportEmail={itSupportEmail} />
+        <LoginLegalNote />
+        <LoginAppBadges />
+        <div className="login-form-footer-lang"><LoginLanguageSwitch /></div>
+      </footer>
     </div>
   );
 }

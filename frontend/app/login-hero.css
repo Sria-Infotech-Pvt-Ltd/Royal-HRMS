@@ -1,154 +1,219 @@
-/* Sign-in page: the left hero (components/auth/LoginHero.tsx). The team photo fills the panel; a dark veil on the left keeps the white
-   headline readable; a white band at the foot carries the module strip and the mission line. Hidden on phones (rule at the end). */
+/* Sign-in page hero (components/auth/LoginHero.tsx): the company logo, the headline, the photo and the five value cards, on the page's
+   deep-blue backdrop (login.css). White text sits only on the dark backdrop, never on the light part of the photo. */
 
 .login-hero {
   position: relative;
-  isolation: isolate;
-  overflow: hidden;
-  display: flex;
-  flex-direction: column;
-  padding: clamp(24px, 3.2vw, 48px) clamp(28px, 4vw, 64px) 0;
-  color: #fff;
-  background: #2a1760;
-}
-
-.login-hero-img {
-  position: absolute;
-  top: 0;
-  right: 0;
+  min-height: 600px;
   height: 100%;
-  width: auto;
-  max-width: none;
-  z-index: -2;
 }
 
-.login-hero-veil {
-  position: absolute;
-  inset: 0;
-  z-index: -1;
-  background:
-    linear-gradient(180deg, rgba(255, 255, 255, 0) 58%, rgba(248, 245, 255, 0.92) 78%, #f8f5ff 86%),
-    linear-gradient(90deg, #2a1760 0%, #2a1760 26%, rgba(42, 23, 96, 0.88) 42%, rgba(42, 23, 96, 0.5) 56%, rgba(42, 23, 96, 0) 72%);
+.login-hero-brand {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  align-items: center;
 }
 
-.login-hero-top {
-  min-height: 64px;
-}
-
-/* The company logo is drawn for a light background, so it sits on a white chip over the photo. */
+/* The logo sits on a white chip: an uploaded logo is usually dark lettering made for a light background. */
 .login-hero-logo {
-  height: 78px;
+  display: block;
   width: auto;
-  max-width: 220px;
+  max-width: 230px;
+  height: auto;
+  max-height: 84px;
+  padding: 8px 14px;
+  border-radius: 16px;
+  background: #fff;
   object-fit: contain;
-  padding: 6px 14px;
-  border-radius: 14px;
-  background: rgba(255, 255, 255, 0.94);
-  box-shadow: 0 6px 20px rgba(10, 6, 30, 0.25);
+  box-shadow: 0 8px 24px rgba(4, 16, 48, 0.35);
+}
+
+.login-hero-company {
+  font-size: 22px;
+  font-weight: 700;
+  color: #fff;
 }
 
 .login-hero-copy {
-  margin-top: clamp(20px, 6vh, 64px);
-  max-width: 520px;
+  position: relative;
+  z-index: 2;
+  max-width: 420px;
+  margin-top: 40px;
 }
 
 .login-hero-title {
   margin: 0;
-  font-size: clamp(36px, 4.1vw, 66px);
+  font-size: clamp(32px, 2.7vw, 42px);
+  font-style: italic;
+  font-weight: 500;
+  line-height: 1.12;
+  letter-spacing: -0.01em;
+  color: #fff;
+  text-shadow: 0 2px 14px rgba(4, 16, 48, 0.5);
+}
+
+/* The company name: larger and bolder, with a glowing arc under it */
+.login-hero-name {
+  position: relative;
+  display: inline-block;
+  padding: 0 0.12em 0.08em 0;
+  font-size: 1.36em;
   font-weight: 800;
-  line-height: 1.04;
-  letter-spacing: -0.035em;
-  text-shadow: 0 2px 18px rgba(10, 6, 30, 0.35);
+  letter-spacing: 0.01em;
 }
 
-.login-hero-title span {
-  color: #d8b4fe;
-}
-
-.login-hero-tagline {
-  margin: 14px 0 0;
-  text-shadow: 0 1px 10px rgba(10, 6, 30, 0.45);
-  font-size: clamp(15px, 1.35vw, 20px);
-  font-weight: 600;
+.login-hero-name::after {
+  content: "";
+  position: absolute;
+  left: -6%;
+  right: -10%;
+  bottom: -0.04em;
+  height: 0.32em;
+  border-bottom: 3px solid #a5b4fc;
+  border-radius: 0 0 50% 50% / 0 0 100% 100%;
+  filter: drop-shadow(0 0 6px #818cf8);
 }
 
 .login-hero-bar {
-  width: 80px;
-  height: 5px;
-  border-radius: 3px;
-  margin: 20px 0;
-  background: linear-gradient(90deg, #a855f7, #7c3aed);
+  width: 56px;
+  height: 3px;
+  margin: 26px 0 20px;
+  border-radius: 2px;
+  background: #fff;
 }
 
 .login-hero-lead {
+  max-width: 360px;
   margin: 0;
-  text-shadow: 0 1px 10px rgba(10, 6, 30, 0.45);
-  max-width: 330px;
-  font-size: clamp(14px, 1.15vw, 17px);
+  font-size: 18px;
   line-height: 1.5;
   color: rgba(255, 255, 255, 0.94);
+  text-shadow: 0 1px 8px rgba(4, 16, 48, 0.5);
 }
 
-.login-hero-bottom {
-  margin-top: auto;
-  padding-bottom: clamp(18px, 2.6vh, 30px);
-  color: #1e1b4b;
+/* The photo: its own shape, anchored to the bottom between the copy and the value cards, its left edge faded into the backdrop */
+.login-hero-photo {
+  position: absolute;
+  z-index: 1;
+  left: max(37%, 380px);
+  bottom: 0;
+  height: 84%;
+  aspect-ratio: 296 / 500;
+  /* Faded on the left, right and top, so the photo melts into the backdrop with no hard edge */
+  -webkit-mask-image: linear-gradient(90deg, transparent 0%, #000 30%, #000 80%, transparent 100%), linear-gradient(180deg, transparent 0%, #000 16%);
+  -webkit-mask-composite: source-in;
+  mask-image: linear-gradient(90deg, transparent 0%, #000 30%, #000 80%, transparent 100%), linear-gradient(180deg, transparent 0%, #000 16%);
+  mask-composite: intersect;
 }
 
-.login-hero-modules {
-  list-style: none;
-  margin: 0 0 18px;
+.login-hero-img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  border-radius: 0 0 24px 24px;
+}
+
+/* "Illustrative image": the photo is AI-generated, never presented as the company's own staff */
+.login-hero-photo-note {
+  position: absolute;
+  left: 32%;
+  bottom: 10px;
+  padding: 2px 8px;
+  border-radius: 6px;
+  background: rgba(4, 16, 48, 0.55);
+  font-size: 11px;
+  color: rgba(255, 255, 255, 0.85);
+}
+
+/* The five value cards, in a gentle arc to the right of the photo */
+.login-hero-values {
+  position: absolute;
+  z-index: 2;
+  right: 0;
+  top: 6%;
+  width: min(330px, 40%);
+  margin: 0;
   padding: 0;
-  display: flex;
-  max-width: 900px;
-}
-
-/* Six equal columns on one row; a long label wraps inside its own column instead of pushing the row onto two lines. */
-.login-hero-modules li {
-  flex: 1 1 0;
-  min-width: 0;
+  list-style: none;
   display: flex;
   flex-direction: column;
-  align-items: center;
-  gap: 6px;
-  padding: 0 8px;
-  font-size: clamp(11.5px, 0.85vw, 13px);
-  font-weight: 600;
-  text-align: center;
+  gap: 10px;
 }
 
-.login-hero-modules li + li {
-  border-left: 1px solid #d9d0f2;
-}
-
-.login-hero-modules svg {
-  width: 30px;
-  height: 30px;
-  color: #6d28d9;
-}
-
-.login-hero-mission {
+.login-hero-values li {
   display: flex;
   align-items: center;
   gap: 14px;
-  margin: 0;
-  font-size: clamp(13px, 1.05vw, 16px);
-  color: #312e81;
+  padding: 6px 10px 10px 6px;
+  border-bottom: 1px solid rgba(191, 219, 254, 0.35);
+  border-radius: 40px 0 0 40px;
+  background: linear-gradient(90deg, rgba(10, 30, 80, 0.55), rgba(10, 30, 80, 0.2));
 }
 
-.login-hero-mission-pill {
+.login-hero-values li:nth-child(3) { margin-left: 6px; }
+.login-hero-values li:nth-child(4) { margin-left: 26px; }
+.login-hero-values li:nth-child(5) { margin-left: 50px; }
+
+.login-hero-value-icon {
   flex-shrink: 0;
-  padding: 7px 18px;
-  border-radius: 999px;
-  background: #5b21b6;
+  display: grid;
+  place-items: center;
+  width: 62px;
+  height: 62px;
+  border-radius: 50%;
   color: #fff;
-  font-weight: 600;
+  border: 2px solid rgba(191, 219, 254, 0.8);
+  background: radial-gradient(circle at 35% 30%, rgba(96, 165, 250, 0.55), rgba(15, 40, 100, 0.85));
+  box-shadow: 0 0 18px rgba(96, 165, 250, 0.55);
 }
 
+.login-hero-value-icon svg {
+  width: 30px;
+  height: 30px;
+}
 
-/* No hero on phones: the sign-in card comes first */
-@media (max-width: 768px) {
-  .login-hero {
-    display: none;
+.login-hero-values b {
+  display: block;
+  font-size: 18px;
+  font-weight: 600;
+  line-height: 1.2;
+  color: #fff;
+}
+
+.login-hero-values small {
+  display: block;
+  margin-top: 4px;
+  font-size: 13.5px;
+  color: rgba(255, 255, 255, 0.88);
+}
+
+/* Narrower desktops: no room for the photo between the copy and the cards, so the cards follow the copy, two to a row */
+@media (max-width: 1559px) {
+  .login-hero { min-height: 0; }
+  .login-hero-photo { display: none; }
+  .login-hero-values {
+    position: static;
+    width: 100%;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px 16px;
+    margin-top: 30px;
   }
+  .login-hero-values li:nth-child(n) { margin-left: 0; }
+  .login-hero-value-icon { width: 52px; height: 52px; }
+  .login-hero-value-icon svg { width: 26px; height: 26px; }
+  .login-hero-values b { font-size: 16px; }
+}
+
+/* Tablets: the copy only */
+@media (max-width: 1024px) {
+  .login-hero-values { display: none; }
+  .login-hero-title { font-size: 28px; }
+}
+
+/* Phones: the company logo only, centred above the card (the form comes first) */
+@media (max-width: 768px) {
+  .login-hero-copy { display: none; }
+  .login-hero-brand { justify-content: center; }
 }

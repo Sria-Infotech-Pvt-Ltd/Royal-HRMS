@@ -29,13 +29,18 @@ export interface LoginBranding {
   itSupportEmail: string | null;
 }
 
+/** Only an https logo is shown: on this public page a logo on any other scheme or a plain-http host would leak or mix content. */
+function safeLogoUrl(url: string | null | undefined): string | null {
+  return url && url.startsWith("https://") ? url : null;
+}
+
 export function useLoginBranding(): LoginBranding {
   // A failed load leaves data null, so the fallback brand shows instead of a broken or blank screen.
   const { data } = useFetch<PublicBranding>(API.companyPublicBranding);
   return {
     brandName: data?.company_name || FALLBACK_BRAND_NAME,
     portalName: data?.trade_name?.trim() || null,
-    brandLogo: data?.logo_url || null,
+    brandLogo: safeLogoUrl(data?.logo_url),
     supportEmail: data?.support_email?.trim() || null,
     itSupportEmail: data?.it_support_email?.trim() || null,
   };

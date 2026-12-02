@@ -1,70 +1,56 @@
-/* Sign-in page (app/login) and the forgot-password form. Moved out of globals.css; uses its tokens (--primary, --outline-v, ...) and its @keyframes spin. */
+/* Sign-in page (app/login) and the forgot-password form. Moved out of globals.css; uses its @keyframes spin. The sign-in page keeps its own fixed
+   blue palette (not the theme tokens): it is shown before anyone signs in, so it never follows a person's light or dark theme choice. */
 
 /* ============================================================
    LOGIN PAGE LAYOUT
    ============================================================ */
 
-/* ── Desktop: hero on the left, the sign-in card floating on a soft lavender panel on the right ── */
+/* ── Desktop: a deep-blue office backdrop; the hero on the left, the sign-in card on the right, the "How AIRA Supports You" strip
+   along the bottom and a slim footer under it. The page scrolls if a short screen cannot hold it all, so nothing is ever clipped. ── */
 .login-page-root {
-  width: 100vw;
+  /* body has overflow: hidden (globals.css), so this box is the page's scroller: a fixed height with its own vertical scroll */
   height: 100vh;
-  overflow: hidden;
-  background: #f6f3ff;
-}
-
-.login-layout {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(440px, 36%);
-  width: 100%;
-  height: 100%;
-}
-
-.login-form-panel {
-  position: relative;
-  display: flex;
-  flex-direction: column;
-  overflow: hidden;
-  color: #1e1b4b;
-  background:
-    radial-gradient(circle at 100% 0%, rgba(167, 139, 250, 0.55), transparent 42%),
-    radial-gradient(circle at 100% 100%, rgba(196, 181, 253, 0.45), transparent 40%),
-    linear-gradient(180deg, #f8f5ff, #efe9ff);
-}
-
-.login-form-main {
-  position: relative;
-  flex: 1;
-  min-height: 0;
+  height: 100dvh;
+  overflow-x: hidden;
   overflow-y: auto;
   display: flex;
   flex-direction: column;
-  justify-content: center;
+  gap: 22px;
+  padding: 26px clamp(20px, 3vw, 48px) 18px;
+  color: #fff;
+  background:
+    radial-gradient(ellipse at 72% 8%, rgba(147, 197, 253, 0.32), transparent 38%),
+    radial-gradient(ellipse at 18% 78%, rgba(59, 130, 246, 0.22), transparent 42%),
+    radial-gradient(ellipse at 96% 60%, rgba(191, 219, 254, 0.28), transparent 34%),
+    linear-gradient(160deg, #0a1a45 0%, #10306f 46%, #2c5aa8 78%, #b9cdef 100%);
+}
+
+.login-layout {
+  flex: 1;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(400px, 470px);
   align-items: center;
-  gap: 14px;
-  padding: 28px 32px;
+  gap: clamp(20px, 2.5vw, 40px);
+  width: 100%;
+  max-width: 1560px;
+  margin: 0 auto;
+}
+
+.login-form-panel {
+  display: flex;
+  justify-content: center;
+  color: #0f172a;
 }
 
 .login-card {
   width: 100%;
-  max-width: 440px;
-  padding: 30px 34px 26px;
-  border-radius: 28px;
-  background: #fff;
-  border: 1px solid #ece6fb;
-  box-shadow: 0 24px 60px rgba(76, 29, 149, 0.16), 0 2px 6px rgba(76, 29, 149, 0.06);
-}
-
-.login-below-card {
-  width: 100%;
-  max-width: 440px;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 8px;
-}
-
-.login-below-card .login-legal {
-  margin-top: 0;
+  max-width: 470px;
+  padding: 30px 34px 24px;
+  border-radius: 30px;
+  background: rgba(255, 255, 255, 0.94);
+  border: 1px solid rgba(255, 255, 255, 0.85);
+  box-shadow: 0 30px 70px rgba(6, 22, 66, 0.45), inset 0 1px 0 #fff;
+  backdrop-filter: blur(14px);
 }
 
 .login-form-footer-lang > div {
@@ -75,9 +61,9 @@
 .login-input {
   width: 100%;
   padding: 12px 16px;
-  border: 1.5px solid var(--outline-v);
-  border-radius: var(--radius-lg);
-  background: var(--bg);
+  border: 1.5px solid #dfe6f3;
+  border-radius: 16px;
+  background: #f8fafd;
   color: var(--on-bg);
   font-size: 14px;
   font-family: inherit;
@@ -86,7 +72,7 @@
 }
 
 .login-input:focus {
-  border-color: var(--primary);
+  border-color: #1d4ed8;
   background: #fff;
 }
 
@@ -122,19 +108,19 @@
 }
 
 .login-input:focus-visible {
-  outline: 3px solid #7c3aed;
+  outline: 3px solid #2563eb;
   outline-offset: 2px;
 }
 
 /* ── Login: guaranteed submit button style ── */
 .login-submit-btn {
   width: 100%;
-  padding: 14px 20px;
-  background: linear-gradient(100deg, #7c3aed, #5420ba);
+  padding: 15px 20px;
+  background: linear-gradient(100deg, #0b3a9c, #072a75);
   color: #fff;
   border: none;
-  border-radius: var(--radius-lg);
-  font-size: 15px;
+  border-radius: 18px;
+  font-size: 18px;
   font-weight: 600;
   font-family: inherit;
   letter-spacing: 0.01em;
@@ -152,18 +138,18 @@
 }
 
 .login-submit-btn:hover {
-  background: linear-gradient(100deg, #6d28d9, #4c1d95);
+  background: linear-gradient(100deg, #0a3288, #051f5a);
 }
 
 .login-submit-btn:focus-visible,
 .login-forgot-btn:focus-visible,
 .login-pwd-toggle:focus-visible {
-  outline: 3px solid #7c3aed;
+  outline: 3px solid #2563eb;
   outline-offset: 3px;
 }
 
 .login-submit-btn:active {
-  background: #5b21b6;
+  background: #051f5a;
   transform: scale(0.99);
 }
 
@@ -174,24 +160,25 @@
 
 /* ── Login: typography ── */
 .login-title {
-  font-size: 30px;
+  font-size: 28px;
   font-weight: 800;
   line-height: 1.15;
   letter-spacing: -0.02em;
   text-align: center;
-  margin: 0 0 10px;
-  color: #1e1b4b;
+  margin: 0 0 8px;
+  color: #0b1533;
 }
 
 .login-title span {
-  color: #6d28d9;
+  color: #1d4ed8;
 }
 
 .login-subtitle {
-  font-size: 14.5px;
+  font-size: 16px;
+  font-weight: 500;
   text-align: center;
   margin: 0 0 22px;
-  color: #4b5563;
+  color: #1e293b;
 }
 
 /* ── Login: error banner ── */
@@ -219,7 +206,7 @@
   font-size: 14px;
   font-weight: 600;
   margin-bottom: 6px;
-  color: #1e1b4b;
+  color: #0b1533;
 }
 
 /* ── Login: forgot password inline link-button ── */
@@ -230,7 +217,7 @@
   cursor: pointer;
   font-size: 14px;
   font-weight: 600;
-  color: #5b21b6;
+  color: #1d4ed8;
   font-family: inherit;
 }
 
