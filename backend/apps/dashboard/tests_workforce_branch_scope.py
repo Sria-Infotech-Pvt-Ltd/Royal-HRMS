@@ -38,6 +38,9 @@ def _branch(name):
 def _employee(branch_name, **extra):
     suffix = uuid.uuid4().hex[:8]
     extra.setdefault('full_name', f'Person {suffix}')
+    # Joined 200 days ago, so the person has no work anniversary within the next 30 days whatever day the tests run. (The factory's
+    # fixed 1 Jan 2020 turned every one of them into a "7 years" anniversary between 2 Dec and 1 Jan.)
+    extra.setdefault('date_of_joining', timezone.localdate() - datetime.timedelta(days=200))
     return make_user(f'{suffix}@example.com', employee_id=f'E{suffix}', branch=branch_name, **extra)
 
 

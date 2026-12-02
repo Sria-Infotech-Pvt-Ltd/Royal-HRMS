@@ -234,12 +234,15 @@ class VoiceGateAndPendingCyclesTests(_AnalyticsBase):
         result = execute_check_pending_payroll_cycles(_request(hr_b))
         self.assertEqual(result.message, 'No payroll cycles are currently awaiting your approval.')
 
-    def test_pending_cycles_for_someone_who_cannot_approve_is_denied_by_the_existing_view(self):
+    def test_pending_cycles_for_someone_who_cannot_approve_is_an_empty_answer_from_the_existing_view(self):
+        # AttendancePendingCyclesView returns only the caller's own sign-offs (HR with payroll.edit also sees the cycles in scope), so
+        # someone with only payroll.view sees nothing waiting - an empty list, not a permission error. Voice relays that unchanged.
         user = _user(['payroll.view'], self.branch_a)
         _cycle(self.branch_a, 12, status=PayrollCycle.STATUS_ATTENDANCE_PENDING)
         result = execute_check_pending_payroll_cycles(_request(user))
-        self.assertFalse(result.success)
-        self.assertEqual(result.message, "You don't have permission to view payroll analytics.")
+        self.assertTrue(result.success, result.message)
+        self.assertEqual(result.message, 'No payroll cycles are currently awaiting your approval.')
+        self.assertEqual(result.data, [])
 
 
 class SpeechSafetyTests(_AnalyticsBase):

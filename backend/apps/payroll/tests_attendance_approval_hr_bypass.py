@@ -343,8 +343,9 @@ class ReportingManagerWithoutTeamSeatTests(TestCase):
             self.assertEqual([c.args[0] for c in send_email.call_args_list], [self.manager])
             self.assertIn('signoff_link', send_email.call_args.args[2])
 
-            # Once they have approved there is nothing waiting on them, so no more emails.
-            send_email.reset_mock()
+            # Once they have approved there is nothing waiting on them, so the reminder sends no more emails. The approval click
+            # itself emails HR (their second approval is now due), so the recorded emails are cleared after it, not before.
             self.client.post(reverse('payroll-approve-attendance', args=[self.cycle_id]), {'level': 'L1'}, format='json')
+            send_email.reset_mock()
             send_payroll_approval_reminders()
             send_email.assert_not_called()
