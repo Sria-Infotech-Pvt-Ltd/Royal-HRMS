@@ -568,6 +568,7 @@ export const API = {
     cycleEcrPdf:  (id: string) => `/payroll/cycles/${id}/ecr/pdf/`,
     cycleEcrText: (id: string) => `/payroll/cycles/${id}/ecr-text/`,
     cycleEsic:    (id: string) => `/payroll/cycles/${id}/esic/`,
+    cycleRegister: (id: string) => `/payroll/cycles/${id}/register/`,
 
     // Payslips (HR)
     cyclePayslips: (cycleId: string) => `/payroll/cycles/${cycleId}/payslips/`,

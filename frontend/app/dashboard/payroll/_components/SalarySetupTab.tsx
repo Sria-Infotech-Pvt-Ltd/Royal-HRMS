@@ -9,9 +9,10 @@ import clientApi from "@/lib/clientApi";
 import { API } from "@/lib/api/endpoints";
 import { messageArea, quickCheck, toInputs, type MessageArea } from "@/lib/salaryComponents";
 import type {
-  EmployeeSalaryConfig, SalaryComponentInput, SalaryPreview, SalaryStructureListItem,
+  EmployeeSalaryConfig, PayrollScope, SalaryComponentInput, SalaryPreview, SalaryStructureListItem,
 } from "@/types/payroll";
 import SalaryComponentsEditor, { RevisionComparison, SalarySummary } from "./SalaryComponentsEditor";
+import CorrectEffectiveDateModal from "./CorrectEffectiveDateModal";
 
 interface PagedResponse<T> { results: T[]; count: number; }
 interface Employee { id: string; uuid: string; full_name: string; employee_id: string; department: string; branch: string; }
@@ -57,9 +58,20 @@ export default function SalarySetupTab() {
   const [search, setSearch] = useState("");
   const [showImport, setShowImport] = useState(false);
   const canEdit = usePermission("payroll.edit");
+  // Correct a wrongly chosen effective date of the current revision (shared dialog).
+  const [fixDate, setFixDate] = useState<{ employee: Employee; config: EmployeeSalaryConfig } | null>(null);
+  // Branches given in Payroll Branch Access: their employees come from the payroll API
+  // (the employee directory lists only the user's own branch).
+  const { data: payrollScope } = useFetch<PayrollScope>(API.payroll.myAccessScope);
+  const { data: scopeEmployees } = useFetch<{ results: Employee[] }>(
+    payrollScope && payrollScope.branches.length > 1 && !payrollScope.company_wide
+      ? `${API.payroll.employeeSalary}?scope=employees` : null
+  );
 
   const salaryConfigs = salaryPage?.results ?? [];
-  const allEmployees = employeePage?.results ?? [];
+  const directory = employeePage?.results ?? [];
+  const known = new Set(directory.map(e => e.uuid));
+  const allEmployees = [...directory, ...(scopeEmployees?.results ?? []).filter(e => !known.has(e.uuid))];
 
   const configById = new Map(salaryConfigs.map(c => [c.employee, c]));
 
@@ -260,6 +272,9 @@ export default function SalarySetupTab() {
               employees={withCTC}
               configById={configById}
               onEdit={openModal}
+              onCorrectDate={canEdit ? (emp, config) => {
+                setFixDate({ employee: emp, config });
+              } : undefined}
               highlight="none"
             />
           </>
@@ -278,6 +293,19 @@ export default function SalarySetupTab() {
           </div>
         )}
       </div>
+
+      {fixDate && (
+        <CorrectEffectiveDateModal
+          employeeName={fixDate.employee.full_name}
+          config={fixDate.config}
+          onClose={() => setFixDate(null)}
+          onCorrected={() => {
+            setFixDate(null);
+            refetchSalaries();
+            flash("Effective date corrected. Recompute any open payroll run to apply it.");
+          }}
+        />
+      )}
 
       {showImport && (
         <SalaryStructureImportModal
@@ -484,11 +512,13 @@ function EmployeeTable({
   employees,
   configById,
   onEdit,
+  onCorrectDate,
   highlight,
 }: {
   employees: Employee[];
   configById: Map<string, EmployeeSalaryConfig>;
   onEdit: (e: Employee) => void;
+  onCorrectDate?: (e: Employee, config: EmployeeSalaryConfig) => void;
   highlight: "warn" | "none";
 }) {
   return (
@@ -541,6 +571,12 @@ function EmployeeTable({
                     <i className={`ti ${config ? "ti-edit" : "ti-plus"}`} />
                     {config ? " Edit" : " Assign"}
                   </button>
+                  {config && onCorrectDate && (
+                    <button className="btn btn-ghost btn-sm" title="Correct a wrongly chosen effective date"
+                      onClick={() => onCorrectDate(emp, config)}>
+                      <i className="ti ti-calendar-cog" /> Correct date
+                    </button>
+                  )}
                 </td>
               </tr>
             );

@@ -48,10 +48,15 @@ def _branch_scope(user):
 
 
 def _in_scope(qs, user):
+    from apps.payroll.services_payroll_approval import salary_branch_names
     branch, problem = _branch_scope(user)
-    if problem:
+    if branch is None and not problem:
+        return qs, None                                  # company-wide payroll user
+    # Own branch plus any branches given in Payroll Branch Access (None = all).
+    names = salary_branch_names(user)
+    if names is not None and not names:
         return None, problem
-    return (qs if branch is None else qs.filter(employee__branch=branch)), None
+    return (qs if names is None else qs.filter(employee__branch__in=names)), None
 
 
 class PayrollAdjustmentListCreateView(APIView):
@@ -128,12 +133,14 @@ class PayrollAdjustmentListCreateView(APIView):
         serializer = PayrollAdjustmentSerializer(data=data)
         if not serializer.is_valid():
             return error(first_error(serializer.errors))
+        from apps.payroll.services_payroll_approval import salary_branch_names, salary_employee_in_scope
         branch, problem = _branch_scope(request.user)
-        if problem:
+        names = salary_branch_names(request.user)
+        if problem and names is not None and not names:
             return problem
         employee = serializer.validated_data['employee']
-        if branch is not None and employee.branch != branch:
-            return error('You can only add adjustments for employees in your branch.', http_status=403)
+        if (branch is not None or problem) and not (employee.branch and salary_employee_in_scope(request.user, employee)):
+            return error('You can only add adjustments for employees in your payroll branches.', http_status=403)
         adjustment = serializer.save(created_by=request.user)
         logger.info('PayrollAdjustment %s created by %s', adjustment.id, request.user.email)
         return success('Adjustment added.', PayrollAdjustmentSerializer(adjustment).data, http_status=201)
@@ -184,8 +191,9 @@ class PayrollAdjustmentBulkImportView(APIView):
 
         from apps.payroll.views.cycles import _is_admin
         admin = _is_admin(request.user)
+        from apps.payroll.services_payroll_approval import salary_employee_in_scope
         plan = adj_imp.plan(rows, month=month,
-                            in_scope=lambda emp: admin or (bool(emp.branch) and emp.branch == request.user.branch))
+                            in_scope=lambda emp: admin or (bool(emp.branch) and salary_employee_in_scope(request.user, emp)))
         data = lambda: {'month': month.strftime('%Y-%m'), 'summary': adj_imp.summarise(plan),
                         'rows': adj_imp.public(plan)}
         if str(request.data.get('dry_run', '')).lower() in ('1', 'true', 'yes'):

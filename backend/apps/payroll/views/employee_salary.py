@@ -3,6 +3,7 @@ import uuid as _uuid_mod
 
 from django.contrib.auth import get_user_model
 from django.shortcuts import get_object_or_404
+from django.utils.dateparse import parse_date
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.views import APIView
 
@@ -13,9 +14,10 @@ from apps.payroll.audit import log_change
 from apps.payroll.models import EmployeeSalaryConfig
 from apps.payroll.serializers import EmployeeSalaryConfigSerializer
 from apps.payroll.services_salary_components import (
-    ELIGIBILITY_FIELDS, RevisionNotAllowed, parse_components, resolve_template_structure, revision_problem,
-    save_revision, specs_for_revision, specs_from_structure, summary,
+    ELIGIBILITY_FIELDS, RevisionNotAllowed, correct_effective_date, parse_components, resolve_template_structure,
+    revision_problem, save_revision, specs_for_revision, specs_from_structure, summary,
 )
+from apps.payroll.services_payroll_approval import salary_branch_names, salary_employee_in_scope
 from apps.payroll.views.cycles import _is_admin
 
 User = get_user_model()
@@ -53,15 +55,36 @@ class EmployeeSalaryConfigListView(APIView):
         #     configs, not their whole branch's.
         #   - Everyone else without settings.edit is branch-scoped.
         if not _is_admin(request.user):
+            names = salary_branch_names(request.user)
             if request.user.role and request.user.role.can_manage_team:
                 configs = configs.filter(employee__reporting_manager=request.user)
-            elif request.user.branch:
-                configs = configs.filter(employee__branch=request.user.branch)
+            elif names is None:
+                pass                                 # Payroll Branch Access: all branches
+            elif names:
+                # Own branch plus any branches given in Payroll Branch Access.
+                configs = configs.filter(employee__branch__in=names)
             else:
                 return error(
                     'Your account is not assigned to a branch. Contact an administrator.',
                     http_status=400,
                 )
+
+        # ?scope=employees — the active employees whose salary this user may set
+        # (Salary Setup, for branches given in Payroll Branch Access, which the
+        # employee directory doesn't list for a branch-scoped user).
+        if request.query_params.get('scope') == 'employees':
+            people = User.objects.filter(is_active=True).exclude(role__name='system_admin')
+            if not _is_admin(request.user):
+                names = salary_branch_names(request.user)
+                if request.user.role and request.user.role.can_manage_team:
+                    people = people.filter(reporting_manager=request.user)
+                elif names is not None:
+                    people = people.filter(branch__in=names)
+            people = people.order_by('full_name')[:2000]
+            return success('Employees in payroll scope.', {'results': [
+                {'id': p.employee_id or str(p.pk), 'uuid': str(p.pk), 'full_name': p.full_name or '',
+                 'employee_id': p.employee_id or '', 'department': p.department or '', 'branch': p.branch or ''}
+                for p in people]})
 
         page_obj, paginator = paginate(configs, request)
         serializer = EmployeeSalaryConfigSerializer(page_obj.object_list, many=True)
@@ -79,7 +102,7 @@ class EmployeeSalaryConfigListView(APIView):
         employee = _resolve_employee(employee_identifier)
         if not employee:
             return error('Employee not found or is inactive.')
-        if not _is_admin(request.user) and employee.branch != request.user.branch:
+        if not _is_admin(request.user) and not salary_employee_in_scope(request.user, employee):
             return error('Access denied.', http_status=403)
 
         data = {k: request.data.get(k) for k in ('annual_ctc', 'salary_structure', 'effective_from',
@@ -171,7 +194,7 @@ class EmployeeSalaryConfigDetailView(APIView):
             return error('Only HR admin can view salary configurations.', http_status=403)
 
         config = get_object_or_404(EmployeeSalaryConfig, pk=pk)
-        if not _is_admin(request.user) and config.employee.branch != request.user.branch:
+        if not _is_admin(request.user) and not salary_employee_in_scope(request.user, config.employee):
             return error('Access denied.', http_status=403)
         return success('Salary config retrieved.', EmployeeSalaryConfigSerializer(config).data)
 
@@ -180,7 +203,7 @@ class EmployeeSalaryConfigDetailView(APIView):
             return error('Only HR admin can update salary configs.', http_status=403)
 
         config = get_object_or_404(EmployeeSalaryConfig, pk=pk)
-        if not _is_admin(request.user) and config.employee.branch != request.user.branch:
+        if not _is_admin(request.user) and not salary_employee_in_scope(request.user, config.employee):
             return error('Access denied.', http_status=403)
         # A revision with its own components is history: its salary terms are
         # changed by saving a new revision (Assign CTC), not edited in place.
@@ -204,6 +227,34 @@ class EmployeeSalaryConfigDetailView(APIView):
                    extra={'employee_id': config.employee.employee_id})
         return success('Salary config updated.', serializer.data)
 
+    def patch(self, request, pk):
+        """Correct a wrongly chosen effective date: {effective_from, reason}. Only a
+        revision never used in payroll, within its neighbouring revisions, outside
+        finalised payroll and not before the date of joining (see
+        services_salary_components.effective_date_correction_problem)."""
+        if not _has_perm(request.user, 'payroll.edit'):
+            return error('Only HR admin can correct salary configs.', http_status=403)
+        config = get_object_or_404(EmployeeSalaryConfig.objects.select_related('employee'), pk=pk)
+        if not _is_admin(request.user) and not salary_employee_in_scope(request.user, config.employee):
+            return error('Access denied.', http_status=403)
+        reason = str(request.data.get('reason') or '').strip()
+        if not reason:
+            return error('A reason for the correction is required.')
+        if len(reason) > 500:
+            return error('The reason can be at most 500 characters.')
+        new_date = parse_date(str(request.data.get('effective_from') or ''))
+        if new_date is None:
+            return error('Enter the corrected effective date (YYYY-MM-DD).')
+        try:
+            config = correct_effective_date(config, new_date, reason=reason, user=request.user,
+                                            ip_address=get_client_ip(request))
+        except RevisionNotAllowed as exc:
+            return error(str(exc), data={'errors': [str(exc)]})
+        logger.info('Salary revision %s effective date corrected to %s by %s', config.pk, new_date, request.user.email)
+        config = EmployeeSalaryConfig.objects.prefetch_related('components').get(pk=config.pk)
+        return success('Effective date corrected. Recompute any open payroll run to apply it.',
+                       EmployeeSalaryConfigSerializer(config).data)
+
 
 class EmployeeSalaryHistoryView(APIView):
     """All salary config records for a specific employee (history)."""
@@ -217,7 +268,7 @@ class EmployeeSalaryHistoryView(APIView):
         employee = _resolve_employee(employee_pk)
         if not employee:
             return error('Employee not found.', http_status=404)
-        if not _is_admin(request.user) and employee.branch != request.user.branch:
+        if not _is_admin(request.user) and not salary_employee_in_scope(request.user, employee):
             return error('Access denied.', http_status=403)
 
         configs = EmployeeSalaryConfig.objects.filter(

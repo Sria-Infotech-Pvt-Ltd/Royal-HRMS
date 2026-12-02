@@ -106,6 +106,16 @@ export default function PayslipViewPage({ params }: { params: Promise<{ id: stri
           <i className="ti ti-lock" /> Paid payslip — read-only.
         </div>
       )}
+      {slip.identity_is_current && (
+        <div className="alert alert-info" style={{ marginBottom: 0 }}>
+          <i className="ti ti-info-circle" />
+          <span>
+            This payslip was generated before employee details were saved with payslips. The department and
+            designation shown (and the branch, for a company-wide payroll run) are the employee&apos;s current details,
+            not necessarily those at the time of this payroll.
+          </span>
+        </div>
+      )}
 
       {doc}
       <PrintCopy>{doc}</PrintCopy>

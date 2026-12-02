@@ -74,7 +74,9 @@ from apps.payroll.views.adjustments import (
     PayrollAdjustmentBulkImportView,
     PayrollAdjustmentImportSampleView,
 )
-from apps.payroll.views.ecr import CycleECRDownloadView, CycleECRPdfDownloadView, CycleECRTextDownloadView
+from apps.payroll.views.ecr import (
+    CycleECRDownloadView, CycleECRPdfDownloadView, CycleECRTextDownloadView, CyclePayrollRegisterDownloadView,
+)
 from apps.payroll.views.esic import CycleESICDownloadView
 from apps.payroll.views.salary_transfer import (
     SalaryTransferStatusView,
@@ -148,6 +150,8 @@ urlpatterns = [
     path('cycles/<uuid:cycle_pk>/ecr/pdf/', CycleECRPdfDownloadView.as_view(), name='payroll-cycle-ecr-pdf'),
     path('cycles/<uuid:cycle_pk>/ecr-text/', CycleECRTextDownloadView.as_view(), name='payroll-cycle-ecr-text'),
     path('cycles/<uuid:cycle_pk>/esic/', CycleESICDownloadView.as_view(), name='payroll-cycle-esic'),
+    path('cycles/<uuid:cycle_pk>/register/', CyclePayrollRegisterDownloadView.as_view(),
+         name='payroll-cycle-register'),
 
     # ── Salary transfer (dual confirmation) ──────────────────────────────────
     path('cycles/<uuid:cycle_pk>/salary-transfer/status/', SalaryTransferStatusView.as_view(), name='salary-transfer-status'),

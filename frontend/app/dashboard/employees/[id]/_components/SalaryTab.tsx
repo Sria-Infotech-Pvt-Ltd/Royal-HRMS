@@ -7,6 +7,7 @@ import clientApi from "@/lib/clientApi";
 import { API } from "@/lib/api/endpoints";
 import Modal from "@/components/Modal";
 import type { EmployeeSalaryConfig, SalaryStructureListItem } from "@/types/payroll";
+import CorrectEffectiveDateModal from "@/app/dashboard/payroll/_components/CorrectEffectiveDateModal";
 
 interface Props { employeeId: string; }
 
@@ -24,6 +25,7 @@ export default function SalaryTab({ employeeId }: Props) {
   const [saveErr, setSaveErr] = useState<string | null>(null);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
   const [form, setForm] = useState({ annual_ctc: "", effective_from: "", salary_structure: "" });
+  const [fixing, setFixing] = useState(false);
 
   const { data: history, loading, refetch } = useFetch<EmployeeSalaryConfig[]>(
     employeeId ? API.payroll.employeeSalaryHistory(employeeId) : null
@@ -83,10 +85,18 @@ export default function SalaryTab({ employeeId }: Props) {
         <div style={{ padding: "16px 20px", borderBottom: "1px solid var(--border)", display: "flex", alignItems: "center", justifyContent: "space-between" }}>
           <span style={{ fontWeight: 700, fontSize: 14 }}>Current CTC</span>
           {canEdit && (
-            <button className="btn btn-filled btn-sm" onClick={openModal}>
-              <i className={`ti ${hasConfig ? "ti-edit" : "ti-plus"}`} />
-              {hasConfig ? " Revise CTC" : " Assign CTC"}
-            </button>
+            <div style={{ display: "flex", gap: 8 }}>
+              {hasConfig && (
+                <button className="btn btn-outline btn-sm" title="Correct a wrongly chosen effective date"
+                  onClick={() => setFixing(true)}>
+                  <i className="ti ti-calendar-cog" /> Correct date
+                </button>
+              )}
+              <button className="btn btn-filled btn-sm" onClick={openModal}>
+                <i className={`ti ${hasConfig ? "ti-edit" : "ti-plus"}`} />
+                {hasConfig ? " Revise CTC" : " Assign CTC"}
+              </button>
+            </div>
           )}
         </div>
         <div style={{ padding: 20 }}>
@@ -167,6 +177,20 @@ export default function SalaryTab({ employeeId }: Props) {
             </table>
           </div>
         </div>
+      )}
+
+      {fixing && current && (
+        <CorrectEffectiveDateModal
+          employeeName={current.employee_name}
+          config={current}
+          onClose={() => setFixing(false)}
+          onCorrected={() => {
+            setFixing(false);
+            setSuccessMsg("Effective date corrected. Recompute any open payroll run to apply it.");
+            refetch();
+            setTimeout(() => setSuccessMsg(null), 4000);
+          }}
+        />
       )}
 
       {/* Assign / Revise modal */}

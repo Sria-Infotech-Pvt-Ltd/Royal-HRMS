@@ -311,7 +311,7 @@ export default function PayrollApprovalSettings() {
   const { data, loading, error, refetch } = useFetch<RulesData>(API.payroll.approvalRules);
   return (<>
     <RulesCard opts={opts} data={data} loading={loading} error={error} refetch={refetch} />
-    {/* Payroll branch access: System Admin, or a Branch Admin whose role holds settings.edit. */}
+    {/* Payroll branch access: System Admin only (the server decides via can_manage_access). */}
     {(data?.is_company_admin || data?.can_manage_access) && (
       <AccessCard opts={opts} branches={data?.access_branches?.length
         ? data.access_branches.map(b => ({ id: b.id, label: b.branch_name }))

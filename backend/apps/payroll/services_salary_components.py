@@ -484,3 +484,66 @@ def snapshot_existing(config: EmployeeSalaryConfig, specs: list[ComponentSpec], 
             EmployeeSalaryConfig.objects.filter(pk=config.pk).update(template_structure=template_structure)
     return len(specs)
 
+
+
+# ─── Correcting a revision's effective date ─────────────────────────────────
+# Only for a date picked by mistake: the revision is re-dated in place (no new
+# revision, so nothing else is replaced). Not back-dated revisions / arrears.
+
+def effective_date_correction_problem(config: EmployeeSalaryConfig, new_date) -> str | None:
+    """Why `config` can't be re-dated to `new_date`, or None."""
+    from apps.payroll.models import EmployeePayslip, PayrollCycle
+    employee = config.employee
+    old = config.effective_from
+    if new_date == old:
+        return 'The corrected date is the same as the current effective date.'
+    joined = getattr(employee, 'date_of_joining', None)
+    if joined and new_date < joined:
+        return f"The effective date can't be before the employee's date of joining ({joined.isoformat()})."
+    others = list(EmployeeSalaryConfig.objects.filter(employee=employee).exclude(pk=config.pk))
+    low, high = min(old, new_date), max(old, new_date)
+    between = sorted(o.effective_from for o in others if low <= o.effective_from <= high)
+    if between:
+        return (f'Another salary revision starts on {between[0].isoformat()}. A correction must stay between the '
+                'neighbouring revisions; other revisions are never re-ordered or replaced by a correction.')
+    payslips = list(EmployeePayslip.objects.filter(employee=employee)
+                    .exclude(cycle__status=PayrollCycle.STATUS_CANCELLED).select_related('cycle'))
+    revisions = others + [config]
+    for p in payslips:
+        used = _applicable(revisions, p.cycle.cycle_end)
+        if used is not None and used.pk == config.pk:
+            return (f'This revision was already used in payroll ({p.cycle.cycle_start.isoformat()} to '
+                    f'{p.cycle.cycle_end.isoformat()}), so its effective date can no longer be corrected.')
+    locked_until = max((p.cycle.cycle_end for p in payslips
+                        if p.cycle.status in _LOCKED_CYCLE_STATUSES and p.cycle.cycle_end >= low), default=None)
+    if locked_until:
+        return (f'Payroll up to {locked_until.isoformat()} is already finalised for this employee, '
+                'so this correction is not allowed.')
+    return None
+
+
+def correct_effective_date(config: EmployeeSalaryConfig, new_date, *, reason: str, user=None,
+                           ip_address=None) -> EmployeeSalaryConfig:
+    """Re-date `config` (validated again under a lock) and record who, why, old and new date."""
+    from apps.accounts.models import AuditLog
+    with transaction.atomic():
+        type(config.employee).objects.select_for_update().filter(pk=config.employee_id).first()
+        config = EmployeeSalaryConfig.objects.select_related('employee').get(pk=config.pk)
+        problem = effective_date_correction_problem(config, new_date)
+        if problem:
+            raise RevisionNotAllowed(problem)
+        previous = config.effective_from
+        config.effective_from = new_date
+        config.save(update_fields=['effective_from', 'updated_at'])
+        AuditLog.objects.create(
+            user=user, action='salary_effective_date_corrected', module='payroll', object_id=str(config.pk),
+            changes={
+                'employee_code': config.employee.employee_id or str(config.employee_id),
+                'annual_ctc': str(config.annual_ctc),
+                'previous_effective_from': previous.isoformat(),
+                'corrected_effective_from': new_date.isoformat(),
+                'reason': reason,
+            },
+            branch=config.employee.branch or '', ip_address=ip_address,
+        )
+    return config

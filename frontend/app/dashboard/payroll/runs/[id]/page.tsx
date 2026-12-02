@@ -7,6 +7,7 @@ import { useFetch } from "@/hooks/useFetch";
 import clientApi from "@/lib/clientApi";
 import { API } from "@/lib/api/endpoints";
 import type { PayrollCycle, EmployeePayslip } from "@/types/payroll";
+import PayrollRegisterDownload from "../../_components/PayrollRegisterDownload";
 
 const STATUS_LABEL: Record<string, string> = {
   draft:                "Draft",
@@ -240,7 +241,8 @@ export default function PayrollRunDetailPage({ params }: { params: Promise<{ id:
           </div>
         </div>
 
-        <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
+        <div style={{ display: "flex", gap: 10, flexWrap: "wrap", alignItems: "flex-start" }}>
+          <PayrollRegisterDownload cycle={cycle} variant="outline" />
           {canDownloadEcr && (
             <>
               <button

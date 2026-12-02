@@ -205,6 +205,15 @@ export interface EligibleEmployee {
   designation: string;
 }
 
+/** An eligible employee without a payslip in the cycle, and why (eligible-employees API). */
+export interface SalaryIssue {
+  id: string;
+  employee_id: string;
+  full_name: string;
+  reason: "not_assigned" | "effective_after_cycle" | "no_structure" | "recompute_needed" | "salary_changed";
+  effective_from: string | null;
+}
+
 export interface PayrollCycle {
   id: string;
   cycle_start: string;
@@ -318,6 +327,8 @@ export interface EmployeePayslip {
   department: string;
   designation: string;
   branch: string;
+  /** Older payslip without saved details: department / designation (and a company-wide run's branch) are current. */
+  identity_is_current?: boolean;
   /** Details as printed (saved at processing; live for older payslips). */
   principal_employer_name: string;
   company_header: PayslipCompanyHeader | null;

@@ -255,7 +255,8 @@ class SalaryStructureAssignImportView(APIView):
             return error(problem)
         from apps.payroll.views.cycles import _is_admin
         admin = _is_admin(request.user)
-        plan = imp.plan_assignments(rows, in_scope=lambda emp: admin or emp.branch == request.user.branch)
+        from apps.payroll.services_payroll_approval import salary_employee_in_scope
+        plan = imp.plan_assignments(rows, in_scope=lambda emp: admin or salary_employee_in_scope(request.user, emp))
         public = lambda: [{k: v for k, v in p.items() if not k.startswith('_')} for p in plan]
         if _flag(request, 'dry_run'):
             return success('Preview ready. Nothing has been saved yet.',
@@ -297,8 +298,9 @@ class SalaryImportView(APIView):
             return error(problem)
         from apps.payroll.views.cycles import _is_admin
         admin = _is_admin(request.user)
+        from apps.payroll.services_payroll_approval import salary_employee_in_scope
         plan = sal_imp.plan(rows, replace_same_date=_flag(request, 'replace_same_date'),
-                            in_scope=lambda emp: admin or (bool(emp.branch) and emp.branch == request.user.branch))
+                            in_scope=lambda emp: admin or (bool(emp.branch) and salary_employee_in_scope(request.user, emp)))
         data = lambda: {'summary': sal_imp.summarise(plan), 'rows': sal_imp.public(plan)}
         if _flag(request, 'dry_run'):
             return success('Preview ready. Nothing has been saved yet.', data())

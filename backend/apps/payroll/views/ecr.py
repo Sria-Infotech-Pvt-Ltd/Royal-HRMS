@@ -453,3 +453,257 @@ class CycleECRTextDownloadView(APIView):
         response['Content-Disposition'] = f'attachment; filename="{filename}"'
         logger.info('ECR text file downloaded for cycle %s by %s', cycle_pk, request.user.email)
         return response
+
+
+# ─── Payroll register (Excel) ────────────────────────────────────────────────
+# The saved payslips of one cycle, as they are: nothing is recalculated or
+# changed. No bank, UAN or ESIC numbers. Same access rule as the ECR export.
+
+_FORMULA_START = ('=', '+', '-', '@', '\t', '\r')
+
+
+def _register_text(cell, value) -> None:
+    """Text cell that Excel never evaluates (formula-injection safe)."""
+    text = '' if value is None else str(value)
+    cell.value = text
+    cell.data_type = 's'
+
+
+def _dec(value) -> Decimal:
+    try:
+        return Decimal(str(value)) if value not in (None, '') else _ZERO
+    except Exception:
+        return _ZERO
+
+
+def _ordered_keys(payslips, attr) -> list:
+    """Component names in first-seen order across the cycle (dynamic columns)."""
+    seen = []
+    for p in payslips:
+        for name in (getattr(p, attr) or {}):
+            if name not in seen:
+                seen.append(name)
+    return seen
+
+
+def register_columns(payslips) -> list:
+    """(group, header, kind, getter) for every column; kind: text / days / money."""
+    def ident(key):
+        # Details saved with the payslip (an empty saved value stays empty). Older
+        # payslips have none: the branch of a branch run is the run's branch;
+        # everything else is the employee's current value, flagged in its own column.
+        def get(p):
+            snap = p.identity_snapshot or {}
+            if key in snap:
+                return snap[key]
+            if key == 'branch' and p.cycle.branch_id:
+                return p.cycle.branch.branch_name
+            return getattr(p.employee, {'employee_name': 'full_name', 'employee_code': 'employee_id'}.get(key, key), '')
+        return get
+
+    earn = _ordered_keys(payslips, 'other_earnings')
+    ded = _ordered_keys(payslips, 'other_deductions')
+    cols = [
+        ('Employee', 'Employee ID', 'text', ident('employee_code')),
+        ('Employee', 'Employee Name', 'text', ident('employee_name')),
+        ('Employee', 'Branch', 'text', ident('branch')),
+        ('Employee', 'Department', 'text', ident('department')),
+        ('Employee', 'Designation', 'text', ident('designation')),
+        ('Employee', 'Employee Details Source', 'text', lambda p: 'As at payroll' if p.identity_snapshot
+         else 'Current (not recorded at payroll time)'),
+        ('Attendance', 'Working Days', 'days', lambda p: Decimal(p.total_working_days or 0)),
+        ('Attendance', 'LOP Days', 'days', lambda p: _dec(p.lop_days)),
+        ('Attendance', 'Paid Days', 'days', lambda p: max(Decimal(p.total_working_days or 0) - _dec(p.lop_days), _ZERO)),
+        ('Salary', 'Annual CTC', 'money', lambda p: _dec(p.annual_ctc)),
+        ('Salary', 'Monthly CTC', 'money', lambda p: _dec(p.monthly_ctc)),
+        ('Earnings', 'Basic', 'money', lambda p: _dec(p.basic)),
+        ('Earnings', 'HRA', 'money', lambda p: _dec(p.hra)),
+        ('Earnings', 'Special Allowance', 'money', lambda p: _dec(p.special_allowance)),
+    ]
+    cols += [('Earnings', name, 'money', (lambda n: lambda p: _dec((p.other_earnings or {}).get(n)))(name))
+             for name in earn]
+    cols += [
+        ('Earnings', 'Bonus', 'money', lambda p: _dec(p.bonus)),
+        ('Earnings', 'Reimbursements', 'money', lambda p: _dec(p.reimbursements)),
+        ('Earnings', 'Additions / Arrears', 'money', lambda p: _dec(p.adjustments_earning)),
+        ('Earnings', 'Gross Earnings', 'money', lambda p: _dec(p.gross_earnings)),
+        ('Employee Deductions', 'LOP Deduction', 'money', lambda p: _dec(p.lop_deduction)),
+        ('Employee Deductions', 'PF (Employee)', 'money', lambda p: _dec(p.pf_employee)),
+        ('Employee Deductions', 'ESI (Employee)', 'money', lambda p: _dec(p.esi_employee)),
+        ('Employee Deductions', 'Professional Tax', 'money', lambda p: _dec(p.pt_deduction)),
+        ('Employee Deductions', 'LWF (Employee)', 'money', lambda p: _dec(p.lwf_employee)),
+    ]
+    cols += [('Employee Deductions', name, 'money', (lambda n: lambda p: _dec((p.other_deductions or {}).get(n)))(name))
+             for name in ded]
+    cols += [
+        ('Employee Deductions', 'Other Deductions (Adjustments)', 'money', lambda p: _dec(p.adjustments_deduction)),
+        ('Employee Deductions', 'Total Deductions', 'money', lambda p: _dec(p.total_deductions)),
+        ('Net', 'Net Payable', 'money', lambda p: _dec(p.net_pay)),
+        ('Employer Contributions (not deducted)', 'PF (Employer)', 'money', lambda p: _dec(p.pf_employer)),
+        ('Employer Contributions (not deducted)', 'ESI (Employer)', 'money', lambda p: _dec(p.esi_employer)),
+        ('Employer Contributions (not deducted)', 'LWF (Employer)', 'money', lambda p: _dec(p.lwf_employer)),
+        ('Employer Contributions (not deducted)', 'Total Employer Contribution', 'money',
+         lambda p: _dec(p.pf_employer) + _dec(p.esi_employer) + _dec(p.lwf_employer)),
+        ('Status', 'Payslip Status', 'text', lambda p: p.get_status_display()),
+    ]
+    return cols
+
+
+def _register_branch_label(cycle) -> str:
+    return cycle.branch.branch_name if cycle.branch_id else 'All branches (company-wide cycle)'
+
+
+def register_filename(cycle) -> str:
+    import re
+    branch = cycle.branch.branch_name if cycle.branch_id else 'All_Branches'
+    branch = re.sub(r'[^A-Za-z0-9]+', '_', branch).strip('_') or 'Branch'
+    return f'Payroll_Register_{branch}_{cycle.cycle_start:%d%b%Y}_to_{cycle.cycle_end:%d%b%Y}.xlsx'
+
+
+def build_register_xlsx(cycle, payslips, *, generated_by: str = '') -> bytes:
+    import openpyxl
+    from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
+    from openpyxl.utils import get_column_letter
+    from django.utils import timezone
+    from apps.payroll.views.cycles import _company_header
+
+    cols = register_columns(payslips)
+    wb = openpyxl.Workbook()
+    ws = wb.active
+    ws.title = 'Payroll Register'
+    last = len(cols) + 1                                   # + S.No column
+    bold = Font(bold=True)
+    thin = Side(style='thin', color='BFBFBF')
+    box = Border(left=thin, right=thin, top=thin, bottom=thin)
+    head_fill = PatternFill('solid', fgColor='1E4E8C')
+    group_fill = PatternFill('solid', fgColor='DCE6F2')
+    total_fill = PatternFill('solid', fgColor='FFF2CC')
+    money_fmt, days_fmt = '#,##0.00', '0.0'
+
+    company = (_company_header() or {}).get('company_name') or ''
+    final = cycle.status != PayrollCycle.STATUS_PAYSLIPS_GENERATED
+    status = cycle.get_status_display()
+    if cycle.status == PayrollCycle.STATUS_QUERY_WINDOW_OPEN:
+        status = 'Published (employee query window open)'
+    info = [
+        ('Company', company),
+        ('Report', 'Payroll Register'),
+        ('Branch', _register_branch_label(cycle)),
+        ('Payroll period', f'{cycle.cycle_start:%d %b %Y} to {cycle.cycle_end:%d %b %Y} (pay date {cycle.pay_date:%d %b %Y})'),
+        ('Payroll status', status if final else f'{status} - NOT FINAL: amounts may change after Recompute'),
+        ('Generated', f"{timezone.localtime():%d %b %Y %H:%M}" + (f' by {generated_by}' if generated_by else '')),
+        ('Employees', str(len(payslips))),
+    ]
+    legacy = sum(1 for p in payslips if not p.identity_snapshot)
+    if legacy:
+        info.append(('Note', f'{legacy} payslip(s) were generated before employee details were saved with payslips: '
+                             'their department and designation (and branch, for a company-wide run) are the '
+                             "employee's current details - see 'Employee Details Source'."))
+    for i, (label, value) in enumerate(info, start=1):
+        ws.cell(row=i, column=1, value=label).font = bold
+        cell = ws.cell(row=i, column=2)
+        _register_text(cell, value)
+        ws.merge_cells(start_row=i, start_column=2, end_row=i, end_column=min(last, 10))
+        if (label == 'Payroll status' and not final) or label == 'Note':
+            cell.font = Font(bold=True, color='C00000')
+    ws.cell(row=1, column=2).font = Font(bold=True, size=14)
+
+    group_row, head_row = len(info) + 2, len(info) + 3
+    # Group headings (merged over their columns) and column headings.
+    groups = [('', 1)]
+    for g, *_ in cols:
+        if groups[-1][0] == g:
+            groups[-1] = (g, groups[-1][1] + 1)
+        else:
+            groups.append((g, 1))
+    col = 1
+    for g, span in groups:
+        c = ws.cell(row=group_row, column=col, value=g or None)
+        c.font, c.fill, c.alignment = bold, group_fill, Alignment(horizontal='center')
+        if span > 1:
+            ws.merge_cells(start_row=group_row, start_column=col, end_row=group_row, end_column=col + span - 1)
+        col += span
+    headers = ['S.No'] + [h for _, h, _, _ in cols]
+    for idx, h in enumerate(headers, start=1):
+        c = ws.cell(row=head_row, column=idx)
+        _register_text(c, h)
+        c.font = Font(bold=True, color='FFFFFF')
+        c.fill, c.border = head_fill, box
+        c.alignment = Alignment(horizontal='center', vertical='center', wrap_text=True)
+    ws.row_dimensions[head_row].height = 32
+
+    totals = [_ZERO] * len(cols)
+    row = head_row
+    for n, p in enumerate(payslips, start=1):
+        row += 1
+        ws.cell(row=row, column=1, value=n).border = box
+        for i, (_, _, kind, get) in enumerate(cols):
+            c = ws.cell(row=row, column=i + 2)
+            c.border = box
+            value = get(p)
+            if kind == 'text':
+                _register_text(c, value)
+            else:
+                totals[i] += value
+                c.value = float(value)
+                c.number_format = money_fmt if kind == 'money' else days_fmt
+
+    row += 1
+    ws.cell(row=row, column=1, value='Grand Total').font = bold
+    for i in range(last):
+        c = ws.cell(row=row, column=i + 1)
+        c.fill, c.border = total_fill, box
+    for i, (_, _, kind, _) in enumerate(cols):
+        if kind == 'money':
+            c = ws.cell(row=row, column=i + 2, value=float(totals[i]))
+            c.number_format, c.font = money_fmt, bold
+
+    widths = [7] + [max(12, min(34, len(h) + 4)) for h in headers[1:]]
+    for idx, w in enumerate(widths, start=1):
+        ws.column_dimensions[get_column_letter(idx)].width = w
+    ws.column_dimensions['B'].width = max(ws.column_dimensions['B'].width, 16)
+    ws.column_dimensions['C'].width = 28
+    ws.freeze_panes = ws.cell(row=head_row + 1, column=4)        # headings + S.No / ID / name stay visible
+    if payslips:
+        ws.auto_filter.ref = f'A{head_row}:{get_column_letter(last)}{head_row + len(payslips)}'
+    ws.page_setup.orientation = 'landscape'
+    ws.page_setup.fitToWidth = 1
+    ws.sheet_properties.pageSetUpPr.fitToPage = True
+
+    buf = io.BytesIO()
+    wb.save(buf)
+    return buf.getvalue()
+
+
+class CyclePayrollRegisterDownloadView(APIView):
+    """GET /payroll/cycles/<pk>/register/ — every saved payslip of the cycle as
+    one Excel sheet (read-only; same access rule as the ECR export)."""
+
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request, cycle_pk):
+        cycle, err = _get_authorized_cycle(request, cycle_pk, resource_label='Payroll register')
+        if err:
+            return err
+        payslips = list(EmployeePayslip.objects.filter(cycle=cycle).select_related('employee', 'cycle__branch')
+                        .order_by('employee__employee_id', 'employee__full_name'))
+        if not payslips:
+            return error('No payslips found for this cycle.', http_status=404)
+        try:
+            data = build_register_xlsx(cycle, payslips, generated_by=request.user.full_name or '')
+        except Exception:
+            logger.error('Payroll register generation failed for cycle %s', cycle_pk, exc_info=True)
+            return error('Failed to generate the payroll register. Please try again.', http_status=500)
+        from apps.accounts.models import AuditLog
+        from core.responses import get_client_ip
+        AuditLog.objects.create(
+            user=request.user, action='payroll_register_downloaded', module='payroll', object_id=str(cycle.pk),
+            changes={'cycle_start': cycle.cycle_start.isoformat(), 'cycle_end': cycle.cycle_end.isoformat(),
+                     'status': cycle.status, 'payslip_count': len(payslips)},
+            branch=cycle.branch.branch_name if cycle.branch_id else '', ip_address=get_client_ip(request),
+        )
+        filename = register_filename(cycle)
+        response = HttpResponse(
+            data, content_type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
+        response['Content-Disposition'] = f'attachment; filename="{filename}"'
+        return response

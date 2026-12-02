@@ -5,6 +5,7 @@ import { useFetch } from "@/hooks/useFetch";
 import { API } from "@/lib/api/endpoints";
 import clientApi from "@/lib/clientApi";
 import type { PayrollCycle } from "@/types/payroll";
+import PayrollRegisterDownload, { REGISTER_STATUSES } from "./PayrollRegisterDownload";
 
 interface PagedResponse<T> { results: T[]; count: number; }
 interface Branch { id: string; branch_name: string; branch_code: string; }
@@ -134,6 +135,31 @@ export default function PayrollReports() {
           <span>{dlError}</span>
         </div>
       )}
+
+      {/* Payroll Register */}
+      <div className="card" style={{ maxWidth: 560 }}>
+        <div style={{ padding: "16px 20px" }}>
+          <div style={{ display: "flex", alignItems: "flex-start", gap: 14 }}>
+            <div style={{ width: 40, height: 40, borderRadius: "var(--radius)", background: "rgba(30,78,140,0.1)", display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}>
+              <i className="ti ti-table" style={{ fontSize: 20, color: "var(--primary)" }} />
+            </div>
+            <div style={{ flex: 1, minWidth: 0 }}>
+              <div style={{ fontWeight: 600, marginBottom: 4 }}>Payroll Register</div>
+              <div style={{ fontSize: 12, color: "var(--on-variant)", lineHeight: 1.5, marginBottom: 12 }}>
+                All saved payslips of the selected period in one Excel file: attendance, earnings, deductions,
+                employer contributions and net pay. No bank, UAN or ESIC numbers.
+              </div>
+              {cycle && REGISTER_STATUSES.includes(cycle.status)
+                ? <PayrollRegisterDownload cycle={cycle} variant="outline" />
+                : (
+                  <span style={{ fontSize: 12, color: "var(--on-variant)" }}>
+                    {!cycle ? "Select a period to export." : "Available once payslips have been generated for this period."}
+                  </span>
+                )}
+            </div>
+          </div>
+        </div>
+      </div>
 
       {/* ECR Export */}
       <div className="card" style={{ maxWidth: 560 }}>

@@ -46,6 +46,8 @@ interface ApiPayslip {
   adjustments_deduction: string;
   adjustment_items: PayslipAdjustmentItem[];
   designation: string;
+  /** Older payslip: department / designation shown are current, not as at payroll time. */
+  identity_is_current?: boolean;
   principal_employer_name: string;
   company_header: PayslipCompanyHeader | null;
   payslip_template: PayslipTemplate;
@@ -347,6 +349,15 @@ export default function MyPayslipPage() {
 
         {/* ── Payslip document + queries ── */}
         <div className="payslip-main flex flex-col gap-4 min-w-0">
+          {slip?.identity_is_current && (
+            <div className="alert alert-info" style={{ marginBottom: 12 }}>
+              <i className="ti ti-info-circle" />
+              <span>
+                This payslip was generated before employee details were saved with payslips, so the department and
+                designation shown are your current details.
+              </span>
+            </div>
+          )}
           {doc}
 
           {slip && (

@@ -329,6 +329,12 @@ class PayrollBranchIsolationTests(_BranchPayrollFixture):
         d = self.api(self.surat_admin).get(reverse('payroll-cycle-eligible-employees', args=[s.pk])).data['data']
         self.assertNotIn(self.emp_s1.pk, [e['id'] for e in d['results']])
         self.assertEqual([e['id'] for e in d['already_in_other_cycle']], [self.emp_s1.pk])
+        # Salary warnings cover only this cycle's branch, and other branches can't read them.
+        issue_ids = {i['id'] for i in d['salary_issues']}
+        self.assertIn(str(self.emp_s2.pk), issue_ids)
+        self.assertFalse(issue_ids & {str(self.emp_h1.pk), str(self.mgr_h.pk), str(self.emp_s1.pk)})
+        self.assertEqual(self.api(self.hyd_admin).get(
+            reverse('payroll-cycle-eligible-employees', args=[s.pk])).status_code, 403)
 
     def test_paid_payroll_locks_only_its_own_branch_attendance(self):
         rec = AttendanceRecord.objects.get(employee=self.emp_s1)
@@ -478,6 +484,88 @@ class PayrollAccessScopeTests(_BranchPayrollFixture):
         # Viewing only: editing a Hyderabad record is still refused.
         self.assertEqual(sba.patch(detail, {'status': 'absent'}, format='json').status_code in (403, 404), True)
 
+    def test_payroll_branches_cover_salary_setup_corrections_and_adjustments(self):
+        from apps.payroll.models import EmployeeSalaryConfig, PayrollAdjustment
+        sba = self.api(self.surat_admin)
+
+        def assign(emp, date='2026-01-01'):
+            return sba.post(reverse('employee-salary-list'), {
+                'employee': str(emp.pk), 'annual_ctc': '480000', 'effective_from': date}, format='json')
+
+        def adjust(emp):
+            return sba.post(reverse('payroll-adjustment-list'), {
+                'employee': str(emp.pk), 'month': '2026-01', 'type': 'addition', 'label': 'Incentive',
+                'amount': '500'}, format='json')
+
+        def listed_uuids():
+            d = sba.get(reverse('employee-salary-list'), {'scope': 'employees'}).data['data']
+            return {e['uuid'] for e in d['results']}
+        # Own branch only (no Payroll Branch Access row): Hyderabad refused, Surat unchanged.
+        self.assertEqual(assign(self.emp_s1).status_code, 201)
+        self.assertEqual(assign(self.emp_h1).status_code, 403)
+        self.assertEqual(adjust(self.emp_h1).status_code, 403)
+        self.assertEqual(sba.get(reverse('employee-salary-history', args=[self.emp_h1.pk])).status_code, 403)
+        self.assertNotIn(str(self.emp_h1.pk), listed_uuids())
+        h_cfg = EmployeeSalaryConfig.objects.create(employee=self.emp_h1, annual_ctc='480000',
+                                                    effective_from=datetime.date(2026, 2, 1))
+        fix = lambda: sba.patch(reverse('employee-salary-detail', args=[h_cfg.pk]),
+                                {'effective_from': '2026-01-10', 'reason': 'Wrong date.'}, format='json')
+        self.assertEqual(fix().status_code, 403)
+
+        # Given Hyderabad in Payroll Branch Access: salary setup, history, correction and adjustments open up.
+        scope = PayrollAccessScope.objects.create(user=self.surat_admin, scope=PayrollAccessScope.SCOPE_SELECTED)
+        scope.branches.add(self.hyd)
+        self.assertIn(str(self.emp_h1.pk), listed_uuids())
+        self.assertEqual(sba.get(reverse('employee-salary-history', args=[self.emp_h1.pk])).status_code, 200)
+        self.assertEqual(fix().status_code, 200)
+        self.assertEqual(adjust(self.emp_h1).status_code, 201)
+        listed = {c['employee'] for c in sba.get(reverse('employee-salary-list')).data['data']['results']}
+        self.assertIn(str(self.emp_h1.pk), {str(x) for x in listed})
+        self.assertEqual(set(PayrollAdjustment.objects.values_list('employee__branch', flat=True)), {'PA Hyderabad'})
+        # Never beyond the given branches: the Hyderabad admin (own branch only) still can't touch Surat.
+        hba = self.api(self.hyd_admin)
+        self.assertEqual(hba.post(reverse('employee-salary-list'), {
+            'employee': str(self.emp_s2.pk), 'annual_ctc': '480000', 'effective_from': '2026-01-01'},
+            format='json').status_code, 403)
+        # Payroll access gives no salary rights without payroll.edit.
+        viewer = make_user('pa.viewer@test.com', role=make_role('pa_viewer', permission_codenames=['payroll.view']),
+                           branch=self.surat.branch_name)
+        PayrollAccessScope.objects.create(user=viewer, scope=PayrollAccessScope.SCOPE_ALL)
+        self.assertEqual(self.api(viewer).post(reverse('employee-salary-list'), {
+            'employee': str(self.emp_h1.pk), 'annual_ctc': '480000', 'effective_from': '2026-03-01'},
+            format='json').status_code, 403)
+
+    def test_payroll_register_follows_payroll_branch_access(self):
+        def payslip(cycle, emp):
+            EmployeePayslip.objects.create(cycle=cycle, employee=emp, annual_ctc=Decimal('120000'),
+                                           monthly_ctc=Decimal('10000'), basic=Decimal('10000'),
+                                           gross_earnings=Decimal('10000'), net_pay=Decimal('10000'),
+                                           total_working_days=26)
+        done = PayrollCycle.STATUS_PAYSLIPS_GENERATED
+        s, h = self.cycle(self.surat, status=done), self.cycle(self.hyd, status=done)
+        wide = self.cycle(None, status=done, start=(datetime.date(2026, 3, 1), datetime.date(2026, 3, 31),
+                                                    datetime.date(2026, 4, 1)))
+        payslip(s, self.emp_s1)
+        payslip(h, self.emp_h1)
+        payslip(wide, self.emp_s2)
+        get = lambda u, c: self.api(u).get(reverse('payroll-cycle-register', args=[c.pk])).status_code
+        self.assertEqual((get(self.surat_admin, s), get(self.surat_admin, h), get(self.surat_admin, wide)),
+                         (200, 403, 403))
+        self.assertEqual(get(self.mgr_s, s), 403)                              # no payroll permission
+        self.assertEqual((get(self.admin, s), get(self.admin, h), get(self.admin, wide)), (200, 200, 200))
+        scope = PayrollAccessScope.objects.create(user=self.surat_admin, scope=PayrollAccessScope.SCOPE_SELECTED)
+        scope.branches.add(self.hyd)
+        self.assertEqual((get(self.surat_admin, h), get(self.surat_admin, wide)), (200, 403))
+        scope.scope = PayrollAccessScope.SCOPE_ALL
+        scope.save()
+        self.assertEqual(get(self.surat_admin, wide), 200)
+        # Older payslip (no saved details) of a branch run: the run's branch, not the current one.
+        self.emp_h1.branch = self.surat.branch_name
+        self.emp_h1.save(update_fields=['branch'])
+        old = EmployeePayslip.objects.get(cycle=h, employee=self.emp_h1)
+        d = self.api(self.admin).get(reverse('payslip-detail', args=[old.pk])).data['data']
+        self.assertEqual((d['branch'], d['identity_is_current']), ('PA Hyderabad', True))
+
     def test_batch_processing_runs_only_fully_approved_branches(self):
         PayrollAccessScope.objects.create(user=self.surat_admin, scope=PayrollAccessScope.SCOPE_ALL)
         s = self.cycle(self.surat, status=PayrollCycle.STATUS_ATTENDANCE_APPROVED)
@@ -523,16 +611,21 @@ class BranchAdminPayrollSettingsTests(_BranchPayrollFixture):
         self.assertEqual({(r['branch']['branch_name'] if r['branch'] else None, r['editable']) for r in d['rules']},
                          {(None, False), ('PA Surat', True)})                              # Hyderabad not shown
         self.assertEqual(c.delete(reverse('payroll-approval-rule-detail', args=[hyd_rule['id']])).status_code, 403)
-        # Payroll Branch Access: allowed for this Branch Admin, their own access included.
-        self.assertTrue(d['can_manage_access'])
-        self.assertEqual({b['branch_name'] for b in d['access_branches']} >= {'PA Surat', 'PA Hyderabad'}, True)
-        self.assertEqual(c.get(reverse('payroll-access-scopes')).status_code, 200)
-        self.assertEqual(c.put(reverse('payroll-access-scopes'), {
-            'user_id': str(self.sba.pk), 'scope': 'selected', 'branch_ids': [str(self.hyd.pk)]},
-            format='json').status_code, 200)
+        # Payroll Branch Access: System Admin only. A Branch Admin with settings.edit
+        # can't grant it to anyone, nor widen their own access.
+        self.assertFalse(d['can_manage_access'])
+        self.assertEqual(d['access_branches'], [])
+        self.assertEqual(c.get(reverse('payroll-access-scopes')).status_code, 403)
+        for scope in ({'scope': 'all'}, {'scope': 'selected', 'branch_ids': [str(self.hyd.pk)]}):
+            self.assertEqual(c.put(reverse('payroll-access-scopes'), {'user_id': str(self.sba.pk), **scope},
+                                   format='json').status_code, 403)
+        self.assertFalse(PayrollAccessScope.objects.filter(user=self.sba).exists())
+        # An existing assignment (made by a System Admin) is kept and can't be removed by them either.
+        PayrollAccessScope.objects.create(user=self.sba, scope=PayrollAccessScope.SCOPE_SELECTED,
+                                          updated_by=self.admin).branches.add(self.hyd)
+        self.assertEqual(c.delete(reverse('payroll-access-scope-detail', args=[self.sba.pk])).status_code, 403)
         me = c.get(reverse('payroll-access-scope-me')).data['data']
         self.assertEqual(sorted(b['branch_name'] for b in me['branches']), ['PA Hyderabad', 'PA Surat'])
-        self.assertEqual(c.delete(reverse('payroll-access-scope-detail', args=[self.sba.pk])).status_code, 200)
 
     def test_reassigns_only_on_own_branch(self):
         self.rule(l1_type='employee', l1_user_id=str(self.mgr_s.pk), l2_type='branch_admin')

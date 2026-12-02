@@ -427,12 +427,16 @@ class EmployeePayslipSerializer(serializers.ModelSerializer):
     pay_date = serializers.DateField(source='cycle.pay_date', read_only=True)
     structure_name = serializers.CharField(source='salary_structure.name', read_only=True, default=None)
     open_query_count = serializers.SerializerMethodField()
+    # True for payslips processed before employee details were saved with them:
+    # department / designation (and branch of a company-wide run) are current.
+    identity_is_current = serializers.SerializerMethodField()
 
     class Meta:
         model = EmployeePayslip
         fields = [
             'id',
             'cycle',
+            'identity_is_current',
             'cycle_start',
             'cycle_end',
             'pay_date',
@@ -511,7 +515,15 @@ class EmployeePayslipSerializer(serializers.ModelSerializer):
         return self._identity(obj, 'designation', obj.employee.designation)
 
     def get_branch(self, obj):
-        return self._identity(obj, 'branch', obj.employee.branch)
+        # Older payslips: a branch run only ever included that branch's employees,
+        # so its branch is the one at payroll time; otherwise the current branch.
+        snap = obj.identity_snapshot or {}
+        if 'branch' in snap:
+            return snap['branch']
+        return obj.cycle.branch.branch_name if obj.cycle.branch_id else obj.employee.branch
+
+    def get_identity_is_current(self, obj):
+        return not obj.identity_snapshot
 
     def get_principal_employer_name(self, obj):
         return (obj.identity_snapshot or {}).get('principal_employer_name') or ''

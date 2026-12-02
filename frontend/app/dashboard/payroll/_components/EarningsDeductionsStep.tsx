@@ -4,7 +4,7 @@ import { Fragment, useEffect, useState } from "react";
 import { useFetch } from "@/hooks/useFetch";
 import clientApi from "@/lib/clientApi";
 import { API } from "@/lib/api/endpoints";
-import type { EligibleEmployee, EmployeePayslip, ProcessPayrollResult } from "@/types/payroll";
+import type { EligibleEmployee, EmployeePayslip, ProcessPayrollResult, SalaryIssue } from "@/types/payroll";
 
 interface Props {
   cycleId: string;
@@ -17,12 +17,91 @@ interface PagedResponse<T> { results: T[]; count: number; }
 const fmt = (n: number | string) =>
   `₹${Number(n).toLocaleString("en-IN", { minimumFractionDigits: 0 })}`;
 
+const fmtDay = (iso: string | null | undefined) => (iso ? iso.split("-").reverse().join("-") : "");
+
+const who = (rows: SalaryIssue[]) =>
+  rows.map(r => `${r.full_name}${r.employee_id ? ` (${r.employee_id})` : ""}`).join(", ");
+
+/** Persistent salary warnings: rebuilt from the server every time the step opens. */
+function SalaryIssues({ issues, cycleEnd, computed, included }: {
+  issues: SalaryIssue[]; cycleEnd: string; computed: boolean; included: SalaryIssue[];
+}) {
+  const by = (reason: SalaryIssue["reason"]) => issues.filter(i => i.reason === reason);
+  const notAssigned = by("not_assigned");
+  const after       = by("effective_after_cycle");
+  const noStructure = by("no_structure");
+  const recompute   = by("recompute_needed");
+  const changed     = by("salary_changed");
+  const action = computed ? "Recompute" : "Compute Salaries";
+  const end = fmtDay(cycleEnd);
+  return (
+    <>
+      {included.length > 0 && (
+        <div className="alert alert-success" style={{ alignItems: "flex-start", textAlign: "left" }}>
+          <i className="ti ti-circle-check" />
+          <span>Included / updated after Recompute: {who(included)}.</span>
+        </div>
+      )}
+      {notAssigned.length > 0 && (
+        <div className="alert alert-warn" style={{ alignItems: "flex-start", textAlign: "left" }}>
+          <i className="ti ti-alert-triangle" />
+          <span>
+            <strong>Salary structure not assigned</strong> — {notAssigned.length} employee{notAssigned.length > 1 ? "s" : ""} will
+            not be paid in this cycle: {who(notAssigned)}. Assign the salary in Payroll → Salary Setup with an Effective From on
+            or before {end} if it applies to this period, then {action}.
+          </span>
+        </div>
+      )}
+      {after.length > 0 && (
+        <div className="alert alert-warn" style={{ alignItems: "flex-start", textAlign: "left" }}>
+          <i className="ti ti-calendar-exclamation" />
+          <span>
+            <strong>Salary assigned, but effective after this cycle ends ({end})</strong> —{" "}
+            {after.map(r => `${r.full_name}${r.employee_id ? ` (${r.employee_id})` : ""} from ${fmtDay(r.effective_from)}`).join(", ")}.
+            Payroll uses the salary in force on the cycle end date, so {after.length > 1 ? "they are" : "this employee is"} not
+            paid in this cycle. If the date was chosen by mistake, use <strong>Correct date</strong> in Payroll → Salary Setup
+            (a date on or before {end}, with a reason), then {action}.
+          </span>
+        </div>
+      )}
+      {noStructure.length > 0 && (
+        <div className="alert alert-warn" style={{ alignItems: "flex-start", textAlign: "left" }}>
+          <i className="ti ti-alert-triangle" />
+          <span>
+            <strong>No salary structure applies</strong> — {who(noStructure)}. Choose a salary structure for them in
+            Salary Setup, then {action}.
+          </span>
+        </div>
+      )}
+      {changed.length > 0 && (
+        <div className="alert alert-warn" style={{ alignItems: "flex-start", textAlign: "left" }}>
+          <i className="ti ti-refresh-alert" />
+          <span>
+            <strong>Salary information has changed since the last payroll computation.</strong> Please Recompute payroll
+            to update the salary: {who(changed)}.
+          </span>
+        </div>
+      )}
+      {recompute.length > 0 && (
+        <div className="alert alert-info" style={{ alignItems: "flex-start", textAlign: "left" }}>
+          <i className="ti ti-info-circle" />
+          <span>
+            <strong>Salary structure assigned successfully.</strong> Please Recompute payroll to include{" "}
+            {recompute.length > 1 ? "these employees" : "this employee"}: {who(recompute)}.
+          </span>
+        </div>
+      )}
+    </>
+  );
+}
+
 export default function EarningsDeductionsStep({ cycleId, onNext, onBack }: Props) {
   const [processing, setProcessing] = useState(false);
   const [processed, setProcessed]   = useState(false);
   const [processErr, setProcessErr] = useState<string | null>(null);
   const [expanded, setExpanded]     = useState<string | null>(null);
-  const [skipped, setSkipped]       = useState<string[]>([]);
+  // Employees flagged before the last successful (Re)compute, to confirm who got included.
+  const [flaggedBefore, setFlaggedBefore] = useState<SalaryIssue[] | null>(null);
   const [zeroGross, setZeroGross]   = useState<string[]>([]);
 
   // Always fetch payslips — if they already exist (cycle previously computed), show results directly.
@@ -35,11 +114,16 @@ export default function EarningsDeductionsStep({ cycleId, onNext, onBack }: Prop
 
   // Eligible-employee selection — only relevant before the first compute; the
   // Recompute button on the results view below is unchanged (always a full
-  // reprocess, exactly as before this feature existed).
-  const { data: eligibleData } = useFetch<{ results: EligibleEmployee[]; count: number }>(
-    showResults ? null : API.payroll.eligibleEmployees(cycleId)
-  );
+  // reprocess, exactly as before this feature existed). Also loaded on the
+  // results view for the salary warnings (fresh each time the step opens).
+  const { data: eligibleData, refetch: refetchEligible } = useFetch<{
+    results: EligibleEmployee[]; count: number;
+    cycle_end?: string; recompute_allowed?: boolean; salary_issues?: SalaryIssue[];
+  }>(API.payroll.eligibleEmployees(cycleId));
   const eligible = eligibleData?.results ?? [];
+  const salaryIssues = eligibleData?.recompute_allowed ? (eligibleData.salary_issues ?? []) : [];
+  const issueIds = new Set(salaryIssues.map(i => i.id));
+  const includedNow = (flaggedBefore ?? []).filter(i => !issueIds.has(i.id));
   const [selectedIds, setSelectedIds] = useState<Set<string> | null>(null);
 
   // Default: everyone selected, the moment the eligible list arrives —
@@ -79,10 +163,11 @@ export default function EarningsDeductionsStep({ cycleId, onNext, onBack }: Prop
         ? { employee_ids: Array.from(selectedIds) }
         : undefined;
       const res = await clientApi.post<{ data: ProcessPayrollResult }>(API.payroll.processCycle(cycleId), body);
-      setSkipped(res.data.data.skipped ?? []);
       setZeroGross(res.data.data.zero_gross ?? []);
+      setFlaggedBefore(salaryIssues);
       setProcessed(true);
       refetch();
+      refetchEligible();
     } catch (error: unknown) {
       const msg = (error as { response?: { data?: { message?: string } } })?.response?.data?.message
         ?? "Failed to process payroll. Check that the cycle is approved.";
@@ -139,6 +224,12 @@ export default function EarningsDeductionsStep({ cycleId, onNext, onBack }: Prop
               </div>
             )}
 
+            {salaryIssues.length > 0 && (
+              <div style={{ display: "flex", flexDirection: "column", gap: 8, maxWidth: 640, margin: "0 auto 16px" }}>
+                <SalaryIssues issues={salaryIssues} cycleEnd={eligibleData?.cycle_end ?? ""} computed={false} included={[]} />
+              </div>
+            )}
+
             {processErr && (
               <div className="alert alert-error" style={{ marginBottom: 16, textAlign: "left" }}>
                 <i className="ti ti-alert-circle" />
@@ -184,15 +275,7 @@ export default function EarningsDeductionsStep({ cycleId, onNext, onBack }: Prop
               </span>
             </div>
           )}
-          {skipped.length > 0 && (
-            <div className="alert alert-warn" style={{ alignItems: "flex-start" }}>
-              <i className="ti ti-alert-triangle" />
-              <span>
-                {skipped.length} employee{skipped.length > 1 ? "s were" : " was"} skipped — no salary structure or CTC configured: {skipped.join(", ")}.
-                Set up their salary in Employees → Salary tab, then reprocess to include them.
-              </span>
-            </div>
-          )}
+          <SalaryIssues issues={salaryIssues} cycleEnd={eligibleData?.cycle_end ?? ""} computed included={includedNow} />
 
           {/* Summary row */}
           <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: 16 }}>
@@ -223,7 +306,7 @@ export default function EarningsDeductionsStep({ cycleId, onNext, onBack }: Prop
                     ? <><i className="ti ti-loader-2 animate-spin" /> Recomputing…</>
                     : <><i className="ti ti-calculator" /> Recompute</>}
                 </button>
-                <button className="btn btn-outline btn-sm" onClick={refetch} disabled={processing}>
+                <button className="btn btn-outline btn-sm" onClick={() => { refetch(); refetchEligible(); }} disabled={processing}>
                   <i className="ti ti-refresh" /> Refresh
                 </button>
               </div>

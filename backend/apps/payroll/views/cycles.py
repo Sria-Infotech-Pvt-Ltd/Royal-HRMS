@@ -18,12 +18,14 @@ from apps.payroll.models import (
     PayrollCycle,
     PayrollSettings,
     EmployeePayslip,
+    SalaryComponent,
     SalaryStructure,
     StatutoryConfig,
     PayrollAdjustment,
     ManagerAttendanceApproval,
     SalaryTransferBatch,
     BranchPayrollConfig,
+    EmployeeSalaryConfig,
     PAYSLIP_TEMPLATE_STANDARD,
 )
 from apps.payroll.serializers import (
@@ -40,7 +42,7 @@ from apps.payroll.services_payroll_approval import (
     seed_configured_approvals, approval_status,
 )
 from apps.payroll.services_salary_components import (
-    applicable_configs, calculate, specs_for_revision, specs_from_structure,
+    applicable_configs, calculate, resolve_template_structure, specs_for_revision, specs_from_structure,
 )
 
 logger = logging.getLogger(__name__)
@@ -1202,6 +1204,113 @@ class ProcessPayrollView(APIView):
         )
 
 
+# Cycles whose payslips may still be (re)computed — same rule as ProcessPayrollView.
+_RECOMPUTE_STATUSES = (PayrollCycle.STATUS_ATTENDANCE_APPROVED, PayrollCycle.STATUS_PAYSLIPS_GENERATED)
+
+
+def _salary_issues(cycle: PayrollCycle, employees) -> list:
+    """
+    Read-only: eligible employees who will not get, or have not yet got, a
+    payslip in `cycle`, and why. Uses the same revision-in-force rule as
+    processing (applicable_configs on the cycle end date); changes nothing.
+
+    reason: not_assigned          — no salary in force (none saved, or switched off)
+            effective_after_cycle — a salary exists but starts after the cycle end
+            no_structure          — salary in force but no salary structure resolves
+            recompute_needed      — salary in force, but not in the computed results yet
+            salary_changed        — has a payslip, but the salary in force changed after
+                                    the last computation (see _salary_changed)
+    """
+    ids = [e.id for e in employees]
+    applicable = applicable_configs(ids, cycle.cycle_end)
+    payslips = {p['employee_id']: p for p in EmployeePayslip.objects.filter(cycle=cycle, employee_id__in=ids)
+                .values('employee_id', 'annual_ctc', 'salary_structure_id')}
+    with_payslip = set(payslips)
+    has_results = EmployeePayslip.objects.filter(cycle=cycle).exists()
+    changed = _salary_changed(cycle, employees, applicable, payslips)
+    later_start: dict = {}
+    for emp_id, eff in (EmployeeSalaryConfig.objects
+                        .filter(employee_id__in=ids, is_active=True, effective_from__gt=cycle.cycle_end)
+                        .order_by('effective_from').values_list('employee_id', 'effective_from')):
+        later_start.setdefault(emp_id, eff)
+
+    issues = []
+    for e in employees:
+        cfg = applicable.get(e.id)
+        if cfg is not None and e.id in changed:
+            issues.append({'id': str(e.id), 'employee_id': e.employee_id or '', 'full_name': e.full_name or '',
+                           'effective_from': cfg.effective_from.isoformat(), 'reason': 'salary_changed'})
+            continue
+        if cfg is not None and (e.id in with_payslip or not has_results):
+            continue                                            # included, or not computed yet
+        row = {'id': str(e.id), 'employee_id': e.employee_id or '', 'full_name': e.full_name or '',
+               'effective_from': None}
+        if cfg is None:
+            later = later_start.get(e.id)
+            row['reason'] = 'effective_after_cycle' if later else 'not_assigned'
+            row['effective_from'] = later.isoformat() if later else None
+        elif specs_for_revision(cfg, e)[0] is None:
+            row['reason'] = 'no_structure'
+        else:
+            row['reason'] = 'recompute_needed'
+            row['effective_from'] = cfg.effective_from.isoformat()
+        issues.append(row)
+    return issues
+
+
+def _salary_changed(cycle: PayrollCycle, employees, applicable, payslips) -> set:
+    """
+    Employees whose payslip in `cycle` was computed before their salary in force
+    for the cycle changed. No new data: compares the payslip with the revision in
+    force now, and the cycle's last computation time (its 'payroll_cycle_processed'
+    audit entry, written by every Compute / Recompute) with:
+      * the revision's updated_at — a new revision, a date correction or an
+        eligibility edit all move it;
+      * for older revisions without their own components (computed from the
+        shared structure): the structure the payroll would use now, and the
+        last change to that structure's components.
+    Also flagged without the audit time: a different CTC or salary structure.
+    """
+    from apps.accounts.models import AuditLog
+    if not payslips:
+        return set()
+    last = (AuditLog.objects.filter(action='payroll_cycle_processed', object_id=str(cycle.pk))
+            .order_by('-created_at').values_list('created_at', flat=True).first())
+    default_structure = SalaryStructure.objects.filter(is_default=True, is_active=True).first()
+    branch_configs = {b.branch_name: getattr(b, 'payroll_config', None)
+                      for b in Branch.objects.select_related('payroll_config__salary_structure')}
+    component_change: dict = {}
+
+    def components_changed_at(structure_id):
+        if structure_id not in component_change:
+            component_change[structure_id] = (SalaryComponent.objects.filter(structure_id=structure_id)
+                                              .order_by('-updated_at').values_list('updated_at', flat=True).first())
+        return component_change[structure_id]
+
+    out = set()
+    for e in employees:
+        cfg, slip = applicable.get(e.id), payslips.get(e.id)
+        if cfg is None or slip is None:
+            continue
+        if slip['annual_ctc'] is not None and Decimal(slip['annual_ctc']) != Decimal(cfg.annual_ctc):
+            out.add(e.id)
+            continue
+        if last is not None and cfg.updated_at > last:
+            out.add(e.id)
+            continue
+        if not cfg.components.all():                     # older revision: live shared structure
+            structure = resolve_template_structure(e, cfg.salary_structure,
+                                                   branch_config=branch_configs.get(e.branch),
+                                                   default_structure=default_structure)
+            if structure is None or structure.pk != slip['salary_structure_id']:
+                out.add(e.id)
+            elif last is not None:
+                changed_at = components_changed_at(structure.pk)
+                if changed_at is not None and changed_at > last:
+                    out.add(e.id)
+    return out
+
+
 class CycleEligibleEmployeesView(APIView):
     """GET /payroll/cycles/<pk>/eligible-employees/ — the employee population
     Process Payroll would consider for this cycle (before any optional
@@ -1221,11 +1330,12 @@ class CycleEligibleEmployeesView(APIView):
         if not cycle_in_scope(request.user, cycle):
             return error('You can only view payroll for your own branch.', http_status=403)
 
-        employees = list(
-            _eligible_employees_qs(cycle)
-            .order_by('full_name')
-            .values('id', 'employee_id', 'full_name', 'department', 'designation')
-        )
+        eligible_qs = _eligible_employees_qs(cycle).order_by('full_name')
+        employees = list(eligible_qs.values('id', 'employee_id', 'full_name', 'department', 'designation'))
+        # Salary problems are reported only while payslips can still be recomputed;
+        # published / paid / closed cycles are never touched.
+        recompute_allowed = cycle.status in _RECOMPUTE_STATUSES
+        salary_issues = _salary_issues(cycle, list(eligible_qs)) if recompute_allowed else []
         paid_elsewhere = list(
             User.objects.filter(pk__in=employees_paid_in_other_cycles(cycle))
             .filter(pk__in=cycle_population(cycle)).order_by('full_name')
@@ -1235,6 +1345,9 @@ class CycleEligibleEmployeesView(APIView):
             'results': employees, 'count': len(employees),
             # Left out: already paid in another cycle for an overlapping period.
             'already_in_other_cycle': paid_elsewhere,
+            'cycle_end': cycle.cycle_end.isoformat(),
+            'recompute_allowed': recompute_allowed,
+            'salary_issues': salary_issues,
         })
 
 

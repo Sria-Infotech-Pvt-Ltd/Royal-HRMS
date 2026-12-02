@@ -317,3 +317,25 @@ def cycles_in_scope_q(user):
 def employee_branch_in_scope(user, employee) -> bool:
     names = scope_branch_names(user)
     return names is None or (bool(employee.branch) and employee.branch in names)
+
+
+def salary_branch_names(user):
+    """Branches whose salaries and adjustments `user` may manage (with payroll
+    permissions): None = every branch (company admin, or "All branches" in
+    Payroll Branch Access); otherwise their own branch plus the branches given
+    in Payroll Branch Access."""
+    if is_company_admin(user):
+        return None
+    names = scope_branch_names(user)
+    if names is None:
+        return None
+    own = (getattr(user, 'branch', '') or '').strip()
+    return set(names) | ({own} if own else set())
+
+
+def salary_employee_in_scope(user, employee) -> bool:
+    """Own branch exactly as before, or a branch given in Payroll Branch Access."""
+    if (employee.branch or '') == (getattr(user, 'branch', '') or ''):
+        return True
+    names = salary_branch_names(user)
+    return names is None or (bool(employee.branch) and employee.branch in names)

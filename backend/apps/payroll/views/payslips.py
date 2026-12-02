@@ -156,7 +156,7 @@ class UpdatePayslipReimbBonusView(APIView):
         if not _has_perm(request.user, 'payroll.edit'):
             return error('Only HR admin can update payslip reimbursements.', http_status=403)
 
-        payslip = get_object_or_404(EmployeePayslip.objects.select_related('cycle'), pk=pk)
+        payslip = get_object_or_404(EmployeePayslip.objects.select_related('cycle__branch__state', 'employee'), pk=pk)
         if not cycle_in_scope(request.user, payslip.cycle):
             return error('Payslip not found.', http_status=404)
         if payslip.status != EmployeePayslip.STATUS_DRAFT:
@@ -208,10 +208,19 @@ class UpdatePayslipReimbBonusView(APIView):
             per_day = gross / payslip.total_working_days if payslip.total_working_days else 0
             payslip.lop_deduction = per_day * payslip.lop_days
             # PF, PT and LWF don't depend on LOP days; the employee ESI share
-            # does (daily-wage exemption), so it is re-evaluated.
-            branch = Branch.objects.filter(branch_name=payslip.employee.branch).select_related('state').first()
-            statutory = StatutoryConfig.objects.filter(state=branch.state).first() if branch and branch.state else None
-            payslip.esi_employee = esi_employee_share(payslip, statutory)
+            # does (daily-wage exemption), so it is re-evaluated — with the ESI
+            # rules of the state the payslip was computed for, not the
+            # employee's current branch (see _payslip_statutory).
+            if payslip.esi_employer:
+                statutory, branch_name = _payslip_statutory(payslip)
+                if statutory is None:
+                    return error(
+                        f"LOP can't be changed accurately: no statutory (ESI) settings were found for the state of "
+                        f"branch '{branch_name or 'not set'}' this payslip was computed for. Set them up in "
+                        'Payroll Config → Statutory, or Recompute the payroll run.')
+                payslip.esi_employee = esi_employee_share(payslip, statutory)
+            else:
+                payslip.esi_employee = Decimal('0')      # ESI did not apply when computed (unchanged rule)
             updated_fields.extend(['lop_days', 'lop_deduction', 'esi_employee'])
 
         recompute_payslip_totals(payslip)
@@ -220,6 +229,21 @@ class UpdatePayslipReimbBonusView(APIView):
         payslip.save(update_fields=list(set(updated_fields)))
         logger.info('Payslip %s reimb/bonus updated by %s', pk, request.user.email)
         return success('Payslip updated.', EmployeePayslipSerializer(payslip).data)
+
+
+def _payslip_statutory(payslip):
+    """(StatutoryConfig or None, branch name) for the branch the payslip was
+    computed for: the run's branch for a branch run (a stored link, safe if the
+    branch is renamed), else the branch saved on the payslip, and only then the
+    employee's current branch."""
+    branch = payslip.cycle.branch if payslip.cycle.branch_id else None
+    if branch is None:
+        name = (payslip.identity_snapshot or {}).get('branch') or payslip.employee.branch
+        branch = Branch.objects.filter(branch_name=name).select_related('state').first() if name else None
+        if branch is None:
+            return None, name
+    statutory = StatutoryConfig.objects.filter(state=branch.state).first() if branch.state_id else None
+    return statutory, branch.branch_name
 
 
 class ExpenseSummaryForCycleView(APIView):

@@ -34,7 +34,7 @@ from apps.payroll.services_payroll_approval import (
     can_reassign_approvers, cycle_in_scope, is_company_admin, is_configured, manageable_rule_branch_ids,
     scope_summary,
 )
-from core.permissions import can_edit_settings, has_perm
+from core.permissions import has_perm
 from core.responses import error, get_client_ip, success
 
 logger = logging.getLogger(__name__)
@@ -217,9 +217,11 @@ def _scope_out(s: PayrollAccessScope) -> dict:
 
 
 def _can_manage_access(user) -> bool:
-    """Who may set Payroll Branch Access (for anyone, themselves included):
-    a company administrator, or a Branch Admin whose role holds settings.edit."""
-    return is_company_admin(user) or can_edit_settings(user)
+    """Who may set Payroll Branch Access: company administrators (System Admin)
+    only. It now opens other branches' salaries and adjustments too, so a Branch
+    Admin (even with settings.edit) can't grant it — nor widen their own access.
+    Existing assignments are kept."""
+    return is_company_admin(user)
 
 
 class PayrollAccessScopeView(APIView):

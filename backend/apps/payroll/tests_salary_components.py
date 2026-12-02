@@ -426,6 +426,345 @@ class EmployeeWiseComponentTests(SalaryFixtureMixin, TestCase):
         self.assertEqual(resp.data['data']['role'], 'other')
 
 
+class SalaryIssuesInPayrollRunTests(SalaryFixtureMixin, TestCase):
+    """A salary assigned while a payroll run is open: warnings persist until a
+    Recompute actually includes the employee (eligible-employees API)."""
+
+    def setUp(self):
+        self.make_fixtures()
+        self.assign(self.emp_a, ctc='600000', effective='2026-01-01')
+
+    def issues(self, cycle):
+        d = self.api.get(reverse('payroll-cycle-eligible-employees', args=[cycle.pk])).data['data']
+        return {i['employee_id']: (i['reason'], i['effective_from']) for i in d['salary_issues']}, d
+
+    def compute(self, cycle):
+        resp = self.api.post(reverse('payroll-process', args=[cycle.pk]), {}, format='json')
+        self.assertEqual(resp.status_code, 200, resp.data)
+        return resp
+
+    def test_warning_persists_until_recompute_includes_the_employee(self):
+        jan = self.cycle(1)
+        issues, d = self.issues(jan)
+        self.assertTrue(d['recompute_allowed'])
+        self.assertEqual(issues['SCB'], ('not_assigned', None))              # before the first compute
+        self.assertNotIn('SCA', issues)
+        self.compute(jan)
+        self.assertEqual(self.issues(jan)[0]['SCB'], ('not_assigned', None))
+        a_before = self.payslip(jan, self.emp_a)
+        EmployeePayslip.objects.filter(pk=a_before.pk).update(bonus=D('1000'))  # entered by HR in the wizard
+
+        self.assertEqual(self.assign(self.emp_b, ctc='480000', effective='2026-01-01').status_code, 201)
+        # Assigned, but not in the results yet: still reported (on every visit) until Recompute.
+        for _ in range(2):
+            self.assertEqual(self.issues(jan)[0]['SCB'], ('recompute_needed', '2026-01-01'))
+        self.assertFalse(EmployeePayslip.objects.filter(cycle=jan, employee=self.emp_b).exists())
+
+        self.compute(jan)                                                       # Recompute
+        self.assertNotIn('SCB', self.issues(jan)[0])
+        self.assertEqual(self.payslip(jan, self.emp_b).annual_ctc, D('480000.00'))
+        a_after = self.payslip(jan, self.emp_a)
+        self.assertEqual((a_after.annual_ctc, a_after.basic, a_after.hra, a_after.pf_employee),
+                         (a_before.annual_ctc, a_before.basic, a_before.hra, a_before.pf_employee))
+        self.assertEqual(a_after.bonus, D('1000.00'))                         # HR entries kept
+        self.compute(jan)                                                       # again: still one payslip each
+        self.assertEqual(EmployeePayslip.objects.filter(cycle=jan, employee=self.emp_b).count(), 1)
+        self.assertEqual(EmployeePayslip.objects.filter(cycle=jan, employee=self.emp_a).count(), 1)
+
+    def test_salary_starting_after_the_cycle_end_is_reported_not_used(self):
+        self.assertEqual(self.assign(self.emp_b, ctc='480000', effective='2026-02-01').status_code, 201)
+        jan, feb = self.cycle(1), self.cycle(2)
+        self.compute(jan)
+        self.assertEqual(self.issues(jan)[0]['SCB'], ('effective_after_cycle', '2026-02-01'))
+        self.assertFalse(EmployeePayslip.objects.filter(cycle=jan, employee=self.emp_b).exists())
+        # Nothing is back-dated automatically, and the existing rule still refuses an earlier revision,
+        # so the February revision is left intact.
+        self.assertEqual(self.assign(self.emp_b, ctc='480000', effective='2026-01-01').status_code, 400)
+        self.assertEqual(EmployeeSalaryConfig.objects.filter(employee=self.emp_b).count(), 1)
+        self.compute(feb)
+        self.assertNotIn('SCB', self.issues(feb)[0])
+        self.assertEqual(self.payslip(feb, self.emp_b).annual_ctc, D('480000.00'))
+
+    def test_published_cycle_is_not_reported_or_recomputed(self):
+        jan = self.cycle(1)
+        self.compute(jan)
+        before = self.payslip(jan, self.emp_a).net_pay
+        PayrollCycle.objects.filter(pk=jan.pk).update(status=PayrollCycle.STATUS_QUERY_WINDOW_OPEN)
+        self.assign(self.emp_b, ctc='480000', effective='2026-01-01')
+        issues, d = self.issues(jan)
+        self.assertEqual((d['recompute_allowed'], issues), (False, {}))
+        self.assertEqual(self.api.post(reverse('payroll-process', args=[jan.pk]), {}, format='json').status_code, 400)
+        self.assertEqual(self.payslip(jan, self.emp_a).net_pay, before)
+        self.assertFalse(EmployeePayslip.objects.filter(cycle=jan, employee=self.emp_b).exists())
+
+    def test_salary_change_after_computation_is_flagged_until_recompute(self):
+        jan = self.cycle(1)
+        self.compute(jan)
+        self.assertNotIn('SCA', self.issues(jan)[0])
+        current = EmployeeSalaryConfig.objects.get(employee=self.emp_a, is_active=True)
+        # Statutory eligibility edited on the revision in force.
+        self.assertEqual(self.api.put(reverse('employee-salary-detail', args=[current.pk]), {'pf_eligible': False},
+                                      format='json').status_code, 200)
+        for _ in range(2):                                                     # persists across visits
+            self.assertEqual(self.issues(jan)[0]['SCA'][0], 'salary_changed')
+        self.compute(jan)
+        self.assertNotIn('SCA', self.issues(jan)[0])
+        self.assertEqual(self.payslip(jan, self.emp_a).pf_employee, D('0'))
+        # A new revision for the same period (same date replaces it): flagged, then cleared.
+        self.assertEqual(self.assign(self.emp_a, ctc='660000', effective='2026-01-01').status_code, 201)
+        self.assertEqual(self.issues(jan)[0]['SCA'], ('salary_changed', '2026-01-01'))
+        self.compute(jan)
+        self.assertNotIn('SCA', self.issues(jan)[0])
+        self.assertEqual(self.payslip(jan, self.emp_a).annual_ctc, D('660000.00'))
+        # A revision starting after the cycle doesn't affect it: not flagged.
+        self.assertEqual(self.assign(self.emp_a, ctc='720000', effective='2026-02-01').status_code, 201)
+        self.assertNotIn('SCA', self.issues(jan)[0])
+
+    def test_shared_structure_change_flags_older_revisions_without_components(self):
+        EmployeeSalaryConfig.objects.create(employee=self.emp_b, annual_ctc=D('480000'),
+                                            effective_from=datetime.date(2026, 1, 1))     # no component copy
+        jan = self.cycle(1)
+        self.compute(jan)
+        self.assertNotIn('SCB', self.issues(jan)[0])
+        self.basic.value = D('45')                                             # shared structure edited
+        self.basic.save()
+        issues = self.issues(jan)[0]
+        self.assertEqual(issues['SCB'][0], 'salary_changed')
+        self.assertNotIn('SCA', issues)                                        # has its own components
+        self.compute(jan)
+        self.assertNotIn('SCB', self.issues(jan)[0])
+
+    def correct(self, config, date, reason='Wrong date selected at assignment.', client=None):
+        return (client or self.api).patch(reverse('employee-salary-detail', args=[config.pk]),
+                                          {'effective_from': date, 'reason': reason}, format='json')
+
+    def test_correcting_a_mistaken_date_lets_recompute_include_the_employee(self):
+        from apps.accounts.models import AuditLog
+        self.emp_b.date_of_joining = datetime.date(2026, 1, 5)
+        self.emp_b.save(update_fields=['date_of_joining'])
+        self.assertEqual(self.assign(self.emp_b, ctc='480000', effective='2026-02-01').status_code, 201)
+        wrong = EmployeeSalaryConfig.objects.get(employee=self.emp_b)
+        jan = self.cycle(1)
+        self.compute(jan)
+        self.assertEqual(self.issues(jan)[0]['SCB'], ('effective_after_cycle', '2026-02-01'))
+
+        self.assertEqual(self.correct(wrong, '2026-01-05', reason='  ').status_code, 400)          # reason required
+        resp = self.correct(wrong, '2026-01-01')                                                    # before joining
+        self.assertEqual(resp.status_code, 400)
+        self.assertIn('date of joining', resp.data['message'])
+        resp = self.correct(wrong, '2026-01-05')
+        self.assertEqual(resp.status_code, 200, resp.data)
+        wrong.refresh_from_db()
+        self.assertEqual(wrong.effective_from, datetime.date(2026, 1, 5))
+        self.assertEqual((wrong.annual_ctc, wrong.components.count() > 0), (D('480000.00'), True))  # terms kept
+        log = AuditLog.objects.get(action='salary_effective_date_corrected', object_id=str(wrong.pk))
+        self.assertEqual((log.user, log.changes['previous_effective_from'], log.changes['corrected_effective_from'],
+                          log.changes['reason']), (self.hr, '2026-02-01', '2026-01-05', 'Wrong date selected at assignment.'))
+        self.assertIsNotNone(log.created_at)
+
+        self.assertEqual(self.issues(jan)[0]['SCB'], ('recompute_needed', '2026-01-05'))
+        self.compute(jan)
+        self.assertNotIn('SCB', self.issues(jan)[0])
+        self.assertEqual(EmployeePayslip.objects.filter(cycle=jan, employee=self.emp_b).count(), 1)
+        # Used in a payslip now: its date can't be corrected any more.
+        resp = self.correct(wrong, '2026-01-10')
+        self.assertEqual(resp.status_code, 400)
+        self.assertIn('already used in payroll', resp.data['message'])
+
+    def test_correction_never_reorders_revisions_or_reaches_finalised_payroll(self):
+        jan = self.cycle(1)
+        self.compute(jan)
+        jan_pay = self.payslip(jan, self.emp_a).net_pay
+        PayrollCycle.objects.filter(pk=jan.pk).update(status=PayrollCycle.STATUS_PAID)
+        self.assertEqual(self.assign(self.emp_a, ctc='720000', effective='2026-03-01').status_code, 201)
+        current = EmployeeSalaryConfig.objects.get(employee=self.emp_a, is_active=True)
+        first = EmployeeSalaryConfig.objects.get(employee=self.emp_a, is_active=False)
+        resp = self.correct(current, '2026-01-01')                    # would pass the January revision
+        self.assertEqual(resp.status_code, 400)
+        self.assertIn('neighbouring revisions', resp.data['message'])
+        resp = self.correct(current, '2026-01-20')                    # inside paid January
+        self.assertEqual(resp.status_code, 400)
+        self.assertIn('finalised', resp.data['message'])
+        self.assertEqual(self.correct(first, '2026-01-02').status_code, 400)   # used in the paid payslip
+        self.assertEqual(self.correct(current, '2026-02-15').status_code, 200)
+        first.refresh_from_db()
+        self.assertEqual((first.effective_from, first.annual_ctc), (datetime.date(2026, 1, 1), D('600000.00')))
+        feb = self.cycle(2)
+        self.compute(feb)
+        self.assertEqual(self.payslip(feb, self.emp_a).annual_ctc, D('720000.00'))
+        self.assertEqual(self.payslip(jan, self.emp_a).net_pay, jan_pay)       # paid payslip untouched
+
+    def test_correction_needs_payroll_edit_and_the_employee_branch(self):
+        self.assign(self.emp_b, ctc='480000', effective='2026-02-01')
+        config = EmployeeSalaryConfig.objects.get(employee=self.emp_b)
+        other_branch = make_user('salcomp.other@test.com', role=make_role('salcomp_branch_hr', permission_codenames=[
+            'payroll.view', 'payroll.edit']), employee_id='SCO', full_name='Other HR', branch='Another Branch')
+        viewer = make_user('salcomp.view@test.com', role=make_role('salcomp_viewer', permission_codenames=[
+            'payroll.view']), employee_id='SCV', full_name='Viewer', branch=self.branch.branch_name)
+        for user, status in ((other_branch, 403), (viewer, 403)):
+            client = APIClient()
+            _login(client, user.email)
+            self.assertEqual(self.correct(config, '2026-01-01', client=client).status_code, status)
+        config.refresh_from_db()
+        self.assertEqual(config.effective_from, datetime.date(2026, 2, 1))
+
+
+class PayrollRegisterExportTests(SalaryFixtureMixin, TestCase):
+    """Payroll register (Excel): the saved payslips as they are, dynamic columns, totals."""
+
+    def setUp(self):
+        self.make_fixtures()
+        self.assign(self.emp_a)
+        self.assign(self.emp_b, components=[
+            _row('Basic', PCT_CTC, 30, 'basic', order=1, source_component=str(self.basic.pk)),
+            _row('HRA', PCT_BASIC, 40, 'hra', order=2),
+            _row('Conveyance', FIXED, 1600, order=3),
+            _row('Canteen', FIXED, 500, ctype=DED, order=4),
+        ])
+        self.jan = self.cycle(1)
+        process_payroll_cycle(self.jan)
+        from apps.payroll.views.cycles import recompute_payslip_totals
+        a = self.payslip(self.jan, self.emp_a)
+        a.bonus = D('1000')
+        recompute_payslip_totals(a)
+        a.save()
+
+    def download(self, cycle, client=None):
+        return (client or self.api).get(reverse('payroll-cycle-register', args=[cycle.pk]))
+
+    def sheet(self, resp):
+        import openpyxl
+        ws = openpyxl.load_workbook(io.BytesIO(resp.content)).active
+        rows = [list(r) for r in ws.iter_rows()]
+        head = next(i for i, r in enumerate(rows) if r[0].value == 'S.No')
+        headers = [c.value for c in rows[head]]
+        body = [r for r in rows[head + 1:] if r[0].value != 'Grand Total']
+        total = next(r for r in rows if r[0].value == 'Grand Total')
+        info = {r[0].value: r[1].value for r in rows[:head] if r[0].value}
+        return ws, headers, body, total, info
+
+    def test_register_matches_saved_payslips_with_dynamic_columns_and_totals(self):
+        from apps.accounts.models import AuditLog
+        fields = ('gross_earnings', 'total_deductions', 'net_pay', 'bonus', 'pf_employee', 'pf_employer')
+        before = {p.pk: [getattr(p, f) for f in fields] for p in EmployeePayslip.objects.filter(cycle=self.jan)}
+        resp = self.download(self.jan)
+        self.assertEqual(resp.status_code, 200)
+        self.assertIn('Payroll_Register_All_Branches_01Jan2026_to_31Jan2026.xlsx', resp['Content-Disposition'])
+        ws, headers, body, total, info = self.sheet(resp)
+        for h in ('Employee ID', 'Paid Days', 'Basic', 'HRA', 'Conveyance', 'Bonus', 'Gross Earnings',
+                  'PF (Employee)', 'Canteen', 'Total Deductions', 'Net Payable', 'PF (Employer)',
+                  'Total Employer Contribution', 'Payslip Status'):
+            self.assertIn(h, headers)
+        for banned in ('UAN', 'ESIC', 'Bank', 'Account', 'IFSC', 'TDS', 'Overtime'):
+            self.assertFalse(any(banned.lower() in str(h).lower() for h in headers), banned)
+        col = {h: i for i, h in enumerate(headers)}
+        by_code = {r[col['Employee ID']].value: r for r in body}
+        self.assertEqual(set(by_code), {'SCA', 'SCB'})                         # HR has no salary, no payslip
+        for emp in (self.emp_a, self.emp_b):
+            p, r = self.payslip(self.jan, emp), by_code[emp.employee_id]
+            for h, f in (('Gross Earnings', 'gross_earnings'), ('Total Deductions', 'total_deductions'),
+                         ('Net Payable', 'net_pay'), ('Bonus', 'bonus'), ('Basic', 'basic')):
+                self.assertEqual(D(str(r[col[h]].value)).quantize(D('0.01')), getattr(p, f).quantize(D('0.01')), (emp, h))
+        self.assertEqual(D(str(by_code['SCB'][col['Conveyance']].value)), D('1600'))
+        self.assertEqual(D(str(by_code['SCB'][col['Canteen']].value)), D('500'))
+        self.assertEqual(by_code['SCA'][col['Conveyance']].value, 0)           # not on Emp A's payslip
+        net_total = sum((p.net_pay for p in EmployeePayslip.objects.filter(cycle=self.jan)), D('0'))
+        self.assertEqual(D(str(total[col['Net Payable']].value)).quantize(D('0.01')), net_total.quantize(D('0.01')))
+        self.assertIn('NOT FINAL', info['Payroll status'])
+        self.assertEqual(ws.freeze_panes is not None and ws.auto_filter.ref is not None, True)
+        after = {p.pk: [getattr(p, f) for f in fields] for p in EmployeePayslip.objects.filter(cycle=self.jan)}
+        self.assertEqual(before, after)                                        # nothing recalculated or saved
+        self.assertTrue(AuditLog.objects.filter(action='payroll_register_downloaded', object_id=str(self.jan.pk),
+                                                user=self.hr).exists())
+
+    def test_formula_text_is_never_evaluated_and_final_cycles_are_not_flagged(self):
+        b = self.payslip(self.jan, self.emp_b)
+        b.identity_snapshot = {**(b.identity_snapshot or {}), 'employee_name': '=HYPERLINK("http://x","y")'}
+        b.save(update_fields=['identity_snapshot'])
+        PayrollCycle.objects.filter(pk=self.jan.pk).update(status=PayrollCycle.STATUS_PAID)
+        self.jan.refresh_from_db()
+        ws, headers, body, total, info = self.sheet(self.download(self.jan))
+        col = {h: i for i, h in enumerate(headers)}
+        cell = next(r for r in body if r[col['Employee ID']].value == 'SCB')[col['Employee Name']]
+        self.assertEqual((cell.data_type, cell.value), ('s', '=HYPERLINK("http://x","y")'))
+        self.assertNotIn('NOT FINAL', info['Payroll status'])
+
+    def test_older_payslips_mark_current_details_and_saved_empty_values_stay(self):
+        a, b = self.payslip(self.jan, self.emp_a), self.payslip(self.jan, self.emp_b)
+        b.identity_snapshot = {**b.identity_snapshot, 'department': ''}           # empty at payroll time
+        b.save(update_fields=['identity_snapshot'])
+        EmployeePayslip.objects.filter(pk=a.pk).update(identity_snapshot={})       # processed before snapshots
+        self.emp_a.department, self.emp_b.department = 'Now Finance', 'Now Sales'
+        self.emp_a.save(update_fields=['department'])
+        self.emp_b.save(update_fields=['department'])
+        ws, headers, body, total, info = self.sheet(self.download(self.jan))
+        col = {h: i for i, h in enumerate(headers)}
+        rows = {r[col['Employee ID']].value: r for r in body}
+        self.assertEqual((rows['SCB'][col['Department']].value or '', rows['SCB'][col['Employee Details Source']].value),
+                         ('', 'As at payroll'))                       # empty when saved (Excel reads it back as None)
+        self.assertEqual((rows['SCA'][col['Department']].value, rows['SCA'][col['Employee Details Source']].value),
+                         ('Now Finance', 'Current (not recorded at payroll time)'))
+        self.assertIn('1 payslip(s) were generated before employee details were saved', info['Note'])
+        d = self.api.get(reverse('payslip-detail', args=[a.pk])).data['data']
+        self.assertEqual((d['identity_is_current'], d['department']), (True, 'Now Finance'))
+        self.assertFalse(self.api.get(reverse('payslip-detail', args=[b.pk])).data['data']['identity_is_current'])
+        self.assertEqual(EmployeePayslip.objects.get(pk=a.pk).identity_snapshot, {})   # nothing backfilled
+
+    def test_only_after_payslips_and_only_for_payroll_users(self):
+        feb = self.cycle(2)                                                    # attendance approved, no payslips
+        self.assertEqual(self.download(feb).status_code, 400)
+        outsider = make_user('salcomp.out@test.com', role=make_role('salcomp_plain'), employee_id='SCX',
+                             full_name='Plain', branch=self.branch.branch_name)
+        client = APIClient()
+        _login(client, outsider.email)
+        self.assertEqual(self.download(self.jan, client).status_code, 403)
+
+
+class PayslipLopEditStatutoryTests(SalaryFixtureMixin, TestCase):
+    """LOP edited on a draft payslip: ESI rules of the state the payslip was computed for."""
+
+    def setUp(self):
+        self.make_fixtures()
+        self.assign(self.emp_b, ctc='180000', effective='2026-01-01')         # ₹14,000 gross: ESI applies
+        self.jan = self.cycle(1)
+        process_payroll_cycle(self.jan)
+        self.slip = self.payslip(self.jan, self.emp_b)
+        self.assertGreater(self.slip.esi_employer, 0)
+
+    def lop(self, days):
+        return self.api.patch(reverse('payslip-reimb-bonus', args=[self.slip.pk]), {'lop_days': days}, format='json')
+
+    def test_uses_the_payroll_branch_state_not_the_current_branch(self):
+        other_state = State.objects.create(name='NoStatState', code='NS1')
+        other_city = City.objects.create(name='NoStatCity', state=other_state)
+        Branch.objects.create(branch_code='NSBR', branch_name='NoStatBranch', status=Branch.STATUS_ACTIVE,
+                              state=other_state, city=other_city)
+        self.emp_b.branch = 'NoStatBranch'                                     # moved after computation
+        self.emp_b.save(update_fields=['branch'])
+        before = self.payslip(self.jan, self.emp_b)
+        self.assertEqual(self.lop(2).status_code, 200)
+        after = self.payslip(self.jan, self.emp_b)
+        self.assertEqual(after.esi_employee, before.esi_employee)              # was reset to 0 before the fix
+        self.assertGreater(after.esi_employee, 0)
+        self.assertEqual((after.esi_employer, after.pf_employee, after.pt_deduction, after.lwf_employee),
+                         (before.esi_employer, before.pf_employee, before.pt_deduction, before.lwf_employee))
+        self.assertEqual(after.lop_days, D('2.0'))
+
+    def test_missing_statutory_settings_refuse_instead_of_zeroing_esi(self):
+        StatutoryConfig.objects.filter(state=self.state).delete()
+        before = self.payslip(self.jan, self.emp_b)
+        resp = self.lop(2)
+        self.assertEqual(resp.status_code, 400)
+        self.assertIn("can't be changed accurately", resp.data['message'])
+        after = self.payslip(self.jan, self.emp_b)
+        self.assertEqual((after.lop_days, after.esi_employee, after.net_pay),
+                         (before.lop_days, before.esi_employee, before.net_pay))
+
+    def test_published_payslips_are_not_edited(self):
+        EmployeePayslip.objects.filter(pk=self.slip.pk).update(status=EmployeePayslip.STATUS_SENT)
+        self.assertEqual(self.lop(1).status_code, 400)
+
+
 class BackfillCommandTests(SalaryFixtureMixin, TestCase):
     def setUp(self):
         self.make_fixtures()
