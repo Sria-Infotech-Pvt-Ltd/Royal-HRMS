@@ -3,7 +3,9 @@
   "version": "0.1.0",
   "private": true,
   "scripts": {
+    "predev": "node scripts/copy-ort-wasm.mjs",
     "dev": "next dev -H localhost",
+    "prebuild": "node scripts/copy-ort-wasm.mjs",
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
@@ -20,6 +22,7 @@
     "dompurify": "^3.4.14",
     "face-api.js": "0.22.2",
     "next": "16.2.9",
+    "onnxruntime-web": "1.30.0",
     "react": "19.2.4",
     "react-dom": "19.2.4",
     "tailwindcss": "^2.2.19",

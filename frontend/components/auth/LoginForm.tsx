@@ -36,14 +36,15 @@ export default function LoginForm({ isLoading, onSubmit, onFieldFocus, onForgotP
   return (
     <form onSubmit={handleSubmit} noValidate>
       <div className="login-field">
-        <label htmlFor="login-email" className="login-label">{t("Work email address")}</label>
+        {/* The design shows the placeholder only; the label stays for screen readers and autofill. */}
+        <label htmlFor="login-email" className="login-label sr-only">{t("Work email address")}</label>
         <div className="login-input-icon-wrap">
           <MailIcon className="login-field-icon" />
           <input
             id="login-email"
             type="email"
             className="login-input login-input-lead"
-            placeholder={t("Enter your work email address")}
+            placeholder={t("Work email")}
             value={email}
             onChange={event => setEmail(event.target.value)}
             onFocus={onFieldFocus}
@@ -55,14 +56,14 @@ export default function LoginForm({ isLoading, onSubmit, onFieldFocus, onForgotP
       </div>
 
       <div className="login-field">
-        <label htmlFor="login-password" className="login-label">{t("Password")}</label>
+        <label htmlFor="login-password" className="login-label sr-only">{t("Password")}</label>
         <div className="login-input-icon-wrap login-pwd-wrap">
           <LockIcon className="login-field-icon" />
           <input
             id="login-password"
             type={isPasswordShown ? "text" : "password"}
             className="login-input login-input-lead login-input-pwd"
-            placeholder={t("Enter your password")}
+            placeholder={t("Password")}
             value={password}
             onChange={event => setPassword(event.target.value)}
             onFocus={onFieldFocus}
@@ -86,7 +87,7 @@ export default function LoginForm({ isLoading, onSubmit, onFieldFocus, onForgotP
       <div className="login-options-row">
         <label className="login-remember">
           <input type="checkbox" checked={rememberMe} onChange={event => setRememberMe(event.target.checked)} suppressHydrationWarning />
-          {t("Remember me on this device")}
+          {t("Remember me")}
         </label>
         <button type="button" className="login-forgot-btn" onClick={onForgotPassword} suppressHydrationWarning>
           {t("Forgot password?")}
@@ -95,7 +96,7 @@ export default function LoginForm({ isLoading, onSubmit, onFieldFocus, onForgotP
 
       <button type="submit" className="login-submit-btn" disabled={isLoading} suppressHydrationWarning>
         {isLoading && <span className="login-spinner" />}
-        {isLoading ? t("Signing in…") : t("Sign in")}
+        {isLoading ? t("Signing in…") : t("Login")}
         {!isLoading && <ArrowRightIcon className="login-submit-arrow" />}
       </button>
     </form>

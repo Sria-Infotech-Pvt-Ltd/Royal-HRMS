@@ -61,15 +61,6 @@ export function HeadsetIcon({ className }: LoginIconProps) {
   );
 }
 
-export function ShieldCheckIcon({ className }: LoginIconProps) {
-  return (
-    <BaseIcon className={className}>
-      <path d="M12 3l7.5 3v5.5c0 4.5-3 8-7.5 9.5-4.5-1.5-7.5-5-7.5-9.5V6L12 3z" />
-      <path d="M8.5 12l2.5 2.5 4.5-5" />
-    </BaseIcon>
-  );
-}
-
 export function PeopleIcon({ className }: LoginIconProps) {
   return (
     <BaseIcon className={className}>
@@ -94,12 +85,74 @@ export function GrowthIcon({ className }: LoginIconProps) {
   );
 }
 
-export function BulbIcon({ className }: LoginIconProps) {
+export function CalendarIcon({ className }: LoginIconProps) {
   return (
     <BaseIcon className={className}>
-      <path d="M9 17.5v-1.2c0-.8-.4-1.4-1-2A6 6 0 1116 14.3c-.6.6-1 1.2-1 2v1.2" />
-      <path d="M9.5 20.5h5M10.5 22.5h3" />
-      <path d="M12 2V1M4 9H3M21 9h-1M5.6 3.6l-.7-.7M19.1 3.6l.7-.7" />
+      <rect x="3.5" y="5" width="17" height="15" rx="2.5" />
+      <path d="M3.5 9.5h17M8 3v4M16 3v4M8 13h.01M12 13h.01M16 13h.01M8 16.5h.01M12 16.5h.01" />
+    </BaseIcon>
+  );
+}
+
+export function RupeeIcon({ className }: LoginIconProps) {
+  return (
+    <BaseIcon className={className}>
+      <path d="M6.5 4h11M6.5 8.5h11M9 4c3.5 0 5.5 1.8 5.5 4.5S12.5 13 9 13H6.5L15 20.5" />
+    </BaseIcon>
+  );
+}
+
+export function BookIcon({ className }: LoginIconProps) {
+  return (
+    <BaseIcon className={className}>
+      <path d="M12 6.5C10.3 5 7.8 4.5 4 4.5v13c3.8 0 6.3.5 8 2 1.7-1.5 4.2-2 8-2v-13c-3.8 0-6.3.5-8 2z" />
+      <path d="M12 6.5v13" />
+    </BaseIcon>
+  );
+}
+
+export function HeartPulseIcon({ className }: LoginIconProps) {
+  return (
+    <BaseIcon className={className}>
+      <path d="M12 20s-7.5-4.6-8.8-9.5C2.4 7.4 4.3 4.5 7.4 4.5c2 0 3.4 1.1 4.6 2.7 1.2-1.6 2.6-2.7 4.6-2.7 3.1 0 5 2.9 4.2 6-1.3 4.9-8.8 9.5-8.8 9.5z" />
+      <path d="M5 12h3.5l1.5-2.5 2.5 5 1.5-2.5H19" />
+    </BaseIcon>
+  );
+}
+
+export function LeafIcon({ className }: LoginIconProps) {
+  return (
+    <BaseIcon className={className}>
+      <path d="M5 19C5 10 10.5 5 20 4.5 19.5 14 14.5 19 5 19z" />
+      <path d="M5 19l8-8" />
+    </BaseIcon>
+  );
+}
+
+export function ShieldCheckIcon({ className }: LoginIconProps) {
+  return (
+    <BaseIcon className={className}>
+      <path d="M12 3l7.5 3v5.5c0 4.5-3.2 8-7.5 9.5-4.3-1.5-7.5-5-7.5-9.5V6L12 3z" />
+      <path d="M8.5 12l2.5 2.5 4.5-5" />
+    </BaseIcon>
+  );
+}
+
+export function DocumentIcon({ className }: LoginIconProps) {
+  return (
+    <BaseIcon className={className}>
+      <path d="M14 3.5H7.5a2 2 0 00-2 2v13a2 2 0 002 2h9a2 2 0 002-2V8L14 3.5z" />
+      <path d="M14 3.5V8h4.5M9 12.5h6M9 16h6" />
+    </BaseIcon>
+  );
+}
+
+export function TargetIcon({ className }: LoginIconProps) {
+  return (
+    <BaseIcon className={className}>
+      <circle cx="11" cy="13" r="7.5" />
+      <circle cx="11" cy="13" r="4" />
+      <path d="M11 13l8.5-8.5M16 4.5h3.5V8" />
     </BaseIcon>
   );
 }

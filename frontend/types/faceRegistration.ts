@@ -26,6 +26,8 @@ export interface FaceRegistrationRequest {
   // agreed with each other more closely before being averaged.
   capture_frame_count:     number | null;
   capture_variance:        number | null;
+  /** 0-1 capture quality (null for registrations captured before it was measured). */
+  capture_quality_score?:  number | null;
   status:                  FaceRegistrationStatus;
   approved_by_name:        string;
   approved_at:             string | null;
@@ -46,6 +48,11 @@ export interface FaceRegistrationSubmitPayload {
   consent_acknowledged: boolean;
   capture_frame_count?: number;
   capture_variance?:    number;
+  /** Optional new recognition model descriptor (plan Phase 3) - becomes the new-model reference on approval. */
+  shadow_embedding?:     number[];
+  shadow_model_version?: string;
+  /** 0-1 capture quality of the frames the reference was built from (lib/faceApi/captureQuality.ts). */
+  capture_quality_score?: number | null;
 }
 
 /** Body for PATCH /api/attendance/face-registration/<id>/review/ */
@@ -111,4 +118,53 @@ export interface FaceRegistrationHRRegisterPayload {
   consent_acknowledged: boolean;
   capture_frame_count?: number;
   capture_variance?:    number;
+  /** Optional new recognition model descriptor (plan Phase 3) - becomes the new-model reference on approval. */
+  shadow_embedding?:     number[];
+  shadow_model_version?: string;
+  /** 0-1 capture quality of the frames the reference was built from (lib/faceApi/captureQuality.ts). */
+  capture_quality_score?: number | null;
+}
+
+/** An extra face reference learned for an employee (metadata only - the embedding never leaves the server). */
+export type FaceTemplateSource = "auto_punch" | "shadow_enrolment";
+
+export interface FaceTemplate {
+  id:                  string;
+  source:              FaceTemplateSource;
+  model_version:       string;
+  /** Legacy-model distance to the approved registration when the reference was learned (lower = surer). */
+  anchor_distance:     number | null;
+  is_active:           boolean;
+  created_at:          string;
+  last_matched_at:     string | null;
+  deactivated_at:      string | null;
+  deactivated_by_name: string;
+  deactivation_reason: string;
+}
+
+export interface PaginatedFaceTemplates {
+  results:     FaceTemplate[];
+  count:       number;
+  page:        number;
+  page_size:   number;
+  total_pages: number;
+}
+
+/** A punch pattern HR should look at (backend services_face_anomalies). Only the flags that fired are present. */
+export type FaceAnomalyFlag = "repeated_refusals" | "lockouts" | "borderline" | "new_device" | "location_jump";
+
+export interface FaceAnomaly {
+  employee_uuid: string;
+  employee_id:   string;
+  employee_name: string;
+  branch:        string;
+  flags:         Partial<Record<FaceAnomalyFlag, number>>;
+}
+
+export interface PaginatedFaceAnomalies {
+  results:     FaceAnomaly[];
+  count:       number;
+  page:        number;
+  page_size:   number;
+  total_pages: number;
 }

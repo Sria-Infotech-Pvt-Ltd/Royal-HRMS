@@ -86,7 +86,9 @@ class PurgeFaceDataServiceTests(TestCase):
         # An employee who never registered a face ID is the common case,
         # not an error condition.
         result = purge_face_data_for_employee(self.employee)
-        self.assertEqual(result, {'registrations_deleted': 0, 'attempts_anonymized': 0})
+        self.assertEqual(result, {
+            'registrations_deleted': 0, 'templates_deleted': 0, 'shadow_samples_deleted': 0, 'attempts_anonymized': 0,
+        })
 
     def test_does_not_touch_other_employees_data(self):
         other_employee = make_user('lifecycle-other@test.com')

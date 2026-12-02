@@ -15,7 +15,7 @@ from __future__ import annotations
 
 import logging
 
-from apps.attendance.models import FaceRegistrationRequest, FaceVerificationAttempt
+from apps.attendance.models import FaceRegistrationRequest, FaceShadowSample, FaceTemplate, FaceVerificationAttempt
 
 logger = logging.getLogger(__name__)
 
@@ -44,6 +44,10 @@ def purge_face_data_for_employee(employee) -> dict:
     delete" (a separated employee who never registered a face ID is the
     common case, not an error).
     """
+    # Extra references and new-model samples first (they also cascade from the registration; deleting them explicitly
+    # keeps the counts honest and covers any row whose registration link was already gone).
+    deleted_templates, _ = FaceTemplate.objects.filter(employee=employee).delete()
+    deleted_samples, _ = FaceShadowSample.objects.filter(employee=employee).delete()
     deleted_registrations, _ = FaceRegistrationRequest.objects.filter(employee=employee).delete()
 
     anonymized_attempts = FaceVerificationAttempt.objects.filter(employee=employee).update(
@@ -51,14 +55,17 @@ def purge_face_data_for_employee(employee) -> dict:
         capture_session_id='',
     )
 
-    if deleted_registrations or anonymized_attempts:
+    if deleted_registrations or anonymized_attempts or deleted_templates or deleted_samples:
+        # Logged by internal id, never by email (no personal data in logs).
         logger.info(
-            'Purged face data for separated employee %s: %d registration row(s) deleted, '
-            '%d verification attempt(s) anonymized.',
-            employee.email, deleted_registrations, anonymized_attempts,
+            'Purged face data for separated employee %s: %d registration row(s), %d extra reference(s) and %d '
+            'new-model sample(s) deleted, %d verification attempt(s) anonymized.',
+            employee.pk, deleted_registrations, deleted_templates, deleted_samples, anonymized_attempts,
         )
 
     return {
         'registrations_deleted':    deleted_registrations,
+        'templates_deleted':        deleted_templates,
+        'shadow_samples_deleted':   deleted_samples,
         'attempts_anonymized':      anonymized_attempts,
     }

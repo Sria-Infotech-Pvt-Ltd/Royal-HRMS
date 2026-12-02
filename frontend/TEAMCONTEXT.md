@@ -6456,3 +6456,31 @@ Result matrix (proven by `ModeStateFallbackMatrixTests`, all 3 modes x 2 fallbac
 **Review pass (2026-11-06):** no frontend change. Backend: voice tests now isolated from real Sarvam calls (852 OK); face/voice migrations 0046/0047/notifications 0011 already applied on shared neondb. Branch `new-ai1` only.
 
 **Update (2026-11-06):** no frontend change; backend redis pin bounded to `>=6.1.0,<9`. Manual testing checklist handed to the user; awaiting results.
+
+
+### Face capture Phase 1 - fewer punch retries (2026-12-01, not committed)
+New in lib/faceApi: poseSettle.ts ("Now look straight at the camera" pause after the head turn, punch + registration,
+flowParams.poseSettle under NEXT_PUBLIC_FACE_FLOW_V2), bestFrames.ts + frameScan.ts (cheap scan of frames, recognition
+network only on the best 3 (+1 spare); same descriptor call as before), gateScores.ts (detector-score telemetry).
+flowConfig.verifyMinDetectionScore(): NEXT_PUBLIC_FACE_VERIFY_MIN_DETECTION, punch only, 0.6-0.8, default 0.8.
+qualityGate.assessFrameQuality takes an optional bar. FaceCaptureStage shows the hint during liveness_checking.
+useFaceLivenessCapture: captureOneQualityGatedFrame removed (moved to frameScan.ts); 728 lines.
+Tests: poseSettle/gateScores/bestFrames tests + additions to flowConfig/flowParams/qualityGate/telemetry/FaceCaptureStage.
+Full vitest 1895 OK, tsc 0, eslint 0. Details in root TEAM_CONTEXT.md.
+
+
+### Face ID upgrade Phases 1b-4 frontend (2026-12-01, not committed)
+New: hooks/useFaceReviewRequest, useFaceTemplates, useTurnChallenge, useFaceAnomalies; components/FaceReviewPrompt;
+face-id-registrations/_components/FaceReferencesPanel, FaceAnomaliesCard; lib/faceApi/livenessWindow, turnChallenge,
+captureQuality, onnx/{manifest,align,runtime,crops,captureExtras,sendSignals}; scripts/copy-ort-wasm.mjs (predev/prebuild).
+Changed: useFaceLivenessCapture (directed turn, extras + signals, quality, extended liveness window), liveness.ts
+(setRequiredDirection), FaceCaptureStage (turn direction), useClockWidget (review offer), registration hooks (shadow +
+quality), approvals tab (capture quality). Env (all off by default): NEXT_PUBLIC_FACE_DIRECTED_TURN,
+NEXT_PUBLIC_FACE_SHADOW_MODEL_MANIFEST, NEXT_PUBLIC_FACE_PASSIVE_LIVENESS_MANIFEST, NEXT_PUBLIC_FACE_ORT_WASM_PATH.
+Dependency: onnxruntime-web 1.30.0 (exact). Details in root TEAM_CONTEXT.md.
+
+
+### Sync + push (2026-12-02)
+Merged origin/New-AI (sign-in redesign etc.). Translation-file conflicts resolved by keeping both blocks. Frontend
+targeted checks after merge: tsc 0, eslint 0, 263 tests OK. Lock file in sync (npm ci --dry-run OK). Details in root
+TEAM_CONTEXT.md.

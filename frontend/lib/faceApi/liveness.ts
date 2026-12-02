@@ -56,6 +56,17 @@ function eyeAspectRatio(eye: Point[]): number {
 /** "blink_and_turn" (default) needs both signals. "turn_only" is the quick punch mode: a head turn alone passes. */
 export type LivenessMode = "blink_and_turn" | "turn_only";
 
+/** A head turn as the PERSON sees it: "left" = towards their own left shoulder. The detector works on the raw
+ *  (un-mirrored) camera frame, where turning to your own left moves the nose tip towards the frame's right edge, so a
+ *  positive nose shift means "left". (The preview is only mirrored with CSS.) */
+export type TurnDirection = "left" | "right";
+
+export function shiftTowards(direction: TurnDirection | null, ratio: number): number {
+  if (direction === "left") return ratio;
+  if (direction === "right") return -ratio;
+  return Math.abs(ratio);
+}
+
 export interface LivenessResult {
   passed: boolean;
   score:  number; // 0-1, informational only - the backend stores it but never gates on it
@@ -80,11 +91,24 @@ export class LivenessTracker {
   private noseBaselineSamples: number[] = [];
   private maxHeadTurnRatio = 0;
   private headTurnDetected = false;
+  private wrongWayTurnSeen = false;
+  // Set by a directed-turn challenge (punch only, see services_face_challenge on the server): only a turn in this
+  // direction counts. null = either direction counts (registration, or the challenge switched off).
+  private requiredDirection: TurnDirection | null = null;
 
   constructor(private mode: LivenessMode = "blink_and_turn") {}
 
   setMode(mode: LivenessMode): void {
     this.mode = mode;
+  }
+
+  /** Changing the direction restarts the turn part of the check. */
+  setRequiredDirection(direction: TurnDirection | null): void {
+    if (direction === this.requiredDirection) return;
+    this.requiredDirection = direction;
+    this.maxHeadTurnRatio = 0;
+    this.headTurnDetected = false;
+    this.wrongWayTurnSeen = false;
   }
 
   addSample(landmarks: Landmarks68): void {
@@ -147,9 +171,12 @@ export class LivenessTracker {
     }
 
     const ratio = (noseTip.x - this.noseBaselineX) / interEyeWidth;
-    this.maxHeadTurnRatio = Math.max(this.maxHeadTurnRatio, Math.abs(ratio));
+    this.maxHeadTurnRatio = Math.max(this.maxHeadTurnRatio, shiftTowards(this.requiredDirection, ratio));
     if (this.maxHeadTurnRatio > HEAD_TURN_RATIO) {
       this.headTurnDetected = true;
+    }
+    if (this.requiredDirection && -shiftTowards(this.requiredDirection, ratio) > HEAD_TURN_RATIO) {
+      this.wrongWayTurnSeen = true; // a clear turn the other way: guidance only, it never counts
     }
   }
 
@@ -157,6 +184,11 @@ export class LivenessTracker {
    *  guidance only; passing still requires getResult().passed. */
   getProgress(): { blink: boolean; turn: boolean } {
     return { blink: this.blinkDetected, turn: this.headTurnDetected };
+  }
+
+  /** True once the person clearly turned the OTHER way during a directed challenge (for an on-screen hint). */
+  get turnedTheWrongWay(): boolean {
+    return this.wrongWayTurnSeen && !this.headTurnDetected;
   }
 
   getResult(): LivenessResult {
@@ -184,6 +216,7 @@ export class LivenessTracker {
     this.noseBaselineSamples = [];
     this.maxHeadTurnRatio = 0;
     this.headTurnDetected = false;
+    this.wrongWayTurnSeen = false;
   }
 }
 

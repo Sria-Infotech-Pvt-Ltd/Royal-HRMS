@@ -44,15 +44,25 @@ under the project's 300-line-per-file convention.
 from __future__ import annotations
 
 import logging
-import math
-from dataclasses import dataclass
 from typing import Optional
 
 from django.conf import settings
-from django.db import transaction
+from django.utils import timezone
 
 from apps.attendance.models import AttendancePunch, FaceRegistrationRequest, FaceVerificationAttempt
 from apps.attendance.services_face_antispoofing import FaceAntiSpoofingGuard, fingerprint_embedding
+from apps.attendance.services_face_templates import best_match, mark_matched
+# Re-exported: callers have always imported these from this module.
+from apps.attendance.services_face_outcome import FaceVerificationBlockedError, FaceVerificationOutcome  # noqa: F401
+from apps.attendance.services_face_registration_state import (  # noqa: F401
+    activate_registration, is_face_verification_mandatory,
+)
+from apps.attendance.services_face_messages import (  # noqa: F401 - re-used below
+    _EMBEDDING_REQUIRED_MESSAGE,
+    _EMBEDDING_MISMATCH_MESSAGE,
+    _LOW_CONFIDENCE_MESSAGE,
+    _INSECURE_TRANSPORT_MESSAGE,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -81,121 +91,6 @@ FACE_MATCH_MAX_DISTANCE = 0.6
 # escalation path — retrying can never turn it into an accept.
 FACE_MATCH_LOW_CONFIDENCE_MARGIN = 0.05
 
-_EMBEDDING_REQUIRED_MESSAGE = (
-    'Face verification is required for clock-in. Please allow camera access and try again.'
-)
-# Deliberately not lighting-flavored (the pre-FR-2 text said "try again in
-# good lighting" for a genuine embedding mismatch — misleading, per the FR-1
-# audit). Still allows a retry, unlike _LOW_CONFIDENCE_MESSAGE's hard
-# reject below — an outright mismatch can be a real different-person
-# attempt a registered employee's own next capture would simply pass.
-# Framed as "we couldn't match", not "your face didn't match", since the
-# cause could equally be a marginal registration reference, not the
-# employee's fault.
-_EMBEDDING_MISMATCH_MESSAGE = (
-    "We couldn't match your face to your registered Face ID. You can try again, or contact "
-    "your HR representative if this keeps happening."
-)
-# Distinct from _EMBEDDING_MISMATCH_MESSAGE on purpose — the low-confidence
-# band (see FACE_MATCH_LOW_CONFIDENCE_MARGIN above) is a hard reject with no
-# escalation path for this specific employee/reference pair, so telling them
-# to retry in better lighting is actively false: the frontend's own capture
-# flow already enforces lighting/quality before an embedding is ever
-# submitted, and a fresh capture right now cannot change the outcome.
-_LOW_CONFIDENCE_MESSAGE = (
-    'Face verification failed and trying again right now won’t change the result. '
-    'Please contact your HR representative to review or refresh your Face ID registration.'
-)
-_ATTEMPT_CAP_MESSAGE = (
-    'Too many failed face verification attempts. Please wait a few minutes before trying '
-    'again, or contact HR if this keeps happening.'
-)
-_REPLAY_MESSAGE = (
-    'That face capture looks like it was already used. Please capture a fresh photo and try again.'
-)
-_INSECURE_TRANSPORT_MESSAGE = (
-    'Face verification requires a secure connection. Please reload the page and try again.'
-)
-_LIVENESS_FAILED_MESSAGE = (
-    'Liveness check did not pass. Please try again in good lighting, facing the camera directly.'
-)
-
-
-@transaction.atomic
-def activate_registration(face_request: FaceRegistrationRequest) -> None:
-    """
-    Marks face_request as the sole active reference for its employee —
-    call this the moment a registration becomes approved (self-service
-    review approval, or HR's auto-approved direct register in
-    face_registration_hr.py). select_for_update stops two concurrent
-    approvals for the same employee both landing as active; the
-    UniqueConstraint on FaceRegistrationRequest.is_active is the actual
-    backstop if that ever raced anyway.
-    """
-    (
-        FaceRegistrationRequest.objects
-        .select_for_update()
-        .filter(employee_id=face_request.employee_id, is_active=True)
-        .exclude(pk=face_request.pk)
-        .update(is_active=False)
-    )
-    face_request.is_active = True
-    face_request.save(update_fields=['is_active', 'updated_at'])
-
-
-def is_face_verification_mandatory() -> bool:
-    """
-    Reads the org-wide toggle (cached — see core.cache_service.AttendanceSettingsCacheService).
-    Defaults to False (feature off) if settings haven't been configured yet,
-    matching every other AttendanceSettings child's "not configured = off" fallback.
-    """
-    from core.cache_service import AttendanceSettingsCacheService
-    settings_obj = AttendanceSettingsCacheService.get()
-    if settings_obj is None or not hasattr(settings_obj, 'face_verification'):
-        return False
-    return settings_obj.face_verification.is_mandatory
-
-
-def _euclidean_distance(a: list, b: list) -> float:
-    if len(a) != len(b):
-        raise ValueError('Face descriptor length mismatch.')
-    return math.sqrt(sum((x - y) ** 2 for x, y in zip(a, b)))
-
-
-class FaceVerificationBlockedError(PermissionError):
-    """Raised instead of a plain PermissionError when the rejection is a
-    terminal block (attempt cap, replay, low-confidence) rather than an
-    ordinary retryable mismatch (see FaceVerificationOutcome.blocked), so
-    callers that surface a countdown / disable-retry UI (AttendancePunchView,
-    voice's _execute_punch) can tell the two apart without inspecting the
-    message string."""
-
-    def __init__(self, message: str, retry_after_seconds: Optional[int] = None):
-        super().__init__(message)
-        self.retry_after_seconds = retry_after_seconds
-
-
-@dataclass
-class FaceVerificationOutcome:
-    required:           bool
-    embedding_provided: bool
-    is_match:           bool
-    distance:           Optional[float]
-    rejection_message:  Optional[str]
-    # True for a terminal rejection a retry can never fix this cycle (attempt
-    # cap, replay, or a low-confidence match) — as opposed to a normal
-    # mismatch, which a fresh capture can still resolve. Voice's conversational
-    # retry loop (see apps.voice_commands.conversation_clock_in_face) uses
-    # this to decide whether "try again" is even worth offering.
-    blocked:            bool = False
-    # True when the punch goes ahead WITHOUT a face match because the employee has no approved face ID yet and the
-    # organisation's Face ID fallback allows it (see services_face_policy.fallback_allows). Always flagged and audited.
-    fallback:           bool = False
-    # Only ever set alongside blocked=True from the attempt-cap gate — how
-    # many more seconds the cap stays tripped, so a caller can show a
-    # countdown / disable retry instead of repeating the same rejection
-    # message on every click (see FaceAntiSpoofingGuard.seconds_until_unblocked).
-    retry_after_seconds: Optional[int] = None
 
 
 class FaceVerificationService:
@@ -239,11 +134,31 @@ class FaceVerificationService:
         fingerprint = fingerprint_embedding(submitted_embedding)
         attempt_args = (employee, source, capture_session_id, fingerprint, liveness_passed, liveness_score)
 
-        spoofing_rejection = cls._check_anti_spoofing_gates(*attempt_args)
+        from apps.attendance.services_face_gates import annotate_attempt
+        from apps.attendance.services_face_signals import take_signals
+
+        # Extra signals the capture flow attached to this capture session (passive liveness, new-model descriptor);
+        # read once, here, for every punch path alike - see services_face_signals.
+        signals = take_signals(employee, capture_session_id)
+        started = timezone.now()
+        spoofing_rejection = cls._check_anti_spoofing_gates(*attempt_args, signals=signals)
         if spoofing_rejection:
+            annotate_attempt(employee, capture_session_id, started, signals)
             return spoofing_rejection
 
-        return cls._match_and_record(registration, submitted_embedding, *attempt_args)
+        from apps.attendance.services_face_shadow import evaluate, learn_from_confident_match
+
+        shadow = evaluate(registration, signals)
+        outcome = cls._match_and_record(registration, submitted_embedding, *attempt_args, shadow=shadow)
+        annotate_attempt(employee, capture_session_id, started, signals, {
+            'shadow_distance': shadow.distance, 'shadow_model_version': shadow.version,
+        } if shadow else None)
+        if outcome.is_match:
+            learn_from_confident_match(
+                employee, registration, signals, legacy_distance=outcome.anchor_distance,
+                liveness_passed=liveness_passed, capture_session_id=capture_session_id,
+            )
+        return outcome
 
     @staticmethod
     def _check_preconditions(
@@ -291,56 +206,27 @@ class FaceVerificationService:
     @classmethod
     def _check_anti_spoofing_gates(
         cls, employee, source: str, capture_session_id: str, fingerprint: str,
-        liveness_passed: Optional[bool], liveness_score: Optional[float],
+        liveness_passed: Optional[bool], liveness_score: Optional[float], *, signals: Optional[dict] = None,
     ) -> Optional[FaceVerificationOutcome]:
-        """Liveness, then attempt cap, then replay detection
-        (services_face_antispoofing.py) — all record their own audit row on
-        rejection. Returns the terminal outcome, or None to continue on to
-        the actual distance match."""
-        if liveness_passed is False:
-            # Only gates an explicit False — None means the caller (e.g. an
-            # older client build) never reported a liveness result at all,
-            # which is not the same claim as "the check ran and failed."
-            FaceAntiSpoofingGuard.record_attempt(
-                employee, source, capture_session_id, fingerprint, liveness_passed, liveness_score,
-                is_match=False, distance=None, rejection_reason=FaceVerificationAttempt.REJECTION_LIVENESS_FAILED,
-            )
-            return FaceVerificationOutcome(
-                required=True, embedding_provided=True, is_match=False,
-                distance=None, rejection_message=_LIVENESS_FAILED_MESSAGE,
-            )
-        if FaceAntiSpoofingGuard.check_attempt_cap(employee):
-            FaceAntiSpoofingGuard.record_attempt(
-                employee, source, capture_session_id, fingerprint, liveness_passed, liveness_score,
-                is_match=False, distance=None, rejection_reason=FaceVerificationAttempt.REJECTION_CAP,
-            )
-            return FaceVerificationOutcome(
-                required=True, embedding_provided=True, is_match=False,
-                distance=None, rejection_message=_ATTEMPT_CAP_MESSAGE, blocked=True,
-                retry_after_seconds=FaceAntiSpoofingGuard.seconds_until_unblocked(employee),
-            )
-        if FaceAntiSpoofingGuard.check_replay(employee, fingerprint, capture_session_id):
-            FaceAntiSpoofingGuard.record_attempt(
-                employee, source, capture_session_id, fingerprint, liveness_passed, liveness_score,
-                is_match=False, distance=None, rejection_reason=FaceVerificationAttempt.REJECTION_REPLAY,
-            )
-            return FaceVerificationOutcome(
-                required=True, embedding_provided=True, is_match=False,
-                distance=None, rejection_message=_REPLAY_MESSAGE, blocked=True,
-            )
-        return None
+        """Extra liveness gates, explicit liveness failure, attempt cap, replay - see
+        services_face_gates.anti_spoofing_rejection. The terminal outcome, or None to go on to the match."""
+        from apps.attendance.services_face_gates import anti_spoofing_rejection
+
+        return anti_spoofing_rejection(
+            employee, source, capture_session_id, fingerprint, liveness_passed, liveness_score, signals or {},
+        )
 
     @classmethod
     def _match_and_record(
         cls, registration, submitted_embedding: list, employee, source: str,
         capture_session_id: str, fingerprint: str,
-        liveness_passed: Optional[bool], liveness_score: Optional[float],
+        liveness_passed: Optional[bool], liveness_score: Optional[float], *, shadow=None,
     ) -> FaceVerificationOutcome:
         """The actual distance check, always followed by an audit row —
         matched or not (see FaceVerificationAttempt's docstring for why every
         attempt is recorded, not just failures)."""
         try:
-            distance = _euclidean_distance(registration.face_embedding, submitted_embedding)
+            match = best_match(registration, submitted_embedding)
         except ValueError:
             FaceAntiSpoofingGuard.record_attempt(
                 employee, source, capture_session_id, fingerprint, liveness_passed, liveness_score,
@@ -351,24 +237,18 @@ class FaceVerificationService:
                 distance=None, rejection_message=_EMBEDDING_MISMATCH_MESSAGE,
             )
 
-        is_match = distance <= FACE_MATCH_MAX_DISTANCE
-        is_low_confidence = is_match and (FACE_MATCH_MAX_DISTANCE - distance) <= FACE_MATCH_LOW_CONFIDENCE_MARGIN
+        distance = match.distance
+        if shadow is not None and shadow.decides:
+            # Cut-over (services_face_shadow): this employee has a new-model reference and FACE_SHADOW_PRIMARY is on,
+            # so the new model's limit and reject band decide. `distance` stays face-api.js's, for the record.
+            is_match, is_low_confidence = shadow.verdict()
+        else:
+            is_match = distance <= FACE_MATCH_MAX_DISTANCE
+            is_low_confidence = is_match and (FACE_MATCH_MAX_DISTANCE - distance) <= FACE_MATCH_LOW_CONFIDENCE_MARGIN
 
         if is_low_confidence:
-            # A 2026-08-13 false-accept incident originally handled this by
-            # accepting once a SECOND independent capture also landed in this
-            # band ("corroboration"), on the assumption that two low-
-            # confidence coincidences in a row from an unrelated face would be
-            # rare. That assumption failed in practice: a real retest against
-            # the same impostor reproduced a borderline distance on 4 out of 5
-            # captures (0.556-0.588, plus one genuine reject at 0.621) — not
-            # independent random noise around a clear non-match, but a
-            # consistent near-threshold result for that specific face against
-            # this reference. Two draws from a biased coin aren't two draws
-            # from a fair one, so requiring a second draw didn't actually
-            # lower the odds much. There is no corroboration path anymore —
-            # this band is a hard reject, always, same as an outright
-            # mismatch; retrying can never turn it into an accept.
+            # Hard reject, always - retrying can never turn this band into an accept (the 2026-08-13 impostor reproduced
+            # 0.556-0.588 on 4 of 5 captures; see FACE_MATCH_LOW_CONFIDENCE_MARGIN above for the full history).
             logger.warning(
                 'Low-confidence face match rejected: employee=%s source=%s distance=%.4f (threshold=%.2f)',
                 employee.pk, source, distance, FACE_MATCH_MAX_DISTANCE,
@@ -377,21 +257,27 @@ class FaceVerificationService:
                 employee, source, capture_session_id, fingerprint, liveness_passed, liveness_score,
                 is_match=False, distance=distance,
                 rejection_reason=FaceVerificationAttempt.REJECTION_LOW_CONFIDENCE_PENDING,
+                matched_template=match.template,
             )
             return FaceVerificationOutcome(
                 required=True, embedding_provided=True, is_match=False,
                 distance=distance, rejection_message=_LOW_CONFIDENCE_MESSAGE, blocked=True,
+                registration_id=registration.pk, anchor_distance=match.anchor_distance,
             )
 
         FaceAntiSpoofingGuard.record_attempt(
             employee, source, capture_session_id, fingerprint, liveness_passed, liveness_score,
             is_match=is_match, distance=distance,
             rejection_reason='' if is_match else FaceVerificationAttempt.REJECTION_MISMATCH,
+            matched_template=match.template,
         )
+        if is_match:
+            mark_matched(match.template)
         return FaceVerificationOutcome(
             required=True, embedding_provided=True, is_match=is_match,
             distance=distance,
             rejection_message=None if is_match else _EMBEDDING_MISMATCH_MESSAGE,
+            registration_id=registration.pk, anchor_distance=match.anchor_distance,
         )
 
     @staticmethod

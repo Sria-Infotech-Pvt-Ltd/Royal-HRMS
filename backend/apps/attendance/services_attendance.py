@@ -272,6 +272,18 @@ class PunchService:
             if face.fallback:
                 _audit_punch_without_face(punch, employee)
 
+        if face.required and face.is_match:
+            # A very confident, live, in-geofence punch may become an extra face reference (off unless
+            # FACE_AUTO_TEMPLATE_LEARNING is on; never raises - see services_face_templates).
+            from apps.attendance.services_face_templates import learn_from_verified_punch
+
+            learn_from_verified_punch(
+                employee, face.registration_id, punch_data.get('face_embedding'),
+                distance=face.distance, anchor_distance=face.anchor_distance,
+                liveness_passed=punch_data.get('liveness_passed'),
+                capture_session_id=punch_data.get('capture_session_id') or '',
+            )
+
         # WFH-mode punches already resolved WorkFromHomeRequest.approved_for()
         # once above (via GeofencingService._validate_wfh) — passed straight
         # through so process_day() doesn't run that same query again for the

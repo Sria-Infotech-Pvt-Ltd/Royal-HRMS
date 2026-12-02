@@ -476,6 +476,15 @@ export const API = {
     // One summary per client-side face-capture camera session (numbers only, fire-and-forget).
     faceCaptureTelemetry: "/attendance/face-capture-telemetry/",
 
+    // Face ID upgrade (Dec 2026): turn challenge, capture signals, punch patterns, HR view of extra references.
+    faceChallenge: "/attendance/face-challenge/",
+    faceCaptureSignals: "/attendance/face-capture-signals/",
+    faceAnomalies: (days = 7, page = 1) => `/attendance/face-anomalies/?days=${days}${page > 1 ? `&page=${page}` : ""}`,
+    faceTemplates: {
+      list:       (employeeUuid: string, page = 1) => `/attendance/face-templates/?employee=${encodeURIComponent(employeeUuid)}${page > 1 ? `&page=${page}` : ""}`,
+      deactivate: (templateId: string) => `/attendance/face-templates/${templateId}/deactivate/`,
+    },
+
     // Weekly Off Patterns (Settings) — existing backend CRUD, newly exposed to the frontend
     weeklyDayPolicies: "/attendance/weekly-days/",
     weeklyDayPolicy: (id: string) => `/attendance/weekly-days/${id}/`,

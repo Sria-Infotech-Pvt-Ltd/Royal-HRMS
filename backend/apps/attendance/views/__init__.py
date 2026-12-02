@@ -83,6 +83,10 @@ from apps.attendance.views.face_registration import (
     FaceVerificationStatusView,
 )
 from apps.attendance.views.face_capture_telemetry import FaceCaptureTelemetryView
+from apps.attendance.views.face_challenge import FaceChallengeView
+from apps.attendance.views.face_signals import FaceSignalsView
+from apps.attendance.views.face_anomalies import FaceAnomalyListView
+from apps.attendance.views.face_templates import FaceTemplateDeactivateView, FaceTemplateListView
 from apps.attendance.views.face_registration_hr import (
     FaceRegistrationEmployeePickerView,
     FaceRegistrationEmployeeStatusView,
@@ -149,4 +153,9 @@ __all__ = [
     'FaceRegistrationEmployeeStatusView',
     'FaceRegistrationHRRegisterView',
     'FaceCaptureTelemetryView',
+    'FaceChallengeView',
+    'FaceSignalsView',
+    'FaceAnomalyListView',
+    'FaceTemplateListView',
+    'FaceTemplateDeactivateView',
 ]

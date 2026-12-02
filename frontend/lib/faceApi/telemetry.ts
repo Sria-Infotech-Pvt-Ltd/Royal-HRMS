@@ -6,6 +6,7 @@
 // punch. The summary is read by `manage.py face_clockin_report`.
 import clientApi from "@/lib/clientApi";
 import { API } from "@/lib/api/endpoints";
+import { GateScoreSamples } from "@/lib/faceApi/gateScores";
 
 export type CapturePurpose = "verify" | "register";
 export type CaptureOutcome = "captured" | "cancelled" | "failed" | "error";
@@ -42,6 +43,7 @@ export class CaptureTelemetry {
   private blinkSeen = 0;
   private turnSeen = 0;
   private flags: Record<string, unknown> = {};
+  private gateScores = new GateScoreSamples();
 
   constructor(private readonly purpose: CapturePurpose, private readonly flowV2: boolean) {}
 
@@ -57,6 +59,7 @@ export class CaptureTelemetry {
     this.fpsSamples = [];
     this.failureReasons = {};
     this.hintsShown = {};
+    this.gateScores.clear();
     this.livenessTimeouts = 0;
     this.blinkSeen = 0;
     this.turnSeen = 0;
@@ -83,6 +86,9 @@ export class CaptureTelemetry {
     this.failureReasons[code] = (this.failureReasons[code] ?? 0) + 1;
   }
 
+  /** One still frame the capture gate judged (exactly one face found): its detector confidence and frontality. */
+  recordGateScore(detectionScore: number, frontality: number): void { this.gateScores.add(detectionScore, frontality); }
+
   recordHint(code: string): void { this.hintsShown[code] = (this.hintsShown[code] ?? 0) + 1; }
 
   recordFps(fps: number): void {
@@ -94,6 +100,7 @@ export class CaptureTelemetry {
     const avgFps = this.fpsSamples.length
       ? Math.round((this.fpsSamples.reduce((a, b) => a + b, 0) / this.fpsSamples.length) * 10) / 10
       : null;
+    const gateScores = this.gateScores.summary();
     return {
       capture_session_id: this.sessionId.slice(0, 64),
       purpose: this.purpose,
@@ -112,6 +119,7 @@ export class CaptureTelemetry {
         liveness_timeouts: this.livenessTimeouts,
         blink_seen: this.blinkSeen,
         turn_seen: this.turnSeen,
+        ...(gateScores ? { gate_scores: gateScores } : {}),
         ...this.flags,
       },
     };

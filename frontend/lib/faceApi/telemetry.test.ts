@@ -111,3 +111,20 @@ describe("finish", () => {
     await vi.waitFor(() => expect(post).toHaveBeenCalledTimes(2));
   });
 });
+
+describe("capture gate scores", () => {
+  it("adds a gate_scores summary once a still frame was judged - numbers only", () => {
+    const t = startedSession();
+    t.recordGateScore(0.75, 0.9);
+    t.recordGateScore(0.85, 0.95);
+    expect(t.buildPayload("captured", T0).details.gate_scores).toMatchObject({ n: 2, det_ge_070: 2, det_ge_080: 1 });
+  });
+
+  it("leaves gate_scores out when no frame was judged, and a new session starts empty", () => {
+    const t = startedSession();
+    expect(t.buildPayload("cancelled", T0).details).not.toHaveProperty("gate_scores");
+    t.recordGateScore(0.9, 0.9);
+    t.begin("session-2", "webgl", T0);
+    expect(t.buildPayload("cancelled", T0).details).not.toHaveProperty("gate_scores");
+  });
+});
