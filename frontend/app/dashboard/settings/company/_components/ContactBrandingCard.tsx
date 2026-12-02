@@ -5,6 +5,7 @@ import type { CompanySectionProps } from "@/types/company";
 import { PORTAL_URL_HELP } from "@/lib/portalUrl";
 import ProfileCard from "./ProfileCard";
 import { useT } from "@/hooks/useI18n";
+import SupportEmailField from "./SupportEmailField";
 
 interface Props extends CompanySectionProps {
   displayLogo: string | null;
@@ -48,24 +49,17 @@ export default function ContactBrandingCard({
         </div>
       </div>
 
-      <div className="field-group mb-16">
-        <label className="field-label" htmlFor="company-support-email">
-          {t("Support email")} <span style={{ fontWeight: 400, color: "var(--on-variant)" }}>{t("(optional)")}</span>
-        </label>
-        <input
-          id="company-support-email"
-          className={`field-input${errors.support_email ? " field-error" : ""}`}
-          value={form.support_email ?? ""}
-          disabled={!canEdit}
-          onChange={e => onFieldChange("support_email", e.target.value)}
-          placeholder="hr-support@company.com"
-          type="email"
-          aria-describedby="company-support-email-help"
+      <div className="form-row cols-2 mb-16">
+        <SupportEmailField
+          id="company-support-email" label={t("HR support email")} value={form.support_email ?? ""} error={errors.support_email}
+          placeholder="hr-help@company.com" disabled={!canEdit} onChange={value => onFieldChange("support_email", value)}
+          help={t("Shown on the sign-in page as \"Contact HR\". Anyone who opens the sign-in page can see it. Leave blank to hide it.")}
         />
-        <div id="company-support-email-help" style={{ fontSize: 11, color: "var(--on-variant)", marginTop: 6 }}>
-          {t("Shown on the sign-in page as \"Need help? Contact HR / IT support\". Visible to anyone who opens the sign-in page. Leave blank to hide it.")}
-        </div>
-        {errors.support_email && <div className="field-error-msg">{errors.support_email}</div>}
+        <SupportEmailField
+          id="company-it-support-email" label={t("IT support email")} value={form.it_support_email ?? ""} error={errors.it_support_email}
+          placeholder="it-help@company.com" disabled={!canEdit} onChange={value => onFieldChange("it_support_email", value)}
+          help={t("Shown on the sign-in page as \"IT Support\". Anyone who opens the sign-in page can see it. Leave blank to hide it.")}
+        />
       </div>
 
       <div className="field-group mb-16">

@@ -78,6 +78,13 @@ describe("notificationRoute: the current screens, never the old standalone pages
     expect(notificationRoute({ module: "payroll", reference_id: "" })).toBe("/dashboard/ess?tab=payslips")
   })
 
+  it("opens Approvals > Attendance Approval for a payroll sign-off request or reminder, never the person's own payslips", () => {
+    const signoff = { module: "payroll", notification_type: "payroll_approval", reference_id: "cycle-1" } as const
+    expect(notificationRoute({ ...signoff, is_for_approver: true })).toBe("/dashboard/approvals?section=attendance")
+    // Sent before these notices were flagged for the approver: still the sign-off screen.
+    expect(notificationRoute({ ...signoff, is_for_approver: false })).toBe("/dashboard/approvals?section=attendance")
+  })
+
   it("opens the approvals screens for a request that is waiting for the approver (an admin or manager)", () => {
     const forApprover = { notification_type: "leave_applied", reference_id: "5", is_for_approver: true } as const
     expect(notificationRoute({ module: "leave", ...forApprover })).toBe("/dashboard/approvals?section=approvals")

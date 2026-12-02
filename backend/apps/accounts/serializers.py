@@ -801,7 +801,7 @@ class CompanySerializer(serializers.ModelSerializer):
             'communication_address_same_as_registered', 'communication_address',
             'communication_city', 'communication_state', 'communication_pin_code',
             'default_currency', 'date_format', 'timezone', 'financial_year_start_month',
-            'primary_email', 'website', 'official_phone', 'support_email', 'portal_url', 'updated_at',
+            'primary_email', 'website', 'official_phone', 'support_email', 'it_support_email', 'portal_url', 'updated_at',
             'is_draft',
         ]
         read_only_fields = ['id', 'updated_at', 'logo_url']

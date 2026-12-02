@@ -13,6 +13,12 @@ vi.mock("@/hooks/usePermission", () => ({
   useAnyPermission: (...codes: string[]) => codes.some(code => permissions.has(code)),
 }));
 vi.mock("@/hooks/useCurrentUser", () => ({ useCurrentUser: () => user }));
+// The attendance sign-offs assigned to this person (the page asks only when their seat does not already give the tab).
+let assignedSignoffs: unknown[];
+const fetchedUrls: (string | null)[] = [];
+vi.mock("@/hooks/useFetch", () => ({
+  useFetch: (url: string | null) => { fetchedUrls.push(url); return { data: url ? assignedSignoffs : null, loading: false, error: null, refetch: () => {} }; },
+}));
 vi.mock("./_components/TeamApprovalsSection", () => ({
   default: (props: { initialFilters?: object }) => <div>team-approvals-content {JSON.stringify(props.initialFilters ?? {})}</div>,
 }));
@@ -24,7 +30,10 @@ vi.mock("./_components/MyApprovalsOverview", () => ({ default: () => <div>overvi
 
 import ApprovalsPage from "./page";
 
-beforeEach(() => { query = ""; permissions = new Set(); user = { can_manage_team: false, is_superuser: false }; });
+beforeEach(() => {
+  query = ""; permissions = new Set(); user = { can_manage_team: false, is_superuser: false };
+  assignedSignoffs = []; fetchedUrls.length = 0;
+});
 afterEach(() => cleanup());
 
 describe("Approvals page: opening a tab from a link", () => {
@@ -87,5 +96,32 @@ describe("Approvals page: opening a tab from a link", () => {
     permissions = new Set(["leave.approve"]);
     render(<ApprovalsPage />);
     expect(screen.getByText(/team-approvals-content/).textContent).toContain('"status":"rejected"');
+  });
+});
+
+describe("Approvals page: payroll attendance sign-off", () => {
+  it("a reporting manager without a team-manager seat gets the tab when a cycle is waiting on them (the email and bell link)", () => {
+    query = "section=attendance";
+    permissions = new Set(["leave.approve"]);
+    assignedSignoffs = [{ id: "cycle-1" }];
+    render(<ApprovalsPage />);
+    expect(screen.getByText("attendance-content")).toBeTruthy();
+    expect(fetchedUrls).toContain("/payroll/cycles/pending-approval/");
+  });
+
+  it("nothing assigned and no team-manager seat: no tab, the link stays on My Approvals", () => {
+    query = "section=attendance";
+    permissions = new Set(["leave.approve"]);
+    render(<ApprovalsPage />);
+    expect(screen.queryByText("attendance-content")).toBeNull();
+    expect(screen.getByText("overview-content")).toBeTruthy();
+  });
+
+  it("a team-manager seat has the tab without asking the server", () => {
+    query = "section=attendance";
+    user = { can_manage_team: true, is_superuser: false };
+    render(<ApprovalsPage />);
+    expect(screen.getByText("attendance-content")).toBeTruthy();
+    expect(fetchedUrls.every(url => url === null)).toBe(true);
   });
 });

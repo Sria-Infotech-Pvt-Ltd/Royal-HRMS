@@ -6478,3 +6478,9 @@ Changed: useFaceLivenessCapture (directed turn, extras + signals, quality, exten
 quality), approvals tab (capture quality). Env (all off by default): NEXT_PUBLIC_FACE_DIRECTED_TURN,
 NEXT_PUBLIC_FACE_SHADOW_MODEL_MANIFEST, NEXT_PUBLIC_FACE_PASSIVE_LIVENESS_MANIFEST, NEXT_PUBLIC_FACE_ORT_WASM_PATH.
 Dependency: onnxruntime-web 1.30.0 (exact). Details in root TEAM_CONTEXT.md.
+
+
+### Sync + push (2026-12-02)
+Merged origin/New-AI (sign-in redesign etc.). Translation-file conflicts resolved by keeping both blocks. Frontend
+targeted checks after merge: tsc 0, eslint 0, 263 tests OK. Lock file in sync (npm ci --dry-run OK). Details in root
+TEAM_CONTEXT.md.

@@ -6986,3 +6986,24 @@ Behaviour unchanged (backend face + voice 989 OK; frontend 1947 OK; tsc/eslint c
   hooks/useFaceCamera.ts, hooks/useLivenessPreview.ts, hooks/useBestFrameCapture.ts. Public API unchanged.
 NOTE for test runs: the local backend/.env has FACE_* test switches on (manual testing). The suite reads .env, so run
 tests with FACE_DIRECTED_TURN_CHALLENGE=False FACE_AUTO_TEMPLATE_LEARNING=False FACE_MULTI_TEMPLATE_MATCHING=False.
+
+
+## Sync with origin/New-AI and push (2026-12-02)
+- Merged 10 commits from origin/New-AI into the local branch (merge commit, no history rewritten): sign-in page
+  redesign, payroll sign-off email fixes, attendance test clock pin, 3 backend test fixes, package-lock fixes for the
+  server's npm ci. Their migrations: accounts 0231_company_it_support_email, payroll 0042/0043 - no attendance clash
+  with our 0057_face_templates .. 0060_face_registration_quality.
+- Conflicts only in the 12 translation files (lib/i18n/messages/*.ts): both sides appended texts at the end. Resolved
+  by keeping both blocks (Face ID block, then the sign-in block); checked: no duplicate keys, no markers left.
+- package-lock.json merged automatically; checked in sync with package.json (npm ci --dry-run OK, onnxruntime-web
+  and the yaml entry both present).
+- Targeted checks after the merge (user asked for targeted, not the full suite): frontend tsc + eslint clean, 34 test
+  files / 263 tests OK (translations, faceApi, punch hooks, capture stage, Face ID page); backend 181 tests (face
+  tests + the 3 test files fixed upstream): 181 OK (run with the FACE_* test switches forced off).
+- Pushing New-AI triggers deploy.yml -> production. On deploy: migrations 0057-0060 run (additive, empty tables),
+  npm run build runs prebuild (copies /ort/ wasm). Every Face ID upgrade switch stays OFF in production (no .env
+  change made there), so behaviour only changes once an operator sets a switch.
+- Local only (never pushed): backend/.env and frontend/.env.local have the FACE_* test switches ON for manual testing.
+After deploy: run `manage.py face_clockin_report --days 7` on the server in a week; then decide which switches to set
+(suggested order: FACE_AUTO_TEMPLATE_LEARNING, then FACE_MULTI_TEMPLATE_MATCHING, then the directed turn pair).
+Still open before relying on it in production: security-architect + auditor review (CLAUDE.md house rule 2).
