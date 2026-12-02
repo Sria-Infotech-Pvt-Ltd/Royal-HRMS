@@ -6992,3 +6992,39 @@ results in docs/payroll/TEST_REPORT.md). Stop after Phase 4 with the 4-part summ
 - Also: /api/payroll/setup/employee-options/ (payroll pickers no longer need the HR directory permission), cancel rules (draft needs edit, submitted needs approve and not the preparer),
   failed-employee confirmation recorded, seed_payroll_setup_demo + CTC conversion use no rounding for prorated components.
 - e2e database hrms_e2e (never hrms_dev), servers on 8012 (Django) and 3100 (Next, NEXT_DIST_DIR=.next-e2e); `git checkout frontend/tsconfig.json` after next dev edits it.
+
+## 2026-12-02: New-AI merged into feature/payroll-engine, three CI tests fixed, Phase 5 checkpoint, branch pushed
+- MERGE: `origin/New-AI` (8 commits: sign-in redesign, Face ID + attendance fixes, payroll sign-off emails, accounts migrations 0229-0231)
+  merged into `feature/payroll-engine` as 924af2ed, at the owner's request ("pull from New-AI, resolve conflicts keeping both").
+  Conflicts, all resolved keeping BOTH sides: (1) the 12 `lib/i18n/messages/*.ts` files (both sides appended entries at the end; union kept,
+  8,008 keys each, no duplicate keys; checked with a key-union script); (2) `frontend/package-lock.json` (took New-AI's lock, then
+  `npm install --package-lock-only` added the `@playwright/test` entries this branch's package.json needs; no pinned version changed);
+  (3) payroll migrations: New-AI's `0042_fix_l1_signoff_email_menu_path` / `0043_l1_signoff_email_direct_link` and this branch's
+  `0042_salary_masters_phase1` .. `0048_phase4_income_tax` both branched from 0041 -> merge migration
+  `0048_merge_new_ai_signoff_emails` (no operations). The Phase 5 migration `0049_opening_balances` now depends on that merge migration.
+  `payroll/tasks.py`, TEAM_CONTEXT.md auto-merged. Backups taken first (git ref `refs/backup/pre-new-ai-merge`; autostash left as stash@{0}).
+  Local DB: New-AI's two email migrations were applied through the migration executor and the merge recorded (0049 was already applied),
+  then a normal `migrate` applied accounts 0229-0231.
+- THREE CI FAILURES (GitHub run of 2026-12-02) were New-AI's own, not the merge's (they fail on a clean origin/New-AI too); fixed in
+  a13ef7bd, test files only: (1) `dashboard/tests_workforce_branch_scope` - test employees all joined 1 Jan 2020, so from 2 Dec to 1 Jan
+  each counted as an upcoming 7-year anniversary (now joined 200 days ago); (2) `payroll/tests_attendance_approval_hr_bypass` - the manager's
+  approval click itself emails HR, mock is now reset AFTER the click; (3) `voice_commands/tests/test_payroll_analytics_executor` - the
+  pending-cycles view now answers someone who cannot approve with an empty list (not a 403), test expects that (owner did not choose between
+  that and restoring the 403; revisit if the 403 is wanted).
+- DEPLOY NOTE: `.github/workflows/deploy.yml` runs ONLY on pushes to `New-AI`; `backend-tests.yml` runs on New-AI and demo. Pushing
+  `feature/payroll-engine` deploys nothing and starts no CI. The same three test fixes exist as ONE commit on top of origin/New-AI on the
+  LOCAL branch `fix/new-ai-ci-tests` (972b18ea, tested: 60 tests OK) - NOT pushed to New-AI (that would start a production deploy; waiting
+  for the owner's yes).
+- PUSH POLICY: notes of 2026-12-01 said payroll commits stay local until full testing is complete. On 2026-12-02 the owner asked to push, so
+  Phases 3 and 4, the merge, the test fixes and the Phase 5 checkpoint went to origin/feature/payroll-engine. Test status at that point:
+  docs/payroll/TEST_REPORT.md (2026-12-01): browser 56/56, backend 448/448, e2e bug list (frontend/e2e/bugs.json) 3 of 3 fixed.
+- PHASE 5 CHECKPOINT (work in progress, written by another session, committed unreviewed at the owner's request; no Phase 5 summary or
+  sign-off exists yet): accounting postings and journal export (models_accounting, services_accounting, services_journal_export, views
+  accounting), bank files (services_slip_bank, bank_files view, BankFileTab, BankTemplateEditor), opening balances (migration 0049,
+  services_opening_balance / _live), reconciliation (services_reconciliation), reports + export (services_slip_reports,
+  services_report_export, ReportsTab), regime override panel, `core/masking.mask_account`, e2e specs (accounting, bank, opening, proofs,
+  reports, shadow, taxslab), `config/settings_e2e.py` (Redis off for browser tests), migration 0050_accounting_and_bank_files.
+  Checked before committing: makemigrations --check clean, manage.py check clean, tsc clean, eslint 0 errors, `next build` OK (separate copy).
+- Known flaky under load: `components/FaceCaptureStage.test.tsx` (5 s timeout while backend tests run); passes when the machine is idle.
+- Still open: Phase 5 needs its own review and 4-part summary; the New-AI fix branch above is unpushed; the owner's open payroll decisions
+  (loss-of-pay basis, mid-period revision rule) are in docs/payroll/PAYROLL_PROGRESS.md section 7.

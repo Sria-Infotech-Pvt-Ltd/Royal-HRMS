@@ -1,6 +1,6 @@
 # Payroll engine (new) - progress and handoff
 
-Last updated: 2026-12-01. Branch: `feature/payroll-engine` (pushed; never merged to `New-AI`). Phases 1 to 4 are done (committed locally on this branch, NOT pushed); Phase 5 is next.
+Last updated: 2026-12-02. Branch: `feature/payroll-engine` (never merged INTO `New-AI`; `New-AI` WAS merged into it on 2026-12-02). Phases 1 to 4 are done and were pushed to GitHub on 2026-12-02 at the owner's request; Phase 5 (accounting, bank files, opening balances, reports) is in progress and was committed as a work-in-progress checkpoint. The 2026-12-01 rule below ("no push until full testing is complete") was overridden by the owner's explicit instruction to push.
 **WORKING RULES (owner, 2026-12-01): No push until full testing is complete. The user pushes manually. Claude does all testing
 (including human-style UI testing) and commits locally only, as checkpoints after each completed fix set and phase. No merges without asking.**
 Rule from the owner: **do not merge any other branch into `feature/payroll-engine` without asking first**, and stop after each phase with a 4-part summary (built / tests / assumptions and questions / deviations).
