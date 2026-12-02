@@ -7012,9 +7012,10 @@ results in docs/payroll/TEST_REPORT.md). Stop after Phase 4 with the 4-part summ
   pending-cycles view now answers someone who cannot approve with an empty list (not a 403), test expects that (owner did not choose between
   that and restoring the 403; revisit if the 403 is wanted).
 - DEPLOY NOTE: `.github/workflows/deploy.yml` runs ONLY on pushes to `New-AI`; `backend-tests.yml` runs on New-AI and demo. Pushing
-  `feature/payroll-engine` deploys nothing and starts no CI. The same three test fixes exist as ONE commit on top of origin/New-AI on the
-  LOCAL branch `fix/new-ai-ci-tests` (972b18ea, tested: 60 tests OK) - NOT pushed to New-AI (that would start a production deploy; waiting
-  for the owner's yes).
+  `feature/payroll-engine` deploys nothing and starts no CI. The same three test fixes were put as ONE commit on top of origin/New-AI
+  (972b18ea, tested: 60 tests OK) and PUSHED to `New-AI` on 2026-12-02 at the owner's yes (fast-forward 6c3ecbc7..972b18ea, test files
+  only). That push starts the automatic production deploy of New-AI's code (no payroll-engine code is in it). The local helper branch
+  `fix/new-ai-ci-tests` can be deleted. Check the deploy log on GitHub (the `gh` tool is not installed on this machine).
 - PUSH POLICY: notes of 2026-12-01 said payroll commits stay local until full testing is complete. On 2026-12-02 the owner asked to push, so
   Phases 3 and 4, the merge, the test fixes and the Phase 5 checkpoint went to origin/feature/payroll-engine. Test status at that point:
   docs/payroll/TEST_REPORT.md (2026-12-01): browser 56/56, backend 448/448, e2e bug list (frontend/e2e/bugs.json) 3 of 3 fixed.
@@ -7026,5 +7027,5 @@ results in docs/payroll/TEST_REPORT.md). Stop after Phase 4 with the 4-part summ
   reports, shadow, taxslab), `config/settings_e2e.py` (Redis off for browser tests), migration 0050_accounting_and_bank_files.
   Checked before committing: makemigrations --check clean, manage.py check clean, tsc clean, eslint 0 errors, `next build` OK (separate copy).
 - Known flaky under load: `components/FaceCaptureStage.test.tsx` (5 s timeout while backend tests run); passes when the machine is idle.
-- Still open: Phase 5 needs its own review and 4-part summary; the New-AI fix branch above is unpushed; the owner's open payroll decisions
+- Still open: Phase 5 needs its own review and 4-part summary; the owner's open payroll decisions
   (loss-of-pay basis, mid-period revision rule) are in docs/payroll/PAYROLL_PROGRESS.md section 7.
