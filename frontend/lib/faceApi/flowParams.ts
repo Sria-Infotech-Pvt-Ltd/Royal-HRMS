@@ -43,3 +43,14 @@ export function fillLightState(v2: boolean, cameraPreviewLive: boolean, lowLight
   const screenLight = v2 && cameraPreviewLive;
   return { screenLight, fillLight: screenLight && lowLight };
 }
+
+/**
+ * The page behind a face-capture window. While the camera preview is live (screenLight) it fades to white - the screen
+ * becomes a soft frontal light on the face - gradually, so the camera's auto-exposure follows smoothly; otherwise the
+ * usual dim overlay. Shared by Punch In/Out, employee registration and HR in-person registration so they stay identical.
+ */
+export function faceBackdropStyle(screenLight: boolean): { background: string; transition: string } {
+  return screenLight
+    ? { background: "#ffffff", transition: "background 1.6s ease-in" }
+    : { background: "rgba(0,0,0,0.55)", transition: "background 0.4s ease-out" };
+}

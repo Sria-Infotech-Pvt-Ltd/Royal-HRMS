@@ -241,7 +241,7 @@ export const EMPTY_COMPANY: CompanyData = {
   communication_address: "", communication_city: "", communication_state: "", communication_pin_code: "",
   default_currency: "INR", date_format: "DD-MM-YYYY", timezone: "Asia/Kolkata",
   financial_year_start_month: "April",
-  primary_email: "", website: "", official_phone: "", support_email: "", portal_url: "",
+  primary_email: "", website: "", official_phone: "", support_email: "", it_support_email: "", portal_url: "",
 };
 
 // ─── Financial year ───────────────────────────────────────────────────────────
@@ -559,6 +559,7 @@ export function validateCompany(f: CompanyData, isDraft = false): CompanyFieldEr
   if (f.official_phone && !PHONE_RE.test(f.official_phone)) e.official_phone = tr("Enter a valid phone number.");
   if (f.primary_email && !EMAIL_RE.test(f.primary_email))   e.primary_email  = tr("Enter a valid email address.");
   if (f.support_email && !EMAIL_RE.test(f.support_email))   e.support_email  = tr("Enter a valid email address.");
+  if (f.it_support_email && !EMAIL_RE.test(f.it_support_email)) e.it_support_email = tr("Enter a valid email address.");
   if (f.signatory_email && !EMAIL_RE.test(f.signatory_email)) e.signatory_email = tr("Enter a valid email address.");
 
   if (f.udyam_msme.trim() && !UDYAM_RE.test(f.udyam_msme.trim().toUpperCase()))

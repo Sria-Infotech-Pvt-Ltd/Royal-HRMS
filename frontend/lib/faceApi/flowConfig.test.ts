@@ -65,3 +65,21 @@ describe("FACE_FLOW_V2 selects the flow", () => {
     }
   });
 });
+
+describe("isFaceLoaderV2 (model-loading reliability layer)", () => {
+  afterEach(() => { vi.unstubAllEnvs(); });
+
+  it("is on by default and when set to anything but exactly 0", async () => {
+    const { isFaceLoaderV2 } = await import("./flowConfig");
+    for (const value of ["", "1", "true", "off", " 0", "00"]) {
+      vi.stubEnv("NEXT_PUBLIC_FACE_LOADER_V2", value);
+      expect(isFaceLoaderV2(), JSON.stringify(value)).toBe(true);
+    }
+  });
+
+  it("is off only with NEXT_PUBLIC_FACE_LOADER_V2=0", async () => {
+    const { isFaceLoaderV2 } = await import("./flowConfig");
+    vi.stubEnv("NEXT_PUBLIC_FACE_LOADER_V2", "0");
+    expect(isFaceLoaderV2()).toBe(false);
+  });
+});

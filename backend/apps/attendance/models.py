@@ -1061,8 +1061,10 @@ class AttendancePunch(models.Model):
                             conversation_clock_in_face) opens it for a
                             "taking facial proof" step when face verification
                             is mandatory, same as the manual ClockWidget does.
-                            Only 'mobile'/'biometric'/'manual'/'system' are
-                            genuinely camera-less and stay exempt below.
+                            'mobile' is face-checked too (the app must send a
+                            descriptor). 'biometric'/'manual'/'system' are
+                            written server-side only and never go through the
+                            employee punch endpoint.
 
     attendance_mode = 'office'          → validated against branch geofence
     attendance_mode = 'wfh'             → work from home, no geofence check

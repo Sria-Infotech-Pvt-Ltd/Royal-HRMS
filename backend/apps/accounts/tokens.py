@@ -24,6 +24,8 @@ def _volatile_claims(user) -> dict:
     logged out and back in — the user would keep being bounced to "change
     your password" even after the DB was already correct.
     """
+    from apps.payroll.signoff import has_pending_signoff
+
     return {
         'onboarding_status':     user.onboarding_status,
         'requires_self_service_onboarding': user.requires_self_service_onboarding,
@@ -32,6 +34,9 @@ def _volatile_claims(user) -> dict:
         'can_manage_branch':     can_manage_branch(user),
         'is_superuser':          user.is_superuser,
         'must_change_password':  user.must_change_password,
+        # A payroll attendance sign-off is waiting on this person: proxy.ts then opens Approvals for them even without an
+        # approval permission, so the sign-off email never points at a page they are kept out of.
+        'has_payroll_signoff':   has_pending_signoff(user),
     }
 
 

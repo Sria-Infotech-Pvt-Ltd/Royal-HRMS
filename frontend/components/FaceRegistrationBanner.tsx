@@ -59,7 +59,7 @@ export default function FaceRegistrationBanner() {
           <div style={{ fontSize: 12, color: "var(--on-variant)" }}>{message}</div>
         </div>
         {canAct && (
-          <button type="button" className="btn btn-primary btn-sm" suppressHydrationWarning onClick={() => setShowModal(true)}>
+          <button type="button" className="btn btn-filled btn-sm" suppressHydrationWarning onClick={() => setShowModal(true)}>
             <i className="ti ti-camera" /> {t("Register My Face")}
           </button>
         )}

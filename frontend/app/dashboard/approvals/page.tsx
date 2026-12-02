@@ -4,6 +4,8 @@ import { useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { usePermission, useAnyPermission } from "@/hooks/usePermission";
 import { useCurrentUser } from "@/hooks/useCurrentUser";
+import { useFetch } from "@/hooks/useFetch";
+import { API } from "@/lib/api/endpoints";
 import TeamApprovalsSection from "./_components/TeamApprovalsSection";
 import AttendanceApprovalTab from "./_components/AttendanceApprovalTab";
 import FaceRegistrationApprovalsTab from "./_components/FaceRegistrationApprovalsTab";
@@ -34,10 +36,14 @@ export default function ApprovalsPage() {
   // sign-off lives now that Leave Management no longer has its own "Attendance Approvals" tab. It is payroll.edit, not
   // payroll.view, because that is what the server requires (payroll/views/attendance_approval.py HR_PERMISSION): someone
   // with payroll.view only used to see the tab and then be told "Access denied".
-  const canApproveAttendance =
+  const holdsAttendanceAccess =
     user?.can_manage_team === true ||
     user?.is_superuser === true ||
     hasPayrollEdit;
+  // A cycle asks every reporting manager of a payroll-eligible employee to sign off, even one whose seat is not a team-manager
+  // seat (they get the email and the reminders). The server lists only this person's own assignments, so ask it.
+  const { data: assignedSignoffs } = useFetch<unknown[]>(user && !holdsAttendanceAccess ? API.payroll.pendingApprovalCycles : null);
+  const canApproveAttendance = holdsAttendanceAccess || (assignedSignoffs?.length ?? 0) > 0;
 
   // Timesheets: the assigned approver is usually the reporting manager (a team seat), or HR (leave.approve is what the HR
   // fallback is found by; timesheet.approve is the explicit grant). The server lists only the sheets this person may decide.

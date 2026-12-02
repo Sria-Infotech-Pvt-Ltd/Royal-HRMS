@@ -217,7 +217,7 @@ export default function ProfilePhotoModal({ onClose, onUploaded, hasExistingPhot
                 <video ref={videoRef} muted playsInline className="w-full h-full object-cover" style={{ transform: "scaleX(-1)" }} />
               </div>
               <canvas ref={canvasRef} className="hidden" />
-              <button className="btn btn-primary btn-sm mt-4" suppressHydrationWarning onClick={capture}>
+              <button className="btn btn-filled btn-sm mt-4" suppressHydrationWarning onClick={capture}>
                 <i className="ti ti-camera" /> {t("Capture")}
               </button>
             </div>
@@ -239,7 +239,7 @@ export default function ProfilePhotoModal({ onClose, onUploaded, hasExistingPhot
                 <button className="btn btn-ghost btn-sm" suppressHydrationWarning onClick={handleRetake} disabled={uploading}>
                   {mode === "camera" ? t("Retake") : t("Choose Another")}
                 </button>
-                <button className="btn btn-primary btn-sm" suppressHydrationWarning onClick={handleConfirm} disabled={uploading}>
+                <button className="btn btn-filled btn-sm" suppressHydrationWarning onClick={handleConfirm} disabled={uploading}>
                   {uploading
                     ? <><i className="ti ti-loader-2 animate-spin" /> {t("Uploading…")}</>
                     : <>{t("Use This Photo")}</>}

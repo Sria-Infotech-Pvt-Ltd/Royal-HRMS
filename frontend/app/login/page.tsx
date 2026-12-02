@@ -13,9 +13,11 @@ import LoginForm from "@/components/auth/LoginForm";
 import type { LoginFormValues } from "@/components/auth/LoginForm";
 import LoginHelpLine from "@/components/auth/LoginHelpLine";
 import LoginAppBadges from "@/components/auth/LoginAppBadges";
+import LoginSecurityNote from "@/components/auth/LoginSecurityNote";
+import LoginSupportStrip from "@/components/auth/LoginSupportStrip";
+import LoginWelcome from "@/components/auth/LoginWelcome";
 import LoginLegalNote from "@/components/auth/LoginLegalNote";
 import { API } from "@/lib/api/endpoints";
-import { VENDOR } from "@/lib/brand";
 import { useT } from "@/hooks/useI18n";
 import { useLoginBranding } from "@/hooks/useLoginBranding";
 
@@ -48,7 +50,7 @@ export default function LoginPage() {
   const [error, setError] = useState("");
   const [showForgot, setShowForgot] = useState(false);
   const [forgotSent, setForgotSent] = useState(false);
-  const { brandName, brandLogo, supportEmail } = useLoginBranding();
+  const { brandName, portalName, brandLogo, supportEmail, itSupportEmail } = useLoginBranding();
 
   async function handleSubmit({ email, password, rememberMe }: LoginFormValues) {
     if (!email.trim()) { setError(t("Please enter your email address.")); return; }
@@ -108,55 +110,50 @@ export default function LoginPage() {
     <div className="login-page-root">
       <div className="login-layout">
 
-        {/* Left panel: culture message and team photo, hidden on mobile */}
-        <LoginHero />
+        {/* Left: company logo, the headline and promise, the photo and what the company stands for. Only the logo shows on phones. */}
+        <LoginHero brandName={brandName} portalName={portalName} brandLogo={brandLogo} />
 
-        {/* Right panel — sign-in form */}
+        {/* Right: the sign-in card */}
         <div className="login-form-panel">
-          <div className="login-form-main">
-            <div className="login-form-inner">
+          <div className="login-card">
+            <LoginBrandLockup />
+            <LoginWelcome portalName={portalName} />
 
-              <LoginBrandLockup brandName={brandName} brandLogo={brandLogo} />
+            {error && (
+              <div className="login-error-banner" role="alert">
+                <span aria-hidden="true">⚠</span> {error}
+              </div>
+            )}
 
-              <h1 className="login-title">{t("Welcome back")}</h1>
-              <p className="login-subtitle">{t("Sign in to your employee workspace")}</p>
+            {showForgot ? (
+              <ForgotPasswordForm
+                onBack={() => { setShowForgot(false); setForgotSent(false); }}
+                sent={forgotSent}
+                onSend={() => setForgotSent(true)}
+              />
+            ) : (
+              <LoginForm
+                isLoading={isLoading}
+                onSubmit={handleSubmit}
+                onFieldFocus={() => setError("")}
+                onForgotPassword={() => setShowForgot(true)}
+              />
+            )}
 
-              {/* Error banner */}
-              {error && (
-                <div className="login-error-banner" role="alert">
-                  <span aria-hidden="true">⚠</span> {error}
-                </div>
-              )}
-
-              {showForgot ? (
-                <ForgotPasswordForm
-                  onBack={() => { setShowForgot(false); setForgotSent(false); }}
-                  sent={forgotSent}
-                  onSend={() => setForgotSent(true)}
-                />
-              ) : (
-                <LoginForm
-                  isLoading={isLoading}
-                  onSubmit={handleSubmit}
-                  onFieldFocus={() => setError("")}
-                  onForgotPassword={() => setShowForgot(true)}
-                />
-              )}
-
-              <LoginHelpLine supportEmail={supportEmail} />
-              <LoginAppBadges />
-              <LoginLegalNote />
-
-            </div>
-          </div>
-
-          <div className="login-form-footer">
-            <span>{t("Powered by {brand}", { brand: VENDOR.name })}</span>
-            <div className="login-form-footer-lang"><LoginLanguageSwitch /></div>
+            <LoginSecurityNote />
           </div>
         </div>
 
       </div>
+
+      <LoginSupportStrip />
+
+      <footer className="login-footer">
+        <LoginHelpLine supportEmail={supportEmail} itSupportEmail={itSupportEmail} />
+        <LoginLegalNote />
+        <LoginAppBadges />
+        <div className="login-form-footer-lang"><LoginLanguageSwitch /></div>
+      </footer>
     </div>
   );
 }

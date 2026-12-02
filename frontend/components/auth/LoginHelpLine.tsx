@@ -1,25 +1,37 @@
 "use client";
 
-// "Need help? Contact HR / IT support" under the sign-in form. Rendered only when the company has set a support email in Company Info.
+// "Need help?" in the sign-in page footer, with "Contact HR" and "IT Support". Each link opens an email to the address set in Company Info
+// (HR support email, IT support email); a link with no address is left out, and with neither the whole block is hidden.
 
 import { useT } from "@/hooks/useI18n";
-import { HeadsetIcon } from "@/components/auth/LoginIcons";
+import { HeadsetIcon, LockIcon } from "@/components/auth/LoginIcons";
 
 interface LoginHelpLineProps {
-  /** The support email from the public branding response; nothing is shown when it is empty. */
+  /** Company Info > HR support email, or null. */
   supportEmail: string | null;
+  /** Company Info > IT support email, or null. */
+  itSupportEmail: string | null;
 }
 
-export default function LoginHelpLine({ supportEmail }: LoginHelpLineProps) {
+/** Encoded, so an address containing "?" or "&" cannot add hidden cc/bcc/subject fields to the email it opens. */
+function mailtoLink(address: string): string {
+  return `mailto:${encodeURIComponent(address).replace(/%40/g, "@")}`;
+}
+
+export default function LoginHelpLine({ supportEmail, itSupportEmail }: LoginHelpLineProps) {
   const t = useT();
-  const address = supportEmail?.trim();
-  if (!address) return null;
+  const hrAddress = supportEmail?.trim();
+  const itAddress = itSupportEmail?.trim();
+  if (!hrAddress && !itAddress) return null;
 
   return (
-    <p className="login-help">
-      <HeadsetIcon />
-      <span>{t("Need help signing in?")}</span>
-      <a href={`mailto:${address}`}>{t("Contact HR / IT support")}</a>
-    </p>
+    <div className="login-help">
+      <p className="login-help-title"><span>{t("Need help?")}</span></p>
+      <div className="login-help-links">
+        {hrAddress && <a href={mailtoLink(hrAddress)}><HeadsetIcon />{t("Contact HR")}</a>}
+        {hrAddress && itAddress && <span className="login-help-divider" aria-hidden="true" />}
+        {itAddress && <a href={mailtoLink(itAddress)}><LockIcon />{t("IT Support")}</a>}
+      </div>
+    </div>
   );
 }

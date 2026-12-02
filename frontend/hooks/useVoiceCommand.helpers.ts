@@ -2,6 +2,7 @@ import clientApi from "@/lib/clientApi";
 import { API } from "@/lib/api/endpoints";
 import type { VoiceParseResult } from "@/types/voice";
 import { voiceLockoutNotice } from "@/lib/voiceLockout";
+import { acquirePunchPosition, isGeoPermissionDenied } from "@/lib/geolocation";
 import { READING_MS_PER_WORD, MIN_READING_TIME_MS, LOCATION_UNSUPPORTED_MESSAGE, LOCATION_PERMISSION_DENIED_MESSAGE, LOCATION_UNAVAILABLE_MESSAGE } from "./useVoiceCommand.constants";
 import type { VoiceParseOutcome, VoiceParseExtra, LocationResult, FaceProofPendingResult } from "./useVoiceCommand.types";
 
@@ -68,26 +69,19 @@ export function applyFaceLockoutGuard(outcome: VoiceParseOutcome, lockoutSeconds
   };
 }
 
-// Same navigator.geolocation call useClockWidget.ts's office-mode branch
-// makes, with the same three error strings — this is the one-time retry
-// prompted by a geofencing rejection, not a proactive background capture.
-export function captureLocationOrErrorMessage(): Promise<LocationResult> {
+// Same position reading the punch buttons use (lib/geolocation.ts: a recent fix first, a fresh precise lock only when
+// needed), with the same error strings - this is the one-time retry prompted by a geofencing rejection, not a
+// proactive background capture.
+export async function captureLocationOrErrorMessage(): Promise<LocationResult> {
   if (typeof navigator === "undefined" || !("geolocation" in navigator)) {
-    return Promise.resolve({ errorMessage: LOCATION_UNSUPPORTED_MESSAGE });
+    return { errorMessage: LOCATION_UNSUPPORTED_MESSAGE };
   }
-
-  return new Promise((resolve) => {
-    navigator.geolocation.getCurrentPosition(
-      (pos) => resolve({ latitude: pos.coords.latitude, longitude: pos.coords.longitude }),
-      (geoErr: GeolocationPositionError) => {
-        resolve({
-          errorMessage:
-            geoErr.code === 1 ? LOCATION_PERMISSION_DENIED_MESSAGE : LOCATION_UNAVAILABLE_MESSAGE,
-        });
-      },
-      { timeout: 10000, maximumAge: 0 }
-    );
-  });
+  try {
+    const pos = await acquirePunchPosition(navigator.geolocation);
+    return { latitude: pos.coords.latitude, longitude: pos.coords.longitude };
+  } catch (geoErr: unknown) {
+    return { errorMessage: isGeoPermissionDenied(geoErr) ? LOCATION_PERMISSION_DENIED_MESSAGE : LOCATION_UNAVAILABLE_MESSAGE };
+  }
 }
 
 export function getSpeechRecognitionConstructor(): SpeechRecognitionConstructor | null {

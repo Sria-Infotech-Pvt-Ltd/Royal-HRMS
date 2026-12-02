@@ -146,7 +146,7 @@ class PunchService:
 
         punch_data keys (all from validated serializer):
           punch_type      — 'IN' | 'OUT'
-          source          — 'web' | 'mobile' | 'biometric' | 'manual' | 'voice'
+          source          — 'web' | 'mobile' | 'voice' (self-service only; never exempts a face check)
           attendance_mode — 'office' | 'wfh' | 'field' | ...
           latitude        — float or None
           longitude       — float or None
@@ -229,8 +229,8 @@ class PunchService:
         if not geo.is_allowed:
             raise PermissionError(geo.rejection_message)
 
-        # ── Face verification (web/voice only, only when employee has an
-        #    approved registration) ────────────────────────────────────────────
+        # ── Face verification (every source, IN and OUT, when Face ID is on;
+        #    see FaceVerificationService.verify_for_punch) ─────────────────────
         face = FaceVerificationService.verify_for_punch(
             employee, source, punch_data.get('face_embedding'),
             capture_session_id=punch_data.get('capture_session_id') or '',

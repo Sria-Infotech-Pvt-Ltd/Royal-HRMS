@@ -41,7 +41,7 @@ export default function ProfileFaceIdCard({ faceCardState, message, canSelfRegis
           </div>
         </div>
         {canAct && (
-          <button type="button" className="btn btn-primary btn-sm" suppressHydrationWarning onClick={onRegister}>
+          <button type="button" className="btn btn-filled btn-sm" suppressHydrationWarning onClick={onRegister}>
             <i className="ti ti-camera" /> {faceCardState === "approved" || faceCardState === "rejected" ? t("Update My Face") : t("Register My Face")}
           </button>
         )}

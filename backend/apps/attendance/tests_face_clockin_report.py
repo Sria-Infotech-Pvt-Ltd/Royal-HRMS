@@ -61,6 +61,22 @@ class FaceClockinReportTests(TestCase):
         self.assertIn('Windows: 100.0% of 1', out)
         self.assertIn('Android: 0.0% of 1', out)
 
+    def test_model_loading_wait_and_cache_figures(self):
+        _telemetry(self.user, details={'models_wait_ms': 0, 'models_cache': 'hit', 'loader_v2': True})
+        _telemetry(self.user, details={'models_wait_ms': 50, 'models_cache': 'hit', 'loader_v2': True})
+        _telemetry(self.user, details={'models_wait_ms': 4000, 'models_cache': 'miss', 'detector_input_160': True})
+        _telemetry(self.user, details={})   # a session from before this telemetry existed: left out, no error
+        out = _run()
+        self.assertIn('Waiting for face models: median 0.1s, 90th percentile 4.0s', out)
+        self.assertIn('already loaded (<= 0.1s) in 66.7% of 3 sessions', out)
+        self.assertIn('Model files from browser cache: hit=2, miss=1', out)
+        self.assertIn('cheaper_preview_detector=1', out)
+        self.assertIn('loader_v2_on=2', out)
+
+    def test_no_model_loading_line_without_that_telemetry(self):
+        _telemetry(self.user)
+        self.assertNotIn('Waiting for face models', _run())
+
     def test_register_sessions_and_old_rows_are_excluded(self):
         _telemetry(self.user, purpose='register')
         old = _telemetry(self.user)

@@ -151,3 +151,20 @@ class PayrollCostTrendTests(TestCase):
         # Exact decimal strings (money is never sent as a float).
         self.assertIn('80000.00', amounts)
         self.assertNotIn('999999.00', amounts)
+
+    def test_several_cycles_in_one_month_are_one_point(self):
+        # e.g. one cycle per branch, or an off-cycle run: two cycles starting in the same month must not
+        # produce two points with the same label (the chart keys its bars on it).
+        today = datetime.date.today()
+        first = _make_cycle(today.replace(day=1), self.admin)
+        second = _make_cycle(today.replace(day=15), self.admin, status=PayrollCycle.STATUS_CLOSED)
+        _make_payslip(self.employee, first, Decimal('50000'))
+        _make_payslip(make_user('payroll-trend-emp3@test.com'), second, Decimal('20000'))
+
+        resp = self.client.get('/api/dashboard/trends/payroll-cost/')
+        self.assertEqual(resp.status_code, 200, resp.data)
+        series = resp.data['data']['series']
+        self.assertEqual(len(series), 1)
+        self.assertEqual(series[0]['label'], today.strftime('%b %Y'))
+        self.assertEqual(series[0]['month'], today.strftime('%Y-%m'))
+        self.assertEqual(series[0]['amount'], '70000.00')

@@ -1,11 +1,9 @@
 "use client";
 
-import { useState } from "react";
-import { useClockWidget } from "@/hooks/useClockWidget";
+import { usePunchFlow } from "@/hooks/usePunchFlow";
 import { useTodayAttendanceMode } from "@/hooks/useTodayAttendanceMode";
 import FaceVerificationModal from "@/components/FaceVerificationModal";
 import { formatLockoutCountdown } from "@/lib/faceApi/lockout";
-import type { PunchLocation } from "@/types/attendance";
 import { totalAfterPunchOut } from "@/lib/workedTime";
 import { useAfterMount } from "@/hooks/useAfterMount";
 import { tr } from "@/lib/i18n/tr";
@@ -35,40 +33,15 @@ function browserDate(): string {
 
 export default function ClockWidget() {
   const clientDate = useAfterMount(browserDate, "");
-  const {
-    session, isLoading, isPunching, isLocating, faceVerificationRequired, prepareLocation, punch,
-    ensureFaceReady, isLockedOut, lockoutSecondsRemaining,
-  } = useClockWidget();
-  const [showFaceModal, setShowFaceModal] = useState(false);
-  const [pendingLocation, setPendingLocation] = useState<PunchLocation | null>(null);
-
   // No manual office/WFH toggle: the mode follows whether today is inside an approved WFH request (see useTodayAttendanceMode).
   const MODE = useTodayAttendanceMode();
+  // The punch sequence (face gate, camera at once with the geofence check alongside, stale-attempt guards) is shared
+  // with the dashboard punch button - see usePunchFlow.
+  const {
+    session, isLoading, isPunching, isLocating, isClockedIn, isBusy, isLockedOut, lockoutSecondsRemaining, handlePunch, faceModal,
+  } = usePunchFlow({ mode: MODE });
 
-  const isClockedIn = session?.is_clocked_in ?? false;
   const isDayComplete = session?.is_day_complete ?? false;
-
-  async function handlePunch() {
-    // Not registered / pending / rejected: stop here with the server's instruction. No location request, no camera.
-    if (!ensureFaceReady()) return;
-
-    // Location is fetched and geofence-validated BEFORE face verification —
-    // same order the voice clock-in/out flow enforces.
-    const { ok, location } = await prepareLocation(MODE);
-    if (!ok) return;
-
-    if (faceVerificationRequired) {
-      setPendingLocation(location);
-      setShowFaceModal(true);
-      return;
-    }
-    await punch(isClockedIn ? "OUT" : "IN", MODE, location);
-  }
-
-  async function handleFaceCaptured(embedding: number[], livenessScore: number, captureSessionId: string) {
-    setShowFaceModal(false);
-    await punch(isClockedIn ? "OUT" : "IN", MODE, pendingLocation, embedding, livenessScore, captureSessionId);
-  }
 
   const punches    = session?.punches ?? [];
   const latestIn   = [...punches].reverse().find(p => p.type === "IN");
@@ -137,14 +110,14 @@ export default function ClockWidget() {
           </div>
         ) : (
         <button
-          onClick={handlePunch}
-          disabled={isPunching || isLockedOut}
+          onClick={() => void handlePunch()}
+          disabled={isBusy}
           style={{
-            width: "100%", height: 44, borderRadius: 8, border: "none", cursor: isPunching || isLockedOut ? "not-allowed" : "pointer",
+            width: "100%", height: 44, borderRadius: 8, border: "none", cursor: isBusy ? "not-allowed" : "pointer",
             background: isClockedIn ? "var(--error)" : "var(--success)",
             color: "#fff", fontSize: 14, fontWeight: 700, marginBottom: 16,
             display: "flex", alignItems: "center", justifyContent: "center", gap: 8,
-            opacity: isPunching || isLockedOut ? 0.7 : 1, transition: "background 0.15s, opacity 0.15s",
+            opacity: isBusy ? 0.7 : 1, transition: "background 0.15s, opacity 0.15s",
           }}
         >
           {isLockedOut
@@ -177,11 +150,7 @@ export default function ClockWidget() {
         )}
       </div>
 
-      <FaceVerificationModal
-        isOpen={showFaceModal}
-        onCaptured={handleFaceCaptured}
-        onClose={() => setShowFaceModal(false)}
-      />
+      <FaceVerificationModal {...faceModal} />
     </>
   );
 }

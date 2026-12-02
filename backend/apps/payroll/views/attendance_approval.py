@@ -41,11 +41,19 @@ def _can_view_approvals(user):
     return _is_manager(user) or _is_hr(user)
 
 
+def _is_assigned_to(user, cycle) -> bool:
+    """True when the cycle has a sign-off row for this user. Rows are created for every reporting manager of a payroll-eligible
+    employee (_cycle_attendance_managers), whether or not their seat is a team-manager seat, and the cycle waits on each of them
+    — so the row itself is what lets them open the cycle and approve (AttendanceApprovalView already accepts it). Without this a
+    reporting manager on a seat without can_manage_team was emailed every day and shown nothing to approve."""
+    return ManagerAttendanceApproval.objects.filter(cycle=cycle, manager=user).exists()
+
+
 class AttendancePendingCyclesView(APIView):
     """Cycles awaiting attendance approval for the current user.
 
-    Managers additionally see cycles where their own ManagerAttendanceApproval
-    row is still pending (approved_at=null). HR (anyone with payroll.edit,
+    Anyone sees the cycles where their own ManagerAttendanceApproval row is
+    still pending (approved_at=null) — an empty list when they have none. HR (anyone with payroll.edit,
     including a superuser via has_perm's bypass) always sees every
     attendance_pending cycle in their scope — this is what lets HR/Admin
     approve a cycle directly when no manager has team-lead rights configured
@@ -60,16 +68,11 @@ class AttendancePendingCyclesView(APIView):
 
     def get(self, request):
         user = request.user
-        if not _can_view_approvals(user):
-            return error('Access denied.', http_status=403)
 
-        cycle_ids: set = set()
-
-        if _is_manager(user):
-            cycle_ids |= set(ManagerAttendanceApproval.objects.filter(
-                manager=user,
-                approved_at__isnull=True,
-            ).values_list('cycle_id', flat=True))
+        # Only the caller's own assignments, so this is safe for everyone; the Approvals page uses it to decide whether a
+        # reporting manager without a team-manager seat gets the Attendance Approval tab. Same rows the sign-off emails go to.
+        from apps.payroll.signoff import pending_signoffs
+        cycle_ids: set = set(pending_signoffs().filter(manager=user).values_list('cycle_id', flat=True))
 
         if _is_hr(user):
             hr_cycles = PayrollCycle.objects.filter(
@@ -102,7 +105,7 @@ class AttendancePendingCyclesView(APIView):
 class CycleAttendanceSummaryView(APIView):
     """Team attendance breakdown for a payroll cycle period.
 
-    Managers see only their direct reportees.
+    Managers (and anyone assigned a sign-off row on this cycle) see only their direct reportees.
     HR sees everyone.
     Also returns per-manager approval status for the cycle.
     """
@@ -110,10 +113,9 @@ class CycleAttendanceSummaryView(APIView):
     permission_classes = [IsAuthenticated]
 
     def get(self, request, pk):
-        if not _can_view_approvals(request.user):
-            return error('Access denied.', http_status=403)
-
         cycle = get_object_or_404(PayrollCycle, pk=pk)
+        if not (_can_view_approvals(request.user) or _is_assigned_to(request.user, cycle)):
+            return error('Access denied.', http_status=403)
 
         from apps.attendance.models import AttendanceRecord
 
@@ -122,7 +124,7 @@ class CycleAttendanceSummaryView(APIView):
             employee__is_active=True,
         ).select_related('employee')
 
-        if _is_manager(request.user) and not _is_hr(request.user):
+        if not _is_hr(request.user):
             # Always scope to direct reportees — a manager with no reportees
             # configured must see an empty table, never every employee.
             records = records.filter(employee__reporting_manager=request.user)
@@ -209,10 +211,9 @@ class CycleEmployeeDailyView(APIView):
     permission_classes = [IsAuthenticated]
 
     def get(self, request, pk, employee_pk):
-        if not _can_view_approvals(request.user):
-            return error('Access denied.', http_status=403)
-
         cycle = get_object_or_404(PayrollCycle, pk=pk)
+        if not (_can_view_approvals(request.user) or _is_assigned_to(request.user, cycle)):
+            return error('Access denied.', http_status=403)
 
         import uuid as _uuid_mod
         from django.contrib.auth import get_user_model
@@ -226,8 +227,8 @@ class CycleEmployeeDailyView(APIView):
         if not employee:
             return error('Employee not found.', http_status=404)
 
-        # Managers can only drill into their own direct reportees
-        if _is_manager(request.user) and not _is_hr(request.user):
+        # Managers (and assigned sign-off holders) can only drill into their own direct reportees
+        if not _is_hr(request.user):
             if employee.reporting_manager_id != request.user.pk:
                 return error('Access denied.', http_status=403)
 

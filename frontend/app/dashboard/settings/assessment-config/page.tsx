@@ -193,7 +193,7 @@ export default function AssessmentConfigPage() {
               <button className="btn btn-ghost" onClick={() => setEditing(null)} disabled={saving}>
                 {t("Cancel")}
               </button>
-              <button className="btn btn-primary" onClick={handleSave} disabled={saving}>
+              <button className="btn btn-filled" onClick={handleSave} disabled={saving}>
                 {saving ? <><i className="ti ti-loader-2 spin" /> {t("Saving…")}</> : t("Save")}
               </button>
             </>

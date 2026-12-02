@@ -231,7 +231,7 @@ export default function PayrollRunDetailPage({ params }: { params: Promise<{ id:
           {canDownloadEcr && (
             <>
               <button
-                className="btn btn-primary"
+                className="btn btn-filled"
                 onClick={downloadEcr}
                 disabled={downloading}
                 style={{ display: "flex", alignItems: "center", gap: 6 }}

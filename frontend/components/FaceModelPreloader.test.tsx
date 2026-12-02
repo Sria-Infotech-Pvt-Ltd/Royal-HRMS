@@ -2,16 +2,21 @@
 import { act, cleanup, render } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import FaceModelPreloader, { START_DELAY_MS } from "./FaceModelPreloader";
+import { __resetPreloadForTests } from "@/lib/faceApi/preload";
 
 const loadFaceApiModels = vi.fn(() => Promise.resolve());
 let isMandatory = true;
-vi.mock("@/lib/faceApi/loadModels", () => ({ loadFaceApiModels: () => loadFaceApiModels() }));
+vi.mock("@/lib/faceApi/loadModels", () => ({
+  loadFaceApiModels: () => loadFaceApiModels(),
+  getModelLoadState: () => "idle",
+}));
 vi.mock("@/hooks/useFaceVerificationStatus", () => ({ useFaceVerificationStatus: () => ({ isMandatory }) }));
 
 beforeEach(() => {
   vi.useFakeTimers();
   loadFaceApiModels.mockClear();
   isMandatory = true;
+  __resetPreloadForTests();
 });
 afterEach(() => { cleanup(); vi.useRealTimers(); });
 
