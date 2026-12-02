@@ -1609,6 +1609,8 @@ class Company(models.Model):
     official_phone = models.CharField(max_length=15, blank=True)
     # Shown on the sign-in page as "Need help? Contact HR / IT support" (public, before sign-in). Blank hides the line.
     support_email  = models.EmailField(blank=True)
+    # Shown on the sign-in page as "IT Support" next to "Contact HR" (public, before sign-in). Blank hides it.
+    it_support_email = models.EmailField(blank=True)
     portal_url     = models.CharField(
                          max_length=255, blank=True,
                          help_text='Employee onboarding portal URL sent in invitation emails.',

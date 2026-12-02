@@ -11,16 +11,22 @@ const FALLBACK_BRAND_NAME = "Aira HRMS";
 
 interface PublicBranding {
   company_name: string | null;
+  trade_name?: string | null;
   logo_url: string | null;
   support_email?: string | null;
+  it_support_email?: string | null;
 }
 
 export interface LoginBranding {
   brandName: string;
+  /** The short name people use (Company Info > Trade name, e.g. "SRIA"), or null: it names the portal ("SRIA Employee Portal"). */
+  portalName: string | null;
   /** null when the company has not uploaded a logo. */
   brandLogo: string | null;
-  /** null when the company has not set a support email. */
+  /** "Contact HR" on the sign-in page; null when not set in Company Info. */
   supportEmail: string | null;
+  /** "IT Support" on the sign-in page; null when not set in Company Info. */
+  itSupportEmail: string | null;
 }
 
 export function useLoginBranding(): LoginBranding {
@@ -28,7 +34,9 @@ export function useLoginBranding(): LoginBranding {
   const { data } = useFetch<PublicBranding>(API.companyPublicBranding);
   return {
     brandName: data?.company_name || FALLBACK_BRAND_NAME,
+    portalName: data?.trade_name?.trim() || null,
     brandLogo: data?.logo_url || null,
     supportEmail: data?.support_email?.trim() || null,
+    itSupportEmail: data?.it_support_email?.trim() || null,
   };
 }

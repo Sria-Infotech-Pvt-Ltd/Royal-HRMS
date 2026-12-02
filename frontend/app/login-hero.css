@@ -1,4 +1,5 @@
-/* Sign-in page: the left hero panel (components/auth/LoginHero.tsx). Hidden on phones (rule at the end of this file, so it wins over display:flex above). */
+/* Sign-in page: the left hero (components/auth/LoginHero.tsx). The team photo fills the panel; a dark veil on the left keeps the white
+   headline readable; a white band at the foot carries the module strip and the mission line. Hidden on phones (rule at the end). */
 
 .login-hero {
   position: relative;
@@ -6,106 +7,146 @@
   overflow: hidden;
   display: flex;
   flex-direction: column;
-  justify-content: space-between;
-  padding: clamp(32px, 5vw, 88px) clamp(28px, 5vw, 96px) clamp(28px, 4vh, 48px);
+  padding: clamp(24px, 3.2vw, 48px) clamp(28px, 4vw, 64px) 0;
   color: #fff;
-  background: #1b0d45;
+  background: #2a1760;
 }
 
 .login-hero-img {
-  object-fit: cover;
-  object-position: 60% center;
-  z-index: -3;
+  position: absolute;
+  top: 0;
+  right: 0;
+  height: 100%;
+  width: auto;
+  max-width: none;
+  z-index: -2;
 }
 
-/* Dark purple veil, heavier on the left and at the bottom so the white text always reads. */
 .login-hero-veil {
   position: absolute;
   inset: 0;
-  z-index: -2;
+  z-index: -1;
   background:
-    linear-gradient(0deg, rgba(27, 13, 69, 0.92) 0%, rgba(27, 13, 69, 0.35) 40%, rgba(27, 13, 69, 0) 65%),
-    linear-gradient(90deg, rgba(27, 13, 69, 0.88) 0%, rgba(48, 20, 110, 0.55) 42%, rgba(48, 20, 110, 0) 75%);
+    linear-gradient(180deg, rgba(255, 255, 255, 0) 58%, rgba(248, 245, 255, 0.92) 78%, #f8f5ff 86%),
+    linear-gradient(90deg, #2a1760 0%, #2a1760 26%, rgba(42, 23, 96, 0.88) 42%, rgba(42, 23, 96, 0.5) 56%, rgba(42, 23, 96, 0) 72%);
 }
 
-.login-hero-wave {
-  position: absolute;
-  left: 0;
-  bottom: 0;
-  z-index: -1;
-  width: 100%;
-  height: 34%;
-  pointer-events: none;
+.login-hero-top {
+  min-height: 64px;
+}
+
+/* The company logo is drawn for a light background, so it sits on a white chip over the photo. */
+.login-hero-logo {
+  height: 78px;
+  width: auto;
+  max-width: 220px;
+  object-fit: contain;
+  padding: 6px 14px;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.94);
+  box-shadow: 0 6px 20px rgba(10, 6, 30, 0.25);
+}
+
+.login-hero-copy {
+  margin-top: clamp(20px, 6vh, 64px);
+  max-width: 520px;
 }
 
 .login-hero-title {
-  font-size: clamp(34px, 3.8vw, 64px);
-  line-height: 1.08;
-  letter-spacing: -0.03em;
-  font-weight: 800;
   margin: 0;
-  max-width: 680px;
+  font-size: clamp(36px, 4.1vw, 66px);
+  font-weight: 800;
+  line-height: 1.04;
+  letter-spacing: -0.035em;
+  text-shadow: 0 2px 18px rgba(10, 6, 30, 0.35);
 }
 
 .login-hero-title span {
-  color: #c084fc; /* fallback where background-clip:text is unsupported */
-  background: linear-gradient(90deg, #c084fc, #a855f7 60%, #d8b4fe);
-  -webkit-background-clip: text;
-  background-clip: text;
-  -webkit-text-fill-color: transparent;
+  color: #d8b4fe;
+}
+
+.login-hero-tagline {
+  margin: 14px 0 0;
+  text-shadow: 0 1px 10px rgba(10, 6, 30, 0.45);
+  font-size: clamp(15px, 1.35vw, 20px);
+  font-weight: 600;
 }
 
 .login-hero-bar {
-  width: 104px;
+  width: 80px;
   height: 5px;
   border-radius: 3px;
-  margin: 26px 0 24px;
-  background: linear-gradient(90deg, #7c3aed, #a855f7);
+  margin: 20px 0;
+  background: linear-gradient(90deg, #a855f7, #7c3aed);
 }
 
 .login-hero-lead {
-  max-width: 440px;
-  font-size: clamp(16px, 1.45vw, 22px);
-  line-height: 1.5;
-  color: #fff;
   margin: 0;
+  text-shadow: 0 1px 10px rgba(10, 6, 30, 0.45);
+  max-width: 330px;
+  font-size: clamp(14px, 1.15vw, 17px);
+  line-height: 1.5;
+  color: rgba(255, 255, 255, 0.94);
 }
 
-.login-hero-values {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: stretch;
+.login-hero-bottom {
+  margin-top: auto;
+  padding-bottom: clamp(18px, 2.6vh, 30px);
+  color: #1e1b4b;
+}
+
+.login-hero-modules {
   list-style: none;
-  margin: 0 0 clamp(40px, 9vh, 96px);
+  margin: 0 0 18px;
   padding: 0;
+  display: flex;
+  max-width: 900px;
 }
 
-.login-hero-values li {
+/* Six equal columns on one row; a long label wraps inside its own column instead of pushing the row onto two lines. */
+.login-hero-modules li {
+  flex: 1 1 0;
+  min-width: 0;
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 8px;
-  padding: 2px clamp(14px, 2vw, 32px);
-  font-size: 14px;
-  font-weight: 500;
+  gap: 6px;
+  padding: 0 8px;
+  font-size: clamp(11.5px, 0.85vw, 13px);
+  font-weight: 600;
   text-align: center;
 }
 
-.login-hero-values li:first-child {
-  padding-left: 0;
+.login-hero-modules li + li {
+  border-left: 1px solid #d9d0f2;
 }
 
-.login-hero-values li + li {
-  border-left: 1px solid rgba(255, 255, 255, 0.4);
+.login-hero-modules svg {
+  width: 30px;
+  height: 30px;
+  color: #6d28d9;
 }
 
-.login-hero-values svg {
-  width: 34px;
-  height: 34px;
-  color: #e9d5ff;
+.login-hero-mission {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin: 0;
+  font-size: clamp(13px, 1.05vw, 16px);
+  color: #312e81;
 }
 
-/* No hero on phones — the form comes first */
+.login-hero-mission-pill {
+  flex-shrink: 0;
+  padding: 7px 18px;
+  border-radius: 999px;
+  background: #5b21b6;
+  color: #fff;
+  font-weight: 600;
+}
+
+
+/* No hero on phones: the sign-in card comes first */
 @media (max-width: 768px) {
   .login-hero {
     display: none;

@@ -15,7 +15,6 @@ import LoginHelpLine from "@/components/auth/LoginHelpLine";
 import LoginAppBadges from "@/components/auth/LoginAppBadges";
 import LoginLegalNote from "@/components/auth/LoginLegalNote";
 import { API } from "@/lib/api/endpoints";
-import { VENDOR } from "@/lib/brand";
 import { useT } from "@/hooks/useI18n";
 import { useLoginBranding } from "@/hooks/useLoginBranding";
 
@@ -48,7 +47,7 @@ export default function LoginPage() {
   const [error, setError] = useState("");
   const [showForgot, setShowForgot] = useState(false);
   const [forgotSent, setForgotSent] = useState(false);
-  const { brandName, brandLogo, supportEmail } = useLoginBranding();
+  const { brandName, portalName, brandLogo, supportEmail, itSupportEmail } = useLoginBranding();
 
   async function handleSubmit({ email, password, rememberMe }: LoginFormValues) {
     if (!email.trim()) { setError(t("Please enter your email address.")); return; }
@@ -108,20 +107,22 @@ export default function LoginPage() {
     <div className="login-page-root">
       <div className="login-layout">
 
-        {/* Left panel: culture message and team photo, hidden on mobile */}
-        <LoginHero />
+        {/* Left: logo, portal promise, team photo, what the portal covers, mission. Hidden on phones. */}
+        <LoginHero brandName={brandName} portalName={portalName} brandLogo={brandLogo} />
 
-        {/* Right panel — sign-in form */}
+        {/* Right: the sign-in card */}
         <div className="login-form-panel">
           <div className="login-form-main">
-            <div className="login-form-inner">
+            <div className="login-card">
 
               <LoginBrandLockup brandName={brandName} brandLogo={brandLogo} />
 
-              <h1 className="login-title">{t("Welcome back")}</h1>
-              <p className="login-subtitle">{t("Sign in to your employee workspace")}</p>
+              <h1 className="login-title">
+                {t("Welcome to")}<br />
+                <span>{portalName ? `${portalName} ` : ""}{t("Employee Portal")}</span>
+              </h1>
+              <p className="login-subtitle">{t("Sign in to access your work, people and growth space.")}</p>
 
-              {/* Error banner */}
               {error && (
                 <div className="login-error-banner" role="alert">
                   <span aria-hidden="true">⚠</span> {error}
@@ -143,16 +144,14 @@ export default function LoginPage() {
                 />
               )}
 
-              <LoginHelpLine supportEmail={supportEmail} />
+              <LoginHelpLine supportEmail={supportEmail} itSupportEmail={itSupportEmail} />
+            </div>
+
+            <div className="login-below-card">
               <LoginAppBadges />
               <LoginLegalNote />
-
+              <div className="login-form-footer-lang"><LoginLanguageSwitch /></div>
             </div>
-          </div>
-
-          <div className="login-form-footer">
-            <span>{t("Powered by {brand}", { brand: VENDOR.name })}</span>
-            <div className="login-form-footer-lang"><LoginLanguageSwitch /></div>
           </div>
         </div>
 

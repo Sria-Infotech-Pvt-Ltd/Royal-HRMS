@@ -71,3 +71,8 @@ class PublicBrandingSupportEmailTests(TestCase):
         company.save()
         cache.clear()  # the company row is cached
         self.assertEqual(APIClient().get(url).json()['data']['support_email'], 'help@example.com')
+
+    def test_trade_name_and_it_support_email_published(self):
+        Company.objects.create(company_name='Test Co Private Limited', trade_name='TESTCO', it_support_email='it@example.com')
+        data = APIClient().get(reverse('company-public-branding')).json()['data']
+        self.assertEqual((data['trade_name'], data['it_support_email']), ('TESTCO', 'it@example.com'))
