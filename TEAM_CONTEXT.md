@@ -6975,3 +6975,14 @@ Tests renamed: tests_face_templates_review.py -> tests_face_templates.py.
 Kept unchanged per user: everything else from Phases 1b-4. Decision 2 (server-side frame check): never built.
 Decision 3: no model file and no offline comparison (user: do not build it). Consent: internal use only for now.
 Alternative for borderline cases: HR asks employee 09000057 to re-register; extra references reduce genuine band hits.
+
+
+## Large-file split (2026-12-02, committed locally on New-AI, not pushed)
+Behaviour unchanged (backend face + voice 989 OK; frontend 1947 OK; tsc/eslint clean).
+- services_face_matching.py 436 -> 297: result types -> services_face_outcome.py; activate_registration /
+  is_face_verification_mandatory -> services_face_registration_state.py; anti-spoofing gate checks ->
+  services_face_gates.anti_spoofing_rejection. All names still importable from services_face_matching.
+- useFaceLivenessCapture.ts 796 -> 255: lib/faceApi/livenessCaptureConfig.ts (types, numbers, CaptureContext),
+  hooks/useFaceCamera.ts, hooks/useLivenessPreview.ts, hooks/useBestFrameCapture.ts. Public API unchanged.
+NOTE for test runs: the local backend/.env has FACE_* test switches on (manual testing). The suite reads .env, so run
+tests with FACE_DIRECTED_TURN_CHALLENGE=False FACE_AUTO_TEMPLATE_LEARNING=False FACE_MULTI_TEMPLATE_MATCHING=False.

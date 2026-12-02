@@ -17,6 +17,9 @@ from typing import Optional
 from django.conf import settings
 
 from apps.attendance.models import FaceVerificationAttempt
+from apps.attendance.services_face_antispoofing import FaceAntiSpoofingGuard
+from apps.attendance.services_face_messages import _ATTEMPT_CAP_MESSAGE, _LIVENESS_FAILED_MESSAGE, _REPLAY_MESSAGE
+from apps.attendance.services_face_outcome import FaceVerificationOutcome
 
 logger = logging.getLogger(__name__)
 
@@ -59,3 +62,56 @@ def annotate_attempt(employee, capture_session_id: str, since, signals: dict, ex
     FaceVerificationAttempt.objects.filter(
         employee=employee, capture_session_id=capture_session_id or '', created_at__gte=since,
     ).update(**fields)
+
+
+def anti_spoofing_rejection(
+    employee, source: str, capture_session_id: str, fingerprint: str,
+    liveness_passed: Optional[bool], liveness_score: Optional[float], signals: dict,
+) -> Optional[FaceVerificationOutcome]:
+    """Extra liveness gates, then an explicit liveness failure, then the attempt cap, then replay detection
+    (services_face_antispoofing) - each records its own audit row on rejection. Returns the terminal outcome, or None
+    to continue on to the actual distance match."""
+    challenge_refusal = extra_liveness_refusal(employee, capture_session_id, signals)
+    if challenge_refusal:
+        # Directed-turn challenge missing, or passive liveness too low (services_face_gates; both switched): treated
+        # like a failed liveness check, and counted towards the lockout like one.
+        FaceAntiSpoofingGuard.record_attempt(
+            employee, source, capture_session_id, fingerprint, liveness_passed, liveness_score,
+            is_match=False, distance=None, rejection_reason=FaceVerificationAttempt.REJECTION_LIVENESS_FAILED,
+        )
+        return FaceVerificationOutcome(
+            required=True, embedding_provided=True, is_match=False,
+            distance=None, rejection_message=challenge_refusal,
+        )
+    if liveness_passed is False:
+        # Only gates an explicit False — None means the caller (e.g. an
+        # older client build) never reported a liveness result at all,
+        # which is not the same claim as "the check ran and failed."
+        FaceAntiSpoofingGuard.record_attempt(
+            employee, source, capture_session_id, fingerprint, liveness_passed, liveness_score,
+            is_match=False, distance=None, rejection_reason=FaceVerificationAttempt.REJECTION_LIVENESS_FAILED,
+        )
+        return FaceVerificationOutcome(
+            required=True, embedding_provided=True, is_match=False,
+            distance=None, rejection_message=_LIVENESS_FAILED_MESSAGE,
+        )
+    if FaceAntiSpoofingGuard.check_attempt_cap(employee):
+        FaceAntiSpoofingGuard.record_attempt(
+            employee, source, capture_session_id, fingerprint, liveness_passed, liveness_score,
+            is_match=False, distance=None, rejection_reason=FaceVerificationAttempt.REJECTION_CAP,
+        )
+        return FaceVerificationOutcome(
+            required=True, embedding_provided=True, is_match=False,
+            distance=None, rejection_message=_ATTEMPT_CAP_MESSAGE, blocked=True,
+            retry_after_seconds=FaceAntiSpoofingGuard.seconds_until_unblocked(employee),
+        )
+    if FaceAntiSpoofingGuard.check_replay(employee, fingerprint, capture_session_id):
+        FaceAntiSpoofingGuard.record_attempt(
+            employee, source, capture_session_id, fingerprint, liveness_passed, liveness_score,
+            is_match=False, distance=None, rejection_reason=FaceVerificationAttempt.REJECTION_REPLAY,
+        )
+        return FaceVerificationOutcome(
+            required=True, embedding_provided=True, is_match=False,
+            distance=None, rejection_message=_REPLAY_MESSAGE, blocked=True,
+        )
+    return None
