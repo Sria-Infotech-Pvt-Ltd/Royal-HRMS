@@ -1391,6 +1391,7 @@ export const MARATHI: Readonly<Record<string, string>> = {
   "OT end time must be after OT start time.": "ओव्हरटाइम समाप्ती वेळ सुरुवातीच्या वेळेनंतर असली पाहिजे.",
   "Please select a date.": "कृपया तारीख निवडा.",
   "Please select an employee.": "कृपया कर्मचारी निवडा.",
+  "Please select an approver.": "कृपया मंजुरी देणारा निवडा.",
   "{duration} of overtime": "{duration} ओव्हरटाइम",
   "Add OT entry": "ओव्हरटाइम नोंद जोडा",
   "Add OT Entry": "ओव्हरटाइम नोंद जोडा",

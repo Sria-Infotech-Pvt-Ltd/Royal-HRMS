@@ -1391,6 +1391,7 @@ export const KANNADA: Readonly<Record<string, string>> = {
   "OT end time must be after OT start time.": "OT ಅಂತ್ಯ ಸಮಯ OT ಆರಂಭ ಸಮಯದ ನಂತರ ಇರಬೇಕು.",
   "Please select a date.": "ದಯವಿಟ್ಟು ದಿನಾಂಕ ಆಯ್ಕೆಮಾಡಿ.",
   "Please select an employee.": "ದಯವಿಟ್ಟು ಉದ್ಯೋಗಿಯನ್ನು ಆಯ್ಕೆಮಾಡಿ.",
+  "Please select an approver.": "ದಯವಿಟ್ಟು ಅನುಮೋದಕರನ್ನು ಆಯ್ಕೆಮಾಡಿ.",
   "{duration} of overtime": "{duration} ಓವರ್‌ಟೈಮ್",
   "Add OT entry": "OT ನಮೂದು ಸೇರಿಸಿ",
   "Add OT Entry": "OT ನಮೂದು ಸೇರಿಸಿ",

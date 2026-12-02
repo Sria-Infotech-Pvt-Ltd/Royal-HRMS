@@ -1391,6 +1391,7 @@ export const TELUGU: Readonly<Record<string, string>> = {
   "OT end time must be after OT start time.": "OT ముగింపు సమయం OT ప్రారంభ సమయం తర్వాత ఉండాలి.",
   "Please select a date.": "దయచేసి ఒక తేదీని ఎంచుకోండి.",
   "Please select an employee.": "దయచేసి ఒక ఉద్యోగిని ఎంచుకోండి.",
+  "Please select an approver.": "దయచేసి ఒక ఆమోదకుడిని ఎంచుకోండి.",
   "{duration} of overtime": "{duration} ఓవర్‌టైమ్",
   "Add OT entry": "OT నమోదును జోడించండి",
   "Add OT Entry": "OT నమోదును జోడించండి",

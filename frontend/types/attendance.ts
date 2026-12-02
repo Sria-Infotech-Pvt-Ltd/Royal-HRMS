@@ -308,7 +308,7 @@ export interface OvertimeCreatePayload {
   ot_type:      "regular" | "holiday" | "weekly_off";
   ot_start:     string;   // HH:MM
   ot_end:       string;   // HH:MM
-  approved_by?: string;
+  approved_by:  string;   // mandatory, like employee_id
   reason?:      string;
 }
 

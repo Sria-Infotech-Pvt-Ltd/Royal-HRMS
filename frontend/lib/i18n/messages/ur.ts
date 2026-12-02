@@ -1391,6 +1391,7 @@ export const URDU: Readonly<Record<string, string>> = {
   "OT end time must be after OT start time.": "اوور ٹائم کا اختتامی وقت آغاز کے وقت کے بعد ہونا چاہیے۔",
   "Please select a date.": "براہ کرم تاریخ منتخب کریں۔",
   "Please select an employee.": "براہ کرم ملازم منتخب کریں۔",
+  "Please select an approver.": "براہ کرم منظور کنندہ منتخب کریں۔",
   "{duration} of overtime": "{duration} اوور ٹائم",
   "Add OT entry": "اوور ٹائم اندراج شامل کریں",
   "Add OT Entry": "اوور ٹائم اندراج شامل کریں",

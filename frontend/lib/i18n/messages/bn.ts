@@ -1391,6 +1391,7 @@ export const BENGALI: Readonly<Record<string, string>> = {
   "OT end time must be after OT start time.": "ওভারটাইম শেষের সময় শুরুর সময়ের পরে হতে হবে।",
   "Please select a date.": "অনুগ্রহ করে একটি তারিখ বেছে নিন।",
   "Please select an employee.": "অনুগ্রহ করে একজন কর্মচারী বেছে নিন।",
+  "Please select an approver.": "অনুগ্রহ করে একজন অনুমোদনকারী বেছে নিন।",
   "{duration} of overtime": "{duration} ওভারটাইম",
   "Add OT entry": "ওভারটাইম এন্ট্রি যোগ করুন",
   "Add OT Entry": "ওভারটাইম এন্ট্রি যোগ করুন",

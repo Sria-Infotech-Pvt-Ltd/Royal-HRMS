@@ -10,7 +10,7 @@ import AttendanceDatePicker from "./AttendanceDatePicker";
 import { PALETTE, tint } from "./attendancePalette";
 import { OT_TYPES, durationLabel, minutesBetween } from "./otEntry";
 
-export interface PickerEmployee { employee_id: string; full_name: string }
+export interface PickerEmployee { employee_id: string; full_name: string; branch?: string }
 
 interface Props {
   form: OvertimeCreatePayload;
@@ -120,7 +120,7 @@ export default function OtEntryForm({ form, onField, employees, approvers, today
             <div>
               <label className="field-label" style={{ display: "block", marginBottom: 6 }}>{t("Approved By")}</label>
               <SearchableSelect
-                value={form.approved_by ?? ""} onChange={value => onField("approved_by", value)} placeholder={t("Select approver…")} searchPlaceholder={t("Search approvers…")}
+                value={form.approved_by} onChange={value => onField("approved_by", value)} placeholder={t("Select approver…")} searchPlaceholder={t("Search approvers…")}
                 options={approvers.map(approver => ({ value: approver.employee_id, label: approver.full_name ?? approver.employee_id }))} inputClassName="field-input"
               />
             </div>

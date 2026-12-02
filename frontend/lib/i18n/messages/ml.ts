@@ -1391,6 +1391,7 @@ export const MALAYALAM: Readonly<Record<string, string>> = {
   "OT end time must be after OT start time.": "ഓവർടൈം അവസാന സമയം തുടക്ക സമയത്തിന് ശേഷമായിരിക്കണം.",
   "Please select a date.": "ഒരു തീയതി തിരഞ്ഞെടുക്കുക.",
   "Please select an employee.": "ഒരു ജീവനക്കാരനെ തിരഞ്ഞെടുക്കുക.",
+  "Please select an approver.": "അംഗീകരിക്കുന്നയാളെ തിരഞ്ഞെടുക്കുക.",
   "{duration} of overtime": "{duration} ഓവർടൈം",
   "Add OT entry": "ഓവർടൈം എൻട്രി ചേർക്കുക",
   "Add OT Entry": "ഓവർടൈം എൻട്രി ചേർക്കുക",

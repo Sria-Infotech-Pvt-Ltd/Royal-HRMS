@@ -1391,6 +1391,7 @@ export const GUJARATI: Readonly<Record<string, string>> = {
   "OT end time must be after OT start time.": "OT સમાપ્તિ સમય OT શરૂઆત સમય પછીનો હોવો જોઈએ.",
   "Please select a date.": "કૃપા કરીને તારીખ પસંદ કરો.",
   "Please select an employee.": "કૃપા કરીને કર્મચારી પસંદ કરો.",
+  "Please select an approver.": "કૃપા કરીને મંજૂર કરનાર પસંદ કરો.",
   "{duration} of overtime": "{duration} ઓવરટાઇમ",
   "Add OT entry": "OT એન્ટ્રી ઉમેરો",
   "Add OT Entry": "OT એન્ટ્રી ઉમેરો",

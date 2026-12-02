@@ -1391,6 +1391,7 @@ export const ASSAMESE: Readonly<Record<string, string>> = {
   "OT end time must be after OT start time.": "অভাৰটাইমৰ শেষৰ সময় আৰম্ভণিৰ সময়তকৈ পিছত হ’ব লাগিব।",
   "Please select a date.": "অনুগ্ৰহ কৰি এটা তাৰিখ বাছনি কৰক।",
   "Please select an employee.": "অনুগ্ৰহ কৰি এজন কৰ্মচাৰী বাছনি কৰক।",
+  "Please select an approver.": "অনুগ্ৰহ কৰি এজন অনুমোদনকাৰী বাছনি কৰক।",
   "{duration} of overtime": "{duration} অভাৰটাইম",
   "Add OT entry": "অভাৰটাইম প্ৰৱিষ্টি যোগ কৰক",
   "Add OT Entry": "অভাৰটাইম প্ৰৱিষ্টি যোগ কৰক",

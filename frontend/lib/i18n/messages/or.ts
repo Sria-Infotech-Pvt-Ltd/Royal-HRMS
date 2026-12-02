@@ -1391,6 +1391,7 @@ export const ODIA: Readonly<Record<string, string>> = {
   "OT end time must be after OT start time.": "ଓଭରଟାଇମ୍ ଶେଷ ସମୟ ଓଭରଟାଇମ୍ ଆରମ୍ଭ ସମୟ ପରେ ହେବା ଆବଶ୍ୟକ।",
   "Please select a date.": "ଦୟାକରି ଏକ ତାରିଖ ବାଛନ୍ତୁ।",
   "Please select an employee.": "ଦୟାକରି ଜଣେ କର୍ମଚାରୀ ବାଛନ୍ତୁ।",
+  "Please select an approver.": "ଦୟାକରି ଜଣେ ଅନୁମୋଦନକାରୀ ବାଛନ୍ତୁ।",
   "{duration} of overtime": "{duration} ଓଭରଟାଇମ୍",
   "Add OT entry": "ଓଭରଟାଇମ୍ ଏଣ୍ଟ୍ରି ଯୋଗ କରନ୍ତୁ",
   "Add OT Entry": "ଓଭରଟାଇମ୍ ଏଣ୍ଟ୍ରି ଯୋଗ କରନ୍ତୁ",

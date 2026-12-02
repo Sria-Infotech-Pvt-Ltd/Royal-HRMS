@@ -33,11 +33,13 @@ export function durationLabel(minutes: number): string {
   return `${hours}h ${String(rest).padStart(2, "0")}m`;
 }
 
-/** The message for the first thing wrong with the form, or null when it can be sent. The wording is the form's long-standing wording. */
-export function validateOtForm(form: Pick<OvertimeCreatePayload, "employee_id" | "date" | "ot_start" | "ot_end">): string | null {
+/** The message for the first thing wrong with the form, in the order the form asks for it, or null when it can be sent. The approver is
+ *  mandatory, the same as the employee. */
+export function validateOtForm(form: Pick<OvertimeCreatePayload, "employee_id" | "date" | "ot_start" | "ot_end" | "approved_by">): string | null {
   if (!form.employee_id) return tr("Please select an employee.");
   if (!form.date) return tr("Please select a date.");
   if (form.ot_end <= form.ot_start) return tr("OT end time must be after OT start time.");
+  if (!form.approved_by) return tr("Please select an approver.");
   return null;
 }
 

@@ -3,8 +3,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 
 const mock = vi.hoisted(() => ({
-  canCreate: true, loading: false, rows: [] as Array<Record<string, unknown>>, totalPages: 1, error: null as string | null,
-  employeeUrls: [] as string[], overtimeUrls: [] as string[],
+  canCreate: true, unrestricted: false, loading: false, rows: [] as Array<Record<string, unknown>>, totalPages: 1, error: null as string | null,
+  employeeUrls: [] as string[], overtimeUrls: [] as string[], approverUrls: [] as string[],
 }));
 const post = vi.hoisted(() => vi.fn());
 const showToast = vi.hoisted(() => vi.fn());
@@ -14,7 +14,7 @@ vi.mock("@/lib/clientApi", () => ({ default: { post } }));
 vi.mock("@/lib/api/endpoints", () => ({
   API: { employees: { list: "/employees/", hrList: "/employees/hr/" }, branches: { list: "/branches/" }, attendance: { overtime: "/attendance/overtime/", overtimeCreate: "/attendance/overtime/create/" } },
 }));
-vi.mock("@/lib/auth", () => ({ isUnrestrictedUser: () => false, getEffectiveBranch: () => "Mulugu" }));
+vi.mock("@/lib/auth", () => ({ isUnrestrictedUser: () => mock.unrestricted, getEffectiveBranch: () => "Mulugu" }));
 vi.mock("@/hooks/useCurrentUser", () => ({ useCurrentUser: () => ({ id: "u1" }) }));
 vi.mock("@/hooks/usePermission", () => ({ usePermission: () => mock.canCreate }));
 vi.mock("@/components/ToastProvider", () => ({ useToast: () => ({ showToast }) }));
@@ -30,8 +30,8 @@ vi.mock("@/components/SearchableSelect", () => ({
 vi.mock("@/hooks/useFetch", () => ({
   useFetch: (url: string | null) => {
     if (!url) return { data: null, loading: false, error: null, refetch };
-    if (url.startsWith("/employees/hr/")) return { data: [{ employee_id: "HR1", full_name: "Hema Rao" }], loading: false, error: null, refetch };
-    if (url.startsWith("/employees/")) { mock.employeeUrls.push(url); return { data: { results: [{ employee_id: "EMP001", full_name: "Asha Rao" }, { employee_id: "EMP002", full_name: "Durga Gadde" }] }, loading: false, error: null, refetch }; }
+    if (url.startsWith("/employees/hr/")) { mock.approverUrls.push(url); return { data: [{ employee_id: "HR1", full_name: "Hema Rao" }], loading: false, error: null, refetch }; }
+    if (url.startsWith("/employees/")) { mock.employeeUrls.push(url); return { data: { results: [{ employee_id: "EMP001", full_name: "Asha Rao", branch: "Mulugu" }, { employee_id: "EMP002", full_name: "Durga Gadde", branch: "Hanamkonda" }] }, loading: false, error: null, refetch }; }
     if (url.startsWith("/branches/")) return { data: { results: [] }, loading: false, error: null, refetch };
     mock.overtimeUrls.push(url);
     return mock.loading
@@ -49,7 +49,8 @@ const ROW = (overrides: Record<string, unknown> = {}) => ({
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ["Date"] });
   vi.setSystemTime(new Date(2026, 10, 18, 0, 30));      // half past midnight: the UTC date can still be the 17th in India
-  mock.canCreate = true; mock.loading = false; mock.rows = []; mock.totalPages = 1; mock.error = null; mock.employeeUrls = []; mock.overtimeUrls = [];
+  mock.canCreate = true; mock.unrestricted = false; mock.loading = false; mock.rows = []; mock.totalPages = 1; mock.error = null;
+  mock.employeeUrls = []; mock.overtimeUrls = []; mock.approverUrls = [];
   post.mockReset(); post.mockResolvedValue({}); showToast.mockReset(); refetch.mockReset();
 });
 afterEach(() => { cleanup(); vi.useRealTimers(); });
@@ -105,7 +106,18 @@ describe("the form", () => {
     fireEvent.change(form().getByLabelText("OT End"), { target: { value: "17:00" } });
     fireEvent.click(form().getByRole("button", { name: /Add OT Entry/ }));
     expect(form().getByRole("alert").textContent).toContain("OT end time must be after OT start time.");
+    fireEvent.change(form().getByLabelText("OT End"), { target: { value: "20:00" } });
+    fireEvent.click(form().getByRole("button", { name: /Add OT Entry/ }));
+    expect(form().getByRole("alert").textContent).toContain("Please select an approver.");
     expect(post).not.toHaveBeenCalled();
+  });
+
+  it("loads approvers for the chosen employee's branch when an admin is viewing all branches", () => {
+    mock.unrestricted = true;
+    render(<OtEntryTab />);
+    expect(mock.approverUrls).toHaveLength(0);                                   // no branch yet, so nothing to ask for
+    fireEvent.change(form().getByLabelText("Select employee…"), { target: { value: "EMP002" } });
+    expect(mock.approverUrls[mock.approverUrls.length - 1]).toBe("/employees/hr/?branch=Hanamkonda");
   });
 
   it("sends the entry as before, thanks the person, refreshes the records and readies the next entry for the same day", async () => {

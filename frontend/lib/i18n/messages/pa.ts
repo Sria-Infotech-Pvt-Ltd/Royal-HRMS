@@ -1391,6 +1391,7 @@ export const PUNJABI: Readonly<Record<string, string>> = {
   "OT end time must be after OT start time.": "ਓਵਰਟਾਈਮ ਦਾ ਅੰਤ ਸਮਾਂ ਸ਼ੁਰੂ ਹੋਣ ਦੇ ਸਮੇਂ ਤੋਂ ਬਾਅਦ ਹੋਣਾ ਚਾਹੀਦਾ ਹੈ।",
   "Please select a date.": "ਕਿਰਪਾ ਕਰਕੇ ਇੱਕ ਤਾਰੀਖ ਚੁਣੋ।",
   "Please select an employee.": "ਕਿਰਪਾ ਕਰਕੇ ਇੱਕ ਕਰਮਚਾਰੀ ਚੁਣੋ।",
+  "Please select an approver.": "ਕਿਰਪਾ ਕਰਕੇ ਇੱਕ ਮਨਜ਼ੂਰੀ ਦੇਣ ਵਾਲਾ ਚੁਣੋ।",
   "{duration} of overtime": "{duration} ਓਵਰਟਾਈਮ",
   "Add OT entry": "ਓਵਰਟਾਈਮ ਐਂਟਰੀ ਜੋੜੋ",
   "Add OT Entry": "ਓਵਰਟਾਈਮ ਐਂਟਰੀ ਜੋੜੋ",

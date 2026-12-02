@@ -6891,3 +6891,12 @@ rejects a junctioned node_modules). Run manage.py with backend/H/Scripts/python.
 - PUSHED 2026-11-26 (night): Org assignment move (6c39dc5c). Checks: backend tests (org assignment, personnel actions, assignment
   guards), related vitest suites incl. translations, tsc, eslint, Turbopack `next build` in the separate copy. No migrations.
   Verify by hand on the live site: Perform Action > Org assignment with a vacant position (HR), and a manager-raised one approved by HR.
+
+## OT Entry: "Approved By" is mandatory (2026-12-02)
+
+**What:** like Employee, an OT entry can no longer be saved without an approver. Client: `validateOtForm` (otEntry.ts) says
+"Please select an approver." (translated in all 12 languages; no red star on the label, by request). Server: `OvertimeWriteSerializer.approved_by`
+is required, and `create_overtime` refuses an unknown approver instead of silently saving a Pending entry with none, so every new
+entry is Approved. The approver list needs a branch (`/employees/hrs/`); an admin viewing all branches now gets the chosen
+employee's branch instead of an empty list. Existing Pending entries are untouched.
+**Tests:** otEntry.test.ts, OtEntryTab.test.tsx (pass); `tests_overtime_approver.py` (NOT run: the local DB user cannot create a test database).
