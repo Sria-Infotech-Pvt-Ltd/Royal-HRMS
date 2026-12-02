@@ -36,6 +36,7 @@ from apps.attendance.models import (
 )
 from apps.attendance.services_hr_corrections import approve_correction, reject_correction
 from apps.notifications.models import Notification
+from apps.payroll.models import PayrollCycle
 from apps.payroll.tests_salary_components import SalaryFixtureMixin
 from apps.payroll.views.cycles import process_payroll_cycle
 
@@ -382,7 +383,12 @@ class PayrollLateExcusedTests(SalaryFixtureMixin, TestCase):
         return self.payslip(cycle, self.emp_a).lop_days
 
     def test_excused_days_are_not_late_marks(self):
-        self.assertEqual(self.lop(), Decimal('1.0'))                        # (7 − 5) × 0.5
+        first = self.cycle(1)
+        self.assertEqual(self.lop(first), Decimal('1.0'))                   # (7 − 5) × 0.5
+        # Re-run the month: an active cycle for the same period would be skipped
+        # (duplicate payroll prevention), so cancel the first one, as HR would.
+        first.status = PayrollCycle.STATUS_CANCELLED
+        first.save(update_fields=['status'])
         for rec in self.records[:2]:
             approve_correction(str(self.justification(rec, 'l2_pending').pk), self.admin)
         self.assertEqual(AttendanceRecord.objects.filter(late_excused=True).count(), 2)

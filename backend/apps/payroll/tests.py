@@ -442,7 +442,8 @@ class PayrollAccessScopeTests(_BranchPayrollFixture):
         self.assertEqual(sba.get(reverse('payroll-cycle-detail', args=[h.pk])).status_code, 403)
 
     def test_payroll_branches_open_attendance_view_only(self):
-        role = make_role('pa_ba_att', permission_codenames=['payroll.view', 'attendance.view', 'attendance.edit'])
+        role = make_role('pa_ba_att', permission_codenames=['payroll.view', 'attendance.view', 'attendance.edit',
+                                                             'attendance.export'])
         role.can_manage_branch = True
         role.save()
         self.surat_admin.role = role
@@ -467,6 +468,13 @@ class PayrollAccessScopeTests(_BranchPayrollFixture):
         stats = sba.get(reverse('hr-attendance-dashboard'), {'date': '2026-01-15', 'branch': 'PA Hyderabad'})
         self.assertEqual(stats.status_code, 200, stats.data)
         self.assertEqual(sba.get(detail).status_code, 200)
+        # Export search and single-employee export reach the given branch too.
+        self.emp_h1.employee_id = 'PAH001'
+        self.emp_h1.save(update_fields=['employee_id'])
+        found = sba.get(reverse('hr-attendance-list'), {'date': '2026-01-15', 'search': self.emp_h1.employee_id})
+        self.assertEqual([r['employee_id'] for r in found.data['data']['results']], [self.emp_h1.employee_id])
+        self.assertEqual(sba.get(reverse('hr-attendance-export'), {
+            'date': '2026-01-15', 'employee': self.emp_h1.employee_id}).status_code, 200)
         # Viewing only: editing a Hyderabad record is still refused.
         self.assertEqual(sba.patch(detail, {'status': 'absent'}, format='json').status_code in (403, 404), True)
 

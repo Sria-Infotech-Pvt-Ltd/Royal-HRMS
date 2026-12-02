@@ -100,13 +100,6 @@ export default function AttendanceTab({ onMutated, onBranchChange }: Props) {
     const t = setTimeout(() => setEmpSearch(empQuery.trim()), 300);
     return () => clearTimeout(t);
   }, [empQuery]);
-  const empSearchUrl = canExport && exportScope === "single" && !exportEmployee && empSearch.length >= 2
-    ? `${API.employees.list}${toQuery({ search: empSearch, page_size: 20 })}`
-    : null;
-  const { data: empResults, loading: empLoading, error: empError } =
-    useFetch<{ results: ExportEmployeeOption[] }>(empSearchUrl);
-  // The export only covers active employees.
-  const empOptions = (empResults?.results ?? []).filter(e => e.status !== "inactive").slice(0, 8);
 
   // Branches given to this user in Payroll Branch Access: their attendance can
   // be viewed too (the server checks the same setting).
@@ -120,6 +113,23 @@ export default function AttendanceTab({ onMutated, onBranchChange }: Props) {
 
   // hr_admin never gets to choose a branch — it's always their own, locked.
   const branch = branchSelectable ? branchInput : effectiveBranch;
+
+  // With Payroll Branch Access branches, search the attendance list instead:
+  // the employees API covers only the user's own branch, the attendance list
+  // (and the export) also covers the given branches and the branch filter.
+  const searchAttendance = hasOtherBranches;
+  const wantSearch = canExport && exportScope === "single" && !exportEmployee && empSearch.length >= 2;
+  const empSearchUrl = !wantSearch ? null : searchAttendance
+    ? `${API.attendance.records}${toQuery({ search: empSearch, branch, department, date, page_size: 8 })}`
+    : `${API.employees.list}${toQuery({ search: empSearch, page_size: 20 })}`;
+  const { data: empResults, loading: empLoading, error: empError } =
+    useFetch<{ results: (ExportEmployeeOption & { name?: string })[] }>(empSearchUrl);
+  // The export only covers active employees (the attendance list has active ones only).
+  const empOptions = (empResults?.results ?? [])
+    .map(e => searchAttendance
+      ? { id: e.employee_id, employee_id: e.employee_id, full_name: e.name ?? "", department: e.department }
+      : e)
+    .filter(e => e.status !== "inactive").slice(0, 8);
 
   const { data: branchData } = useFetch<BranchOption[] | { results: BranchOption[] }>(
     unrestricted ? `${API.branches.list}?page_size=100` : null
