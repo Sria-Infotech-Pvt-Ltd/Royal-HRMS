@@ -80,3 +80,19 @@ def save_previous_income(employee, fy_start: int, income: Decimal, tax_deducted:
         defaults={'income': income, 'tax_deducted': tax_deducted, 'note': (note or '')[:200], 'recorded_by': user})
     audit(user, 'previous_employer_income_saved', record, {'employee_id': employee.employee_id, 'financial_year_start': fy_start})
     return record
+
+
+def override_regime(employee, fy_start: int, regime: str, reason: str, user) -> EmployeeTaxDeclaration:
+    """A payroll approver changes an employee's regime even after the lock date. A reason is mandatory and the change is audited."""
+    reason = (reason or '').strip()
+    if len(reason) < 5:
+        raise MastersError('Give a reason (at least 5 characters) for overriding the regime lock.')
+    if regime not in (EmployeeTaxDeclaration.REGIME_OLD, EmployeeTaxDeclaration.REGIME_NEW):
+        raise MastersError('The regime must be "old" or "new".')
+    declaration, _ = EmployeeTaxDeclaration.objects.get_or_create(employee=employee, financial_year_start=fy_start)
+    before = declaration.tax_regime
+    declaration.tax_regime = regime
+    declaration.save(update_fields=['tax_regime', 'updated_at'])
+    audit(user, 'tax_regime_override', declaration, {'employee_id': employee.employee_id, 'financial_year_start': fy_start,
+                                                       'from': before, 'to': regime, 'reason': reason[:300], 'locked': bool(regime_lock_message(fy_start))})
+    return declaration

@@ -132,6 +132,14 @@ class PayrollSettings(models.Model):
         max_length=10, default=ROUND_NEAREST,
         choices=[(ROUND_NONE, 'No rounding'), (ROUND_NEAREST, 'Nearest rupee'), (ROUND_UP, 'Round up'), (ROUND_DOWN, 'Round down')],
     )
+    # Accounting for the new engine (shadow). When `accounting_enabled`, submitting a payroll entry also posts the accrual journal (and is refused,
+    # with the missing accounts listed, when a component in use has no account). Account codes are plain text: they are the codes of whatever
+    # ledger the journal is exported to.
+    accounting_enabled = models.BooleanField(default=False)
+    payroll_payable_account = models.CharField(max_length=40, blank=True)
+    bank_account_code = models.CharField(max_length=40, blank=True)
+    rounding_account_code = models.CharField(max_length=40, blank=True)
+    journal_group_by = models.CharField(max_length=12, default='none', choices=[('none', 'No grouping'), ('department', 'By department'), ('branch', 'By branch')])
     gratuity_rate = models.DecimalField(
         max_digits=5, decimal_places=2, default=4.81,
         help_text='Employer gratuity provision % of Basic+DA (standard formula: 15/26/12)',
@@ -1089,3 +1097,5 @@ from apps.payroll.models_payroll_period import PayrollPeriod  # noqa: E402,F401
 from apps.payroll.models_salary_slip import AdditionalSalary, SalarySlip, SalarySlipLine  # noqa: E402,F401
 from apps.payroll.models_payroll_entry import PayrollEntry, PayrollEntryEmployee  # noqa: E402,F401
 from apps.payroll.models_tax_previous import PreviousEmployerIncome  # noqa: E402,F401
+from apps.payroll.models_opening_balance import OpeningBalance, OpeningBalanceBatch  # noqa: E402,F401
+from apps.payroll.models_accounting import PayrollJournal, PayrollJournalLine, SlipBankFile, SlipBankTemplate  # noqa: E402,F401

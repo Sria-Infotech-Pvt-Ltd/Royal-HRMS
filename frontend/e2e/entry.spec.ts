@@ -39,7 +39,7 @@ test("pre-run report lists codes and counts only, before any slip exists", async
   await expect(chipFor(page, "Leaving during the period")).toHaveText("1");
   await expect(chipFor(page, "Leave applications still pending")).toHaveText("0");
   const report = await page.locator("body").innerText();
-  expect(report).not.toMatch(/account|ifsc|bank number/i);          // payment details are only counted
+  expect(report).not.toMatch(/account number|ifsc|bank number/i);          // payment details are only counted
   expect(dbQuery<number>("slip_count")).toBe(0);                    // checking creates nothing
   expect(dbQuery<number>("entry_count")).toBe(0);
 });

@@ -7,12 +7,16 @@ import Link from "next/link";
 import { useState } from "react";
 import { usePermission } from "@/hooks/usePermission";
 import { useT } from "@/hooks/useI18n";
+import AccountingTab from "./AccountingTab";
 import AdditionalSalaryTab from "./AdditionalSalaryTab";
 import AssignmentsTab from "./AssignmentsTab";
+import BankFileTab from "./BankFileTab";
 import ComponentsTab from "./ComponentsTab";
 import CtcConversionTab from "./CtcConversionTab";
+import OpeningBalancesTab from "./OpeningBalancesTab";
 import PayrollEntryTab from "./PayrollEntryTab";
 import PeriodsTab from "./PeriodsTab";
+import ReportsTab from "./ReportsTab";
 import SettingsTab from "./SettingsTab";
 import ShadowTab from "./ShadowTab";
 import SlipsTab from "./SlipsTab";
@@ -29,6 +33,10 @@ const TABS = [
   { key: "slips", label: "Salary slips" },
   { key: "entries", label: "Payroll entry" },
   { key: "taxinputs", label: "Tax inputs" },
+  { key: "opening", label: "Opening balances" },
+  { key: "accounting", label: "Accounting" },
+  { key: "bank", label: "Bank file" },
+  { key: "reports", label: "Reports" },
   { key: "additional", label: "Additional salary" },
   { key: "shadow", label: "Shadow comparison" },
   { key: "conversion", label: "CTC conversion" },
@@ -66,6 +74,10 @@ export default function PayrollSetupClient() {
         {tab === "slips" && <SlipsTab canEdit={canEdit} />}
         {tab === "entries" && <PayrollEntryTab canEdit={canEdit} />}
         {tab === "taxinputs" && <TaxInputsTab canEdit={canEdit} />}
+        {tab === "opening" && <OpeningBalancesTab canEdit={canEdit} />}
+        {tab === "accounting" && <AccountingTab canEdit={canEdit} />}
+        {tab === "bank" && <BankFileTab canEdit={canEdit} />}
+        {tab === "reports" && <ReportsTab />}
         {tab === "additional" && <AdditionalSalaryTab canEdit={canEdit} />}
         {tab === "shadow" && <ShadowTab canEdit={canEdit} />}
         {tab === "conversion" && <CtcConversionTab canEdit={canEdit} />}

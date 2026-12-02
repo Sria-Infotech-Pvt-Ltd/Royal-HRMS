@@ -4,13 +4,13 @@ import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import type { Page } from "@playwright/test";
-import { alertOf, clearPayroll, dbQuery, expect, openSetup, pickEmployee, test, type SlipRow } from "./helpers";
+import { alertOf, clearPayroll, dbQuery, expect, openSetup, pickEmployee, PROJECT_PYTHON, test, type SlipRow } from "./helpers";
 import { APRIL, APRIL_START, close } from "./expected";
 
 const modal = (page: Page) => page.locator("[role=dialog]");
 
 function pdfText(file: string): string {
-  return execFileSync("python", [path.resolve(__dirname, "pdf_text.py")], { input: readFileSync(file), encoding: "utf8" });
+  return execFileSync(PROJECT_PYTHON, [path.resolve(__dirname, "pdf_text.py")], { input: readFileSync(file), encoding: "utf8" });
 }
 
 test.beforeAll(() => { clearPayroll(); });

@@ -22,6 +22,7 @@ from apps.payroll.models import EmployeeTaxDeclaration, TaxProofSubmission, TaxS
 from apps.payroll.models_salary_slip import AdditionalSalary, SalarySlip
 from apps.payroll.models_tax_declaration import TaxDeclarationWindow
 from apps.payroll.models_tax_previous import PreviousEmployerIncome
+from apps.payroll.services_opening_balance import opening_for
 from apps.payroll.services_salary_masters import MastersError
 from apps.payroll.services_tax_declaration import map_declared_investments
 from apps.payroll.tax_calc import TaxRules, annual_tax, monthly_tax
@@ -95,13 +96,15 @@ def exemptions_for(employee, fy_start: int, regime: str, as_of: date) -> tuple:
     return capped, ('approved_proofs' if after_cutoff else 'declared')
 
 
-def _earlier_slips(employee, position: YearPosition, start: date):
-    return SalarySlip.objects.filter(employee=employee, period_start__gte=position.start_date, period_end__lt=start).exclude(status=SalarySlip.STATUS_CANCELLED)
+def _earlier_slips(employee, position: YearPosition, start: date, cutover: date | None = None):
+    """The year's earlier slips. With approved opening balances, months before the cut-over come from them, so those slips are not counted twice."""
+    first = max(position.start_date, cutover) if cutover else position.start_date
+    return SalarySlip.objects.filter(employee=employee, period_start__gte=first, period_end__lt=start).exclude(status=SalarySlip.STATUS_CANCELLED)
 
 
-def _year_to_date(employee, position: YearPosition, start: date) -> tuple:
+def _year_to_date(employee, position: YearPosition, start: date, cutover: date | None = None) -> tuple:
     earned = deducted = ZERO
-    for slip in _earlier_slips(employee, position, start):
+    for slip in _earlier_slips(employee, position, start, cutover):
         sheet = slip.tax_sheet or {}
         earned += Decimal(sheet.get('taxable_earnings', '0'))
         deducted += Decimal(sheet.get('this_month_tax', '0'))
@@ -134,10 +137,18 @@ def compute_tax_sheet(employee, start: date, end: date, result) -> dict:
     config = tax_config(regime, position.financial_year_start)
     rules = rules_from(config)
     recurring, one_off, flagged = _slip_taxable(result, _flagged_one_offs(employee, start, end))
-    earned, deducted = _year_to_date(employee, position, start)
+    opening, batch = opening_for(employee, position.financial_year_start)
+    earned, deducted = _year_to_date(employee, position, start, batch.cutover_month if batch else None)
+    if opening:
+        earned, deducted = earned + opening.taxable_earnings, deducted + opening.tds_deducted
     previous = PreviousEmployerIncome.objects.filter(employee=employee, financial_year_start=position.financial_year_start).first()
-    prev_income, prev_tax = (previous.income, previous.tax_deducted) if previous else (ZERO, ZERO)
+    if previous:
+        prev_income, prev_tax = previous.income, previous.tax_deducted
+    else:
+        prev_income, prev_tax = (opening.previous_employer_income, opening.previous_employer_tax) if opening else (ZERO, ZERO)
     exemptions, basis = exemptions_for(employee, position.financial_year_start, regime, end)
+    if not exemptions and opening and opening.exemptions > 0 and regime == EmployeeTaxDeclaration.REGIME_OLD:
+        exemptions, basis = {'OPENING': opening.exemptions}, 'opening_balance'
     exempt_total = sum(exemptions.values(), ZERO)
 
     base_income = prev_income + earned + recurring * position.months_left + one_off
@@ -156,4 +167,5 @@ def compute_tax_sheet(employee, start: date, end: date, result) -> dict:
         'taxable_income': _money(shown.taxable_income), 'slab_tax': _money(shown.slab_tax), 'rebate': _money(shown.rebate),
         'surcharge': _money(shown.surcharge), 'cess': _money(shown.cess), 'annual_tax': _money(shown.total),
         'tax_already_deducted': _money(already), 'this_month_tax': _money(max(ZERO, this_month)),
+        'opening_balance_used': opening is not None,
     }

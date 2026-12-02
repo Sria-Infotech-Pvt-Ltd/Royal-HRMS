@@ -84,6 +84,7 @@ class TaxSlabSerializer(serializers.ModelSerializer):
             'rebate_max', 'rebate_marginal_relief', 'surcharge_rows', 'surcharge', 'surcharge_marginal_relief',
         )
         read_only_fields = ('id', 'created_at', 'updated_at')
+        validators = []         # the unique (regime, year) rule is checked in validate() below so the message is the friendly one, not 'Non field errors'
 
     def get_slabs(self, obj) -> list:
         return slabs_to_api(obj.slabs)

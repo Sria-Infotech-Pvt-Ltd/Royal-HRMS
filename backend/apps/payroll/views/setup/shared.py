@@ -42,3 +42,15 @@ def refused(exc):
     """A MastersError as a 400 whose data lists every problem, so the screen can show them all."""
     return error(exc.problems[0] if len(exc.problems) == 1 else 'This cannot be done yet. See the problems listed.',
                  data={'problems': exc.problems}, http_status=status.HTTP_400_BAD_REQUEST)
+
+
+def money_strings(value):
+    """Decimals in a nested structure as strings with two places ("54230.30"), so a screen never shows 54230.3 or 28200."""
+    from decimal import Decimal
+    if isinstance(value, Decimal):
+        return f'{value:.2f}'
+    if isinstance(value, dict):
+        return {key: money_strings(item) for key, item in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [money_strings(item) for item in value]
+    return value

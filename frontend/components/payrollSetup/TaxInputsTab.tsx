@@ -6,6 +6,7 @@
 import { useState } from "react";
 import { useT } from "@/hooks/useI18n";
 import PreviousIncomePanel from "./PreviousIncomePanel";
+import RegimeOverridePanel from "./RegimeOverridePanel";
 import TaxProofsPanel from "./TaxProofsPanel";
 import TaxWindowPanel from "./TaxWindowPanel";
 
@@ -13,6 +14,7 @@ const PARTS = [
   { key: "previous", label: "Previous employer income" },
   { key: "proofs", label: "Exemption proofs" },
   { key: "windows", label: "Declaration windows" },
+  { key: "override", label: "Regime override" },
 ] as const;
 type PartKey = (typeof PARTS)[number]["key"];
 
@@ -29,6 +31,7 @@ export default function TaxInputsTab({ canEdit }: TaxInputsTabProps) {
       {part === "previous" && <PreviousIncomePanel canEdit={canEdit} />}
       {part === "proofs" && <TaxProofsPanel />}
       {part === "windows" && <TaxWindowPanel canEdit={canEdit} />}
+      {part === "override" && <RegimeOverridePanel />}
     </div>
   );
 }

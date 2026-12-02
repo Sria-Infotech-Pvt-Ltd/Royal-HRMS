@@ -190,13 +190,17 @@ export interface ComparisonRow {
   new: string;
   difference: string;
   flagged: boolean;
+  is_tax: boolean;
 }
 
 export interface ComparisonReport {
   period: { start: string; end: string };
   tolerance: string;
   rows: ComparisonRow[];
-  summary: { employees_compared: number; without_new_slip: string[]; differences_flagged: number; employees_with_differences: number };
+  summary: {
+    employees_compared: number; without_new_slip: string[]; differences_flagged: number; employees_with_differences: number;
+    tax_differences_flagged: number; employees_with_tax_differences: number;
+  };
 }
 
 export interface ConversionEntry {
@@ -338,4 +342,31 @@ export interface TaxSheet {
   annual_tax: string;
   tax_already_deducted: string;
   this_month_tax: string;
+}
+
+// ── Opening balances (Phase 4 follow-up) ──────────────────────────────────────
+export interface BalanceProblem { employee_code: string; problem: string }
+
+export interface OpeningBatch {
+  id: string;
+  financial_year_start: number;
+  cutover_month: string;
+  source: "csv" | "live";
+  status: "draft" | "approved" | "cancelled";
+  status_display: string;
+  file_name: string;
+  validation: { errors: BalanceProblem[]; warnings: BalanceProblem[] };
+  row_count: number;
+  prepared_by_name: string;
+  cancel_reason: string;
+}
+
+export interface OpeningRow {
+  id: string;
+  employee_code: string;
+  taxable_earnings: string;
+  tds_deducted: string;
+  exemptions: string;
+  previous_employer_income: string;
+  previous_employer_tax: string;
 }

@@ -7,9 +7,19 @@ from apps.payroll.views.setup.additional_shadow import (
     AdditionalSalaryActionView, AdditionalSalaryListView, CtcConversionView, ShadowCompareView, ShadowRunView,
 )
 from apps.payroll.views.setup.components import ComponentDetailView, ComponentListView
+from apps.payroll.views.setup.accounting import (
+    AccountingStatusView, GlMappingView, JournalActionView, JournalExportView, JournalListView, JournalReverseView,
+)
+from apps.payroll.views.setup.bank_files import (
+    BankFileDownloadView, BankFileListView, BankPreviewView, BankTemplateDetailView, BankTemplateListView,
+)
+from apps.payroll.views.setup.slip_reports import SlipReportView
 from apps.payroll.views.setup.employee_options import EmployeeOptionsView
+from apps.payroll.views.setup.opening_balances import (
+    OpeningApproveView, OpeningBatchDetailView, OpeningBatchListView, OpeningCancelView, OpeningRowsView,
+)
 from apps.payroll.views.setup.tax_inputs import (
-    MyProofsView, PreviousIncomeView, ProofQueueView, ProofReviewView, TaxSheetView, TaxWindowView,
+    MyProofsView, PreviousIncomeView, ProofQueueView, ProofReviewView, RegimeOverrideView, TaxSheetView, TaxWindowView,
 )
 from apps.payroll.views.setup.entries import (
     EntryCancelView, EntryDetailView, EntryErrorsView, EntryListView, EntryRunView, EntrySubmitView, EntryValidateView,
@@ -237,10 +247,29 @@ urlpatterns = [
     path('tax-declarations/me/proofs/', MyProofsView.as_view(), name='my-tax-proof'),
     path('tax-sheets/<uuid:pk>/', TaxSheetView.as_view(), name='tax-sheet'),
     path('setup/previous-employer-income/', PreviousIncomeView.as_view(), name='payroll-setup-previous-income'),
+    path('setup/tax-regime-override/', RegimeOverrideView.as_view(), name='payroll-setup-regime-override'),
+    path('setup/opening-balances/', OpeningBatchListView.as_view(), name='payroll-setup-opening-list'),
+    path('setup/opening-balances/<uuid:pk>/', OpeningBatchDetailView.as_view(), name='payroll-setup-opening-detail'),
+    path('setup/opening-balances/<uuid:pk>/rows/', OpeningRowsView.as_view(), name='payroll-setup-opening-rows'),
+    path('setup/opening-balances/<uuid:pk>/approve/', OpeningApproveView.as_view(), name='payroll-setup-opening-approve'),
+    path('setup/opening-balances/<uuid:pk>/cancel/', OpeningCancelView.as_view(), name='payroll-setup-opening-cancel'),
     path('setup/tax-windows/', TaxWindowView.as_view(), name='payroll-setup-tax-windows'),
     path('setup/tax-proofs/', ProofQueueView.as_view(), name='payroll-setup-tax-proofs'),
     path('setup/tax-proofs/<uuid:pk>/approve/', ProofReviewView.as_view(approve=True), name='payroll-setup-tax-proof-approve'),
     path('setup/tax-proofs/<uuid:pk>/reject/', ProofReviewView.as_view(approve=False), name='payroll-setup-tax-proof-reject'),
+    path('setup/gl-mappings/', GlMappingView.as_view(), name='payroll-setup-gl-mappings'),
+    path('setup/journals/', JournalListView.as_view(), name='payroll-setup-journals'),
+    path('setup/journals/<uuid:pk>/reverse/', JournalReverseView.as_view(), name='payroll-setup-journal-reverse'),
+    path('setup/journals/<uuid:pk>/export/', JournalExportView.as_view(), name='payroll-setup-journal-export'),
+    path('setup/entries/<uuid:pk>/accounting/', AccountingStatusView.as_view(), name='payroll-setup-entry-accounting'),
+    path('setup/entries/<uuid:pk>/accrual/', JournalActionView.as_view(kind='accrual'), name='payroll-setup-entry-accrual'),
+    path('setup/entries/<uuid:pk>/payment/', JournalActionView.as_view(kind='payment'), name='payroll-setup-entry-payment'),
+    path('setup/bank-templates/', BankTemplateListView.as_view(), name='payroll-setup-bank-templates'),
+    path('setup/bank-templates/<uuid:pk>/', BankTemplateDetailView.as_view(), name='payroll-setup-bank-template'),
+    path('setup/entries/<uuid:pk>/bank-preview/', BankPreviewView.as_view(), name='payroll-setup-bank-preview'),
+    path('setup/entries/<uuid:pk>/bank-files/', BankFileListView.as_view(), name='payroll-setup-bank-files'),
+    path('setup/bank-files/<uuid:pk>/download/', BankFileDownloadView.as_view(), name='payroll-setup-bank-file-download'),
+    path('setup/reports/<str:key>/', SlipReportView.as_view(), name='payroll-setup-report'),
     path('setup/employee-options/', EmployeeOptionsView.as_view(), name='payroll-setup-employee-options'),
     path('setup/entries/', EntryListView.as_view(), name='payroll-setup-entry-list'),
     path('setup/entries/validate/', EntryValidateView.as_view(), name='payroll-setup-entry-validate'),

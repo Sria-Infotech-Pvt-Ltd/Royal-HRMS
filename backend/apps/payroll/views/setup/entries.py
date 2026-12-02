@@ -19,6 +19,7 @@ from apps.payroll.serializers_entries import (
     EntryCancelSerializer, EntryErrorSerializer, EntryRequestSerializer, EntryRunSerializer, EntrySubmitSerializer,
     PayrollEntrySerializer,
 )
+from apps.payroll.services_salary_masters import MastersError
 from apps.payroll.services_payroll_entry import EntryError, EntryPermissionError, claim_for_run, create_entry, entry_employees
 from apps.payroll.services_payroll_entry_actions import cancel_entry, entry_summary, submit_entry
 from apps.payroll.services_payroll_entry_report import validation_report
@@ -134,7 +135,7 @@ class EntrySubmitView(EntryView):
         get_object_or_404(PayrollEntry, pk=pk)
         try:
             entry = submit_entry(pk, request.user, serializer.validated_data['acknowledge_failed'])
-        except EntryError as exc:
+        except MastersError as exc:                                      # includes EntryError and accounting refusals (missing accounts)
             return refused(exc)
         return success('Payroll entry submitted.', data=_entry_data(request, entry))
 
@@ -151,6 +152,6 @@ class EntryCancelView(EntryView):
             entry = cancel_entry(pk, request.user, serializer.validated_data['reason'])
         except EntryPermissionError as exc:
             raise PermissionDenied(exc.problems[0])
-        except EntryError as exc:
+        except MastersError as exc:
             return refused(exc)
         return success('Payroll entry cancelled.', data=_entry_data(request, entry))

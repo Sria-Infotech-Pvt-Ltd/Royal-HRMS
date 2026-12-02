@@ -12,6 +12,11 @@ import { API } from "@/lib/api/endpoints";
 interface EngineSettings {
   payroll_based_on: "leave" | "attendance";
   include_holidays_in_total_working_days: boolean;
+  accounting_enabled: boolean;
+  payroll_payable_account: string;
+  bank_account_code: string;
+  rounding_account_code: string;
+  journal_group_by: "none" | "department" | "branch";
   payment_days_divisor: "fixed_26" | "fixed_30" | "calendar_days" | "calendar_minus_holidays";
   daily_wages_fraction_for_half_day: string;
   unmarked_day_rule: "present" | "absent";
@@ -104,6 +109,19 @@ export default function SettingsTab({ canEdit }: SettingsTabProps) {
           <span className="hint">{t("Built for each employee from parts of their record, for example the first five letters of the PAN and the birth year.")}</span>
         </div>
       )}
+      <div className="sechead">{t("ACCOUNTING")}</div>
+      <label className="chkline"><input type="checkbox" checked={form.accounting_enabled} disabled={!canEdit} onChange={event => set({ accounting_enabled: event.target.checked })} />{t("Post the accrual journal when a payroll entry is submitted")}</label>
+      <div className="g2">
+        <div className="f"><label htmlFor="setting-payable">{t("Payroll Payable account")}</label>
+          <input id="setting-payable" className="finput" value={form.payroll_payable_account} disabled={!canEdit} maxLength={40} onChange={event => set({ payroll_payable_account: event.target.value })} /></div>
+        <div className="f"><label htmlFor="setting-bank-account">{t("Bank account")}</label>
+          <input id="setting-bank-account" className="finput" value={form.bank_account_code} disabled={!canEdit} maxLength={40} onChange={event => set({ bank_account_code: event.target.value })} /></div>
+        <div className="f"><label htmlFor="setting-rounding-account">{t("Rounding account")}</label>
+          <input id="setting-rounding-account" className="finput" value={form.rounding_account_code} disabled={!canEdit} maxLength={40} onChange={event => set({ rounding_account_code: event.target.value })} /></div>
+        <div className="f"><label htmlFor="setting-group">{t("Group journal lines")}</label>
+          <select id="setting-group" className="finput" value={form.journal_group_by} disabled={!canEdit} onChange={event => set({ journal_group_by: event.target.value as EngineSettings["journal_group_by"] })}>
+            <option value="none">{t("No grouping")}</option><option value="department">{t("By department")}</option><option value="branch">{t("By branch")}</option></select></div>
+      </div>
       {canEdit && (
         <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
           <button className="btn btn-filled" type="button" onClick={save} disabled={isSending}>{isSending ? t("Saving…") : t("Save settings")}</button>

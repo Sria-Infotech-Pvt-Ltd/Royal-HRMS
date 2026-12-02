@@ -18,6 +18,7 @@ from apps.payroll.models_salary_slip import SalarySlip
 from apps.payroll.services_payroll_entry import EntryError, EntryPermissionError, SeparationOfDutiesError, refresh_counts
 from apps.payroll.services_salary_masters import audit
 from apps.payroll.services_salary_slip import cancel_slip, submit_slip
+from apps.payroll.services_salary_slip import payroll_settings
 from core.permissions import has_perm
 
 
@@ -40,6 +41,12 @@ def submit_entry(entry_id, user, acknowledge_failed: bool = False) -> PayrollEnt
             raise EntryError(f'{failed_count} employees failed and will not be paid in this run. Fix and retry them, or confirm that they are left out.')
         if failed_count:
             audit(user, 'payroll_entry_failed_acknowledged', entry, {'failed_count': failed_count, 'confirmed_at': timezone.now().isoformat()})
+        accounting = payroll_settings().accounting_enabled
+        if accounting:                                              # refuse BEFORE anything is submitted when a component in use has no account
+            from apps.payroll.services_accounting import AccountingError, entry_slips, missing_accounts
+            problems = missing_accounts(entry_slips(entry))
+            if problems:
+                raise AccountingError(problems)
         rows = entry.employees.filter(status=PayrollEntryEmployee.STATUS_CREATED).select_related('slip', 'slip__employee')
         for row in rows:
             if row.slip.status == SalarySlip.STATUS_DRAFT:
@@ -49,6 +56,9 @@ def submit_entry(entry_id, user, acknowledge_failed: bool = False) -> PayrollEnt
         entry.status, entry.submitted_by, entry.submitted_at = PayrollEntry.STATUS_SUBMITTED, user, timezone.now()
         entry.save(update_fields=['status', 'submitted_by', 'submitted_at', 'updated_at'])
         audit(user, 'payroll_entry_submitted', entry, {'slips': entry.created_count, 'left_out': entry.failed_count})
+        if accounting:
+            from apps.payroll.services_accounting import post_accrual
+            post_accrual(entry.pk, user)
     return entry
 
 
@@ -70,6 +80,8 @@ def cancel_entry(entry_id, user, reason: str) -> PayrollEntry:
                 raise EntryPermissionError('Cancelling a submitted payroll entry needs the payroll.approve permission.')
         elif not has_perm(user, 'payroll.edit'):
             raise EntryPermissionError('Cancelling a draft payroll entry needs the payroll.edit permission.')
+        from apps.payroll.services_accounting import reverse_for_entry
+        reverse_for_entry(entry, user, reason)                      # the payment, then the accrual, are reversed with the same reason; nothing is deleted
         rows = entry.employees.exclude(slip__isnull=True).select_related('slip', 'slip__employee')
         for row in rows:
             if row.slip.status != SalarySlip.STATUS_CANCELLED:

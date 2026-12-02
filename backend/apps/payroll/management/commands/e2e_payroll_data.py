@@ -45,6 +45,8 @@ ROLES = {                                   # email prefix -> (display name, per
     'approveronly': ('Approver without view', ['payroll.approve']),
     'hr': ('HR Manager', ['payroll.view']),
     'nopayroll': ('No payroll access', ['attendance.view']),
+    'super': ('Company administrator', ['payroll.view', 'payroll.edit', 'payroll.approve']),
+    'both': ('Payroll Admin and Approver', ['payroll.view', 'payroll.edit', 'payroll.approve']),
     'taxhr': ('Tax proof reviewer', ['payroll.view', 'tax_declarations.approve']),
 }
 PEOPLE = {                                  # code -> (name, what is special)
@@ -68,7 +70,7 @@ class Command(BaseCommand):
     help = 'Load, reset or query the fictional data used by the payroll browser tests (e2e database only).'
 
     def add_arguments(self, parser):
-        parser.add_argument('action', choices=['load', 'load-tax', 'reset', 'clear-payroll', 'query'])
+        parser.add_argument('action', choices=['load', 'load-tax', 'load-live', 'load-accounting', 'reset', 'clear-payroll', 'query'])
         parser.add_argument('params', nargs='*')
 
     def handle(self, *, action, **options):
@@ -84,6 +86,12 @@ class Command(BaseCommand):
         elif action == 'load-tax':
             self.load_tax()
             self.stdout.write('e2e tax data loaded')
+        elif action == 'load-live':
+            self.load_live()
+            self.stdout.write('e2e live payroll data loaded')
+        elif action == 'load-accounting':
+            self.load_accounting()
+            self.stdout.write('e2e accounting data loaded')
         elif action == 'clear-payroll':
             self.clear_payroll()
         else:
@@ -97,6 +105,7 @@ class Command(BaseCommand):
         settings.save()
         Holiday.objects.all().delete()
         self.load_components()
+        self.load_generic_bank_template()
         self.load_logins()
         self.load_people()
 
@@ -110,11 +119,21 @@ class Command(BaseCommand):
             for order, code in enumerate(('BASIC', 'HRA', 'SPECIAL', 'PF')):
                 PayStructureComponent.objects.create(structure=structure, component_code=code, order=order)
 
+    def load_generic_bank_template(self):
+        """The generic NEFT-style template normally comes from a migration; `flush` removes it, so the e2e data puts it back."""
+        from apps.payroll.models_accounting import SlipBankTemplate
+        SlipBankTemplate.objects.get_or_create(code='GENERIC-NEFT', defaults={
+            'name': 'Generic NEFT (CSV)', 'date_format': '%d-%m-%Y', 'file_type': 'csv', 'include_header': True, 'file_name_pattern': 'neft_salary_{period}_v{version}.csv',
+            'columns': [{'header': 'Sr No', 'source': 'serial'}, {'header': 'Beneficiary Name', 'source': 'employee_name'},
+                        {'header': 'Beneficiary Account Number', 'source': 'account_number'}, {'header': 'IFSC', 'source': 'ifsc'},
+                        {'header': 'Amount', 'source': 'amount'}, {'header': 'Payment Date', 'source': 'pay_date'}, {'header': 'Narration', 'source': 'narration'}]})
+
     def load_logins(self):
         for prefix, (title, permissions) in ROLES.items():
             if not User.objects.filter(email=f'e2e-{prefix}@{DOMAIN}').exists():
                 make_user(f'e2e-{prefix}@{DOMAIN}', role=make_role(f'e2e_{prefix}', title, permissions), password=PASSWORD,
-                          full_name=f'{title} Fictional', employee_id='', date_of_joining=d(2020, 1, 1), must_change_password=False)
+                          full_name=f'{title} Fictional', employee_id='', date_of_joining=d(2020, 1, 1), must_change_password=False,
+                          is_superuser=prefix == 'super')
 
     def assign(self, employee, base, from_date, structure):
         return EmployeeCompensation.objects.create(
@@ -171,6 +190,7 @@ class Command(BaseCommand):
                 rebate_max=Decimal(rebate_max) if rebate_max else None, cess_rate=Decimal('0.04'), other_charges=charges,
                 surcharge_bands=[{'from': '5000000', 'rate': '0.10'}], source_citation='FICTIONAL - verify with a chartered accountant'))
         TaxSection.objects.get_or_create(code='80C', defaults={'name': 'Fictional savings section', 'applicable_regime_codes': ['old'], 'cap_amount': Decimal('150000')})
+        TaxSection.objects.get_or_create(code='80D', defaults={'name': 'Fictional health section', 'applicable_regime_codes': ['old'], 'cap_amount': Decimal('25000')})
         TaxDeclarationWindow.objects.get_or_create(financial_year_start=2026, legal_entity=None, defaults=dict(
             declaration_open_from=d(2026, 4, 1), declaration_open_to=d(2026, 6, 30), proof_open_from=d(2026, 12, 1), proof_open_to=d(2027, 1, 31)))
         PayComponent.objects.get_or_create(code='SAL', defaults=dict(name='Salary', category='earning', calculation_method='formula', formula='base',
@@ -193,8 +213,54 @@ class Command(BaseCommand):
                                                                     declared_investments={'80C': 150000})
                 TaxProofSubmission.objects.create(declaration=declaration, section_code='80C', declared_amount=Decimal('150000'))
 
+    # ── live payroll cycle and CTC data (for the Shadow comparison and CTC conversion screens) ──────────
+    def load_live(self):
+        """A live April 2026 cycle with payslips (read only by the new engine) and two people with only a CTC record (not yet on the new engine).
+        E2E001 agrees with the new engine; E2E004's live PF is deliberately wrong; E2E010's live income tax is the flat estimate (5,000)."""
+        from apps.payroll.models import EmployeePayslip, EmployeeSalaryConfig, PayrollCycle
+        self.load_tax()
+        settings = PayrollSettings.objects.get_or_create()[0]
+        settings.shadow_component_map = {'basic': 'BASIC', 'hra': 'HRA', 'special_allowance': 'SPECIAL', 'pf_employee': 'PF', 'income_tax': 'TDS',
+                                         'esi_employee': '', 'pt_deduction': '', 'lwf_employee': ''}
+        settings.save()
+        admin = User.objects.get(email=f'e2e-admin@{DOMAIN}')
+        cycle, created = PayrollCycle.objects.get_or_create(cycle_start=d(2026, 4, 1), cycle_end=d(2026, 4, 30),
+                                                            defaults={'pay_date': d(2026, 4, 30), 'created_by': admin})
+        if created:
+            rows = {'E2E001': dict(basic='15000', hra='6000', special_allowance='9000', pf_employee='1800', gross_earnings='30000', income_tax='0',
+                                   total_deductions='1800', net_pay='28200'),
+                    'E2E004': dict(basic='13846.15', hra='5538.46', special_allowance='8307.69', pf_employee='1800', gross_earnings='27692.30', income_tax='0',
+                                   total_deductions='1800', net_pay='25892.30'),
+                    'E2E010': dict(basic='0', hra='0', special_allowance='0', pf_employee='0', gross_earnings='100000', income_tax='5000',
+                                   total_deductions='5000', net_pay='95000')}
+            for code, values in rows.items():
+                EmployeePayslip.objects.create(cycle=cycle, employee=User.objects.get(employee_id=code), annual_ctc=Decimal('360000'),
+                                               monthly_ctc=Decimal('30000'), **{key: Decimal(value) for key, value in values.items()})
+        for code, name in (('E2E020', 'Mala Fictional'), ('E2E021', 'Nikhil Fictional')):
+            email = f'e2e-{code.lower()}@{DOMAIN}'
+            if not User.objects.filter(email=email).exists():
+                person = make_user(email, password=PASSWORD, full_name=name, employee_id=code, branch='Hyderabad', must_change_password=False,
+                                   date_of_joining=d(2025, 1, 1))
+                EmployeeSalaryConfig.objects.create(employee=person, annual_ctc=Decimal('480000'), effective_from=d(2026, 1, 1))
+
+    # ── accounting and bank file data ───────────────────────────────────────
+    def load_accounting(self):
+        """Three people in the department 'E2E-ACCT' (so an entry can be limited to them): E2E001 (full month), E2E004 (2 days leave without pay) and
+        E2E008 (full month, NO bank details). E2E001 and E2E004 get fictional bank details. Net pay: 28,200.00 + 26,030.30 + 28,200.00."""
+        from apps.accounts.models import EmployeeProfile
+        for code in ('E2E001', 'E2E004', 'E2E008'):
+            User.objects.filter(employee_id=code).update(department='E2E-ACCT')
+        for code, number in (('E2E001', '111122223333'), ('E2E004', '444455556666')):
+            person = User.objects.get(employee_id=code)
+            EmployeeProfile.objects.update_or_create(user=person, defaults={'account_number': number, 'ifsc_code': 'FAKE0001234', 'bank_name': 'Fictional Bank',
+                                                                            'account_holder_name': person.full_name})
+
     # ── clear / query ────────────────────────────────────────────────────
     def clear_payroll(self):
+        from apps.payroll.models_accounting import PayrollJournal, SlipBankFile
+        SlipBankFile.objects.all().delete()
+        PayrollJournal.objects.filter(reversal_of__isnull=False).delete()
+        PayrollJournal.objects.all().delete()
         PayrollEntry.objects.all().delete()                      # the rows go with it (cascade); slips below
         SalarySlip.objects.all().delete()
         AdditionalSalary.objects.all().delete()
@@ -257,6 +323,45 @@ class Command(BaseCommand):
             from apps.payroll.models_tax_year import TaxYearConfig
             return [{'rebate_threshold': str(c.rebate_threshold), 'rebate_max': None if c.rebate_max is None else str(c.rebate_max),
                      'surcharge': c.surcharge_bands, 'rebate_relief': c.rebate_marginal_relief} for c in TaxYearConfig.objects.filter(name=args[0])]
+        if what == 'opening':                                    # opening <financial year>
+            from apps.payroll.models_opening_balance import OpeningBalanceBatch
+            return [{'id': str(b.pk), 'status': b.status, 'rows': b.row_count, 'source': b.source, 'cutover': str(b.cutover_month),
+                     'errors': len(b.validation.get('errors', [])), 'warnings': len(b.validation.get('warnings', [])),
+                     'prepared_by': b.prepared_by.email if b.prepared_by else '', 'approved_by': b.approved_by.email if b.approved_by else ''}
+                    for b in OpeningBalanceBatch.objects.filter(financial_year_start=int(args[0])).order_by('created_at')]
+        if what == 'regime':                                     # regime <employee code> <financial year>
+            from apps.payroll.models import EmployeeTaxDeclaration
+            row = EmployeeTaxDeclaration.objects.filter(employee__employee_id=args[0], financial_year_start=int(args[1])).first()
+            return row.tax_regime if row else None
+        if what == 'slab_rows':                                  # slab_rows <name>
+            from apps.payroll.models_tax_year import TaxYearConfig
+            config = TaxYearConfig.objects.filter(name=args[0]).first()
+            return None if config is None else {'slabs': config.slabs, 'std': str(config.standard_deduction), 'regime': config.regime.code, 'fy': config.financial_year_start}
+        if what == 'opening_rows':                               # opening_rows <batch id>
+            from apps.payroll.models_opening_balance import OpeningBalance
+            return {row.employee.employee_id: {'taxable': str(row.taxable_earnings), 'tds': str(row.tds_deducted)}
+                    for row in OpeningBalance.objects.filter(batch_id=args[0]).select_related('employee')}
+        if what == 'live_payslip':                               # live_payslip <employee code>
+            from apps.payroll.models import EmployeePayslip
+            row = EmployeePayslip.objects.filter(employee__employee_id=args[0]).first()
+            return None if row is None else {'income_tax': str(row.income_tax), 'pf': str(row.pf_employee), 'net': str(row.net_pay)}
+        if what == 'journals':                                   # journals <entry period start>
+            from apps.payroll.models_accounting import PayrollJournal
+            entry = PayrollEntry.objects.filter(period_start=args[0]).exclude(status='cancelled').order_by('-created_at').first() or PayrollEntry.objects.filter(period_start=args[0]).order_by('-created_at').first()
+            if entry is None:
+                return []
+            return [{'id': str(j.pk), 'kind': j.kind, 'status': j.status, 'debit': str(j.total_debit), 'credit': str(j.total_credit), 'reason': j.reason,
+                     'lines': {f'{l.account_code}|{l.cost_centre}': [str(l.debit), str(l.credit)] for l in j.lines.all()}}
+                    for j in PayrollJournal.objects.filter(entry=entry).order_by('created_at')]
+        if what == 'bank_files':                                 # bank_files <entry period start>
+            from apps.payroll.models_accounting import SlipBankFile
+            return [{'version': f.version, 'rows': f.row_count, 'total': str(f.total_amount), 'excluded': f.excluded, 'reason': f.reason, 'by': f.generated_by.email if f.generated_by else ''}
+                    for f in SlipBankFile.objects.filter(entry__period_start=args[0]).order_by('created_at')]
+        if what == 'audit_text':                                 # audit_text <action prefix>  (all changes as one string, to check what is NOT in it)
+            return ' '.join(str(log.changes) for log in AuditLog.objects.filter(action__startswith=args[0]))
+        if what == 'gl':
+            from apps.payroll.models import GLMapping
+            return {m.component_code: [m.debit_account_code, m.credit_account_code] for m in GLMapping.objects.all()}
         if what == 'setting':
             return str(getattr(PayrollSettings.objects.get(), args[0]))
         if what == 'component':

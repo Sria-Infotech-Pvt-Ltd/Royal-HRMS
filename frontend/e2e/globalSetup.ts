@@ -4,7 +4,7 @@ import { mkdirSync } from "node:fs";
 import path from "node:path";
 import { BASE_URL, loadBase, loginThroughScreen, resetAll, type Who } from "./helpers";
 
-const ROLES: Who[] = ["admin", "admin2", "approver", "approver2", "approveronly", "hr", "employee", "nopayroll", "taxhr"];
+const ROLES: Who[] = ["admin", "admin2", "approver", "approver2", "approveronly", "hr", "employee", "nopayroll", "taxhr", "both", "super"];
 
 export default async function globalSetup(_config: FullConfig): Promise<void> {
   if (process.env.E2E_KEEP) loadBase(); else resetAll();       // E2E_KEEP=1 keeps the data of the previous run (to re-run one test while fixing it)

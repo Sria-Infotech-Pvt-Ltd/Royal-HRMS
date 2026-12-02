@@ -10,9 +10,10 @@ import { test as base, expect, type APIRequestContext, type Browser, type Locato
 export const PASSWORD = "E2eTest#123";
 export const BASE_URL = process.env.E2E_BASE_URL ?? "http://localhost:3100";
 const BACKEND_DIR = path.resolve(__dirname, "../../backend");
+export const PROJECT_PYTHON = path.join(BACKEND_DIR, "H", "Scripts", "python.exe");   // the project virtualenv, never the global Python
 const AUTH_DIR = path.resolve(__dirname, ".auth");
 
-export type Who = "admin" | "admin2" | "approver" | "approver2" | "approveronly" | "hr" | "employee" | "nopayroll" | "taxhr" | "taxemp";
+export type Who = "admin" | "admin2" | "approver" | "approver2" | "approveronly" | "hr" | "employee" | "nopayroll" | "taxhr" | "taxemp" | "both" | "super";
 export const emailOf = (who: Who): string => `e2e-${who}@e2e.example.com`;
 export const SETUP_URL = "/dashboard/payroll/setup";
 
@@ -24,7 +25,7 @@ function databaseUrl(): string {
 }
 
 function manage(...args: string[]): string {
-  return execFileSync("python", ["manage.py", "e2e_payroll_data", ...args], {
+  return execFileSync(PROJECT_PYTHON, ["manage.py", "e2e_payroll_data", ...args], {
     cwd: BACKEND_DIR, encoding: "utf8", env: { ...process.env, DATABASE_URL: databaseUrl() },
   });
 }
@@ -38,6 +39,8 @@ export const resetAll = (): string => manage("reset");
 export const loadBase = (): string => manage("load");          // safe to repeat: adds only what is missing
 export const clearPayroll = (): string => manage("clear-payroll");
 export const loadTax = (): string => manage("load-tax");
+export const loadLive = (): string => manage("load-live");
+export const loadAccounting = (): string => manage("load-accounting");
 
 export interface SlipRow {
   status: string; payment_days: string; total_working_days: string; gross: string; deductions: string; net: string;
@@ -54,7 +57,8 @@ export async function pageAs(browser: Browser, who: Who, viewport = { width: 144
 export async function loginThroughScreen(page: Page, who: Who): Promise<void> {
   for (let attempt = 1; attempt <= 3; attempt += 1) {
     await page.goto("/login", { waitUntil: "domcontentloaded" });
-    await page.waitForSelector('input[type="password"]');
+    await page.waitForSelector('input[type="password"]', { timeout: 120_000 }).catch(() => undefined);   // the first page after a restart can take long to build
+    if (!(await page.locator('input[type="password"]').count())) continue;
     await page.waitForTimeout(3000);                         // let the page finish loading its scripts before typing
     await page.locator("input:visible").first().fill(emailOf(who));
     await page.locator('input[type="password"]').first().fill(PASSWORD);

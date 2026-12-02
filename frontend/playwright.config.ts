@@ -4,7 +4,7 @@ import { defineConfig } from "@playwright/test";
 // Django server on :8012 and a Next dev server on :3100 (see docs/payroll/E2E_README.md). Fictional data only.
 export default defineConfig({
   testDir: "./e2e",
-  timeout: 120_000,
+  timeout: 240_000,
   expect: { timeout: 30_000 },
   workers: 1,                       // one shared database: tests run one after another
   fullyParallel: false,

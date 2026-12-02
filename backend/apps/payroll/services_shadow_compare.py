@@ -46,8 +46,21 @@ def compare_amounts(employee_code: str, live: dict, new: dict, mapping: dict, to
         live_amount, new_amount = Decimal(live_amount or 0), Decimal(new_amount or 0)
         difference = new_amount - live_amount
         rows.append({'employee_code': employee_code, 'component': label, 'live': live_amount, 'new': new_amount,
-                     'difference': difference, 'flagged': abs(difference) > tolerance})
+                     'difference': difference, 'flagged': abs(difference) > tolerance, 'is_tax': live_field == 'income_tax', 'explained_by_tax': False})
+    _explain_totals_by_tax(rows, tolerance)
     return rows
+
+
+def _explain_totals_by_tax(rows: list, tolerance: Decimal) -> None:
+    """Total deductions and net pay move with income tax. When the tax difference alone accounts for a totals difference, that row is not
+    flagged (it is marked explained_by_tax), so only differences from something else stand out in the main list."""
+    tax_difference = sum((row['difference'] for row in rows if row['is_tax']), ZERO)
+    if tax_difference == 0:
+        return
+    for row in rows:
+        sign = {'TOTAL DEDUCTIONS': 1, 'NET PAY': -1}.get(row['component'])
+        if sign and row['flagged'] and abs(row['difference'] - sign * tax_difference) <= tolerance:
+            row['flagged'], row['explained_by_tax'] = False, True
 
 
 def _live_amounts(payslip: EmployeePayslip, mapping: dict) -> dict:
@@ -87,18 +100,22 @@ def compare_cycle(cycle) -> dict:
             missing.append(code)
             continue
         rows += compare_amounts(code, _live_amounts(payslip, mapping), _new_amounts(slip), mapping, tolerance)
-    flagged = [row for row in rows if row['flagged']]
+    # Income tax differs by design (live payroll uses a flat estimate), so it is counted apart and never hides the other differences.
+    flagged = [row for row in rows if row['flagged'] and not row['is_tax']]
+    tax_flagged = [row for row in rows if row['flagged'] and row['is_tax']]
     return {
         'period': {'start': cycle.cycle_start, 'end': cycle.cycle_end}, 'tolerance': tolerance, 'rows': rows,
         'summary': {'employees_compared': len({row['employee_code'] for row in rows}), 'without_new_slip': missing,
-                    'differences_flagged': len(flagged), 'employees_with_differences': len({row['employee_code'] for row in flagged})},
+                    'differences_flagged': len(flagged), 'employees_with_differences': len({row['employee_code'] for row in flagged}),
+                    'tax_differences_flagged': len(tax_flagged), 'employees_with_tax_differences': len({row['employee_code'] for row in tax_flagged})},
     }
 
 
 def report_csv(report: dict) -> str:
     out = io.StringIO()
     writer = csv.writer(out)
-    writer.writerow(['employee_code', 'component', 'live', 'new', 'difference', 'flagged'])
+    writer.writerow(['employee_code', 'component', 'live', 'new', 'difference', 'flagged', 'section'])
     for row in report['rows']:
-        writer.writerow([row['employee_code'], row['component'], row['live'], row['new'], row['difference'], 'YES' if row['flagged'] else ''])
+        writer.writerow([row['employee_code'], row['component'], row['live'], row['new'], row['difference'], 'YES' if row['flagged'] else '',
+                         'income tax (expected: live uses a flat estimate)' if row['is_tax'] else 'pay'])
     return out.getvalue()

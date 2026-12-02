@@ -23,7 +23,7 @@ from apps.payroll.models_tax_previous import PreviousEmployerIncome
 from apps.payroll.models_tax_declaration import TaxDeclarationWindow
 from apps.payroll.services_salary_masters import MastersError, audit
 from apps.payroll.services_slip_tax import year_position
-from apps.payroll.services_tax_inputs import review_proof, save_previous_income, submit_proof
+from apps.payroll.services_tax_inputs import override_regime, review_proof, save_previous_income, submit_proof
 from apps.payroll.views.setup.shared import SetupView, invalid, page_of, refused
 from core.permissions import has_perm
 from core.responses import error, success
@@ -178,3 +178,31 @@ class TaxWindowView(SetupView):
         window, created = TaxDeclarationWindow.objects.update_or_create(financial_year_start=year, legal_entity=None, defaults=data)
         audit(request.user, 'tax_window_saved', window, {'financial_year_start': year})
         return success('Tax declaration window saved.', data=TaxWindowSerializer(window).data, http_status=201 if created else 200)
+
+
+class RegimeOverrideRequest(serializers.Serializer):
+    employee = serializers.UUIDField()
+    financial_year_start = serializers.IntegerField(min_value=2000, max_value=2200)
+    tax_regime = serializers.ChoiceField(choices=['old', 'new'])
+    reason = serializers.CharField(max_length=300, allow_blank=True)
+
+
+class RegimeOverrideView(APIView):
+    """POST /payroll/setup/tax-regime-override/ - payroll.approve changes a regime after the lock date, with a mandatory reason (audited)."""
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request):
+        if not has_perm(request.user, 'payroll.approve'):
+            raise PermissionDenied('Overriding the tax regime lock needs the payroll.approve permission.')
+        serializer = RegimeOverrideRequest(data=request.data)
+        if not serializer.is_valid():
+            return invalid(serializer)
+        data = serializer.validated_data
+        employee = User.objects.filter(pk=data['employee']).first()
+        if employee is None:
+            return error('Employee not found.', data={'employee': 'Not found.'})
+        try:
+            declaration = override_regime(employee, data['financial_year_start'], data['tax_regime'], data['reason'], request.user)
+        except MastersError as exc:
+            return refused(exc)
+        return success('Tax regime changed.', data={'employee_code': employee.employee_id, 'tax_regime': declaration.tax_regime})
