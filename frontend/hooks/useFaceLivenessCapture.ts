@@ -25,18 +25,25 @@ import {
 import { faceInsideGuide } from "@/lib/faceApi/guide";
 import { LivenessTracker, type LivenessMode } from "@/lib/faceApi/liveness";
 import { syncCanvasSize, drawDetectionBox, clearOverlay, OVERLAY_COLOR } from "@/lib/faceApi/overlay";
-import { grabVideoFrame, putImageData, meanLuminanceOfBox, assessEyeOcclusion, sampleFaceAndFrameLuminance } from "@/lib/faceApi/frameCapture";
+import { sampleFaceAndFrameLuminance } from "@/lib/faceApi/frameCapture";
 import { assessLiveReadiness } from "@/lib/faceApi/readiness";
 import { CaptureTelemetry, type CapturePurpose } from "@/lib/faceApi/telemetry";
-import { FACE_FLOW_V2, isFaceLoaderV2 } from "@/lib/faceApi/flowConfig";
+import { FACE_FLOW_V2, isDirectedTurnEnabled, isFaceLoaderV2, verifyMinDetectionScore } from "@/lib/faceApi/flowConfig";
 import { flowParams } from "@/lib/faceApi/flowParams";
 import { nextBoostValue } from "@/lib/faceApi/cameraBoost";
-import { applyClahe } from "@/lib/faceApi/clahe";
 import {
-  assessFrameQuality, computeFrontality, assessCaptureConsistency, averageDescriptors,
-  selectFailureMessage, classifyDetectedFaceCount, MULTIPLE_FACES_MESSAGE, EYE_OCCLUSION_MESSAGE,
-  type FrameQualityMetrics,
+  computeFrontality, assessCaptureConsistency, averageDescriptors, selectFailureMessage, QUALITY_THRESHOLDS,
 } from "@/lib/faceApi/qualityGate";
+import { captureBestDescriptors, type ScannedFrame } from "@/lib/faceApi/bestFrames";
+import { scanQualityGatedFrame, describeFrame, type FrameScanResult } from "@/lib/faceApi/frameScan";
+import { captureQualityScore } from "@/lib/faceApi/captureQuality";
+import { PoseSettleTracker, LOOK_STRAIGHT_HINT, type PoseSettleStatus } from "@/lib/faceApi/poseSettle";
+import { isLivenessWindowOver } from "@/lib/faceApi/livenessWindow";
+import { wrongWayHint } from "@/lib/faceApi/turnChallenge";
+import { useTurnChallenge } from "@/hooks/useTurnChallenge";
+import { computeCaptureExtras, hasExtraModels, type BestFrameFace, type CaptureExtras } from "@/lib/faceApi/onnx/captureExtras";
+import { hasSignals, sendCaptureSignals } from "@/lib/faceApi/onnx/sendSignals";
+import type { TurnDirection } from "@/lib/faceApi/liveness";
 
 export type LivenessCapturePhase =
   | "idle"
@@ -69,6 +76,7 @@ const STABLE_FRAMES_TO_START_LIVENESS = FLOW.stableFramesToStartLiveness;
 // One liveness window. With V2's on-screen prompts ("now blink" / "now turn") telling the
 // person exactly what is still missing, 9s is enough; the original flow keeps its longer window.
 const LIVENESS_TIMEOUT_MS = FLOW.livenessTimeoutMs;
+const LIVENESS_EXTENDED_TIMEOUT_MS = FLOW.livenessExtendedTimeoutMs;
 // Capture-time detection (the frames that become the descriptor) always uses DETECTOR_OPTIONS. Only the live preview
 // loop may drop to FAST_DETECTOR_OPTIONS on a device without WebGL or with a low detection rate (see camera.ts).
 const DETECTOR_OPTIONS = new faceapi.TinyFaceDetectorOptions({ inputSize: DETECTOR_INPUT, scoreThreshold: 0.5 });
@@ -104,6 +112,9 @@ const MULTI_FRAME_ATTEMPTS_PER_TARGET_FRAME = 4;
 // averaged - see qualityGate.ts's assessCaptureConsistency. Tighter than
 // FACE_MATCH_MAX_DISTANCE (0.6) on purpose.
 const MAX_INTRA_CAPTURE_DISTANCE = 0.35;
+// Passing frames collected beyond framesToCapture: the weakest is dropped before descriptors are computed, and the
+// spare covers a frame whose descriptor step finds no single face (see bestFrames.ts).
+const BEST_FRAME_SPARE = 1;
 
 type DetectionWithLandmarks = faceapi.WithFaceLandmarks<faceapi.WithFaceDetection<object>>;
 
@@ -113,19 +124,8 @@ type DetectionWithLandmarks = faceapi.WithFaceLandmarks<faceapi.WithFaceDetectio
 export interface CaptureQualityMeta {
   frameCount: number;
   variance: number;
-}
-
-/** Result of one captureOneQualityGatedFrame attempt. `reasons` is only ever
- *  non-empty when a face WAS found but the attempt was rejected for an
- *  identifiable cause (quality-gate check, multiple faces, suspected
- *  occlusion) - it stays empty for "no face detected this instant", which
- *  isn't attributable to anything specific. See qualityGate.ts's
- *  selectFailureMessage for how a sequence of these becomes one message. */
-interface QualityGatedFrameAttempt {
-  descriptor: number[] | null;
-  reasons: string[];
-  /** Short machine-readable cause per attempt (diagnostics only). Empty when no face was found. */
-  codes: string[];
+  /** 0-1 quality of the frames the descriptor was built from (lib/faceApi/captureQuality.ts); null if unknown. */
+  qualityScore: number | null;
 }
 
 interface WakeLockSentinelLike { release: () => Promise<void> }
@@ -142,6 +142,7 @@ interface UseFaceLivenessCaptureOptions {
    *  captureQuality is set only in multi-frame mode - see CaptureQualityMeta. */
   onCaptured: (
     descriptor: number[], livenessScore: number, captureSessionId: string, captureQuality?: CaptureQualityMeta,
+    extras?: CaptureExtras,
   ) => void;
   /** How many quality-gated frames to average into the final descriptor.
    *  Defaults to 1. Registration passes 4 (a registered face is a long-lived
@@ -184,6 +185,8 @@ interface UseFaceLivenessCapture {
   livenessProgress: { blink: boolean; turn: boolean };
   /** 0-1 download/parse progress of the face models; meaningful in "loading_models". */
   modelProgress: number;
+  /** The head-turn direction this punch must show, when the directed-turn challenge is on; otherwise null. */
+  turnDirection: TurnDirection | null;
   videoRef:     RefObject<HTMLVideoElement | null>;
   canvasRef:    RefObject<HTMLCanvasElement | null>;
   start:        () => void;
@@ -232,6 +235,16 @@ export function useFaceLivenessCapture(
   const boostRef            = useRef<CameraBoostState | null>(null);
   const liveOptionsRef      = useRef(DETECTOR_OPTIONS);   // preview loop only; back to the normal size each session
   const modelsWaitMsRef     = useRef(0);                  // time this session spent waiting for models (telemetry)
+  const poseSettleRef       = useRef(new PoseSettleTracker()); // "look straight" pause after the head turn
+  const livenessScoreRef    = useRef(0);                  // liveness score at the moment the challenge passed
+  const livenessFramesRef   = useRef({ total: 0, withFace: 0 }); // face presence during the current liveness window
+
+  // Punch-time capture may use a lower detector-confidence bar (flowConfig.ts); registration always keeps 0.8.
+  const minDetectionScore = purpose === "verify" ? verifyMinDetectionScore() : QUALITY_THRESHOLDS.MIN_DETECTION_SCORE;
+  // Directed head turn (punch only): the server names the direction for each capture session (useTurnChallenge).
+  const isDirectedTurn = purpose === "verify" && livenessMode === "turn_only" && isDirectedTurnEnabled();
+  const turnChallenge = useTurnChallenge(isDirectedTurn, livenessTrackerRef, telemetryRef);
+  const { request: requestTurnChallenge, ensure: ensureTurnChallenge, cancel: cancelTurnChallenge } = turnChallenge;
 
   useEffect(() => { phaseRef.current = phase; }, [phase]);
   useEffect(() => { onCapturedRef.current = onCaptured; }, [onCaptured]);
@@ -320,67 +333,19 @@ export function useFaceLivenessCapture(
     telemetryRef.current.recordFlag("detector_input_160", true);
   }, []);
 
-  // One quality-gated frame, used by every capture (registration's
-  // multi-frame average AND punch-time's averaged frames alike): grabs the
-  // video's current frame onto the offscreen working canvas, optionally
-  // CLAHE-normalizes it, runs detection+descriptor on THAT canvas (not the
-  // raw video - this is what makes the lighting normalization actually
-  // reach face-api.js instead of just existing for nothing), and scores it.
-  //
-  // Uses detectAllFaces (not detectSingleFace) specifically HERE - the still
-  // frame that's actually a candidate to become the descriptor - rather than
-  // in the continuous live-preview loop below (runDetectionLoop), which only
-  // draws the overlay box and feeds the liveness tracker. A transient second
-  // face self-heals across retries (see captureMultipleFrames) exactly like a
-  // transient bad angle or shadow already does, and only becomes a surfaced
-  // message if it persists through every attempt.
-  //
-  // Returns descriptor: null for "no usable frame this attempt" (no face
-  // detected, multiple faces, quality-gate rejection, or suspected
-  // occlusion) - callers retry rather than treating this as fatal. `reasons`
-  // carries the specific, user-facing cause when one is known.
-  const captureOneQualityGatedFrame = useCallback(async (): Promise<QualityGatedFrameAttempt> => {
+  // One cheap quality-gated scan of the current frame (detector + landmarks + gate, no recognition network) - the
+  // SCAN half of best-frame capture (lib/faceApi/bestFrames.ts, frameScan.ts). Every judged face feeds the gate-score
+  // telemetry that face_clockin_report uses to pick the punch-time detection bar.
+  const scanFrame = useCallback(async (): Promise<FrameScanResult> => {
     const video = videoRef.current;
-    if (!video) return { descriptor: null, reasons: [], codes: [] };
+    if (!video) return { frame: null, score: 0, reasons: [], codes: [], gateSample: null, quality: 0 };
     if (!workingCanvasRef.current) workingCanvasRef.current = document.createElement("canvas");
-    const workingCanvas = workingCanvasRef.current;
-
-    let imageData: ImageData;
-    try {
-      imageData = grabVideoFrame(video, workingCanvas, CAPTURE_MAX_FRAME_WIDTH);
-    } catch {
-      return { descriptor: null, reasons: [], codes: [] }; // video not ready this instant - try again next attempt
-    }
-    if (normalizeLighting) {
-      applyClahe(imageData);
-      putImageData(workingCanvas, imageData);
-    }
-
-    const results = await faceapi.detectAllFaces(workingCanvas, DETECTOR_OPTIONS).withFaceLandmarks().withFaceDescriptors();
-    const faceCount = classifyDetectedFaceCount(results.length);
-    if (faceCount === 'none') return { descriptor: null, reasons: [], codes: ['no_face'] };
-    if (faceCount === 'multiple') return { descriptor: null, reasons: [MULTIPLE_FACES_MESSAGE], codes: ['multiple_faces'] };
-
-    const result = results[0];
-    const nose = result.landmarks.getNose();
-    const metrics: FrameQualityMetrics = {
-      detectionScore: result.detection.score,
-      faceWidthRatio: result.detection.box.width / imageData.width, // the box is in the (possibly downscaled) frame's pixels
-      frontality: computeFrontality(result.landmarks.getLeftEye(), result.landmarks.getRightEye(), nose[3]),
-      meanLuminance: meanLuminanceOfBox(imageData, result.detection.box),
-    };
-    const quality = assessFrameQuality(metrics);
-    if (!quality.passed) return { descriptor: null, reasons: quality.reasons, codes: quality.codes };
-
-    // Only reached once the frame otherwise looks acceptable (good
-    // confidence, well-framed, well-lit overall) - see assessEyeOcclusion's
-    // own docstring for why running this only after the rest of the gate
-    // already passed is what keeps it conservative.
-    const occlusion = assessEyeOcclusion(imageData, result.landmarks.getLeftEye(), result.landmarks.getRightEye());
-    if (occlusion.suspected) return { descriptor: null, reasons: [EYE_OCCLUSION_MESSAGE], codes: ['eye_occlusion'] };
-
-    return { descriptor: Array.from(result.descriptor), reasons: [], codes: [] };
-  }, [normalizeLighting]);
+    const scanned = await scanQualityGatedFrame(video, workingCanvasRef.current, {
+      normalizeLighting, minDetectionScore, maxFrameWidth: CAPTURE_MAX_FRAME_WIDTH, detectorOptions: DETECTOR_OPTIONS,
+    });
+    if (scanned.gateSample) telemetryRef.current.recordGateScore(scanned.gateSample.detectionScore, scanned.gateSample.frontality);
+    return scanned;
+  }, [normalizeLighting, minDetectionScore]);
 
   // After liveness already passed once, collect `framesToCapture`
   // quality-gated frame(s) and average them. At framesToCapture === 1 there is
@@ -414,26 +379,39 @@ export function useFaceLivenessCapture(
     }
     showHint(null, null); // framing hints are done - the stage shows "Hold still" now
 
-    const collected: number[][] = [];
-    const reasonsPerAttempt: string[][] = [];
-    const maxAttempts = framesToCapture * MULTI_FRAME_ATTEMPTS_PER_TARGET_FRAME;
-    for (let attempt = 0; attempt < maxAttempts && collected.length < framesToCapture; attempt++) {
-      if (attempt > 0) await sleep(MULTI_FRAME_INTERVAL_MS);
-      const { descriptor, reasons, codes } = await captureOneQualityGatedFrame();
-      if (isStale()) return;
-      if (descriptor) collected.push(descriptor);
-      else {
-        reasonsPerAttempt.push(reasons);
-        (codes.length ? codes : ['no_face']).forEach(code => telemetryRef.current.recordFailure(code));
-      }
-    }
+    // The first frame described is the best-ranked one: the optional extra models (new recognition model, passive
+    // liveness - onnx/captureExtras.ts) run on that same frame.
+    const best: { face: BestFrameFace | null } = { face: null };
+    const qualityOf = new Map<HTMLCanvasElement, number>();
+    const usedQualities: number[] = [];
+    const scan = async (): Promise<ScannedFrame<HTMLCanvasElement>> => {
+      const scanned = await scanFrame();
+      if (scanned.frame) qualityOf.set(scanned.frame, scanned.quality);
+      return scanned;
+    };
+    const describe = async (frame: HTMLCanvasElement): Promise<number[] | null> => {
+      const described = await describeFrame(frame, DETECTOR_OPTIONS);
+      if (described && !best.face) best.face = { frame, landmarks: described.landmarks, box: described.box };
+      if (described) usedQualities.push(qualityOf.get(frame) ?? Number.NaN);
+      return described?.descriptor ?? null;
+    };
+    const outcome = await captureBestDescriptors<HTMLCanvasElement>(
+      { scan, describe, sleep, isStale },
+      {
+        framesToCapture, maxScans: framesToCapture * MULTI_FRAME_ATTEMPTS_PER_TARGET_FRAME,
+        intervalMs: MULTI_FRAME_INTERVAL_MS, spare: BEST_FRAME_SPARE,
+      },
+    );
+    if (outcome.kind === "stale") return;
+    outcome.rejectedCodes.forEach(codes => codes.forEach(code => telemetryRef.current.recordFailure(code)));
+    telemetryRef.current.recordFlag("frame_scans", outcome.scans);
 
-    if (collected.length < framesToCapture) {
+    if (outcome.kind === "not_enough") {
       // The most recent attempt with an identifiable cause wins (see
       // selectFailureMessage) - falls back to the generic copy only when no
       // attempt ever pinned down a specific reason (e.g. a face was never
       // detected at all).
-      const specificReason = selectFailureMessage(reasonsPerAttempt);
+      const specificReason = selectFailureMessage(outcome.reasonsPerAttempt);
       setErrorMessage(
         specificReason
         ?? (framesToCapture > 1
@@ -444,6 +422,7 @@ export function useFaceLivenessCapture(
       return;
     }
 
+    const collected = outcome.descriptors;
     const consistency = assessCaptureConsistency(collected, MAX_INTRA_CAPTURE_DISTANCE);
     if (!consistency.passed) {
       telemetryRef.current.recordFailure("inconsistent_frames");
@@ -465,17 +444,45 @@ export function useFaceLivenessCapture(
       return;
     }
 
+    let extras: CaptureExtras = {};
+    if (best.face && hasExtraModels()) {
+      const extrasStartedAt = Date.now();
+      extras = await computeCaptureExtras(best.face, code => telemetryRef.current.recordFailure(code));
+      if (isStale()) return;
+      // Punch captures: attach the signals to this capture session on the server (web and voice punches alike).
+      if (purpose === "verify" && hasSignals(extras)) {
+        const isSent = await sendCaptureSignals(captureSessionIdRef.current, extras);
+        if (isStale()) return;
+        if (!isSent) telemetryRef.current.recordFailure("signals_not_sent");
+      }
+      telemetryRef.current.recordFlag("extras_ms", Date.now() - extrasStartedAt);
+    }
+
     telemetryRef.current.finish("captured");
     setPhase("captured");
     onCapturedRef.current(finalDescriptor, livenessScore, captureSessionIdRef.current, {
       frameCount: collected.length,
       variance: consistency.meanPairwiseDistance,
-    });
-  }, [framesToCapture, captureOneQualityGatedFrame, showHint, stopCamera, failOnModels, recordModelsWait]);
+      qualityScore: captureQualityScore(usedQualities),
+    }, extras);
+  }, [framesToCapture, scanFrame, showHint, stopCamera, failOnModels, recordModelsWait, purpose]);
 
   const captureAndFinish = useCallback(async (livenessScore: number) => {
     await captureMultipleFrames(livenessScore);
   }, [captureMultipleFrames]);
+
+  // Ends the "look straight" pause once it has settled or timed out: records how it went, then starts the capture
+  // with the liveness score taken when the challenge passed. Returns whether the preview loop should keep running.
+  const continueAfterSettle = useCallback((status: PoseSettleStatus): boolean => {
+    if (status === "waiting") return true;
+    const settle = poseSettleRef.current;
+    telemetryRef.current.recordFlag("pose_settle", status);
+    telemetryRef.current.recordFlag("pose_settle_ms", settle.elapsedMs(Date.now()));
+    settle.reset();
+    showHint(null, null);
+    void captureAndFinish(livenessScoreRef.current);
+    return false; // capture takes over - stop the detection loop
+  }, [captureAndFinish, showHint]);
 
   const handleFrame = useCallback((
     result: DetectionWithLandmarks | undefined,
@@ -485,9 +492,17 @@ export function useFaceLivenessCapture(
     syncCanvasSize(canvas, video);
     const currentPhase = phaseRef.current;
 
+    if (currentPhase === "liveness_checking") {
+      livenessFramesRef.current.total += 1;
+      if (result) livenessFramesRef.current.withFace += 1;
+    }
+
     if (!result) {
       stableFrameCountRef.current = 0;
       clearOverlay(canvas);
+      if (currentPhase === "liveness_checking" && poseSettleRef.current.isActive) {
+        return continueAfterSettle(poseSettleRef.current.noFace(Date.now()));
+      }
       return true;
     }
 
@@ -539,8 +554,10 @@ export function useFaceLivenessCapture(
       stableFrameCountRef.current = ready ? stableFrameCountRef.current + 1 : 0;
       if (stableFrameCountRef.current >= STABLE_FRAMES_TO_START_LIVENESS) {
         livenessTrackerRef.current.reset();
+        ensureTurnChallenge();
         resetProgress();
         livenessStartRef.current = Date.now();
+        livenessFramesRef.current = { total: 0, withFace: 0 };
         telemetryRef.current.recordLivenessAttempt();
         showHint(null, null);
         setPhase("liveness_checking");
@@ -554,23 +571,47 @@ export function useFaceLivenessCapture(
       drawDetectionBox(canvas, box, nativeSize, liveness.passed ? OVERLAY_COLOR.passed : OVERLAY_COLOR.checking);
 
       const seen = livenessTrackerRef.current.getProgress();
+      const requiredDirection = turnChallenge.directionRef.current;
+      if (requiredDirection && livenessTrackerRef.current.turnedTheWrongWay) {
+        showHint("turn_other_way", wrongWayHint(requiredDirection));
+      }
       if (seen.blink !== progressRef.current.blink || seen.turn !== progressRef.current.turn) {
         progressRef.current = seen;
         setLivenessProgress(seen);
       }
 
       if (liveness.passed) {
-        void captureAndFinish(liveness.score);
-        return false; // capture takes over - stop the detection loop
+        if (!FLOW.poseSettle) {
+          void captureAndFinish(liveness.score);
+          return false; // capture takes over - stop the detection loop
+        }
+        // The turn that passed liveness usually leaves the face still turned: wait (briefly) for a frontal pose so the
+        // capture's frames are not rejected as not_frontal. See lib/faceApi/poseSettle.ts.
+        const now = Date.now();
+        const settle = poseSettleRef.current;
+        if (!settle.isActive) {
+          settle.begin(now);
+          livenessScoreRef.current = liveness.score;
+          showHint("look_straight", LOOK_STRAIGHT_HINT);
+        }
+        const frontality = computeFrontality(
+          result.landmarks.getLeftEye(), result.landmarks.getRightEye(), result.landmarks.getNose()[3],
+        );
+        return continueAfterSettle(settle.update(frontality, now));
       }
-      if (Date.now() - livenessStartRef.current > LIVENESS_TIMEOUT_MS) {
+      const windowOver = isLivenessWindowOver({
+        elapsedMs: Date.now() - livenessStartRef.current, baseMs: LIVENESS_TIMEOUT_MS,
+        extendedMs: LIVENESS_EXTENDED_TIMEOUT_MS, totalFrames: livenessFramesRef.current.total,
+        faceFrames: livenessFramesRef.current.withFace, turnSeen: seen.turn,
+      });
+      if (windowOver) {
         telemetryRef.current.recordLivenessTimeout(seen.blink, seen.turn);
         setPhase("liveness_failed");
         return false;
       }
     }
     return true;
-  }, [captureAndFinish, resetProgress, showHint, maybeBoostCamera]);
+  }, [captureAndFinish, continueAfterSettle, resetProgress, showHint, maybeBoostCamera, ensureTurnChallenge, turnChallenge.directionRef]);
 
   const runDetectionLoop = useCallback(() => {
     const video = videoRef.current;
@@ -654,8 +695,11 @@ export function useFaceLivenessCapture(
     setErrorMessage(null);
     stableFrameCountRef.current = 0;
     captureSessionIdRef.current = generateCaptureSessionId(); // fresh camera session
+    requestTurnChallenge(captureSessionIdRef.current);
     telemetryRef.current.begin(captureSessionIdRef.current, "");
     telemetryRef.current.recordFlag("loader_v2", isFaceLoaderV2()); // face_clockin_report splits load times by it
+    telemetryRef.current.recordFlag("min_detection_score", minDetectionScore); // which capture bar this session used
+    poseSettleRef.current.reset();
     lowLightFramesRef.current = 0;
     lowLightLatchedRef.current = false;
     lumaRef.current = null;
@@ -701,12 +745,13 @@ export function useFaceLivenessCapture(
 
     setPhase("detecting");
     rafRef.current = requestAnimationFrame(runDetectionLoop);
-  }, [runDetectionLoop, resetProgress, startCamera, recordModelsWait, failOnModels, applyLiveDetectorInput]);
+  }, [runDetectionLoop, resetProgress, startCamera, recordModelsWait, failOnModels, applyLiveDetectorInput, minDetectionScore, requestTurnChallenge]);
 
   const retry = useCallback(() => {
     setErrorMessage(null);
     stableFrameCountRef.current = 0;
     livenessTrackerRef.current.reset();
+    poseSettleRef.current.reset();
     resetProgress();
     telemetryRef.current.recordManualRetry();
     showHint(null, null);
@@ -716,13 +761,15 @@ export function useFaceLivenessCapture(
       void start();
       return;
     }
-    // Camera is already live - just re-run framing + liveness, no new permission prompt.
+    // Camera is already live - just re-run framing + liveness, no new permission prompt (and a new turn direction).
+    requestTurnChallenge(captureSessionIdRef.current);
     setPhase("detecting");
     rafRef.current = requestAnimationFrame(runDetectionLoop);
-  }, [phase, runDetectionLoop, start, resetProgress, showHint]);
+  }, [phase, runDetectionLoop, start, resetProgress, showHint, requestTurnChallenge]);
 
   const stop = useCallback(() => {
     sessionRef.current += 1; // any start() still awaiting the camera/models must not resume
+    cancelTurnChallenge();
     const endedOn = phaseRef.current;
     telemetryRef.current.finish(
       endedOn === "quality_failed" || endedOn === "liveness_failed" ? "failed"
@@ -734,15 +781,16 @@ export function useFaceLivenessCapture(
     setErrorMessage(null);
     stableFrameCountRef.current = 0;
     livenessTrackerRef.current.reset();
+    poseSettleRef.current.reset();
     resetProgress();
     hintCodeRef.current = null;
     setLiveHint(null);
     setLowLight(false);
     lowLightLatchedRef.current = false;
-  }, [stopCamera, resetProgress]);
+  }, [stopCamera, resetProgress, cancelTurnChallenge]);
 
   return {
-    phase, errorMessage, liveHint, lowLight, livenessProgress, modelProgress,
+    phase, errorMessage, liveHint, lowLight, livenessProgress, modelProgress, turnDirection: turnChallenge.direction,
     videoRef, canvasRef, start, retry, stop,
   };
 }

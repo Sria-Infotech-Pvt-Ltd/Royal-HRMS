@@ -8,6 +8,7 @@ import clientApi from "@/lib/clientApi";
 import { useFetch } from "@/hooks/useFetch";
 import { API } from "@/lib/api/endpoints";
 import { useFaceLivenessCapture, type LivenessCapturePhase, type CaptureQualityMeta } from "@/hooks/useFaceLivenessCapture";
+import type { CaptureExtras } from "@/lib/faceApi/onnx/captureExtras";
 import { readRosterCounts } from "@/lib/faceRegistrationStatus";
 import type {
   FaceRosterFilter,
@@ -76,7 +77,9 @@ export function useHRFaceCapture(employeeUuid: string | null): UseHRFaceCapture 
   const stopCaptureRef = useRef<() => void>(() => {});
   const consentAcknowledgedRef = useRef(false);
 
-  const submit = useCallback(async (descriptor: number[], livenessScore: number, captureQuality?: CaptureQualityMeta) => {
+  const submit = useCallback(async (
+    descriptor: number[], livenessScore: number, captureQuality?: CaptureQualityMeta, extras?: CaptureExtras,
+  ) => {
     if (!employeeUuid) return;
     setSubmitPhase("submitting");
     try {
@@ -88,6 +91,9 @@ export function useHRFaceCapture(employeeUuid: string | null): UseHRFaceCapture 
         consent_acknowledged: consentAcknowledgedRef.current,
         capture_frame_count:  captureQuality?.frameCount,
         capture_variance:     captureQuality?.variance,
+        shadow_embedding:     extras?.shadowEmbedding,
+        shadow_model_version: extras?.shadowModelVersion,
+        capture_quality_score: captureQuality?.qualityScore ?? null,
       });
       stopCaptureRef.current();
       setRegisteredRequest(res.data.data);
@@ -103,8 +109,11 @@ export function useHRFaceCapture(employeeUuid: string | null): UseHRFaceCapture 
   }, [employeeUuid]);
 
   const handleCaptured = useCallback(
-    (descriptor: number[], livenessScore: number, _captureSessionId: string, captureQuality?: CaptureQualityMeta) => {
-      void submit(descriptor, livenessScore, captureQuality);
+    (
+      descriptor: number[], livenessScore: number, _captureSessionId: string, captureQuality?: CaptureQualityMeta,
+      extras?: CaptureExtras,
+    ) => {
+      void submit(descriptor, livenessScore, captureQuality, extras);
     },
     [submit],
   );

@@ -5,6 +5,8 @@ import { GUIDE } from "@/lib/faceApi/guide";
 import { FACE_FLOW_V2 } from "@/lib/faceApi/flowConfig";
 import { flowParams } from "@/lib/faceApi/flowParams";
 import { tr } from "@/lib/i18n/tr";
+import { turnInstruction } from "@/lib/faceApi/turnChallenge";
+import type { TurnDirection } from "@/lib/faceApi/liveness";
 
 // Dotted oval + reminder line + "inside the dotted lines" prompt: flow V2 only.
 const GUIDE_OVAL = flowParams(FACE_FLOW_V2).guideOval;
@@ -23,6 +25,8 @@ interface FaceCaptureStageProps {
   progress?: { blink: boolean; turn: boolean } | null;
   /** "turn_only": liveness is just a slight head turn, so the prompt never mentions blinking. */
   livenessMode?: "blink_and_turn" | "turn_only";
+  /** Directed head-turn challenge (punch only): which way to turn. Omitted/null = either way. */
+  turnDirection?: TurnDirection | null;
 }
 
 const INSTRUCTION: Partial<Record<string, string>> = {
@@ -35,7 +39,11 @@ const INSTRUCTION: Partial<Record<string, string>> = {
 
 function instructionFor(
   phase: string, hint?: string | null, progress?: { blink: boolean; turn: boolean } | null, turnOnly?: boolean,
+  turnDirection?: TurnDirection | null,
 ): string | undefined {
+  // Hints during liveness: "look straight" after the turn passed, or "other way" during a directed turn.
+  if (phase === "liveness_checking" && hint) return tr(hint);
+  if (phase === "liveness_checking" && turnOnly && turnDirection) return tr(turnInstruction(turnDirection));
   if (phase === "liveness_checking" && turnOnly) return tr("Slowly turn your head slightly to one side, then back");
   if (phase === "liveness_checking" && progress) {
     if (progress.blink && !progress.turn) return tr("Blink ✓ — now turn your head slightly");
@@ -51,8 +59,8 @@ function instructionFor(
 // modal that uses it (see FaceRegistrationModal / FaceVerificationModal) so
 // their refs exist before the very first getUserMedia call resolves - this
 // component just controls what's shown over them once the stream is live.
-export default function FaceCaptureStage({ videoRef, canvasRef, phase, hint, progress, livenessMode }: FaceCaptureStageProps) {
-  const instruction = instructionFor(phase, hint, progress, livenessMode === "turn_only");
+export default function FaceCaptureStage({ videoRef, canvasRef, phase, hint, progress, livenessMode, turnDirection }: FaceCaptureStageProps) {
+  const instruction = instructionFor(phase, hint, progress, livenessMode === "turn_only", turnDirection);
   return (
     <div className="mx-auto" style={{ width: 320 }}>
       {GUIDE_OVAL && (

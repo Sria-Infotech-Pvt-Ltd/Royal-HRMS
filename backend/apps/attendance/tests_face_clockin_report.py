@@ -57,7 +57,7 @@ class FaceClockinReportTests(TestCase):
         self.assertIn('BELOW TARGET', out)
         self.assertIn('Needed 3+ tries:         50.0%', out)
         self.assertIn('too_dark: 4', out)
-        self.assertIn('timeouts=1', out)
+        self.assertIn('Liveness timeouts: 1 (of those, a blink had been seen in 0, a head turn in 0)', out)
         self.assertIn('Windows: 100.0% of 1', out)
         self.assertIn('Android: 0.0% of 1', out)
 
@@ -114,3 +114,48 @@ class FaceClockinReportTests(TestCase):
         before = (FaceCaptureTelemetry.objects.count(), FaceVerificationAttempt.objects.count())
         _run('--days', '7', '--weak-median', '0.4')
         self.assertEqual(before, (FaceCaptureTelemetry.objects.count(), FaceVerificationAttempt.objects.count()))
+
+
+class FaceClockinReportCaptureGateTests(TestCase):
+    """Phase 1 capture changes: gate-score spread, detection bar in use, the "look straight" pause, and per-session
+    counts next to the frame counts."""
+
+    def setUp(self):
+        self.user = make_user('report-gate@test.com', employee_id='EMP-RPT-G', full_name='Secret Person')
+
+    def test_frame_counts_come_with_session_counts(self):
+        _telemetry(self.user, details={'failure_reasons': {'detection_low': 10}})
+        _telemetry(self.user, details={'failure_reasons': {'detection_low': 2, 'not_frontal': 1}})
+        _telemetry(self.user)
+        out = _run()
+        self.assertIn('detection_low: 12 frames | 2 sessions (66.7%)', out)
+        self.assertIn('not_frontal: 1 frames | 1 sessions (33.3%)', out)
+
+    def test_capture_gate_scores_are_pooled_across_sessions(self):
+        gate = {'n': 10, 'det_p10': 0.55, 'det_p50': 0.72, 'det_p90': 0.86,
+                'det_ge_060': 8, 'det_ge_070': 6, 'det_ge_080': 3, 'front_p50': 0.9}
+        _telemetry(self.user, details={'gate_scores': gate, 'min_detection_score': 0.8})
+        _telemetry(self.user, details={'gate_scores': {**gate, 'det_p50': 0.78}, 'min_detection_score': 0.7})
+        out = _run()
+        self.assertIn('Capture gate scores (20 judged frames, 2 sessions): median session detector score 0.75', out)
+        self.assertIn('0.60=80.0%, 0.70=60.0%, 0.80=30.0%', out)
+        self.assertIn('Punch detection bar in use: 0.7=1, 0.8=1', out)
+
+    def test_look_straight_pause_outcomes(self):
+        _telemetry(self.user, details={'pose_settle': 'settled', 'pose_settle_ms': 400})
+        _telemetry(self.user, details={'pose_settle': 'settled', 'pose_settle_ms': 600})
+        _telemetry(self.user, details={'pose_settle': 'timed_out', 'pose_settle_ms': 2500})
+        self.assertIn('"Look straight" pause: settled=2, timed out=1, median 0.6s', _run())
+
+    def test_sessions_without_the_new_fields_print_nothing_new(self):
+        _telemetry(self.user)
+        out = _run()
+        self.assertNotIn('Capture gate scores', out)
+        self.assertNotIn('Look straight', out)
+        self.assertNotIn('Punch detection bar', out)
+
+    def test_malformed_details_are_ignored(self):
+        _telemetry(self.user, details={'gate_scores': 'junk', 'pose_settle': 'maybe', 'min_detection_score': 'x'})
+        out = _run()
+        self.assertNotIn('Capture gate scores', out)
+        self.assertNotIn('Look straight', out)

@@ -152,3 +152,50 @@ describe("reset", () => {
     expect(score).toBeLessThanOrEqual(1);
   });
 });
+
+describe("directed head turn (punch challenge)", () => {
+  // The frames are raw camera frames: the nose moving towards the frame's right (+x) is the person turning to THEIR left.
+  function turnTowardsFrameRight(tracker: LivenessTracker) { turn(tracker); }
+  function turnTowardsFrameLeft(tracker: LivenessTracker) {
+    feed(tracker, [[OPEN, CENTRE - 10], [OPEN, CENTRE - 20], [OPEN, CENTRE - 10], [OPEN, CENTRE]]);
+  }
+
+  it("asked for 'left': a turn to the person's left passes", () => {
+    const t = new LivenessTracker("turn_only");
+    t.setRequiredDirection("left");
+    settle(t); turnTowardsFrameRight(t);
+    expect(t.getResult().passed).toBe(true);
+  });
+
+  it("asked for 'left': a turn the other way never passes, and is reported for guidance", () => {
+    const t = new LivenessTracker("turn_only");
+    t.setRequiredDirection("left");
+    settle(t); turnTowardsFrameLeft(t);
+    expect(t.getResult().passed).toBe(false);
+    expect(t.turnedTheWrongWay).toBe(true);
+  });
+
+  it("asked for 'right': only the person's right counts", () => {
+    const t = new LivenessTracker("turn_only");
+    t.setRequiredDirection("right");
+    settle(t); turnTowardsFrameRight(t);
+    expect(t.getResult().passed).toBe(false);
+    turnTowardsFrameLeft(t);
+    expect(t.getResult().passed).toBe(true);
+    expect(t.turnedTheWrongWay).toBe(false);
+  });
+
+  it("no direction set: either way counts, as before", () => {
+    const t = new LivenessTracker("turn_only");
+    settle(t); turnTowardsFrameLeft(t);
+    expect(t.getResult().passed).toBe(true);
+  });
+
+  it("changing the required direction restarts the turn check", () => {
+    const t = new LivenessTracker("turn_only");
+    settle(t); turnTowardsFrameRight(t);
+    expect(t.getResult().passed).toBe(true);
+    t.setRequiredDirection("right");
+    expect(t.getResult().passed).toBe(false);
+  });
+});

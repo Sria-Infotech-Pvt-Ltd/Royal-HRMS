@@ -1857,6 +1857,13 @@ class FaceRegistrationRequest(models.Model):
     # has no blind-index equivalent need.
     face_embedding          = EncryptedJSONField()
     embedding_model_version = models.CharField(max_length=50, default=FACE_RECOGNITION_MODEL_VERSION)
+    # Optional new-model descriptor captured with this registration (plan Phase 3): becomes the employee's new-model
+    # reference the moment the registration is approved, so a re-registration never waits for punches. Encrypted.
+    shadow_embedding        = EncryptedJSONField(null=True, blank=True)
+    shadow_model_version    = models.CharField(max_length=50, blank=True, default='')
+    # 0-1 capture quality of the frames this reference was built from (detector confidence, pose, sharpness, exposure -
+    # frontend lib/faceApi/captureQuality.ts). Shown to the approver; FACE_REGISTRATION_MIN_QUALITY can require it.
+    capture_quality_score   = models.FloatField(null=True, blank=True)
 
     # Multi-frame registration capture quality (see frontend lib/faceApi/
     # multiFrameCapture.ts) — both null for any registration that didn't go
@@ -2032,6 +2039,18 @@ class FaceVerificationAttempt(models.Model):
         (REJECTION_LIVENESS_FAILED,       'Liveness Check Failed'),
     ]
     rejection_reason     = models.CharField(max_length=30, choices=REJECTION_CHOICES, blank=True, default='')
+    # Which extra reference gave the best distance (services_face_templates); null = the registration itself, or a
+    # rejection decided before any matching.
+    matched_template     = models.ForeignKey(
+        'attendance.FaceTemplate', on_delete=models.SET_NULL, null=True, blank=True, related_name='matched_attempts',
+    )
+    # Passive photo / screen-replay score sent with this capture session (services_face_signals); null = none sent.
+    passive_liveness_score = models.FloatField(null=True, blank=True)
+    passive_liveness_model = models.CharField(max_length=50, blank=True, default='')
+    # New recognition model run silently next to face-api.js (services_face_shadow): its distance to this employee's
+    # new-model reference, when both exist. Logged for calibration; decides only with FACE_SHADOW_PRIMARY on.
+    shadow_distance        = models.FloatField(null=True, blank=True)
+    shadow_model_version   = models.CharField(max_length=50, blank=True, default='')
 
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
@@ -2150,3 +2169,5 @@ from apps.attendance.models_shift import Shift  # noqa: E402,F401
 from apps.attendance.models_device import AttendanceDevice, DevicePunchLog  # noqa: E402,F401
 from apps.attendance.models_geofence import Geofence  # noqa: E402,F401
 from apps.attendance.models_timesheet import Timesheet, TimesheetEntry, TimesheetEvent, TimesheetLine  # noqa: E402,F401
+from apps.attendance.models_face_templates import FaceTemplate  # noqa: E402,F401
+from apps.attendance.models_face_shadow import FaceShadowSample  # noqa: E402,F401

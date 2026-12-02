@@ -133,6 +133,10 @@ export default function FaceRegistrationApprovalsTab() {
                       <div className="tb-meter" aria-hidden="true"><i style={{ width: `${Math.round((r.liveness_score ?? 0) * 100)}%` }} /></div>
                       <span>{fmtScore(r.liveness_score)}</span>
                     </div>
+                    {r.capture_quality_score != null && (
+                      // How clear the captured frames were (pose, sharpness, light) - a low value makes a weak reference.
+                      <div className="tb-sub">{t("Capture quality {value}", { value: fmtScore(r.capture_quality_score) })}</div>
+                    )}
                   </td>
                   <td>{fmtDate(r.created_at)}</td>
                   <td>

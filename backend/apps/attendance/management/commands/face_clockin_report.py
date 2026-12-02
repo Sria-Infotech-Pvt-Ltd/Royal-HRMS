@@ -49,6 +49,9 @@ class Command(BaseCommand):
         self.stdout.write(f'  Window: last {options["days"]} day(s)')
         self._telemetry_section(FaceCaptureTelemetry, since)
         self._attempts_section(FaceVerificationAttempt, since, options['weak_median'], options['min_attempts'])
+        from apps.attendance.management.commands._face_report_upgrade import upgrade_section
+
+        upgrade_section(self.stdout.write, since)
 
     # -- client-side sessions ------------------------------------------------
     def _telemetry_section(self, model, since):
@@ -88,26 +91,33 @@ class Command(BaseCommand):
         self.stdout.write('    TF backend:              ' + ', '.join(f'{k}={v}' for k, v in backends.most_common()))
 
         reasons: Counter = Counter()
+        sessions_hit: Counter = Counter()
         signals: Counter = Counter()
         for r in rows:
-            d = r.details or {}
+            d = r.details if isinstance(r.details, dict) else {}
             for key, count in (d.get('failure_reasons') or {}).items():
-                if isinstance(count, int):
+                if isinstance(count, int) and count > 0:
                     reasons[key] += count
+                    sessions_hit[key] += 1
             for key in ('liveness_timeouts', 'blink_seen', 'turn_seen'):
                 if isinstance(d.get(key), int):
                     signals[key] += d[key]
         if reasons:
-            self.stdout.write('    What blocked captures (count of rejected frames/attempts):')
+            # Frame counts rank the causes; one failing session can reject up to a dozen frames, so the share of
+            # SESSIONS each cause touched is printed alongside.
+            self.stdout.write('    What blocked captures (rejected frames | sessions it happened in):')
             for key, count in reasons.most_common(10):
-                self.stdout.write(f'      - {key}: {count}')
+                self.stdout.write(f'      - {key}: {count} frames | {sessions_hit[key]} sessions ({_pct(sessions_hit[key], len(rows))})')
         if signals:
+            # blink_seen / turn_seen are counted ONLY when a liveness window timed out (what the person had managed
+            # before time ran out) - they are not a count of successful liveness checks.
             self.stdout.write(
-                f'    Liveness: timeouts={signals["liveness_timeouts"]}, '
-                f'sessions where a blink was seen={signals["blink_seen"]}, head turn seen={signals["turn_seen"]}'
+                f'    Liveness timeouts: {signals["liveness_timeouts"]} '
+                f'(of those, a blink had been seen in {signals["blink_seen"]}, a head turn in {signals["turn_seen"]})'
             )
 
         self._model_loading_lines(rows)
+        self._capture_gate_lines(rows)
 
         by_device: defaultdict = defaultdict(lambda: [0, 0])
         for r in captured:
@@ -153,6 +163,48 @@ class Command(BaseCommand):
                 switches['cheaper_preview_detector'] += 1
         if switches:
             self.stdout.write('    Loader / detector: ' + ', '.join(f'{k}={v}' for k, v in sorted(switches.items())))
+
+    def _capture_gate_lines(self, rows):
+        """Phase 1 capture changes: the detector-confidence spread of judged still frames (details.gate_scores - picks
+        NEXT_PUBLIC_FACE_VERIFY_MIN_DETECTION), the bar each session used, and the "look straight" pause outcome."""
+        summaries = [
+            r.details['gate_scores'] for r in rows
+            if isinstance(r.details, dict) and isinstance(r.details.get('gate_scores'), dict)
+        ]
+        totals = Counter()
+        medians = []
+        for summary in summaries:
+            for key in ('n', 'det_ge_060', 'det_ge_070', 'det_ge_080'):
+                if isinstance(summary.get(key), int):
+                    totals[key] += summary[key]
+            if isinstance(summary.get('det_p50'), (int, float)):
+                medians.append(summary['det_p50'])
+        if totals['n']:
+            self.stdout.write(
+                f'    Capture gate scores ({totals["n"]} judged frames, {len(summaries)} sessions): '
+                f'median session detector score {median(medians):.2f}; frames that would pass at '
+                f'0.60={_pct(totals["det_ge_060"], totals["n"])}, 0.70={_pct(totals["det_ge_070"], totals["n"])}, '
+                f'0.80={_pct(totals["det_ge_080"], totals["n"])}'
+            )
+        bars = Counter(
+            str(r.details.get('min_detection_score')) for r in rows
+            if isinstance(r.details, dict) and isinstance(r.details.get('min_detection_score'), (int, float))
+        )
+        if bars:
+            self.stdout.write('    Punch detection bar in use: ' + ', '.join(f'{k}={v}' for k, v in sorted(bars.items())))
+        settle = Counter(
+            r.details.get('pose_settle') for r in rows
+            if isinstance(r.details, dict) and r.details.get('pose_settle') in ('settled', 'timed_out')
+        )
+        settle_ms = [
+            r.details['pose_settle_ms'] for r in rows
+            if isinstance(r.details, dict) and isinstance(r.details.get('pose_settle_ms'), (int, float))
+        ]
+        if settle:
+            line = f'    "Look straight" pause: settled={settle["settled"]}, timed out={settle["timed_out"]}'
+            if settle_ms:
+                line += f', median {median(settle_ms) / 1000:.1f}s'
+            self.stdout.write(line)
 
     # -- server-side matches -------------------------------------------------
     def _attempts_section(self, model, since, weak_median, min_attempts):

@@ -46,6 +46,45 @@ class _CaptureQualityFieldsMixin(serializers.Serializer):
     """
     capture_frame_count = serializers.IntegerField(required=False, allow_null=True, default=None, min_value=1)
     capture_variance    = serializers.FloatField(required=False, allow_null=True, default=None, min_value=0)
+    # Optional new recognition model descriptor (plan Phase 3, services_face_shadow): kept only when it comes from the
+    # model the server is configured for, and only if it is a valid unit-length vector.
+    shadow_embedding     = serializers.ListField(
+        child=serializers.FloatField(), required=False, allow_null=True, default=None, max_length=1024,
+    )
+    shadow_model_version = serializers.CharField(required=False, allow_blank=True, default='', max_length=50)
+    capture_quality_score = serializers.FloatField(required=False, allow_null=True, default=None, min_value=0, max_value=1)
+
+    def validate_capture_quality_score(self, value):
+        from django.conf import settings
+
+        minimum = float(getattr(settings, 'FACE_REGISTRATION_MIN_QUALITY', 0.0) or 0.0)
+        if minimum > 0 and (value is None or value < minimum):
+            raise serializers.ValidationError(
+                'The face capture was not clear enough to keep as your Face ID. Please try again in good, even light, '
+                'looking straight at the camera and holding still.'
+            )
+        return value
+
+    def validate_shadow_embedding(self, value):
+        if not value:
+            return None
+        from apps.attendance.services_face_signals import SignalsError, _clean_embedding
+
+        try:
+            return _clean_embedding(value)
+        except SignalsError as exc:
+            raise serializers.ValidationError(str(exc)) from exc
+
+
+def registration_extras(data: dict) -> dict:
+    """Model fields for FaceRegistrationRequest.objects.create from the optional capture extras above."""
+    from apps.attendance.services_face_shadow import configured_version
+
+    extras = {'capture_quality_score': data.get('capture_quality_score')}
+    version = configured_version()
+    if data.get('shadow_embedding') and version and data.get('shadow_model_version') == version:
+        extras.update({'shadow_embedding': data['shadow_embedding'], 'shadow_model_version': version})
+    return extras
 
 
 class FaceRegistrationSubmitSerializer(_CaptureQualityFieldsMixin):
@@ -121,7 +160,7 @@ class FaceRegistrationReadSerializer(serializers.ModelSerializer):
         fields = [
             'id', 'employee_name', 'employee_email', 'employee_code', 'branch_name',
             'liveness_passed', 'liveness_score', 'embedding_model_version',
-            'capture_frame_count', 'capture_variance',
+            'capture_frame_count', 'capture_variance', 'capture_quality_score',
             'status', 'approved_by_name', 'approved_at', 'notes', 'created_at',
         ]
 

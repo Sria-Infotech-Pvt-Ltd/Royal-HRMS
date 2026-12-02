@@ -72,6 +72,11 @@ from apps.attendance.views import (
     FaceRegistrationEmployeeStatusView,
     FaceRegistrationHRRegisterView,
     FaceCaptureTelemetryView,
+    FaceChallengeView,
+    FaceSignalsView,
+    FaceAnomalyListView,
+    FaceTemplateListView,
+    FaceTemplateDeactivateView,
 )
 
 urlpatterns = [
@@ -169,6 +174,13 @@ urlpatterns = [
 
     # ── Face capture telemetry (client-side session summaries, numbers only) ───
     path('face-capture-telemetry/', FaceCaptureTelemetryView.as_view(), name='face-capture-telemetry'),
+
+    # ── Face ID upgrade (Dec 2026): extra references, turn challenge, capture signals, punch patterns ──────
+    path('face-challenge/',                           FaceChallengeView.as_view(),          name='face-challenge'),
+    path('face-capture-signals/',                     FaceSignalsView.as_view(),            name='face-capture-signals'),
+    path('face-anomalies/',                           FaceAnomalyListView.as_view(),        name='face-anomalies'),
+    path('face-templates/',                           FaceTemplateListView.as_view(),       name='face-template-list'),
+    path('face-templates/<uuid:pk>/deactivate/',      FaceTemplateDeactivateView.as_view(), name='face-template-deactivate'),
 
     # ── Phase 6B Task E.3 — device punch push ──────────────────────────────
     path('devices/push/', DevicePunchPushView.as_view(), name='attendance-device-push'),

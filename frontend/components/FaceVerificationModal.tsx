@@ -38,7 +38,7 @@ const VERIFICATION_FRAMES_TO_CAPTURE = 3;
 export default function FaceVerificationModal({ isOpen, onCaptured, onClose }: FaceVerificationModalProps) {
   const t = useT();
   const modelLoadMessage = useModelLoadMessage();
-  const { phase, errorMessage, liveHint, lowLight, livenessProgress, modelProgress, videoRef, canvasRef, start, retry, stop } = useFaceLivenessCapture({
+  const { phase, errorMessage, liveHint, lowLight, livenessProgress, modelProgress, turnDirection, videoRef, canvasRef, start, retry, stop } = useFaceLivenessCapture({
     // Punch In / Punch Out: a head turn is the single liveness step (registration still requires blink AND turn).
     livenessMode: "turn_only",
     purpose: "verify",
@@ -119,7 +119,7 @@ export default function FaceVerificationModal({ isOpen, onCaptured, onClose }: F
           <div style={{ display: showCameraPreview ? "block" : "none" }}>
             <FaceCaptureStage
               videoRef={videoRef} canvasRef={canvasRef} phase={phase}
-              hint={liveHint} progress={livenessProgress} livenessMode="turn_only"
+              hint={liveHint} progress={livenessProgress} livenessMode="turn_only" turnDirection={turnDirection}
             />
             {fillLight && (
               <p className="text-center text-[12px] mt-3" style={{ color: "#475569" }}>

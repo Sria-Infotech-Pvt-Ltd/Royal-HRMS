@@ -39,6 +39,7 @@ from apps.attendance.models import (
     FaceRegistrationRequest,
 )
 from apps.attendance.serializers_face_registration import (
+    registration_extras,
     FaceRegistrationDecisionSerializer,
     FaceRegistrationReadSerializer,
     FaceRegistrationSubmitSerializer,
@@ -136,8 +137,9 @@ class FaceRegistrationSubmitView(APIView):
             consent_text_version=FACE_CONSENT_TEXT_VERSION,
             capture_frame_count=data.get('capture_frame_count'),
             capture_variance=data.get('capture_variance'),
+            **registration_extras(data),
         )
-        logger.info('Face registration submitted by %s', request.user.email)
+        logger.info('Face registration submitted by %s', request.user.pk)
 
         if mode == FaceRules.MODE_SELF_SERVICE:
             # No approval step in this mode: the employee's own registration is active straight away.

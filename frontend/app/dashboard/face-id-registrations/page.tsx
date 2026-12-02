@@ -13,6 +13,8 @@ import EmployeePickerPanel from "./_components/EmployeePickerPanel";
 import EmployeeFaceCard from "./_components/EmployeeFaceCard";
 import FaceCoverageCard from "./_components/FaceCoverageCard";
 import HRFaceCaptureModal from "./_components/HRFaceCaptureModal";
+import FaceReferencesPanel from "./_components/FaceReferencesPanel";
+import FaceAnomaliesCard from "./_components/FaceAnomaliesCard";
 import { useT } from "@/hooks/useI18n";
 
 const SEARCH_DELAY_MS = 300;
@@ -69,6 +71,9 @@ export default function FaceIdRegistrationsPage() {
 
       <FaceCoverageCard counts={picker.counts} isLoading={picker.loading && picker.total === 0 && picker.counts.total === 0} filter={faceFilter} onFilter={changeFilter} />
 
+      {/* Picking a flagged person narrows the employee list to them, ready to open their Face ID. */}
+      <FaceAnomaliesCard onSelect={anomaly => { changeSearch(anomaly.employee_id || anomaly.employee_name); startPicking(); }} />
+
       <div className="fid-layout">
         <EmployeePickerPanel
           search={search} onSearch={changeSearch}
@@ -82,6 +87,9 @@ export default function FaceIdRegistrationsPage() {
           onConfirm={() => { setIsConfirming(false); setShowCapture(true); }} onCancelConfirm={() => setIsConfirming(false)} onStart={startPicking}
         />
       </div>
+
+      {/* Extra references only exist for an approved Face ID (they are learned against it). */}
+      {selected && state === "approved" && <FaceReferencesPanel employeeUuid={selected.uuid} />}
 
       {showCapture && selected && (
         <HRFaceCaptureModal

@@ -67,12 +67,16 @@ export const QUALITY_THRESHOLDS = {
   MAX_MEAN_LUMINANCE: 200,
 } as const;
 
-export function assessFrameQuality(metrics: FrameQualityMetrics): QualityGateResult {
+/** `minDetectionScore` defaults to the registration bar (0.8). Punch-time capture may pass a lower bar - see
+ *  verifyMinDetectionScore() in flowConfig.ts; it is a "clear enough picture" check, never an identity check. */
+export function assessFrameQuality(
+  metrics: FrameQualityMetrics, minDetectionScore: number = QUALITY_THRESHOLDS.MIN_DETECTION_SCORE,
+): QualityGateResult {
   const reasons: string[] = [];
   const codes: string[] = [];
   const add = (code: string, reason: string) => { codes.push(code); reasons.push(reason); };
 
-  if (metrics.detectionScore < QUALITY_THRESHOLDS.MIN_DETECTION_SCORE) {
+  if (metrics.detectionScore < minDetectionScore) {
     add('detection_low', 'Face detection confidence too low — hold still and make sure your face is unobstructed.');
   }
   if (metrics.faceWidthRatio < QUALITY_THRESHOLDS.MIN_FACE_WIDTH_RATIO) {

@@ -37,6 +37,7 @@ from apps.attendance.models import (
     FaceRegistrationRequest,
 )
 from apps.attendance.serializers_face_registration import (
+    registration_extras,
     FaceRegistrationHRRegisterSerializer,
     FaceRegistrationReadSerializer,
     FaceRosterEmployeeSerializer,
@@ -180,6 +181,7 @@ class FaceRegistrationHRRegisterView(APIView):
                 liveness_score=data.get('liveness_score'),
                 capture_frame_count=data.get('capture_frame_count'),
                 capture_variance=data.get('capture_variance'),
+                **registration_extras(data),
                 status=FaceRegistrationRequest.STATUS_APPROVED,
                 approved_by=request.user,
                 approved_at=timezone.now(),
