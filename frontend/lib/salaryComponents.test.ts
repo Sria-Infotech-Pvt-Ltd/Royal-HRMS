@@ -60,6 +60,7 @@ describe("messageArea", () => {
     expect(messageArea("Same effective date as the current revision: this revision replaces it.")).toBe("details");
     expect(messageArea("Annual CTC must be greater than zero.")).toBe("details");
     expect(messageArea("Annual earnings (492000.00) do not equal the annual CTC (720000.00); difference 228000.00.")).toBe("summary");
+    expect(messageArea("Annual CTC (300000.00) is lower than the annual earnings (337224.00); it can't be saved.")).toBe("summary");
     expect(messageArea("No Basic component: Basic, PF on Basic and every % of Basic component will be 0.")).toBe("summary");
     expect(messageArea('"HRA" appears more than once.')).toBe("components");
     expect(messageArea("A component is a % of Basic, but there is no enabled Basic component.")).toBe("components");

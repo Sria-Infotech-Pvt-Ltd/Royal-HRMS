@@ -14,7 +14,8 @@ from apps.payroll.audit import log_change
 from apps.payroll.models import EmployeeSalaryConfig
 from apps.payroll.serializers import EmployeeSalaryConfigSerializer
 from apps.payroll.services_salary_components import (
-    ELIGIBILITY_FIELDS, RevisionNotAllowed, correct_effective_date, parse_components, resolve_template_structure,
+    ELIGIBILITY_FIELDS, RevisionNotAllowed, calculate, correct_effective_date, parse_components,
+    resolve_template_structure,
     revision_problem, save_revision, specs_for_revision, specs_from_structure, summary,
 )
 from apps.payroll.services_payroll_approval import salary_branch_names, salary_employee_in_scope
@@ -69,22 +70,10 @@ class EmployeeSalaryConfigListView(APIView):
                     http_status=400,
                 )
 
-        # ?scope=employees — the active employees whose salary this user may set
-        # (Salary Setup, for branches given in Payroll Branch Access, which the
-        # employee directory doesn't list for a branch-scoped user).
+        # ?scope=employees — Salary Setup: the employees whose salary this user
+        # may manage, with their current revision and counts (see _salary_setup).
         if request.query_params.get('scope') == 'employees':
-            people = User.objects.filter(is_active=True).exclude(role__name='system_admin')
-            if not _is_admin(request.user):
-                names = salary_branch_names(request.user)
-                if request.user.role and request.user.role.can_manage_team:
-                    people = people.filter(reporting_manager=request.user)
-                elif names is not None:
-                    people = people.filter(branch__in=names)
-            people = people.order_by('full_name')[:2000]
-            return success('Employees in payroll scope.', {'results': [
-                {'id': p.employee_id or str(p.pk), 'uuid': str(p.pk), 'full_name': p.full_name or '',
-                 'employee_id': p.employee_id or '', 'department': p.department or '', 'branch': p.branch or ''}
-                for p in people]})
+            return self._salary_setup(request)
 
         page_obj, paginator = paginate(configs, request)
         serializer = EmployeeSalaryConfigSerializer(page_obj.object_list, many=True)
@@ -142,6 +131,16 @@ class EmployeeSalaryConfigListView(APIView):
                 employee, annual_ctc, vd['effective_from'], template, specs,
             ))
 
+        # Same rule as the salary import: the CTC may be higher than the
+        # components' earnings (shown as a warning in the preview), never lower.
+        if specs:
+            from decimal import Decimal
+            annual_earnings = calculate(specs, annual_ctc / 12).gross * 12
+            if annual_ctc < annual_earnings - 1:
+                msg = (f'Annual CTC {annual_ctc:.2f} is lower than the annual earnings of the components '
+                       f'({annual_earnings.quantize(Decimal("0.01"))}). Increase the CTC or reduce the components.')
+                return error(msg, data={'errors': [msg]})
+
         try:
             config = save_revision(
                 employee=employee, annual_ctc=annual_ctc, effective_from=vd['effective_from'],
@@ -157,6 +156,72 @@ class EmployeeSalaryConfigListView(APIView):
         )
         config = EmployeeSalaryConfig.objects.prefetch_related('components').get(pk=config.pk)
         return success('Salary config assigned.', EmployeeSalaryConfigSerializer(config).data, http_status=201)
+
+    @staticmethod
+    def _salary_setup(request):
+        """
+        One source for the Salary Setup list, cards and warning, so they always
+        agree: active employees (no System Admin accounts — the same people
+        payroll processes) in the user's payroll scope — every branch for a
+        company admin, own + Payroll Branch Access branches otherwise, direct
+        reports for a manager — filtered by ?branch= (must be in scope) and
+        ?search= (name / employee ID / department). "Configured" = has a current
+        salary revision (future-dated included; the payroll run checks the period).
+
+        Queries stay constant whatever the employee count: one aggregate for the
+        counts, one page of employees, one query (+ prefetch) for their revisions.
+        """
+        from django.db.models import Count, Exists, OuterRef, Q
+        from apps.branch.models import Branch
+
+        user = request.user
+        admin = _is_admin(user)
+        names = None if admin else salary_branch_names(user)
+        people = User.objects.filter(is_active=True).exclude(role__name='system_admin')
+        if not admin:
+            if user.role and user.role.can_manage_team:
+                people = people.filter(reporting_manager=user)
+            elif names is not None:
+                people = people.filter(branch__in=names)
+
+        if names is None:
+            options = list(Branch.objects.filter(status=Branch.STATUS_ACTIVE).order_by('branch_name')
+                           .values_list('branch_name', flat=True))
+        else:
+            options = sorted(names)
+        branch = (request.query_params.get('branch') or '').strip()
+        if branch:
+            if names is not None and branch not in names:
+                return error('You do not have payroll access to this branch.', http_status=403)
+            people = people.filter(branch=branch)
+        search = (request.query_params.get('search') or '').strip()
+        if search:
+            people = people.filter(Q(full_name__icontains=search) | Q(employee_id__icontains=search)
+                                   | Q(department__icontains=search))
+
+        has_ctc = Exists(EmployeeSalaryConfig.objects.filter(employee_id=OuterRef('pk'), is_active=True))
+        people = people.annotate(has_ctc=has_ctc)
+        totals = people.aggregate(total=Count('pk'), configured=Count('pk', filter=Q(has_ctc=True)))
+        # Missing CTC first (as the page shows them), then by name.
+        page_obj, paginator = paginate(people.order_by('has_ctc', 'full_name', 'pk'), request,
+                                       default_page_size=50, max_page_size=100)
+        rows = list(page_obj.object_list)
+        current = {}
+        for cfg in (EmployeeSalaryConfig.objects
+                    .filter(employee_id__in=[p.pk for p in rows], is_active=True)
+                    .select_related('employee', 'salary_structure', 'template_structure', 'created_by')
+                    .prefetch_related('components').order_by('effective_from', 'created_at')):
+            current[cfg.employee_id] = cfg                   # latest current revision wins
+        results = [{
+            'id': p.employee_id or str(p.pk), 'uuid': str(p.pk), 'full_name': p.full_name or '',
+            'employee_id': p.employee_id or '', 'department': p.department or '', 'branch': p.branch or '',
+            'config': EmployeeSalaryConfigSerializer(current[p.pk]).data if p.pk in current else None,
+        } for p in rows]
+        data = paginated_data(paginator, page_obj, results)
+        data['summary'] = {'total': totals['total'], 'configured': totals['configured'],
+                           'missing': totals['total'] - totals['configured']}
+        data['branch_options'] = options
+        return success('Employees in payroll scope.', data)
 
     @staticmethod
     def _preview(employee, annual_ctc, effective_from, template, specs) -> dict:

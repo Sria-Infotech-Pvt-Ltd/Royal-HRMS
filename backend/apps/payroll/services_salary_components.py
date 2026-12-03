@@ -317,7 +317,12 @@ def summary(specs: list[ComponentSpec], annual_ctc: Decimal) -> dict:
     if not any(s.is_enabled and s.role == SalaryComponent.ROLE_BASIC and not s.is_deduction for s in specs):
         warnings.append('No Basic component: Basic, PF on Basic and every % of Basic component will be 0.')
     difference = q(annual_ctc - b.gross * 12)
-    if difference != 0:
+    if difference < -1:
+        warnings.append(
+            f'Annual CTC ({q(annual_ctc)}) is lower than the annual earnings ({q(b.gross * 12)}); '
+            "it can't be saved — increase the CTC or reduce the components."
+        )
+    elif difference != 0:
         warnings.append(
             f'Annual earnings ({q(b.gross * 12)}) do not equal the annual CTC ({q(annual_ctc)}); '
             f'difference {difference}. Nothing is balanced automatically.'

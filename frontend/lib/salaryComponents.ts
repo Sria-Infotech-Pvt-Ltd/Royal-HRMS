@@ -75,6 +75,7 @@ export function messageArea(text: string): MessageArea {
   const t = text.toLowerCase();
   if (t.includes("effective date") || t.includes("finalised") || t.includes("current revision")
     || t.includes("no salary structure applies") || t.includes("annual ctc must")) return "details";
-  if (t.includes("do not equal the annual ctc") || t.includes("no basic component")) return "summary";
+  if (t.includes("do not equal the annual ctc") || t.includes("lower than the annual earnings")
+    || t.includes("no basic component")) return "summary";
   return "components";
 }

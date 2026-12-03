@@ -175,11 +175,38 @@ class ValidationTests(Fixture):
         resp = self.send('SCA,,,2026-03-01,20000,,,,,', dry_run=True, header=HEADER + ',Performance Allowance')
         self.assertEqual(self.rows(resp)[2]['status'], 'create')
 
-    def test_annual_ctc_must_match_components(self):
-        resp = self.send('SCA,,,2026-03-01,20000,8000,4000,"400,000",', dry_run=True)
-        self.assertIn("Annual CTC: 400,000 doesn't match the components", self.rows(resp)[2]['message'])
-        ok = self.send('SCA,,,2026-03-01,20000,8000,4000,384000,', dry_run=True)
-        self.assertEqual(self.rows(ok)[2]['status'], 'create')
+    def test_annual_ctc_kept_when_higher_rejected_when_lower(self):
+        # Components earn 32,000 a month = 384,000 a year.
+        low = self.rows(self.send('SCA,,,2026-03-01,20000,8000,4000,300000,', dry_run=True))[2]
+        self.assertEqual(low['status'], 'error')
+        self.assertIn('Annual CTC: 300000 is lower than the annual earnings', low['message'])
+        equal = self.rows(self.send('SCA,,,2026-03-01,20000,8000,4000,384000,', dry_run=True))[2]
+        self.assertEqual((equal['status'], equal['annual_ctc']), ('create', '384000.00'))
+        self.assertNotIn('more than the annual earnings', equal['message'])
+        high = self.rows(self.send('SCA,,,2026-03-01,20000,8000,4000,"400,000",', dry_run=True))[2]
+        self.assertEqual((high['status'], high['annual_ctc'], high['monthly_earnings']),
+                         ('create', '400000.00', '32000.00'))
+        self.assertIn('16000.00 more than the annual earnings', high['message'])
+        blank = self.rows(self.send('SCA,,,2026-03-01,20000,8000,4000,,', dry_run=True))[2]
+        self.assertEqual(blank['annual_ctc'], '384000.00')                     # unchanged behaviour
+
+    def test_higher_ctc_is_saved_as_given_and_payroll_uses_the_components(self):
+        from apps.payroll.views.cycles import process_payroll_cycle
+        self.assertEqual(self.send('SCA,,,2026-01-01,20000,8000,4000,"400,000",').status_code, 200)
+        cfg = self.current(self.emp_a)
+        self.assertEqual((cfg.annual_ctc, cfg.monthly_ctc.quantize(Decimal('0.01'))), (Decimal('400000.00'), Decimal('33333.33')))
+        self.assertEqual({c.name: c.monthly_amount for c in cfg.components.all() if c.is_enabled},
+                         {'Basic': Decimal('20000.00'), 'HRA': Decimal('8000.00'), 'Special Allowance': Decimal('4000.00')})
+        listed = self.api.get(reverse('employee-salary-list'), {'scope': 'employees', 'search': 'SCA'}).data['data']
+        self.assertEqual(listed['results'][0]['config']['annual_ctc'], '400000.00')
+        history = self.api.get(reverse('employee-salary-history', args=[self.emp_a.pk])).data['data']
+        self.assertEqual(history[0]['annual_ctc'], '400000.00')
+        jan = self.cycle(1)
+        process_payroll_cycle(jan)
+        slip = self.payslip(jan, self.emp_a)
+        self.assertEqual((slip.annual_ctc, slip.gross_earnings, slip.basic), (Decimal('400000.00'), Decimal('32000.00'), Decimal('20000.00')))
+        self.assertEqual(slip.pf_employee, Decimal('1800.00'))                      # 12% of Basic capped at 15,000
+        self.assertEqual(slip.net_pay, slip.gross_earnings - slip.total_deductions)
 
     def test_name_mismatch_is_a_note_not_an_error(self):
         resp = self.send('SCA,Someone Else,,2026-03-01,20000,,,,', dry_run=True)

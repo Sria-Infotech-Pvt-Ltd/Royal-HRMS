@@ -14,6 +14,7 @@ from django.urls import reverse
 from rest_framework.test import APIClient
 
 from apps.accounts.factories import make_role, make_user
+from apps.accounts.models import User
 from apps.attendance.models import AttendanceRecord
 from apps.branch.models import Branch, City, State
 from apps.notifications.models import Notification
@@ -565,6 +566,69 @@ class PayrollAccessScopeTests(_BranchPayrollFixture):
         old = EmployeePayslip.objects.get(cycle=h, employee=self.emp_h1)
         d = self.api(self.admin).get(reverse('payslip-detail', args=[old.pk])).data['data']
         self.assertEqual((d['branch'], d['identity_is_current']), ('PA Hyderabad', True))
+
+    def test_salary_setup_counts_filters_and_scope_use_one_dataset(self):
+        from django.db import connection
+        from django.test.utils import CaptureQueriesContext
+        from apps.payroll.models import EmployeeSalaryConfig
+        url = reverse('employee-salary-list')
+        emp_role = make_role('pa_employee')
+
+        def setup(u, **params):
+            r = self.api(u).get(url, {'scope': 'employees', **params})
+            return r
+
+        def add(n, branch_obj, with_ctc):
+            for i in range(n):
+                e = make_user(f'pa.ss{branch_obj.pk}.{with_ctc}.{i}@test.com', role=emp_role,
+                              branch=branch_obj.branch_name, full_name=f'SS {branch_obj.pk} {with_ctc} {i}')
+                if with_ctc:
+                    EmployeeSalaryConfig.objects.create(employee=e, annual_ctc=Decimal('240000'),
+                                                        effective_from=datetime.date(2027, 1, 1))  # future-dated counts
+        base = setup(self.admin).data['data']['summary']
+        add(20, self.surat, True)
+        add(15, self.surat, False)
+        add(3, self.hyd, True)
+        make_user('pa.ss.inactive@test.com', role=emp_role, branch=self.surat.branch_name, is_active=False)
+        make_user('pa.ss.sysadmin@test.com', role=make_role('system_admin'), branch=self.surat.branch_name)
+
+        # Admin, all branches: counts cover every matching employee, not one page.
+        d = setup(self.admin, page_size=10).data['data']
+        self.assertEqual(d['summary'], {'total': base['total'] + 38, 'configured': base['configured'] + 23,
+                                        'missing': base['missing'] + 15})
+        self.assertEqual((d['count'], len(d['results'])), (d['summary']['total'], 10))
+        self.assertIsNone(d['results'][0]['config'])                     # missing CTC listed first
+        self.assertIn('PA Hyderabad', d['branch_options'])
+        # Branch filter + search work together, on the same set as the counts.
+        d = setup(self.admin, branch='PA Surat', search='SS').data['data']
+        self.assertEqual(d['summary'], {'total': 35, 'configured': 20, 'missing': 15})
+        self.assertTrue(all(r['branch'] == 'PA Surat' for r in d['results']))
+        self.assertTrue(all(r['config'] is not None for r in d['results'] if ' True ' in r['full_name']))
+        uuids = {r['uuid'] for r in setup(self.admin, search='SS', page_size=100).data['data']['results']}
+        self.assertFalse(any(u.is_active is False or (u.role and u.role.name == 'system_admin')
+                             for u in User.objects.filter(pk__in=uuids)))
+
+        # Query count does not grow with the number of employees on the page
+        # (both pages hold employees with and without CTC).
+        with CaptureQueriesContext(connection) as small:
+            setup(self.admin, page_size=45)
+        with CaptureQueriesContext(connection) as large:
+            setup(self.admin, page_size=70)
+        self.assertEqual(len(small.captured_queries), len(large.captured_queries))
+
+        # Branch Admin: own branch only; another branch is refused until given.
+        sba = self.surat_admin
+        d = setup(sba).data['data']
+        self.assertEqual(d['branch_options'], ['PA Surat'])
+        self.assertTrue(all(r['branch'] == 'PA Surat' for r in setup(sba, page_size=100).data['data']['results']))
+        self.assertEqual(setup(sba, branch='PA Hyderabad').status_code, 403)
+        scope = PayrollAccessScope.objects.create(user=sba, scope=PayrollAccessScope.SCOPE_SELECTED)
+        scope.branches.add(self.hyd)
+        d = setup(sba, branch='PA Hyderabad', search='SS').data['data']
+        self.assertEqual(d['summary'], {'total': 3, 'configured': 3, 'missing': 0})
+        self.assertEqual(sorted(setup(sba).data['data']['branch_options']), ['PA Hyderabad', 'PA Surat'])
+        # No payroll permission: refused.
+        self.assertEqual(setup(self.emp_s1).status_code, 403)
 
     def test_batch_processing_runs_only_fully_approved_branches(self):
         PayrollAccessScope.objects.create(user=self.surat_admin, scope=PayrollAccessScope.SCOPE_ALL)

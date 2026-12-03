@@ -9,13 +9,20 @@ import clientApi from "@/lib/clientApi";
 import { API } from "@/lib/api/endpoints";
 import { messageArea, quickCheck, toInputs, type MessageArea } from "@/lib/salaryComponents";
 import type {
-  EmployeeSalaryConfig, PayrollScope, SalaryComponentInput, SalaryPreview, SalaryStructureListItem,
+  EmployeeSalaryConfig, SalaryComponentInput, SalaryPreview, SalaryStructureListItem,
 } from "@/types/payroll";
 import SalaryComponentsEditor, { RevisionComparison, SalarySummary } from "./SalaryComponentsEditor";
 import CorrectEffectiveDateModal from "./CorrectEffectiveDateModal";
 
-interface PagedResponse<T> { results: T[]; count: number; }
 interface Employee { id: string; uuid: string; full_name: string; employee_id: string; department: string; branch: string; }
+/** One Salary Setup row: the employee and their current salary revision (null = no CTC). */
+interface SetupRow extends Employee { config: EmployeeSalaryConfig | null; }
+/** GET /payroll/employee-salary/?scope=employees — list, counts and branch options from one filtered set. */
+interface SetupPage {
+  results: SetupRow[]; count: number; page: number; page_size: number; total_pages: number;
+  summary: { total: number; configured: number; missing: number };
+  branch_options: string[];
+}
 
 interface SalaryModalState {
   employee: Employee;
@@ -43,10 +50,7 @@ const fmt = (n: number | string) =>
   `₹${Number(n).toLocaleString("en-IN", { minimumFractionDigits: 0 })}`;
 
 export default function SalarySetupTab() {
-  const { data: salaryPage, loading: salaryLoading, refetch: refetchSalaries } =
-    useFetch<PagedResponse<EmployeeSalaryConfig>>(API.payroll.employeeSalary);
   const { data: structures } = useFetch<SalaryStructureListItem[]>(API.payroll.structures);
-  const { data: employeePage } = useFetch<PagedResponse<Employee>>(API.employees.list);
 
   const [modal, setModal] = useState<SalaryModalState | null>(null);
   const [saving, setSaving] = useState(false);
@@ -56,33 +60,32 @@ export default function SalarySetupTab() {
   const previewSeq = useRef(0);
   const [msg, setMsg] = useState<string | null>(null);
   const [search, setSearch] = useState("");
+  const [query, setQuery] = useState("");          // search sent to the server (debounced)
+  const [branch, setBranch] = useState("");        // "" = all branches in the user's payroll scope
+  const [page, setPage] = useState(1);
   const [showImport, setShowImport] = useState(false);
   const canEdit = usePermission("payroll.edit");
   // Correct a wrongly chosen effective date of the current revision (shared dialog).
   const [fixDate, setFixDate] = useState<{ employee: Employee; config: EmployeeSalaryConfig } | null>(null);
-  // Branches given in Payroll Branch Access: their employees come from the payroll API
-  // (the employee directory lists only the user's own branch).
-  const { data: payrollScope } = useFetch<PayrollScope>(API.payroll.myAccessScope);
-  const { data: scopeEmployees } = useFetch<{ results: Employee[] }>(
-    payrollScope && payrollScope.branches.length > 1 && !payrollScope.company_wide
-      ? `${API.payroll.employeeSalary}?scope=employees` : null
-  );
 
-  const salaryConfigs = salaryPage?.results ?? [];
-  const directory = employeePage?.results ?? [];
-  const known = new Set(directory.map(e => e.uuid));
-  const allEmployees = [...directory, ...(scopeEmployees?.results ?? []).filter(e => !known.has(e.uuid))];
+  useEffect(() => {
+    const t = setTimeout(() => { setQuery(search.trim()); setPage(1); }, 300);
+    return () => clearTimeout(t);
+  }, [search]);
+  const params = new URLSearchParams({ scope: "employees", page: String(page), page_size: "50" });
+  if (branch) params.set("branch", branch);
+  if (query) params.set("search", query);
+  // One filtered set from the server for the list, the cards and the warning,
+  // in the user's payroll scope; refetched after every assign / correct / import.
+  const { data: setup, loading: salaryLoading, error: setupError, refetch: refetchSalaries } =
+    useFetch<SetupPage>(`${API.payroll.employeeSalary}?${params.toString()}`);
 
-  const configById = new Map(salaryConfigs.map(c => [c.employee, c]));
-
-  const filteredEmployees = allEmployees.filter(emp =>
-    emp.full_name.toLowerCase().includes(search.toLowerCase()) ||
-    emp.employee_id.toLowerCase().includes(search.toLowerCase()) ||
-    emp.department.toLowerCase().includes(search.toLowerCase())
-  );
-
-  const withCTC    = filteredEmployees.filter(e => configById.has(e.uuid));
-  const withoutCTC = filteredEmployees.filter(e => !configById.has(e.uuid));
+  const rows = setup?.results ?? [];
+  const configById = new Map(rows.filter(r => r.config).map(r => [r.uuid, r.config as EmployeeSalaryConfig]));
+  const withCTC    = rows.filter(r => r.config);
+  const withoutCTC = rows.filter(r => !r.config);
+  const summary = setup?.summary ?? { total: 0, configured: 0, missing: 0 };
+  const branchOptions = setup?.branch_options ?? [];
 
   function openModal(employee: Employee) {
     const current = configById.get(employee.uuid) ?? null;
@@ -182,8 +185,8 @@ export default function SalarySetupTab() {
     }
   }
 
-  const totalWithCTC = salaryConfigs.length;
-  const totalEmployees = allEmployees.length;
+  const totalWithCTC = summary.configured;
+  const totalEmployees = summary.total;
 
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
@@ -201,8 +204,8 @@ export default function SalarySetupTab() {
         </div>
         <div className="stat-card">
           <div className="stat-label">CTC Missing</div>
-          <div className="stat-value" style={{ color: totalEmployees - totalWithCTC > 0 ? "var(--warn)" : "var(--success)" }}>
-            {totalEmployees - totalWithCTC}
+          <div className="stat-value" style={{ color: summary.missing > 0 ? "var(--warn)" : "var(--success)" }}>
+            {summary.missing}
           </div>
           <div className="stat-sub">Employees need setup</div>
         </div>
@@ -219,7 +222,14 @@ export default function SalarySetupTab() {
       <div className="card">
         <div className="card-header">
           <div className="card-title"><i className="ti ti-currency-rupee" /> Employee Salary Configuration</div>
-          <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+          <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+            {branchOptions.length > 0 && (
+              <select className="field-input" style={{ width: 180 }} value={branch} aria-label="Branch"
+                onChange={e => { setBranch(e.target.value); setPage(1); }}>
+                <option value="">{branchOptions.length > 1 ? "All Branches" : "All (my branch)"}</option>
+                {branchOptions.map(b => <option key={b} value={b}>{b}</option>)}
+              </select>
+            )}
             <div style={{ position: "relative" }}>
               <i className="ti ti-search" style={{ position: "absolute", left: 10, top: "50%", transform: "translateY(-50%)", color: "var(--on-variant)", fontSize: 14 }} />
               <input
@@ -245,7 +255,7 @@ export default function SalarySetupTab() {
             <div style={{ padding: "10px 20px 6px", borderTop: "1px solid var(--outline-v)", display: "flex", alignItems: "center", gap: 8 }}>
               <i className="ti ti-alert-circle" style={{ color: "var(--warn)", fontSize: 15 }} />
               <span style={{ fontSize: 12, fontWeight: 600, color: "var(--warn)" }}>
-                {withoutCTC.length} employee{withoutCTC.length !== 1 ? "s" : ""} without CTC — assign before running payroll
+                {summary.missing} employee{summary.missing !== 1 ? "s" : ""} without CTC — assign before running payroll
               </span>
             </div>
             <EmployeeTable
@@ -264,7 +274,7 @@ export default function SalarySetupTab() {
               <div style={{ padding: "10px 20px 6px", borderTop: "1px solid var(--outline-v)", display: "flex", alignItems: "center", gap: 8 }}>
                 <i className="ti ti-circle-check" style={{ color: "var(--success)", fontSize: 15 }} />
                 <span style={{ fontSize: 12, fontWeight: 600, color: "var(--success)" }}>
-                  {withCTC.length} employee{withCTC.length !== 1 ? "s" : ""} configured
+                  {summary.configured} employee{summary.configured !== 1 ? "s" : ""} configured
                 </span>
               </div>
             )}
@@ -287,9 +297,30 @@ export default function SalarySetupTab() {
           </div>
         )}
 
-        {!salaryLoading && filteredEmployees.length === 0 && (
+        {setupError && (
+          <div className="alert alert-error" style={{ margin: 16 }}><i className="ti ti-alert-circle" /> {setupError}</div>
+        )}
+
+        {!salaryLoading && !setupError && rows.length === 0 && (
           <div style={{ padding: "24px", textAlign: "center", color: "var(--on-variant)", fontSize: 13 }}>
             No employees found
+          </div>
+        )}
+
+        {setup && setup.total_pages > 1 && (
+          <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", padding: "10px 16px", borderTop: "1px solid var(--outline-v)" }}>
+            <span style={{ fontSize: 12, color: "var(--on-variant)" }}>
+              Page {setup.page} of {setup.total_pages} · {setup.count} employees
+            </span>
+            <div style={{ display: "flex", gap: 8 }}>
+              <button className="btn btn-ghost btn-sm" disabled={page <= 1} onClick={() => setPage(p => Math.max(1, p - 1))}>
+                <i className="ti ti-chevron-left" /> Prev
+              </button>
+              <button className="btn btn-ghost btn-sm" disabled={page >= setup.total_pages}
+                onClick={() => setPage(p => Math.min(setup.total_pages, p + 1))}>
+                Next <i className="ti ti-chevron-right" />
+              </button>
+            </div>
           </div>
         )}
       </div>

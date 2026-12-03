@@ -214,9 +214,18 @@ def plan(rows: list[dict], *, in_scope, replace_same_date: bool) -> list[dict]:
                 except (InvalidOperation, ValueError):
                     given = None
                     problems.append(f'Annual CTC: "{raw_ctc}" is not a number.')
-                if given is not None and abs(given - annual) > 1:
-                    problems.append(f'Annual CTC: {raw_ctc} doesn\'t match the components '
+                # The client's CTC is kept as given. It may be higher than the
+                # earnings (the rest isn't paid as salary — nothing is balanced or
+                # classified automatically); it can't be lower than the earnings.
+                if given is not None and given < annual - 1:
+                    problems.append(f'Annual CTC: {raw_ctc} is lower than the annual earnings of the components '
                                     f'(monthly earnings {_money(monthly)} × 12 = {_money(annual)}).')
+                elif given is not None:
+                    if given - annual > 1:
+                        notes.append(f'Annual CTC {_money(given)} is {_money(given - annual)} more than the annual '
+                                     f'earnings ({_money(annual)}); the difference is not paid as salary.')
+                    annual = given.quantize(Decimal('0.01'))
+                    p.update(annual_ctc=_money(annual))
             if annual <= 0:
                 problems.append('The components add up to 0 — enter the monthly amounts.')
 

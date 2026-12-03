@@ -3483,3 +3483,122 @@ but `performance zero` drops performance data.
     roles and enable the modules per company when the client is ready.
 -   Optional: same month label in the payroll list and Run Payroll.
 -   Optional (not built): "apply current approval rule" to a pending cycle.
+
+---
+
+# 39. Application changes log (2026-12-01 → 2026-12-02)
+
+Continues §38. No migrations, no new packages, no production data changed.
+Secrets and personal data are not recorded; employees by employee ID only.
+
+## Commits (branch `production`)
+| Commit | Change |
+|---|---|
+| `15d2fdac` | Attendance: users given extra branches in Payroll Branch Access may **view** those branches' attendance (Team Day View, record drawer, CSV export); "All Branches" = own + given branches; the summary cards follow the branch filter |
+| `ebe17495` | Payroll Branch Access card opened to Branch Admins with `settings.edit` (incl. their own access) — **reverted in `1357ddc9`** (security) |
+| `70fd1afa` | Attendance export: the single-employee search also finds employees of the given branches; test fix for duplicate-payroll prevention (`tests_late_justification`) |
+| `1357ddc9` | Payroll: salary warnings and change detection, effective-date correction, Payroll Register export, branch-access hardening, LOP ESI fix (details below) |
+
+**Deploy:** pull, `npm run build`, restart `royalhrms_backend` and `royalhrms_frontend`.
+No migration, no Celery restart.
+
+## Attendance (15d2fdac, 70fd1afa)
+-   Only for a user with `payroll.view`/`payroll.edit` **and** extra branches in
+    Payroll Branch Access. View only: edit, import, approve stay own-branch.
+    Covered: Team Day View, record detail, CSV export (incl. employee search).
+    Not covered: Employee Month View, OT, Invalid Punches, Un-punches, Late
+    Justifications, Weekly Off, Shift Assignment.
+-   Open decision: keep this view-only access or remove it (raised 12-02, not
+    answered).
+
+## Payroll (1357ddc9)
+**Payroll Branch Access**
+-   Set / changed / removed by **System Admin only** (`is_company_admin`). A
+    Branch Admin, even with `settings.edit`, can't grant it or widen their own.
+    Existing assignments were kept (any self-grants made while `ebe17495` was
+    live remain — review the list, audit action `payroll_access_scope_changed`).
+-   Salary work follows it: Assign CTC, salary history / list, eligibility
+    edit, effective-date correction, adjustments, salary and structure-assignment
+    imports cover the own branch + given branches (`payroll.edit` still needed).
+    Salary Setup lists those employees via `GET /payroll/employee-salary/?scope=employees`.
+    Employees, Leave and other modules are not widened.
+
+**Salary missing / changed during a payroll run** (Earnings step)
+-   Persistent warnings (from `GET /payroll/cycles/<id>/eligible-employees/` →
+    `salary_issues`, open cycles only): *not assigned*, *effective after the
+    cycle end*, *no salary structure*, *assigned – Recompute to include*,
+    *salary changed since the last computation – Recompute*. Each clears only
+    when a Recompute includes / updates the payslip.
+-   Root cause of the client issue: payroll uses the revision in force on the
+    **cycle end date**; Salary Setup defaults Effective From to today, so a
+    salary saved after the period ended was correctly not used. Defaults and
+    rules unchanged.
+-   Change detection (no migration): payslip CTC / structure vs the revision in
+    force, and the cycle's last `payroll_cycle_processed` audit time vs the
+    revision's `updated_at` (new revision, date correction, eligibility edit)
+    and — for older revisions without component copies — the shared
+    structure's components. Not flagged: salary switched off after computation.
+
+**Effective-date correction** (Salary Setup and Employees → Salary tab →
+*Correct date*; `PATCH /payroll/employee-salary/<id>/` with `effective_from`,
+`reason`)
+-   Re-dates the revision in place (amounts, components unchanged). Refused when:
+    no reason; same date; before date of joining; another revision between the
+    old and new date; the revision was already used in any payslip; the change
+    reaches finalised payroll (published / paid / closed). Audit action
+    `salary_effective_date_corrected` (old date, new date, reason, user, time).
+-   Back-dated revisions and arrears remain unsupported.
+
+**Payroll Register (Excel)** — `GET /payroll/cycles/<id>/register/`; buttons on
+the payroll run page and Payroll → Reports
+-   One cycle per file, from Payslips Generated / Published / Paid / Closed
+    (same access check as ECR: `payroll.view`/`edit` + cycle in the user's
+    payroll branches; company-wide cycles need "All branches").
+-   Saved payslips only (no recalculation). Columns: employee details + "Employee
+    Details Source", working / LOP / paid days, CTC, Basic, HRA, Special, one
+    column per other earning component, bonus, reimbursements, additions,
+    gross; LOP, PF, ESI, PT, LWF, one column per deduction component, other
+    deductions, total; net payable; employer PF / ESI / LWF (not deducted);
+    payslip status. Header: company, branch, period, status ("NOT FINAL" before
+    publishing), generated time and user. Grand total row, filters, frozen panes.
+-   No bank, UAN or ESIC numbers; no Overtime or TDS (not calculated by payroll).
+    Text cells are formula-injection safe. Audit action `payroll_register_downloaded`.
+-   File: `Payroll_Register_<Branch>_<ddMonYYYY>_to_<ddMonYYYY>.xlsx`.
+
+**Older payslips without saved employee details** (processed before payroll
+`0021`)
+-   Branch of a branch run = the run's branch; department / designation (and the
+    branch of a company-wide run) are current details, flagged: register column
+    "Current (not recorded at payroll time)" + header note; payslip API
+    `identity_is_current`; note on HR payslip page and My Payslips. Nothing
+    backfilled.
+
+**LOP edit on a draft payslip** (Reimbursements & Bonuses step)
+-   Employee ESI share now uses the ESI settings of the state the payslip was
+    computed for (run's branch → branch saved on the payslip → current branch).
+    Missing settings → clear error, nothing saved (was: ESI silently ₹0).
+    PF, PT, LWF and employer ESI unchanged; non-draft payslips still refused.
+
+## Decisions recorded
+-   Salary component backfill (`backfill_salary_components`): **not to be run**
+    on production without a separate impact analysis and approval.
+-   Payroll Branch Access: System Admin only.
+-   Back-dated revisions / arrears, consolidated multi-cycle exports, Overtime and
+    TDS: out of scope.
+
+## Test results (local)
+Payroll + attendance 559 tests: 530 OK; 29 errors only in the UK-shift /
+geofence suites (`WH-UK` seed missing on a kept test DB) — those 3 files 65/65 OK
+on a fresh test DB. New / changed payroll tests 28/28. Frontend tsc + eslint
+clean, vitest 447/447 (one file needs `jsdom`, not installed locally).
+`makemigrations --check`: no changes.
+
+## Open items
+-   System Admin: review Payroll Branch Access entries made by Branch Admins
+    while `ebe17495` was live.
+-   Decide: keep or remove view-only attendance for Payroll Branch Access branches.
+-   Production check (read-only), payslips without saved employee details:
+    `EmployeePayslip.objects.filter(identity_snapshot={}).count()`.
+-   Production check (read-only), revisions without component copies:
+    `tenant_command backfill_salary_components --schema=<schema>` (dry run only).
+-   Optional: same month label in the payroll list and Run Payroll (§38).

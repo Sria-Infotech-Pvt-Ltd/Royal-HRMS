@@ -267,6 +267,24 @@ class EmployeeWiseComponentTests(SalaryFixtureMixin, TestCase):
         self.assertEqual(self.payslip(mar, self.emp_a).annual_ctc, D('720000.00'))
         self.assertEqual(EmployeeSalaryConfig.objects.filter(employee=self.emp_a).count(), 2)    # history kept
 
+    def test_assign_ctc_lower_than_earnings_is_refused_higher_is_kept(self):
+        rows = [_row('Basic', FIXED, 20000, 'basic', order=1, source_component=str(self.basic.pk)),
+                _row('HRA', FIXED, 8000, 'hra', order=2)]                # 28,000 a month = 336,000 a year
+        low = self.assign(self.emp_a, ctc='300000', components=rows)
+        self.assertEqual(low.status_code, 400)
+        self.assertIn('lower than the annual earnings', low.data['message'])
+        preview = self.assign(self.emp_a, ctc='300000', components=rows, dry_run=True).data['data']
+        self.assertTrue(any("can't be saved" in w for w in preview['warnings']))
+        self.assertFalse(EmployeeSalaryConfig.objects.filter(employee=self.emp_a).exists())
+        self.assertEqual(self.assign(self.emp_a, ctc='360000', components=rows).status_code, 201)
+        cfg = EmployeeSalaryConfig.objects.get(employee=self.emp_a)
+        self.assertEqual((cfg.annual_ctc, cfg.monthly_ctc), (D('360000.00'), D('30000.00')))
+        # % of CTC components still follow the CTC, as before.
+        pct = self.assign(self.emp_b, ctc='600000')                              # default structure: Basic 40% of CTC
+        self.assertEqual(pct.status_code, 201)
+        self.assertEqual(EmployeeSalaryConfig.objects.get(employee=self.emp_b).components.get(name='Basic').monthly_amount,
+                         D('20000.00'))
+
     def test_back_dated_revision_is_rejected(self):
         self.assign(self.emp_a, ctc='600000', effective='2026-02-01')
         for dry_run in (True, False):
