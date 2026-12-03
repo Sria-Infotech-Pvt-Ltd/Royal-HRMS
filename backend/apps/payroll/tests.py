@@ -737,3 +737,88 @@ class AttendanceApprovalHistoryTests(_BranchPayrollFixture):
         self.assertTrue(all(r['my_approved_at'] for r in mine))
         self.assertEqual(self.api(self.mgr_h).get(url).data['data']['count'], 0)       # took no part
         self.assertEqual(self.api(self.admin).get(url).data['data']['count'], 4)       # company admin: all branches
+
+
+class CrossBranchApproverTests(_BranchPayrollFixture):
+    """Approver dropdowns search the server (no 50-employee cap); one person can
+    approve L1 and L2 for several branches; L1 by role stays within the branch."""
+
+    def setUp(self):
+        super().setUp()
+        role = make_role('pa_people_emp')
+        self.priya = make_user('pa.priya@test.com', role=role, branch=self.surat.branch_name,
+                               full_name='Priya Crossbranch', employee_id='PCX001')
+        for i in range(60):                                        # 60 newer joiners
+            make_user(f'pa.newer{i}@test.com', role=role, branch=self.surat.branch_name,
+                      full_name=f'Newer Joiner {i}', employee_id=f'PNJ{i:03d}')
+        self.url = reverse('payroll-people-search')
+
+    def search(self, u, q, **extra):
+        return self.api(u).get(self.url, {'q': q, **extra})
+
+    def test_search_finds_anyone_with_each_screen_permission(self):
+        r = self.search(self.admin, 'crossbranch', purpose='rules')
+        self.assertEqual(r.status_code, 200)
+        self.assertEqual(r.data['data'], [{'id': str(self.priya.pk), 'name': 'Priya Crossbranch',
+                                           'employee_id': 'PCX001', 'branch': 'PA Surat'}])
+        self.assertEqual(self.search(self.admin, 'PCX001', purpose='access').data['data'][0]['id'], str(self.priya.pk))
+        self.assertEqual(len(self.search(self.admin, 'Newer', purpose='rules').data['data']), 20)   # capped list
+        self.assertEqual(self.search(self.admin, '', purpose='rules').data['data'], [])
+        # Branch Admin with rule rights: own branch (+ Payroll Branch Access branches) only.
+        sba = make_user('pa.sba3@test.com', role=self._ba_settings_role(), branch=self.surat.branch_name)
+        self.assertEqual(len(self.search(sba, 'crossbranch', purpose='rules').data['data']), 1)
+        hyd_name = self.emp_h1.full_name
+        self.assertFalse(any(p['id'] == str(self.emp_h1.pk)
+                             for p in self.search(sba, hyd_name, purpose='rules').data['data']))
+        self.assertEqual(self.search(sba, 'crossbranch', purpose='access').status_code, 403)   # System Admin only
+        # No rule rights at all: refused; unknown purpose: refused.
+        self.assertEqual(self.search(self.emp_s1, 'crossbranch', purpose='rules').status_code, 403)
+        self.assertEqual(self.search(self.admin, 'x', purpose='other').status_code, 400)
+        # Reassign: needs reassign rights on that cycle.
+        h = self.cycle(self.hyd)
+        self.assertEqual(self.search(self.admin, 'crossbranch', purpose='reassign', cycle=str(h.pk)).status_code, 200)
+        self.assertEqual(self.search(sba, 'crossbranch', purpose='reassign', cycle=str(h.pk)).status_code, 403)
+
+    def _ba_settings_role(self):
+        role = make_role('pa_ba_settings', permission_codenames=['payroll.view', 'settings.edit'])
+        role.can_manage_branch = True
+        role.save()
+        return role
+
+    def test_one_person_approves_both_levels_for_two_branches(self):
+        for emp, code in ((self.emp_h1, 'PEH1'), (self.emp_s1, 'PES1')):
+            emp.employee_id = code
+            emp.save(update_fields=['employee_id'])
+        for branch in (self.surat, self.hyd):
+            self.rule(branch_id=str(branch.pk), l1_type='employee', l1_user_id=str(self.priya.pk),
+                      l2_type='employee', l2_user_id=str(self.priya.pk))
+        resp = self.create_cycle(self.admin, branch_id=str(self.hyd.pk))
+        self.assertEqual(resp.status_code, 201, resp.data)
+        cycle = PayrollCycle.objects.get(pk=resp.data['data']['id'])
+        pending = self.api(self.priya).get(reverse('payroll-pending-approval')).data['data']
+        self.assertIn(str(cycle.pk), [str(c['id']) for c in pending])
+        summary = self.summary(self.priya, cycle)
+        self.assertEqual(summary.status_code, 200)
+        names = [e['employee_id'] for e in summary.data['data']['employees']]
+        self.assertIn(self.emp_h1.employee_id, names)
+        self.assertNotIn(self.emp_s1.employee_id, names)                       # only the cycle's branch
+        self.assertEqual(self.approve(self.priya, cycle, 'L1').status_code, 200)
+        self.assertTrue(Notification.objects.filter(user=self.priya, module='payroll').exists())
+        self.assertEqual(self.approve(self.priya, cycle, 'L2').status_code, 200)
+        cycle.refresh_from_db()
+        self.assertEqual(cycle.status, PayrollCycle.STATUS_ATTENDANCE_APPROVED)
+        # Approver only: no payroll processing.
+        self.assertEqual(self.api(self.priya).post(reverse('payroll-process', args=[cycle.pk])).status_code, 403)
+
+    def test_role_based_l1_only_includes_the_cycle_branch(self):
+        checker_h = make_user('pa.chk.h@test.com', role=self.checker_role, branch=self.hyd.branch_name)
+        self.rule(branch_id=str(self.hyd.pk), l1_type='role', l1_role_id=str(self.checker_role.pk),
+                  l1_condition='all', l2_type='branch_admin')
+        cycle = PayrollCycle.objects.get(pk=self.create_cycle(self.admin, branch_id=str(self.hyd.pk)).data['data']['id'])
+        self.assertEqual(set(cycle.manager_approvals.values_list('manager_id', flat=True)), {checker_h.pk})
+        # An explicitly chosen person from another branch is still allowed.
+        self.rule(branch_id=str(self.hyd.pk), l1_type='employee', l1_user_id=str(self.checker.pk), l2_type='branch_admin')
+        cycle2 = PayrollCycle.objects.get(pk=self.create_cycle(
+            self.admin, branch_id=str(self.hyd.pk), cycle_start='2026-03-01', cycle_end='2026-03-31',
+            pay_date='2026-04-01').data['data']['id'])
+        self.assertEqual(list(cycle2.manager_approvals.values_list('manager_id', flat=True)), [self.checker.pk])

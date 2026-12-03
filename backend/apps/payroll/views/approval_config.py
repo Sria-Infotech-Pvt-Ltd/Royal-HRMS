@@ -187,6 +187,54 @@ class PayrollApprovalRuleView(APIView):
                        _rule_out(rule))
 
 
+class PayrollPeopleSearchView(APIView):
+    """GET /payroll/approval-rules/people/?q=&purpose=rules|access|reassign[&cycle=<id>]
+
+    Type-to-search for the employee dropdowns of the payroll approval screens
+    (the employee directory caps a page at 50, newest first). Each purpose
+    keeps the permission of the screen it serves:
+      rules    — may change a payroll approval rule (company admin / Branch Admin
+                 with settings.edit for their branch);
+      access   — may set Payroll Branch Access (company admin only);
+      reassign — may reassign approvers on that cycle.
+    Results: active employees by name or employee ID (max 20) — every branch
+    for a company admin, otherwise their own branch plus Payroll Branch Access
+    branches. Only name, employee ID and branch are returned."""
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request):
+        from django.db.models import Q
+        from apps.payroll.services_payroll_approval import salary_branch_names
+
+        user = request.user
+        purpose = request.query_params.get('purpose', 'rules')
+        if purpose == 'rules':
+            ids = manageable_rule_branch_ids(user)
+            allowed = ids is None or bool(ids)
+        elif purpose == 'access':
+            allowed = _can_manage_access(user)
+        elif purpose == 'reassign':
+            pk = _uuid(request.query_params.get('cycle'))
+            cycle = PayrollCycle.objects.filter(pk=pk).first() if pk else None
+            allowed = cycle is not None and can_reassign_approvers(user, cycle)
+        else:
+            return error('Unknown purpose.')
+        if not allowed:
+            return _deny()
+
+        q = (request.query_params.get('q') or '').strip()
+        if not q:
+            return success('People.', [])
+        people = (User.objects.filter(is_active=True).exclude(employee_id='')
+                  .filter(Q(full_name__icontains=q) | Q(employee_id__icontains=q)))
+        names = None if is_company_admin(user) else salary_branch_names(user)
+        if names is not None:
+            people = people.filter(branch__in=names)
+        rows = people.order_by('full_name', 'employee_id').values('pk', 'full_name', 'employee_id', 'branch')[:20]
+        return success('People.', [{'id': str(r['pk']), 'name': r['full_name'] or '', 'employee_id': r['employee_id'] or '',
+                                    'branch': r['branch'] or ''} for r in rows])
+
+
 class PayrollApprovalRuleDetailView(APIView):
     permission_classes = [IsAuthenticated]
 

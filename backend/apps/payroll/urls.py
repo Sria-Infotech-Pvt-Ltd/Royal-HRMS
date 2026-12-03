@@ -8,6 +8,7 @@ from apps.payroll.views.approval_config import (
     PayrollAccessScopeView,
     PayrollApprovalRuleDetailView,
     PayrollApprovalRuleView,
+    PayrollPeopleSearchView,
     ReassignApproverView,
 )
 from apps.payroll.views.settings import PayrollSettingsView, PayrollStampView
@@ -137,6 +138,7 @@ urlpatterns = [
     path('cycles/<uuid:pk>/reassign-approver/', ReassignApproverView.as_view(), name='payroll-reassign-approver'),
     path('cycles/process-batch/', BatchProcessPayrollView.as_view(), name='payroll-process-batch'),
     path('approval-rules/', PayrollApprovalRuleView.as_view(), name='payroll-approval-rules'),
+    path('approval-rules/people/', PayrollPeopleSearchView.as_view(), name='payroll-people-search'),
     path('approval-rules/<uuid:pk>/', PayrollApprovalRuleDetailView.as_view(), name='payroll-approval-rule-detail'),
     path('access-scopes/', PayrollAccessScopeView.as_view(), name='payroll-access-scopes'),
     path('access-scopes/me/', MyPayrollScopeView.as_view(), name='payroll-access-scope-me'),

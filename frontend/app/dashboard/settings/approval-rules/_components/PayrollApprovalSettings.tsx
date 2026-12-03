@@ -5,6 +5,7 @@ import { API } from "@/lib/api/endpoints";
 import { useFetch } from "@/hooks/useFetch";
 import clientApi from "@/lib/clientApi";
 import Modal from "@/components/Modal";
+import PersonPicker from "@/app/dashboard/payroll/_components/PersonPicker";
 
 // Payroll Attendance approval rules (company default + per branch) and
 // per-user payroll branch access. Both are administrator-only; the backend
@@ -41,16 +42,12 @@ const errMsg = (e: unknown, fallback: string) =>
 function useOptions() {
   const { data: roles } = useFetch<{ results: { id: number; display_name: string }[] }>(
     `${API.roles.list}?is_active=true&page_size=100`);
-  // The employee list's `id` is the employee code; `uuid` is the user id the payroll APIs take.
-  const { data: emps } = useFetch<{ results: { uuid: string; full_name: string; employee_id: string }[] }>(
-    `${API.employees.list}?page_size=500`);
   const { data: branches } = useFetch<{ results: { id: number; branch_name: string }[] }>(
     `${API.branches.list}?page_size=100`);
   return useMemo(() => ({
     roles: (roles?.results ?? []).map(r => ({ id: String(r.id), label: r.display_name })),
-    employees: (emps?.results ?? []).map(e => ({ id: e.uuid, label: `${e.full_name}${e.employee_id ? ` (${e.employee_id})` : ""}` })),
     branches: (branches?.results ?? []).map(b => ({ id: String(b.id), label: b.branch_name })),
-  }), [roles, emps, branches]);
+  }), [roles, branches]);
 }
 
 function Select({ label, value, options, onChange, placeholder }: {
@@ -94,11 +91,15 @@ interface RuleForm {
   l2_type: string; l2_role_id: string; l2_user_id: string;
 }
 
+const personText = (p: { name: string; employee_id?: string } | null | undefined) =>
+  p ? `${p.name}${p.employee_id ? ` (${p.employee_id})` : ""}` : "";
+
 function RulesCard({ opts, data, loading, error, refetch }: {
   opts: ReturnType<typeof useOptions>; data: RulesData | null; loading: boolean; error: string | null;
   refetch: () => void;
 }) {
   const [form, setForm] = useState<RuleForm | null>(null);
+  const [editing, setEditing] = useState<PayrollRule | null>(null);    // the rule being edited (for labels)
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
   const rules = data?.rules ?? [];
@@ -110,6 +111,7 @@ function RulesCard({ opts, data, loading, error, refetch }: {
 
   function open(r?: PayrollRule) {
     setErr("");
+    setEditing(r ?? null);
     setForm({
       branch_id: r?.branch?.id ?? (companyAdmin ? "" : branchOptions[0]?.id ?? ""), l1_type: r?.l1_type ?? "reporting_manager",
       l1_condition: r?.l1_condition ?? "all", l1_role_id: r?.l1_role ? String(r.l1_role.id) : "",
@@ -194,7 +196,10 @@ function RulesCard({ opts, data, loading, error, refetch }: {
           <Select label="L1 approver *" value={form.l1_type} onChange={set("l1_type")} placeholder="— Select —"
             options={Object.entries(L1_LABEL).map(([id, label]) => ({ id, label }))} />
           {form.l1_type === "role" && <Select label="L1 role *" value={form.l1_role_id} onChange={set("l1_role_id")} placeholder="— Select role —" options={opts.roles} />}
-          {form.l1_type === "employee" && <Select label="L1 employee *" value={form.l1_user_id} onChange={set("l1_user_id")} placeholder="— Select employee —" options={opts.employees} />}
+          {form.l1_type === "employee" && (
+            <PersonPicker purpose="rules" label="L1 employee *" value={form.l1_user_id} onChange={id => set("l1_user_id")(id)}
+              selectedLabel={form.l1_user_id && editing?.l1_user?.id === form.l1_user_id ? personText(editing.l1_user) : undefined} />
+          )}
           {form.l1_type !== "employee" && (
             <Select label="L1 condition *" value={form.l1_condition} onChange={set("l1_condition")} placeholder="— Select —"
               options={[{ id: "all", label: "All approvers must approve" }, { id: "any", label: "Any one approver" }]} />
@@ -202,7 +207,10 @@ function RulesCard({ opts, data, loading, error, refetch }: {
           <Select label="L2 approver *" value={form.l2_type} onChange={set("l2_type")} placeholder="— Select —"
             options={Object.entries(L2_LABEL).map(([id, label]) => ({ id, label }))} />
           {form.l2_type === "role" && <Select label="L2 role *" value={form.l2_role_id} onChange={set("l2_role_id")} placeholder="— Select role —" options={opts.roles} />}
-          {form.l2_type === "employee" && <Select label="L2 employee *" value={form.l2_user_id} onChange={set("l2_user_id")} placeholder="— Select employee —" options={opts.employees} />}
+          {form.l2_type === "employee" && (
+            <PersonPicker purpose="rules" label="L2 employee *" value={form.l2_user_id} onChange={id => set("l2_user_id")(id)}
+              selectedLabel={form.l2_user_id && editing?.l2_user?.id === form.l2_user_id ? personText(editing.l2_user) : undefined} />
+          )}
           <div style={{ fontSize: 12, color: "var(--on-variant)" }}>
             The same person may be chosen for L1 and L2 (they then approve both stages).
             Approvers approve without needing payroll permissions; this grants no other access.
@@ -216,9 +224,9 @@ function RulesCard({ opts, data, loading, error, refetch }: {
 
 // ── Payroll branch access ────────────────────────────────────────────────────
 
-function AccessCard({ opts, branches }: { opts: ReturnType<typeof useOptions>; branches: Option[] }) {
+function AccessCard({ branches }: { branches: Option[] }) {
   const { data, loading, error, refetch } = useFetch<AccessRow[]>(API.payroll.accessScopes);
-  const [form, setForm] = useState<{ user_id: string; scope: string; branch_ids: string[] } | null>(null);
+  const [form, setForm] = useState<{ user_id: string; user_label?: string; scope: string; branch_ids: string[] } | null>(null);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
   const rows = data ?? [];
@@ -231,7 +239,8 @@ function AccessCard({ opts, branches }: { opts: ReturnType<typeof useOptions>; b
         // Already own-branch only (no row to remove) counts as done.
         await clientApi.delete(API.payroll.accessScope(form.user_id))
           .catch(e => { if ((e as { response?: { status?: number } })?.response?.status !== 404) throw e; });
-      } else await clientApi.put(API.payroll.accessScopes, form);
+      } else await clientApi.put(API.payroll.accessScopes,
+        { user_id: form.user_id, scope: form.scope, branch_ids: form.branch_ids });
       setForm(null); refetch();
     } catch (e) { setErr(errMsg(e, "Could not save payroll access.")); }
     finally { setBusy(false); }
@@ -268,7 +277,7 @@ function AccessCard({ opts, branches }: { opts: ReturnType<typeof useOptions>; b
                   {SCOPE_LABEL[r.scope]}{r.scope === "selected" ? `: ${r.branches.map(b => b.branch_name).join(", ")}` : ""}
                 </td>
                 <td style={{ padding: "10px 12px", textAlign: "right" }}>
-                  <button className="btn btn-ghost btn-sm" onClick={() => { setErr(""); setForm({ user_id: r.user.id, scope: r.scope, branch_ids: r.branches.map(b => b.id) }); }}>
+                  <button className="btn btn-ghost btn-sm" onClick={() => { setErr(""); setForm({ user_id: r.user.id, user_label: personText(r.user), scope: r.scope, branch_ids: r.branches.map(b => b.id) }); }}>
                     <i className="ti ti-edit" /> Edit
                   </button>
                 </td>
@@ -283,7 +292,9 @@ function AccessCard({ opts, branches }: { opts: ReturnType<typeof useOptions>; b
             <button className="btn btn-primary" onClick={save} disabled={busy || !form.user_id}>{busy ? "Saving…" : "Save"}</button>
           </>}>
           {err && <div className="alert alert-error mb-16"><i className="ti ti-alert-circle" /> {err}</div>}
-          <Select label="User *" value={form.user_id} onChange={v => setForm(f => f ? { ...f, user_id: v } : f)} placeholder="— Select user —" options={opts.employees} />
+          <PersonPicker purpose="access" label="User *" value={form.user_id}
+            selectedLabel={form.user_label}
+            onChange={(id, label) => setForm(f => f ? { ...f, user_id: id, user_label: label } : f)} />
           <Select label="Access *" value={form.scope} onChange={v => setForm(f => f ? { ...f, scope: v } : f)} placeholder="— Select —"
             options={Object.entries(SCOPE_LABEL).map(([id, label]) => ({ id, label }))} />
           {form.scope === "selected" && (
@@ -313,7 +324,7 @@ export default function PayrollApprovalSettings() {
     <RulesCard opts={opts} data={data} loading={loading} error={error} refetch={refetch} />
     {/* Payroll branch access: System Admin only (the server decides via can_manage_access). */}
     {(data?.is_company_admin || data?.can_manage_access) && (
-      <AccessCard opts={opts} branches={data?.access_branches?.length
+      <AccessCard branches={data?.access_branches?.length
         ? data.access_branches.map(b => ({ id: b.id, label: b.branch_name }))
         : opts.branches} />
     )}

@@ -599,6 +599,7 @@ export const API = {
     // approver reassignment and multi-branch processing
     approvalRules: "/payroll/approval-rules/",
     approvalRule: (id: string) => `/payroll/approval-rules/${id}/`,
+    peopleSearch: "/payroll/approval-rules/people/",
     accessScopes: "/payroll/access-scopes/",
     accessScope: (userId: string) => `/payroll/access-scopes/${userId}/`,
     myAccessScope: "/payroll/access-scopes/me/",

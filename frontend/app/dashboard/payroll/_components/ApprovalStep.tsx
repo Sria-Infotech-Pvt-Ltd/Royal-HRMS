@@ -5,6 +5,7 @@ import { useFetch } from "@/hooks/useFetch";
 import { API } from "@/lib/api/endpoints";
 import clientApi from "@/lib/clientApi";
 import Modal from "@/components/Modal";
+import PersonPicker from "./PersonPicker";
 import type { PayrollCycle, PayrollSettings, ManagerApprovalStatus } from "@/types/payroll";
 
 interface Props {
@@ -354,8 +355,6 @@ function ReassignModal({ cycleId, target, onClose, onDone }: {
   onClose: () => void;
   onDone: () => void;
 }) {
-  const { data: emps } = useFetch<{ results: { uuid: string; full_name: string; employee_id: string }[] }>(
-    `${API.employees.list}?page_size=500`);
   const [userId, setUserId] = useState("");
   const [reason, setReason] = useState("");
   const [busy, setBusy] = useState(false);
@@ -384,15 +383,8 @@ function ReassignModal({ cycleId, target, onClose, onDone }: {
         </button>
       </>}>
       {err && <div className="alert alert-error mb-16"><i className="ti ti-alert-circle" /> {err}</div>}
-      <div className="field-group mb-16">
-        <label className="field-label">New approver *</label>
-        <select className="field-input field-select" value={userId} onChange={e => setUserId(e.target.value)}>
-          <option value="">— Select employee —</option>
-          {(emps?.results ?? []).map(e => (
-            <option key={e.uuid} value={e.uuid}>{e.full_name}{e.employee_id ? ` (${e.employee_id})` : ""}</option>
-          ))}
-        </select>
-      </div>
+      <PersonPicker purpose="reassign" cycleId={cycleId} label="New approver *" value={userId}
+        onChange={id => setUserId(id)} />
       <div className="field-group">
         <label className="field-label">Reason *</label>
         <textarea className="field-input" rows={2} value={reason} onChange={e => setReason(e.target.value)}
