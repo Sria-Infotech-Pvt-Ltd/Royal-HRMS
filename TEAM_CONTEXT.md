@@ -7015,3 +7015,55 @@ is required, and `create_overtime` refuses an unknown approver instead of silent
 entry is Approved. The approver list needs a branch (`/employees/hrs/`); an admin viewing all branches now gets the chosen
 employee's branch instead of an empty list. Existing Pending entries are untouched.
 **Tests:** otEntry.test.ts, OtEntryTab.test.tsx (pass); `tests_overtime_approver.py` (NOT run: the local DB user cannot create a test database).
+
+## Branch demo logins - an HR, a manager and 5 employees in every branch (2026-12-03)
+
+**What:** new command `python manage.py seed_branch_staff` (`backend/apps/accounts/management/commands/seed_branch_staff.py`,
+NOT committed). For every active branch it creates a branch HR, a branch manager and 5 employees, each on a seat of their own
+in org unit "Branch Demo Staff" (the seat is tagged with its branch). Run on the LOCAL dev DB `royal_hrms` only: these
+accounts do not exist in production.
+
+**Password for every account below: `N@123`** (given on the command line with `--password`; the command does not store it).
+No forced password change, onboarding complete, so they sign in straight away.
+
+| Branch | HR | Manager | Employees (report to that branch's manager) |
+|---|---|---|---|
+| Kondapur Office (KDP, HQ) | `hr.kondapur@example.com` - Lakshmi Prasad, EMP00101 | `manager.kondapur@example.com` - Mahesh Varma, EMP00102 | `emp1.kondapur@example.com` .. `emp5.kondapur@example.com` - EMP00103-EMP00107 |
+| Bengaluru Office (BLR) | `hr.bengaluru@example.com` - Nandini Kulkarni, EMP00108 | `manager.bengaluru@example.com` - Arjun Hegde, EMP00109 | `emp1.bengaluru@example.com` .. `emp5.bengaluru@example.com` - EMP00110-EMP00114 |
+| Chennai Office (MAA) | `hr.chennai@example.com` - Revathi Sundaram, EMP00115 | `manager.chennai@example.com` - Senthil Murugan, EMP00116 | `emp1.chennai@example.com` .. `emp5.chennai@example.com` - EMP00117-EMP00121 |
+| Pune Office (PNQ) | `hr.pune@example.com` - Sonal Joshi, EMP00122 | `manager.pune@example.com` - Amit Deshmukh, EMP00123 | `emp1.pune@example.com` .. `emp5.pune@example.com` - EMP00124-EMP00128 |
+
+**Access each seat carries:**
+- **HR** (seat "Branch HR", `can_manage_branch` = branch admin): sees only its own branch. Permissions = the "L2 Approver (HR)"
+  template (attendance.create/view, employees.view, expenses.approve, leave.approve, timesheet.approve, wfh.approve) plus
+  attendance.edit/export, documents.view, employees.confirm/create/edit/export, facial_recognition.approve, hr_help.respond,
+  leave.record, onboarding.approve/edit, reports.view, separation.approve. Deliberately NOT given: settings.edit (it lifts the
+  branch scope), employees.view_sensitive, employees.reset_password, payroll.*.
+- **Manager** (seat "Branch Manager", `can_manage_team`): sees only its direct reports (the 5 employees). Permissions = the
+  "L1 Approver" template (attendance.create/view, employees.view, expenses.approve, leave.approve, wfh.approve) plus
+  performance.review_team, timesheet.approve.
+- **Employee** (seat "Associate"): company baseline (self-service) only.
+
+**Links set (blank fields only):** employees -> reporting manager = branch manager, HR = branch HR; the manager's HR = branch HR;
+`Branch.hr` = the new HR (was empty in all 4 branches); the 103 existing `@example.com` people in these branches got their
+branch HR (their reporting managers were left unchanged).
+
+**Commands:**
+```
+python manage.py seed_branch_staff --dry-run                                        # who would be created; writes nothing
+python manage.py seed_branch_staff --confirm-demo-server --password "N@123"         # creates whatever is missing
+python manage.py seed_branch_staff --confirm-demo-server --password "N@123" --employees 5
+python manage.py seed_branch_staff --confirm-demo-server --cleanup                  # removes the people, seats and unit it made
+```
+Guards: DEBUG must be on; writes only with `--confirm-demo-server`; only `@example.com` addresses; never changes an existing
+user's details or password; outgoing email stubbed for the run.
+
+**Verified:** all 28 passwords check out; real sign-in through `POST /api/login/` returned "Login successful." (hr.kondapur,
+manager.pune, emp1.chennai); each HR sees exactly its branch (35 / 32 / 32 / 32 people) and nobody in another branch; each
+manager sees exactly its 5 reports; employees have no approve rights.
+**Known limits:** the 20 new employees have profile, salary and leave balances but no attendance or payroll history;
+department is blank (the demo unit has no department above it). The older demo logins (`demo@1`) are unchanged.
+**Before committing:** the command grants access rights, so it needs security-architect then auditor review (CLAUDE.md house
+rule 2). This section contains the demo password: committing it puts `N@123` in git history (user decision, 2026-12-03).
+
+
