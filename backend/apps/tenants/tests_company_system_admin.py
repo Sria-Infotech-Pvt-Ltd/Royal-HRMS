@@ -264,6 +264,91 @@ class CompanyOnboardingEmailUnaffectedTests(TestCase):
         mock_send.assert_called_once()
         self.assertEqual(mock_send.call_args.kwargs['admin_email'], 'new.admin@test.com')
 
+    @patch('apps.tenants.services.send_company_provisioned_email')
+    @patch('apps.tenants.services.call_command')       # reference data is already seeded in the test company
+    def test_seed_copies_onboarding_details_into_company_info(self, _call_command, mock_send):
+        """Runs the real seeding step against the test company with its Company
+        record removed (all rolled back with the test), as for a new company."""
+        from apps.accounts.models import Company
+        from apps.tenants.services import _seed_company_data
+
+        tenant = Client.objects.get(company_code=TEST_COMPANY_CODE)
+        # Onboarding details (not saved): Company Info gets the GSTIN and the
+        # address, never the contact person's phone.
+        tenant.gstin, tenant.address, tenant.contact_phone = '22aaaaa0000a1z5', '  12 MG Road, Pune  ', '+91 98765 43210'
+        with tenant:
+            Company.objects.all().delete()
+        _seed_company_data(tenant, 'seed.admin@test.com')
+        with tenant:
+            seeded = list(Company.objects.values('company_name', 'gstin', 'address', 'official_phone',
+                                                 'city', 'state', 'pin_code', 'pan', 'tan', 'cin'))
+        self.assertEqual(seeded, [{
+            'company_name': tenant.company_name.strip(), 'gstin': '22AAAAA0000A1Z5',
+            'address': '12 MG Road, Pune', 'official_phone': '',
+            'city': '', 'state': '', 'pin_code': '', 'pan': '', 'tan': '', 'cin': '',   # nothing guessed
+        }])
+        mock_send.assert_called_once()
+
+    def test_company_info_from_onboarding_rules(self):
+        from apps.tenants.models import Client as ClientModel
+        from apps.tenants.services import company_info_from_client
+
+        def info(**kw):
+            return company_info_from_client(ClientModel(company_name=' Acme Pvt Ltd ', **kw))
+
+        # manage.py create_company collects only the name.
+        self.assertEqual(info(), {'company_name': 'Acme Pvt Ltd'})
+        self.assertEqual(info(gstin='22aaaaa0000a1z5', address='Plot 4, Hyderabad'),
+                         {'company_name': 'Acme Pvt Ltd', 'gstin': '22AAAAA0000A1Z5', 'address': 'Plot 4, Hyderabad'})
+        # Invalid GSTIN, an address too long for Company Info, blanks: left empty, never guessed.
+        self.assertEqual(info(gstin='BADGSTIN', address='x' * 501), {'company_name': 'Acme Pvt Ltd'})
+        self.assertEqual(info(gstin='  ', address='   ', contact_phone='+91 98765 43210', contact_name='A B'),
+                         {'company_name': 'Acme Pvt Ltd'})
+
+    def test_existing_company_info_is_never_overwritten_on_retry(self):
+        """A retry only seeds a company with no Company record; an existing one
+        (here the test company's) is left exactly as it is."""
+        from apps.accounts.models import Company
+        from apps.tenants.models import Client as ClientModel
+        from apps.tenants.services import ProvisioningRetryRefused, retry_failed_provisioning
+
+        tenant = ClientModel.objects.get(company_code=TEST_COMPANY_CODE)
+        tenant.gstin, tenant.address = '22AAAAA0000A1Z5', 'Onboarding address'      # not saved
+        with tenant:
+            if not Company.objects.exists():
+                Company.objects.create(company_name='Existing Co', gstin='29BBBBB1111B1Z5', address='Existing address')
+            before = list(Company.objects.values())
+        with patch('apps.tenants.services.call_command'), \
+             patch('django_tenants.utils.schema_exists', return_value=True), \
+             patch('apps.tenants.services._seed_company_data') as seed:
+            with self.assertRaises(ProvisioningRetryRefused):
+                retry_failed_provisioning(client=tenant, admin_email='nobody.here@test.com')
+        seed.assert_not_called()
+        with tenant:
+            self.assertEqual(list(Company.objects.values()), before)
+
+    def test_add_company_keeps_onboarding_details_for_company_info(self):
+        """Platform Admin -> Add Company: the GSTIN and address entered are what
+        provisioning copies into the new company's Company Info."""
+        from django.core.cache import cache
+        from apps.tenants.services import company_info_from_client
+
+        cache.clear()                                   # login throttle counts from other tests
+        self.addCleanup(cache.clear)
+        _make_platform_admin('onb.pa@test.com')
+        api = APIClient()
+        _login_platform_admin(api, 'onb.pa@test.com')
+        with patch('apps.tenants.views.finish_provisioning_task.delay') as delay:
+            resp = api.post(reverse('platform-admin-company-list'), {
+                'company_code': 'ONBADD1', 'company_name': 'Onboard Add Co', 'admin_email': 'admin@onbadd.test',
+                'contact_phone': '+91 98765 43210', 'address': '7 Park Street, Kolkata', 'gstin': '19aaaaa0000a1z5',
+            }, format='json')
+        self.assertEqual(resp.status_code, 202, resp.data)
+        delay.assert_called_once()
+        client = Client.objects.get(company_code='ONBADD1')
+        self.assertEqual(company_info_from_client(client), {
+            'company_name': 'Onboard Add Co', 'gstin': '19AAAAA0000A1Z5', 'address': '7 Park Street, Kolkata'})
+
 
 class CompanySystemAdminResetPasswordViewTests(TestCase):
     """

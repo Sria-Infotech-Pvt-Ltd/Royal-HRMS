@@ -81,6 +81,24 @@ def _validate_new_company(company_code: str, modules) -> tuple[str, list[str]]:
     return company_code, modules
 
 
+def company_info_from_client(client: Client) -> dict:
+    """Company Info fields taken from what was entered at onboarding: the
+    company name, the GSTIN (only in the valid format) and the address as
+    typed (only if it fits Company Info's 500-character limit). Nothing is
+    guessed: city/state/PIN aren't split out of the address, and the contact
+    person's phone isn't used as the company's official phone."""
+    from apps.tenants.serializers import _GSTIN_RE
+
+    info = {'company_name': (client.company_name or '').strip()}
+    gstin = (client.gstin or '').strip().upper()
+    if gstin and _GSTIN_RE.match(gstin):
+        info['gstin'] = gstin
+    address = (client.address or '').strip()
+    if address and len(address) <= 500:
+        info['address'] = address
+    return info
+
+
 def _seed_company_data(client: Client, admin_email: str) -> str:
     """
     Assumes `client`'s schema already exists and is fully migrated. Seeds
@@ -102,7 +120,9 @@ def _seed_company_data(client: Client, admin_email: str) -> str:
         # real stack), so this just re-selects the same tenant already active.
         call_command('seed_reference_data', schema=client.schema_name)
 
-        Company.objects.create(company_name=client.company_name)
+        # Only ever runs for a brand-new company (retry_failed_provisioning
+        # refuses when a Company row exists), so nothing is overwritten.
+        Company.objects.create(**company_info_from_client(client))
 
         admin_role, _ = Role.objects.get_or_create(
             name='system_admin',

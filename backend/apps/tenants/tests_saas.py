@@ -175,7 +175,8 @@ class AssignmentTests(SaasFixture):
             with self.captureOnCommitCallbacks(execute=True):
                 resp = self.pa.post(reverse('saas-subscription-list'), {
                     'new_company': {'company_code': 'NEWCO1', 'company_name': 'New Co',
-                                    'admin_email': 'admin@newco.test'},
+                                    'admin_email': 'admin@newco.test', 'gstin': '27aaaaa0000a1z5',
+                                    'address': '5 Link Road, Mumbai'},
                     'plan': str(self.growth.pk), 'starts_on': TODAY.isoformat(), 'employee_count': 40,
                 }, format='json')
             self.assertEqual(resp.status_code, 202, resp.data)
@@ -188,6 +189,10 @@ class AssignmentTests(SaasFixture):
             self.assertEqual(client.provisioning_status, Client.PROVISIONING_PENDING)
             delay.assert_called_once_with(str(client.pk), 'admin@newco.test', resolve_modules(self.growth.features))
         self.assertEqual(client.subscription.source, 'manual')
+        # What provisioning copies into the new company's Company Info.
+        from apps.tenants.services import company_info_from_client
+        self.assertEqual(company_info_from_client(client), {
+            'company_name': 'New Co', 'gstin': '27AAAAA0000A1Z5', 'address': '5 Link Road, Mumbai'})
         with mock.patch('apps.tenants.tasks.finish_provisioning_task.delay'):
             dup = self.pa.post(reverse('saas-subscription-list'), {
                 'new_company': {'company_code': 'newco1', 'company_name': 'Again', 'admin_email': 'a@b.test'},

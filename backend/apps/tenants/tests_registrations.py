@@ -170,6 +170,16 @@ class PaymentTests(RegFixture):
 
 
 class ApprovalTests(RegFixture):
+    def test_approved_registration_keeps_details_for_company_info(self):
+        from apps.tenants.services import company_info_from_client
+        reg = self.paid_registration(gstin='36aaaaa0000a1z5', address='Hitech City, Hyderabad')
+        resp, delay = self.approve(reg)
+        self.assertEqual(resp.status_code, 200, resp.data)
+        delay.assert_called_once()
+        client = Client.objects.get(company_code='ACME1')
+        self.assertEqual(company_info_from_client(client), {
+            'company_name': 'Acme Pvt Ltd', 'gstin': '36AAAAA0000A1Z5', 'address': 'Hitech City, Hyderabad'})
+
     def test_unpaid_cannot_be_approved(self):
         reg = CompanyRegistration.objects.get(reference=self.register().data['data']['reference'])
         resp, delay = self.approve(reg)
