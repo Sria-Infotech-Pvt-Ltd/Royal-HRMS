@@ -32,6 +32,20 @@ function SalaryIssues({ issues, cycleEnd, computed, included }: {
   const noStructure = by("no_structure");
   const recompute   = by("recompute_needed");
   const changed     = by("salary_changed");
+  const daysBasis   = by("days_basis_changed");
+  const dated = (rows: SalaryIssue[]) =>
+    rows.map(r => `${r.full_name}${r.employee_id ? ` (${r.employee_id})` : ""}${r.effective_from ? ` — ${fmtDay(r.effective_from)}` : ""}`).join(", ");
+  // Joining / separation dates (LOP & proration rules).
+  const leftOut = [
+    ["joins_after_cycle", "Joins after this cycle"], ["left_before_cycle", "Last working day before this cycle"],
+    ["invalid_employment_dates", "Joining date is after the last working day"],
+  ] as const;
+  const review = [
+    ["joining_date_missing", "Joining date missing — paid for the full cycle"],
+    ["separation_pending", "Separation not yet approved — paid for the full cycle"],
+    ["final_settlement_review", "Full & Final statement / finance clearance on record — final-month salary is paid here; make sure the Full & Final does not pay it again"],
+  ] as const;
+  const prorated = [...by("joined_mid_cycle"), ...by("final_month")];
   const action = computed ? "Recompute" : "Compute Salaries";
   const end = fmtDay(cycleEnd);
   return (
@@ -79,6 +93,46 @@ function SalaryIssues({ issues, cycleEnd, computed, included }: {
           <span>
             <strong>Salary information has changed since the last payroll computation.</strong> Please Recompute payroll
             to update the salary: {who(changed)}.
+          </span>
+        </div>
+      )}
+      {leftOut.some(([k]) => by(k).length > 0) && (
+        <div className="alert alert-warn" style={{ alignItems: "flex-start", textAlign: "left" }}>
+          <i className="ti ti-user-x" />
+          <span>
+            <strong>Not paid in this cycle — check the dates in the employee profile / separation.</strong>
+            {leftOut.filter(([k]) => by(k).length > 0).map(([k, label]) => (
+              <span key={k} style={{ display: "block" }}>{label}: {dated(by(k))}.</span>
+            ))}
+          </span>
+        </div>
+      )}
+      {review.some(([k]) => by(k).length > 0) && (
+        <div className="alert alert-warn" style={{ alignItems: "flex-start", textAlign: "left" }}>
+          <i className="ti ti-calendar-exclamation" />
+          <span>
+            <strong>Please review.</strong>
+            {review.filter(([k]) => by(k).length > 0).map(([k, label]) => (
+              <span key={k} style={{ display: "block" }}>{label}: {dated(by(k))}.</span>
+            ))}
+          </span>
+        </div>
+      )}
+      {prorated.length > 0 && (
+        <div className="alert alert-info" style={{ alignItems: "flex-start", textAlign: "left" }}>
+          <i className="ti ti-info-circle" />
+          <span>
+            <strong>Paid for part of the cycle</strong> (joined or last working day in this cycle; the days outside are a
+            separate &quot;Not employed days&quot; deduction, not LOP): {dated(prorated)}.
+          </span>
+        </div>
+      )}
+      {daysBasis.length > 0 && (
+        <div className="alert alert-warn" style={{ alignItems: "flex-start", textAlign: "left" }}>
+          <i className="ti ti-refresh-alert" />
+          <span>
+            <strong>Salary Days Basis or LOP deduction setting changed for the branch after this payroll was
+            computed.</strong> LOP still uses the previous setting. Recompute payroll to apply it: {who(daysBasis)}.
           </span>
         </div>
       )}

@@ -18,6 +18,8 @@ from __future__ import annotations
 
 from collections import defaultdict
 
+from django.db.models import Q
+
 from django.contrib.auth import get_user_model
 
 from core.permissions import has_perm
@@ -120,9 +122,29 @@ def scope_summary(user) -> dict:
 
 # ── Cycle population / duplicate payroll ─────────────────────────────────────
 
+def payroll_rules_apply(cycle) -> bool:
+    """True when the cycle starts on/after Payroll Settings → 'LOP & proration
+    rules from' (leave LOP, joining / last-day proration, final-month pay)."""
+    if not hasattr(cycle, '_payroll_rules_apply'):
+        from apps.payroll.models import PayrollSettings
+        start = PayrollSettings.objects.values_list('lop_rules_from', flat=True).first()
+        cycle._payroll_rules_apply = bool(start) and cycle.cycle_start >= start
+    return cycle._payroll_rules_apply
+
+
 def cycle_population(cycle):
-    """Employees a cycle covers (the original Process Payroll population)."""
-    qs = User.objects.filter(is_active=True).exclude(role__name__in=['system_admin']).select_related('role')
+    """Employees a cycle covers (the original Process Payroll population).
+    Under the new payroll rules it also covers employees deactivated after an
+    approved separation whose last working day falls in the cycle (their final
+    month); their login stays disabled."""
+    active = Q(is_active=True)
+    if payroll_rules_apply(cycle):
+        from apps.hrms.models import SEP_APPROVED, SeparationRequest
+        active |= Q(pk__in=SeparationRequest.objects.filter(
+            status=SEP_APPROVED,
+            proposed_last_working_day__range=(cycle.cycle_start, cycle.cycle_end),
+        ).values('employee_id'))
+    qs = User.objects.filter(active).exclude(role__name__in=['system_admin']).select_related('role')
     if cycle.branch_id:
         qs = qs.filter(branch=cycle.branch.branch_name)
     return qs

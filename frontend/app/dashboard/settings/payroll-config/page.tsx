@@ -203,6 +203,26 @@ export default function PayrollConfigPage() {
                 </div>
               </div>
 
+              {/* Leave LOP & employment-period rules — rollout cycle */}
+              <div className="px-5 py-5 border-b border-[var(--outline-v)]">
+                <div className="text-[12px] font-bold uppercase tracking-wider mb-1" style={{ color: "var(--on-variant)" }}>LOP &amp; Proration Rules</div>
+                <div className="text-[11px] mb-3" style={{ color: "var(--outline)" }}>
+                  Payroll cycles starting on or after this date deduct approved unpaid leave (and leave its policy converts to
+                  LOP), pay only from the date of joining to the last working day, and include separated employees in their
+                  final month. Leave empty to keep the current calculation. Cycles already computed change only when you
+                  Recompute them; paid and closed payroll never changes.
+                </div>
+                <div style={{ maxWidth: 260 }}>
+                  <label className="block text-[12px] font-semibold mb-1" style={{ color: "var(--on-bg)" }}>Apply from cycles starting on</label>
+                  <input
+                    type="date"
+                    value={draft.lop_rules_from ?? ""}
+                    onChange={e => set("lop_rules_from", e.target.value || null)}
+                    className="w-full rounded-lg border border-[var(--outline-v)] text-sm px-3 py-2 text-[var(--on-bg)] focus:outline-none focus:ring-2 focus:ring-[var(--primary-c)]"
+                  />
+                </div>
+              </div>
+
               {/* EPF / Statutory Rates */}
               <div className="px-5 py-5 border-b border-[var(--outline-v)]">
                 <div className="text-[12px] font-bold uppercase tracking-wider mb-1" style={{ color: "var(--on-variant)" }}>EPF / EDLI Statutory Rates</div>

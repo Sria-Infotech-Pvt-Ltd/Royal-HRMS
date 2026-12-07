@@ -39,7 +39,7 @@ from apps.branch.models import Branch
 from apps.payroll.services_payroll_approval import (
     can_approve_l2, cycle_in_scope, cycle_population, employees_paid_in_other_cycles, is_configured,
     l1_condition, l1_is_complete, l2_approvers, overlapping_cycles, payroll_branch_ids, requires_l2,
-    seed_configured_approvals, approval_status,
+    seed_configured_approvals, approval_status, payroll_rules_apply,
 )
 from apps.payroll.services_salary_components import (
     applicable_configs, calculate, resolve_template_structure, specs_for_revision, specs_from_structure,
@@ -106,7 +106,8 @@ def _lwf_due_this_cycle(statutory, cycle_month) -> bool:
 def _compute_employee_payslip(
     salary_config, components, branch_config, statutory, adjustments, structure,
     total_working_days, lop_days=Decimal('0'), cycle_month=None,
-    esi_covered_earlier_this_period=False,
+    esi_covered_earlier_this_period=False, salary_days=None, not_employed_days=None,
+    lop_deduction_enabled=True,
 ) -> dict:
     """
     Pure calculation for one employee — byte-identical formulas to the
@@ -138,8 +139,23 @@ def _compute_employee_payslip(
 
     gross = basic + hra + special_allowance + other_earnings_total
 
-    # LOP deduction — lop_days and total_working_days come from actual AttendanceRecord data
-    lop_deduction = (gross / total_working_days) * lop_days if total_working_days else Decimal('0')
+    # LOP deduction — lop_days and total_working_days come from actual AttendanceRecord data.
+    # salary_days: the branch's Salary Days Basis divisor (see salary_days_for);
+    # None keeps the original divisor, the working days.
+    lop_divisor = salary_days or total_working_days
+    lop_deduction = (gross / lop_divisor) * lop_days if lop_divisor else Decimal('0')
+    if not_employed_days is not None:
+        # New rules: days outside the employment period are a separate pro-rata
+        # deduction (not LOP); together they never exceed the monthly salary.
+        not_employed = (gross / lop_divisor) * not_employed_days if lop_divisor and not_employed_days else Decimal('0')
+        not_employed = min(not_employed, gross)
+        lop_deduction = min(lop_deduction, gross - not_employed)
+        if not_employed:
+            other_deductions[PRORATION_LABEL] = float(not_employed)
+            component_deductions += not_employed
+    if not lop_deduction_enabled:
+        # Branch Config → LOP deduction off: LOP days stay recorded, nothing is deducted.
+        lop_deduction = Decimal('0')
 
     # PF: use branch config if present, else statutory defaults (12%/12%, Rs.15,000 ceiling)
     pf_applicable = branch_config.pf_applicable if branch_config is not None else True
@@ -317,7 +333,294 @@ def _eligible_employees_qs(cycle: PayrollCycle):
     paid_elsewhere = employees_paid_in_other_cycles(cycle)
     if paid_elsewhere:
         employees_qs = employees_qs.exclude(pk__in=paid_elsewhere)
+    if payroll_rules_apply(cycle):
+        # Joins after / left before the cycle, or a Full & Final statement covers it.
+        employees = list(employees_qs)
+        excluded, _rows = employment_review(cycle, employees, employment_facts(employees))
+        if excluded:
+            employees_qs = employees_qs.exclude(pk__in=excluded)
     return employees_qs
+
+
+# ── Leave LOP & employment-period rules (Payroll Settings → lop_rules_from) ──
+
+PRORATION_LABEL = 'Not employed days (pro-rata)'
+
+
+def weekly_offs_bulk(employees, start, end) -> dict:
+    """{employee_id: {date: weekly-off day names}} for [start, end]. Same rules
+    as WeeklyOffCacheService.get_effective_range (employee assignment, else the
+    company default), with one query for all employees."""
+    from datetime import timedelta
+    from apps.attendance.models import EmployeeWeeklyOffAssignment
+    from core.cache_service import WeeklyOffCacheService
+    assignments = defaultdict(list)
+    for a in (EmployeeWeeklyOffAssignment.objects
+              .filter(employee_id__in=[e.id for e in employees], effective_from__lte=end)
+              .filter(Q(effective_to__isnull=True) | Q(effective_to__gte=start)).select_related('policy')):
+        assignments[a.employee_id].append(a)
+    default = WeeklyOffCacheService.get()
+    out = {}
+    for e in employees:
+        days, cur = {}, start
+        while cur <= end:
+            match = next((a for a in assignments[e.id] if a.covers(cur)), None)
+            days[cur] = set(match.policy.weekly_off_days) if match else default
+            cur += timedelta(days=1)
+        out[e.id] = days
+    return out
+
+
+def employment_facts(employees) -> dict:
+    """{employee_id: {'doj', 'lwd', 'pending_lwd', 'final_settlement'}} — joining
+    date, the approved separation's last working day, a separation still awaiting
+    approval, and whether a Full & Final statement is uploaded for it."""
+    from apps.hrms.models import (APPROVAL_APPROVED, SEP_APPROVED, SEP_CANCELLED, SEP_CLEARANCE_FINANCE,
+                                  SEP_DOC_FULL_FINAL_STATEMENT, SEP_REJECTED, SeparationClearance,
+                                  SeparationDocument, SeparationRequest)
+    facts = {e.id: {'doj': e.date_of_joining, 'lwd': None, 'pending_lwd': None, 'final_settlement': False,
+                    'separation_id': None} for e in employees}
+    for sep in (SeparationRequest.objects.filter(employee_id__in=list(facts))
+                .exclude(status__in=[SEP_REJECTED, SEP_CANCELLED]).order_by('created_at')
+                .values('id', 'employee_id', 'status', 'proposed_last_working_day')):
+        f = facts[sep['employee_id']]
+        if sep['status'] == SEP_APPROVED:                       # the latest approved one wins
+            f['lwd'], f['separation_id'] = sep['proposed_last_working_day'], sep['id']
+        else:
+            f['pending_lwd'] = sep['proposed_last_working_day']
+    sep_ids = [f['separation_id'] for f in facts.values() if f['separation_id']]
+    with_fnf = set(SeparationDocument.objects.filter(
+        request_id__in=sep_ids, document_type=SEP_DOC_FULL_FINAL_STATEMENT).values_list('request_id', flat=True))
+    with_fnf |= set(SeparationClearance.objects.filter(
+        request_id__in=sep_ids, clearance_type=SEP_CLEARANCE_FINANCE, status=APPROVAL_APPROVED,
+    ).values_list('request_id', flat=True))
+    for f in facts.values():
+        f['final_settlement'] = f['separation_id'] in with_fnf
+    return facts
+
+
+def employment_review(cycle, employees, facts) -> tuple:
+    """(employee ids left out of this cycle, HR review rows) under the new rules.
+    Left out: joins after the cycle, left before it, or joining date after the
+    last working day. A Full & Final statement / finance clearance is flagged for
+    review, never a reason to withhold earned salary."""
+    excluded, rows = set(), []
+
+    def row(e, reason, when=None):
+        rows.append({'id': str(e.id), 'employee_id': e.employee_id or '', 'full_name': e.full_name or '',
+                     'effective_from': when.isoformat() if when else None, 'reason': reason})
+
+    for e in employees:
+        f = facts[e.id]
+        doj, lwd = f['doj'], f['lwd']
+        if doj and lwd and doj > lwd:
+            excluded.add(e.id); row(e, 'invalid_employment_dates', doj)
+        elif doj and doj > cycle.cycle_end:
+            excluded.add(e.id); row(e, 'joins_after_cycle', doj)
+        elif lwd and lwd < cycle.cycle_start:
+            excluded.add(e.id); row(e, 'left_before_cycle', lwd)
+        else:
+            if not doj:
+                row(e, 'joining_date_missing')
+            elif doj > cycle.cycle_start:
+                row(e, 'joined_mid_cycle', doj)
+            if lwd and lwd <= cycle.cycle_end:
+                row(e, 'final_month', lwd)
+                if f['final_settlement']:
+                    # The separation workflow keeps a Full & Final document / finance
+                    # clearance, not whether this salary was paid in it: paid here, flagged.
+                    row(e, 'final_settlement_review', lwd)
+            if f['pending_lwd'] and f['pending_lwd'] <= cycle.cycle_end:
+                row(e, 'separation_pending', f['pending_lwd'])
+    return excluded, rows
+
+
+class PayrollDays:
+    """Days for one cycle under the new rules, kept apart:
+      working days    — attendance working days inside the employment period
+                        (leave on a weekly off / holiday is not a working day);
+      LOP days        — per date, the larger of attendance LOP (absent 1, half day
+                        0.5) and approved-leave LOP (unpaid leave, or the part of
+                        a leave its policy converted to LOP), so a date is never
+                        deducted twice; plus late-mark LOP;
+      not-employed    — days of the cycle before joining / after the last working
+                        day, deducted separately (pro-rata), never as LOP;
+      salary days     — the branch's Salary Days Basis divisor.
+    Leave days follow the leave policy (weekly offs, holidays, sandwich), the
+    same counting as the leave module; leave LOP uses its last counted days
+    (balance is used first)."""
+
+    def __init__(self, cycle, employees):
+        from apps.hrms.models import REQ_APPROVED, LeaveRequest
+        self.cycle = cycle
+        self.facts = employment_facts(employees)
+        self.leaves = defaultdict(list)
+        lo, hi = cycle.cycle_start, cycle.cycle_end
+        for lr in (LeaveRequest.objects.filter(employee_id__in=[e.id for e in employees], status=REQ_APPROVED,
+                                               start_date__lte=cycle.cycle_end, end_date__gte=cycle.cycle_start)
+                   .exclude(cancellation_status=LeaveRequest.CANCELLATION_APPROVED)):
+            self.leaves[lr.employee_id].append(lr)
+            lo, hi = min(lo, lr.start_date), max(hi, lr.end_date)
+        self.lo, self.hi = lo, hi
+        self.offs = weekly_offs_bulk(employees, lo, hi)
+        self._holidays = {}
+
+    def holidays(self, branch):
+        if branch not in self._holidays:
+            from core.cache_service import HolidayCacheService
+            self._holidays[branch] = set(HolidayCacheService.get_holiday_dates(self.lo, self.hi, branch or ''))
+        return self._holidays[branch]
+
+    def weekly_off(self, emp, d):
+        return d.strftime('%A').lower() in self.offs[emp.id].get(d, ())
+
+    def is_off(self, emp, d):
+        return self.weekly_off(emp, d) or d in self.holidays(emp.branch)
+
+    def window(self, emp):
+        f = self.facts[emp.id]
+        start = max(self.cycle.cycle_start, f['doj']) if f['doj'] else self.cycle.cycle_start
+        end = min(self.cycle.cycle_end, f['lwd']) if f['lwd'] else self.cycle.cycle_end
+        return start, end
+
+    def _scheduled(self, emp, start, end):
+        from datetime import timedelta
+        n, d = 0, start
+        while d <= end:
+            n += not self.is_off(emp, d)
+            d += timedelta(days=1)
+        return n
+
+    def leave_lop(self, emp) -> dict:
+        """{date: LOP day fraction} from approved leave."""
+        from datetime import timedelta
+        from apps.hrms.models import DURATION_FULL, LEAVE_LWP
+        from core.cache_service import LeavePolicyCacheService
+        out = defaultdict(Decimal)
+        for lr in self.leaves.get(emp.id, ()):
+            unpaid = lr.leave_type == LEAVE_LWP or lr.is_lwp
+            lop = Decimal(str(lr.lop_days or 0))
+            if not unpaid and lop <= 0:
+                continue
+            if lr.duration != DURATION_FULL:
+                days = [(lr.start_date, Decimal('0.5'))]
+            else:
+                policy = LeavePolicyCacheService.get(lr.leave_type)
+                count_offs = getattr(policy, 'count_weekoffs_as_leave', False)
+                sandwich = getattr(policy, 'sandwich_leave_enabled', False)
+                count_hol = getattr(policy, 'count_holidays_as_leave', False)
+                days, d = [], lr.start_date
+                while d <= lr.end_date:           # same counting as leave.views._calc_working_days
+                    is_hol = d in self.holidays(emp.branch)
+                    if not (is_hol and not count_hol) and (sandwich or not (self.weekly_off(emp, d) and not count_offs)):
+                        days.append((d, Decimal('1')))
+                    d += timedelta(days=1)
+            if not unpaid:                        # balance first: the last `lop` counted days are unpaid
+                picked, left = [], lop
+                for d, w in reversed(days):
+                    if left <= 0:
+                        break
+                    picked.append((d, min(w, left)))
+                    left -= min(w, left)
+                days = picked
+            for d, w in days:
+                out[d] = max(out[d], w)           # overlapping leaves: once per date
+        return out
+
+    def days_for(self, emp, branch_config, statuses, late_dates, late_rules) -> dict:
+        c = self.cycle
+        start, end = self.window(emp)
+        inside = {d: s for d, s in statuses.items() if start <= d <= end}
+        working = sum(1 for d, s in inside.items() if s not in _NON_WORKING_STATUSES
+                      and not (s == AttendanceRecord.STATUS_ON_LEAVE and self.is_off(emp, d)))
+        if not inside:                            # no attendance yet: scheduled working days
+            working = self._scheduled(emp, start, end)
+        att = {d: (Decimal('1') if s == AttendanceRecord.STATUS_ABSENT else Decimal('0.5'))
+               for d, s in inside.items() if s in (AttendanceRecord.STATUS_ABSENT, AttendanceRecord.STATUS_HALF_DAY)}
+        leave = {d: w for d, w in self.leave_lop(emp).items() if start <= d <= end}
+        lop = sum((max(att.get(d, Decimal('0')), leave.get(d, Decimal('0'))) for d in set(att) | set(leave)), Decimal('0'))
+        late = late_mark_lop_days([d for d in late_dates if start <= d <= end], late_rules)
+        cycle_days = (c.cycle_end - c.cycle_start).days + 1
+        outside = cycle_days - ((end - start).days + 1)
+        basis = getattr(branch_config, 'salary_days_basis', '') or BranchPayrollConfig.SALARY_DAYS_WORKING
+        if basis == BranchPayrollConfig.SALARY_DAYS_CALENDAR:
+            salary_days, not_employed = cycle_days, outside
+        elif basis == BranchPayrollConfig.SALARY_DAYS_FIXED_30:
+            # Employed calendar days are paid, at most 30; the whole cycle is 30 of 30
+            # whatever its length. Joining on the 31st pays 1 day, never 0 or negative.
+            employed = (end - start).days + 1
+            salary_days, not_employed = 30, (0 if outside == 0 else 30 - min(employed, 30))
+        else:
+            basis = BranchPayrollConfig.SALARY_DAYS_WORKING
+            from datetime import timedelta
+            not_employed = (self._scheduled(emp, c.cycle_start, start - timedelta(days=1))
+                            + self._scheduled(emp, end + timedelta(days=1), c.cycle_end))
+            salary_days = working + not_employed
+        return {
+            'working_days': working, 'lop_days': lop + late, 'not_employed_days': not_employed,
+            'salary_days_basis': basis, 'salary_days': salary_days,
+            'snapshot': {
+                'payroll_rules': 'lop_and_proration', 'employment_from': start.isoformat(),
+                'employment_to': end.isoformat(), 'not_employed_days': not_employed,
+                'attendance_lop_days': str(sum(att.values(), Decimal('0'))),
+                'leave_lop_days': str(sum(leave.values(), Decimal('0'))), 'late_lop_days': str(late),
+            },
+        }
+
+
+def attendance_gaps(cycle, employees) -> list:
+    """Warning only: per employee, working days with no attendance record and
+    days with an incomplete record (status Incomplete, or a punch-in without a
+    punch-out or the reverse), up to yesterday. Days before joining / after
+    the last working day, weekly offs, holidays and approved leave are skipped.
+    Nothing is marked or deducted."""
+    from datetime import timedelta
+    from apps.hrms.models import REQ_APPROVED, LeaveRequest
+    last = min(cycle.cycle_end, timezone.localdate() - timedelta(days=1))
+    if last < cycle.cycle_start or not employees:
+        return []
+    facts = employment_facts(employees)
+    offs = weekly_offs_bulk(employees, cycle.cycle_start, last)
+    holidays = {}
+    ids = [e.id for e in employees]
+    recs = defaultdict(dict)
+    for r in AttendanceRecord.objects.filter(employee_id__in=ids, date__range=(cycle.cycle_start, last)).values(
+            'employee_id', 'date', 'status', 'first_punch_in', 'last_punch_out'):
+        recs[r['employee_id']][r['date']] = r
+    leave_days = defaultdict(set)
+    for lr in (LeaveRequest.objects.filter(employee_id__in=ids, status=REQ_APPROVED, start_date__lte=last,
+                                           end_date__gte=cycle.cycle_start)
+               .exclude(cancellation_status=LeaveRequest.CANCELLATION_APPROVED)
+               .values('employee_id', 'start_date', 'end_date')):
+        d = lr['start_date']
+        while d <= lr['end_date']:
+            leave_days[lr['employee_id']].add(d)
+            d += timedelta(days=1)
+    no_punch_check = {AttendanceRecord.STATUS_ON_LEAVE, AttendanceRecord.STATUS_WEEKLY_OFF,
+                      AttendanceRecord.STATUS_HOLIDAY, AttendanceRecord.STATUS_ABSENT}
+    rows = []
+    for e in employees:
+        f = facts[e.id]
+        start = max(cycle.cycle_start, f['doj']) if f['doj'] else cycle.cycle_start
+        end = min(last, f['lwd']) if f['lwd'] else last
+        if e.branch not in holidays:
+            from core.cache_service import HolidayCacheService
+            holidays[e.branch] = set(HolidayCacheService.get_holiday_dates(cycle.cycle_start, last, e.branch or ''))
+        missing, d = [], start
+        while d <= end:
+            if (d not in recs[e.id] and d not in leave_days[e.id] and d not in holidays[e.branch]
+                    and d.strftime('%A').lower() not in offs[e.id].get(d, ())):
+                missing.append(d.isoformat())
+            d += timedelta(days=1)
+        incomplete = sorted(
+            r['date'].isoformat() for r in recs[e.id].values() if start <= r['date'] <= end and (
+                r['status'] == AttendanceRecord.STATUS_INCOMPLETE
+                or (r['status'] not in no_punch_check and bool(r['first_punch_in']) != bool(r['last_punch_out']))))
+        if missing or incomplete:
+            rows.append({'employee_uuid': str(e.id), 'employee_id': e.employee_id or '', 'full_name': e.full_name or '',
+                         'missing_count': len(missing), 'missing_dates': missing,
+                         'incomplete_count': len(incomplete), 'incomplete_dates': incomplete})
+    return rows
 
 
 def _run_payroll_processing(cycle: PayrollCycle, selected_employee_codes=None) -> dict:
@@ -389,7 +692,8 @@ def _run_payroll_processing(cycle: PayrollCycle, selected_employee_codes=None) -
     )
 
     # ── Bulk fetch: daily attendance for LOP calculation ──────────────────
-    _NON_WORKING = {AttendanceRecord.STATUS_WEEKLY_OFF, AttendanceRecord.STATUS_HOLIDAY}
+    _NON_WORKING = _NON_WORKING_STATUSES
+    status_by_emp:         dict = defaultdict(dict)
     absent_count_by_emp:   dict = defaultdict(int)
     half_day_count_by_emp: dict = defaultdict(int)
     late_dates_by_emp:     dict = defaultdict(list)
@@ -399,6 +703,7 @@ def _run_payroll_processing(cycle: PayrollCycle, selected_employee_codes=None) -
         employee_id__in=employee_ids,
         date__range=(cycle.cycle_start, cycle.cycle_end),
     ).only('employee_id', 'status', 'date', 'late_excused'):
+        status_by_emp[rec.employee_id][rec.date] = rec.status
         if rec.status not in _NON_WORKING:
             working_days_by_emp[rec.employee_id] += 1
         if rec.status == AttendanceRecord.STATUS_ABSENT:
@@ -430,6 +735,9 @@ def _run_payroll_processing(cycle: PayrollCycle, selected_employee_codes=None) -
         if state.id not in statutory_cache:
             statutory_cache[state.id] = StatutoryConfig.objects.filter(state=state).first()
         return statutory_cache[state.id]
+
+    # New rules (Payroll Settings → LOP & proration rules from): bulk-loaded once.
+    payroll_days = PayrollDays(cycle, employees) if payroll_rules_apply(cycle) else None
 
     computed = {}   # employee_id -> payslip fields dict
     skipped = []
@@ -465,16 +773,35 @@ def _run_payroll_processing(cycle: PayrollCycle, selected_employee_codes=None) -
         # Use actual working days from attendance records; fall back to
         # PayrollSettings.default_working_days_per_month if no records
         emp_working_days = working_days_by_emp.get(employee.id) or default_working_days
+        # The employee's branch decides the LOP divisor — the same in branch and
+        # company-wide runs, whoever processes them.
+        days_basis, salary_days = salary_days_for(branch_config, cycle, emp_working_days)
+        not_employed_days, rule_snapshot = None, {}
+        if payroll_days is not None:
+            d = payroll_days.days_for(employee, branch_config, status_by_emp.get(employee.id, {}),
+                                      late_dates_by_emp.get(employee.id, ()), late_mark_rules)
+            emp_working_days, emp_lop = d['working_days'], d['lop_days']
+            days_basis, salary_days = d['salary_days_basis'], d['salary_days']
+            not_employed_days, rule_snapshot = d['not_employed_days'], d['snapshot']
+        lop_on = getattr(branch_config, 'lop_deduction_enabled', True) is not False
         computed[employee.id] = _compute_employee_payslip(
             salary_config, components, branch_config, statutory, adjustments, structure,
             lop_days=emp_lop,
             total_working_days=emp_working_days,
             cycle_month=cycle.cycle_start.month,
             esi_covered_earlier_this_period=employee.id in esi_covered_earlier_ids,
+            salary_days=salary_days,
+            not_employed_days=not_employed_days,
+            lop_deduction_enabled=lop_on,
         )
         computed[employee.id].update(_payslip_copies(
             employee, branch_config, adjustments, company_header, company_template,
         ))
+        # Saved with the payslip: LOP edits and the register use these, never
+        # the branch's current setting.
+        computed[employee.id]['identity_snapshot'].update(
+            {'salary_days_basis': days_basis, 'salary_days': salary_days, 'lop_deduction_enabled': lop_on,
+             **rule_snapshot})
 
     # ── Write phase: bulk_create + bulk_update instead of update_or_create per employee ──
     with transaction.atomic():
@@ -514,6 +841,35 @@ def _run_payroll_processing(cycle: PayrollCycle, selected_employee_codes=None) -
     names = {e.id: e.full_name for e in employees}
     zero_gross = [names[eid] for eid, f in computed.items() if f['gross_earnings'] <= 0 and f['net_pay'] <= 0 and f['annual_ctc'] > 0]
     return {'created_count': len(computed), 'skipped': skipped, 'zero_gross': zero_gross}
+
+
+_NON_WORKING_STATUSES = frozenset({AttendanceRecord.STATUS_WEEKLY_OFF, AttendanceRecord.STATUS_HOLIDAY})
+
+
+def salary_days_for(branch_config, cycle, working_days) -> tuple:
+    """(basis, divisor) of the per-day salary for LOP under the branch's Salary
+    Days Basis: working days (original, the default), the days in the payroll
+    cycle (start to end, inclusive), or a fixed 30."""
+    basis = getattr(branch_config, 'salary_days_basis', '') or BranchPayrollConfig.SALARY_DAYS_WORKING
+    if basis == BranchPayrollConfig.SALARY_DAYS_CALENDAR:
+        return basis, (cycle.cycle_end - cycle.cycle_start).days + 1
+    if basis == BranchPayrollConfig.SALARY_DAYS_FIXED_30:
+        return basis, 30
+    return BranchPayrollConfig.SALARY_DAYS_WORKING, working_days
+
+
+def payslip_salary_days(payslip):
+    """(basis, divisor) saved with the payslip. Payslips computed before the
+    setting existed used the working days."""
+    snap = payslip.identity_snapshot or {}
+    return (snap.get('salary_days_basis') or BranchPayrollConfig.SALARY_DAYS_WORKING,
+            snap.get('salary_days') or payslip.total_working_days)
+
+
+def payslip_lop_deducted(payslip) -> bool:
+    """The branch's LOP deduction setting saved with the payslip (payslips from
+    before the setting existed always deducted LOP)."""
+    return (payslip.identity_snapshot or {}).get('lop_deduction_enabled', True) is not False
 
 
 def component_gross(payslip) -> Decimal:
@@ -1220,14 +1576,20 @@ def _salary_issues(cycle: PayrollCycle, employees) -> list:
             recompute_needed      — salary in force, but not in the computed results yet
             salary_changed        — has a payslip, but the salary in force changed after
                                     the last computation (see _salary_changed)
+            days_basis_changed    — has a payslip computed with another Salary Days Basis
+                                    or LOP deduction setting than the employee's branch has now
     """
     ids = [e.id for e in employees]
     applicable = applicable_configs(ids, cycle.cycle_end)
     payslips = {p['employee_id']: p for p in EmployeePayslip.objects.filter(cycle=cycle, employee_id__in=ids)
-                .values('employee_id', 'annual_ctc', 'salary_structure_id')}
+                .values('employee_id', 'annual_ctc', 'salary_structure_id', 'identity_snapshot')}
     with_payslip = set(payslips)
     has_results = EmployeePayslip.objects.filter(cycle=cycle).exists()
     changed = _salary_changed(cycle, employees, applicable, payslips)
+    working = BranchPayrollConfig.SALARY_DAYS_WORKING
+    basis_now = {name: (basis or working, lop is not False) for name, basis, lop in BranchPayrollConfig.objects.filter(
+        branch__branch_name__in={e.branch for e in employees if e.id in with_payslip},
+    ).values_list('branch__branch_name', 'salary_days_basis', 'lop_deduction_enabled')} if with_payslip else {}
     later_start: dict = {}
     for emp_id, eff in (EmployeeSalaryConfig.objects
                         .filter(employee_id__in=ids, is_active=True, effective_from__gt=cycle.cycle_end)
@@ -1241,6 +1603,13 @@ def _salary_issues(cycle: PayrollCycle, employees) -> list:
             issues.append({'id': str(e.id), 'employee_id': e.employee_id or '', 'full_name': e.full_name or '',
                            'effective_from': cfg.effective_from.isoformat(), 'reason': 'salary_changed'})
             continue
+        if cfg is not None and e.id in with_payslip:
+            snap = payslips[e.id]['identity_snapshot'] or {}
+            used = (snap.get('salary_days_basis') or working, snap.get('lop_deduction_enabled', True) is not False)
+            if used != basis_now.get(e.branch, (working, True)):
+                issues.append({'id': str(e.id), 'employee_id': e.employee_id or '', 'full_name': e.full_name or '',
+                               'effective_from': None, 'reason': 'days_basis_changed'})
+                continue
         if cfg is not None and (e.id in with_payslip or not has_results):
             continue                                            # included, or not computed yet
         row = {'id': str(e.id), 'employee_id': e.employee_id or '', 'full_name': e.full_name or '',
@@ -1336,6 +1705,10 @@ class CycleEligibleEmployeesView(APIView):
         # published / paid / closed cycles are never touched.
         recompute_allowed = cycle.status in _RECOMPUTE_STATUSES
         salary_issues = _salary_issues(cycle, list(eligible_qs)) if recompute_allowed else []
+        if recompute_allowed and payroll_rules_apply(cycle):
+            # Joining / separation dates for HR review (left-out employees included).
+            population = list(cycle_population(cycle).exclude(pk__in=employees_paid_in_other_cycles(cycle)))
+            salary_issues += employment_review(cycle, population, employment_facts(population))[1]
         paid_elsewhere = list(
             User.objects.filter(pk__in=employees_paid_in_other_cycles(cycle))
             .filter(pk__in=cycle_population(cycle)).order_by('full_name')

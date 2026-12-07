@@ -9,7 +9,7 @@ from rest_framework.permissions import IsAuthenticated
 from core.responses import error
 from core.permissions import has_perm as _has_perm
 from apps.payroll.models import PayrollCycle, EmployeePayslip, PayrollSettings, BranchPayrollConfig
-from apps.payroll.views.cycles import _is_admin
+from apps.payroll.views.cycles import _is_admin, payslip_lop_deducted, payslip_salary_days
 from apps.branch.models import Branch
 
 logger = logging.getLogger(__name__)
@@ -514,6 +514,10 @@ def register_columns(payslips) -> list:
         ('Attendance', 'Working Days', 'days', lambda p: Decimal(p.total_working_days or 0)),
         ('Attendance', 'LOP Days', 'days', lambda p: _dec(p.lop_days)),
         ('Attendance', 'Paid Days', 'days', lambda p: max(Decimal(p.total_working_days or 0) - _dec(p.lop_days), _ZERO)),
+        # The LOP divisor saved with the payslip (Salary Days Basis when computed).
+        ('Attendance', 'Salary Days Basis', 'text', lambda p: _DAYS_BASIS_LABELS.get(payslip_salary_days(p)[0], '')),
+        ('Attendance', 'Salary Days (LOP divisor)', 'days', lambda p: Decimal(payslip_salary_days(p)[1] or 0)),
+        ('Attendance', 'LOP Deducted', 'text', lambda p: 'Yes' if payslip_lop_deducted(p) else 'No (branch setting)'),
         ('Salary', 'Annual CTC', 'money', lambda p: _dec(p.annual_ctc)),
         ('Salary', 'Monthly CTC', 'money', lambda p: _dec(p.monthly_ctc)),
         ('Earnings', 'Basic', 'money', lambda p: _dec(p.basic)),
@@ -707,3 +711,6 @@ class CyclePayrollRegisterDownloadView(APIView):
             data, content_type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
         response['Content-Disposition'] = f'attachment; filename="{filename}"'
         return response
+
+
+_DAYS_BASIS_LABELS = dict(BranchPayrollConfig.SALARY_DAYS_BASIS_CHOICES)

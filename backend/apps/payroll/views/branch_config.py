@@ -12,6 +12,38 @@ from apps.branch.models import Branch
 
 logger = logging.getLogger(__name__)
 
+_WORKING = BranchPayrollConfig.SALARY_DAYS_WORKING
+
+
+def _calc_settings(config):
+    """(Salary Days Basis, LOP deduction) — what payslips are computed with."""
+    if config is None:
+        return (_WORKING, True)
+    return (config.salary_days_basis or _WORKING, config.lop_deduction_enabled is not False)
+
+
+def _recompute_notice(branch, before, after):
+    """When a branch's Salary Days Basis or LOP deduction changes: the open, already-computed
+    payroll runs holding payslips of its employees. They keep the old basis
+    until someone clicks Recompute (nothing is recomputed here); runs past the
+    query window, paid or closed are locked and never change.
+    Returns (message suffix, [{id, label}])."""
+    from django.db.models import Q
+    from apps.payroll.models import PayrollCycle
+    if before == after:
+        return '', []
+    cycles = (PayrollCycle.objects
+              .filter(status__in=(PayrollCycle.STATUS_ATTENDANCE_APPROVED, PayrollCycle.STATUS_PAYSLIPS_GENERATED))
+              .filter(Q(branch=branch, payslips__isnull=False)
+                      | Q(branch__isnull=True, payslips__employee__branch=branch.branch_name))
+              .distinct().select_related('branch').order_by('cycle_start'))
+    rows = [{'id': str(c.pk), 'label': f"{c.branch.branch_name if c.branch_id else 'All branches'} "
+                                       f"{c.cycle_start:%d %b %Y} – {c.cycle_end:%d %b %Y}"} for c in cycles]
+    if not rows:
+        return ' New payroll computations will use it.', []
+    return (' Open payroll runs already computed keep the previous basis until you Recompute them: '
+            + '; '.join(r['label'] for r in rows) + '. Paid and closed payroll is not affected.'), rows
+
 
 class BranchPayrollConfigListView(APIView):
     """List all branch payroll configs / create one for a branch."""
@@ -43,11 +75,13 @@ class BranchPayrollConfigListView(APIView):
         config = serializer.save()
         log_change(request, 'payroll_branch_config_created', config.pk, None, snapshot(config),
                    extra={'branch_name': config.branch.branch_name})
+        notice, rows = _recompute_notice(config.branch, _calc_settings(None), _calc_settings(config))
         logger.info(
             'BranchPayrollConfig created for branch %s by %s',
             config.branch.branch_name, request.user.email,
         )
-        return success('Branch config created.', BranchPayrollConfigSerializer(config).data, http_status=201)
+        return success('Branch config created.' + notice,
+                       {**BranchPayrollConfigSerializer(config).data, 'recompute_cycles': rows}, http_status=201)
 
 
 class BranchPayrollConfigDetailView(APIView):
@@ -71,6 +105,7 @@ class BranchPayrollConfigDetailView(APIView):
 
         config = get_object_or_404(BranchPayrollConfig, pk=pk)
         before = snapshot(config)
+        before_calc = _calc_settings(config)
         serializer = BranchPayrollConfigSerializer(config, data=request.data, partial=True)
         if not serializer.is_valid():
             return error(first_error(serializer.errors))
@@ -82,7 +117,8 @@ class BranchPayrollConfigDetailView(APIView):
             'BranchPayrollConfig for %s updated by %s',
             config.branch.branch_name, request.user.email,
         )
-        return success('Branch config updated.', serializer.data)
+        notice, rows = _recompute_notice(config.branch, before_calc, _calc_settings(config))
+        return success('Branch config updated.' + notice, {**serializer.data, 'recompute_cycles': rows})
 
     def delete(self, request, pk):
         if not _has_perm(request.user, 'payroll.delete'):
@@ -90,6 +126,7 @@ class BranchPayrollConfigDetailView(APIView):
 
         config = get_object_or_404(BranchPayrollConfig, pk=pk)
         branch_name = config.branch.branch_name
+        notice, rows = _recompute_notice(config.branch, _calc_settings(config), _calc_settings(None))
         log_change(request, 'payroll_branch_config_removed', config.pk, snapshot(config), None,
                    extra={'branch_name': branch_name})
         config.delete()
@@ -97,7 +134,7 @@ class BranchPayrollConfigDetailView(APIView):
             'BranchPayrollConfig for %s removed by %s — reverting to system defaults',
             branch_name, request.user.email,
         )
-        return success('Branch config removed. Branch will use system defaults.')
+        return success('Branch config removed. Branch will use system defaults.' + notice, {'recompute_cycles': rows})
 
 
 class BranchPayrollConfigByBranchView(APIView):

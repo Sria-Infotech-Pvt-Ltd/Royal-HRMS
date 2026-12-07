@@ -23,7 +23,7 @@ from apps.payroll.models import (
     SalaryComponent, SalaryStructure, StatutoryConfig,
 )
 from apps.payroll.services_salary_components import ComponentSpec, calculate, parse_components, role_for_name
-from apps.payroll.views.cycles import PayrollAlreadyProcessing, process_payroll_cycle
+from apps.payroll.views.cycles import PRORATION_LABEL, PayrollAlreadyProcessing, process_payroll_cycle
 from config.test_runner import TEST_COMPANY_CODE
 
 D = Decimal
@@ -958,3 +958,586 @@ class OtherSalarySourcesTests(SalaryFixtureMixin, TestCase):
                 assign_salary(employee=self.emp_a, annual_ctc=D('600000'),
                               effective_from=datetime.date(2026, 1, 1), source='test')
         self.assertFalse(EmployeeSalaryConfig.objects.filter(employee=self.emp_a).exists())
+
+
+class SalaryDaysBasisTests(SalaryFixtureMixin, TestCase):
+    """
+    Branch Config -> Salary Days Basis: only the LOP divisor changes
+    (per-day salary = gross / salary days). Working days (the default) is the
+    original calculation; working days, paid days and ESI keep using the
+    attendance working days. Gross for CTC 6,00,000 is 35,000.
+    """
+
+    def setUp(self):
+        self.make_fixtures()
+        self.assign(self.emp_a)
+        self.assign(self.emp_b)
+
+    def period(self, start, end, branch=None, status=PayrollCycle.STATUS_ATTENDANCE_APPROVED):
+        return PayrollCycle.objects.create(cycle_start=start, cycle_end=end, pay_date=end, created_by=self.hr,
+                                           status=status, branch=branch)
+
+    def attendance(self, employee, start, end, absent=0, half=0):
+        """Sundays weekly off; the first `absent` working days absent, then `half` half days, rest present."""
+        from apps.attendance.models import AttendanceRecord
+        day, worked, rows = start, 0, []
+        while day <= end:
+            if day.weekday() == 6:
+                status = AttendanceRecord.STATUS_WEEKLY_OFF
+            else:
+                worked += 1
+                status = (AttendanceRecord.STATUS_ABSENT if worked <= absent else
+                          AttendanceRecord.STATUS_HALF_DAY if worked <= absent + half else
+                          AttendanceRecord.STATUS_PRESENT)
+            rows.append(AttendanceRecord(employee=employee, date=day, status=status))
+            day += datetime.timedelta(days=1)
+        AttendanceRecord.objects.bulk_create(rows)
+        return worked                                           # attendance working days
+
+    def basis(self, value, config=None):
+        config = config or self.branch_config
+        config.salary_days_basis = value
+        config.save(update_fields=['salary_days_basis'])
+
+    def test_calendar_days_for_28_29_30_31_day_periods(self):
+        self.basis(BranchPayrollConfig.SALARY_DAYS_CALENDAR)
+        # (start, end, days, LOP for 2 absent + 1 half day = 2.5 days: 35000 / days x 2.5)
+        for start, end, days, lop in [
+            (datetime.date(2026, 2, 1), datetime.date(2026, 2, 28), 28, D('3125.00')),
+            (datetime.date(2028, 2, 1), datetime.date(2028, 2, 29), 29, D('3017.24')),     # leap year
+            (datetime.date(2026, 4, 1), datetime.date(2026, 4, 30), 30, D('2916.67')),
+            (datetime.date(2026, 1, 1), datetime.date(2026, 1, 31), 31, D('2822.58')),
+        ]:
+            with self.subTest(days=days):
+                working = self.attendance(self.emp_a, start, end, absent=2, half=1)
+                self.attendance(self.emp_b, start, end)                  # no LOP
+                cycle = self.period(start, end)
+                process_payroll_cycle(cycle)
+                a, b = self.payslip(cycle, self.emp_a), self.payslip(cycle, self.emp_b)
+                self.assertEqual((a.lop_days, a.lop_deduction), (D('2.5'), lop))
+                self.assertEqual(a.total_working_days, working)                  # attendance kept separate
+                self.assertEqual((a.identity_snapshot['salary_days_basis'], a.identity_snapshot['salary_days']),
+                                 ('calendar_days', days))
+                # No LOP: the full monthly salary, whatever the number of days.
+                self.assertEqual((b.lop_deduction, b.gross_earnings), (D('0.00'), D('35000.00')))
+                self.assertEqual(b.net_pay, b.gross_earnings - b.total_deductions)
+
+    def test_fixed_30_and_default_working_days(self):
+        jan_start, jan_end = datetime.date(2026, 1, 1), datetime.date(2026, 1, 31)
+        working = self.attendance(self.emp_a, jan_start, jan_end, absent=1)             # 27 working days
+        self.attendance(self.emp_b, jan_start, jan_end, half=1)
+        jan = self.period(jan_start, jan_end)
+        process_payroll_cycle(jan)                                               # default: working days
+        a, b = self.payslip(jan, self.emp_a), self.payslip(jan, self.emp_b)
+        self.assertEqual(working, 27)
+        self.assertEqual((a.lop_deduction, b.lop_deduction), (D('1296.30'), D('648.15')))   # 35000 / 27 x 1, x 0.5
+        self.assertEqual((a.identity_snapshot['salary_days_basis'], a.identity_snapshot['salary_days']),
+                         ('working_days', 27))
+        self.basis(BranchPayrollConfig.SALARY_DAYS_FIXED_30)
+        feb_start, feb_end = datetime.date(2026, 2, 1), datetime.date(2026, 2, 28)
+        self.attendance(self.emp_a, feb_start, feb_end, absent=3)
+        self.attendance(self.emp_b, feb_start, feb_end)
+        feb = self.period(feb_start, feb_end)
+        process_payroll_cycle(feb)
+        a = self.payslip(feb, self.emp_a)
+        self.assertEqual((a.lop_days, a.lop_deduction, a.identity_snapshot['salary_days']),
+                         (D('3.0'), D('3500.00'), 30))                            # 35000 / 30 x 3
+        self.assertEqual(self.payslip(feb, self.emp_b).lop_deduction, D('0.00'))
+
+    def test_each_branch_uses_its_own_basis_in_company_wide_and_branch_runs(self):
+        city = City.objects.create(name='SalCompCity2', state=self.state)
+        hyd = Branch.objects.create(branch_code='SCHY', branch_name='SalCompHyd', status=Branch.STATUS_ACTIVE,
+                                    state=self.state, city=city)                 # no branch config: original
+        fix = Branch.objects.create(branch_code='SCFX', branch_name='SalCompFixed', status=Branch.STATUS_ACTIVE,
+                                    state=self.state, city=city)
+        BranchPayrollConfig.objects.create(branch=fix, salary_days_basis=BranchPayrollConfig.SALARY_DAYS_FIXED_30)
+        self.basis(BranchPayrollConfig.SALARY_DAYS_CALENDAR)                     # SalCompBranch
+        emp_c = make_user('salcomp.c@test.com', role=self.emp_a.role, employee_id='SCC', full_name='Emp C',
+                          branch=fix.branch_name)
+        self.assign(emp_c)
+        self.emp_b.branch = hyd.branch_name
+        self.emp_b.save(update_fields=['branch'])
+        start, end = datetime.date(2026, 1, 1), datetime.date(2026, 1, 31)
+        for e in (self.emp_a, self.emp_b, emp_c):
+            self.attendance(e, start, end, absent=1)
+        jan = self.period(start, end)                                            # company-wide (Head Office)
+        process_payroll_cycle(jan)
+        got = {e.employee_id: (self.payslip(jan, e).lop_deduction, self.payslip(jan, e).identity_snapshot['salary_days'])
+               for e in (self.emp_a, self.emp_b, emp_c)}
+        self.assertEqual(got, {'SCA': (D('1129.03'), 31),                         # calendar: 35000 / 31
+                               'SCB': (D('1296.30'), 27),                         # working days, as before
+                               'SCC': (D('1166.67'), 30)})                        # fixed 30
+        # A branch-only run for the fixed-30 branch, February.
+        fs, fe = datetime.date(2026, 2, 1), datetime.date(2026, 2, 28)
+        self.attendance(emp_c, fs, fe, absent=2)
+        feb = self.period(fs, fe, branch=fix)
+        process_payroll_cycle(feb)
+        c = self.payslip(feb, emp_c)
+        self.assertEqual((c.lop_deduction, c.identity_snapshot['salary_days']), (D('2333.33'), 30))
+        self.assertFalse(EmployeePayslip.objects.filter(cycle=feb).exclude(employee=emp_c).exists())
+
+    def test_lop_edit_uses_the_basis_saved_with_the_payslip(self):
+        self.assign(self.emp_b, ctc='180000', effective='2026-01-02')            # 14,000 gross: ESI applies
+        self.basis(BranchPayrollConfig.SALARY_DAYS_CALENDAR)
+        start, end = datetime.date(2026, 1, 1), datetime.date(2026, 1, 31)
+        self.attendance(self.emp_b, start, end)
+        jan = self.period(start, end)
+        process_payroll_cycle(jan)
+        self.basis(BranchPayrollConfig.SALARY_DAYS_FIXED_30)                     # changed afterwards
+        slip = self.payslip(jan, self.emp_b)
+        resp = self.api.patch(reverse('payslip-reimb-bonus', args=[slip.pk]), {'lop_days': 2}, format='json')
+        self.assertEqual(resp.status_code, 200, resp.data)
+        slip.refresh_from_db()
+        self.assertEqual(slip.lop_deduction, D('903.23'))                        # 14000 / 31 x 2, not / 30
+        self.assertEqual((resp.data['data']['salary_days_basis'], resp.data['data']['salary_days']),
+                         ('calendar_days', 31))
+        self.assertGreater(slip.esi_employee, 0)                                 # daily-wage check on working days
+        # A payslip computed before the setting existed: its working days, as before.
+        EmployeePayslip.objects.filter(pk=slip.pk).update(identity_snapshot={})
+        self.api.patch(reverse('payslip-reimb-bonus', args=[slip.pk]), {'lop_days': 1}, format='json')
+        slip.refresh_from_db()
+        self.assertEqual(slip.lop_deduction, (D('14000') / slip.total_working_days).quantize(D('0.01')))
+
+    def test_change_needs_recompute_for_open_runs_and_never_touches_paid_ones(self):
+        start, end = datetime.date(2026, 1, 1), datetime.date(2026, 1, 31)
+        self.attendance(self.emp_a, start, end, absent=1)
+        self.attendance(self.emp_b, start, end)
+        jan = self.period(start, end)
+        process_payroll_cycle(jan)
+        PayrollCycle.objects.filter(pk=jan.pk).update(status=PayrollCycle.STATUS_PAYSLIPS_GENERATED)
+        dec = self.period(datetime.date(2026, 2, 1), datetime.date(2026, 2, 28))   # paid run
+        process_payroll_cycle(dec)
+        PayrollCycle.objects.filter(pk=dec.pk).update(status=PayrollCycle.STATUS_PAID)
+        paid_before = {p.pk: (p.lop_deduction, p.net_pay, p.identity_snapshot) for p in dec.payslips.all()}
+        self.assertEqual(len(paid_before), 2)
+        before = self.payslip(jan, self.emp_a).lop_deduction                    # 35000 / 27
+
+        resp = self.api.put(reverse('branch-config-detail', args=[self.branch_config.pk]),
+                            {'salary_days_basis': 'calendar_days'}, format='json')
+        self.assertEqual(resp.status_code, 200, resp.data)
+        self.assertIn('keep the previous basis until you Recompute', resp.data['message'])
+        self.assertEqual([c['id'] for c in resp.data['data']['recompute_cycles']], [str(jan.pk)])  # not the paid run
+        self.assertEqual(self.payslip(jan, self.emp_a).lop_deduction, before)   # nothing recomputed
+        issues = self.api.get(reverse('payroll-cycle-eligible-employees', args=[jan.pk])).data['data']['salary_issues']
+        self.assertEqual({i['employee_id']: i['reason'] for i in issues}, {'SCA': 'days_basis_changed',
+                                                                            'SCB': 'days_basis_changed',
+                                                                            'SCHR': 'not_assigned'})   # HR: no salary
+        jan.refresh_from_db()
+        process_payroll_cycle(jan)                                               # Recompute
+        self.assertEqual(self.payslip(jan, self.emp_a).lop_deduction, D('1129.03'))
+        issues = self.api.get(reverse('payroll-cycle-eligible-employees', args=[jan.pk])).data['data']['salary_issues']
+        self.assertEqual([i['employee_id'] for i in issues], ['SCHR'])
+        self.assertEqual({p.pk: (p.lop_deduction, p.net_pay, p.identity_snapshot) for p in dec.payslips.all()},
+                         paid_before)                                            # paid payroll untouched
+        # Same basis saved again: no Recompute notice.
+        again = self.api.put(reverse('branch-config-detail', args=[self.branch_config.pk]),
+                             {'salary_days_basis': 'calendar_days'}, format='json')
+        self.assertEqual((again.data['message'], again.data['data']['recompute_cycles']), ('Branch config updated.', []))
+
+    def test_validation_permissions_and_audit(self):
+        from apps.accounts.models import AuditLog
+        url = reverse('branch-config-detail', args=[self.branch_config.pk])
+        self.assertEqual(self.api.get(url).data['data']['salary_days_basis'], 'working_days')   # default
+        self.assertEqual(self.api.put(url, {'salary_days_basis': 'weekdays'}, format='json').status_code, 400)
+        viewer = make_user('salcomp.viewer@test.com', role=make_role('salcomp_view', permission_codenames=['payroll.view']),
+                           employee_id='SCV', branch=self.branch.branch_name)
+        api = APIClient()
+        _login(api, viewer.email)
+        self.assertEqual(api.put(url, {'salary_days_basis': 'fixed_30'}, format='json').status_code, 403)
+        self.branch_config.refresh_from_db()
+        self.assertEqual(self.branch_config.salary_days_basis, 'working_days')
+        self.assertEqual(self.api.put(url, {'salary_days_basis': 'fixed_30'}, format='json').status_code, 200)
+        self.assertTrue(AuditLog.objects.filter(action='payroll_branch_config_updated').exists())
+
+    def test_register_shows_the_saved_basis_and_divisor(self):
+        self.basis(BranchPayrollConfig.SALARY_DAYS_CALENDAR)
+        start, end = datetime.date(2026, 1, 1), datetime.date(2026, 1, 31)
+        self.attendance(self.emp_a, start, end, absent=1)
+        self.attendance(self.emp_b, start, end)
+        jan = self.period(start, end)
+        process_payroll_cycle(jan)
+        self.basis(BranchPayrollConfig.SALARY_DAYS_FIXED_30)                     # later change: not shown
+        import openpyxl
+        ws = openpyxl.load_workbook(io.BytesIO(self.api.get(reverse('payroll-cycle-register', args=[jan.pk])).content)).active
+        rows = [[c.value for c in r] for r in ws.iter_rows()]
+        head = next(i for i, r in enumerate(rows) if r[0] == 'S.No')
+        col = {h: i for i, h in enumerate(rows[head])}
+        sca = next(r for r in rows[head + 1:] if r[col['Employee ID']] == 'SCA')
+        self.assertEqual((sca[col['Salary Days Basis']], sca[col['Salary Days (LOP divisor)']],
+                          sca[col['Working Days']], sca[col['Paid Days']]), ('Calendar days', 31, 27, 26))
+
+
+class LopAndProrationRulesTests(SalaryFixtureMixin, TestCase):
+    """
+    Payroll Settings → 'LOP & proration rules from': approved unpaid leave and
+    policy-converted leave LOP, joining / last-working-day proration, final-month
+    pay for separated employees, missing / incomplete attendance warnings.
+    Gross for CTC 6,00,000 is 35,000. January 2026: 31 days, Sundays off = 27
+    working days.
+    """
+    JAN = (datetime.date(2026, 1, 1), datetime.date(2026, 1, 31))
+
+    def setUp(self):
+        self.make_fixtures()
+        self.assign(self.emp_a)
+        self.assign(self.emp_b)
+        self.rules_from(datetime.date(2026, 1, 1))
+        # Company weekly off: Sunday only (as the attendance helper below records).
+        from apps.attendance.models import WeeklyDayPolicy
+        WeeklyDayPolicy.objects.update(is_default=False)
+        WeeklyDayPolicy.objects.create(name='Sunday off', policy_code='SUNOFF', saturday='working',
+                                       is_default=True)
+        cache.clear()
+
+    # helpers
+    def rules_from(self, day):
+        from apps.payroll.models import PayrollSettings
+        s = PayrollSettings.objects.first() or PayrollSettings.objects.create()
+        s.lop_rules_from = day
+        s.save(update_fields=['lop_rules_from'])
+
+    period = SalaryDaysBasisTests.period
+    basis = SalaryDaysBasisTests.basis
+
+    def attendance(self, employee, start, end, statuses=None, skip=()):
+        """Sundays weekly off, everything else present unless given in `statuses` {day: status}."""
+        from apps.attendance.models import AttendanceRecord
+        rows, day = [], start
+        while day <= end:
+            if day not in skip:
+                status = (statuses or {}).get(day) or (AttendanceRecord.STATUS_WEEKLY_OFF if day.weekday() == 6
+                                                       else AttendanceRecord.STATUS_PRESENT)
+                rows.append(AttendanceRecord(employee=employee, date=day, status=status))
+            day += datetime.timedelta(days=1)
+        AttendanceRecord.objects.bulk_create(rows)
+
+    def leave(self, employee, start, end, leave_type='lwp', lop_days=0, duration='full_day', total=None):
+        """An approved leave; attendance shows On Leave for its days (as leave approval writes it)."""
+        from apps.attendance.models import AttendanceRecord
+        from apps.hrms.models import LeaveRequest, REQ_APPROVED
+        LeaveRequest.objects.create(employee=employee, leave_type=leave_type, duration=duration, start_date=start,
+                                    end_date=end, total_days=D(str(total or ((end - start).days + 1))),
+                                    lop_days=D(str(lop_days)), reason='test', status=REQ_APPROVED,
+                                    is_lwp=leave_type == 'lwp')
+        day = start
+        while day <= end:
+            AttendanceRecord.objects.update_or_create(employee=employee, date=day,
+                                                      defaults={'status': AttendanceRecord.STATUS_ON_LEAVE})
+            day += datetime.timedelta(days=1)
+
+    def separate(self, employee, last_day, status='approved', deactivate=True):
+        from apps.hrms.models import SeparationRequest
+        sep = SeparationRequest.objects.create(employee=employee, separation_type='resignation',
+                                               reason='personal_reason', request_date=last_day - datetime.timedelta(days=30),
+                                               proposed_last_working_day=last_day, status=status)
+        if deactivate:
+            employee.is_active = False
+            employee.save(update_fields=['is_active'])
+        return sep
+
+    def jan(self, **kw):
+        cycle = self.period(*self.JAN, **kw)
+        process_payroll_cycle(cycle)
+        return cycle
+
+    def issues(self, cycle):
+        d = self.api.get(reverse('payroll-cycle-eligible-employees', args=[cycle.pk])).data['data']
+        return {(i['employee_id'], i['reason']): i['effective_from'] for i in d['salary_issues']}
+
+    # LOP from leave
+    def test_unpaid_leave_is_lop_only_from_the_rollout_cycle(self):
+        d = datetime.date
+        self.attendance(self.emp_a, *self.JAN)
+        self.attendance(self.emp_b, *self.JAN)
+        self.leave(self.emp_a, d(2026, 1, 5), d(2026, 1, 7))                      # Mon-Wed LWP, 3 days
+        self.rules_from(d(2026, 2, 1))                                            # rollout later: unchanged
+        before = self.jan()
+        self.assertEqual(self.payslip(before, self.emp_a).lop_deduction, D('0.00'))
+        self.assertNotIn('payroll_rules', self.payslip(before, self.emp_a).identity_snapshot)
+        PayrollCycle.objects.filter(pk=before.pk).update(status=PayrollCycle.STATUS_CANCELLED)
+
+        self.rules_from(d(2026, 1, 1))
+        jan = self.jan()
+        a = self.payslip(jan, self.emp_a)
+        # Working days 27 (leave days are working days); LOP 35000 / 27 x 3
+        self.assertEqual((a.total_working_days, a.lop_days, a.lop_deduction), (27, D('3.0'), D('3888.89')))
+        self.assertEqual(a.identity_snapshot['leave_lop_days'], '3')
+        self.assertEqual(self.payslip(jan, self.emp_b).lop_deduction, D('0.00'))  # no LOP: full salary
+
+    def test_partial_and_half_day_leave_lop_without_double_deduction(self):
+        from apps.attendance.models import AttendanceRecord
+        d = datetime.date
+        self.basis(BranchPayrollConfig.SALARY_DAYS_CALENDAR)
+        self.attendance(self.emp_a, *self.JAN, statuses={d(2026, 1, 6): AttendanceRecord.STATUS_ABSENT,
+                                                         d(2026, 1, 27): AttendanceRecord.STATUS_HALF_DAY})
+        self.attendance(self.emp_b, *self.JAN)
+        # Casual leave Mon 12 - Fri 16 (5 days), policy converted 2 days to LOP: the last two (15, 16).
+        self.leave(self.emp_a, d(2026, 1, 12), d(2026, 1, 16), leave_type='casual', lop_days=2)
+        self.leave(self.emp_a, d(2026, 1, 20), d(2026, 1, 20), duration='half_morning', total=0.5)   # half-day LWP
+        # Absent on the 6th is also covered by an LWP leave later edited in attendance: counted once.
+        from apps.hrms.models import LeaveRequest, REQ_APPROVED
+        LeaveRequest.objects.create(employee=self.emp_a, leave_type='lwp', start_date=d(2026, 1, 6), end_date=d(2026, 1, 6),
+                                    total_days=D('1'), reason='t', status=REQ_APPROVED, is_lwp=True)
+        # Half day on the 27th plus a half-day LWP the same date: 0.5 once.
+        LeaveRequest.objects.create(employee=self.emp_a, leave_type='lwp', duration='half_afternoon',
+                                    start_date=d(2026, 1, 27), end_date=d(2026, 1, 27), total_days=D('0.5'),
+                                    reason='t', status=REQ_APPROVED, is_lwp=True)
+        jan = self.jan()
+        a = self.payslip(jan, self.emp_a)
+        # LOP: 6th 1 + 15th,16th 2 + 20th 0.5 + 27th 0.5 = 4.0; per day 35000 / 31
+        self.assertEqual((a.lop_days, a.lop_deduction), (D('4.0'), D('4516.13')))
+        # Manual LOP edit uses the saved divisor (31); Recompute restores the computed LOP.
+        resp = self.api.patch(reverse('payslip-reimb-bonus', args=[a.pk]), {'lop_days': 5}, format='json')
+        self.assertEqual(resp.status_code, 200, resp.data)
+        a.refresh_from_db()
+        self.assertEqual(a.lop_deduction, D('5645.16'))
+        self.assertEqual(a.net_pay, a.gross_earnings - a.total_deductions)
+        PayrollCycle.objects.filter(pk=jan.pk).update(status=PayrollCycle.STATUS_PAYSLIPS_GENERATED)
+        jan.refresh_from_db()
+        process_payroll_cycle(jan)
+        self.assertEqual(self.payslip(jan, self.emp_a).lop_deduction, D('4516.13'))
+
+    # Employment period
+    def test_mid_month_joining_for_28_29_30_31_day_periods(self):
+        self.basis(BranchPayrollConfig.SALARY_DAYS_CALENDAR)
+        d = datetime.date
+        # (period, joining date, not-employed days, deduction = 35000 / days x not-employed)
+        for i, (start, end, doj, outside, amount) in enumerate([
+            (d(2026, 2, 1), d(2026, 2, 28), d(2026, 2, 15), 14, D('17500.00')),
+            (d(2028, 2, 1), d(2028, 2, 29), d(2028, 2, 15), 14, D('16896.55')),
+            (d(2026, 4, 1), d(2026, 4, 30), d(2026, 4, 16), 15, D('17500.00')),
+            (d(2026, 1, 1), d(2026, 1, 31), d(2026, 1, 16), 15, D('16935.48')),
+        ]):
+            with self.subTest(days=(end - start).days + 1):
+                emp = make_user(f'salcomp.join{i}@test.com', role=self.emp_a.role, employee_id=f'SCJ{i}',
+                                branch=self.branch.branch_name, date_of_joining=doj)
+                self.assign(emp, effective=doj.isoformat())
+                self.attendance(emp, doj, end)
+                cycle = self.period(start, end)
+                process_payroll_cycle(cycle)
+                p = self.payslip(cycle, emp)
+                self.assertEqual(p.identity_snapshot['not_employed_days'], outside)
+                self.assertEqual(D(str(p.other_deductions[PRORATION_LABEL])).quantize(D('0.01')), amount)
+                self.assertEqual((p.lop_days, p.lop_deduction), (D('0.0'), D('0.00')))       # not LOP
+                self.assertEqual(p.net_pay, p.gross_earnings - p.total_deductions)
+                self.assertEqual(self.issues(cycle)[(emp.employee_id, 'joined_mid_cycle')], doj.isoformat())
+                PayrollCycle.objects.filter(pk=cycle.pk).update(status=PayrollCycle.STATUS_CANCELLED)
+
+    def test_joining_proration_under_working_days_and_fixed_30(self):
+        d = datetime.date
+        self.emp_a.date_of_joining = d(2026, 1, 16)                               # Friday
+        self.emp_a.save(update_fields=['date_of_joining'])
+        self.attendance(self.emp_a, d(2026, 1, 16), d(2026, 1, 31))
+        self.attendance(self.emp_b, *self.JAN)
+        jan = self.jan()
+        a = self.payslip(jan, self.emp_a)
+        # Working days: 14 worked + 13 scheduled before joining = 27; 35000 / 27 x 13
+        self.assertEqual((a.total_working_days, a.identity_snapshot['salary_days'], a.identity_snapshot['not_employed_days']),
+                         (14, 27, 13))
+        self.assertEqual(D(str(a.other_deductions[PRORATION_LABEL])).quantize(D('0.01')), D('16851.85'))
+        self.assertNotIn(PRORATION_LABEL, self.payslip(jan, self.emp_b).other_deductions)   # no joining date: full
+        self.assertIn(('SCB', 'joining_date_missing'), self.issues(jan))
+        PayrollCycle.objects.filter(pk=jan.pk).update(status=PayrollCycle.STATUS_CANCELLED)
+        self.basis(BranchPayrollConfig.SALARY_DAYS_FIXED_30)
+        a = self.payslip(self.jan(), self.emp_a)
+        self.assertEqual(D(str(a.other_deductions[PRORATION_LABEL])).quantize(D('0.01')), D('16333.33'))   # 16 of 30 paid
+
+    def test_separated_employee_paid_for_final_month_only(self):
+        d = datetime.date
+        self.basis(BranchPayrollConfig.SALARY_DAYS_CALENDAR)
+        self.attendance(self.emp_a, *self.JAN)
+        self.attendance(self.emp_b, d(2026, 1, 1), d(2026, 1, 20))
+        self.separate(self.emp_b, d(2026, 1, 20))                                 # approved, then deactivated
+        jan = self.jan(branch=self.branch)                                        # branch run
+        b = self.payslip(jan, self.emp_b)
+        self.assertEqual(D(str(b.other_deductions[PRORATION_LABEL])).quantize(D('0.01')), D('12419.35'))  # 11 of 31
+        self.assertEqual(self.issues(jan)[('SCB', 'final_month')], '2026-01-20')
+        self.emp_b.refresh_from_db()
+        self.assertFalse(self.emp_b.is_active)                                    # login stays off
+        feb = self.period(d(2026, 2, 1), d(2026, 2, 28))
+        process_payroll_cycle(feb)
+        self.assertFalse(EmployeePayslip.objects.filter(cycle=feb, employee=self.emp_b).exists())
+        self.assertEqual(self.issues(feb).get(('SCB', 'left_before_cycle'), 'absent'), 'absent')   # not in population
+        # Before the rollout the deactivated employee was simply left out (unchanged).
+        self.rules_from(d(2026, 3, 1))
+        PayrollCycle.objects.filter(pk=jan.pk).update(status=PayrollCycle.STATUS_CANCELLED)
+        old = self.period(*self.JAN)
+        old._payroll_rules_apply = False
+        process_payroll_cycle(old)
+        self.assertFalse(EmployeePayslip.objects.filter(cycle=old, employee=self.emp_b).exists())
+
+    def test_final_settlement_is_flagged_not_withheld_and_already_left_is_not_paid(self):
+        from apps.hrms.models import (SEP_CLEARANCE_FINANCE, SEP_DOC_FULL_FINAL_STATEMENT, SeparationClearance,
+                                      SeparationDocument)
+        d = datetime.date
+        sep = self.separate(self.emp_b, d(2026, 1, 20))
+        SeparationDocument.objects.create(request=sep, document_type=SEP_DOC_FULL_FINAL_STATEMENT, file='fnf.pdf')
+        joiner = make_user('salcomp.fnf2@test.com', role=self.emp_a.role, employee_id='SCK',
+                           branch=self.branch.branch_name)
+        self.assign(joiner)
+        sep2 = self.separate(joiner, d(2026, 1, 25))
+        SeparationClearance.objects.create(request=sep2, clearance_type=SEP_CLEARANCE_FINANCE, status='approved')
+        still_active = make_user('salcomp.left@test.com', role=self.emp_a.role, employee_id='SCL',
+                                 branch=self.branch.branch_name)
+        self.assign(still_active)
+        self.separate(still_active, d(2025, 12, 31), deactivate=False)            # left, not deactivated yet
+        self.separate(self.emp_a, d(2026, 2, 15), status='pending', deactivate=False)
+        jan = self.jan()
+        paid = set(EmployeePayslip.objects.filter(cycle=jan).values_list('employee__employee_id', flat=True))
+        self.assertEqual(paid, {'SCA', 'SCB', 'SCK'})                            # earned salary is not withheld
+        issues = self.issues(jan)
+        self.assertEqual(issues[('SCB', 'final_settlement_review')], '2026-01-20')    # F&F statement uploaded
+        self.assertEqual(issues[('SCK', 'final_settlement_review')], '2026-01-25')    # finance clearance approved
+        self.assertEqual(issues[('SCL', 'left_before_cycle')], '2025-12-31')
+        self.assertNotIn(('SCA', 'separation_pending'), issues)                   # last day is after this cycle
+        self.assertIn(('SCA', 'joining_date_missing'), issues)
+
+
+    # LOP deduction switch (Branch Config)
+    def test_lop_deduction_off_records_lop_but_deducts_nothing(self):
+        from apps.attendance.models import AttendanceLateMarkRules, AttendanceRecord, AttendanceSettings
+        d = datetime.date
+        settings_row = AttendanceSettings.objects.create(is_active=True)
+        AttendanceLateMarkRules.objects.create(settings=settings_row, late_marks_per_lop=2,
+                                               lop_deduction_unit='full_day', late_mark_mode='every_n')
+        city = City.objects.create(name='SalCompCity4', state=self.state)
+        other = Branch.objects.create(branch_code='SCB4', branch_name='SalCompOn', status=Branch.STATUS_ACTIVE,
+                                      state=self.state, city=city)                    # no config: LOP deducted
+        self.branch_config.lop_deduction_enabled = False
+        self.branch_config.save(update_fields=['lop_deduction_enabled'])
+        self.emp_b.branch = other.branch_name
+        self.emp_b.save(update_fields=['branch'])
+        joiner = make_user('salcomp.offjoin@test.com', role=self.emp_a.role, employee_id='SCJX',
+                           branch=self.branch.branch_name, date_of_joining=d(2026, 1, 16))
+        self.assign(joiner)
+        self.attendance(joiner, d(2026, 1, 16), d(2026, 1, 31))
+        for e in (self.emp_a, self.emp_b):
+            self.attendance(e, *self.JAN, statuses={d(2026, 1, 6): AttendanceRecord.STATUS_ABSENT,
+                                                    d(2026, 1, 13): AttendanceRecord.STATUS_LATE,
+                                                    d(2026, 1, 14): AttendanceRecord.STATUS_LATE})
+            self.leave(e, d(2026, 1, 20), d(2026, 1, 20))                              # 1 day LWP
+        jan = self.jan()                                                               # company-wide run
+        a, b = self.payslip(jan, self.emp_a), self.payslip(jan, self.emp_b)
+        # LOP 3 = absent 1 + LWP 1 + 2 late marks (1 day): recorded for both, deducted only where enabled.
+        self.assertEqual((a.lop_days, a.lop_deduction, a.identity_snapshot['lop_deduction_enabled']),
+                         (D('3.0'), D('0.00'), False))
+        self.assertEqual((b.lop_days, b.lop_deduction, b.identity_snapshot['lop_deduction_enabled']),
+                         (D('3.0'), D('3888.89'), True))                                # 35000 / 27 x 3
+        self.assertEqual(a.identity_snapshot['leave_lop_days'], '1')
+        # Joining proration is not LOP: still applies with LOP off (working days: 13 of 27).
+        j = self.payslip(jan, joiner)
+        self.assertEqual(D(str(j.other_deductions[PRORATION_LABEL])).quantize(D('0.01')), D('16851.85'))
+        self.assertEqual(j.lop_deduction, D('0.00'))
+        # Manual LOP edit keeps the saved setting; Recompute too.
+        resp = self.api.patch(reverse('payslip-reimb-bonus', args=[a.pk]), {'lop_days': 4}, format='json')
+        self.assertEqual((resp.status_code, resp.data['data']['lop_deduction_enabled']), (200, False))
+        a.refresh_from_db()
+        self.assertEqual((a.lop_days, a.lop_deduction), (D('4.0'), D('0.00')))
+        self.assertEqual(a.net_pay, a.gross_earnings - a.total_deductions)
+        PayrollCycle.objects.filter(pk=jan.pk).update(status=PayrollCycle.STATUS_PAYSLIPS_GENERATED)
+        jan.refresh_from_db()
+        process_payroll_cycle(jan)
+        self.assertEqual(self.payslip(jan, self.emp_a).lop_deduction, D('0.00'))
+        # Switching it back on: Recompute notice and a run warning; nothing recomputed by itself.
+        resp = self.api.put(reverse('branch-config-detail', args=[self.branch_config.pk]),
+                            {'lop_deduction_enabled': True}, format='json')
+        self.assertIn('keep the previous basis until you Recompute', resp.data['message'])
+        self.assertEqual(self.payslip(jan, self.emp_a).lop_deduction, D('0.00'))
+        self.assertIn(('SCA', 'days_basis_changed'), self.issues(jan))
+        process_payroll_cycle(jan)
+        self.assertEqual(self.payslip(jan, self.emp_a).lop_deduction, D('3888.89'))
+
+    def test_lop_switch_applies_to_branch_runs_and_before_the_rollout_too(self):
+        from apps.attendance.models import AttendanceRecord
+        d = datetime.date
+        self.rules_from(None)                                                          # new rules off
+        self.branch_config.lop_deduction_enabled = False
+        self.branch_config.save(update_fields=['lop_deduction_enabled'])
+        self.attendance(self.emp_a, *self.JAN, statuses={d(2026, 1, 6): AttendanceRecord.STATUS_ABSENT})
+        a = self.payslip(self.jan(branch=self.branch), self.emp_a)
+        self.assertEqual((a.lop_days, a.lop_deduction), (D('1.0'), D('0.00')))
+        self.assertNotIn('payroll_rules', a.identity_snapshot)
+
+    def test_rollout_date_boundary(self):
+        d = datetime.date
+        self.attendance(self.emp_a, *self.JAN)
+        self.leave(self.emp_a, d(2026, 1, 5), d(2026, 1, 5))
+        self.rules_from(d(2026, 1, 2))                                                 # a day after the cycle starts
+        off = self.jan()
+        self.assertEqual(self.payslip(off, self.emp_a).lop_deduction, D('0.00'))
+        PayrollCycle.objects.filter(pk=off.pk).update(status=PayrollCycle.STATUS_CANCELLED)
+        self.rules_from(d(2026, 1, 1))                                                 # the cycle's start date
+        self.assertEqual(self.payslip(self.jan(), self.emp_a).lop_deduction, D('1296.30'))   # 35000 / 27
+
+    def test_fixed_30_month_boundaries(self):
+        self.basis(BranchPayrollConfig.SALARY_DAYS_FIXED_30)
+        d = datetime.date
+        # (period, joining date, last working day, not-employed days of 30)
+        cases = [
+            (d(2026, 2, 1), d(2026, 2, 28), None, None, 0),                # full February: 30 of 30
+            (d(2026, 2, 1), d(2026, 2, 28), d(2026, 2, 28), None, 29),     # joins on the last day: 1 day
+            (d(2028, 2, 1), d(2028, 2, 29), d(2028, 2, 2), None, 2),       # leap Feb, joins 2nd: 28 employed
+            (d(2026, 4, 1), d(2026, 4, 30), None, d(2026, 4, 1), 29),      # leaves on the 1st: 1 day
+            (d(2026, 1, 1), d(2026, 1, 31), d(2026, 1, 31), None, 29),     # joins on the 31st: 1 day, not 0
+            (d(2026, 1, 1), d(2026, 1, 31), d(2026, 1, 2), None, 0),       # 30 employed days: full 30
+            (d(2026, 3, 1), d(2026, 3, 31), None, None, 0),                # full 31-day month: 30 of 30
+        ]
+        for i, (start, end, doj, lwd, not_employed) in enumerate(cases):
+            with self.subTest(case=i):
+                emp = make_user(f'salcomp.f30.{i}@test.com', role=self.emp_a.role, employee_id=f'SCF{i}',
+                                branch=self.branch.branch_name, date_of_joining=doj)
+                self.assign(emp, effective='2026-01-01')
+                if lwd:
+                    self.separate(emp, lwd, deactivate=False)
+                cycle = self.period(start, end)
+                process_payroll_cycle(cycle)
+                p = self.payslip(cycle, emp)
+                amount = (D('35000') / 30 * not_employed).quantize(D('0.01'))
+                got = D(str((p.other_deductions or {}).get(PRORATION_LABEL, 0))).quantize(D('0.01'))
+                self.assertEqual((p.identity_snapshot['not_employed_days'], got), (not_employed, amount))
+                self.assertGreaterEqual(p.gross_earnings - p.lop_deduction - got, 0)      # never negative
+                PayrollCycle.objects.filter(pk=cycle.pk).update(status=PayrollCycle.STATUS_CANCELLED)
+
+    # Attendance review warnings
+    def test_missing_and_incomplete_attendance_are_listed_not_deducted(self):
+        from apps.attendance.models import AttendanceRecord
+        d = datetime.date
+        self.attendance(self.emp_a, *self.JAN, skip={d(2026, 1, 7), d(2026, 1, 12)},
+                        statuses={d(2026, 1, 9): AttendanceRecord.STATUS_INCOMPLETE})
+        AttendanceRecord.objects.filter(employee=self.emp_a, date=d(2026, 1, 8)).update(
+            first_punch_in=datetime.time(9, 30))                                 # punch-in, no punch-out
+        from apps.hrms.models import LeaveRequest, REQ_APPROVED
+        LeaveRequest.objects.create(employee=self.emp_a, leave_type='casual', start_date=d(2026, 1, 12),
+                                    end_date=d(2026, 1, 12), total_days=D('1'), reason='t', status=REQ_APPROVED)
+        self.attendance(self.emp_b, *self.JAN)
+        cycle = self.period(*self.JAN, status=PayrollCycle.STATUS_ATTENDANCE_PENDING)
+        gaps = self.api.get(reverse('payroll-attendance-summary', args=[cycle.pk])).data['data']['attendance_gaps']
+        gaps = [g for g in gaps if g['employee_id'] in ('SCA', 'SCB')]           # (HR has no attendance at all)
+        self.assertEqual(gaps, [{'employee_uuid': str(self.emp_a.pk), 'employee_id': 'SCA', 'full_name': 'Emp A',
+                                 'missing_count': 1, 'missing_dates': ['2026-01-07'],     # 12th: approved leave
+                                 'incomplete_count': 2, 'incomplete_dates': ['2026-01-08', '2026-01-09']}])
+        PayrollCycle.objects.filter(pk=cycle.pk).update(status=PayrollCycle.STATUS_ATTENDANCE_APPROVED)
+        cycle.refresh_from_db()
+        process_payroll_cycle(cycle)
+        self.assertEqual(self.payslip(cycle, self.emp_a).lop_days, D('0.0'))   # warning only: nothing deducted
+        self.assertFalse(AttendanceRecord.objects.filter(employee=self.emp_a, date=d(2026, 1, 7)).exists())
+
+    def test_branches_keep_their_basis_and_finalised_payroll_is_untouched(self):
+        d = datetime.date
+        city = City.objects.create(name='SalCompCity3', state=self.state)
+        hyd = Branch.objects.create(branch_code='SCH3', branch_name='SalCompHyd3', status=Branch.STATUS_ACTIVE,
+                                    state=self.state, city=city)
+        self.basis(BranchPayrollConfig.SALARY_DAYS_CALENDAR)
+        self.emp_b.branch = hyd.branch_name                                       # working days (no config)
+        self.emp_b.save(update_fields=['branch'])
+        for e in (self.emp_a, self.emp_b):
+            self.attendance(e, *self.JAN)
+            self.leave(e, d(2026, 1, 5), d(2026, 1, 6))                           # 2 days LWP each
+        paid = self.period(d(2025, 12, 1), d(2025, 12, 31), status=PayrollCycle.STATUS_PAID)
+        jan = self.jan()
+        self.assertEqual((self.payslip(jan, self.emp_a).lop_deduction, self.payslip(jan, self.emp_b).lop_deduction),
+                         (D('2258.06'), D('2592.59')))                           # 35000/31 x 2, 35000/27 x 2
+        from apps.payroll.views.cycles import PayrollAlreadyProcessing
+        self.assertFalse(EmployeePayslip.objects.filter(cycle=paid).exists())
+        resp = self.api.post(reverse('payroll-process', args=[paid.pk]), {}, format='json')
+        self.assertNotEqual(resp.status_code, 200)                                # finalised: refused

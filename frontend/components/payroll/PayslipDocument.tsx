@@ -21,6 +21,11 @@ export interface PayslipDocData {
   total_working_days: number;
   lop_days: string;
   lop_deduction: string;
+  /** LOP divisor saved with the payslip (absent on older payslips: working days). */
+  salary_days_basis?: string;
+  salary_days?: number;
+  /** False: the branch records LOP but does not deduct it. */
+  lop_deduction_enabled?: boolean;
   pf_employee: string;
   esi_employee: string;
   pt_deduction: string;
@@ -94,6 +99,9 @@ export default function PayslipDocument({
   const reimb  = Number(slip.reimbursements  ?? 0);
   const lopAmt = Number(slip.lop_deduction   ?? 0);
   const lopDays = Number(slip.lop_days ?? 0);
+  // Shown only when the LOP divisor isn't the working days (the original basis).
+  const lopBasis = slip.salary_days_basis === "calendar_days" ? `${slip.salary_days} calendar days`
+    : slip.salary_days_basis === "fixed_30" ? "30 days" : "";
   // Additions/arrears: inside gross once it was recomputed (reimbursement /
   // bonus step), otherwise paid on top of it — shown accordingly so the
   // figures always add up to the saved net pay.
@@ -155,7 +163,11 @@ export default function PayslipDocument({
             label: "Loss of Pay",
             value: lopDays > 0 ? lopDays : 0,
             color: lopDays > 0 ? "var(--error)" : "var(--outline)",
-            sub: lopDays > 0 ? `${INR(lopAmt)} deducted` : "no LOP",
+            sub: lopDays > 0
+              ? slip.lop_deduction_enabled === false
+                ? "recorded, not deducted"
+                : `${INR(lopAmt)} deducted${lopBasis ? ` · per day = monthly salary ÷ ${lopBasis}` : ""}`
+              : "no LOP",
           },
         ].map((item, i) => (
           <div key={i} className="flex-1 text-center py-3 border-[var(--outline-v)]" style={{ background: "#fff", borderRightWidth: i < 2 ? 1 : 0, borderRightStyle: "solid" }}>

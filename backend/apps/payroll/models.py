@@ -55,6 +55,14 @@ class PayrollSettings(models.Model):
     )
     enable_reimbursements = models.BooleanField(default=True)
     enable_bonuses = models.BooleanField(default=True)
+    # Payroll cycles starting on or after this date use the leave-LOP and
+    # employment-period rules (approved unpaid leave as LOP, joining /
+    # last-working-day proration, final-month pay for separated employees).
+    # Empty = off: every cycle is calculated exactly as before.
+    lop_rules_from = models.DateField(
+        null=True, blank=True,
+        help_text='Cycles starting on/after this date use leave LOP and joining / last-day proration.',
+    )
 
     # EPF / EDLI statutory rates — configurable so law changes don't require code changes
     eps_rate = models.DecimalField(
@@ -336,6 +344,30 @@ class BranchPayrollConfig(models.Model):
     )
     # Client / principal employer shown on this branch's wage slips.
     principal_employer_name = models.CharField(max_length=200, blank=True, default='')
+
+    # Salary Days Basis: the divisor of the per-day salary used for LOP
+    # (per-day salary = monthly gross / salary days). Only the LOP divisor
+    # changes; working days, paid days, ESI and statutory exports keep using
+    # the attendance working days.
+    SALARY_DAYS_WORKING = 'working_days'      # original: attendance working days in the cycle
+    SALARY_DAYS_CALENDAR = 'calendar_days'    # days in the payroll cycle, start to end inclusive
+    SALARY_DAYS_FIXED_30 = 'fixed_30'         # always 30
+    SALARY_DAYS_BASIS_CHOICES = [
+        (SALARY_DAYS_WORKING, 'Working days'),
+        (SALARY_DAYS_CALENDAR, 'Calendar days'),
+        (SALARY_DAYS_FIXED_30, 'Fixed 30 days'),
+    ]
+    salary_days_basis = models.CharField(
+        max_length=15, choices=SALARY_DAYS_BASIS_CHOICES, default=SALARY_DAYS_WORKING,
+        help_text='Divisor of the per-day salary for LOP. Working days keeps the original calculation.',
+    )
+    # Off: LOP days (absence, unpaid leave, late marks) are still recorded and
+    # shown, but no salary is deducted for them. Employment-period proration
+    # (joining / last working day) is not LOP and always applies.
+    lop_deduction_enabled = models.BooleanField(
+        default=True,
+        help_text='Deduct salary for LOP days. Off: LOP is recorded but not deducted.',
+    )
 
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)

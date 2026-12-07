@@ -54,6 +54,7 @@ class PayrollSettingsSerializer(serializers.ModelSerializer):
             'employee_query_window_hours',
             'enable_reimbursements',
             'enable_bonuses',
+            'lop_rules_from',
             'eps_rate',
             'edli_rate',
             'edli_wage_ceiling',
@@ -243,6 +244,8 @@ class BranchPayrollConfigSerializer(serializers.ModelSerializer):
             'pf_wage_ceiling',
             'payslip_template',
             'principal_employer_name',
+            'salary_days_basis',
+            'lop_deduction_enabled',
             'created_at',
             'updated_at',
         ]
@@ -416,6 +419,10 @@ class EmployeePayslipSerializer(serializers.ModelSerializer):
     principal_employer_name = serializers.SerializerMethodField()
     company_header = serializers.SerializerMethodField()
     payslip_template = serializers.SerializerMethodField()
+    # Salary Days Basis and LOP divisor saved when the payslip was computed.
+    salary_days_basis = serializers.SerializerMethodField()
+    salary_days = serializers.SerializerMethodField()
+    lop_deduction_enabled = serializers.SerializerMethodField()
     # Masked / hidden per PayrollSettings, server-side.
     uan_display = serializers.SerializerMethodField()
     esic_display = serializers.SerializerMethodField()
@@ -449,6 +456,9 @@ class EmployeePayslipSerializer(serializers.ModelSerializer):
             'principal_employer_name',
             'company_header',
             'payslip_template',
+            'salary_days_basis',
+            'salary_days',
+            'lop_deduction_enabled',
             'uan_display',
             'esic_display',
             'fixed_deduction_rows',
@@ -530,6 +540,18 @@ class EmployeePayslipSerializer(serializers.ModelSerializer):
 
     def get_company_header(self, obj):
         return (obj.identity_snapshot or {}).get('company') or None
+
+    def get_salary_days_basis(self, obj):
+        from apps.payroll.views.cycles import payslip_salary_days
+        return payslip_salary_days(obj)[0]
+
+    def get_salary_days(self, obj):
+        from apps.payroll.views.cycles import payslip_salary_days
+        return payslip_salary_days(obj)[1]
+
+    def get_lop_deduction_enabled(self, obj):
+        from apps.payroll.views.cycles import payslip_lop_deducted
+        return payslip_lop_deducted(obj)
 
     def get_payslip_template(self, obj):
         # Payslips issued before layouts existed keep the standard layout.

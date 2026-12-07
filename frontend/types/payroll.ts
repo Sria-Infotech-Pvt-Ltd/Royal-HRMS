@@ -1,4 +1,11 @@
 export type PayslipTemplate = "standard" | "wage_slip";
+/** Divisor of the per-day salary for LOP (Payroll Config → Branch Config). */
+export type SalaryDaysBasis = "working_days" | "calendar_days" | "fixed_30";
+export const SALARY_DAYS_BASIS_LABELS: Record<SalaryDaysBasis, string> = {
+  working_days: "Working days",
+  calendar_days: "Calendar days",
+  fixed_30: "Fixed 30 days",
+};
 
 export interface PayrollSettings {
   id: string;
@@ -9,6 +16,8 @@ export interface PayrollSettings {
   employee_query_window_hours: number;
   enable_reimbursements: boolean;
   enable_bonuses: boolean;
+  /** Cycles starting on/after this date use leave LOP and joining / last-day proration (null = off). */
+  lop_rules_from: string | null;
   eps_rate: string;
   edli_rate: string;
   edli_wage_ceiling: string;
@@ -115,6 +124,9 @@ export interface BranchPayrollConfig {
   payslip_template: PayslipTemplate | "";
   /** Client / principal employer printed on this branch's wage slips. */
   principal_employer_name: string;
+  salary_days_basis: SalaryDaysBasis;
+  /** Off: LOP is recorded and shown but not deducted from salary. */
+  lop_deduction_enabled: boolean;
   created_at: string;
   updated_at: string;
 }
@@ -210,7 +222,11 @@ export interface SalaryIssue {
   id: string;
   employee_id: string;
   full_name: string;
-  reason: "not_assigned" | "effective_after_cycle" | "no_structure" | "recompute_needed" | "salary_changed";
+  reason: "not_assigned" | "effective_after_cycle" | "no_structure" | "recompute_needed" | "salary_changed"
+    | "days_basis_changed"
+    // Joining / separation dates (LOP & proration rules); effective_from carries the date.
+    | "joins_after_cycle" | "left_before_cycle" | "final_settlement_review" | "invalid_employment_dates"
+    | "joining_date_missing" | "separation_pending" | "final_month" | "joined_mid_cycle";
   effective_from: string | null;
 }
 
@@ -333,6 +349,10 @@ export interface EmployeePayslip {
   principal_employer_name: string;
   company_header: PayslipCompanyHeader | null;
   payslip_template: PayslipTemplate;
+  /** Salary Days Basis and LOP divisor saved when the payslip was computed. */
+  salary_days_basis?: SalaryDaysBasis;
+  salary_days?: number;
+  lop_deduction_enabled?: boolean;
   /** Masked / hidden by the server per Payroll Settings → Payslip. */
   uan_display: string | null;
   esic_display: string | null;

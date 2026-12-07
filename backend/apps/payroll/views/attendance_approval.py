@@ -114,9 +114,10 @@ class CycleAttendanceSummaryView(APIView):
 
         # Only employees this payroll cycle covers (its branch), never other
         # branches' — and of those only the ones this user reviews.
+        # (cycle_population is active employees, plus — under the new payroll
+        # rules — those in their final month after an approved separation.)
         records = AttendanceRecord.objects.filter(
             date__range=[cycle.cycle_start, cycle.cycle_end],
-            employee__is_active=True,
             employee__in=cycle_population(cycle),
         ).select_related('employee')
         if visible is not None:
@@ -197,7 +198,15 @@ class CycleAttendanceSummaryView(APIView):
             for row in summary
         ]
 
-        return success('Attendance summary retrieved.', {'cycle': cycle_data, 'employees': employees})
+        # Warning only: missing / incomplete attendance for HR to review and correct.
+        from apps.payroll.views.cycles import attendance_gaps
+        population = cycle_population(cycle)
+        if visible is not None:
+            population = population.filter(pk__in=visible)
+        gaps = attendance_gaps(cycle, list(population.order_by('full_name')))
+
+        return success('Attendance summary retrieved.', {'cycle': cycle_data, 'employees': employees,
+                                                         'attendance_gaps': gaps})
 
 
 class CycleEmployeeDailyView(APIView):

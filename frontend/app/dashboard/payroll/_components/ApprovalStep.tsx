@@ -6,6 +6,7 @@ import { API } from "@/lib/api/endpoints";
 import clientApi from "@/lib/clientApi";
 import Modal from "@/components/Modal";
 import PersonPicker from "./PersonPicker";
+import { AttendanceGaps, type AttendanceGap } from "@/app/dashboard/approvals/_components/AttendanceApprovalTab";
 import type { PayrollCycle, PayrollSettings, ManagerApprovalStatus } from "@/types/payroll";
 
 interface Props {
@@ -29,6 +30,8 @@ export default function ApprovalStep({ cycleId, settings, onNext, onBack }: Prop
 
   const { data: mgrs, loading: mgrsLoading, refetch: refetchMgrs } =
     useFetch<ManagerApprovalStatus>(API.payroll.managerApprovals(cycleId));
+  // Missing / incomplete attendance (warning only).
+  const { data: attSummary } = useFetch<{ attendance_gaps?: AttendanceGap[] }>(API.payroll.attendanceSummary(cycleId));
   const [reassign, setReassign] = useState<{ level: "L1" | "L2"; approvalId?: string; label: string } | null>(null);
 
   const approvalLevels = settings?.approval_levels ?? "L1";
@@ -81,6 +84,8 @@ export default function ApprovalStep({ cycleId, settings, onNext, onBack }: Prop
             <span>All approvals complete. You can now proceed to compute payroll.</span>
           </div>
         )}
+
+        <AttendanceGaps gaps={attSummary?.attendance_gaps} />
 
         {/* ── L1 section ─────────────────────────────────────────────────── */}
         <div style={{ marginBottom: 24 }}>

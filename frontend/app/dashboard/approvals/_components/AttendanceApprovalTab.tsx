@@ -42,6 +42,67 @@ interface CycleSummary {
     approval?: PayrollApprovalInfo;
   };
   employees: EmployeeRow[];
+  attendance_gaps?: AttendanceGap[];
+}
+
+/** Working days without attendance / with incomplete attendance (warning only). */
+export interface AttendanceGap {
+  employee_uuid: string;
+  employee_id: string;
+  full_name: string;
+  missing_count: number;
+  missing_dates: string[];
+  incomplete_count: number;
+  incomplete_dates: string[];
+}
+
+const dayLabel = (iso: string) =>
+  new Date(`${iso}T00:00:00`).toLocaleDateString("en-IN", { day: "2-digit", month: "short" });
+
+/** Missing / incomplete attendance to review before approving payroll. Nothing is
+ *  marked absent or deducted automatically — HR corrects it in Attendance. */
+export function AttendanceGaps({ gaps }: { gaps?: AttendanceGap[] }) {
+  const [open, setOpen] = useState(false);
+  if (!gaps?.length) return null;
+  const missing = gaps.reduce((n, g) => n + g.missing_count, 0);
+  const incomplete = gaps.reduce((n, g) => n + g.incomplete_count, 0);
+  return (
+    <div className="alert alert-warn" style={{ alignItems: "flex-start", textAlign: "left", margin: "12px 20px" }}>
+      <i className="ti ti-calendar-question" />
+      <div style={{ flex: 1 }}>
+        <div>
+          <strong>Attendance to review</strong> — {gaps.length} employee{gaps.length > 1 ? "s" : ""}: {missing} working
+          day{missing === 1 ? "" : "s"} without attendance, {incomplete} incomplete. These are not marked absent and no LOP
+          is applied for them; correct them in Attendance (Team Day View → Edit, or Import) before approving.
+          <button type="button" className="btn btn-ghost btn-sm" style={{ marginLeft: 8 }} onClick={() => setOpen(o => !o)}>
+            {open ? "Hide" : "Show"} details
+          </button>
+        </div>
+        {open && (
+          <div style={{ overflowX: "auto", marginTop: 8 }}>
+            <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 12 }}>
+              <thead>
+                <tr>
+                  {["Employee", "No attendance", "Incomplete"].map(h => (
+                    <th key={h} style={{ textAlign: "left", padding: "6px 8px", borderBottom: "1px solid var(--outline-v)" }}>{h}</th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {gaps.map(g => (
+                  <tr key={g.employee_uuid}>
+                    <td style={{ padding: "6px 8px", whiteSpace: "nowrap" }}>{g.full_name}{g.employee_id ? ` (${g.employee_id})` : ""}</td>
+                    <td style={{ padding: "6px 8px" }}>{g.missing_count ? `${g.missing_count}: ${g.missing_dates.map(dayLabel).join(", ")}` : "—"}</td>
+                    <td style={{ padding: "6px 8px" }}>{g.incomplete_count ? `${g.incomplete_count}: ${g.incomplete_dates.map(dayLabel).join(", ")}` : "—"}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </div>
+    </div>
+  );
 }
 
 interface HistoryCycle {
@@ -319,6 +380,8 @@ export default function AttendanceApprovalTab() {
               </div>
             </div>
           )}
+
+          {!summaryLoading && <AttendanceGaps gaps={summary?.attendance_gaps} />}
 
           {/* Attendance table */}
           {summaryLoading ? (

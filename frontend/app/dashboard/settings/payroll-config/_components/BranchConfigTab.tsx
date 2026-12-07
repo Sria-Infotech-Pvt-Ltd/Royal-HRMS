@@ -4,7 +4,7 @@ import { useState } from "react";
 import { useFetch } from "@/hooks/useFetch";
 import clientApi from "@/lib/clientApi";
 import { API } from "@/lib/api/endpoints";
-import type { BranchPayrollConfig, SalaryStructureListItem } from "@/types/payroll";
+import { SALARY_DAYS_BASIS_LABELS, type BranchPayrollConfig, type SalaryDaysBasis, type SalaryStructureListItem } from "@/types/payroll";
 
 interface BranchOption { id: string; branch_name: string; branch_code: string; state_name: string; }
 interface PagedResponse<T> { results: T[]; count: number; }
@@ -23,6 +23,8 @@ export default function BranchConfigTab() {
   const [saving, setSaving] = useState(false);
   const [msg, setMsg] = useState<string | null>(null);
   const [draft, setDraft] = useState<Partial<BranchPayrollConfig>>({});
+  // Server notice after a Salary Days Basis change: open runs that need Recompute (stays until dismissed).
+  const [notice, setNotice] = useState<string | null>(null);
 
   const configByBranch = new Map((configs ?? []).map(c => [c.branch, c]));
   const selectedBranch = branches.find(b => b.id === selectedBranchId) ?? null;
@@ -37,6 +39,11 @@ export default function BranchConfigTab() {
   function selectBranch(branchId: string) {
     setSelectedBranchId(branchId);
     setDraft({});
+    setNotice(null);
+  }
+
+  function showRecomputeNotice(res: { data?: { message?: string; data?: { recompute_cycles?: unknown[] } } }) {
+    if (res?.data?.data?.recompute_cycles?.length) setNotice(res.data.message ?? null);
   }
 
   function flash(text: string) {
@@ -48,11 +55,10 @@ export default function BranchConfigTab() {
     if (!selectedBranchId) return;
     setSaving(true);
     try {
-      if (existingConfig) {
-        await clientApi.put(API.payroll.branchConfigDetail(existingConfig.id), draft);
-      } else {
-        await clientApi.post(API.payroll.branchConfig, { branch: selectedBranchId, ...draft });
-      }
+      const res = existingConfig
+        ? await clientApi.put(API.payroll.branchConfigDetail(existingConfig.id), draft)
+        : await clientApi.post(API.payroll.branchConfig, { branch: selectedBranchId, ...draft });
+      showRecomputeNotice(res);
       setDraft({});
       refetch();
       flash("Branch config saved.");
@@ -67,7 +73,7 @@ export default function BranchConfigTab() {
     if (!existingConfig) return;
     setSaving(true);
     try {
-      await clientApi.delete(API.payroll.branchConfigDetail(existingConfig.id));
+      showRecomputeNotice(await clientApi.delete(API.payroll.branchConfigDetail(existingConfig.id)));
       setDraft({});
       refetch();
       flash("Override removed — branch will use system defaults.");
@@ -123,6 +129,14 @@ export default function BranchConfigTab() {
         {msg && (
           <div className={`mb-3 px-4 py-2.5 rounded-lg text-sm font-medium ${msg.startsWith("Failed") ? "bg-red-50 text-red-700" : "bg-green-50 text-green-700"}`}>
             {msg}
+          </div>
+        )}
+
+        {notice && (
+          <div className="alert alert-warn mb-3" style={{ alignItems: "flex-start", textAlign: "left" }}>
+            <i className="ti ti-refresh-alert" />
+            <span style={{ flex: 1 }}>{notice}</span>
+            <button type="button" className="btn btn-ghost btn-sm" onClick={() => setNotice(null)}>Dismiss</button>
           </div>
         )}
 
@@ -252,6 +266,36 @@ export default function BranchConfigTab() {
                     />
                   </div>
                 )}
+              </div>
+
+              {/* Salary Days Basis: divisor of the per-day salary used for LOP */}
+              <div className="flex flex-col gap-2 pt-3 border-t border-[var(--outline-v)]">
+                <div className="text-[13px] font-semibold" style={{ color: "var(--on-bg)" }}>Salary Days Basis</div>
+                <div style={{ maxWidth: 320 }}>
+                  <select className="field-input" value={current.salary_days_basis ?? "working_days"}
+                    onChange={e => set("salary_days_basis", e.target.value as SalaryDaysBasis)}>
+                    {(Object.keys(SALARY_DAYS_BASIS_LABELS) as SalaryDaysBasis[]).map(k => (
+                      <option key={k} value={k}>{SALARY_DAYS_BASIS_LABELS[k]}{k === "working_days" ? " (default)" : ""}</option>
+                    ))}
+                  </select>
+                </div>
+                <label className="flex items-center gap-2 text-[13px] mt-1" style={{ color: "var(--on-bg)" }}>
+                  <input type="checkbox" checked={current.lop_deduction_enabled ?? true}
+                    onChange={e => set("lop_deduction_enabled", e.target.checked)} />
+                  Deduct LOP from salary
+                </label>
+                <div className="text-[11px]" style={{ color: "var(--on-variant)" }}>
+                  When off, absences, unpaid leave, half days and late-mark LOP are still recorded and shown on the payslip,
+                  but no salary is deducted for them. Pay for days before joining / after the last working day is never
+                  included either way.
+                </div>
+                <div className="text-[11px]" style={{ color: "var(--on-variant)" }}>
+                  LOP per day = monthly salary ÷ salary days. <strong>Working days</strong>: the employee&apos;s working
+                  days in the payroll cycle from attendance (current method). <strong>Calendar days</strong>: all days from
+                  the cycle start to end date (28–31 for a calendar month). <strong>Fixed 30 days</strong>: always 30.
+                  Employees without LOP get their full monthly salary under every option. Applies to payroll computed or
+                  recomputed after saving; paid and closed payroll never changes.
+                </div>
               </div>
 
               {/* Payslip presentation for this branch (amounts unaffected) */}
