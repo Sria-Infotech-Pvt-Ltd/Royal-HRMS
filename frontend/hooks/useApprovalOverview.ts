@@ -3,6 +3,7 @@
 import { useMemo } from "react";
 import { useFetch } from "@/hooks/useFetch";
 import { usePermission } from "@/hooks/usePermission";
+import { useCurrentUser } from "@/hooks/useCurrentUser";
 import { API } from "@/lib/api/endpoints";
 import { summariseTeamApprovals, type KindCount } from "@/lib/approvalOverview";
 import type { PaginatedFaceRegistrations } from "@/types/faceRegistration";
@@ -45,10 +46,15 @@ export function useApprovalOverview({ includeTeam, includeFace }: Options): Appr
   const wfh = useFetch<WfhListResponse>(team(`${API.approvals.wfhRequests}?scope=team&page_size=100`, mayWfh));
   const expense = useFetch<ExpenseListResponse>(team(`${API.approvals.expenseList}?page_size=100`, mayExpense));
   const correction = useFetch<CorrectionListResponse>(team(`${API.attendance.corrections}?page_size=100`, mayCorrection));
-  const separation = useFetch<SeparationListResponse>(team(`${API.separation.list}?scope=team&page_size=100`, maySeparation));
+  // Separation is asked for everyone: the first approver is the employee's manager (often without separation.approve) and
+  // the server's team queue holds only requests the person is HR for or is named on as a stage's approver, never their own.
+  const separation = useFetch<SeparationListResponse>(team(`${API.separation.list}?scope=team&page_size=100`, true));
+  const separationRows = useMemo(() => (separation.data?.results ?? []).filter(row => !row.is_own), [separation.data]);
+  const user = useCurrentUser();
+  const showsSeparation = maySeparation || user?.can_manage_team === true || separationRows.length > 0;
   const approvable: ApprovalKind[] = [
     ...(mayLeave ? ["leave" as const] : []), ...(mayWfh ? ["wfh" as const] : []), ...(mayExpense ? ["expense" as const] : []),
-    ...(mayCorrection ? ["attendance_correction" as const] : []), ...(maySeparation ? ["separation" as const] : []),
+    ...(mayCorrection ? ["attendance_correction" as const] : []), ...(showsSeparation ? ["separation" as const] : []),
   ];
 
   const face = (suffix: string) => (includeFace ? `${API.attendance.faceRegistration.pending}?page_size=1${suffix}` : null);
@@ -60,8 +66,8 @@ export function useApprovalOverview({ includeTeam, includeFace }: Options): Appr
     ...(wfh.data?.results ?? []).map(wfhToItem),
     ...(expense.data?.results ?? []).map(expenseToItem),
     ...(correction.data?.results ?? []).map(correctionToItem),
-    ...(separation.data?.results ?? []).map(separationToItem),
-  ], [leave.data, wfh.data, expense.data, correction.data, separation.data]);
+    ...separationRows.map(separationToItem),
+  ], [leave.data, wfh.data, expense.data, correction.data, separationRows]);
 
   return {
     team: includeTeam ? summariseTeamApprovals(items, approvable) : [],

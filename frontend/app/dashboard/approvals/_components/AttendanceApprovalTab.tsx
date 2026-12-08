@@ -10,6 +10,7 @@ import EmployeeAttendanceRow, { type EmployeeRow } from "./EmployeeAttendanceRow
 import { formatDate } from "@/lib/formatDate";
 import AttendanceCycleSteps from "./AttendanceCycleSteps";
 import AttendanceTotals from "./AttendanceTotals";
+import AttendanceApprovalFooter, { type ApprovalMode } from "./AttendanceApprovalFooter";
 import { AttendanceApprovalStyles } from "./attendanceApprovalStyles";
 
 // ── Types ─────────────────────────────────────────────────────────────────────
@@ -44,6 +45,10 @@ interface CycleSummary {
     mgr_total_count: number;
     mgr_all_approved: boolean;
     current_user_pending: boolean;
+    /** A super admin may close L1 for the managers who have not signed (backend apps/payroll/attendance_override.py). */
+    l1_override_available?: boolean;
+    /** This person's approval needs a reason: a super admin, at L1 or L2 (backend signoff.approval_reason_required). */
+    reason_required?: boolean;
   };
   employees: EmployeeRow[];
 }
@@ -101,9 +106,14 @@ export default function AttendanceApprovalTab() {
   // at all (HR/Admin, gated server-side) is also allowed to approve L1
   // directly (backend's AttendanceApprovalView has the matching fallback).
   const noManagersConfigured = mgrTotalCount === 0;
-  const canDoL1 = (currentUserPending || noManagersConfigured) && !l1Done;
+  // A super admin whose own sign-off (if any) is done may close L1 for the managers still to sign; the server decides.
+  const isOnBehalf = !currentUserPending && !noManagersConfigured && Boolean(summary?.cycle.l1_override_available);
+  const canDoL1 = (currentUserPending || noManagersConfigured || isOnBehalf) && !l1Done;
   const canDoL2 = l1Done && !l2Done;
   const approvalLevel: 1 | 2 | null = canDoL1 ? 1 : canDoL2 ? 2 : null;
+  const approvalMode: ApprovalMode | null = approvalLevel === 2 ? "l2"
+    : approvalLevel === 1 ? (currentUserPending ? "own" : noManagersConfigured ? "noManagers" : "onBehalf")
+    : null;
 
   async function approve() {
     if (!selectedId || !approvalLevel) return;
@@ -112,7 +122,7 @@ export default function AttendanceApprovalTab() {
       await clientApi.post(API.payroll.approveAttendance(selectedId), {
         level: `L${approvalLevel}`,
         comment,
-        self_approve: selfApprove,
+        self_approve: approvalMode !== "onBehalf" && selfApprove,
       });
       setSuccessMsg(approvalLevel === 1 ? t("L1 attendance approval recorded.") : t("L2 attendance approval recorded."));
       setComment("");
@@ -271,45 +281,18 @@ export default function AttendanceApprovalTab() {
           )}
 
           {/* Approval footer */}
-          {approvalLevel && !summaryLoading && (
-            <div style={{ padding: "16px 20px", borderTop: "1px solid var(--outline-v)", background: "var(--bg)", display: "flex", flexDirection: "column", gap: 12 }}>
-              <div style={{ fontSize: 13, fontWeight: 600, color: "var(--on-bg)" }}>
-                <i className="ti ti-user-check" style={{ marginRight: 6, color: "var(--primary)" }} />
-                {approvalLevel === 1
-                  ? noManagersConfigured
-                    ? t("No managers have team-lead rights configured for this cycle — HR/Admin can approve L1 directly")
-                    : t("Your sign-off is required — review your team's attendance and approve")
-                  : t("HR (L2) — Final sign-off on attendance")}
-              </div>
-              <textarea
-                className="field-input"
-                rows={2}
-                placeholder={t("Add approval note (optional)…")}
-                value={comment}
-                onChange={e => setComment(e.target.value)}
-                style={{ resize: "vertical" }}
-              />
-              <label style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 12, color: "var(--on-variant)", cursor: "pointer" }}>
-                <input
-                  type="checkbox"
-                  checked={selfApprove}
-                  onChange={e => setSelfApprove(e.target.checked)}
-                />
-                {t("I also confirm my own attendance for this period is accurate (self-attested)")}
-              </label>
-              <div style={{ display: "flex", justifyContent: "flex-end" }}>
-                <button
-                  className="btn btn-filled"
-                  onClick={approve}
-                  disabled={approving || summaryLoading}
-                >
-                  {approving
-                    ? <><i className="ti ti-loader-2 animate-spin" /> {t("Approving…")}</>
-                    : <><i className="ti ti-check" /> {approvalLevel === 1 ? t("Approve L1 Attendance") : t("Approve L2 Attendance")}</>
-                  }
-                </button>
-              </div>
-            </div>
+          {approvalMode && !summaryLoading && (
+            <AttendanceApprovalFooter
+              mode={approvalMode}
+              pendingManagers={mgrTotalCount - mgrApprovedCount}
+              isReasonRequired={Boolean(summary?.cycle.reason_required)}
+              comment={comment}
+              onCommentChange={setComment}
+              isSelfApproved={selfApprove}
+              onSelfApprovedChange={setSelfApprove}
+              isApproving={approving}
+              onApprove={approve}
+            />
           )}
 
           {/* Waiting for other managers */}

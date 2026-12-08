@@ -28,16 +28,16 @@ class RememberMeTests(TestCase):
     def test_remembered_by_default(self):
         resp = self._login()
         self.assertEqual(resp.status_code, 200)
-        self.assertEqual(resp.cookies['royal_refresh_token']['max-age'], 604800)
-        self.assertEqual(resp.cookies['royal_access_token']['max-age'], 900)
+        self.assertEqual(resp.cookies['aira_refresh_token']['max-age'], 604800)
+        self.assertEqual(resp.cookies['aira_access_token']['max-age'], 900)
 
     def test_unticked_gives_session_cookies(self):
         resp = self._login(remember_me=False)
         self.assertEqual(resp.status_code, 200)
-        self.assertEqual(resp.cookies['royal_refresh_token']['max-age'], '')
-        self.assertEqual(resp.cookies['royal_access_token']['max-age'], '')
-        self.assertTrue(resp.cookies['royal_refresh_token']['httponly'])
-        lifetime = RefreshToken(resp.cookies['royal_refresh_token'].value)['exp'] - time.time()
+        self.assertEqual(resp.cookies['aira_refresh_token']['max-age'], '')
+        self.assertEqual(resp.cookies['aira_access_token']['max-age'], '')
+        self.assertTrue(resp.cookies['aira_refresh_token']['httponly'])
+        lifetime = RefreshToken(resp.cookies['aira_refresh_token'].value)['exp'] - time.time()
         self.assertLess(lifetime, 12 * 3600 + 60)   # the token itself, not only its cookie, is short-lived
 
     def test_refresh_keeps_the_choice(self):
@@ -47,12 +47,12 @@ class RememberMeTests(TestCase):
                 client = APIClient()
                 login = client.post(reverse('login'), {'email': 'remember@test.com', 'password': PASSWORD,
                                                        'remember_me': remember}, format='json')
-                client.cookies['royal_refresh_token'] = login.cookies['royal_refresh_token'].value
+                client.cookies['aira_refresh_token'] = login.cookies['aira_refresh_token'].value
                 resp = client.post(reverse('token-refresh'), {}, format='json')
                 self.assertEqual(resp.status_code, 200)
-                self.assertEqual(resp.cookies['royal_access_token']['max-age'], 900 if remember else '')
-                self.assertEqual(resp.cookies['royal_refresh_token']['max-age'], expected)   # rotation is on: always re-set
-                lifetime = RefreshToken(resp.cookies['royal_refresh_token'].value)['exp'] - time.time()
+                self.assertEqual(resp.cookies['aira_access_token']['max-age'], 900 if remember else '')
+                self.assertEqual(resp.cookies['aira_refresh_token']['max-age'], expected)   # rotation is on: always re-set
+                lifetime = RefreshToken(resp.cookies['aira_refresh_token'].value)['exp'] - time.time()
                 if remember:
                     self.assertGreater(lifetime, 6 * 86400)
                 else:

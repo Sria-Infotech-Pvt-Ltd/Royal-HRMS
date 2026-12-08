@@ -68,6 +68,8 @@ export interface SeparationRequest {
   can_edit:                   boolean;
   can_delete:                 boolean;
   is_own:                     boolean; // true when the viewer is the employee this request is for
+  /** The viewer raised this request, so another approver has to approve, clear or finalise it (requester ≠ approver). */
+  is_requester_blocked?:      boolean;
   created_at:                 string; // ISO datetime
 }
 

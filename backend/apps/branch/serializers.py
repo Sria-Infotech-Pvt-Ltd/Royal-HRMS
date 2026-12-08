@@ -26,6 +26,15 @@ class CitySerializer(serializers.ModelSerializer):
         fields = ['id', 'name', 'state', 'state_name', 'is_active']
 
 
+class BranchOptionSerializer(serializers.ModelSerializer):
+    """A company code as a picker needs it, for someone who may hire but not view company codes: no address, GST, HR
+    contact, coordinates or headcount."""
+
+    class Meta:
+        model  = Branch
+        fields = ['id', 'branch_code', 'branch_name', 'status']
+
+
 class BranchSerializer(serializers.ModelSerializer):
     state_name = serializers.CharField(source='state.name', read_only=True)
     city_name  = serializers.CharField(source='city.name', read_only=True)

@@ -570,12 +570,12 @@ CSRF_TRUSTED_ORIGINS = env.list('CSRF_TRUSTED_ORIGINS', default=[])
 # views; DRF only re-enables a CSRF check itself when SessionAuthentication is
 # the authenticating class (SessionAuthentication.enforce_csrf()). This app's
 # DEFAULT_AUTHENTICATION_CLASSES is apps.accounts.authentication.CookieJWTAuthentication
-# (see below), which reads the JWT straight from the httpOnly royal_access_token
+# (see below), which reads the JWT straight from the httpOnly aira_access_token
 # cookie — so that CSRF check path never runs, and no separate CSRF token is
 # issued or verified anywhere in this stack.
 #
 # The only thing preventing a cross-site page from riding that cookie into a
-# state-changing request is SameSite=Lax on royal_access_token/royal_refresh_token
+# state-changing request is SameSite=Lax on aira_access_token/aira_refresh_token
 # (set in accounts/views.py's LoginView/TokenRefreshAPIView) — every modern
 # browser withholds a Lax cookie from cross-site POST/PUT/PATCH/DELETE and from
 # any cross-site fetch/XHR regardless of method, which covers this API (JSON,

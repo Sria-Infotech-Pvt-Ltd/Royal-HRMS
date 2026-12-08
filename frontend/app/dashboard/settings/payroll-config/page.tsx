@@ -13,6 +13,7 @@ import SalaryStructuresTab from "./_components/SalaryStructuresTab";
 import StatutoryConfigTab from "./_components/StatutoryConfigTab";
 import BranchConfigTab from "./_components/BranchConfigTab";
 import AllowanceCatalogueTab from "./_components/AllowanceCatalogueTab";
+import CommitteeApprovalSettings from "./_components/CommitteeApprovalSettings";
 
 type TabId = "run" | "structures" | "allowances" | "statutory" | "branch";
 
@@ -31,6 +32,8 @@ export default function PayrollConfigPage() {
   const [saving, setSaving] = useState(false);
   const [saveMsg, setSaveMsg] = useState<{ text: string; isError: boolean } | null>(null);
   const canEditPayroll = usePermission("payroll.edit");
+  // The committee check is a settings admin's call (the server refuses anyone else), and saving needs payroll.edit too.
+  const canEditCommittee = usePermission("settings.edit") && canEditPayroll;
 
   const { data: settings, loading, refetch } = useFetch<PayrollSettings>(API.payroll.settings);
 
@@ -222,6 +225,14 @@ export default function PayrollConfigPage() {
                   </div>
                 </div>
               </div>
+
+              <CommitteeApprovalSettings
+                isEnabled={draft.committee_approval_enabled ?? false}
+                requiredApprovals={draft.committee_l1_required_approvals ?? 1}
+                canEdit={canEditCommittee}
+                onEnabledChange={isEnabled => set("committee_approval_enabled", isEnabled)}
+                onRequiredApprovalsChange={count => set("committee_l1_required_approvals", count)}
+              />
 
               {/* EPF / Statutory Rates */}
               <div className="px-5 py-5 border-b border-[var(--outline-v)]">

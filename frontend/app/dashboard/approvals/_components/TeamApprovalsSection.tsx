@@ -20,6 +20,8 @@ import ApprovalsToolbar from "./ApprovalsToolbar";
 import ApprovalsTable from "./ApprovalsTable";
 import RequestDetailDrawer from "./RequestDetailDrawer";
 import BulkConfirmModal from "./BulkConfirmModal";
+import SeparationStageDecision, { actionableStageId, type SeparationDecisionTarget } from "./SeparationStageDecision";
+import type { SeparationRequest } from "@/types/separation";
 import { confirmDialog } from "@/components/DialogProvider";
 import type { ApprovalLinkFilters } from "@/lib/approvalLink";
 
@@ -66,7 +68,8 @@ export default function TeamApprovalsSection({ initialFilters }: { initialFilter
     ...(leaveRaw?.results ?? []).map(leaveToItem),
     ...(expenseRaw?.results ?? []).map(expenseToItem),
     ...(correctionRaw?.results ?? []).map(correctionToItem),
-    ...(separationRaw?.results ?? []).map(separationToItem),
+    // A person's own separation is never theirs to approve (the server's team queue leaves it out too).
+    ...(separationRaw?.results ?? []).filter(row => !row.is_own).map(separationToItem),
     ...(wfhRaw?.results ?? []).map(wfhToItem),
   ], [leaveRaw, expenseRaw, correctionRaw, separationRaw, wfhRaw]);
 
@@ -151,17 +154,21 @@ export default function TeamApprovalsSection({ initialFilters }: { initialFilter
   const [modal,  setModal]  = useState<ModalState | null>(null);
   const [saving, setSaving] = useState(false);
   const [apiErr, setApiErr] = useState("");
+  const [separationDecision, setSeparationDecision] = useState<SeparationDecisionTarget | null>(null);
 
   function handleApproveClick(item: ApprovalItem) { dispatchAction(item, "approve"); }
   function handleRejectClick(item: ApprovalItem)  { dispatchAction(item, "reject"); }
 
   async function dispatchAction(item: ApprovalItem, action: "approve" | "reject") {
     setDrawerItem(null);
-    // Separation approval is per-stage (Manager, then HR/Branch Admin) rather
-    // than a single yes/no decision, so it's actioned on its own detail page
-    // (which already has the full stage/clearance UI) instead of this modal.
+    // Separation approval is per stage (Manager, then HR/Branch Admin): ✓ / ✗ decide the stage waiting on this person, in
+    // the same dialog as the separation's own page. With no stage of theirs (should not happen, the buttons are then
+    // disabled) the full page opens instead.
     if (item.kind === "separation") {
-      router.push(`/dashboard/separation/${item.id}`);
+      const request = item.raw as SeparationRequest;   // separationToItem keeps the separation API row as raw
+      const stageId = actionableStageId(request);
+      if (stageId) setSeparationDecision({ request, stageId, action });
+      else router.push(`/dashboard/separation/${item.id}`);
       return;
     }
     if (item.kind === "attendance_correction") {
@@ -374,6 +381,14 @@ export default function TeamApprovalsSection({ initialFilters }: { initialFilter
           onConfirm={handleModalConfirm}
           onClose={() => { setModal(null); setApiErr(""); }}
           saving={saving}
+        />
+      )}
+
+      {separationDecision && (
+        <SeparationStageDecision
+          target={separationDecision}
+          onClose={() => setSeparationDecision(null)}
+          onDecided={refetchSeparation}
         />
       )}
 

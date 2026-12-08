@@ -21,7 +21,7 @@ _VIEW_AS_ALLOWED_SECONDS = 60
 class CookieJWTAuthentication(_JWTAuthentication):
     """
     Authenticates via two sources in priority order:
-    1. httpOnly cookie 'royal_access_token' — web browsers
+    1. httpOnly cookie 'aira_access_token' (services_session.ACCESS_COOKIE) — web browsers
     2. Authorization: Bearer <token> header — Flutter mobile
 
     A request may also carry `X-View-As-Employee: <employee uuid>`. For a signed-in person who holds
@@ -32,7 +32,8 @@ class CookieJWTAuthentication(_JWTAuthentication):
 
     def authenticate(self, request):
         # 1. Cookie (web browsers — token is never readable by JS)
-        raw_token = request.COOKIES.get('royal_access_token')
+        from apps.accounts.services_session import ACCESS_COOKIE
+        raw_token = request.COOKIES.get(ACCESS_COOKIE)
 
         # 2. Authorization header (Flutter mobile — no cookie support)
         if not raw_token:

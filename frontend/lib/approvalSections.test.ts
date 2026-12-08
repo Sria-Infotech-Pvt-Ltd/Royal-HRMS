@@ -29,6 +29,13 @@ describe("approvalSectionsFor", () => {
     expect(tab).toEqual({ key: "timesheets", label: "Timesheets", icon: "ti-clock-check" });
   });
 
+  it("gives Payslip Queries to the people who answer them, after Payroll Committee, and to nobody else", () => {
+    expect(keys({ ...NONE, canAnswerPayslipQueries: true })).toEqual(["overview", "payslip_queries"]);
+    expect(keys({ ...NONE, canReviewPayroll: true, canAnswerPayslipQueries: true, canApproveTimesheets: true }))
+      .toEqual(["overview", "payroll_committee", "payslip_queries", "timesheets"]);
+    expect(keys({ ...NONE, canApprove: true, canApproveAttendance: true })).not.toContain("payslip_queries");
+  });
+
   it("shows Face Registration only to people who can approve it, never as a side effect of leave approval", () => {
     expect(keys({ ...NONE, canApprove: true })).not.toContain("face_registration");
   });
@@ -36,6 +43,14 @@ describe("approvalSectionsFor", () => {
   it("puts My Approvals first and keeps the existing tab order, with Timesheets after Attendance", () => {
     expect(keys({ canApprove: true, canApproveAttendance: true, canApproveTimesheets: true, canSeePersonnel: true, canApproveFace: true }))
       .toEqual(["overview", "approvals", "attendance", "timesheets", "personnel", "face_registration"]);
+  });
+
+  it("gives the Payroll Committee tab to committee members only, right after Attendance Approval", () => {
+    expect(keys({ ...NONE, canReviewPayroll: true })).toEqual(["overview", "payroll_committee"]);
+    expect(keys({ ...NONE, canApproveAttendance: true, canReviewPayroll: true })).toEqual(["overview", "attendance", "payroll_committee"]);
+    expect(keys({ ...NONE, canApproveAttendance: true })).not.toContain("payroll_committee");
+    expect(sectionFromLink("payroll_committee", approvalSectionsFor({ ...NONE, canReviewPayroll: true }))).toBe("payroll_committee");
+    expect(sectionFromLink("payroll_committee", approvalSectionsFor({ ...NONE, canApprove: true }))).toBeNull();
   });
 
   it("shows the overview, and no extra tab, to someone whose only duty is answering HR Help tickets", () => {

@@ -12,7 +12,7 @@ from core.responses import error, first_error, get_client_ip, success
 
 from apps.accounts.models import AuditLog
 from apps.branch.models import Branch, City, State
-from apps.branch.serializers import BranchSerializer, CitySerializer, StateSerializer
+from apps.branch.serializers import BranchOptionSerializer, BranchSerializer, CitySerializer, StateSerializer
 from apps.branch.services_cities import ensure_state_districts
 from apps.branch.geo import coordinate_errors, location_warnings
 from apps.branch.utils import (
@@ -108,7 +108,12 @@ class BranchListCreateView(APIView):
     permission_classes = [IsAuthenticated]
 
     def get(self, request):
-        if not _has_perm(request.user, 'branches.view'):
+        may_view = _has_perm(request.user, 'branches.view')
+        # Hiring needs a Company Code (the Hire wizard's Employment step requires one), so whoever may hire can list them,
+        # in the same scope, but as names only: without branches.view the list came back refused and the wizard's Company
+        # code dropdown just said "No matches".
+        names_only = not may_view and _has_perm(request.user, 'employees.create')
+        if not (may_view or names_only):
             return error(_PERM_DENIED, http_status=status.HTTP_403_FORBIDDEN)
         qs = Branch.objects.select_related('state', 'city', 'gst_registration', 'hr').all()
         # Same scoping already applied to editing a branch (_branch_out_of_scope)
@@ -142,17 +147,20 @@ class BranchListCreateView(APIView):
         paginator = Paginator(qs, page_size)
         page_obj  = paginator.get_page(page_num)
 
-        branch_counts = branch_employee_counts()
+        if names_only:
+            results = BranchOptionSerializer(page_obj.object_list, many=True).data
+        else:
+            results = BranchSerializer(
+                page_obj.object_list, many=True,
+                context={'branch_counts': branch_employee_counts()},
+            ).data
 
         return success('Company Codes retrieved successfully.', data={
             'count':       paginator.count,
             'page':        page_obj.number,
             'page_size':   page_size,
             'total_pages': paginator.num_pages,
-            'results':     BranchSerializer(
-                page_obj.object_list, many=True,
-                context={'branch_counts': branch_counts},
-            ).data,
+            'results':     results,
         })
 
     def post(self, request):

@@ -8,6 +8,9 @@ export interface PayrollSettings {
   default_working_days_per_month: number;
   enable_reimbursements: boolean;
   enable_bonuses: boolean;
+  /** Calculated payroll needs payroll committee approval before payslips are dispatched. Only a settings admin may change it. */
+  committee_approval_enabled: boolean;
+  committee_l1_required_approvals: number;
   basic_pay_visible_lines: string[];
   eps_rate: string;
   edli_rate: string;
@@ -174,6 +177,10 @@ export interface PayrollCycle {
   l2_approver_name: string | null;
   attendance_l1_approved_at: string | null;
   attendance_l2_approved_at: string | null;
+  processed_by_name: string | null;
+  processed_at: string | null;
+  /** Set when the payroll committee approved the current calculation; cleared by every recalculation. */
+  committee_l1_approved_at: string | null;
   query_window_closes_at: string | null;
   paid_at: string | null;
   cancelled_at: string | null;
@@ -194,6 +201,8 @@ export interface ManagerApproval {
   manager_email: string;
   approved_at: string | null;
   self_approved_at: string | null;
+  /** Set when a super admin signed this row for the manager (backend apps/payroll/attendance_override.py); `note` is then their reason. */
+  approved_on_behalf_by_name?: string | null;
   note: string;
   created_at: string;
   updated_at: string;
@@ -205,6 +214,13 @@ export interface ManagerApprovalStatus {
   total_count: number;
   all_approved: boolean;
   current_user_pending: boolean;
+}
+
+/** One cycle of GET payroll/cycles/pending-approval/ (the fields the Approvals overview counts with). */
+export interface PendingSignoffCycle {
+  id: string;
+  /** The signed-in person can act on it now: their own sign-off is open, or, for HR, the cycle is waiting on HR. */
+  awaits_me: boolean;
 }
 
 export interface EmployeePayslip {
@@ -257,6 +273,14 @@ export interface PayslipQuery {
   payslip: string;
   raised_by: string;
   raised_by_name: string;
+  /** Context for whoever answers: whose payslip, which period, its net pay and where it stands. */
+  employee_id_code: string;
+  branch_name: string | null;
+  cycle_start: string;
+  cycle_end: string;
+  net_pay: string;
+  payslip_status: EmployeePayslip["status"];
+  query_deadline: string | null;
   description: string;
   status: "open" | "resolved";
   resolved_by: string | null;

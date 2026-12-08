@@ -4,6 +4,7 @@ from datetime import timedelta
 from decimal import Decimal, InvalidOperation
 
 from django.db import models as django_models
+from django.db import transaction
 from django.utils import timezone
 from django.shortcuts import get_object_or_404
 from django.http import HttpResponse
@@ -11,17 +12,19 @@ from rest_framework.views import APIView
 from rest_framework.permissions import IsAuthenticated
 from core.permissions import HasCompletedOnboardingStatus
 
-from core.responses import success, error
+from core.responses import success, error, get_client_ip
 from core.pagination import paginate, paginated_data
 from core.permissions import has_perm as _has_perm
+from apps.accounts.models import AuditLog
 from apps.branch.models import Branch
 from apps.payroll.models import (
     PayrollCycle,
     EmployeePayslip,
-    PayslipQuery,
     PayrollSettings,
 )
-from apps.payroll.serializers import EmployeePayslipSerializer, PayslipQuerySerializer
+from apps.payroll.serializers import EmployeePayslipSerializer
+from apps.payroll.notifications import notify_payslips_dispatched
+from apps.payroll.services_committee import dispatch_block_reason
 from apps.payroll.views.shared import _is_admin
 from apps.payroll.views.employee_salary import _resolve_employee
 
@@ -352,6 +355,11 @@ class DispatchPayslipsView(APIView):
         cycle = get_object_or_404(PayrollCycle, pk=cycle_pk)
         if cycle.status != PayrollCycle.STATUS_PAYSLIPS_GENERATED:
             return error('Payslips must be generated before dispatching.')
+        # Payroll committee (L1) gate: the only way out of payslips_generated, so the salary transfer and "mark as paid" are
+        # gated by it too (services_committee.py).
+        committee_block = dispatch_block_reason(cycle)
+        if committee_block:
+            return error(committee_block, http_status=409)
 
         settings_obj = PayrollSettings.objects.first()
         window_hours = settings_obj.employee_query_window_hours if settings_obj else 24
@@ -359,14 +367,25 @@ class DispatchPayslipsView(APIView):
         now = timezone.now()
         deadline = now + timedelta(hours=window_hours)
 
-        cycle.payslips.filter(status=EmployeePayslip.STATUS_DRAFT).update(
-            status=EmployeePayslip.STATUS_SENT,
-            sent_at=now,
-            query_deadline=deadline,
-        )
-        cycle.status = PayrollCycle.STATUS_QUERY_WINDOW_OPEN
-        cycle.query_window_closes_at = deadline
-        cycle.save(update_fields=['status', 'query_window_closes_at', 'updated_at'])
+        dispatched_ids = list(cycle.payslips.filter(status=EmployeePayslip.STATUS_DRAFT).values_list('id', flat=True))
+        with transaction.atomic():
+            EmployeePayslip.objects.filter(pk__in=dispatched_ids).update(
+                status=EmployeePayslip.STATUS_SENT,
+                sent_at=now,
+                query_deadline=deadline,
+            )
+            cycle.status = PayrollCycle.STATUS_QUERY_WINDOW_OPEN
+            cycle.query_window_closes_at = deadline
+            cycle.save(update_fields=['status', 'query_window_closes_at', 'updated_at'])
+            AuditLog.objects.create(
+                user=request.user, action='payslips_dispatched', module='payroll', object_id=str(cycle.id),
+                branch=cycle.branch.branch_name if cycle.branch else '',
+                changes={'payslip_count': len(dispatched_ids), 'query_deadline': deadline.isoformat(),
+                         'emailed_with_pdf_attached': True},
+                ip_address=get_client_ip(request),
+            )
+            # Each employee: a bell notice now, and an email with their payslip PDF attached once this commits.
+            notify_payslips_dispatched(dispatched_ids)
 
         logger.info(
             'Payslips dispatched for cycle %s by %s. Query window closes %s',
@@ -397,9 +416,10 @@ class MyPayslipsView(APIView):
         if blocked:
             return error(blocked, http_status=403)
 
+        # A draft is not the employee's yet (the payroll committee can still change it): it appears once dispatched.
         payslips = EmployeePayslip.objects.filter(
             employee=request.user,
-        ).select_related('cycle').order_by('-cycle__cycle_start')
+        ).exclude(status=EmployeePayslip.STATUS_DRAFT).select_related('cycle').order_by('-cycle__cycle_start')
 
         page_obj, paginator = paginate(payslips, request)
         serializer = EmployeePayslipSerializer(page_obj.object_list, many=True)
@@ -439,9 +459,7 @@ class MyPayslipPdfView(APIView):
     permission_classes = [IsAuthenticated, HasCompletedOnboardingStatus]
 
     def get(self, request, pk):
-        from datetime import date
-        from apps.accounts.utils import get_company_financial_year_config, get_fy_start_year
-        from apps.payroll.services_payslip_pdf import render_payslip_pdf
+        from apps.payroll.services_payslip_pdf import payslip_pdf_file
 
         if not _has_perm(request.user, 'payroll.view_own'):
             return error('You do not have permission to view payslips.', http_status=403)
@@ -449,38 +467,9 @@ class MyPayslipPdfView(APIView):
         if blocked:
             return error(blocked, http_status=403)
 
-        payslip = get_object_or_404(EmployeePayslip, pk=pk, employee=request.user)
-
-        # Real YTD figures for the same FY the payslip falls in — mirrors
-        # the frontend's own computeYtd() so the PDF's YTD section always
-        # matches what the Payslips screen shows.
-        config = get_company_financial_year_config()
-        fy_start_year = get_fy_start_year(payslip.cycle.cycle_start, config['financial_year_start_month'])
-        month_names = [
-            'January', 'February', 'March', 'April', 'May', 'June',
-            'July', 'August', 'September', 'October', 'November', 'December',
-        ]
-        fy_start_month = month_names.index(config['financial_year_start_month']) + 1
-        fy_start_date = date(fy_start_year, fy_start_month, 1)
-
-        ytd_qs = EmployeePayslip.objects.filter(
-            employee=request.user, cycle__cycle_start__gte=fy_start_date,
-            cycle__cycle_start__lte=payslip.cycle.cycle_start,
-        )
-        ytd_agg = ytd_qs.aggregate(
-            gross=django_models.Sum('gross_earnings'),
-            net=django_models.Sum('net_pay'),
-            income_tax=django_models.Sum('income_tax'),
-        )
-        ytd = {
-            'gross': ytd_agg['gross'] or 0,
-            'net': ytd_agg['net'] or 0,
-            'income_tax': ytd_agg['income_tax'] or 0,
-            'periods': ytd_qs.count(),
-        }
-
-        pdf_bytes = render_payslip_pdf(payslip, ytd=ytd)
-        filename = f'payslip-{payslip.cycle.cycle_start.strftime("%Y-%m")}.pdf'
+        # A draft is not the employee's yet: the payroll committee can still change it. It is theirs once dispatched.
+        payslip = get_object_or_404(EmployeePayslip.objects.exclude(status=EmployeePayslip.STATUS_DRAFT), pk=pk, employee=request.user)
+        filename, pdf_bytes = payslip_pdf_file(payslip)
         response = HttpResponse(pdf_bytes, content_type='application/pdf')
         response['Content-Disposition'] = f'attachment; filename="{filename}"'
         return response
@@ -565,75 +554,3 @@ class LogPayslipDownloadView(APIView):
         return success('Download recorded.')
 
 
-class PayslipQueryListView(APIView):
-    """Employee raises a query / HR lists all open queries."""
-
-    permission_classes = [IsAuthenticated]
-
-    def get(self, request):
-        if _has_perm(request.user, 'payroll.view'):
-            queries = PayslipQuery.objects.filter(
-                status=PayslipQuery.STATUS_OPEN,
-            ).select_related('payslip', 'payslip__employee', 'raised_by').order_by('-created_at')
-        else:
-            queries = PayslipQuery.objects.filter(
-                raised_by=request.user,
-            ).select_related('payslip').order_by('-created_at')
-
-        serializer = PayslipQuerySerializer(queries, many=True)
-        return success('Queries retrieved.', serializer.data)
-
-    def post(self, request):
-        if not _has_perm(request.user, 'payroll.view_own'):
-            return error('You do not have permission to view payslips.', http_status=403)
-
-        payslip_id = request.data.get('payslip')
-        description = request.data.get('description', '').strip()
-
-        if not payslip_id or not description:
-            return error('payslip and description are required.')
-
-        payslip = get_object_or_404(EmployeePayslip, pk=payslip_id, employee=request.user)
-
-        if payslip.status not in [EmployeePayslip.STATUS_SENT, EmployeePayslip.STATUS_ACKNOWLEDGED]:
-            return error('Queries can only be raised on sent payslips.')
-
-        if payslip.query_deadline and timezone.now() > payslip.query_deadline:
-            return error('The query window for this payslip has closed.')
-
-        query = PayslipQuery.objects.create(
-            payslip=payslip,
-            raised_by=request.user,
-            description=description,
-        )
-        payslip.status = EmployeePayslip.STATUS_QUERIED
-        payslip.save(update_fields=['status', 'updated_at'])
-
-        logger.info('Payslip query raised by %s on payslip %s', request.user.email, payslip_id)
-        return success('Query raised.', PayslipQuerySerializer(query).data, http_status=201)
-
-
-class PayslipQueryResolveView(APIView):
-    """HR resolves an open payslip query."""
-
-    permission_classes = [IsAuthenticated]
-
-    def post(self, request, pk):
-        if not _has_perm(request.user, 'payroll.edit'):
-            return error('Only HR admin can resolve queries.', http_status=403)
-
-        query = get_object_or_404(PayslipQuery, pk=pk, status=PayslipQuery.STATUS_OPEN)
-        resolution_note = request.data.get('resolution_note', '').strip()
-        if not resolution_note:
-            return error('resolution_note is required.')
-
-        query.status = PayslipQuery.STATUS_RESOLVED
-        query.resolved_by = request.user
-        query.resolution_note = resolution_note
-        query.save(update_fields=['status', 'resolved_by', 'resolution_note', 'updated_at'])
-
-        query.payslip.status = EmployeePayslip.STATUS_RESOLVED
-        query.payslip.save(update_fields=['status', 'updated_at'])
-
-        logger.info('Query %s resolved by %s', pk, request.user.email)
-        return success('Query resolved.', PayslipQuerySerializer(query).data)

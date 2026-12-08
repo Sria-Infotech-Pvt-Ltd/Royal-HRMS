@@ -11,6 +11,7 @@ import EarningsDeductionsStep from "./EarningsDeductionsStep";
 import ReimbBonusesStep       from "./ReimbBonusesStep";
 import CalculationStep        from "./CalculationStep";
 import ValidationStep         from "./ValidationStep";
+import CommitteeApprovalStep  from "./CommitteeApprovalStep";
 import PayslipsStep           from "./PayslipsStep";
 import BankTransferStep       from "./BankTransferStep";
 
@@ -62,6 +63,8 @@ export default function RunPayrollWizard({
   const jumped = useRef(false);
 
   const showReimb = !!(settings?.enable_reimbursements || settings?.enable_bonuses);
+  // Payroll committee (L1) review of the calculated pay, before payslips go out (Settings > Payroll Configuration).
+  const showCommittee = settings?.committee_approval_enabled === true;
 
   const STEPS: StepDef[] = [
     { key: "period",     label: "Period Setup",    icon: "ti-calendar"      },
@@ -70,6 +73,7 @@ export default function RunPayrollWizard({
     ...(showReimb ? [{ key: "reimb", label: "Reimb. & Bonuses", icon: "ti-gift" }] : []),
     { key: "calc",       label: "Calculation",     icon: "ti-calculator"    },
     { key: "validation", label: "Validation",      icon: "ti-shield-check"  },
+    ...(showCommittee ? [{ key: "committee", label: "Committee", icon: "ti-users-group" }] : []),
     { key: "payslips",   label: "Payslips",        icon: "ti-file-invoice"  },
     { key: "paid",       label: "Mark as Paid",    icon: "ti-circle-check"  },
   ];
@@ -181,6 +185,9 @@ export default function RunPayrollWizard({
       )}
       {currentKey === "validation" && cycleId && (
         <ValidationStep cycleId={cycleId} onNext={next} onBack={back} />
+      )}
+      {currentKey === "committee" && cycleId && (
+        <CommitteeApprovalStep cycleId={cycleId} onNext={next} onBack={back} />
       )}
       {currentKey === "payslips" && cycleId && (
         <PayslipsStep cycleId={cycleId} onNext={next} onBack={back} />

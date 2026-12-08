@@ -7,10 +7,10 @@ description: Security review checklist for AIRA HRMS - OWASP ASVS Level 2 areas,
 Mark each item PASS / FAIL / N/A with evidence (file:line or a request you ran against a LOCAL or staging server).
 
 ## Authentication and session (ASVS V2, V3)
-- [ ] Tokens only in httpOnly cookies (`royal_access_token`, `royal_refresh_token`); none in localStorage or response bodies.
+- [ ] Tokens only in httpOnly cookies (`aira_access_token`, `aira_refresh_token`); none in localStorage or response bodies.
 - [ ] `secure=not settings.DEBUG` on every `set_cookie`; SameSite=Lax; access 15 min, refresh 7 days.
 - [ ] Login, OTP and forgot-password are rate limited (`apps/accounts/throttles.py`).
-- [ ] Route guards in `frontend/proxy.ts` read the signed JWT, not the unsigned `royal_hrms_user` cookie.
+- [ ] Route guards in `frontend/proxy.ts` read the signed JWT, not the unsigned `aira_hrms_user` cookie.
 ## Access control (ASVS V4) - the highest-risk area
 - [ ] Every view sets `permission_classes` and checks `has_perm`; every object lookup is scoped (branch / reporting line).
 - [ ] No IDOR: another employee's id in the URL returns 404/403 (profile, payslip, documents, salary).

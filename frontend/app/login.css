@@ -8,6 +8,8 @@
 /* ── Desktop: a deep-blue office backdrop; the hero on the left, the sign-in card on the right, the "How AIRA Supports You" strip
    along the bottom and a slim footer under it. The page scrolls if a short screen cannot hold it all, so nothing is ever clipped. ── */
 .login-page-root {
+  /* How much the page is scaled down on laptop screens (set in the media queries below); 1 = actual size */
+  --login-zoom: 1;
   /* body has overflow: hidden (globals.css), so this box is the page's scroller: a fixed height with its own vertical scroll */
   height: 100vh;
   height: 100dvh;
@@ -15,14 +17,32 @@
   overflow-y: auto;
   display: flex;
   flex-direction: column;
-  gap: 22px;
-  padding: 26px clamp(20px, 3vw, 48px) 18px;
+  gap: calc(22px * var(--login-zoom));
+  padding: calc(26px * var(--login-zoom)) calc(clamp(20px, 3vw, 48px) * var(--login-zoom)) calc(18px * var(--login-zoom));
   color: #fff;
   background:
     radial-gradient(ellipse at 72% 8%, rgba(147, 197, 253, 0.32), transparent 38%),
     radial-gradient(ellipse at 18% 78%, rgba(59, 130, 246, 0.22), transparent 42%),
     radial-gradient(ellipse at 96% 60%, rgba(191, 219, 254, 0.28), transparent 34%),
     linear-gradient(160deg, #0a1a45 0%, #10306f 46%, #2c5aa8 78%, #b9cdef 100%);
+}
+
+/* The hero + card row, the strip and the footer are drawn at --login-zoom. The root itself is not zoomed: it holds the full-screen
+   height and the scroll, which must stay at the real window size. */
+.login-page-root > * {
+  zoom: var(--login-zoom);
+}
+
+/* Laptop screens: the full desktop design (the photo between the headline and the value cards) needs 1560px of width. At 100% browser
+   zoom a typical laptop window is narrower (1366–1536px), so rather than switching to the stacked layout the page is drawn smaller,
+   exactly as it looks at 90% (or 80%) browser zoom: same content, same design. The narrower layout in login-hero.css takes over only
+   below 1248px, where even 80% would not leave room. */
+@media (min-width: 1404px) and (max-width: 1559px) {
+  .login-page-root { --login-zoom: 0.9; }
+}
+
+@media (min-width: 1248px) and (max-width: 1403px) {
+  .login-page-root { --login-zoom: 0.8; }
 }
 
 .login-layout {

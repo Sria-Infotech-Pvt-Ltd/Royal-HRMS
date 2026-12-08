@@ -27,14 +27,14 @@ class TokenRefreshResilienceTests(TestCase):
     def post(self, refresh: str | None = None):
         client = APIClient(raise_request_exception=False)
         if refresh is not None:
-            client.cookies['royal_refresh_token'] = refresh
+            client.cookies['aira_refresh_token'] = refresh
         return client.post(self.url, {}, format='json')
 
     def test_a_good_refresh_token_is_accepted_and_rotated(self):
         response = self.post(self.refresh)
         self.assertEqual(response.status_code, 200, response.content)
-        self.assertIn('royal_access_token', response.cookies)
-        self.assertIn('royal_refresh_token', response.cookies)
+        self.assertIn('aira_access_token', response.cookies)
+        self.assertIn('aira_refresh_token', response.cookies)
         self.assertEqual(BlacklistedToken.objects.count(), 1)
 
     def test_a_database_failure_is_a_503_not_a_401(self):
@@ -42,7 +42,7 @@ class TokenRefreshResilienceTests(TestCase):
             response = self.post(self.refresh)
         self.assertEqual(response.status_code, 503)
         self.assertEqual(response.json()['status'], 'error')
-        self.assertNotIn('royal_access_token', response.cookies)         # nothing half-issued
+        self.assertNotIn('aira_access_token', response.cookies)         # nothing half-issued
 
     def test_the_same_refresh_token_works_once_the_database_is_back(self):
         with patch.object(RefreshToken, 'blacklist', side_effect=OperationalError('server closed the connection unexpectedly')):
@@ -50,7 +50,7 @@ class TokenRefreshResilienceTests(TestCase):
         self.assertEqual(BlacklistedToken.objects.count(), 0)            # the failed attempt consumed nothing
         recovered = self.post(self.refresh)                              # the frontend's next attempt
         self.assertEqual(recovered.status_code, 200, recovered.content)
-        self.assertIn('royal_access_token', recovered.cookies)
+        self.assertIn('aira_access_token', recovered.cookies)
 
     def test_several_failures_in_a_row_still_leave_the_session_recoverable(self):
         with patch.object(RefreshToken, 'blacklist', side_effect=OperationalError('could not translate host name')):

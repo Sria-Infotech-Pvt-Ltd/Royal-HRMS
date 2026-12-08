@@ -75,6 +75,17 @@ def _user_branch(user) -> str:
     return (getattr(user, 'branch', '') or '').strip()
 
 
+def _is_stage_approver(user, sep_request) -> bool:
+    """Named as the approver of one of the request's stages (the employee's manager, often found from the org chart, or their
+    assigned HR). That person may decide the stage without separation.approve (_can_action_stage), so they may also see it."""
+    return any(stage.approver_id == user.id for stage in sep_request.approval_stages.all())
+
+
+def _assigned_stage_filter(user) -> Q:
+    """The queue counterpart of _is_stage_approver: requests with a stage naming this person, never their own request."""
+    return Q(approval_stages__approver=user) & ~Q(employee=user)
+
+
 def _approval_scope_filter(user) -> Q:
     """Scope filter for the HR/manager separation queue — excludes the viewer's own requests."""
     if _has_perm(user, 'settings.edit'):
@@ -152,8 +163,15 @@ class SeparationRequestListCreateView(APIView):
             if not target_employee:
                 return error('Employee not found.', http_status=status.HTTP_404_NOT_FOUND)
             queryset = qs_base.filter(employee=target_employee)
-        elif scope == 'team' and has_manage:
-            queryset = qs_base.filter(_approval_scope_filter(request.user))
+        elif scope == 'team':
+            # The approval queue. HR (separation.approve) sees its branch / direct-report scope; on top of that, anyone named
+            # as a stage's approver sees that request even without the permission. A manager found from the org chart (not
+            # the employee's "Reporting Manager" field) or an assigned HR on another branch could decide the stage but never
+            # saw it listed. The queue never holds the person's own request (it used to answer with it for non-approvers).
+            team_scope = _assigned_stage_filter(request.user)
+            if has_manage:
+                team_scope = team_scope | _approval_scope_filter(request.user)
+            queryset = qs_base.filter(team_scope).distinct()
         else:
             queryset = qs_base.filter(employee=request.user)
 
@@ -239,7 +257,11 @@ class SeparationRequestDetailView(APIView):
 
         user    = request.user
         is_own  = sep_request.employee_id == user.id
-        can_see = is_own or _has_perm(user, 'separation.approve') or _has_perm(user, 'employees.view')
+        # A stage's named approver opens the request they decide (cancel / edit stay the employee's, reject needs their stage).
+        can_see = (
+            is_own or _has_perm(user, 'separation.approve') or _has_perm(user, 'employees.view')
+            or _is_stage_approver(user, sep_request)
+        )
         if not can_see:
             return None, error('Permission denied.', http_status=status.HTTP_403_FORBIDDEN)
         return sep_request, None

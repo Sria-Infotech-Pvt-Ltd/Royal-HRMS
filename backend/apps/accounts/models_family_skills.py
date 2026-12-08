@@ -6,6 +6,8 @@ import uuid
 from django.conf import settings
 from django.db import models
 
+from core.storage import AuthenticatedImageKitStorage
+
 
 class EmergencyContact(models.Model):
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
@@ -64,7 +66,14 @@ class SkillMaster(models.Model):
         return self.name
 
 
+def _skill_certificate_path(instance, filename):
+    import os
+    uid = getattr(instance.employee, 'employee_id', None) or str(instance.employee_id)
+    return os.path.join('skill_certificates', str(uid), os.path.basename(filename))
+
+
 class EmployeeSkill(models.Model):
+    """One skill an employee lists on their profile, optionally with a certificate (My Profile → Skills & Certificates)."""
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     employee = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name='skills')
     skill = models.ForeignKey(SkillMaster, on_delete=models.SET_NULL, null=True, blank=True, related_name='+')
@@ -73,6 +82,12 @@ class EmployeeSkill(models.Model):
     years = models.DecimalField(max_digits=4, decimal_places=1, null=True, blank=True)
     is_primary = models.BooleanField(default=False)
     last_used = models.DateField(null=True, blank=True)
+    # Same rules and private storage as EmployeeDocument (PDF/JPG/PNG, 5 MB), served only through the backend proxy.
+    certificate = models.FileField(
+        upload_to=_skill_certificate_path, storage=AuthenticatedImageKitStorage(), max_length=255, blank=True,
+    )
+    certificate_name = models.CharField(max_length=255, blank=True)
+    certificate_size = models.PositiveBigIntegerField(null=True, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 

@@ -36,6 +36,11 @@ from apps.payroll.views.cycle_attendance_approval import (
     AttendanceApprovalView,
     ManagerAttendanceApprovalListView,
 )
+from apps.payroll.views.committee_approval import (
+    CommitteePendingCyclesView,
+    CycleCommitteeStatusView,
+    CycleCommitteeDecisionView,
+)
 from apps.payroll.views.process_actions import (
     ProcessPayrollView,
     CycleEligibleEmployeesView,
@@ -65,11 +70,10 @@ from apps.payroll.views.payslips import (
     LogPayslipDownloadView,
     MyForm16PdfView,
     MyPayslipPdfView,
-    PayslipQueryListView,
-    PayslipQueryResolveView,
     ExpenseSummaryForCycleView,
     ReferralBonusSummaryForCycleView,
 )
+from apps.payroll.views.payslip_queries import PayslipQueryListView, PayslipQueryResolveView
 from apps.payroll.views.adjustments import (
     PayrollAdjustmentListCreateView,
     PayrollAdjustmentDeleteView,
@@ -121,6 +125,11 @@ urlpatterns = [
     path('cycles/pending-approval/', AttendancePendingCyclesView.as_view(), name='payroll-pending-approval'),
     path('cycles/<uuid:pk>/attendance-summary/', CycleAttendanceSummaryView.as_view(), name='payroll-attendance-summary'),
     path('cycles/<uuid:pk>/attendance-daily/<str:employee_pk>/', CycleEmployeeDailyView.as_view(), name='payroll-employee-daily'),
+
+    # ── Payroll committee approval (L1) of a calculated payroll ──────────────
+    path('committee/pending/', CommitteePendingCyclesView.as_view(), name='payroll-committee-pending'),
+    path('cycles/<uuid:pk>/committee/', CycleCommitteeStatusView.as_view(), name='payroll-committee-status'),
+    path('cycles/<uuid:pk>/committee/decide/', CycleCommitteeDecisionView.as_view(), name='payroll-committee-decide'),
 
     # ── Branch payroll status overview (admin) ───────────────────────────────
     path('branch-status/', BranchPayrollStatusView.as_view(), name='payroll-branch-status'),

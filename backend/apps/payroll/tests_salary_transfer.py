@@ -11,10 +11,11 @@ from decimal import Decimal
 from django.core.cache import cache
 from django.test import TestCase
 from django.urls import reverse
+from django.utils import timezone
 from rest_framework.test import APIClient
 
 from apps.accounts.factories import make_role, make_user
-from apps.accounts.models import EmployeeProfile, User
+from apps.accounts.models import AuditLog, EmployeeProfile, User
 from apps.payroll.models import (
     EmployeePayslip, PayrollCycle, PayrollSettings,
     SalaryTransferBatch, SalaryTransferItem,
@@ -169,3 +170,75 @@ class SalaryTransferConfirmationTests(TestCase):
         content = resp.content.decode()
         self.assertIn('1111222233334444', content)
         self.assertNotIn('9999888877776666', content)
+
+    # ── silence after the query window counts as acceptance ─────────────────────
+
+    def _set_query_deadline(self, delta: datetime.timedelta, status: str = EmployeePayslip.STATUS_SENT):
+        self.payslip.query_deadline = timezone.now() + delta
+        self.payslip.status = status
+        self.payslip.save(update_fields=['query_deadline', 'status'])
+
+    def test_confirmation_blocked_while_query_window_open_and_says_when_it_closes(self):
+        self._set_query_deadline(datetime.timedelta(days=1))
+        resp = self.client.post(self._confirm_url())
+        self.assertEqual(resp.status_code, 400, resp.data)
+        self.assertIn('query window', resp.data['message'])
+        self.assertFalse(SalaryTransferBatch.objects.filter(cycle=self.cycle).exists())
+
+    def test_unqueried_payslip_counts_as_accepted_once_window_closes(self):
+        self._set_query_deadline(-datetime.timedelta(hours=1))
+        resp = self.client.post(self._confirm_url())
+        self.assertEqual(resp.status_code, 200, resp.data)
+
+        entry = AuditLog.objects.get(action='salary_transfer_confirmed')
+        self.assertEqual(entry.changes['deemed_accepted_after_query_window_count'], 1)
+        self.assertEqual(entry.changes['confirmed_by_employee_count'], 0)
+
+        resp = self.client.post(self._mark_paid_url())
+        self.assertEqual(resp.status_code, 200, resp.data)
+        self.payslip.refresh_from_db()
+        self.assertEqual(self.payslip.status, EmployeePayslip.STATUS_PAID)
+
+    def test_open_query_still_blocks_after_window_closes(self):
+        self._set_query_deadline(-datetime.timedelta(hours=1), status=EmployeePayslip.STATUS_QUERIED)
+        resp = self.client.post(self._confirm_url())
+        self.assertEqual(resp.status_code, 400, resp.data)
+        self.assertIn('open query', resp.data['message'])
+        self.assertFalse(SalaryTransferBatch.objects.filter(cycle=self.cycle).exists())
+
+    def test_draft_payslip_is_never_deemed_accepted(self):
+        self._set_query_deadline(-datetime.timedelta(hours=1), status=EmployeePayslip.STATUS_DRAFT)
+        resp = self.client.post(self._confirm_url())
+        self.assertEqual(resp.status_code, 400, resp.data)
+        self.assertIn('not been sent', resp.data['message'])
+
+    def test_status_view_reports_deemed_acceptance(self):
+        self._set_query_deadline(-datetime.timedelta(hours=1))
+        url = reverse('salary-transfer-status', kwargs={'cycle_pk': self.cycle.pk})
+        data = self.client.get(url).data['data']
+        self.assertTrue(data['employee_side_ready'])
+        self.assertEqual(data['deemed_accepted_count'], 1)
+        self.assertIn('query window closed', data['note'])
+
+    def test_status_view_has_no_note_when_everyone_acknowledged(self):
+        self._acknowledge_payslip()
+        url = reverse('salary-transfer-status', kwargs={'cycle_pk': self.cycle.pk})
+        data = self.client.get(url).data['data']
+        self.assertTrue(data['employee_side_ready'])
+        self.assertEqual(data['deemed_accepted_count'], 0)
+        self.assertEqual(data['note'], '')
+
+    def test_status_view_totals_cover_every_payslip_not_one_page(self):
+        """The Mark-as-Paid screen shows these as the amount HR confirms; its payslip list is paged at 20."""
+        self._acknowledge_payslip()
+        for index in range(21):
+            other = make_user(f'st-extra-{index}@test.com', role=make_role(f'st_extra_{index}'), password='TestPass123!')
+            EmployeePayslip.objects.create(
+                cycle=self.cycle, employee=other, annual_ctc=Decimal('120000.00'), monthly_ctc=Decimal('10000.00'),
+                basic=Decimal('5000.00'), net_pay=Decimal('1000.00'), total_working_days=26,
+                status=EmployeePayslip.STATUS_ACKNOWLEDGED,
+            )
+        url = reverse('salary-transfer-status', kwargs={'cycle_pk': self.cycle.pk})
+        data = self.client.get(url).data['data']
+        self.assertEqual(data['payslip_count'], 22)
+        self.assertEqual(Decimal(data['total_net_pay']), Decimal('66000.00'))

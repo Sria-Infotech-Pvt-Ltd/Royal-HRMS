@@ -71,7 +71,7 @@ class DataSubjectRequestServiceTests(TestCase):
 
 def _login_as(client, user):
     access = RoleBasedRefreshToken.for_user(user).access_token
-    client.cookies['royal_access_token'] = str(access)
+    client.cookies['aira_access_token'] = str(access)
 
 
 class DataSubjectRequestViewTests(TestCase):

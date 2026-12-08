@@ -4,10 +4,12 @@ from core.permissions import has_perm
 from typing import Optional
 
 from django.contrib.auth import get_user_model
+from django.db.models import Q
 
 from apps.payroll.models import EmployeePayslip
 from apps.payroll.serializers import EmployeePayslipSerializer
-from apps.payroll.views.payslips import AcknowledgePayslipView, PayslipDetailView, PayslipQueryListView
+from apps.payroll.views.payslip_queries import PayslipQueryListView
+from apps.payroll.views.payslips import AcknowledgePayslipView, PayslipDetailView
 
 from apps.voice_commands.approval_extractor import match_employee_name
 from apps.voice_commands.executor_result import ExecutionResult
@@ -107,7 +109,7 @@ _EMPLOYEE_PAYSLIP_RETRIEVE_FAILED_TEMPLATE = {
 }
 
 
-def _most_recent_payslip(employee_id):
+def _most_recent_payslip(employee_id, *, own: bool = True):
     """
     Same ordering MyPayslipsView.get() uses (payroll/views/payslips.py:328)
     for 'the caller's own payslips, most recent cycle first' — queried
@@ -119,9 +121,11 @@ def _most_recent_payslip(employee_id):
     so this same helper is reused for both the caller's own payslip and,
     once an HR caller has identified a specific employee, that employee's.
     """
+    # An employee's own payslip is theirs once dispatched, never while a draft (as MyPayslipsView); HR sees drafts too.
+    not_draft = [~Q(status=EmployeePayslip.STATUS_DRAFT)] if own else []
     return (
         EmployeePayslip.objects
-        .filter(employee_id=employee_id)
+        .filter(*not_draft, employee_id=employee_id)
         .select_related('cycle')
         .order_by('-cycle__cycle_start')
         .first()
@@ -314,7 +318,7 @@ def execute_identify_employee_payslip(request, name_query: Optional[str]) -> Exe
         )
 
     matched = matches[0]
-    payslip = _most_recent_payslip(matched['user_id'])
+    payslip = _most_recent_payslip(matched['user_id'], own=False)
     if payslip is None:
         return ExecutionResult(
             success=True,

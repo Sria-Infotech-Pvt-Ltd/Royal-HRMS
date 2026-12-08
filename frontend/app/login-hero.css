@@ -188,8 +188,9 @@
   color: rgba(255, 255, 255, 0.88);
 }
 
-/* Narrower desktops: no room for the photo between the copy and the cards, so the cards follow the copy, two to a row */
-@media (max-width: 1559px) {
+/* Narrow desktop windows: no room for the photo between the copy and the cards, so the cards follow the copy, two to a row.
+   From 1248px to 1559px the page is scaled down instead (login.css), which keeps the full design, so this starts at 1247px. */
+@media (max-width: 1247px) {
   .login-hero { min-height: 0; }
   .login-hero-photo { display: none; }
   .login-hero-values {

@@ -20,7 +20,7 @@ from apps.hrms.models import LEAVE_CASUAL, REQ_APPROVED, LeaveRequest
 
 def _login_as(client: APIClient, user):
     access = RoleBasedRefreshToken.for_user(user).access_token
-    client.cookies['royal_access_token'] = str(access)
+    client.cookies['aira_access_token'] = str(access)
 
 
 class LeaveOverviewViewRegressionTests(TestCase):

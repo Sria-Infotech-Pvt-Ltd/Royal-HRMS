@@ -2,8 +2,10 @@
 Dual-confirmation salary transfer.
 
 Employee side: every payslip in the cycle must already be
-EmployeePayslip.STATUS_ACKNOWLEDGED, STATUS_RESOLVED, or STATUS_PAID — no
-payslip stuck unacknowledged or with an unresolved query.
+EmployeePayslip.STATUS_ACKNOWLEDGED, STATUS_RESOLVED, or STATUS_PAID, or be a
+sent payslip whose own query window has closed with no query raised (deemed
+accepted: the employee can no longer query it) — no payslip with an
+unresolved query, and none still inside its query window unacknowledged.
 
 Employer side: HR explicitly confirms via ConfirmSalaryTransferView, only
 once the employee side is satisfied. Confirming snapshots every employee's
@@ -17,12 +19,14 @@ import io
 import logging
 
 from django.db import transaction
+from django.db.models import Count, Max, Q, Sum
 from django.http import HttpResponse
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.views import APIView
 
+from core.date_utils import format_date_display
 from core.permissions import has_perm as _has_perm
 from core.responses import error, get_client_ip, success
 
@@ -43,6 +47,36 @@ _EMPLOYEE_CONFIRMED_STATUSES = [
 ]
 
 
+def _deemed_accepted(now) -> Q:
+    """Sent payslips whose own query window has closed with no query raised. Raising a query moves a payslip to 'queried' and is
+    refused after its query_deadline (PayslipQueryListCreateView), so the employee can no longer dispute these: silence is
+    acceptance, which is what the query window promises (Payroll Rules > Employee Query Window). No deadline, no deeming."""
+    return Q(status=EmployeePayslip.STATUS_SENT, query_deadline__isnull=False, query_deadline__lt=now)
+
+
+def _not_ready_reason(not_ready) -> str:
+    """Why these payslips still block the transfer, in words HR can act on."""
+    parts = []
+    waiting = not_ready.filter(status=EmployeePayslip.STATUS_SENT)
+    if waiting.exists():
+        closes = waiting.aggregate(latest=Max('query_deadline'))['latest']
+        if closes:
+            parts.append(
+                f'{waiting.count()} payslip(s) are still in the employee query window, which closes on '
+                f'{format_date_display(timezone.localtime(closes), "%d-%m-%Y %H:%M")}. '
+                'Any not acknowledged or queried by then count as accepted.'
+            )
+        else:
+            parts.append(f'{waiting.count()} payslip(s) are not yet acknowledged by the employee.')
+    queried = not_ready.filter(status=EmployeePayslip.STATUS_QUERIED).count()
+    if queried:
+        parts.append(f'{queried} payslip(s) have an open query to resolve.')
+    unsent = not_ready.filter(status=EmployeePayslip.STATUS_DRAFT).count()
+    if unsent:
+        parts.append(f'{unsent} payslip(s) have not been sent to the employee yet.')
+    return ' '.join(parts) or f'{not_ready.count()} payslip(s) are not yet acknowledged by the employee.'
+
+
 def _cycle_ready_for_transfer_confirmation(cycle) -> tuple:
     """True (employee side satisfied) or (False, reason) for this cycle."""
     payslips = cycle.payslips.all()
@@ -58,12 +92,9 @@ def _cycle_ready_for_transfer_confirmation(cycle) -> tuple:
             f'{len(missing_payslips)} payroll-eligible employee(s) do not have a payslip yet. '
             'Complete payroll processing for the remaining employees before confirming transfer.'
         )
-    not_ready = payslips.exclude(status__in=_EMPLOYEE_CONFIRMED_STATUSES)
+    not_ready = payslips.exclude(status__in=_EMPLOYEE_CONFIRMED_STATUSES).exclude(_deemed_accepted(timezone.now()))
     if not_ready.exists():
-        return False, (
-            f'{not_ready.count()} payslip(s) are not yet acknowledged by the employee, '
-            'or still have an unresolved query.'
-        )
+        return False, _not_ready_reason(not_ready)
     return True, ''
 
 
@@ -93,9 +124,17 @@ class SalaryTransferStatusView(APIView):
 
         ready, reason = _cycle_ready_for_transfer_confirmation(cycle)
         batch = SalaryTransferBatch.objects.filter(cycle=cycle).first()
+        deemed = cycle.payslips.filter(_deemed_accepted(timezone.now())).count()
+        # Whole-cycle figures for the Mark-as-Paid screen: its payslip list is paged, so totals summed in the browser would cover
+        # one page only, and HR would confirm a smaller amount than "Mark All Paid" actually records as paid.
+        totals = cycle.payslips.aggregate(payslip_count=Count('id'), total_net_pay=Sum('net_pay'))
         return success('Salary transfer status retrieved.', {
             'employee_side_ready': ready,
+            'payslip_count': totals['payslip_count'],
+            'total_net_pay': str(totals['total_net_pay'] or 0),
             'reason': reason,
+            'deemed_accepted_count': deemed,
+            'note': (f'{deemed} payslip(s) count as accepted: their query window closed without a query.' if ready and deemed else ''),
             'batch_status': batch.status if batch else None,
             'confirmed_at': batch.confirmed_at if batch else None,
             'confirmed_by': batch.confirmed_by.full_name if batch and batch.confirmed_by else None,
@@ -128,6 +167,8 @@ class ConfirmSalaryTransferView(APIView):
         payslips = list(
             cycle.payslips.select_related('employee', 'employee__profile')
         )
+        # Evidence for the audit entry: how many the employees confirmed themselves and how many were deemed accepted.
+        deemed_count = cycle.payslips.filter(_deemed_accepted(timezone.now())).count()
         missing_bank_details = [
             p.employee.full_name for p in payslips
             if not getattr(p.employee, 'profile', None)
@@ -176,6 +217,8 @@ class ConfirmSalaryTransferView(APIView):
             changes={
                 'cycle': str(cycle.id), 'employee_count': len(items),
                 'total_amount': str(total_amount),
+                'confirmed_by_employee_count': len(items) - deemed_count,
+                'deemed_accepted_after_query_window_count': deemed_count,
             },
             branch=cycle.branch.branch_name if cycle.branch else '',
             ip_address=get_client_ip(request),

@@ -27,7 +27,7 @@ Run:  python manage.py seed_branch_staff --dry-run
       python manage.py seed_branch_staff --confirm-demo-server --password "<password>" --employees 5
       python manage.py seed_branch_staff --confirm-demo-server --cleanup
 """
-from datetime import date
+from datetime import date, datetime, time
 from unittest import mock
 
 from django.conf import settings
@@ -135,12 +135,17 @@ def _create_person(kind, email, first, last, branch, unit, password) -> User:
 
 def _complete_record(user: User, policy, today) -> None:
     """Profile, pay, leave and weekly off like the other demo people; then make sure the login works at once
-    (the profile filler marks about one in ten people as still onboarding, which would force a password change)."""
+    (the profile filler marks about one in ten people as still onboarding, which would force a password change).
+    The account also counts as activated from the joining day, as seed_demo_modules does: payroll, headcount and attendance
+    only count activated people (User.onboarded_q), so without it these people were silently left out of every payroll run."""
     fill_user(user, today, skip_photos=True)
     User.objects.filter(pk=user.pk).update(
         must_change_password=False, onboarding_status=User.ONBOARDING_COMPLETE,
         assessment_status=User.ASSESSMENT_COMPLETE, employment_status=User.EMPLOYMENT_STATUS_CONFIRMED,
+        activation_pending=False,
     )
+    activated_at = timezone.make_aware(datetime.combine(user.date_of_joining or today, time(10, 0)))
+    User.objects.filter(pk=user.pk, account_activated_at__isnull=True).update(account_activated_at=activated_at)
     if policy is not None and not EmployeeWeeklyOffAssignment.objects.filter(employee=user).exists():
         bulk_assign_weekly_off([user.employee_id], policy, user.date_of_joining or today)
 

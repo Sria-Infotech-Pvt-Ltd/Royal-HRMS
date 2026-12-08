@@ -377,3 +377,37 @@ def render_payslip_pdf(payslip: EmployeePayslip, ytd: dict | None = None) -> byt
     c.showPage()
     c.save()
     return buffer.getvalue()
+
+
+def payslip_ytd(payslip: EmployeePayslip) -> dict:
+    """Year-to-date figures for the financial year this payslip falls in, up to and including it: the same numbers the
+    frontend's computeYtd() shows on the Payslips screen."""
+    from datetime import date
+
+    from django.db.models import Sum
+
+    from apps.accounts.utils import get_company_financial_year_config, get_fy_start_year
+
+    config = get_company_financial_year_config()
+    fy_start_year = get_fy_start_year(payslip.cycle.cycle_start, config['financial_year_start_month'])
+    month_names = [
+        'January', 'February', 'March', 'April', 'May', 'June',
+        'July', 'August', 'September', 'October', 'November', 'December',
+    ]
+    fy_start_date = date(fy_start_year, month_names.index(config['financial_year_start_month']) + 1, 1)
+    ytd_qs = EmployeePayslip.objects.filter(
+        employee_id=payslip.employee_id, cycle__cycle_start__gte=fy_start_date,
+        cycle__cycle_start__lte=payslip.cycle.cycle_start,
+    )
+    totals = ytd_qs.aggregate(gross=Sum('gross_earnings'), net=Sum('net_pay'), income_tax=Sum('income_tax'))
+    return {
+        'gross': totals['gross'] or 0,
+        'net': totals['net'] or 0,
+        'income_tax': totals['income_tax'] or 0,
+        'periods': ytd_qs.count(),
+    }
+
+
+def payslip_pdf_file(payslip: EmployeePayslip) -> tuple[str, bytes]:
+    """(filename, PDF bytes) for one payslip: what the employee downloads and what the dispatch email attaches."""
+    return f'payslip-{payslip.cycle.cycle_start.strftime("%Y-%m")}.pdf', render_payslip_pdf(payslip, ytd=payslip_ytd(payslip))

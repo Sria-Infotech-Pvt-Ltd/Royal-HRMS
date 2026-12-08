@@ -32,6 +32,7 @@ from apps.payroll.serializers import (
     ManagerAttendanceApprovalSerializer,
 )
 from apps.payroll.services_income_tax import estimate_monthly_tds
+from apps.payroll.services_committee import on_payroll_calculated
 from apps.accounts.models import AuditLog, User
 from apps.attendance.models import AttendanceRecord, AttendanceSettings, AttendanceLateMarkRules
 from apps.branch.models import Branch
@@ -124,6 +125,10 @@ class ProcessPayrollView(APIView):
                 http_status=409,
             )
 
+        # Records who calculated it (they may not approve it) and restarts any payroll committee review: an approval covered the
+        # figures before this recalculation, not these.
+        on_payroll_calculated(cycle, request.user, get_client_ip(request))
+
         logger.info(
             'Payroll processed for cycle %s: %d payslips created, %d skipped by %s',
             pk, result['created_count'], len(result['skipped']), request.user.email,
@@ -196,7 +201,8 @@ class MarkCyclePaidView(APIView):
             return error('Cycle must have payslips generated before marking as paid.')
 
         # Dual-confirmation gate: money only moves once the employee side
-        # (every payslip acknowledged/resolved) AND the employer side (this
+        # (every payslip acknowledged/resolved, or unqueried after its query
+        # window closed) AND the employer side (this
         # explicit confirm step, which locks a bank-detail snapshot) have
         # both signed off — see apps/payroll/views/salary_transfer.py.
         transfer_batch = SalaryTransferBatch.objects.filter(cycle=cycle).first()

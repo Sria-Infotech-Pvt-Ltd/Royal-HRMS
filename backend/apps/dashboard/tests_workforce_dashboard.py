@@ -21,7 +21,7 @@ PAYROLL_URL = '/api/dashboard/module/payroll-overview/'
 
 
 def _login_as(client: APIClient, user):
-    client.cookies['royal_access_token'] = str(RoleBasedRefreshToken.for_user(user).access_token)
+    client.cookies['aira_access_token'] = str(RoleBasedRefreshToken.for_user(user).access_token)
 
 
 def _candidate(status):

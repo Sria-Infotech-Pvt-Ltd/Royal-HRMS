@@ -47,8 +47,8 @@ class SessionRevocationTests(TestCase):
     def test_password_change_signs_out_other_devices_too(self):
         _sign_in('revoke@test.com')                       # another device
         client, login = _sign_in('revoke@test.com')     # this device
-        client.cookies['royal_access_token'] = login.cookies['royal_access_token'].value
-        client.cookies['royal_refresh_token'] = login.cookies['royal_refresh_token'].value
+        client.cookies['aira_access_token'] = login.cookies['aira_access_token'].value
+        client.cookies['aira_refresh_token'] = login.cookies['aira_refresh_token'].value
         resp = client.post(reverse('change-password'), {
             'old_password': PASSWORD, 'new_password': NEW_PASSWORD, 'confirm_password': NEW_PASSWORD,
         }, format='json')
@@ -121,7 +121,7 @@ class SignOutEveryoneTests(TestCase):
 
     def _client(self, email):
         client, login = _sign_in(email)
-        client.cookies['royal_access_token'] = login.cookies['royal_access_token'].value
+        client.cookies['aira_access_token'] = login.cookies['aira_access_token'].value
         return client
 
     def test_needs_settings_edit(self):
@@ -181,11 +181,11 @@ class ImmediateCutoffTests(TestCase):
 
     def test_other_devices_access_token_stops_at_once_after_password_change(self):
         other, other_login = _sign_in('cutoff@test.com')              # another device, still holding a live access token
-        other.cookies['royal_access_token'] = other_login.cookies['royal_access_token'].value
+        other.cookies['aira_access_token'] = other_login.cookies['aira_access_token'].value
         me = reverse('my-profile')
         self.assertEqual(other.get(me).status_code, 200)
         client, login = _sign_in('cutoff@test.com')
-        client.cookies['royal_access_token'] = login.cookies['royal_access_token'].value
+        client.cookies['aira_access_token'] = login.cookies['aira_access_token'].value
         with mock.patch('time.time', return_value=__import__('time').time() + 2):   # the change happens after both sign-ins
             resp = client.post(reverse('change-password'), {
                 'old_password': PASSWORD, 'new_password': NEW_PASSWORD, 'confirm_password': NEW_PASSWORD,

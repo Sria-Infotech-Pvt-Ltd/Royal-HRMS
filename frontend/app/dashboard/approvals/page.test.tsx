@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 
 // The REAL page (tab bar, link handling); the permission lookups and every tab's content are stubs.
 let query = "";
@@ -26,7 +26,12 @@ vi.mock("./_components/AttendanceApprovalTab", () => ({ default: () => <div>atte
 vi.mock("./_components/FaceRegistrationApprovalsTab", () => ({ default: () => <div>face-content</div> }));
 vi.mock("./_components/PersonnelActionsTab", () => ({ default: () => <div>personnel-content</div> }));
 vi.mock("./_components/TimesheetApprovalsTab", () => ({ default: () => <div>timesheets-content</div> }));
-vi.mock("./_components/MyApprovalsOverview", () => ({ default: () => <div>overview-content</div> }));
+// The stub's button stands in for a request-type row (here Work from home) opening Team Approvals on its tab.
+vi.mock("./_components/MyApprovalsOverview", () => ({
+  default: (props: { onOpen: (section: string, filters?: object) => void }) => (
+    <div>overview-content<button type="button" onClick={() => props.onOpen("approvals", { type: "wfh" })}>open-wfh-row</button></div>
+  ),
+}));
 
 import ApprovalsPage from "./page";
 
@@ -96,6 +101,29 @@ describe("Approvals page: opening a tab from a link", () => {
     permissions = new Set(["leave.approve"]);
     render(<ApprovalsPage />);
     expect(screen.getByText(/team-approvals-content/).textContent).toContain('"status":"rejected"');
+  });
+});
+
+describe("Approvals page: opening a request type from My Approvals", () => {
+  it("a request-type row opens Team Approvals straight on that type's tab (Work from home)", () => {
+    permissions = new Set(["leave.approve"]);
+    render(<ApprovalsPage />);
+    fireEvent.click(screen.getByRole("button", { name: "open-wfh-row" }));
+    expect(screen.queryByText("overview-content")).toBeNull();
+    expect(screen.getByText(/team-approvals-content/).textContent).toContain(JSON.stringify({ type: "wfh" }));
+    expect(screen.getByRole("button", { name: /Team Approvals/ }).className).toContain("active");
+  });
+
+  it("wins over a link's filters, and the Team Approvals tab itself still opens on the link's (or All Requests)", () => {
+    query = "section=approvals&type=leave&status=rejected";
+    permissions = new Set(["leave.approve"]);
+    render(<ApprovalsPage />);
+    fireEvent.click(screen.getByRole("button", { name: /My Approvals/ }));
+    fireEvent.click(screen.getByRole("button", { name: "open-wfh-row" }));
+    expect(screen.getByText(/team-approvals-content/).textContent).toContain(JSON.stringify({ type: "wfh" }));
+    fireEvent.click(screen.getByRole("button", { name: /My Approvals/ }));
+    fireEvent.click(screen.getByRole("button", { name: /Team Approvals/ }));
+    expect(screen.getByText(/team-approvals-content/).textContent).toContain('"type":"leave"');
   });
 });
 

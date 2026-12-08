@@ -824,8 +824,19 @@ class CarryForwardLogSerializer(serializers.ModelSerializer):
 # authoritative check; this only has to be a faithful approximation, same as
 # LeaveRequestSerializer.get_can_approve vs. leave.py's _can_approve_at_stage.
 
+def _blocked_as_requester(user, sep_request) -> bool:
+    """Mirror of segregation_problem in views/separation_workflow.py: whoever raised the request does not also approve, clear or
+    finalise it, unless settings.SEPARATION_ALLOW_REQUESTER_APPROVAL switches the rule off. Without this the requester was shown
+    Approve/Reject buttons that the server then refused with "You submitted this separation request…"."""
+    from django.conf import settings
+    return sep_request.created_by_id == user.id and not getattr(settings, 'SEPARATION_ALLOW_REQUESTER_APPROVAL', False)
+
+
 def _stage_actionable(user, sep_request, stage) -> bool:
     if not user or sep_request.employee_id == user.id or stage.status != APPROVAL_PENDING:
+        return False
+    # Also guards the list's quick Reject (views/separation.py), which relies on this check: the requester rule holds there too.
+    if _blocked_as_requester(user, sep_request):
         return False
     earlier_pending = SeparationApprovalStage.objects.filter(
         request_id=sep_request.id, sequence__lt=stage.sequence, status=APPROVAL_PENDING,
@@ -915,6 +926,8 @@ class SeparationRequestSerializer(serializers.ModelSerializer):
     can_edit                  = serializers.SerializerMethodField()
     can_delete                = serializers.SerializerMethodField()
     is_own                    = serializers.SerializerMethodField()
+    # The signed-in person raised this request, so another approver has to take each step (the page says so instead of buttons).
+    is_requester_blocked      = serializers.SerializerMethodField()
 
     class Meta:
         model  = SeparationRequest
@@ -924,7 +937,7 @@ class SeparationRequestSerializer(serializers.ModelSerializer):
             'status', 'status_display',
             'employee_name', 'employee_code', 'employee_department', 'employee_designation', 'reporting_manager',
             'document_url', 'created_by_name', 'approval_stages',
-            'can_approve', 'can_cancel', 'can_edit', 'can_delete', 'is_own', 'created_at',
+            'can_approve', 'can_cancel', 'can_edit', 'can_delete', 'is_own', 'is_requester_blocked', 'created_at',
         ]
 
     def get_request_ref(self, obj):
@@ -988,6 +1001,10 @@ class SeparationRequestSerializer(serializers.ModelSerializer):
     def get_is_own(self, obj):
         user = _authed_user(self.context)
         return bool(user and obj.employee_id == user.id)
+
+    def get_is_requester_blocked(self, obj):
+        user = _authed_user(self.context)
+        return bool(user) and _blocked_as_requester(user, obj)
 
     def get_can_delete(self, obj):
         user = _authed_user(self.context)
@@ -1117,6 +1134,8 @@ class SeparationClearanceSerializer(serializers.ModelSerializer):
         user = _authed_user(self.context)
         if not user or obj.request.employee_id == user.id or obj.status != APPROVAL_PENDING:
             return False
+        if _blocked_as_requester(user, obj.request):
+            return False
         if has_perm(user, 'separation.approve'):
             return True
         if obj.clearance_type == SEP_CLEARANCE_MANAGER:
@@ -1175,7 +1194,9 @@ class SeparationSettlementSerializer(serializers.ModelSerializer):
         return bool(user and obj.status == SEP_SETTLEMENT_DRAFT and _has_perm(user, 'payroll.edit'))
 
     def get_can_finalize(self, obj):
-        return self.get_can_edit(obj)
+        # Editing the draft is open to Payroll; finalising it is a decision, so the requester rule applies (as on the server).
+        user = _authed_user(self.context)
+        return self.get_can_edit(obj) and not (user and _blocked_as_requester(user, obj.request))
 
     # Every manual field here except other_adjustment_amount is documented
     # as a one-directional figure (gratuity/bonus/reimbursements always add,

@@ -27,6 +27,15 @@ export const MODULE_ROUTES: Record<NotificationModule, string> = {
 
 /** Payroll attendance sign-off (Approvals > Attendance Approval). */
 const PAYROLL_SIGNOFF_ROUTE = "/dashboard/approvals?section=attendance";
+/** Payroll committee notices (backend apps/payroll/services_committee.py): a payroll to review opens Approvals > Payroll Committee;
+ *  the committee's decision, sent to whoever prepared the payroll, opens the payroll page. */
+const COMMITTEE_REVIEW_REFERENCE = "committee:";
+const COMMITTEE_DECISION_REFERENCE = "committee-decision:";
+const PAYROLL_COMMITTEE_ROUTE = "/dashboard/approvals?section=payroll_committee";
+const PAYROLL_RUNS_ROUTE = "/dashboard/payroll";
+/** An employee's payslip query, sent to the people who answer it (backend apps/payroll/notifications.py notify_payslip_query_raised). */
+const PAYSLIP_QUERY_REFERENCE = "payslip-query:";
+const PAYSLIP_QUERIES_ROUTE = "/dashboard/approvals?section=payslip_queries";
 
 /** Where a notice that asks the person to ACT as an approver opens: the approvals screens (and the Attendance corrections tab for a
  *  regularization), never the person's own pages. A module not listed here has no approver screen and uses MODULE_ROUTES. */
@@ -63,6 +72,12 @@ function timesheetRoute({ notification_type: type, reference_id: reference }: Pi
     every other module keeps its fixed page, and an unknown module falls back to the dashboard. */
 export function notificationRoute(notification: Pick<Notification, "module" | "reference_id"> & Partial<Pick<Notification, "notification_type" | "is_for_approver">>): string {
   if (notification.module === "timesheet") return timesheetRoute(notification);
+  if (notification.module === "payroll") {
+    const reference = notification.reference_id ?? "";
+    if (reference.startsWith(COMMITTEE_DECISION_REFERENCE)) return PAYROLL_RUNS_ROUTE;
+    if (reference.startsWith(COMMITTEE_REVIEW_REFERENCE)) return PAYROLL_COMMITTEE_ROUTE;
+    if (reference.startsWith(PAYSLIP_QUERY_REFERENCE)) return PAYSLIP_QUERIES_ROUTE;
+  }
   // Sign-off requests and reminders, including ones sent before they were flagged is_for_approver (those opened the person's own payslips).
   if (notification.module === "payroll" && notification.notification_type === "payroll_approval") return PAYROLL_SIGNOFF_ROUTE;
   if (notification.module === "system") {

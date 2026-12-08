@@ -67,6 +67,24 @@ CODE_DEFINED_PERMISSIONS = [
         'Run the timesheet reports (employee hours, project hours, billable hours, weekly summary) for your scope.',
         False,
     ),
+    (
+        'payroll.committee_approve', 'payroll', 'committee_approve',
+        'Payroll committee: review a calculated payroll and approve it or send it back before payslips go to employees. '
+        'Never for a payroll you created or calculated yourself.',
+        True,
+    ),
+    (
+        'payroll.attendance_signoff', 'payroll', 'attendance_signoff',
+        "HR's final (L2) sign-off on a payroll cycle's attendance, once every manager has approved, for cycles of your own branch "
+        'only. Does not allow editing, running or paying payroll (that is payroll.edit).',
+        True,
+    ),
+    (
+        'payroll.query_respond', 'payroll', 'query_respond',
+        'See and answer the payslip queries raised by employees of your own branch (Approvals > Payslip Queries). Does not '
+        'allow viewing other payslips, or editing, running or paying payroll (that is payroll.edit).',
+        True,
+    ),
 ]
 
 

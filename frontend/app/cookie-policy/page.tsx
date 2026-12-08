@@ -10,11 +10,11 @@ export const metadata: Metadata = { title: "Cookie policy · Aira HRMS" };
 interface StoredItem { name: string; purpose: string; lasts: string }
 
 const COOKIES: StoredItem[] = [
-  { name: "royal_access_token", purpose: "Keeps you signed in. Not readable by scripts on the page (httpOnly); sent only over HTTPS.", lasts: "15 minutes, renewed while you use the app. Until you close the browser if you untick \"Remember me\"" },
-  { name: "royal_refresh_token", purpose: "Renews your sign-in without asking for your password again. httpOnly; HTTPS only.", lasts: "7 days with \"Remember me\" ticked; until you close the browser (at most 12 hours) if unticked" },
-  { name: "royal_hrms_auth", purpose: "Tells the app that this browser has signed in, so pages can send you to sign-in when needed.", lasts: "8 hours" },
-  { name: "royal_hrms_session_only", purpose: "Set only when you signed in with \"Remember me\" unticked, so the two cookies below also end when you close the browser. Holds no data.", lasts: "Until you close the browser" },
-  { name: "royal_hrms_user", purpose: "Your name, role and the menus you may see, so the screen can be drawn before data loads. Not used to decide what you may access.", lasts: "8 hours" },
+  { name: "aira_access_token", purpose: "Keeps you signed in. Not readable by scripts on the page (httpOnly); sent only over HTTPS.", lasts: "15 minutes, renewed while you use the app. Until you close the browser if you untick \"Remember me\"" },
+  { name: "aira_refresh_token", purpose: "Renews your sign-in without asking for your password again. httpOnly; HTTPS only.", lasts: "7 days with \"Remember me\" ticked; until you close the browser (at most 12 hours) if unticked" },
+  { name: "aira_hrms_auth", purpose: "Tells the app that this browser has signed in, so pages can send you to sign-in when needed.", lasts: "8 hours" },
+  { name: "aira_hrms_session_only", purpose: "Set only when you signed in with \"Remember me\" unticked, so the two cookies below also end when you close the browser. Holds no data.", lasts: "Until you close the browser" },
+  { name: "aira_hrms_user", purpose: "Your name, role and the menus you may see, so the screen can be drawn before data loads. Not used to decide what you may access.", lasts: "8 hours" },
 ];
 
 const BROWSER_STORAGE: StoredItem[] = [
