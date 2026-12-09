@@ -21,7 +21,7 @@ from apps.payroll.views.branch_config import (
     BranchPayrollConfigDetailView,
     BranchPayrollConfigByBranchView,
 )
-from apps.payroll.views.salary_setup import SalarySetupListView, SalarySetupSummaryView
+from apps.payroll.views.salary_setup import SalarySetupListView, SalarySetupPayrollStatusView, SalarySetupSummaryView
 from apps.payroll.views.employee_salary import (
     EmployeeSalaryConfigListView,
     EmployeeSalaryConfigDetailView,
@@ -114,6 +114,7 @@ urlpatterns = [
     # ── Employee salary config (CTC assignment) ──────────────────────────────
     path('salary-setup/', SalarySetupListView.as_view(), name='salary-setup-list'),
     path('salary-setup/summary/', SalarySetupSummaryView.as_view(), name='salary-setup-summary'),
+    path('salary-setup/<uuid:employee_pk>/payroll-status/', SalarySetupPayrollStatusView.as_view(), name='salary-setup-payroll-status'),
     path('employee-salary/', EmployeeSalaryConfigListView.as_view(), name='employee-salary-list'),
     path('employee-salary/<uuid:pk>/', EmployeeSalaryConfigDetailView.as_view(), name='employee-salary-detail'),
     path('employee-salary/history/<str:employee_pk>/', EmployeeSalaryHistoryView.as_view(), name='employee-salary-history'),

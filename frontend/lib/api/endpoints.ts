@@ -562,6 +562,7 @@ export const API = {
     // Employee salary config (CTC)
     salarySetup: "/payroll/salary-setup/",
     salarySetupSummary: "/payroll/salary-setup/summary/",
+    salarySetupPayrollStatus: (employeeUuid: string) => `/payroll/salary-setup/${employeeUuid}/payroll-status/`,
     employeeSalary: "/payroll/employee-salary/",
     employeeSalaryDetail: (id: string) => `/payroll/employee-salary/${id}/`,
     employeeSalaryHistory: (employeeId: string) => `/payroll/employee-salary/history/${employeeId}/`,

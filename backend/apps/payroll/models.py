@@ -1068,6 +1068,8 @@ from apps.payroll.models_gl_journal import GLMapping, JournalEntry  # noqa: E402
 from apps.payroll.models_statutory_file import StatutoryFileTemplate, GeneratedStatutoryFile  # noqa: E402,F401
 # Phase 7B Task K.
 from apps.payroll.models_payslip_template import PayslipTemplate  # noqa: E402,F401
+# Salary Setup: per-employee payroll active / inactive.
+from apps.payroll.models_payroll_status import EmployeePayrollStatus  # noqa: E402,F401
 # Phase 7B Task O.
 from apps.payroll.models_ops_v2 import PayrollOpsV2Entitlement  # noqa: E402,F401
 # Payroll committee (L1) approval of a calculated cycle.

@@ -10,6 +10,8 @@ An active employee is PAYROLL READY only when ALL of these hold:
                       default structure (all of them active).
   3. BANK DETAILS   - account number AND IFSC code on the employee profile.
 
+An employee HR marked INACTIVE for payroll (Salary Setup) is none of ready, missing or blocked: payroll leaves them out.
+
 The salary record is the same record the hire wizard creates ("Set at hire") and the Basic pay dialog edits; nothing
 else decides whether someone has a salary.
 """
@@ -24,6 +26,7 @@ from django.utils import timezone
 
 from apps.accounts.services_headcount import current_workforce
 from apps.payroll.models import BranchPayrollConfig, EmployeeSalaryConfig, SalaryStructure
+from apps.payroll.services_payroll_status import payroll_inactive_employee_ids
 
 User = get_user_model()
 
@@ -37,6 +40,7 @@ BLOCKER_NO_SALARY = 'No salary record'
 BLOCKER_NOT_EFFECTIVE = 'Salary record starts in the future'
 BLOCKER_NO_STRUCTURE = 'No salary structure applies'
 BLOCKER_NO_BANK = 'Bank account number or IFSC code missing'
+BLOCKER_PAYROLL_INACTIVE = 'Inactive for payroll'
 
 
 def payroll_employees():
@@ -52,6 +56,11 @@ class ReadinessSnapshot:
     scheduled_ids: set = field(default_factory=set)     # an active salary record that starts in the future
     structure_ok_ids: set = field(default_factory=set)
     bank_ok_ids: set = field(default_factory=set)
+    inactive_ids: set = field(default_factory=set)      # marked inactive for payroll in Salary Setup
+
+    @property
+    def active_ids(self) -> set:
+        return self.employee_ids - self.inactive_ids
 
     @property
     def configured_ids(self) -> set:
@@ -59,13 +68,15 @@ class ReadinessSnapshot:
 
     @property
     def missing_ids(self) -> set:
-        return self.employee_ids - self.configured_ids
+        return self.active_ids - self.configured_ids
 
     @property
     def ready_ids(self) -> set:
-        return self.current_ids & self.structure_ok_ids & self.bank_ok_ids
+        return self.active_ids & self.current_ids & self.structure_ok_ids & self.bank_ok_ids
 
     def blockers_for(self, employee_pk) -> list[str]:
+        if employee_pk in self.inactive_ids:
+            return [BLOCKER_PAYROLL_INACTIVE]
         blockers = []
         if employee_pk in self.scheduled_ids:
             blockers.append(BLOCKER_NOT_EFFECTIVE)
@@ -78,20 +89,21 @@ class ReadinessSnapshot:
         return blockers
 
     def summary(self) -> dict:
-        total = len(self.employee_ids)
+        active = self.active_ids
         ready = len(self.ready_ids)
         return {
-            'total': total,
+            'total': len(self.employee_ids),
             'configured': len(self.configured_ids),
             'scheduled': len(self.scheduled_ids),
             'missing': len(self.missing_ids),
             'payroll_ready': ready,
-            'blocked': total - ready,
+            'payroll_inactive': len(self.inactive_ids),
+            'blocked': len(active) - ready,
             # An employee can appear under more than one reason.
             'blocked_by': {
-                'no_salary_record': len(self.employee_ids - self.current_ids),
-                'no_salary_structure': len(self.employee_ids - self.structure_ok_ids),
-                'no_bank_details': len(self.employee_ids - self.bank_ok_ids),
+                'no_salary_record': len(active - self.current_ids),
+                'no_salary_structure': len(active - self.structure_ok_ids),
+                'no_bank_details': len(active - self.bank_ok_ids),
             },
         }
 
@@ -113,10 +125,14 @@ def payroll_readiness(employees, today: datetime.date | None = None) -> Readines
         .values_list('pk', flat=True)
     )
 
+    inactive_ids = set(
+        employees.filter(pk__in=payroll_inactive_employee_ids()).values_list('pk', flat=True)
+    )
+
     return ReadinessSnapshot(
         employee_ids=employee_ids, current_ids=current_ids, scheduled_ids=scheduled_ids,
         structure_ok_ids=_structure_ok_ids(employees, employee_ids),
-        bank_ok_ids=bank_ok_ids,
+        bank_ok_ids=bank_ok_ids, inactive_ids=inactive_ids,
     )
 
 

@@ -21,10 +21,13 @@ from apps.payroll.serializers import (
     CompanyAllowanceSerializer,
 )
 from apps.payroll.services_salary_structure import (
+    ENGINE_NAMED_COMPONENTS,
     affected_employee_count,
     component_fields,
     component_configuration,
+    component_name_in_use,
     create_component_code,
+    ensure_baseline_revision,
     next_pay_cycle_start,
     structure_component_configurations,
 )
@@ -42,6 +45,21 @@ def _component_effective_date(request):
             f'Changes must take effect on or after {next_pay_cycle_start().isoformat()}.',
         )
     return effective_from, None
+
+
+def _duplicate_name_error(name):
+    return error(f'A component named "{name}" already exists in this salary structure.')
+
+
+def _rename_error(component, old_name, new_name):
+    """Why the component may not take this new name, or None when it may."""
+    if not old_name or new_name.casefold() == old_name.casefold():
+        return None
+    if old_name.casefold() in ENGINE_NAMED_COMPONENTS:
+        return error(f'"{old_name}" is used by the payroll calculation, so it cannot be renamed.')
+    if component_name_in_use(component.structure, new_name, exclude_pk=component.pk):
+        return _duplicate_name_error(new_name)
+    return None
 
 
 def _component_response(component):
@@ -286,6 +304,8 @@ class SalaryComponentListView(APIView):
             return error(first_error(serializer.errors))
 
         configuration = serializer.validated_data
+        if component_name_in_use(structure, configuration['name']):
+            return _duplicate_name_error(configuration['name'])
         with transaction.atomic():
             component = serializer.save(
                 structure=structure,
@@ -346,6 +366,9 @@ class SalaryComponentDetailView(APIView):
         serializer = SalaryComponentSerializer(data=updated_config)
         if not serializer.is_valid():
             return error(first_error(serializer.errors))
+        rename_error = _rename_error(component, old_config.get('name'), serializer.validated_data['name'])
+        if rename_error:
+            return rename_error
 
         new_config = {
             **serializer.validated_data,
@@ -360,6 +383,7 @@ class SalaryComponentDetailView(APIView):
             )
         )
         with transaction.atomic():
+            ensure_baseline_revision(component)
             revision, _ = SalaryComponentRevision.objects.update_or_create(
                 component=component,
                 effective_from=effective_from,
@@ -401,6 +425,7 @@ class SalaryComponentDetailView(APIView):
             )
         }
         with transaction.atomic():
+            ensure_baseline_revision(component)
             SalaryComponentRevision.objects.update_or_create(
                 component=component,
                 effective_from=effective_from,
@@ -455,6 +480,7 @@ class SalaryComponentReorderView(APIView):
         with transaction.atomic():
             for index, component_id in enumerate(component_ids):
                 component = by_id[component_id]
+                ensure_baseline_revision(component)
                 old_config = component_configuration(component, include_future=True) or {}
                 new_config = {
                     key: old_config[key]

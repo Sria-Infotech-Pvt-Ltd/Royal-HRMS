@@ -15,6 +15,14 @@ from apps.payroll.models import (
 )
 
 
+# The revision migration 0039 gave every component that existed then: "in force since forever".
+BASELINE_EFFECTIVE_FROM = date(1900, 1, 1)
+
+# The payroll engine (engine/legacy.py) finds these components by name. Renamed, Basic would no longer be Basic: HRA,
+# PF and the CTC balance would all be computed without it.
+ENGINE_NAMED_COMPONENTS = frozenset({'basic', 'hra', 'da', 'dearness allowance', 'special allowance'})
+
+
 def next_pay_cycle_start(today=None):
     today = today or date.today()
     settings = PayrollSettings.objects.first()
@@ -123,6 +131,34 @@ def _component_fields(component):
         'is_active': component.is_active,
         'order': component.order,
     }
+
+
+def ensure_baseline_revision(component):
+    """Give a component that has no revisions (the seed commands create them that way) the baseline revision every
+    other component has. Call it before scheduling a change: a component whose only revision lies in the future is
+    treated as not existing yet, so without the baseline it would drop out of payroll until the change takes effect."""
+    if component.revisions.exists():
+        return
+    SalaryComponentRevision.objects.create(
+        component=component,
+        effective_from=BASELINE_EFFECTIVE_FROM,
+        configuration=_component_fields(component),
+    )
+
+
+def component_name_in_use(structure, name, exclude_pk=None):
+    """True when another component of the structure has this name, now, in a scheduled change, or as its stored name."""
+    wanted = name.strip().casefold()
+    configured = {
+        config['name'].casefold()
+        for config in structure_component_configurations(structure, include_future=True)
+        if config['id'] != str(exclude_pk)
+    }
+    stored = {
+        stored_name.casefold()
+        for stored_name in structure.components.exclude(pk=exclude_pk).values_list('name', flat=True)
+    }
+    return wanted in configured or wanted in stored
 
 
 def create_component_code(structure, name):

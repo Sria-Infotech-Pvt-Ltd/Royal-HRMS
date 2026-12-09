@@ -37,6 +37,7 @@ from apps.accounts.models import User
 from apps.attendance.models import AttendanceRecord, AttendanceSettings, AttendanceLateMarkRules
 from apps.branch.models import Branch
 from apps.payroll.services_salary_structure import effective_components
+from apps.payroll.services_payroll_status import payroll_inactive_employee_ids
 
 logger = logging.getLogger(__name__)
 
@@ -427,6 +428,9 @@ def _eligible_employees_qs(cycle: PayrollCycle):
 
     employees_qs = employees_qs.exclude(ended_separation_q(as_of=cycle.cycle_start))
 
+    # HR marked them inactive for payroll in Salary Setup: not calculated, and not reported as skipped either.
+    employees_qs = employees_qs.exclude(pk__in=payroll_inactive_employee_ids())
+
     if cycle.branch:
         employees_qs = employees_qs.filter(branch=cycle.branch.branch_name)
 
@@ -791,6 +795,12 @@ def _run_payroll_processing(cycle: PayrollCycle, selected_employee_codes=None) -
 
     # ── Write phase: bulk_create + bulk_update instead of update_or_create per employee ──
     with transaction.atomic():
+        # Someone marked inactive after this (still unapproved) cycle was first calculated keeps no stale draft payslip.
+        # A payslip that arrears or a reversal already refer to is left alone (those only exist for paid payroll).
+        EmployeePayslip.objects.filter(
+            cycle=cycle, employee_id__in=payroll_inactive_employee_ids(),
+            arrears_lines__isnull=True, reversal_entries__isnull=True,
+        ).delete()
         existing_by_employee = {
             p.employee_id: p
             for p in EmployeePayslip.objects.filter(cycle=cycle, employee_id__in=list(computed.keys()))

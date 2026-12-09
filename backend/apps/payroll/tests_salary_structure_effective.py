@@ -141,6 +141,69 @@ class SalaryStructureChangeTests(TestCase):
         resp = _api(self.admin).post(self._components_url('reorder'), {'component_ids': [str(stray.pk)]}, format='json')
         self.assertEqual(resp.status_code, 400)
 
+    # ── editing a component ────────────────────────────────────────────────────
+
+    def _seeded_component(self, name='Basic', order=0):
+        """A component as the seed commands create it: no revision history at all."""
+        return SalaryComponent.objects.create(
+            structure=self.structure, name=name, component_type=SalaryComponent.TYPE_EARNING,
+            calculation_type=SalaryComponent.CALC_PCT_CTC, value=Decimal('40'), order=order,
+        )
+
+    def test_a_component_can_be_edited_from_the_next_pay_cycle(self):
+        component = self._component('Internet Pay')
+        resp = _api(self.admin).put(self._components_url(component.pk), {
+            'name': 'Broadband Pay', 'calculation_type': 'percentage_of_basic', 'value': '12.5', 'is_taxable': False,
+        }, format='json')
+        self.assertEqual(resp.status_code, 200, resp.data)
+        now = {c.name: c for c in effective_components(self.structure, datetime.date.today())}
+        later = {c.name: c for c in effective_components(self.structure, self.cycle_start)}
+        self.assertEqual(now['Internet Pay'].value, Decimal('500'))
+        self.assertEqual(later['Broadband Pay'].calculation_type, 'percentage_of_basic')
+        self.assertEqual(later['Broadband Pay'].value, Decimal('12.5'))
+        self.assertFalse(later['Broadband Pay'].is_taxable)
+        self.assertEqual(later['Broadband Pay'].code, component.code)
+
+    def test_editing_a_seeded_component_keeps_it_in_payroll_until_the_change_applies(self):
+        component = self._seeded_component()
+        resp = _api(self.admin).put(self._components_url(component.pk), {'value': '45'}, format='json')
+        self.assertEqual(resp.status_code, 200, resp.data)
+        now = {c.name: c.value for c in effective_components(self.structure, datetime.date.today())}
+        later = {c.name: c.value for c in effective_components(self.structure, self.cycle_start)}
+        self.assertEqual(now, {'Basic': Decimal('40')})
+        self.assertEqual(later, {'Basic': Decimal('45')})
+
+    def test_reordering_seeded_components_keeps_them_in_payroll_until_the_change_applies(self):
+        basic = self._seeded_component('Basic', order=0)
+        hra = self._seeded_component('HRA', order=1)
+        resp = _api(self.admin).post(self._components_url('reorder'), {'component_ids': [str(hra.pk), str(basic.pk)]}, format='json')
+        self.assertEqual(resp.status_code, 200, resp.data)
+        self.assertEqual([c.name for c in effective_components(self.structure, datetime.date.today())], ['Basic', 'HRA'])
+        self.assertEqual([c.name for c in effective_components(self.structure, self.cycle_start)], ['HRA', 'Basic'])
+
+    def test_components_the_payroll_engine_finds_by_name_cannot_be_renamed(self):
+        component = self._seeded_component('Basic')
+        resp = _api(self.admin).put(self._components_url(component.pk), {'name': 'Basic Salary'}, format='json')
+        self.assertEqual(resp.status_code, 400, resp.data)
+        self.assertIn('cannot be renamed', resp.data['message'])
+        # Its other settings can still change.
+        self.assertEqual(_api(self.admin).put(self._components_url(component.pk), {'name': 'Basic', 'value': '50'}, format='json').status_code, 200)
+
+    def test_a_component_cannot_take_another_components_name(self):
+        self._component('Internet Pay')
+        other = self._component('Phone Pay')
+        resp = _api(self.admin).put(self._components_url(other.pk), {'name': 'internet pay'}, format='json')
+        self.assertEqual(resp.status_code, 400, resp.data)
+        self.assertIn('already exists', resp.data['message'])
+
+    def test_adding_a_component_with_a_name_already_in_use_says_so(self):
+        self._component('Internet Pay')
+        resp = _api(self.admin).post(self._components_url(), {
+            'name': 'Internet Pay', 'component_type': 'earning', 'calculation_type': 'fixed', 'value': '300',
+        }, format='json')
+        self.assertEqual(resp.status_code, 400, resp.data)
+        self.assertIn('already exists', resp.data['message'])
+
     # ── access ─────────────────────────────────────────────────────────────────
 
     def test_view_only_users_cannot_change_components(self):
