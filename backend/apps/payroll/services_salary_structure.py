@@ -3,11 +3,13 @@ from decimal import Decimal
 from types import SimpleNamespace
 
 from django.contrib.auth import get_user_model
+from django.db.models import Max, Q
 from django.utils.text import slugify
 
 from apps.payroll.models import (
     BranchPayrollConfig,
     EmployeeSalaryConfig,
+    PayrollCycle,
     PayrollSettings,
     SalaryComponent,
     SalaryComponentRevision,
@@ -37,6 +39,17 @@ def next_pay_cycle_start(today=None):
             month += 1
         candidate = date(year, month, min(start_day, _days_in_month(year, month)))
     return candidate
+
+
+# Payslips of these cycles were sent to employees (or paid). They are never recalculated.
+RELEASED_CYCLE_STATUSES = (PayrollCycle.STATUS_QUERY_WINDOW_OPEN, PayrollCycle.STATUS_PAID, PayrollCycle.STATUS_CLOSED)
+
+
+def last_released_payroll_end():
+    """The last day of payroll whose payslips were sent to employees or paid; None when none was released yet.
+    A structure change may still be dated before it: issued payslips are frozen, so such a date only changes payroll
+    not released yet (once recomputed). The settings page warns about it."""
+    return PayrollCycle.objects.filter(status__in=RELEASED_CYCLE_STATUSES).aggregate(last=Max('cycle_end'))['last']
 
 
 def _days_in_month(year, month):
@@ -144,6 +157,24 @@ def ensure_baseline_revision(component):
         effective_from=BASELINE_EFFECTIVE_FROM,
         configuration=_component_fields(component),
     )
+
+
+def remove_superseded_revisions(component, effective_from, replaces_effective_from, keep_current_settings=False):
+    """An edit sets the component from `effective_from` onward in place of its change dated `replaces_effective_from`.
+    Changes dated after the new date would override the edit, so they are removed. When the edit moves to a later date,
+    the replaced change is removed too (the component then starts on the new date), unless `keep_current_settings`
+    keeps it in effect until then. The baseline revision always stays. Returns what was removed (date and settings),
+    oldest first, for the audit log."""
+    removal = Q(effective_from__gt=effective_from)
+    if replaces_effective_from < effective_from and not keep_current_settings:
+        removal |= Q(effective_from=replaces_effective_from)
+    superseded = component.revisions.filter(removal).exclude(effective_from=BASELINE_EFFECTIVE_FROM)
+    removed = [
+        {'effective_from': revision.effective_from, 'configuration': revision.configuration}
+        for revision in superseded.order_by('effective_from')
+    ]
+    superseded.delete()
+    return removed
 
 
 def component_name_in_use(structure, name, exclude_pk=None):

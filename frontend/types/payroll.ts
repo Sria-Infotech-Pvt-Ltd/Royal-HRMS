@@ -62,6 +62,11 @@ export interface SalaryStructure {
   is_default: boolean;
   is_active: boolean;
   components: SalaryComponent[];
+  /** Last day of payroll already sent to employees or paid (null: none yet). A change may be dated before it, but
+   * those payslips stay as issued, so the page warns. Detail only. */
+  released_payroll_until?: string | null;
+  /** Suggested date for a change: the start of the next payroll cycle. Detail only. */
+  next_cycle_start?: string;
   created_at: string;
   updated_at: string;
 }

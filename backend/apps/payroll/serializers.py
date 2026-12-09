@@ -238,6 +238,15 @@ class SalaryComponentSerializer(serializers.ModelSerializer):
         return data
 
 
+class SalaryComponentEditScopeSerializer(serializers.Serializer):
+    """Which change a component edit replaces: the one dated `replaces_effective_from`, the date the person edited.
+    Left out, the edit is added as one more change and nothing is replaced. `keep_current_settings` applies when the
+    edit moves to a later date: the replaced settings then stay in effect until that date instead of being removed."""
+
+    replaces_effective_from = serializers.DateField(required=False, allow_null=True)
+    keep_current_settings = serializers.BooleanField(required=False, default=False)
+
+
 class CompanyAllowanceSerializer(serializers.ModelSerializer):
     class Meta:
         model = PayComponent

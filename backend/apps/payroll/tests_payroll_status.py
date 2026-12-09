@@ -14,9 +14,11 @@ from apps.accounts.factories import make_role, make_user
 from apps.accounts.models import AuditLog, User
 from apps.payroll.engine.legacy import _eligible_employees_qs, _run_payroll_processing
 from apps.payroll.models import (
-    EmployeePayrollStatus, EmployeePayslip, EmployeeSalaryConfig, PayrollCycle, SalaryComponent, SalaryStructure,
+    EmployeePayrollStatus, EmployeePayslip, EmployeeSalaryConfig, PayrollCycle, SalaryComponent,
+    SalaryComponentRevision, SalaryStructure,
 )
 from apps.payroll.services_payroll_readiness import BLOCKER_PAYROLL_INACTIVE
+from apps.payroll.services_salary_structure import component_fields
 from apps.payroll.tests_salary_setup import SalarySetupBase, _api
 
 D = datetime.date
@@ -126,6 +128,20 @@ class PayrollStatusProcessingTests(TestCase):
         EmployeePayrollStatus.objects.create(employee=self.left_out, is_payroll_active=False)
         _run_payroll_processing(self.cycle)
         self.assertEqual(self._payslip_employees(), {'PST001'})
+
+    def test_a_structure_with_nothing_in_effect_skips_the_employee_with_the_reason(self):
+        _run_payroll_processing(self.cycle)   # both calculated first
+        later = SalaryStructure.objects.create(name='Starts next year')
+        basic = SalaryComponent.objects.create(
+            structure=later, name='Basic', component_type=SalaryComponent.TYPE_EARNING,
+            calculation_type=SalaryComponent.CALC_PCT_CTC, value=Decimal('100'), order=0,
+        )
+        SalaryComponentRevision.objects.create(component=basic, effective_from=D(2027, 1, 1), configuration=component_fields(basic))
+        EmployeeSalaryConfig.objects.filter(employee=self.left_out).update(salary_structure=later)
+
+        result = _run_payroll_processing(self.cycle)
+        self.assertEqual(self._payslip_employees(), {'PST001'})   # no all-zero payslip is kept for PST002
+        self.assertTrue(any('PST002' in name and 'no salary components in effect' in name for name in result['skipped']))
 
     def test_an_employee_made_active_again_is_calculated(self):
         EmployeePayrollStatus.objects.create(employee=self.left_out, is_payroll_active=False)

@@ -58,6 +58,25 @@ export function Field({ label, children, required }: FieldProps) {
   );
 }
 
+/** The date of a component's baseline settings (backend BASELINE_EFFECTIVE_FROM): in force since before any payroll. */
+export const BASELINE_EFFECTIVE_FROM = "1900-01-01";
+
+/** True when `date` (YYYY-MM-DD) falls inside payroll already sent to employees or paid. */
+export function isInReleasedPayroll(date: string, releasedUntil: string): boolean {
+  return date !== "" && releasedUntil !== "" && date <= releasedUntil;
+}
+
+/** A warning for an effective date inside released payroll: allowed, but those payslips stay as issued. */
+export function ReleasedPayrollNote({ date, releasedUntil, text }: { date: string; releasedUntil: string; text: string }) {
+  if (!isInReleasedPayroll(date, releasedUntil)) return null;
+  return (
+    <p role="status" className="mt-1.5 flex items-start gap-1.5 rounded-lg bg-[var(--warn-c)] px-2.5 py-2 text-[11px] leading-relaxed text-[var(--warn)]">
+      <i className="ti ti-alert-triangle mt-px" aria-hidden="true" />
+      <span>{text}</span>
+    </p>
+  );
+}
+
 /** An error shown inside an open modal, where the page's own message banner would be hidden behind the overlay. */
 export function ModalError({ text }: { text: string | null | undefined }) {
   if (!text) return null;

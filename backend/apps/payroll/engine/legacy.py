@@ -19,6 +19,7 @@ from datetime import date
 from decimal import Decimal
 
 from django.db import transaction
+from django.db.models import Q
 
 from apps.payroll.models import (
     PayrollCycle,
@@ -745,11 +746,13 @@ def _run_payroll_processing(cycle: PayrollCycle, selected_employee_codes=None) -
 
     computed = {}   # employee_id -> payslip fields dict
     skipped = []
+    skipped_ids = []   # their draft payslip from an earlier run of this cycle is removed below
 
     for employee in employees:
         salary_config = salary_config_by_employee.get(employee.id)
         if salary_config is None:
             skipped.append(employee.full_name)
+            skipped_ids.append(employee.id)
             continue
 
         branch_obj = branch_by_name.get(employee.branch)
@@ -763,9 +766,18 @@ def _run_payroll_processing(cycle: PayrollCycle, selected_employee_codes=None) -
             structure = default_structure
         if structure is None:
             skipped.append(f'{employee.full_name} (no structure)')
+            skipped_ids.append(employee.id)
             continue
 
         components = _components_for(structure)
+        if not components:
+            # Every component of the structure starts after this cycle (or is switched off): calculating would only
+            # produce an all-zero payslip.
+            skipped.append(
+                f'{employee.full_name} ({structure.name} has no salary components in effect on {cycle.cycle_start.isoformat()})'
+            )
+            skipped_ids.append(employee.id)
+            continue
         statutory = _statutory_for(branch_obj.state) if branch_obj else None
         adjustments = adjustments_by_employee.get(employee.id, [])
 
@@ -795,11 +807,12 @@ def _run_payroll_processing(cycle: PayrollCycle, selected_employee_codes=None) -
 
     # ── Write phase: bulk_create + bulk_update instead of update_or_create per employee ──
     with transaction.atomic():
-        # Someone marked inactive after this (still unapproved) cycle was first calculated keeps no stale draft payslip.
-        # A payslip that arrears or a reversal already refer to is left alone (those only exist for paid payroll).
+        # Someone marked inactive, or skipped this time, after this (still unreleased) cycle was first calculated keeps no
+        # stale draft payslip. A payslip that arrears or a reversal already refer to is left alone (those only exist for
+        # paid payroll).
         EmployeePayslip.objects.filter(
-            cycle=cycle, employee_id__in=payroll_inactive_employee_ids(),
-            arrears_lines__isnull=True, reversal_entries__isnull=True,
+            Q(employee_id__in=payroll_inactive_employee_ids()) | Q(employee_id__in=skipped_ids),
+            cycle=cycle, arrears_lines__isnull=True, reversal_entries__isnull=True,
         ).delete()
         existing_by_employee = {
             p.employee_id: p
