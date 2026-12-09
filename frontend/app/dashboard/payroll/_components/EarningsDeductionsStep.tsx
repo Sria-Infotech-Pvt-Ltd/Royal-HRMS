@@ -7,6 +7,7 @@ import clientApi from "@/lib/clientApi";
 import { API } from "@/lib/api/endpoints";
 import ConfirmModal from "@/components/ConfirmModal";
 import type { EligibleEmployee, EmployeePayslip, ProcessPayrollResult } from "@/types/payroll";
+import { formatPayAmount as fmt } from "@/lib/formatMoney";
 
 interface Props {
   cycleId: string;
@@ -15,9 +16,6 @@ interface Props {
 }
 
 interface PagedResponse<T> { results: T[]; count: number; }
-
-const fmt = (n: number | string) =>
-  `₹${Number(n).toLocaleString("en-IN", { minimumFractionDigits: 0 })}`;
 
 export default function EarningsDeductionsStep({ cycleId, onNext, onBack }: Props) {
   const t = useT();
@@ -194,7 +192,7 @@ export default function EarningsDeductionsStep({ cycleId, onNext, onBack }: Prop
             <div className="stat-card">
               <div className="stat-label">{t("Total Gross")}</div>
               <div className="stat-value" style={{ color: "var(--primary)" }}>{fmt(totalGross)}</div>
-              <div className="stat-sub">{t("{count} employees", { count: payslips.length })}</div>
+              <div className="stat-sub">{payslips.length === 1 ? t("{count} employee", { count: 1 }) : t("{count} employees", { count: payslips.length })}</div>
             </div>
             <div className="stat-card">
               <div className="stat-label">{t("Total Deductions")}</div>
@@ -237,7 +235,7 @@ export default function EarningsDeductionsStep({ cycleId, onNext, onBack }: Prop
               </div>
             ) : (
               <div className="table-wrap">
-                <table>
+                <table style={{ fontVariantNumeric: "tabular-nums" }}>
                   <thead>
                     <tr>
                       <th>{t("Employee")}</th>

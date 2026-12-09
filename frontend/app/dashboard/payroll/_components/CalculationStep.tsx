@@ -5,12 +5,10 @@ import { useFetch } from "@/hooks/useFetch";
 import { useT } from "@/hooks/useI18n";
 import { API } from "@/lib/api/endpoints";
 import type { EmployeePayslip } from "@/types/payroll";
+import { formatPayAmount as fmt } from "@/lib/formatMoney";
 
 interface Props { cycleId: string; onNext: () => void; onBack: () => void; }
 interface PagedResponse<T> { results: T[]; count: number; }
-
-const fmt = (n: number | string) =>
-  `₹${Number(n).toLocaleString("en-IN", { minimumFractionDigits: 0 })}`;
 
 export default function CalculationStep({ cycleId, onNext, onBack }: Props) {
   const t = useT();

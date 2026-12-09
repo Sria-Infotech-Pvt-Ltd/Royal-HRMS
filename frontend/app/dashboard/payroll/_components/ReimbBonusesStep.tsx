@@ -11,6 +11,7 @@ import type {
 } from "@/types/payroll";
 import ReimbEditModal from "./ReimbEditModal";
 import BonusEditModal from "./BonusEditModal";
+import { formatPayAmount as fmt } from "@/lib/formatMoney";
 
 interface Props {
   cycleId: string;
@@ -21,9 +22,6 @@ interface Props {
 }
 
 interface PagedResponse<T> { results: T[]; count: number; }
-
-const fmt = (n: number | string) =>
-  `₹${Number(n).toLocaleString("en-IN", { minimumFractionDigits: 0 })}`;
 
 export default function ReimbBonusesStep({
   cycleId, enableReimbursements, enableBonuses, onNext, onBack,

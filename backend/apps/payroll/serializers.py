@@ -111,6 +111,7 @@ class StatutoryConfigSerializer(serializers.ModelSerializer):
             'state',
             'state_name',
             'state_code',
+            'deduction_free_gross_limit',
             'pt_applicable',
             'pt_slabs',
             'esi_applicable',
@@ -141,6 +142,11 @@ class StatutoryConfigSerializer(serializers.ModelSerializer):
     def validate_esi_wage_ceiling(self, value):
         if value is not None and value < 0:
             raise serializers.ValidationError('ESI wage ceiling cannot be negative.')
+        return value
+
+    def validate_deduction_free_gross_limit(self, value):
+        if value is not None and value < 0:
+            raise serializers.ValidationError('The salary limit for deductions cannot be negative.')
         return value
 
     def validate_esi_employee_rate(self, value):

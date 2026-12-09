@@ -86,6 +86,8 @@ export interface StatutoryConfig {
   state: string;
   state_name: string;
   state_code: string;
+  /** Company rule: full-month gross at or below this gets no PF, ESI, PT or LWF (either share). "0.00" = off. */
+  deduction_free_gross_limit: string;
   pt_applicable: boolean;
   pt_slabs: { min: number; max: number | null; amount: number }[];
   esi_applicable: boolean;
