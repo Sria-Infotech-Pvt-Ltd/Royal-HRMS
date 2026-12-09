@@ -44,6 +44,13 @@ def _can_review(user, report: WFHDailyReport) -> bool:
     return _has_perm(user, 'wfh.approve') and _can_hr_access_request(user, wfh)
 
 
+def _locked_message(employee, day):
+    """A report decides the day's attendance — not inside published / Paid / Closed payroll."""
+    from apps.attendance.services_payroll_lock import lock_message, locking_cycle
+    cycle = locking_cycle(employee, day)
+    return lock_message(cycle) if cycle else None
+
+
 def _reprocess(report: WFHDailyReport) -> None:
     """Re-derive the day's attendance so the report outcome shows everywhere
     (attendance screens, exports, payroll) — only for days that have happened."""
@@ -128,6 +135,9 @@ class WFHDailyReportListCreateView(APIView):
         )
         if wfh is None:
             return error('You have no approved work-from-home request for this date.')
+        locked = _locked_message(request.user, day)
+        if locked:
+            return error(locked, http_status=status.HTTP_409_CONFLICT)
 
         report = WFHDailyReport.objects.filter(employee=request.user, date=day).first()
         if report and report.review_status != WFHDailyReport.REVIEW_PENDING:
@@ -165,6 +175,9 @@ class WFHDailyReportReviewView(APIView):
             return error('You cannot review this report.', http_status=status.HTTP_403_FORBIDDEN)
         if report.review_status != WFHDailyReport.REVIEW_PENDING:
             return error('This report has already been reviewed.')
+        locked = _locked_message(report.employee, report.date)
+        if locked:
+            return error(locked, http_status=status.HTTP_409_CONFLICT)
         outcome = request.data.get('outcome')
         if outcome not in self._OUTCOMES:
             return error('outcome must be full_day, half_day or not_accepted.')

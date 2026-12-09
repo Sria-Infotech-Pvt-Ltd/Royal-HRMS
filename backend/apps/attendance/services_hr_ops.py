@@ -282,7 +282,7 @@ def _plan_import(rows: list, imported_by, *, employee_code=None, date_from=None,
     if emp_ids_in_file:
         for emp in importable_employees(imported_by).filter(
             employee_id__in=emp_ids_in_file,
-        ).only('id', 'employee_id', 'full_name'):
+        ).only('id', 'employee_id', 'full_name', 'branch'):
             emp_map[emp.employee_id] = emp
 
     # ── Phase 3: Row-level validation (ImportRowSerializer, no DB hits) ────────
@@ -335,6 +335,24 @@ def _plan_import(rows: list, imported_by, *, employee_code=None, date_from=None,
             continue
 
         valid_rows.append((i, v, emp_obj))
+
+    # ── Phase 3b: Dates locked by Paid / Closed payroll — one query ────────────
+    # Same lock as the manual edit (services_payroll_lock); these rows fail.
+    from apps.attendance.services_payroll_lock import locked_pairs
+    locked = locked_pairs((emp_obj, v['date']) for _, v, emp_obj in valid_rows)
+    if locked:
+        kept = []
+        for row_num, v, emp_obj in valid_rows:
+            message = locked.get((emp_obj, v['date']))
+            if message:
+                failed_count += 1
+                errors.append(_make_error_entry(
+                    row_num, emp_obj.employee_id, emp_obj.full_name or '', str(v['date']), message,
+                    'Attendance in a paid or closed payroll cycle cannot be changed. Remove the row.',
+                ))
+            else:
+                kept.append((row_num, v, emp_obj))
+        valid_rows = kept
 
     # ── Phase 4: Intra-CSV deduplication (last row wins) ──────────────────────
     # A CSV from a biometric device sometimes exports the same employee+date

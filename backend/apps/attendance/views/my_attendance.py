@@ -315,6 +315,12 @@ class AttendanceCorrectionView(APIView):
         data     = serializer.validated_data
         employee = request.user
 
+        from apps.attendance.services_payroll_lock import AttendanceLockedError, assert_unlocked
+        try:
+            assert_unlocked(employee, data['date'])
+        except AttendanceLockedError as exc:
+            return error(str(exc), http_status=status.HTTP_409_CONFLICT)
+
         with transaction.atomic():
             # select_for_update prevents a race where two concurrent submissions
             # both pass the exists() check before either creates the record.

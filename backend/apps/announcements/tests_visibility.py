@@ -191,3 +191,193 @@ class BannerAndViewAllTests(TestCase):
         self.assertEqual(api.delete(detail).status_code, 403)
         self.assertEqual(Announcement.objects.count(), 1)
         self.assertEqual(Announcement.objects.get().title, 'Suryapet post')
+
+
+class DashboardExpiryAndDismissTests(TestCase):
+    """Dashboard card: events stay up through the day after they end, "show until"
+    posts through that day; a user's × hides a post for that user only (server-side,
+    so it survives refresh / re-login / other devices). The module list is unaffected."""
+
+    def setUp(self):
+        import datetime
+        cache.clear()
+        state = State.objects.create(name='ExState', code='EX1')
+        city = City.objects.create(name='ExCity', state=state)
+        self.branch_a = Branch.objects.create(branch_code='EXA', branch_name='ExBranchA', status=Branch.STATUS_ACTIVE,
+                                              state=state, city=city)
+        self.branch_b = Branch.objects.create(branch_code='EXB', branch_name='ExBranchB', status=Branch.STATUS_ACTIVE,
+                                              state=state, city=city)
+        role = make_role('ex_emp')
+        self.emp = make_user('ex.a@test.com', role=role, branch='ExBranchA')
+        self.emp2 = make_user('ex.b@test.com', role=role, branch='ExBranchA')
+        self.other = make_user('ex.c@test.com', role=role, branch='ExBranchB')
+        editor_role = make_role('ex_editor', permission_codenames=['announcements.create', 'announcements.edit'])
+        self.editor = make_user('ex.ed@test.com', role=editor_role, branch='ExBranchA')
+        self.nov = lambda d: datetime.date(2026, 11, d)
+        self._n = 0
+
+    def _post(self, title, **over):
+        import datetime
+        from django.utils import timezone
+        fields = dict(title=title, body=f'{title} body', category=Announcement.CATEGORY_GENERAL,
+                      visibility=Announcement.VISIBILITY_ALL)
+        fields.update(over)
+        a = Announcement.objects.create(**fields)
+        self._n += 1
+        Announcement.objects.filter(pk=a.pk).update(
+            created_at=timezone.now() - datetime.timedelta(days=30) + datetime.timedelta(minutes=self._n))
+        return a
+
+    def _api(self, user):
+        api = APIClient()
+        _login(api, user.email)
+        return api
+
+    def _banner(self, user, today=None, api=None):
+        from unittest import mock
+        api = api or self._api(user)
+        if today is None:
+            return api.get(_BANNER).data['data'].get('title')
+        with mock.patch('django.utils.timezone.localdate', return_value=today):
+            return api.get(_BANNER).data['data'].get('title')
+
+    # ── Automatic expiry ───────────────────────────────────────────────────
+    def test_event_visible_day_after_end_and_hidden_from_second_day(self):
+        self._post('Older general')
+        self._post('Diwali', category=Announcement.CATEGORY_EVENT, event_end_date=self.nov(7))
+        self.assertEqual(self._banner(self.emp, self.nov(7)), 'Diwali')
+        self.assertEqual(self._banner(self.emp, self.nov(8)), 'Diwali')          # day after: still shown
+        self.assertEqual(self._banner(self.emp, self.nov(9)), 'Older general')   # next eligible post
+
+    def test_show_until_date_is_inclusive(self):
+        self._post('Policy', category=Announcement.CATEGORY_POLICY, expiry_date=self.nov(10))
+        self.assertEqual(self._banner(self.emp, self.nov(10)), 'Policy')
+        self.assertIsNone(self._banner(self.emp, self.nov(11)))                 # nothing left → empty payload
+
+    def test_no_dates_never_expires(self):
+        self._post('Evergreen')
+        self.assertEqual(self._banner(self.emp, datetime_date(2030, 1, 1)), 'Evergreen')
+
+    def test_expired_pinned_post_skipped_for_next_eligible(self):
+        self._post('Normal')
+        self._post('Pinned event', category=Announcement.CATEGORY_CELEBRATION, is_pinned=True,
+                   event_end_date=self.nov(1))
+        self.assertEqual(self._banner(self.emp, self.nov(2)), 'Pinned event')
+        self.assertEqual(self._banner(self.emp, self.nov(3)), 'Normal')
+
+    def test_module_list_still_shows_expired_posts_with_flag(self):
+        from unittest import mock
+        self._post('Done event', category=Announcement.CATEGORY_EVENT, event_end_date=self.nov(1))
+        self._post('Live')
+        with mock.patch('django.utils.timezone.localdate', return_value=self.nov(20)):
+            rows = self._api(self.emp).get(reverse('announcement-list-create')).data['data']['results']
+        flags = {r['title']: (r['is_expired'], r['event_end_date'], r['expiry_date']) for r in rows}
+        self.assertEqual(flags, {'Done event': (True, '2026-11-01', None), 'Live': (False, None, None)})
+
+    # ── Per-user dismissal ─────────────────────────────────────────────────
+    def test_dismiss_is_per_user_and_persists_across_logins(self):
+        self._post('Older')
+        newest = self._post('Newest')
+        resp = self._api(self.emp).post(reverse('announcement-dismiss', kwargs={'pk': newest.pk}))
+        self.assertEqual(resp.status_code, 200)
+        self.assertEqual(self._banner(self.emp), 'Older')        # fresh login / new client: still dismissed
+        self.assertEqual(self._banner(self.emp2), 'Newest')      # other users unaffected
+        self.assertEqual(self._banner(self.editor), 'Newest')
+        # Idempotent
+        self.assertEqual(self._api(self.emp).post(reverse('announcement-dismiss', kwargs={'pk': newest.pk})).status_code,
+                         200)
+        self.assertEqual(newest.dismissals.count(), 1)
+        # Still listed in the module
+        titles = [r['title'] for r in self._api(self.emp).get(reverse('announcement-list-create')).data['data']['results']]
+        self.assertIn('Newest', titles)
+
+    def test_dismissing_last_post_empties_card_and_new_post_reappears(self):
+        only = self._post('Only one')
+        api = self._api(self.emp)
+        api.post(reverse('announcement-dismiss', kwargs={'pk': only.pk}))
+        self.assertIsNone(self._banner(self.emp, api=api))
+        self._post('Brand new')
+        self.assertEqual(self._banner(self.emp, api=api), 'Brand new')
+
+    def test_cannot_dismiss_invisible_post(self):
+        hidden = self._post('Branch B', visibility=Announcement.VISIBILITY_BRANCH, target_branch=self.branch_b)
+        self.assertEqual(self._api(self.emp).post(reverse('announcement-dismiss', kwargs={'pk': hidden.pk})).status_code,
+                         404)
+        self.assertEqual(hidden.dismissals.count(), 0)
+        self.assertEqual(self._banner(self.other), 'Branch B')
+
+    def test_dismiss_requires_login(self):
+        post = self._post('Any')
+        self.assertIn(APIClient().post(reverse('announcement-dismiss', kwargs={'pk': post.pk})).status_code, (401, 403))
+
+    # ── Form validation / saving ───────────────────────────────────────────
+    def test_create_saves_date_for_category_and_drops_the_other(self):
+        from django.utils import timezone
+        import datetime
+        today = timezone.localdate()
+        api = self._api(self.editor)
+        url = reverse('announcement-list-create')
+        resp = api.post(url, {'title': 'Fest', 'body': 'b', 'category': 'event', 'visibility': 'all',
+                              'event_end_date': str(today + datetime.timedelta(days=3)),
+                              'expiry_date': str(today + datetime.timedelta(days=9))}, format='json')
+        self.assertEqual(resp.status_code, 201, resp.data)
+        a = Announcement.objects.get(title='Fest')
+        self.assertEqual((a.event_end_date, a.expiry_date), (today + datetime.timedelta(days=3), None))
+        resp = api.post(url, {'title': 'Rule', 'body': 'b', 'category': 'policy', 'visibility': 'all',
+                              'event_end_date': str(today), 'expiry_date': str(today)}, format='json')
+        self.assertEqual(resp.status_code, 201, resp.data)
+        a = Announcement.objects.get(title='Rule')
+        self.assertEqual((a.event_end_date, a.expiry_date), (None, today))
+        resp = api.post(url, {'title': 'Plain', 'body': 'b', 'category': 'general', 'visibility': 'all'}, format='json')
+        self.assertEqual(resp.status_code, 201, resp.data)
+        a = Announcement.objects.get(title='Plain')
+        self.assertEqual((a.event_end_date, a.expiry_date), (None, None))      # optional
+
+    def test_dates_before_posting_date_rejected(self):
+        from django.utils import timezone
+        import datetime
+        yesterday = str(timezone.localdate() - datetime.timedelta(days=1))
+        api = self._api(self.editor)
+        url = reverse('announcement-list-create')
+        resp = api.post(url, {'title': 'X', 'body': 'b', 'category': 'event', 'visibility': 'all',
+                              'event_end_date': yesterday}, format='json')
+        self.assertEqual(resp.status_code, 400)
+        resp = api.post(url, {'title': 'Y', 'body': 'b', 'category': 'general', 'visibility': 'all',
+                              'expiry_date': yesterday}, format='json')
+        self.assertEqual(resp.status_code, 400)
+        self.assertFalse(Announcement.objects.filter(title__in=['X', 'Y']).exists())
+
+    def test_edit_existing_post_can_set_end_date_from_its_posting_date(self):
+        # Diwali posted 30 days ago: HR can now set an end date after the posting date (even in the past).
+        post = self._post('Diwali', category=Announcement.CATEGORY_EVENT, posted_by=self.editor)
+        posted = post.__class__.objects.get(pk=post.pk).created_at
+        from django.utils import timezone
+        import datetime
+        end = timezone.localtime(posted).date() + datetime.timedelta(days=1)
+        detail = reverse('announcement-detail', kwargs={'pk': post.pk})
+        api = self._api(self.editor)
+        resp = api.put(detail, {'title': 'Diwali', 'body': 'b', 'category': 'event', 'visibility': 'all',
+                                'event_end_date': str(end)}, format='json')
+        self.assertEqual(resp.status_code, 200, resp.data)
+        post.refresh_from_db()
+        self.assertEqual(post.event_end_date, end)
+        self.assertIsNone(self._banner(self.emp))                               # now expired on the dashboard
+        too_early = str(timezone.localtime(posted).date() - datetime.timedelta(days=1))
+        self.assertEqual(api.patch(detail, {'event_end_date': too_early}, format='json').status_code, 400)
+        # Changing category to policy clears the event end date.
+        self.assertEqual(api.patch(detail, {'category': 'policy'}, format='json').status_code, 200)
+        post.refresh_from_db()
+        self.assertEqual((post.category, post.event_end_date, post.expiry_date), ('policy', None, None))
+
+    def test_employee_cannot_set_dates(self):
+        post = self._post('Any')
+        resp = self._api(self.emp).patch(reverse('announcement-detail', kwargs={'pk': post.pk}),
+                                         {'expiry_date': '2030-01-01'}, format='json')
+        self.assertEqual(resp.status_code, 403)
+        post.refresh_from_db()
+        self.assertIsNone(post.expiry_date)
+
+
+def datetime_date(y, m, d):
+    import datetime
+    return datetime.date(y, m, d)

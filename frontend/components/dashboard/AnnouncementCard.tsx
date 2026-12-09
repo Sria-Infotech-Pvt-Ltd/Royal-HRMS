@@ -2,7 +2,9 @@
 
 import { useState } from "react";
 import AnnouncementViewModal from "@/components/announcements/AnnouncementViewModal";
+import { useToast } from "@/components/ToastProvider";
 import { useFetch } from "@/hooks/useFetch";
+import clientApi from "@/lib/clientApi";
 import { API } from "@/lib/api/endpoints";
 import type { AnnouncementData } from "@/types/dashboard";
 
@@ -20,8 +22,10 @@ function resolveAuthor(data: AnnouncementData): string {
 }
 
 export default function AnnouncementCard() {
-  const { data, loading } = useFetch<AnnouncementData>(API.employeeDashboard.announcement);
+  const { data, loading, refetch } = useFetch<AnnouncementData>(API.employeeDashboard.announcement);
   const [viewing, setViewing] = useState(false);
+  const [dismissing, setDismissing] = useState(false);
+  const { showToast } = useToast();
 
   const isValidAnnouncement =
     data !== null &&
@@ -32,6 +36,27 @@ export default function AnnouncementCard() {
   const body = announcement?.body ?? announcement?.content ?? "";
   const dateStr = formatDate(announcement?.created_at ?? announcement?.posted_on);
   const author = announcement ? resolveAuthor(announcement) : "";
+
+  // × hides this post on the user's dashboards (stored server-side, so it
+  // stays hidden after refresh / re-login / on other devices); the next
+  // eligible post is then fetched. It stays in the Announcements module.
+  async function dismiss() {
+    if (!announcement) return;
+    setDismissing(true);
+    try {
+      await clientApi.post(API.announcements.dismiss(announcement.id));
+      refetch();
+    } catch {
+      showToast("Couldn't close this announcement. Please try again.", "error");
+    } finally {
+      setDismissing(false);
+    }
+  }
+
+  // Nothing to show (none posted, all expired or closed): no card, no gap.
+  if (!loading && !announcement) {
+    return null;
+  }
 
   return (
     <div className="card mb-16">
@@ -45,6 +70,10 @@ export default function AnnouncementCard() {
             <a href="/dashboard/announcements" className="btn btn-ghost btn-sm">
               All <i className="ti ti-arrow-right" style={{ fontSize: 11, marginLeft: 3 }} />
             </a>
+            <button type="button" className="btn btn-ghost btn-sm" onClick={dismiss} disabled={dismissing}
+              aria-label="Close announcement" title="Close">
+              <i className="ti ti-x" />
+            </button>
           </div>
         )}
       </div>
@@ -53,12 +82,7 @@ export default function AnnouncementCard() {
         <div style={{ padding: "24px 20px", display: "flex", alignItems: "center", gap: 8, fontSize: 13, color: "var(--on-variant)" }}>
           <i className="ti ti-loader-2 spin" style={{ color: "var(--primary)" }} /> Loading…
         </div>
-      ) : !announcement ? (
-        <div style={{ padding: "24px 20px", textAlign: "center", fontSize: 13, color: "var(--on-variant)" }}>
-          <i className="ti ti-speakerphone" style={{ fontSize: 22, display: "block", marginBottom: 6, opacity: 0.3 }} />
-          No announcements
-        </div>
-      ) : (
+      ) : !announcement ? null : (
         <div style={{ padding: "16px 20px" }}>
           {announcement.category && (
             <span style={{

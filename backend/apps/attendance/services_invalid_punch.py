@@ -96,6 +96,8 @@ def convert_invalid_punch(
             raise ValueError('Punch is already converted.')
 
         punch       = invalid.punch
+        from apps.attendance.services_payroll_lock import assert_unlocked
+        assert_unlocked(punch.employee, punch.punch_date)   # ValueError → 400, like the checks above
         target_time = _parse_time(target_time_str)
         new_punched_at = datetime.datetime.combine(punch.punch_date, target_time).replace(tzinfo=_IST)
 

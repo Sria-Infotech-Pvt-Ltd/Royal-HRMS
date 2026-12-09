@@ -1135,6 +1135,8 @@ class PayrollCycleDetailView(APIView):
         if not cycle_in_scope(request.user, cycle):
             return error('Access denied.', http_status=403)
 
+        # Approvals reset when attendance changed after them (re-approval needed).
+        reapproval_required(cycle, request)
         return success('Payroll cycle retrieved.', PayrollCycleSerializer(cycle).data)
 
 
@@ -1184,6 +1186,12 @@ class BranchPayrollStatusView(APIView):
         return success('Branch payroll status retrieved.', result)
 
 
+def _gate_audit(request) -> dict:
+    """Attendance fingerprint + gap totals recorded with each approval (see
+    services_attendance_gate); empty when the caller computed none."""
+    return getattr(request, '_attendance_gate_audit', None) or {}
+
+
 def _configured_approval(request, cycle, level, note, self_approve):
     """L1/L2 on a cycle created from a Payroll Attendance approval rule. Only the
     approvers fixed for the cycle may approve; there is no payroll.edit or
@@ -1208,7 +1216,7 @@ def _configured_approval(request, cycle, level, note, self_approve):
         row.save(update_fields=fields)
         AuditLog.objects.create(
             user=user, action='payroll_attendance_l1_approved', module='payroll',
-            object_id=str(cycle.id), changes={'note': note, 'employee_count': len(row.employee_ids or [])},
+            object_id=str(cycle.id), changes={**_gate_audit(request), 'note': note, 'employee_count': len(row.employee_ids or [])},
             branch=branch_label, ip_address=get_client_ip(request),
         )
         if l1_is_complete(cycle):
@@ -1220,7 +1228,7 @@ def _configured_approval(request, cycle, level, note, self_approve):
             cycle.save(update_fields=['attendance_approved_by_l1', 'attendance_l1_approved_at', 'status', 'updated_at'])
             AuditLog.objects.create(
                 user=user, action='payroll_attendance_l1_complete', module='payroll',
-                object_id=str(cycle.id), changes={'requires_l2': need_l2, 'condition': l1_condition(cycle)},
+                object_id=str(cycle.id), changes={**_gate_audit(request), 'requires_l2': need_l2, 'condition': l1_condition(cycle)},
                 branch=branch_label,
             )
             if need_l2:
@@ -1252,7 +1260,7 @@ def _configured_approval(request, cycle, level, note, self_approve):
         cycle.save(update_fields=fields)
         AuditLog.objects.create(
             user=user, action='payroll_attendance_l2_approved', module='payroll',
-            object_id=str(cycle.id), changes={'note': note},
+            object_id=str(cycle.id), changes={**_gate_audit(request), 'note': note},
             branch=branch_label, ip_address=get_client_ip(request),
         )
         return success('L2 attendance approval recorded.', PayrollCycleSerializer(cycle).data)
@@ -1278,11 +1286,32 @@ class AttendanceApprovalView(APIView):
     permission_classes = [IsAuthenticated]
 
     def post(self, request, pk):
+        from apps.payroll import services_attendance_gate as gate
         cycle = get_object_or_404(PayrollCycle, pk=pk)
+
+        # Attendance changed since earlier approvals → they are reset first.
+        snap = gate.snapshot(cycle)
+        gate.refresh(cycle, request, snap)
 
         if cycle.status != PayrollCycle.STATUS_ATTENDANCE_PENDING:
             return error('Attendance is not pending approval for this cycle.')
 
+        request._attendance_gate_audit = gate.audit_payload(snap)
+        # The approval that completes attendance approval is refused (rolled
+        # back) while missing / incomplete attendance has no override.
+        try:
+            with transaction.atomic():
+                response = self._approve(request, cycle)
+                if response.status_code < 300:
+                    cycle.refresh_from_db(fields=['status'])
+                    if cycle.status == PayrollCycle.STATUS_ATTENDANCE_APPROVED:
+                        gate.check_gate(cycle, snap, 'Final attendance approval')
+        except gate.AttendanceGateBlocked as exc:
+            return error(exc.message, data=exc.gate, http_status=409)
+        return response
+
+    def _approve(self, request, cycle):
+        pk = cycle.pk
         settings_obj = PayrollSettings.objects.first()
         level = request.data.get('level', '').upper()
         note = request.data.get('comment', '').strip()
@@ -1309,7 +1338,7 @@ class AttendanceApprovalView(APIView):
                 logger.info('Cycle %s: manager %s approved L1', pk, request.user.email)
                 AuditLog.objects.create(
                     user=request.user, action='payroll_attendance_l1_approved', module='payroll',
-                    object_id=str(cycle.id), changes={'note': note},
+                    object_id=str(cycle.id), changes={**_gate_audit(request), 'note': note},
                     branch=cycle.branch.branch_name if cycle.branch else '',
                     ip_address=get_client_ip(request),
                 )
@@ -1342,7 +1371,7 @@ class AttendanceApprovalView(APIView):
                 )
                 AuditLog.objects.create(
                     user=request.user, action='payroll_attendance_l1_approved', module='payroll',
-                    object_id=str(cycle.id), changes={'note': note, 'method': 'hr_direct_no_managers'},
+                    object_id=str(cycle.id), changes={**_gate_audit(request), 'note': note, 'method': 'hr_direct_no_managers'},
                     branch=cycle.branch.branch_name if cycle.branch else '',
                     ip_address=get_client_ip(request),
                 )
@@ -1365,7 +1394,7 @@ class AttendanceApprovalView(APIView):
                 logger.info('Cycle %s: all managers approved — L1 complete', pk)
                 AuditLog.objects.create(
                     user=request.user, action='payroll_attendance_l1_complete', module='payroll',
-                    object_id=str(cycle.id), changes={'requires_l2': requires_l2},
+                    object_id=str(cycle.id), changes={**_gate_audit(request), 'requires_l2': requires_l2},
                     branch=cycle.branch.branch_name if cycle.branch else '',
                 )
                 if requires_l2:
@@ -1399,7 +1428,7 @@ class AttendanceApprovalView(APIView):
             logger.info('Cycle %s L2 attendance approved by %s', pk, request.user.email)
             AuditLog.objects.create(
                 user=request.user, action='payroll_attendance_l2_approved', module='payroll',
-                object_id=str(cycle.id), changes={'note': note},
+                object_id=str(cycle.id), changes={**_gate_audit(request), 'note': note},
                 branch=cycle.branch.branch_name if cycle.branch else '',
                 ip_address=get_client_ip(request),
             )
@@ -1472,6 +1501,16 @@ class ManagerAttendanceApprovalListView(APIView):
         })
 
 
+_REAPPROVAL_MESSAGE = ('Attendance changed after it was approved, so the approvals were reset. '
+                       'Attendance must be approved again before payroll can continue.')
+
+
+def reapproval_required(cycle, request) -> bool:
+    """True (and approvals reset) when attendance changed after approval."""
+    from apps.payroll import services_attendance_gate as gate
+    return gate.refresh(cycle, request)
+
+
 class ProcessPayrollView(APIView):
     """Trigger payroll calculation for all active employees in a cycle.
 
@@ -1497,12 +1536,21 @@ class ProcessPayrollView(APIView):
         if not cycle_in_scope(request.user, cycle):
             return error('You can only process payroll for your own branch.', http_status=403)
 
+        from apps.payroll import services_attendance_gate as gate
+        snap = gate.snapshot(cycle)
+        if gate.refresh(cycle, request, snap):
+            return error(_REAPPROVAL_MESSAGE, http_status=409)
+
         is_reprocess = cycle.status == PayrollCycle.STATUS_PAYSLIPS_GENERATED
         if cycle.status not in (
             PayrollCycle.STATUS_ATTENDANCE_APPROVED,
             PayrollCycle.STATUS_PAYSLIPS_GENERATED,
         ):
             return error('Attendance must be approved before processing payroll.')
+        try:
+            gate.check_gate(cycle, snap, 'Payroll processing')
+        except gate.AttendanceGateBlocked as exc:
+            return error(exc.message, data=exc.gate, http_status=409)
 
         # Optional employee selection — omitted/null preserves the original
         # behavior exactly (every eligible employee). An explicit empty list
@@ -1738,6 +1786,8 @@ class MarkCyclePaidView(APIView):
         if not cycle_in_scope(request.user, cycle):
             return error('You can only update payroll for your own branch.', http_status=403)
 
+        if reapproval_required(cycle, request):
+            return error(_REAPPROVAL_MESSAGE, http_status=409)
         if cycle.status not in [
             PayrollCycle.STATUS_QUERY_WINDOW_OPEN,
             PayrollCycle.STATUS_PAYSLIPS_GENERATED,

@@ -457,6 +457,10 @@ class SalaryIssuesInPayrollRunTests(SalaryFixtureMixin, TestCase):
         return {i['employee_id']: (i['reason'], i['effective_from']) for i in d['salary_issues']}, d
 
     def compute(self, cycle):
+        # These runs have no attendance at all; the attendance gate (tested in
+        # AttendanceGateTests) needs an HR override before processing.
+        self.api.post(reverse('payroll-attendance-override', args=[cycle.pk]),
+                      {'reason': 'No attendance in salary-issue tests'}, format='json')
         resp = self.api.post(reverse('payroll-process', args=[cycle.pk]), {}, format='json')
         self.assertEqual(resp.status_code, 200, resp.data)
         return resp
@@ -1541,3 +1545,243 @@ class LopAndProrationRulesTests(SalaryFixtureMixin, TestCase):
         self.assertFalse(EmployeePayslip.objects.filter(cycle=paid).exists())
         resp = self.api.post(reverse('payroll-process', args=[paid.pk]), {}, format='json')
         self.assertNotEqual(resp.status_code, 200)                                # finalised: refused
+
+
+class AttendanceGateTests(SalaryFixtureMixin, TestCase):
+    """Controlled override: final attendance approval and payroll processing are
+    refused while payroll-eligible employees have missing / incomplete attendance,
+    unless HR records an override with a reason. Approvals and the override are
+    reset when attendance changes afterwards. Nothing is marked absent or deducted."""
+    JAN = (datetime.date(2026, 1, 1), datetime.date(2026, 1, 31))
+    period = SalaryDaysBasisTests.period
+    attendance = LopAndProrationRulesTests.attendance
+
+    def setUp(self):
+        self.make_fixtures()
+        self.assign(self.emp_a)
+        self.assign(self.emp_b)
+        from apps.attendance.models import WeeklyDayPolicy
+        from apps.payroll.models import PayrollSettings
+        WeeklyDayPolicy.objects.update(is_default=False)
+        WeeklyDayPolicy.objects.create(name='Sunday off', policy_code='SUNOFF2', saturday='working', is_default=True)
+        s = PayrollSettings.objects.first() or PayrollSettings.objects.create()
+        s.approval_levels = PayrollSettings.APPROVAL_L1
+        s.save(update_fields=['approval_levels'])
+        cache.clear()
+        d = datetime.date
+        self.attendance(self.emp_a, *self.JAN, skip={d(2026, 1, 7)})          # 1 working day without attendance
+        self.attendance(self.emp_b, *self.JAN)
+        self.cycle = self.period(*self.JAN, status=PayrollCycle.STATUS_ATTENDANCE_PENDING)
+
+    def approve(self, level='L1', api=None):
+        return (api or self.api).post(reverse('payroll-approve-attendance', args=[self.cycle.pk]),
+                                      {'level': level, 'comment': 'ok'}, format='json')
+
+    def process(self):
+        return self.api.post(reverse('payroll-process', args=[self.cycle.pk]), {}, format='json')
+
+    def override(self, reason='Attendance kept outside HRMS; verified by branch', api=None):
+        return (api or self.api).post(reverse('payroll-attendance-override', args=[self.cycle.pk]),
+                                      {'reason': reason}, format='json')
+
+    def summary(self):
+        return self.api.get(reverse('payroll-attendance-summary', args=[self.cycle.pk])).data['data']
+
+    def fill_gap(self):
+        from apps.attendance.models import AttendanceRecord
+        AttendanceRecord.objects.create(employee=self.emp_a, date=datetime.date(2026, 1, 7),
+                                        status=AttendanceRecord.STATUS_PRESENT)
+
+    def test_final_approval_blocked_until_override_then_processing_deducts_nothing(self):
+        from apps.accounts.models import AuditLog
+        resp = self.approve()
+        self.assertEqual(resp.status_code, 409, resp.data)
+        self.assertIn('Final attendance approval is blocked: 1 employee(s) have 1 working day(s) without attendance',
+                      resp.data['message'])
+        self.assertEqual(resp.data['data']['attendance_gaps'][0]['missing_dates'], ['2026-01-07'])
+        self.cycle.refresh_from_db()
+        self.assertEqual((self.cycle.status, self.cycle.attendance_approved_by_l1_id),
+                         (PayrollCycle.STATUS_ATTENDANCE_PENDING, None))           # rolled back
+        self.assertFalse(AuditLog.objects.filter(object_id=str(self.cycle.pk),
+                                                 action__startswith='payroll_attendance_l1').exists())
+        gate = self.summary()['attendance_gate']
+        self.assertEqual((gate['employees'], gate['missing_days'], gate['incomplete_days'], gate['blocked'],
+                          gate['can_override'], gate['override']), (1, 1, 0, True, True, None))
+
+        self.assertEqual(self.override(reason='short').status_code, 400)
+        resp = self.override()
+        self.assertEqual(resp.status_code, 200, resp.data)
+        log = AuditLog.objects.get(object_id=str(self.cycle.pk), action='payroll_attendance_override')
+        self.assertEqual((log.user, log.changes['reason'], log.changes['attendance_gaps']),
+                         (self.hr, 'Attendance kept outside HRMS; verified by branch',
+                          {'employees': 1, 'missing_days': 1, 'incomplete_days': 0}))
+        self.assertEqual(log.changes['employees'], [{'employee_id': 'SCA', 'missing_days': 1, 'incomplete_days': 0}])
+        gate = self.summary()['attendance_gate']
+        self.assertEqual((gate['blocked'], gate['override']['by'], gate['override']['missing_days']),
+                         (False, 'Sal HR', 1))
+        self.assertEqual(self.override().status_code, 400)                        # already recorded
+
+        self.assertEqual(self.approve().status_code, 200)
+        self.cycle.refresh_from_db()
+        self.assertEqual(self.cycle.status, PayrollCycle.STATUS_ATTENDANCE_APPROVED)
+        self.assertEqual(self.process().status_code, 200)
+        self.assertEqual(self.payslip(self.cycle, self.emp_a).lop_days, D('0'))   # no automatic LOP
+        from apps.attendance.models import AttendanceRecord
+        self.assertFalse(AttendanceRecord.objects.filter(employee=self.emp_a, date=datetime.date(2026, 1, 7)).exists())
+
+    def test_l1_allowed_with_gaps_when_l2_is_the_final_stage(self):
+        from apps.payroll.models import PayrollSettings
+        PayrollSettings.objects.update(approval_levels=PayrollSettings.APPROVAL_L1_L2)
+        self.assertEqual(self.approve('L1').status_code, 200)
+        self.assertEqual(self.approve('L2').status_code, 409)
+        self.cycle.refresh_from_db()
+        self.assertEqual((self.cycle.status, self.cycle.attendance_approved_by_l2_id),
+                         (PayrollCycle.STATUS_ATTENDANCE_PENDING, None))
+        self.override()
+        self.assertEqual(self.approve('L2').status_code, 200)
+
+    def test_processing_blocked_without_override_and_allowed_when_attendance_complete(self):
+        PayrollCycle.objects.filter(pk=self.cycle.pk).update(status=PayrollCycle.STATUS_ATTENDANCE_APPROVED)
+        resp = self.process()
+        self.assertEqual(resp.status_code, 409, resp.data)
+        self.assertIn('Payroll processing is blocked', resp.data['message'])
+        self.assertFalse(EmployeePayslip.objects.filter(cycle=self.cycle).exists())
+        self.fill_gap()
+        self.assertEqual(self.process().status_code, 200)
+
+    def test_attendance_change_invalidates_approvals_and_override(self):
+        from apps.accounts.models import AuditLog
+        from apps.attendance.models import AttendanceRecord
+        self.fill_gap()
+        self.assertEqual(self.approve().status_code, 200)                         # no gaps: approved
+        self.assertEqual(self.process().status_code, 200)
+        self.cycle.refresh_from_db()
+        self.assertEqual(self.cycle.status, PayrollCycle.STATUS_PAYSLIPS_GENERATED)
+        AttendanceRecord.objects.filter(employee=self.emp_b, date=datetime.date(2026, 1, 5)).update(
+            status=AttendanceRecord.STATUS_ABSENT)                                # bulk update, no signals
+        detail = self.api.get(reverse('payroll-cycle-detail', args=[self.cycle.pk])).data['data']
+        self.assertEqual(detail['status'], PayrollCycle.STATUS_ATTENDANCE_PENDING)
+        self.cycle.refresh_from_db()
+        self.assertIsNone(self.cycle.attendance_approved_by_l1_id)
+        self.assertTrue(AuditLog.objects.filter(object_id=str(self.cycle.pk),
+                                                action='payroll_attendance_approvals_invalidated').exists())
+        self.assertEqual(self.process().status_code, 400)                         # must be approved again
+        resp = self.api.post(reverse('payroll-mark-paid', args=[self.cycle.pk]), {}, format='json')
+        self.assertEqual(resp.status_code, 400)
+        self.assertEqual(self.approve().status_code, 200)                         # re-approval
+        self.assertEqual(self.process().status_code, 200)
+        self.assertEqual(self.payslip(self.cycle, self.emp_b).lop_days, D('1'))  # existing formula, new data
+
+    def test_override_lapses_when_attendance_changes(self):
+        from apps.attendance.models import AttendanceRecord
+        self.override()
+        AttendanceRecord.objects.filter(employee=self.emp_b, date=datetime.date(2026, 1, 9)).delete()
+        gate = self.summary()['attendance_gate']
+        self.assertEqual((gate['blocked'], gate['override'], gate['employees'], gate['missing_days']),
+                         (True, None, 2, 2))
+        self.assertIsNotNone(gate['last_invalidated_at'])
+        self.assertEqual(self.approve().status_code, 409)
+
+    def test_only_payroll_eligible_employees_counted(self):
+        # HR (no salary revision) and an employee of another branch's cycle are not counted.
+        city = City.objects.create(name='GateCity', state=self.state)
+        other = Branch.objects.create(branch_code='GTO', branch_name='GateOther', status=Branch.STATUS_ACTIVE,
+                                      state=self.state, city=city)
+        outsider = make_user('gate.out@test.com', role=make_role('gate_emp'), employee_id='GTO1', full_name='Out',
+                             branch=other.branch_name)
+        self.assign(outsider)
+        PayrollCycle.objects.filter(pk=self.cycle.pk).update(branch=self.branch)
+        data = self.summary()
+        self.assertEqual([g['employee_id'] for g in data['attendance_gaps']], ['SCA'])
+        self.assertEqual(data['attendance_gate']['employees'], 1)
+
+    def test_override_permissions(self):
+        emp_api = APIClient()
+        _login(emp_api, self.emp_a.email)
+        self.assertEqual(self.override(api=emp_api).status_code, 403)
+        PayrollCycle.objects.filter(pk=self.cycle.pk).update(status=PayrollCycle.STATUS_PAID)
+        self.assertEqual(self.override().status_code, 400)                        # finalized: not overridable
+
+    def test_approvals_given_before_the_gate_are_not_reset(self):
+        PayrollCycle.objects.filter(pk=self.cycle.pk).update(status=PayrollCycle.STATUS_ATTENDANCE_APPROVED,
+                                                             attendance_approved_by_l1=self.hr)
+        detail = self.api.get(reverse('payroll-cycle-detail', args=[self.cycle.pk])).data['data']
+        self.assertEqual(detail['status'], PayrollCycle.STATUS_ATTENDANCE_APPROVED)
+
+    def test_salary_assignment_is_not_an_attendance_change(self):
+        newcomer = make_user('gate.new@test.com', role=make_role('gate_new'), employee_id='GTN1', full_name='New',
+                             branch=self.branch.branch_name)                     # no salary yet: not counted
+        self.fill_gap()
+        self.assertEqual(self.approve().status_code, 200)
+        self.assign(newcomer)                                                      # salary, but no attendance
+        self.cycle.refresh_from_db()
+        detail = self.api.get(reverse('payroll-cycle-detail', args=[self.cycle.pk])).data['data']
+        self.assertEqual(detail['status'], PayrollCycle.STATUS_ATTENDANCE_APPROVED)  # not reset ...
+        gate = self.summary()['attendance_gate']
+        self.assertEqual((gate['blocked'], gate['employees']), (True, 1))           # ... but newcomer's gaps block
+        self.assertEqual(self.process().status_code, 409)
+
+    def test_override_lapses_when_more_gaps_appear(self):
+        newcomer = make_user('gate.new2@test.com', role=make_role('gate_new2'), employee_id='GTN2', full_name='New2',
+                             branch=self.branch.branch_name)
+        self.override()
+        self.assign(newcomer)                                     # same attendance, more gaps than overridden
+        gate = self.summary()['attendance_gate']
+        self.assertEqual((gate['blocked'], gate['override'], gate['can_override']), (True, None, True))
+        self.assertEqual(self.override().status_code, 200)                         # a new override covers them
+        self.assertEqual(self.approve().status_code, 200)
+
+    def _approved_without_gaps(self):
+        self.fill_gap()
+        self.assertEqual(self.approve().status_code, 200)
+        self.cycle.refresh_from_db()
+        self.assertEqual(self.cycle.status, PayrollCycle.STATUS_ATTENDANCE_APPROVED)
+
+    def _status_now(self):
+        return self.api.get(reverse('payroll-cycle-detail', args=[self.cycle.pk])).data['data']['status']
+
+    def test_holiday_calendar_change_resets_approvals(self):
+        from apps.hrms.models import Holiday
+        self._approved_without_gaps()
+        Holiday.objects.create(name='Gate Day', date=datetime.date(2026, 1, 20))   # company-wide
+        self.assertEqual(self._status_now(), PayrollCycle.STATUS_ATTENDANCE_PENDING)
+
+    def test_weekly_off_change_resets_approvals(self):
+        from apps.attendance.models import WeeklyDayPolicy
+        self._approved_without_gaps()
+        policy = WeeklyDayPolicy.objects.get(policy_code='SUNOFF2')
+        policy.saturday = 'off'
+        policy.save()                                       # signal clears the weekly-off cache
+        self.assertEqual(self._status_now(), PayrollCycle.STATUS_ATTENDANCE_PENDING)
+
+    def test_published_and_finalized_cycles_are_never_reset(self):
+        from apps.attendance.models import AttendanceRecord
+        self._approved_without_gaps()
+        PayrollCycle.objects.filter(pk=self.cycle.pk).update(status=PayrollCycle.STATUS_QUERY_WINDOW_OPEN)
+        AttendanceRecord.objects.filter(employee=self.emp_b, date=datetime.date(2026, 1, 5)).update(status='absent')
+        self.assertEqual(self._status_now(), PayrollCycle.STATUS_QUERY_WINDOW_OPEN)
+
+    def test_other_branch_payroll_user_cannot_override(self):
+        city = City.objects.create(name='GateCity2', state=self.state)
+        other = Branch.objects.create(branch_code='GT2', branch_name='GateOther2', status=Branch.STATUS_ACTIVE,
+                                      state=self.state, city=city)
+        PayrollCycle.objects.filter(pk=self.cycle.pk).update(branch=self.branch)
+        branch_hr = make_user('gate.bhr@test.com', employee_id='GTBHR', full_name='Other HR', branch=other.branch_name,
+                              role=make_role('gate_branch_hr', permission_codenames=['payroll.view', 'payroll.edit']))
+        api = APIClient()
+        _login(api, branch_hr.email)
+        self.assertEqual(self.override(api=api).status_code, 403)
+        self.assertEqual(self.summary()['attendance_gate']['override'], None)
+
+    def test_manager_final_l1_is_blocked_too(self):
+        from apps.payroll.models import ManagerAttendanceApproval
+        mgr = make_user('gate.mgr@test.com', employee_id='GTMGR', full_name='Gate Mgr', branch=self.branch.branch_name,
+                        role=make_role('gate_mgr', can_manage_team=True))
+        ManagerAttendanceApproval.objects.create(cycle=self.cycle, manager=mgr)
+        api = APIClient()
+        _login(api, mgr.email)
+        resp = self.approve(api=api)
+        self.assertEqual(resp.status_code, 409, resp.data)
+        self.assertIsNone(ManagerAttendanceApproval.objects.get(cycle=self.cycle, manager=mgr).approved_at)
+        self.override()
+        self.assertEqual(self.approve(api=api).status_code, 200)

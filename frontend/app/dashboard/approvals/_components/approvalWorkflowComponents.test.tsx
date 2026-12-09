@@ -19,6 +19,7 @@ import EscalationSettingsCard from "@/app/dashboard/settings/approval-rules/_com
 import DelegationsSection from "./DelegationsSection";
 import LeaveCancellationsSection from "./LeaveCancellationsSection";
 import LeaveCancellationPanel from "@/app/dashboard/leave/_components/LeaveCancellationPanel";
+import AttendanceGatePanel, { gapSummary, type AttendanceGateInfo } from "./AttendanceGatePanel";
 
 const person = (id: string, name: string) => ({ id, name, employee_id: id.toUpperCase(), branch: "North" });
 
@@ -134,5 +135,54 @@ describe("LeaveCancellationPanel", () => {
     expect(html).toContain("Cancellation rejected");
     expect(html).toContain("Peak season");
     expect(html).toContain("Request cancellation");
+  });
+});
+
+describe("AttendanceGatePanel (payroll attendance gate)", () => {
+  const gate = (over: Partial<AttendanceGateInfo> = {}): AttendanceGateInfo => ({
+    employees: 23, missing_days: 90, incomplete_days: 10, has_gaps: true, blocked: true, can_override: true,
+    override: null, last_invalidated_at: null, ...over,
+  });
+  const html = (g: AttendanceGateInfo | null, status = "attendance_pending") =>
+    renderToStaticMarkup(<AttendanceGatePanel cycleId="c1" gate={g} cycleStatus={status} onChanged={() => {}} />);
+
+  it("summarises counts", () => {
+    expect(gapSummary(1, 1, 0)).toBe("1 employee: 1 working day without attendance, 0 incomplete");
+    expect(gapSummary(23, 90, 10)).toBe("23 employees: 90 working days without attendance, 10 incomplete");
+  });
+
+  it("shows the block and the override action for authorised users", () => {
+    const out = html(gate());
+    expect(out).toContain("Final approval and payroll processing are blocked");
+    expect(out).toContain("23 employees: 90 working days without attendance, 10 incomplete");
+    expect(out).toContain("Nothing is marked absent and no LOP is applied automatically.");
+    expect(out).toContain("Override with reason");
+  });
+
+  it("hides the override action from users who may not override", () => {
+    expect(html(gate({ can_override: false }))).not.toContain("Override with reason");
+  });
+
+  it("shows who overrode, when, why and the counts", () => {
+    const out = html(gate({
+      blocked: false, can_override: false,
+      override: { by: "Sal HR", at: "2026-12-09T10:00:00Z", reason: "Kept outside HRMS", employees: 23,
+                  missing_days: 90, incomplete_days: 10 },
+    }));
+    expect(out).not.toContain("are blocked");
+    const text = out.replace(/<!-- -->/g, "");                  // React's text-node separators
+    expect(text).toContain("Attendance override</strong> by Sal HR");
+    expect(text).toContain("Reason: Kept outside HRMS");
+    expect(out).toContain("23 employees: 90 working days without attendance, 10 incomplete");
+  });
+
+  it("explains a reset when attendance changed after approval", () => {
+    const g = gate({ has_gaps: false, blocked: false, last_invalidated_at: "2026-12-09T10:00:00Z" });
+    expect(html(g)).toContain("approvals were reset");
+    expect(html(g, "attendance_approved")).not.toContain("approvals were reset");
+  });
+
+  it("renders nothing without gate data", () => {
+    expect(html(null)).toBe("");
   });
 });

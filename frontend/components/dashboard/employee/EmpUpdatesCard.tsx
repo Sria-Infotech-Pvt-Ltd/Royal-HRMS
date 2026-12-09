@@ -3,7 +3,10 @@
 import { useState } from "react";
 import Link from "next/link";
 import AnnouncementViewModal from "@/components/announcements/AnnouncementViewModal";
+import { useToast } from "@/components/ToastProvider";
 import { useSharedAnnouncement, useBirthdaysToday } from "@/hooks/useEmployeeDashboard";
+import { API } from "@/lib/api/endpoints";
+import clientApi from "@/lib/clientApi";
 
 function fmtDate(iso: string): string {
   return new Date(iso).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
@@ -19,20 +22,36 @@ function namesList(names: string[]): string {
 // instead of two separately-boxed, differently-colored strips stacked on top
 // of each other — same information, one consistent container.
 export default function EmpUpdatesCard() {
-  const { data: sharedAnnouncement, loading: loadingAnnouncement } = useSharedAnnouncement();
+  const { data: sharedAnnouncement, loading: loadingAnnouncement, refetch: refetchAnnouncement } = useSharedAnnouncement();
   // "No announcement" comes back as an empty object ({}), not null — only a
   // payload with an id is a real announcement.
   const announcement = sharedAnnouncement && "id" in sharedAnnouncement ? sharedAnnouncement : null;
   const { data: birthdayData, loading: loadingBirthdays }    = useBirthdaysToday();
 
-  const [announcementDismissed, setAnnouncementDismissed] = useState(false);
+  const [dismissing,            setDismissing]             = useState(false);
   const [birthdayDismissed,     setBirthdayDismissed]      = useState(false);
   // Full announcement opens in a modal on the dashboard (fetched fresh by id).
   const [viewingId,             setViewingId]              = useState<number | null>(null);
 
+  const { showToast } = useToast();
+
   const birthdaysToday = birthdayData?.birthdays ?? [];
 
-  const showAnnouncement = !loadingAnnouncement && !!announcement && !announcementDismissed;
+  // × closes this post for this user on the server (persists across refresh,
+  // re-login and devices), then the next eligible post — if any — is loaded.
+  async function dismissAnnouncement(id: number) {
+    setDismissing(true);
+    try {
+      await clientApi.post(API.announcements.dismiss(id));
+      refetchAnnouncement();
+    } catch {
+      showToast("Couldn't close this announcement. Please try again.", "error");
+    } finally {
+      setDismissing(false);
+    }
+  }
+
+  const showAnnouncement = !loadingAnnouncement && !!announcement;
   const showBirthdays    = !loadingBirthdays && birthdaysToday.length > 0 && !birthdayDismissed;
 
   if (!showAnnouncement && !showBirthdays) {
@@ -89,7 +108,8 @@ export default function EmpUpdatesCard() {
               View all
             </Link>
             <button
-              onClick={() => setAnnouncementDismissed(true)}
+              onClick={() => dismissAnnouncement(announcement.id)}
+              disabled={dismissing}
               style={{ background: "none", border: "none", cursor: "pointer", color: "var(--on-variant)", fontSize: 14, padding: "2px 4px", lineHeight: 1 }}
               aria-label="Dismiss announcement"
             >

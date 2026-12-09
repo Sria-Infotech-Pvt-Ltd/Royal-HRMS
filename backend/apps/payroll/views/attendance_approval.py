@@ -111,6 +111,12 @@ class CycleAttendanceSummaryView(APIView):
             return error('Access denied.', http_status=403)
 
         from apps.attendance.models import AttendanceRecord
+        from apps.payroll import services_attendance_gate as gate
+
+        # Approvals are reset first when attendance changed after they were given.
+        # Gap counts / the gate cover the payroll-eligible employees (snapshot).
+        snap = gate.snapshot(cycle)
+        gate.refresh(cycle, request, snap)
 
         # Only employees this payroll cycle covers (its branch), never other
         # branches' — and of those only the ones this user reviews.
@@ -198,15 +204,14 @@ class CycleAttendanceSummaryView(APIView):
             for row in summary
         ]
 
-        # Warning only: missing / incomplete attendance for HR to review and correct.
-        from apps.payroll.views.cycles import attendance_gaps
-        population = cycle_population(cycle)
-        if visible is not None:
-            population = population.filter(pk__in=visible)
-        gaps = attendance_gaps(cycle, list(population.order_by('full_name')))
+        # Missing / incomplete attendance, employee-wise (this user's reviewees),
+        # and the cycle-wide gate: final approval and processing are blocked
+        # while gaps exist without an override. Nothing is marked or deducted.
+        gaps = snap['gaps'] if visible is None else [g for g in snap['gaps'] if g['employee_uuid'] in visible]
 
         return success('Attendance summary retrieved.', {'cycle': cycle_data, 'employees': employees,
-                                                         'attendance_gaps': gaps})
+                                                         'attendance_gaps': gaps,
+                                                         'attendance_gate': gate.gate_status(cycle, snap, request.user)})
 
 
 class CycleEmployeeDailyView(APIView):
@@ -320,3 +325,39 @@ class AttendanceApprovalHistoryView(APIView):
             'my_approved_at': my_rows[c.pk].isoformat() if my_rows.get(c.pk) else None,
         } for c in page_obj.object_list]
         return success('Attendance approval history.', paginated_data(paginator, page_obj, rows))
+
+
+class AttendanceOverrideView(APIView):
+    """POST {"reason": "..."} — an authorised HR / System Admin user (payroll.edit
+    within their payroll branch access) lets final attendance approval and
+    payroll processing proceed despite missing / incomplete attendance. The
+    reason, the user, the time and the gap counts (overall and per employee)
+    are kept in the audit history. Attendance itself is not changed: nothing is
+    marked absent and no LOP is applied. The override lapses when attendance
+    changes (the approvals are then reset too)."""
+
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request, pk):
+        from apps.payroll import services_attendance_gate as gate
+        cycle = get_object_or_404(PayrollCycle.objects.select_related('branch'), pk=pk)
+        if not gate.can_override(request.user, cycle):
+            return error('Only HR or System Admin users with payroll access to this branch can override.',
+                         http_status=403)
+        reason = str(request.data.get('reason') or '').strip()
+        if len(reason) < gate.MIN_REASON_LENGTH:
+            return error(f'A reason of at least {gate.MIN_REASON_LENGTH} characters is required.',
+                         data={'reason': ['Required.']})
+        snap = gate.snapshot(cycle)
+        gate.refresh(cycle, request, snap)
+        if cycle.status not in gate.OVERRIDE_STATUSES:
+            return error('Attendance can no longer be overridden for this cycle.')
+        if not snap['gaps']:
+            return error('There is no missing or incomplete attendance to override.')
+        if gate.current_override(cycle, snap['fingerprint'], snap['totals']) is not None:
+            return error('An override is already recorded for the current attendance.')
+        gate.record_override(cycle, request.user, reason, snap, request)
+        logger.info('Cycle %s: attendance override by %s (%s)', cycle.pk, request.user.email, snap['totals'])
+        return success('Override recorded. Final approval and payroll processing can proceed.',
+                       gate.gate_status(cycle, snap, request.user))
+

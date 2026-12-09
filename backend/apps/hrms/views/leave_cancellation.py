@@ -123,6 +123,14 @@ class LeaveCancellationDecisionView(APIView):
                 return error('No cancellation request waiting for a decision.', http_status=404)
             if not can_decide(request.user, lr):
                 return error('You are not authorised to decide this cancellation.', http_status=403)
+            if action == 'approve':
+                # Cancelling changes leave LOP / attendance inside the period — not when
+                # that payroll is published, Paid or Closed.
+                from apps.attendance.services_payroll_lock import AttendanceLockedError, assert_range_unlocked
+                try:
+                    assert_range_unlocked(lr.employee, lr.start_date, lr.end_date, 'This leave')
+                except AttendanceLockedError as exc:
+                    return error(str(exc), http_status=409)
             lr.cancellation_reviewed_by, lr.cancellation_reviewed_at = request.user, timezone.now()
             lr.cancellation_remarks = remarks[:1000]
             restored = 0.0

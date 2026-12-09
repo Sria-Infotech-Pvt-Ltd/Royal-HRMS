@@ -5,6 +5,7 @@ import { useFetch } from "@/hooks/useFetch";
 import clientApi from "@/lib/clientApi";
 import { API } from "@/lib/api/endpoints";
 import type { ManagerApproval, PayrollApprovalInfo } from "@/types/payroll";
+import AttendanceGatePanel, { type AttendanceGateInfo } from "./AttendanceGatePanel";
 import EmployeeAttendanceRow, { type EmployeeRow } from "./EmployeeAttendanceRow";
 
 // ── Types ─────────────────────────────────────────────────────────────────────
@@ -43,9 +44,10 @@ interface CycleSummary {
   };
   employees: EmployeeRow[];
   attendance_gaps?: AttendanceGap[];
+  attendance_gate?: AttendanceGateInfo;
 }
 
-/** Working days without attendance / with incomplete attendance (warning only). */
+/** Working days without attendance / with incomplete attendance (payroll-eligible employees). */
 export interface AttendanceGap {
   employee_uuid: string;
   employee_id: string;
@@ -59,8 +61,9 @@ export interface AttendanceGap {
 const dayLabel = (iso: string) =>
   new Date(`${iso}T00:00:00`).toLocaleDateString("en-IN", { day: "2-digit", month: "short" });
 
-/** Missing / incomplete attendance to review before approving payroll. Nothing is
- *  marked absent or deducted automatically — HR corrects it in Attendance. */
+/** Missing / incomplete attendance, employee-wise, to correct before approving
+ *  payroll (final approval and processing are blocked until corrected or
+ *  overridden). Nothing is marked absent or deducted automatically. */
 export function AttendanceGaps({ gaps }: { gaps?: AttendanceGap[] }) {
   const [open, setOpen] = useState(false);
   if (!gaps?.length) return null;
@@ -73,7 +76,7 @@ export function AttendanceGaps({ gaps }: { gaps?: AttendanceGap[] }) {
         <div>
           <strong>Attendance to review</strong> — {gaps.length} employee{gaps.length > 1 ? "s" : ""}: {missing} working
           day{missing === 1 ? "" : "s"} without attendance, {incomplete} incomplete. These are not marked absent and no LOP
-          is applied for them; correct them in Attendance (Team Day View → Edit, or Import) before approving.
+          is applied for them; correct them in Attendance (Team Day View → Edit, or Import) before the final approval.
           <button type="button" className="btn btn-ghost btn-sm" style={{ marginLeft: 8 }} onClick={() => setOpen(o => !o)}>
             {open ? "Hide" : "Show"} details
           </button>
@@ -382,6 +385,10 @@ export default function AttendanceApprovalTab() {
           )}
 
           {!summaryLoading && <AttendanceGaps gaps={summary?.attendance_gaps} />}
+          {!summaryLoading && selectedId && (
+            <AttendanceGatePanel cycleId={selectedId} gate={summary?.attendance_gate} cycleStatus={summary?.cycle.status}
+              onChanged={() => { refetchSummary(); refetchCycles(); }} />
+          )}
 
           {/* Attendance table */}
           {summaryLoading ? (

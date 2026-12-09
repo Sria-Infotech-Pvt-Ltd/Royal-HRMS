@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import datetime
+
 from django.conf import settings
 from django.db import models
 
@@ -50,8 +52,17 @@ class Announcement(models.Model):
                             related_name='announcements',
                         )
     views_count       = models.PositiveIntegerField(default=0)
+    # Dashboard expiry, both optional (blank = never expires; existing posts
+    # stay blank). Events / celebrations use event_end_date and stay on the
+    # dashboard through the day after it; other posts use expiry_date ("Show on
+    # dashboard until") and stay through that day. The Announcements module
+    # always lists every post, expired or not.
+    event_end_date    = models.DateField(null=True, blank=True)
+    expiry_date       = models.DateField(null=True, blank=True)
     created_at        = models.DateTimeField(auto_now_add=True)
     updated_at        = models.DateTimeField(auto_now=True)
+
+    EVENT_CATEGORIES = (CATEGORY_EVENT, CATEGORY_CELEBRATION)
 
     class Meta:
         db_table = 'hrms_announcements'
@@ -66,6 +77,16 @@ class Announcement(models.Model):
 
     def __str__(self) -> str:
         return self.title
+
+    def dashboard_last_day(self) -> datetime.date | None:
+        """Last day the post may show on the dashboard, or None if it never expires."""
+        if self.event_end_date:
+            return self.event_end_date + datetime.timedelta(days=1)
+        return self.expiry_date
+
+    def is_expired(self, today: datetime.date) -> bool:
+        last_day = self.dashboard_last_day()
+        return last_day is not None and today > last_day
 
 
 class AnnouncementReaction(models.Model):
@@ -87,3 +108,26 @@ class AnnouncementReaction(models.Model):
 
     def __str__(self) -> str:
         return f'{self.user_id} → {self.announcement_id}'
+
+
+class AnnouncementDismissal(models.Model):
+    """A user closed this post on their own dashboard (×). Only hides it from
+    that user's dashboard banner; the Announcements module still lists it."""
+    announcement = models.ForeignKey(
+                       Announcement,
+                       on_delete=models.CASCADE,
+                       related_name='dismissals',
+                   )
+    user         = models.ForeignKey(
+                       settings.AUTH_USER_MODEL,
+                       on_delete=models.CASCADE,
+                       related_name='announcement_dismissals',
+                   )
+    dismissed_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        db_table        = 'hrms_announcement_dismissals'
+        unique_together = ('announcement', 'user')
+
+    def __str__(self) -> str:
+        return f'{self.user_id} × {self.announcement_id}'

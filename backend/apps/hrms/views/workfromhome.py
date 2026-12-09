@@ -313,6 +313,15 @@ class WorkFromHomeApprovalView(APIView):
 
         if action not in ('approve', 'reject'):
             return error('Action must be "approve" or "reject".')
+        if action == 'approve':
+            # WFH decides the day's attendance (work mode, WFH report rule) — not
+            # inside published / Paid / Closed payroll. Rejecting stays possible.
+            from apps.attendance.services_payroll_lock import AttendanceLockedError, assert_range_unlocked
+            try:
+                assert_range_unlocked(wfh_request.employee, wfh_request.start_date, wfh_request.end_date,
+                                      'This work from home request')
+            except AttendanceLockedError as exc:
+                return error(str(exc), http_status=status.HTTP_409_CONFLICT)
 
         now = timezone.now()
 

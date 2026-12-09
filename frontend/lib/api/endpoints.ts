@@ -75,6 +75,7 @@ export const API = {
     detail: (id: string | number) => `/announcements/${id}/`,
     view: (id: string | number) => `/announcements/${id}/view/`,
     react: (id: string | number) => `/announcements/${id}/react/`,
+    dismiss: (id: string | number) => `/announcements/${id}/dismiss/`,
   },
 
   branches: {
@@ -557,6 +558,7 @@ export const API = {
     pendingApprovalCycles: "/payroll/cycles/pending-approval/",
     approvalHistory: "/payroll/cycles/approval-history/",
     attendanceSummary:   (id: string) => `/payroll/cycles/${id}/attendance-summary/`,
+    attendanceOverride:  (id: string) => `/payroll/cycles/${id}/attendance-override/`,
     employeeDailyAttendance: (cycleId: string, employeeId: string) => `/payroll/cycles/${cycleId}/attendance-daily/${employeeId}/`,
     processCycle: (id: string) => `/payroll/cycles/${id}/process/`,
     eligibleEmployees: (id: string) => `/payroll/cycles/${id}/eligible-employees/`,

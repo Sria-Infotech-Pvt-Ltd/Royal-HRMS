@@ -6,6 +6,7 @@ from django.core.paginator import Paginator
 from django.db import transaction
 from django.db.models import Count, F, Prefetch, Q, QuerySet, Sum
 from django.shortcuts import get_object_or_404
+from django.utils import timezone
 from rest_framework import status
 from rest_framework.permissions import BasePermission, IsAuthenticated
 from rest_framework.views import APIView
@@ -13,7 +14,7 @@ from core.permissions import has_perm as _has_perm
 from core.responses import error, first_error, get_client_ip, success
 
 from apps.accounts.models import AuditLog
-from apps.announcements.models import Announcement, AnnouncementReaction
+from apps.announcements.models import Announcement, AnnouncementDismissal, AnnouncementReaction
 from apps.announcements.serializers import AnnouncementSerializer, AnnouncementWriteSerializer
 from apps.notifications.models import Notification
 
@@ -165,6 +166,8 @@ class AnnouncementListCreateView(APIView):
             target_branch     = data.get('target_branch'),
             is_pinned         = data.get('is_pinned', False),
             send_email        = data.get('send_email', False),
+            event_end_date    = data.get('event_end_date'),
+            expiry_date       = data.get('expiry_date'),
             posted_by         = request.user,
         )
 
@@ -229,10 +232,14 @@ class AnnouncementDetailView(APIView):
         serializer = AnnouncementSerializer(ann, context={'request': request})
         return success('Announcement fetched.', serializer.data)
 
+    @staticmethod
+    def _posted_on(ann: Announcement):
+        return timezone.localtime(ann.created_at).date()
+
     @transaction.atomic
     def put(self, request, pk: int):
         ann        = self._get_object(request, pk)
-        serializer = AnnouncementWriteSerializer(data=request.data)
+        serializer = AnnouncementWriteSerializer(data=request.data, context={'posted_on': self._posted_on(ann)})
         if not serializer.is_valid():
             return error(first_error(serializer.errors), data=serializer.errors)
 
@@ -245,6 +252,8 @@ class AnnouncementDetailView(APIView):
         ann.target_branch     = data.get('target_branch')
         ann.is_pinned         = data.get('is_pinned', False)
         ann.send_email        = data.get('send_email', False)
+        ann.event_end_date    = data.get('event_end_date')
+        ann.expiry_date       = data.get('expiry_date')
         ann.save()
 
         AuditLog.objects.create(
@@ -263,14 +272,21 @@ class AnnouncementDetailView(APIView):
     @transaction.atomic
     def patch(self, request, pk: int):
         ann        = self._get_object(request, pk)
-        serializer = AnnouncementWriteSerializer(data=request.data, partial=True)
+        serializer = AnnouncementWriteSerializer(data=request.data, partial=True,
+                                                 context={'posted_on': self._posted_on(ann)})
         if not serializer.is_valid():
             return error(first_error(serializer.errors), data=serializer.errors)
 
         data = serializer.validated_data
-        for field in ('title', 'body', 'category', 'visibility', 'is_pinned', 'send_email'):
+        for field in ('title', 'body', 'category', 'visibility', 'is_pinned', 'send_email',
+                      'event_end_date', 'expiry_date'):
             if field in data:
                 setattr(ann, field, data[field])
+        # Keep only the date that fits the (possibly unchanged) category.
+        if ann.category in Announcement.EVENT_CATEGORIES:
+            ann.expiry_date = None
+        else:
+            ann.event_end_date = None
         if 'target_department' in data:
             ann.target_department = data.get('target_department')
         if 'target_branch' in data:
@@ -358,3 +374,16 @@ class AnnouncementViewTrackView(APIView):
         ).update(views_count=F('views_count') + 1)
         _mark_announcement_notification_read(request.user, pk)
         return success('View recorded.')
+
+
+class AnnouncementDismissView(APIView):
+    """The signed-in user closes a post on their own dashboard (×). Always for
+    request.user only, and only for a post they can see; idempotent. The post
+    stays in the Announcements module."""
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request, pk: int):
+        announcement = get_object_or_404(_visible_qs(request), pk=pk)
+        AnnouncementDismissal.objects.get_or_create(announcement=announcement, user=request.user)
+        return success('Announcement dismissed.')
+

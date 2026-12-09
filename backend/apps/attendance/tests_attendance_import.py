@@ -244,3 +244,149 @@ class AttendanceImportTests(TestCase):
         self.assertTrue(self._records(self.emp_a).exists())
         self.assertFalse(self._records(self.emp_b).exists())
         self.assertFalse(self._records(self.emp_mum).exists())
+
+
+class AttendancePayrollLockTests(TestCase):
+    """Dates inside Paid / Closed payroll of the employee's branch (or a company-wide
+    cycle) are locked for every writer: import, correction requests and approvals,
+    reprocess and manual edits. Another branch's payroll never locks them."""
+
+    def setUp(self):
+        from apps.branch.models import Branch, City, State
+        from apps.payroll.models import PayrollCycle
+        cache.clear()
+        self.client = APIClient()
+        self.admin = make_user(
+            'lock.admin@test.com', role=make_role('lock_admin', permission_codenames=['attendance.create', 'settings.edit']),
+            employee_id='LCKADM1', full_name='Lock Admin', branch=HYD,
+        )
+        staff = make_role('lock_staff', permission_codenames=['attendance.create'])
+        self.emp = make_user('lock.a@test.com', role=staff, employee_id='LCKA001', full_name='Lock A', branch=HYD)
+        self.emp_mum = make_user('lock.m@test.com', role=staff, employee_id='LCKM001', full_name='Lock M', branch=MUM)
+        state = State.objects.create(name='LockState', code='LK1')
+        city = City.objects.create(name='LockCity', state=state)
+        hyd = Branch.objects.create(branch_code='LKH', branch_name=HYD, status=Branch.STATUS_ACTIVE, state=state, city=city)
+        self.cycle = PayrollCycle.objects.create(cycle_start=D1, cycle_end=D2, pay_date=D2, branch=hyd,
+                                                 status=PayrollCycle.STATUS_PAID, created_by=self.admin)
+        resp = self.client.post(reverse('login'), {'company_code': TEST_COMPANY_CODE, 'email': self.admin.email,
+                                                   'password': PASSWORD}, format='json')
+        self.assertEqual(resp.status_code, 200, resp.data)
+
+    def test_import_rejects_locked_rows_only(self):
+        resp = self.client.post(reverse('hr-attendance-import'), {'file': _csv(
+            f'LCKA001,{D1},09:00,18:00',       # Hyderabad, inside paid cycle → locked
+            f'LCKM001,{D1},09:00,18:00',       # Mumbai: another branch's payroll never locks
+            f'LCKA001,{D3},09:00,18:00',       # after the cycle
+        )}, format='multipart')
+        self.assertEqual(resp.status_code, 207, resp.data)
+        data = resp.data['data']
+        self.assertEqual((data['successful'], data['failed']), (2, 1))
+        self.assertIn('This date is locked — payroll cycle is Paid.', data['errors'][0]['reason'])
+        self.assertFalse(AttendanceRecord.objects.filter(employee=self.emp, date=D1).exists())
+        self.assertTrue(AttendanceRecord.objects.filter(employee=self.emp_mum, date=D1).exists())
+
+    def test_correction_request_and_approval_blocked_rejection_allowed(self):
+        from apps.attendance.models import AttendanceCorrection
+        from apps.attendance.services_hr_corrections import approve_correction, reject_correction, submit_correction
+        from apps.attendance.services_payroll_lock import AttendanceLockedError
+        with self.assertRaises(AttendanceLockedError):
+            submit_correction(self.emp, D1, 'IN', datetime.time(9, 0), None, 'forgot_to_punch', '')
+        corr = AttendanceCorrection.objects.create(employee=self.emp, date=D1, punch_type='IN',
+                                                   requested_in_time=datetime.time(9, 0), reason='forgot_to_punch',
+                                                   status=AttendanceCorrection.STATUS_L2_PENDING)
+        resp = self.client.patch(reverse('hr-correction-review', kwargs={'pk': corr.pk}), {'action': 'approve'},
+                                 format='json')
+        self.assertEqual(resp.status_code, 409, resp.data)
+        corr.refresh_from_db()
+        self.assertEqual(corr.status, AttendanceCorrection.STATUS_L2_PENDING)
+        self.assertFalse(AttendanceRecord.objects.filter(employee=self.emp, date=D1).exists())
+        with self.assertRaises(AttendanceLockedError):
+            approve_correction(str(corr.pk), self.admin)
+        reject_correction(str(corr.pk), self.admin, remarks='payroll closed')
+        corr.refresh_from_db()
+        self.assertEqual(corr.status, AttendanceCorrection.STATUS_REJECTED)
+        # Outside the paid cycle: still possible.
+        submit_correction(self.emp, D3, 'IN', datetime.time(9, 0), None, 'forgot_to_punch', '')
+
+    def test_reprocess_skips_locked_employees_and_manual_edit_still_409(self):
+        from apps.attendance.services_hr import reprocess_date
+        rec = AttendanceRecord.objects.create(employee=self.emp, date=D1, status=AttendanceRecord.STATUS_ABSENT)
+        AttendanceRecord.objects.create(employee=self.emp_mum, date=D1, status=AttendanceRecord.STATUS_ABSENT)
+        result = reprocess_date(D1, '', '', employee_ids=[self.emp.pk, self.emp_mum.pk])
+        self.assertEqual((result['locked'], result['updated']), (1, 1))
+        rec.refresh_from_db()
+        self.assertEqual(rec.status, AttendanceRecord.STATUS_ABSENT)
+        resp = self.client.patch(reverse('hr-attendance-detail', kwargs={'pk': rec.pk}),
+                                 {'status': 'present', 'reason': 'fix'}, format='json')
+        self.assertEqual(resp.status_code, 409, resp.data)
+        self.assertEqual(resp.data['message'], 'This date is locked — payroll cycle is Paid.')
+
+    def test_unlocked_when_cycle_not_finalized(self):
+        from apps.payroll.models import PayrollCycle
+        PayrollCycle.objects.filter(pk=self.cycle.pk).update(status=PayrollCycle.STATUS_PAYSLIPS_GENERATED)
+        resp = self.client.post(reverse('hr-attendance-import'), {'file': _csv(f'LCKA001,{D1},09:00,18:00')},
+                                format='multipart')
+        self.assertEqual(resp.status_code, 200, resp.data)
+
+    def test_published_cycle_locks_too(self):
+        from apps.payroll.models import PayrollCycle
+        PayrollCycle.objects.filter(pk=self.cycle.pk).update(status=PayrollCycle.STATUS_QUERY_WINDOW_OPEN)
+        resp = self.client.post(reverse('hr-attendance-import'), {'file': _csv(f'LCKA001,{D1},09:00,18:00')},
+                                format='multipart')
+        self.assertEqual(resp.data['data']['failed'], 1, resp.data)
+        self.assertIn('payroll cycle is Payslips Published.', resp.data['data']['errors'][0]['reason'])
+
+    def _approver_client(self):
+        approver = make_user('lock.appr@test.com', role=make_role('lock_appr', permission_codenames=[
+            'leave.approve', 'wfh.approve', 'settings.edit']), employee_id='LCKAP1', full_name='Approver', branch=HYD)
+        api = APIClient()
+        resp = api.post(reverse('login'), {'company_code': TEST_COMPANY_CODE, 'email': approver.email,
+                                           'password': PASSWORD}, format='json')
+        self.assertEqual(resp.status_code, 200, resp.data)
+        return api
+
+    def test_leave_approval_and_cancellation_blocked_in_locked_period(self):
+        from apps.hrms.models import REQ_APPROVED, REQ_PENDING, REQ_REJECTED, LeaveRequest
+        api = self._approver_client()
+        lr = LeaveRequest.objects.create(employee=self.emp, leave_type='casual', duration='full_day', start_date=D2,
+                                         end_date=D3, total_days=2, reason='t', status=REQ_PENDING)
+        resp = api.post(reverse('leave-request-approve', args=[lr.pk]), {'action': 'approve'}, format='json')
+        self.assertEqual(resp.status_code, 409, resp.data)
+        self.assertIn('This leave covers 01 Sep 2026 – 02 Sep 2026, which is locked — payroll cycle is Paid.',
+                      resp.data['message'])
+        lr.refresh_from_db()
+        self.assertEqual(lr.status, REQ_PENDING)
+        self.assertFalse(AttendanceRecord.objects.filter(employee=self.emp).exists())
+        self.assertEqual(api.post(reverse('leave-request-approve', args=[lr.pk]),
+                                  {'action': 'reject', 'remarks': 'closed'}, format='json').status_code, 200)
+        lr.refresh_from_db()
+        self.assertEqual(lr.status, REQ_REJECTED)
+        done = LeaveRequest.objects.create(employee=self.emp, leave_type='casual', duration='full_day', start_date=D1,
+                                           end_date=D1, total_days=1, reason='t', status=REQ_APPROVED,
+                                           cancellation_status=LeaveRequest.CANCELLATION_REQUESTED)
+        resp = api.post(reverse('leave-cancellation-decision', args=[done.pk]), {'action': 'approve'}, format='json')
+        self.assertEqual(resp.status_code, 409, resp.data)
+        done.refresh_from_db()
+        self.assertEqual((done.status, done.cancellation_status), (REQ_APPROVED, LeaveRequest.CANCELLATION_REQUESTED))
+
+    def test_wfh_approval_and_reports_blocked_in_locked_period(self):
+        from apps.hrms.models import REQ_APPROVED, REQ_PENDING, WFHDailyReport, WorkFromHomeRequest
+        api = self._approver_client()
+        wfh = WorkFromHomeRequest.objects.create(employee=self.emp, start_date=D1, end_date=D1, latitude=17.4,
+                                                 longitude=78.4, status=REQ_PENDING)
+        resp = api.post(reverse('wfh-request-approve', args=[wfh.pk]), {'action': 'approve'}, format='json')
+        self.assertEqual(resp.status_code, 409, resp.data)
+        wfh.refresh_from_db()
+        self.assertEqual(wfh.status, REQ_PENDING)
+        WorkFromHomeRequest.objects.filter(pk=wfh.pk).update(status=REQ_APPROVED)
+        report = WFHDailyReport.objects.create(wfh_request=wfh, employee=self.emp, date=D1, completed_work='x')
+        resp = api.post(reverse('wfh-report-review', args=[report.pk]), {'outcome': 'not_accepted', 'remarks': 'no'},
+                        format='json')
+        self.assertEqual(resp.status_code, 409, resp.data)
+        report.refresh_from_db()
+        self.assertEqual(report.review_status, WFHDailyReport.REVIEW_PENDING)
+        emp_api = APIClient()
+        emp_api.post(reverse('login'), {'company_code': TEST_COMPANY_CODE, 'email': self.emp.email,
+                                        'password': PASSWORD}, format='json')
+        resp = emp_api.post(reverse('wfh-report-list'), {'date': str(D1), 'completed_work': 'y'}, format='json')
+        self.assertEqual(resp.status_code, 409, resp.data)

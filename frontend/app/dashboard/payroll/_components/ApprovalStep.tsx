@@ -7,6 +7,7 @@ import clientApi from "@/lib/clientApi";
 import Modal from "@/components/Modal";
 import PersonPicker from "./PersonPicker";
 import { AttendanceGaps, type AttendanceGap } from "@/app/dashboard/approvals/_components/AttendanceApprovalTab";
+import AttendanceGatePanel, { type AttendanceGateInfo } from "@/app/dashboard/approvals/_components/AttendanceGatePanel";
 import type { PayrollCycle, PayrollSettings, ManagerApprovalStatus } from "@/types/payroll";
 
 interface Props {
@@ -30,8 +31,11 @@ export default function ApprovalStep({ cycleId, settings, onNext, onBack }: Prop
 
   const { data: mgrs, loading: mgrsLoading, refetch: refetchMgrs } =
     useFetch<ManagerApprovalStatus>(API.payroll.managerApprovals(cycleId));
-  // Missing / incomplete attendance (warning only).
-  const { data: attSummary } = useFetch<{ attendance_gaps?: AttendanceGap[] }>(API.payroll.attendanceSummary(cycleId));
+  // Missing / incomplete attendance (payroll-eligible employees) and the gate:
+  // final approval and processing are blocked until corrected or overridden.
+  const { data: attSummary, refetch: refetchSummary } = useFetch<{
+    attendance_gaps?: AttendanceGap[]; attendance_gate?: AttendanceGateInfo;
+  }>(API.payroll.attendanceSummary(cycleId));
   const [reassign, setReassign] = useState<{ level: "L1" | "L2"; approvalId?: string; label: string } | null>(null);
 
   const approvalLevels = settings?.approval_levels ?? "L1";
@@ -39,7 +43,10 @@ export default function ApprovalStep({ cycleId, settings, onNext, onBack }: Prop
 
   const isL1Done   = !!cycle?.attendance_l1_approved_at;
   const isL2Done   = !!cycle?.attendance_l2_approved_at;
+  const gateBlocked = !!attSummary?.attendance_gate?.blocked;
+  // The backend refuses processing too; the button only mirrors it.
   const isApproved = cycle?.status === "attendance_approved";
+  const canContinue = isApproved && !gateBlocked;
 
   const approvedCount     = mgrs?.approved_count ?? 0;
   const totalCount        = mgrs?.total_count ?? 0;
@@ -50,7 +57,7 @@ export default function ApprovalStep({ cycleId, settings, onNext, onBack }: Prop
   const configured        = info?.mode === "configured";
   const anyOne            = configured && info?.l1_condition === "any";
 
-  function refetchAll() { refetchCycle(); refetchMgrs(); }
+  function refetchAll() { refetchCycle(); refetchMgrs(); refetchSummary(); }
 
   if (cycleLoading || mgrsLoading) {
     return (
@@ -78,7 +85,7 @@ export default function ApprovalStep({ cycleId, settings, onNext, onBack }: Prop
 
       <div className="card-body">
 
-        {isApproved && (
+        {canContinue && (
           <div className="alert alert-success" style={{ marginBottom: 20 }}>
             <i className="ti ti-circle-check" />
             <span>All approvals complete. You can now proceed to compute payroll.</span>
@@ -86,6 +93,8 @@ export default function ApprovalStep({ cycleId, settings, onNext, onBack }: Prop
         )}
 
         <AttendanceGaps gaps={attSummary?.attendance_gaps} />
+        <AttendanceGatePanel cycleId={cycleId} gate={attSummary?.attendance_gate} cycleStatus={cycle?.status}
+          onChanged={refetchAll} />
 
         {/* ── L1 section ─────────────────────────────────────────────────── */}
         <div style={{ marginBottom: 24 }}>
@@ -342,8 +351,8 @@ export default function ApprovalStep({ cycleId, settings, onNext, onBack }: Prop
           <button
             className="btn btn-filled"
             onClick={onNext}
-            disabled={!isApproved}
-            style={{ opacity: isApproved ? 1 : 0.5 }}
+            disabled={!canContinue}
+            style={{ opacity: canContinue ? 1 : 0.5 }}
           >
             Continue <i className="ti ti-arrow-right" />
           </button>

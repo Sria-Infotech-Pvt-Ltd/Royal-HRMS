@@ -190,9 +190,16 @@ def reprocess_date(
 
     updated = 0
     errors  = 0
+    locked  = 0
     audit_entries = []
+    # Employees whose date is inside Paid / Closed payroll are left unchanged.
+    from apps.attendance.services_payroll_lock import lock_checker
+    is_locked = lock_checker(target_date, target_date)
 
     for employee in employee_qs.filter(pk__in=all_ids).iterator(chunk_size=200):
+        if is_locked(employee, target_date):
+            locked += 1
+            continue
         try:
             record = AttendanceProcessorService.process_day(employee, target_date)
             # Collected instead of written per-employee (was one INSERT per
@@ -229,6 +236,7 @@ def reprocess_date(
         'date':    target_date.isoformat(),
         'updated': updated,
         'errors':  errors,
+        'locked':  locked,
     }
 
 

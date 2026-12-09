@@ -569,9 +569,21 @@ class SharedAnnouncementView(APIView):
         # branch- or department-targeted post is only the "latest" for people
         # in that branch/department (editors see all). Previously this took
         # the newest post company-wide, showing targeted posts to everyone.
+        import datetime
+
         from apps.announcements.views import _visible_qs
 
-        ann = _visible_qs(request).first()
+        # Dashboard-only filters (the Announcements module still lists all):
+        # an event stays up through the day after it ends, a "show until"
+        # date through that day; posts this user closed (x) never return.
+        today = timezone.localdate()
+        ann = (
+            _visible_qs(request)
+            .exclude(event_end_date__lt=today - datetime.timedelta(days=1))
+            .exclude(expiry_date__lt=today)
+            .exclude(dismissals__user=request.user)
+            .first()
+        )
         if ann is None:
             return success('No announcements found.', data=None)
 

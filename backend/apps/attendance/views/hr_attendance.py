@@ -10,7 +10,6 @@ import datetime
 import logging
 import re
 
-from django.db.models import Q
 from django.http import HttpResponse
 from rest_framework.parsers import MultiPartParser
 from rest_framework.permissions import IsAuthenticated
@@ -18,6 +17,7 @@ from rest_framework.views import APIView
 
 from core.responses import error, first_error, success
 
+from apps.attendance.services_payroll_lock import AttendanceLockedError
 from apps.attendance.serializers_hr import (
     AttendanceExportFilterSerializer,
     AttendanceListFilterSerializer,
@@ -300,7 +300,6 @@ class HRAttendanceDetailView(APIView):
 
         from apps.attendance.models import AttendanceRecord, AttendanceAuditLog
         from apps.attendance.services_audit_log import write_audit_log
-        from apps.payroll.models import PayrollCycle
 
         try:
             record = AttendanceRecord.objects.select_related('employee').get(pk=pk)
@@ -310,20 +309,12 @@ class HRAttendanceDetailView(APIView):
         if not _manager_can_access_employee(request.user, record.employee):
             return error('Attendance record not found.', http_status=404)
 
-        locked = PayrollCycle.objects.filter(
-            cycle_start__lte=record.date,
-            cycle_end__gte=record.date,
-            status__in=['paid', 'closed'],
-        ).filter(
-            # Only payroll of this employee's branch (or a company-wide cycle)
-            # locks the date — another branch's payroll never does.
-            Q(branch__isnull=True) | Q(branch__branch_name=record.employee.branch),
-        ).first()
+        # Paid / Closed payroll of this employee's branch (or company-wide) locks the
+        # date — the same rule for every attendance writer (services_payroll_lock).
+        from apps.attendance.services_payroll_lock import lock_message, locking_cycle
+        locked = locking_cycle(record.employee, record.date)
         if locked:
-            return error(
-                f'This date is locked — payroll cycle is {locked.get_status_display()}.',
-                http_status=409,
-            )
+            return error(lock_message(locked), http_status=409)
 
         data = ser.validated_data
         old_val = (
@@ -391,7 +382,6 @@ class HRAttendanceCreateView(APIView):
         from django.contrib.auth import get_user_model
         from apps.attendance.models import AttendanceRecord, AttendanceAuditLog
         from apps.attendance.services_audit_log import write_audit_log
-        from apps.payroll.models import PayrollCycle
 
         User = get_user_model()
         employee_pk = str(data['employee_id'])
@@ -409,20 +399,12 @@ class HRAttendanceCreateView(APIView):
 
         target_date = data['date']
 
-        locked = PayrollCycle.objects.filter(
-            cycle_start__lte=target_date,
-            cycle_end__gte=target_date,
-            status__in=['paid', 'closed'],
-        ).filter(
-            # Only payroll of this employee's branch (or a company-wide cycle)
-            # locks the date — another branch's payroll never does.
-            Q(branch__isnull=True) | Q(branch__branch_name=employee.branch),
-        ).first()
+        # Paid / Closed payroll of this employee's branch (or company-wide) locks the
+        # date — the same rule for every attendance writer (services_payroll_lock).
+        from apps.attendance.services_payroll_lock import lock_message, locking_cycle
+        locked = locking_cycle(employee, target_date)
         if locked:
-            return error(
-                f'This date is locked — payroll cycle is {locked.get_status_display()}.',
-                http_status=409,
-            )
+            return error(lock_message(locked), http_status=409)
 
         if AttendanceRecord.objects.filter(employee=employee, date=target_date).exists():
             return error(
@@ -900,6 +882,8 @@ class HRCorrectionReviewView(APIView):
             return error(str(exc), data={exc.field or 'remarks': [str(exc)]}, http_status=400)
         except PermissionError as exc:
             return error(str(exc), http_status=403)
+        except AttendanceLockedError as exc:
+            return error(str(exc), http_status=409)
         except ValueError as exc:
             return error(str(exc), http_status=404)
 

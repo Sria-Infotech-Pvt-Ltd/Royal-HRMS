@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from django.utils import timezone
 from rest_framework import serializers
 
 from core.permissions import has_perm as _has_perm
@@ -20,6 +21,7 @@ class AnnouncementSerializer(serializers.ModelSerializer):
     target_department_name = serializers.SerializerMethodField()
     target_branch_name    = serializers.SerializerMethodField()
     can_edit              = serializers.SerializerMethodField()
+    is_expired            = serializers.SerializerMethodField()
 
     class Meta:
         model  = Announcement
@@ -31,6 +33,7 @@ class AnnouncementSerializer(serializers.ModelSerializer):
             'posted_by', 'posted_by_name', 'posted_by_role',
             'views_count', 'reactions_count', 'has_reacted',
             'can_edit', 'created_at', 'updated_at',
+            'event_end_date', 'expiry_date', 'is_expired',
         ]
 
     # ── posted_by fields ──────────────────────────────────────────────────────
@@ -69,6 +72,11 @@ class AnnouncementSerializer(serializers.ModelSerializer):
             return False
         return obj.reactions.filter(user=request.user).exists()
 
+    # ── dashboard expiry (company time zone, settings.TIME_ZONE) ─────────────
+
+    def get_is_expired(self, obj: Announcement) -> bool:
+        return obj.is_expired(timezone.localdate())
+
     # ── edit permission ───────────────────────────────────────────────────────
 
     def get_can_edit(self, obj: Announcement) -> bool:
@@ -104,6 +112,8 @@ class AnnouncementWriteSerializer(serializers.Serializer):
                         )
     is_pinned         = serializers.BooleanField(default=False, required=False)
     send_email        = serializers.BooleanField(default=False, required=False)
+    event_end_date    = serializers.DateField(required=False, allow_null=True)
+    expiry_date       = serializers.DateField(required=False, allow_null=True)
 
     def validate_title(self, value: str) -> str:
         value = value.strip()
@@ -137,5 +147,20 @@ class AnnouncementWriteSerializer(serializers.Serializer):
         else:  # all
             data['target_department'] = None
             data['target_branch']     = None
+
+        # Only the date that fits the category is kept: Event End Date for
+        # events / celebrations, Show on Dashboard Until for everything else.
+        # Neither may be before the day the post was published (context
+        # 'posted_on' when editing, otherwise today).
+        if 'category' in data:
+            is_event = data['category'] in Announcement.EVENT_CATEGORIES
+            data['event_end_date' if not is_event else 'expiry_date'] = None
+        posted_on = self.context.get('posted_on') or timezone.localdate()
+        for field, label in (('event_end_date', 'Event end date'), ('expiry_date', 'Show on dashboard until')):
+            value = data.get(field)
+            if value and value < posted_on:
+                raise serializers.ValidationError(
+                    {field: f'{label} cannot be before the posting date ({posted_on:%d %b %Y}).'}
+                )
 
         return data

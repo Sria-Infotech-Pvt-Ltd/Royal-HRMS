@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { audienceLabel, categoryLabel, viewState, type AnnouncementDetail } from "./announcementView";
+import {
+  audienceLabel, categoryLabel, dashboardDateError, dashboardDateField, dashboardDateLabel, dashboardDatePayload, isoDay,
+  viewState, type AnnouncementDetail,
+} from "./announcementView";
 
 const ann: AnnouncementDetail = {
   id: 7, title: "Company Anniversary", body: "Dear Team,\n\nWe are completing 10 years!\n- Cake\n- Lunch",
@@ -41,5 +44,37 @@ describe("labels", () => {
   it("capitalises the category", () => {
     expect(categoryLabel("celebration")).toBe("Celebration");
     expect(categoryLabel("")).toBe("");
+  });
+});
+
+describe("dashboard visibility dates", () => {
+  it("picks the field and label by category", () => {
+    expect(dashboardDateField("event")).toBe("event_end_date");
+    expect(dashboardDateField("celebration")).toBe("event_end_date");
+    expect(dashboardDateField("general")).toBe("expiry_date");
+    expect(dashboardDateField("policy")).toBe("expiry_date");
+    expect(dashboardDateLabel("event")).toBe("Event End Date");
+    expect(dashboardDateLabel("policy")).toBe("Show on Dashboard Until");
+  });
+
+  it("is optional and must not be before the posting date", () => {
+    expect(dashboardDateError("", "event", "2026-11-01")).toBeUndefined();
+    expect(dashboardDateError("2026-11-01", "event", "2026-11-01")).toBeUndefined();
+    expect(dashboardDateError("2026-11-07", "general", "2026-11-01")).toBeUndefined();
+    expect(dashboardDateError("2026-10-31", "event", "2026-11-01"))
+      .toBe("Event End Date cannot be before the posting date.");
+    expect(dashboardDateError("2026-10-31", "policy", "2026-11-01"))
+      .toBe("Show on Dashboard Until cannot be before the posting date.");
+    expect(dashboardDateError("07/11/2026", "event", "2026-11-01")).toBe("Enter a valid date.");
+  });
+
+  it("sends only the date that fits the category", () => {
+    expect(dashboardDatePayload("2026-11-07", "event")).toEqual({ event_end_date: "2026-11-07", expiry_date: null });
+    expect(dashboardDatePayload("2026-11-07", "general")).toEqual({ event_end_date: null, expiry_date: "2026-11-07" });
+    expect(dashboardDatePayload("", "event")).toEqual({ event_end_date: null, expiry_date: null });
+  });
+
+  it("formats a local calendar day", () => {
+    expect(isoDay(new Date(2026, 10, 7, 23, 59))).toBe("2026-11-07");
   });
 });

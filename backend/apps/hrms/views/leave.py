@@ -1261,6 +1261,15 @@ class LeaveApprovalView(APIView):
 
         if action not in ('approve', 'reject'):
             return error('Action must be "approve" or "reject".')
+        if action == 'approve':
+            # Approved leave writes attendance and leave LOP — not inside published /
+            # Paid / Closed payroll (services_payroll_lock). Rejecting stays possible.
+            from apps.attendance.services_payroll_lock import AttendanceLockedError, assert_range_unlocked
+            try:
+                assert_range_unlocked(leave_request.employee, leave_request.start_date, leave_request.end_date,
+                                      'This leave')
+            except AttendanceLockedError as exc:
+                return error(str(exc), http_status=status.HTTP_409_CONFLICT)
 
         now = timezone.now()
 

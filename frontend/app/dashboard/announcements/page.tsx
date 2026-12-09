@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import clientApi from "@/lib/clientApi";
 import { API } from "@/lib/api/endpoints";
 import { isLongBody, toggleExpanded } from "@/lib/announcementPreview";
+import { dashboardDateError, dashboardDateLabel, dashboardDatePayload, isoDay } from "@/lib/announcementView";
 import { getStoredUser } from "@/lib/auth";
 import { useBirthdaysToday } from "@/hooks/useEmployeeDashboard";
 import type { BirthdayEmployee } from "@/types/employeeDashboard";
@@ -32,6 +33,9 @@ interface Announcement {
   target_branch_name:     string;
   is_pinned:              boolean;
   send_email:             boolean;
+  event_end_date:         string | null;
+  expiry_date:            string | null;
+  is_expired:             boolean;
   posted_by:              string | null;
   posted_by_name:         string;
   posted_by_role:         string;
@@ -66,6 +70,8 @@ type FormState = {
   target_branch:     string;
   is_pinned:         boolean;
   send_email:        boolean;
+  // Event End Date (event / celebration) or Show on Dashboard Until (others); optional.
+  dashboard_date:    string;
 };
 
 type FormErrors = Partial<Record<keyof FormState, string>>;
@@ -95,7 +101,7 @@ const FILTERS = [
 const EMPTY_FORM: FormState = {
   title: "", body: "", category: "", visibility: "all",
   target_department: "", target_branch: "",
-  is_pinned: false, send_email: true,
+  is_pinned: false, send_email: true, dashboard_date: "",
 };
 
 // Kept for reference — no longer used; canPost is now permission-based
@@ -291,6 +297,7 @@ export default function AnnouncementsPage() {
         : defaultBranchField(),
       is_pinned:         ann.is_pinned,
       send_email:        ann.send_email,
+      dashboard_date:    ann.event_end_date ?? ann.expiry_date ?? "",
     });
     setFormErrors({});
     setSaveErr(null);
@@ -323,6 +330,9 @@ export default function AnnouncementsPage() {
     if (!form.category)        errs.category = "Category is required.";
     if (form.visibility === "department" && !form.target_department)
       errs.target_department = "Select a department.";
+    const postedOn = isoDay(editTarget ? new Date(editTarget.created_at) : new Date());
+    const dateErr = dashboardDateError(form.dashboard_date, form.category, postedOn);
+    if (dateErr) errs.dashboard_date = dateErr;
     setFormErrors(errs);
     return Object.keys(errs).length === 0;
   }
@@ -368,6 +378,7 @@ export default function AnnouncementsPage() {
         send_email:        form.send_email,
         target_department: targetDepartment,
         target_branch:     targetBranch,
+        ...dashboardDatePayload(form.dashboard_date, form.category),
       };
 
       // Longer timeout than the client default — posting/updating an
@@ -569,6 +580,12 @@ export default function AnnouncementsPage() {
                         <span className={`badge ${CAT_BADGE[ann.category]}`} style={{ fontSize: 10, textTransform: "capitalize" }}>
                           {CAT_LABEL[ann.category]}
                         </span>
+                        {ann.is_expired && (
+                          <span className="badge badge-neutral" style={{ fontSize: 10, color: "var(--on-variant)" }}
+                            title="No longer shown on dashboards">
+                            Expired
+                          </span>
+                        )}
                         {ann.visibility !== "all" && (
                           <span className="badge badge-neutral" style={{ fontSize: 10 }}>
                             <i className={`ti ${ann.visibility === "department" ? "ti-sitemap" : "ti-building"}`} />
@@ -818,6 +835,28 @@ export default function AnnouncementsPage() {
                 </select>
                 {formErrors.category && <div className="field-error-msg">{formErrors.category}</div>}
               </div>
+
+              {/* Dashboard visibility date (optional) */}
+              {form.category && (
+                <div className="field-group">
+                  <label className="field-label" htmlFor="ann-dashboard-date">{dashboardDateLabel(form.category)}</label>
+                  <input
+                    id="ann-dashboard-date"
+                    type="date"
+                    className={`field-input${formErrors.dashboard_date ? " field-error" : ""}`}
+                    value={form.dashboard_date}
+                    min={isoDay(editTarget ? new Date(editTarget.created_at) : new Date())}
+                    onChange={e => setField("dashboard_date", e.target.value)}
+                  />
+                  <div style={{ fontSize: 11, color: "var(--on-variant)", marginTop: 4 }}>
+                    {form.category === "event" || form.category === "celebration"
+                      ? "Optional. Shown on dashboards until the day after this date."
+                      : "Optional. Shown on dashboards through this date."}
+                    {" "}Leave blank to keep it until closed or replaced.
+                  </div>
+                  {formErrors.dashboard_date && <div className="field-error-msg">{formErrors.dashboard_date}</div>}
+                </div>
+              )}
 
               {/* Body */}
               <div className="field-group">

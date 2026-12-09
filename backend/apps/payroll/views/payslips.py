@@ -374,6 +374,9 @@ class DispatchPayslipsView(APIView):
         cycle = get_object_or_404(PayrollCycle, pk=cycle_pk)
         if not cycle_in_scope(request.user, cycle):
             return error('Payroll cycle not found.', http_status=404)
+        from apps.payroll.views.cycles import _REAPPROVAL_MESSAGE, reapproval_required
+        if reapproval_required(cycle, request):
+            return error(_REAPPROVAL_MESSAGE, http_status=409)
         if cycle.status != PayrollCycle.STATUS_PAYSLIPS_GENERATED:
             return error('Payslips must be generated before dispatching.')
 

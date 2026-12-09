@@ -189,6 +189,10 @@ def submit_correction(
     escalation rule leave requests use. Also escalates to L2 when the
     employee has no reporting manager set, so the request is never orphaned.
     """
+    # No requests for dates inside Paid / Closed payroll (services_payroll_lock).
+    from apps.attendance.services_payroll_lock import assert_unlocked
+    assert_unlocked(employee, date)
+
     l1, l2 = _resolve_approval_chain(employee)
 
     if (employee.role and employee.role.can_manage_team) or l1 is None:
@@ -329,6 +333,11 @@ def _act_on_correction(correction_id: str, actioning_user, *, approve: bool, rem
             raise PermissionError(
                 f'You are not authorised to act on this request at the {stage.upper()} stage.'
             )
+        if approve:
+            # Approving would change attendance (punches / late excused) — not
+            # inside Paid / Closed payroll. Rejecting stays possible.
+            from apps.attendance.services_payroll_lock import assert_unlocked
+            assert_unlocked(correction.employee, correction.date)
 
         now = timezone.now()
         stage_status = (AttendanceCorrection.STAGE_APPROVED if approve
