@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { MESSAGES } from "./i18n/allMessages";
 import { ALL_NAV, buildNav, isSection, type NavItem } from "./navConfig";
-import { activeRailGroupId, RAIL_SECTIONS, railGroups, workspaceRailItems } from "./navRail";
+import { activeRailGroupId, isOrdinaryEmployee, RAIL_SECTIONS, railGroups, workspaceRailItems } from "./navRail";
 
 const page = (id: string, extra: Partial<NavItem> = {}): NavItem => ({ id, icon: "ti-x", label: id, path: `/dashboard/${id}`, permission: null, ...extra });
 const pagesOf = (permissions: string[]) => buildNav(permissions).filter((entry): entry is NavItem => !isSection(entry));
@@ -48,6 +48,26 @@ describe("railGroups", () => {
     expect(activeRailGroupId(groups, "payroll")).toBe("pay");
     expect(activeRailGroupId(groups, undefined)).toBeUndefined();
     expect(activeRailGroupId(groups, "unknown")).toBeUndefined();
+  });
+});
+
+describe("isOrdinaryEmployee", () => {
+  // What a trainee seat really carries (read from a real sign-in token).
+  const EMPLOYEE = ["documents.edit", "documents.view", "expenses.create", "expenses.view", "leave.create", "leave.view", "org_chart.view", "payroll.view_own", "referrals.create", "referrals.view", "wfh.create", "wfh.view"];
+  const none = { isSuperuser: false, isTeamManager: false, hasHrDashboard: false };
+
+  it("is true for a plain employee: the rail is the short workspace rail on every page", () => {
+    expect(isOrdinaryEmployee(EMPLOYEE, none)).toBe(true);
+    const groups = railGroups(workspaceRailItems(buildNav(EMPLOYEE).filter((entry): entry is NavItem => !isSection(entry))), { canDecideExits: false });
+    expect(groups.map(group => group.id)).toEqual(["home", "me"]);
+  });
+
+  it("is false for anyone with a role beyond self-service: team manager, HR dashboard, superuser, or approval and management permissions", () => {
+    expect(isOrdinaryEmployee(EMPLOYEE, { ...none, isTeamManager: true })).toBe(false);
+    expect(isOrdinaryEmployee(EMPLOYEE, { ...none, hasHrDashboard: true })).toBe(false);
+    expect(isOrdinaryEmployee(EMPLOYEE, { ...none, isSuperuser: true })).toBe(false);
+    expect(isOrdinaryEmployee([...EMPLOYEE, "leave.approve"], none)).toBe(false);
+    expect(isOrdinaryEmployee([...EMPLOYEE, "employees.view"], none)).toBe(false);
   });
 });
 

@@ -20,7 +20,7 @@ import DashboardFooter from "@/components/dashboard/DashboardFooter";
 import { useFetch } from "@/hooks/useFetch";
 import TopNavLinks from "@/components/dashboard/TopNavLinks";
 import NavRail from "@/components/dashboard/NavRail";
-import { railGroups, workspaceRailItems } from "@/lib/navRail";
+import { isOrdinaryEmployee, railGroups, workspaceRailItems } from "@/lib/navRail";
 import ProfileMenu from "@/components/dashboard/ProfileMenu";
 import { useOpenMenu } from "@/hooks/useOpenMenu";
 import { useViewedAccess } from "@/hooks/useViewedAccess";
@@ -134,7 +134,9 @@ export default function DashboardShell({
     ...(isTeamManager ? [{ ...TEAM_DASHBOARD_NAV_ITEM, label: "Manager Dashboard" }] : []),
   ];
   const canDecideExits = isSuperuser || (navSession.permissions ?? []).includes("separation.approve");
-  const rail = railGroups(isEssPage ? workspaceRailItems(railItems) : railItems, { canDecideExits });
+  // An ordinary employee gets the short workspace rail on every page (Home and Me), not Org / Time / Pay only when they leave the workspace.
+  const usesShortRail = isEssPage || isOrdinaryEmployee(navSession.permissions ?? [], { isSuperuser, isTeamManager, hasHrDashboard });
+  const rail = railGroups(usesShortRail ? workspaceRailItems(railItems) : railItems, { canDecideExits });
 
   return (
     <div className="flex h-screen overflow-hidden">

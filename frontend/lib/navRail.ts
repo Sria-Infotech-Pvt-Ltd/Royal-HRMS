@@ -3,7 +3,7 @@
 // Admin. Presentation only: which pages a person sees is still decided by buildNav, and every route and API keeps enforcing
 // its own permission.
 
-import { SELF_SERVICE_NAV_IDS, WORKSPACE_DUPLICATE_NAV_IDS, type NavItem } from "@/lib/navConfig";
+import { SELF_SERVICE_NAV_IDS, WORKSPACE_DUPLICATE_NAV_IDS, workspaceNav, type NavItem } from "@/lib/navConfig";
 
 export interface RailGroup {
   id: string;
@@ -40,6 +40,16 @@ const FALLBACK_SECTION_ID = "admin";
  */
 export function workspaceRailItems(items: NavItem[]): NavItem[] {
   return items.filter(item => item.id === "dashboard" || (!SELF_SERVICE_NAV_IDS.has(item.id) && !WORKSPACE_DUPLICATE_NAV_IDS.has(item.id)));
+}
+
+/**
+ * An ordinary employee: nothing beyond self-service (the same test the workspace's top bar uses to come out empty), and not a team
+ * manager, an HR dashboard holder or a superuser. Their Leave, Expenses, Documents and Work From Home are tabs on the workspace, so
+ * the rail shows them the same short rail (Home and Me) on every page, not Org, Time and Pay. Presentation only: what a person may
+ * open is still decided by their permissions, on every route and API.
+ */
+export function isOrdinaryEmployee(permissions: string[], roles: { isSuperuser: boolean; isTeamManager: boolean; hasHrDashboard: boolean }): boolean {
+  return !roles.isSuperuser && !roles.isTeamManager && !roles.hasHrDashboard && workspaceNav(permissions).bar.length === 0;
 }
 
 interface RailOptions {

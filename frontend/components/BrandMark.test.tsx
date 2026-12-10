@@ -9,7 +9,7 @@ import BrandLogo from "./BrandLogo";
 import BrandMark from "./BrandMark";
 import PoweredBy from "./PoweredBy";
 
-beforeEach(() => { state.data = null; state.loading = false; });
+beforeEach(() => { state.data = null; state.loading = false; localStorage.clear(); });
 afterEach(cleanup);
 
 describe("BrandMark (the top-left corner)", () => {
@@ -28,6 +28,36 @@ describe("BrandMark (the top-left corner)", () => {
     const { container } = render(<BrandMark />);
     expect(container.querySelector(".sq svg")).toBeTruthy();
     expect(container.textContent).toContain("AIRA");
+    expect(screen.queryByRole("img")).toBeNull();
+  });
+
+  it("remembers the company logo, and shows it at once next time even while the request is still loading or has failed", () => {
+    state.data = { company_name: "Sria Infotech", logo_url: "https://files.example/sria.png" };
+    render(<BrandMark />);
+    cleanup();
+    state.data = null;
+    state.loading = true;   // the next page load: nothing back from the server yet
+    render(<BrandMark />);
+    expect(screen.getByRole("img", { name: "Sria Infotech" }).getAttribute("src")).toBe("https://files.example/sria.png");
+    cleanup();
+    state.loading = false;  // or the request failed
+    render(<BrandMark />);
+    expect(screen.getByRole("img", { name: "Sria Infotech" })).toBeTruthy();
+  });
+
+  it("forgets the logo once the company removes it, and ignores a remembered value that is not a picture address", () => {
+    state.data = { company_name: "Sria Infotech", logo_url: "https://files.example/sria.png" };
+    render(<BrandMark />);
+    cleanup();
+    state.data = { company_name: "Sria Infotech", logo_url: null };   // the server now says there is no logo
+    render(<BrandMark />);
+    cleanup();
+    state.data = null;
+    render(<BrandMark />);
+    expect(screen.queryByRole("img")).toBeNull();
+    cleanup();
+    localStorage.setItem("aira_company_branding", JSON.stringify({ name: "X", logo: "javascript:alert(1)" }));
+    render(<BrandMark />);
     expect(screen.queryByRole("img")).toBeNull();
   });
 

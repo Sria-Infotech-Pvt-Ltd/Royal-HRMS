@@ -21,7 +21,7 @@ const COOKIES: StoredItem[] = [
 
 const BROWSER_STORAGE: StoredItem[] = [
   { name: "Theme and language", purpose: "The colour theme and language you picked.", lasts: "Until you change them or clear site data" },
-  { name: "Notices and settings", purpose: "Whether you have dismissed this cookie notice or the Face ID banner, voice assistant muting, and screen preferences.", lasts: "Until you clear site data" },
+  { name: "Notices and settings", purpose: "Whether you have dismissed this cookie notice or the Face ID banner, voice assistant muting, screen preferences, and your company's name and logo so the top-left corner shows at once.", lasts: "Until you clear site data" },
   { name: "Face ID lock timer", purpose: "How long Face ID punching stays locked after repeated failed attempts.", lasts: "Until the lock ends" },
 ];
 
