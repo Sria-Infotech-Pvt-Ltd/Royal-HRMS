@@ -14,6 +14,7 @@ const OWN_BACK_PREFIXES = [
   "/dashboard/face-id-registrations",
   "/dashboard/performance",
   "/dashboard/privacy",
+  "/dashboard/cookie-policy",
   "/dashboard/security",
   "/dashboard/settings/access",
   "/dashboard/settings/approval-rules",

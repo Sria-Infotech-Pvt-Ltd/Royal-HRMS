@@ -9,7 +9,7 @@ import { useSupportTarget } from "@/hooks/useSupportTarget";
 import { useT } from "@/hooks/useI18n";
 import "./infoPage.css";
 
-export interface InfoSection { icon: string; title: string; intro?: string; points: string[] }
+export interface InfoSection { icon: string; title: string; intro?: string; points: string[]; /** "warn" draws the card in amber, for what to do when something looks wrong. */ tone?: "warn" }
 
 interface Props {
   icon: string; title: string; subtitle: string; sections: InfoSection[]; footnote: string;
@@ -17,15 +17,17 @@ interface Props {
   lead?: ReactNode;
   /** Shown below the section cards (e.g. tables). */
   extra?: ReactNode;
+  /** Card columns on wide screens (3 from 1500px wide); two columns otherwise. Default 2. */
+  columns?: 2 | 3;
 }
 
-export default function InfoPage({ icon, title, subtitle, sections, footnote, lead, extra }: Props) {
+export default function InfoPage({ icon, title, subtitle, sections, footnote, lead, extra, columns = 2 }: Props) {
   const t = useT();
   const router = useRouter();
   // "Contact HR" opens the HR help ticket form, so it is only offered to people who raise tickets (not to HR / admins who answer them).
   const supportTarget = useSupportTarget();
   return (
-    <div className="info-wrap">
+    <div className={`info-wrap${columns === 3 ? " info-wrap--wide" : ""}`}>
       <div className="page-header">
         <div>
           <div className="page-title">{t(title)}</div>
@@ -40,9 +42,9 @@ export default function InfoPage({ icon, title, subtitle, sections, footnote, le
 
       {lead}
 
-      <div className="info-cols">
+      <div className={`info-cols${columns === 3 ? " info-cols--3" : ""}`}>
         {sections.map(section => (
-          <section key={section.title} aria-label={t(section.title)} className="info-card">
+          <section key={section.title} aria-label={t(section.title)} className={`info-card${section.tone === "warn" ? " info-card--warn" : ""}`}>
             <h2 className="info-card-head">
               <span aria-hidden="true" className="info-chip"><i className={`ti ${section.icon}`} /></span>
               {t(section.title)}

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { LANGUAGE_ENGLISH_NAMES } from "./languages";
 import { NEEDS_REVIEW } from "./needsReview";
+import "./allMessages";
 import { translate } from "./translate";
 import type { LanguageCode } from "./languages";
 

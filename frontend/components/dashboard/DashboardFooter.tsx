@@ -33,7 +33,7 @@ export default function DashboardFooter() {
         <nav className="footer-links" aria-label={t("Legal")}>
           <a href={VENDOR.termsUrl} target="_blank" rel="noopener noreferrer">{t("Terms & Conditions")}</a>
           <Link href="/dashboard/privacy">{t("Privacy Policy")}</Link>
-          <Link href="/cookie-policy">{t("Cookie Policy")}</Link>
+          <Link href="/dashboard/cookie-policy">{t("Cookie Policy")}</Link>
           <Link href="/dashboard/security">{t("Security")}</Link>
         </nav>
       </div>

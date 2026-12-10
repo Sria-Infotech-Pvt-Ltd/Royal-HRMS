@@ -161,6 +161,11 @@ export function proxy(request: NextRequest) {
     return NextResponse.redirect(new URL("/login", request.url));
   }
 
+  // Signed in, the cookie policy opens inside the app (sidebar, top bar, footer) like the privacy page; signed out it stays standalone.
+  if (isAuthenticated && isCookiePolicyPage) {
+    return NextResponse.redirect(new URL("/dashboard/cookie-policy", request.url));
+  }
+
   if (isAuthenticated && isLoginPage) {
     const token = request.cookies.get(ACCESS_COOKIE)?.value;
     const isTokenValid = (() => {

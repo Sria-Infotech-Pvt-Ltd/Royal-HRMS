@@ -5,7 +5,8 @@ import { ALL_NAV, isSection, TEAM_DASHBOARD_NAV_ITEM } from "@/lib/navConfig";
 import { STATUS_TABS } from "@/app/dashboard/attendance/_components/attendanceView";
 import { ACCENT_LABELS, MODE_LABELS } from "@/lib/theme";
 import { LANGUAGES } from "./languages";
-import { fillParams, MESSAGES, translate } from "./translate";
+import { MESSAGES } from "./allMessages";
+import { fillParams, translate } from "./translate";
 
 const PLACEHOLDER = /\{(\w+)\}/g;
 function placeholders(text: string): string[] {
@@ -109,5 +110,5 @@ describe("translated screens", () => {
       }
     }
     expect(missing).toEqual([]);
-  });
+  }, 60_000); // reads every source file: slow when the whole suite runs in parallel
 });

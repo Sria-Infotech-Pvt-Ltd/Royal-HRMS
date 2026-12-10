@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { MESSAGES } from "./i18n/allMessages";
 import { ALL_NAV, buildNav, isSection, type NavItem } from "./navConfig";
 import { activeRailGroupId, RAIL_SECTIONS, railGroups, workspaceRailItems } from "./navRail";
 
@@ -51,8 +52,7 @@ describe("railGroups", () => {
 });
 
 describe("rail labels", () => {
-  it("are translated in every language (they are passed to t() as variables, so the source scan cannot see them)", async () => {
-    const { MESSAGES } = await import("./i18n/translate");
+  it("are translated in every language (they are passed to t() as variables, so the source scan cannot see them)", () => {
     for (const [code, messages] of Object.entries(MESSAGES)) {
       expect(RAIL_SECTIONS.map(section => section.label).filter(label => !(label in messages)), code).toEqual([]);
     }

@@ -69,3 +69,35 @@
   .info-table td:first-child { width: auto; }
 }
 @media (prefers-reduced-motion: reduce) { .info-stat { transition: none; } .info-stat:hover { transform: none; } }
+
+/* ---- Hero (InfoHero): a gradient panel beside a 2x2 grid of key numbers ---- */
+.info-hero { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 14px; margin: 0 0 18px; }
+.info-hero-main {
+  position: relative; overflow: hidden; display: flex; flex-direction: column; justify-content: center; gap: 12px; padding: 30px; border-radius: 20px; color: #fff;
+  background: radial-gradient(520px 260px at 100% 0%, rgba(0, 194, 224, 0.35), transparent 70%), radial-gradient(420px 260px at 0% 100%, rgba(184, 76, 240, 0.45), transparent 70%),
+              linear-gradient(135deg, #1d1458, #4b2bd6 55%, #7c3aed);
+  box-shadow: 0 22px 44px -24px rgba(93, 54, 255, 0.75);
+}
+.info-hero-watermark { position: absolute; right: -18px; bottom: -34px; font-size: 200px; line-height: 1; color: #fff; opacity: 0.1; pointer-events: none; }
+.info-hero-chip { display: grid; place-items: center; width: 48px; height: 48px; font-size: 25px; border-radius: 14px; background: rgba(255, 255, 255, 0.16); border: 1px solid rgba(255, 255, 255, 0.28); backdrop-filter: blur(6px); }
+.info-hero-title { margin: 6px 0 0; font-size: clamp(20px, 2.4vw, 26px); font-weight: 800; letter-spacing: -0.02em; line-height: 1.15; }
+.info-hero-text { position: relative; margin: 0; max-width: 40ch; font-size: 14px; line-height: 1.6; color: rgba(255, 255, 255, 0.86); }
+.info-stats--grid2 { grid-template-columns: repeat(2, minmax(0, 1fr)); margin: 0; }
+.info-stats--grid2 .info-stat { align-items: center; padding: 20px 20px 18px; }
+.info-stats--grid2 .info-stat-value { font-size: 30px; }
+
+/* ---- Wide pages: more of the screen, three card columns, an amber card for "what to do when something looks wrong" ---- */
+.info-wrap--wide { max-width: 1560px; }
+/* From 1500px: a bento grid, so every row is level. Three cards fill the first row; the last two share the second (the next-to-last one is twice as wide). */
+@media (min-width: 1500px) {
+  .info-cols--3 { column-count: auto; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; align-items: stretch; margin-bottom: 16px; }
+  .info-cols--3 .info-card { margin: 0; }
+  .info-cols--3 .info-card:nth-last-child(2) { grid-column: span 2; }
+}
+.info-card--warn { background: color-mix(in srgb, var(--warn-bg) 55%, var(--surface)); border-color: color-mix(in srgb, var(--warn) 35%, var(--line)); }
+.info-card--warn .info-chip { color: var(--warn); background: var(--warn-bg); }
+.info-card--warn .info-points li::before { background: var(--warn-bg); }
+.info-card--warn .info-points li::after { border-color: var(--warn); }
+
+@media (max-width: 1100px) { .info-hero { grid-template-columns: 1fr; } .info-hero-main { padding: 24px; } }
+@media (max-width: 560px) { .info-stats--grid2 { grid-template-columns: repeat(2, minmax(0, 1fr)); } .info-stats--grid2 .info-stat { flex-direction: column; align-items: flex-start; gap: 10px; padding: 14px; } .info-stats--grid2 .info-stat-value { font-size: 22px; } }

@@ -1,7 +1,12 @@
 /* The cookie policy page (app/cookie-policy/page.tsx). Tokens only (aira-theme.css), so dark mode follows.
    Layout: a sticky brand bar, a hero, four fact cards, then cards holding tables. Under 720px each table row becomes a stacked card. */
 
-.cp-page { min-height: 100vh; display: flex; flex-direction: column; color: var(--ink-2); background: var(--ground); }
+/* The app's body is a fixed-height, non-scrolling box (aira-theme.css: height 100vh, overflow hidden) because the dashboard scrolls inside its
+   own container. This page is outside the dashboard, so it must be its own scroll container or everything below the first screen is cut off. */
+.cp-page { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; display: flex; flex-direction: column; color: var(--ink-2); background: var(--ground); }
+
+/* Inside the app shell (app/dashboard/cookie-policy): the shell supplies the sidebar, top bar, footer and scrolling, so this is only a centred width */
+.cp-embedded { width: 100%; max-width: 1240px; margin: 0 auto; padding-bottom: 8px; }
 
 /* Brand bar */
 .cp-bar { position: sticky; top: 0; z-index: 20; background: color-mix(in srgb, var(--surface) 88%, transparent); backdrop-filter: blur(10px); border-bottom: 1px solid var(--line); }
@@ -94,7 +99,6 @@
   .cp-stat { padding: 14px; }
   .cp-stat-value { font-size: 22px; }
   .cp-stat-label { font-size: 12px; }
-  .cp-back span { display: none; }
   .cp-button { width: 100%; justify-content: center; }
 }
 @media (prefers-reduced-motion: reduce) { .cp-stat, .cp-back, .cp-button { transition: none; } .cp-stat:hover, .cp-button:hover, .cp-back:hover { transform: none; } }

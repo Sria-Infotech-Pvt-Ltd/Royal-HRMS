@@ -23,7 +23,7 @@ describe("the footer", () => {
     expect(links.map(link => [link.textContent, link.getAttribute("href")])).toEqual([
       ["Terms & Conditions", "https://www.sriainfotech.com/terms-and-conditions/"],
       ["Privacy Policy", "/dashboard/privacy"],
-      ["Cookie Policy", "/cookie-policy"],
+      ["Cookie Policy", "/dashboard/cookie-policy"],
       ["Security", "/dashboard/security"],
     ]);
     expect(links[0].getAttribute("target")).toBe("_blank");   // the maker's page opens in a new tab
