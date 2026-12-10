@@ -7,6 +7,8 @@ import { flowParams } from "@/lib/faceApi/flowParams";
 import { tr } from "@/lib/i18n/tr";
 import { turnInstruction } from "@/lib/faceApi/turnChallenge";
 import type { TurnDirection } from "@/lib/faceApi/liveness";
+import { isAutoZoomEnabled } from "@/lib/faceApi/distanceConfig";
+import { useFaceRuntimeSwitches } from "@/lib/faceApi/runtimeSwitches";
 
 // Dotted oval + reminder line + "inside the dotted lines" prompt: flow V2 only.
 const GUIDE_OVAL = flowParams(FACE_FLOW_V2).guideOval;
@@ -55,12 +57,37 @@ function instructionFor(
   return text ? tr(text) : undefined;
 }
 
+interface PreviewLayersProps {
+  videoRef: RefObject<HTMLVideoElement | null>;
+  canvasRef: RefObject<HTMLCanvasElement | null>;
+}
+
+/** The mirrored video and its detection-box canvas, always inside the layer auto-zoom moves (plan Phase 1D). */
+function PreviewLayers({ videoRef, canvasRef }: PreviewLayersProps) {
+  return (
+    <>
+      <video ref={videoRef} muted playsInline className="w-full h-full object-cover" style={{ transform: "scaleX(-1)" }} />
+      <canvas
+        ref={canvasRef}
+        className="absolute inset-0 w-full h-full pointer-events-none"
+        style={{ transform: "scaleX(-1)" }}
+      />
+    </>
+  );
+}
+
 // The <video>/<canvas> pair here is mounted for the whole lifetime of the
 // modal that uses it (see FaceRegistrationModal / FaceVerificationModal) so
 // their refs exist before the very first getUserMedia call resolves - this
 // component just controls what's shown over them once the stream is live.
 export default function FaceCaptureStage({ videoRef, canvasRef, phase, hint, progress, livenessMode, turnDirection }: FaceCaptureStageProps) {
   const instruction = instructionFor(phase, hint, progress, livenessMode === "turn_only", turnDirection);
+  // Plan Phase 1D: the video and its detection box sit in one layer the preview loop zooms (useLivenessPreview reads
+  // the layer as the video's parent and zooms it only while it is marked data-face-zoom). Needs the oval it centres
+  // the face in. Follows the in-app switch, re-rendering when it is loaded or changes - only the marker changes, never
+  // the video element, so the live camera stream stays on screen.
+  useFaceRuntimeSwitches();
+  const autoZoom = GUIDE_OVAL && isAutoZoomEnabled();
   return (
     <div className="mx-auto" style={{ width: 320 }}>
       {GUIDE_OVAL && (
@@ -77,13 +104,15 @@ export default function FaceCaptureStage({ videoRef, canvasRef, phase, hint, pro
         style={{ width: 320, height: 240, background: "#111" }}
       >
         {/* Mirrored (scaleX(-1)) on both layers together so the overlay box stays aligned with the visual preview. */}
-        <video
-          ref={videoRef}
-          muted
-          playsInline
-          className="w-full h-full object-cover"
-          style={{ transform: "scaleX(-1)" }}
-        />
+        {/* ONE video element for the whole capture, zoom on or off: the camera stream is attached to it once, so the
+            switches arriving late (or changing) can never leave the stream on a removed element. Off = the layer is
+            just a plain box (no transform), exactly the old preview. */}
+        <div
+          data-face-zoom={autoZoom ? "1" : undefined} className="absolute inset-0"
+          style={autoZoom ? { transformOrigin: "50% 50%", willChange: "transform" } : { transform: "none" }}
+        >
+          <PreviewLayers videoRef={videoRef} canvasRef={canvasRef} />
+        </div>
         {GUIDE_OVAL && (
           // Dotted guide: standing so the face fills this oval gives the camera enough real pixels
           // without anyone having to judge distance. Drawn in the same fractions faceInsideGuide() checks.
@@ -102,11 +131,6 @@ export default function FaceCaptureStage({ videoRef, canvasRef, phase, hint, pro
             />
           </svg>
         )}
-        <canvas
-          ref={canvasRef}
-          className="absolute inset-0 w-full h-full pointer-events-none"
-          style={{ transform: "scaleX(-1)" }}
-        />
         {instruction && (
           <div
             className="absolute bottom-0 left-0 right-0 text-center text-white text-xs py-2 px-3"

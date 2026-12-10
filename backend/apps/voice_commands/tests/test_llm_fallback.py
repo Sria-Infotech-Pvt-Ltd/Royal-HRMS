@@ -20,6 +20,7 @@ from django.test import SimpleTestCase
 
 from apps.voice_commands.executor import INTENT_CHECK_TEAM_ATTENDANCE, INTENT_CLOCK_IN
 from apps.voice_commands.llm_fallback import try_llm_fallback
+from apps.voice_commands.tests.switches_off import assistant_switches_off
 
 _PERMISSION_DENIED_MESSAGE = "You don't have permission to do that."
 
@@ -235,7 +236,12 @@ class PermissionGateStillAppliesTests(SimpleTestCase):
 _gate_patch = None
 
 
+# No database here: the AI assistant switches (stored in the database) read as off - see switches_off.py.
+_switches_patch = assistant_switches_off()
+
+
 def setUpModule():
+    _switches_patch.start()
     global _gate_patch
     _gate_patch = patch(
         'apps.voice_commands.executor.has_required_permission',
@@ -245,4 +251,5 @@ def setUpModule():
 
 
 def tearDownModule():
+    _switches_patch.stop()
     _gate_patch.stop()

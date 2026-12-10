@@ -100,3 +100,75 @@ class CorrectionReviewTests(TestCase):
         self.client.force_authenticate(user=self.outsider)
         theirs = self.client.get(reverse('hr-corrections-list'), {'status': 'pending'})
         self.assertEqual(theirs.data['data']['count'], 0)
+
+
+class CorrectionSelfApprovalTests(TestCase):
+    """Maker-checker: nobody approves or rejects their own correction request, whatever they hold."""
+
+    def setUp(self):
+        cache.clear()
+        self.client = APIClient()
+        admin_role = make_role('corr_self_admin', permission_codenames=['attendance.view', 'attendance.create', 'settings.edit'])
+        branch_role = make_role(
+            'corr_self_branch_admin', permission_codenames=['attendance.view', 'attendance.create'], can_manage_branch=True,
+        )
+        self.admin = make_user('corr-self-admin@test.com', role=admin_role, branch='Pune')
+        self.branch_admin = make_user('corr-self-badmin@test.com', role=branch_role, branch='Pune')
+        self.colleague = make_user('corr-self-emp@test.com', role=make_role('corr_self_emp'), branch='Pune')
+
+    def _correction(self, employee, status=AttendanceCorrection.STATUS_L2_PENDING, l1=None, l2=None):
+        return AttendanceCorrection.objects.create(
+            employee=employee, date=datetime.date.today() - datetime.timedelta(days=1),
+            punch_type=AttendanceCorrection.PUNCH_BOTH,
+            requested_in_time=datetime.time(9, 0), requested_out_time=datetime.time(18, 0),
+            reason='forgot_to_punch', status=status, created_by=employee, l1_approver=l1, l2_approver=l2,
+        )
+
+    def _review(self, user, correction, action='approve'):
+        self.client.force_authenticate(user=user)
+        return self.client.patch(
+            reverse('hr-correction-review', args=[correction.pk]), {'action': action}, format='json',
+        )
+
+    def _assert_refused(self, user, correction):
+        for action in ('approve', 'reject'):
+            resp = self._review(user, correction, action)
+            self.assertEqual(resp.status_code, 403, resp.data)
+            self.assertIn('your own', resp.data['message'])
+        correction.refresh_from_db()
+        self.assertEqual(correction.status, AttendanceCorrection.STATUS_L2_PENDING)
+        self.assertFalse(AttendancePunch.objects.filter(employee=correction.employee).exists())
+
+    def test_settings_edit_holder_cannot_act_on_own_request(self):
+        self._assert_refused(self.admin, self._correction(self.admin))
+
+    def test_settings_edit_holder_cannot_act_even_as_designated_approver(self):
+        self._assert_refused(self.admin, self._correction(self.admin, l2=self.admin))
+
+    def test_branch_admin_cannot_act_on_own_request(self):
+        self._assert_refused(self.branch_admin, self._correction(self.branch_admin))
+
+    def test_own_request_refused_at_l1_stage_too(self):
+        correction = self._correction(self.admin, status=AttendanceCorrection.STATUS_PENDING, l1=self.admin)
+        self.assertEqual(self._review(self.admin, correction).status_code, 403)
+        correction.refresh_from_db()
+        self.assertEqual(correction.status, AttendanceCorrection.STATUS_PENDING)
+
+    def test_someone_elses_request_is_still_allowed(self):
+        for approver in (self.admin, self.branch_admin):
+            correction = self._correction(self.colleague)
+            resp = self._review(approver, correction)
+            self.assertEqual(resp.status_code, 200, resp.data)
+            correction.refresh_from_db()
+            self.assertEqual(correction.status, AttendanceCorrection.STATUS_APPROVED)
+
+    def test_queue_never_offers_action_on_own_request(self):
+        own = {user.pk: self._correction(user) for user in (self.admin, self.branch_admin)}
+        other = self._correction(self.colleague)
+        for user in (self.admin, self.branch_admin):
+            self.client.force_authenticate(user=user)
+            resp = self.client.get(reverse('hr-corrections-list'), {'status': 'l2_pending'})
+            self.assertEqual(resp.status_code, 200, resp.data)
+            flags = {row['id']: row['can_action'] for row in resp.data['data']['results']}
+            self.assertTrue(flags[str(other.pk)])
+            self.assertFalse(flags[str(own[user.pk].pk)])

@@ -10,6 +10,11 @@ import {
 } from "@/lib/faceApi/qualityGate";
 import type { ScannedFrame } from "@/lib/faceApi/bestFrames";
 import { frameQualityScore, sharpnessOfBox } from "@/lib/faceApi/captureQuality";
+import {
+  assessPixelDistance, assessRatioDistance, interEyeDistance, isBoxClipped, type Box, type Point,
+} from "@/lib/faceApi/pixelGate";
+import type { DistanceSample } from "@/lib/faceApi/distanceSamples";
+import { roiOutputSize, roiRect, scaleBox } from "@/lib/faceApi/roiCrop";
 
 export interface FrameScanOptions {
   normalizeLighting: boolean;
@@ -17,16 +22,52 @@ export interface FrameScanOptions {
   minDetectionScore: number;
   maxFrameWidth: number;
   detectorOptions: faceapi.TinyFaceDetectorOptions;
+  /** Eye-distance floor for this capture (distanceConfig.minInterEyePixels) - always measured for telemetry. */
+  minIedPx: number;
+  /** NEXT_PUBLIC_FACE_PIXEL_GATE: the pixel rule decides "too far / too close" instead of the share of the frame. */
+  pixelGate: boolean;
+  /** NEXT_PUBLIC_FACE_ROI_DETECT: working canvases for the full-resolution crop. Omitted = today's single pass. */
+  roiCanvases?: RoiCanvases;
 }
+
+export interface RoiCanvases { native: HTMLCanvasElement; crop: HTMLCanvasElement }
 
 export interface FrameScanResult extends ScannedFrame<HTMLCanvasElement> {
   /** Present whenever exactly one face was found - reported to telemetry whether or not the frame passed. */
   gateSample: { detectionScore: number; frontality: number } | null;
   /** 0-1 quality of a passing frame (captureQuality.ts); 0 for a rejected one. */
   quality: number;
+  /** Distance numbers whenever exactly one face was found (telemetry, plan Phase 1A). */
+  distanceSample: DistanceSample | null;
+  /** Full-resolution crop mode only: "used" = judged on the crop, "fallback" = the crop found no single face. */
+  roi?: "used" | "fallback";
 }
 
-const NOTHING: FrameScanResult = { frame: null, score: 0, reasons: [], codes: [], gateSample: null, quality: 0 };
+const NOTHING: FrameScanResult = {
+  frame: null, score: 0, reasons: [], codes: [], gateSample: null, quality: 0, distanceSample: null,
+};
+
+type Detected = faceapi.WithFaceLandmarks<faceapi.WithFaceDetection<object>>;
+
+/** The image a face is judged on: the reduced capture frame, or (plan Phase 1B) the full-resolution crop. */
+interface JudgedImage { canvas: HTMLCanvasElement; imageData: ImageData; result: Detected }
+
+/** Whole-frame facts about the face, always taken from the reduced frame (a crop says nothing about the frame). */
+interface FrameGeometry { faceWidthRatio: number; clipped: boolean }
+
+/** What both distance rules say about one detected face. `iedPx`/`boxWidthPx` are in the judged image's pixels. */
+export function measureDistance(
+  leftEye: Point[], rightEye: Point[], boxWidthPx: number, geometry: FrameGeometry, minIedPx: number,
+): DistanceSample {
+  const iedPx = interEyeDistance(leftEye, rightEye);
+  return {
+    iedPx, boxWidthPx,
+    ratioCode: assessRatioDistance(geometry.faceWidthRatio),
+    pixelCode: assessPixelDistance({
+      iedPx, faceWidthRatio: geometry.faceWidthRatio, clipped: geometry.clipped, minIedPx,
+    }),
+  };
+}
 
 function snapshot(source: HTMLCanvasElement): HTMLCanvasElement {
   const copy = document.createElement("canvas");
@@ -36,14 +77,87 @@ function snapshot(source: HTMLCanvasElement): HTMLCanvasElement {
   return copy;
 }
 
+export function frameGeometry(box: Box, frame: { width: number; height: number }): FrameGeometry {
+  return { faceWidthRatio: frame.width > 0 ? box.width / frame.width : 0, clipped: isBoxClipped(box, frame) };
+}
+
+/** Copies the video's current frame at its native resolution. Must run in the same synchronous step as the reduced
+ *  grab (no await between them) so both show the same video frame. */
+function drawNativeFrame(video: HTMLVideoElement, canvas: HTMLCanvasElement): boolean {
+  if (video.videoWidth === 0 || video.videoHeight === 0) return false;
+  if (canvas.width !== video.videoWidth) canvas.width = video.videoWidth;
+  if (canvas.height !== video.videoHeight) canvas.height = video.videoHeight;
+  const context = canvas.getContext("2d", { willReadFrequently: true });
+  if (!context) return false;
+  context.drawImage(video, 0, 0);
+  return true;
+}
+
+/** Plan Phase 1B: cuts a square around the face out of the native frame and finds the face again on it. null (= use
+ *  the reduced frame as before) when the crop is not usable or does not hold exactly one face. */
+async function refineOnRoi(
+  canvases: RoiCanvases, stageBox: Box, analysisWidth: number, options: FrameScanOptions,
+): Promise<JudgedImage | null> {
+  const { native, crop } = canvases;
+  const rect = roiRect(scaleBox(stageBox, native.width / analysisWidth), { width: native.width, height: native.height });
+  if (!rect) return null;
+  const size = roiOutputSize(rect);
+  if (crop.width !== size.width) crop.width = size.width;
+  if (crop.height !== size.height) crop.height = size.height;
+  const context = crop.getContext("2d", { willReadFrequently: true });
+  if (!context) return null;
+  context.drawImage(native, rect.x, rect.y, rect.width, rect.height, 0, 0, size.width, size.height);
+  const imageData = context.getImageData(0, 0, size.width, size.height);
+  if (options.normalizeLighting) {
+    applyClahe(imageData);
+    putImageData(crop, imageData);
+  }
+  const results = await faceapi.detectAllFaces(crop, options.detectorOptions).withFaceLandmarks();
+  return results.length === 1 ? { canvas: crop, imageData, result: results[0] } : null;
+}
+
+/** The per-frame quality gate (and eye-occlusion check) on the judged image. */
+function judgeFace(image: JudgedImage, geometry: FrameGeometry, options: FrameScanOptions): FrameScanResult {
+  const { imageData, result } = image;
+  const leftEye = result.landmarks.getLeftEye();
+  const rightEye = result.landmarks.getRightEye();
+  const metrics: FrameQualityMetrics = {
+    detectionScore: result.detection.score,
+    faceWidthRatio: geometry.faceWidthRatio,
+    frontality: computeFrontality(leftEye, rightEye, result.landmarks.getNose()[3]),
+    meanLuminance: meanLuminanceOfBox(imageData, result.detection.box),
+  };
+  const distanceSample = measureDistance(leftEye, rightEye, result.detection.box.width, geometry, options.minIedPx);
+  if (options.pixelGate) metrics.distanceCode = distanceSample.pixelCode;
+  const gateSample = { detectionScore: metrics.detectionScore, frontality: metrics.frontality };
+  const quality = assessFrameQuality(metrics, options.minDetectionScore);
+  if (!quality.passed) return { ...NOTHING, reasons: quality.reasons, codes: quality.codes, gateSample, distanceSample };
+
+  // Only once the rest of the gate passed - see assessEyeOcclusion's docstring for why that keeps it conservative.
+  if (assessEyeOcclusion(imageData, leftEye, rightEye).suspected) {
+    return { ...NOTHING, reasons: [EYE_OCCLUSION_MESSAGE], codes: ["eye_occlusion"], gateSample, distanceSample };
+  }
+  const qualityScore = frameQualityScore({
+    detectionScore: metrics.detectionScore, frontality: metrics.frontality,
+    sharpness: sharpnessOfBox(imageData, result.detection.box), luminance: metrics.meanLuminance,
+  });
+  return {
+    frame: snapshot(image.canvas), score: metrics.detectionScore * metrics.frontality, reasons: [], codes: [], gateSample,
+    quality: qualityScore, distanceSample,
+  };
+}
+
 /** Grabs the current video frame onto `workingCanvas` (CLAHE-normalised when asked), detects faces + landmarks and
  *  runs the per-frame quality gate. A passing frame comes back as its own canvas snapshot - the working canvas is
- *  reused by the next scan. Uses detectAllFaces so a second face in view is caught on the frame itself. */
+ *  reused by the next scan. Uses detectAllFaces so a second face in view is caught on the frame itself. With
+ *  `roiCanvases` (NEXT_PUBLIC_FACE_ROI_DETECT) the face is then judged on a full-resolution crop instead. */
 export async function scanQualityGatedFrame(
   video: HTMLVideoElement, workingCanvas: HTMLCanvasElement, options: FrameScanOptions,
 ): Promise<FrameScanResult> {
   let imageData: ImageData;
+  let hasNative = false;
   try {
+    if (options.roiCanvases) hasNative = drawNativeFrame(video, options.roiCanvases.native);
     imageData = grabVideoFrame(video, workingCanvas, options.maxFrameWidth);
   } catch {
     return NOTHING; // video not ready this instant - the next scan tries again
@@ -58,31 +172,12 @@ export async function scanQualityGatedFrame(
   if (faceCount === "none") return { ...NOTHING, codes: ["no_face"] };
   if (faceCount === "multiple") return { ...NOTHING, reasons: [MULTIPLE_FACES_MESSAGE], codes: ["multiple_faces"] };
 
-  const result = results[0];
-  const leftEye = result.landmarks.getLeftEye();
-  const rightEye = result.landmarks.getRightEye();
-  const metrics: FrameQualityMetrics = {
-    detectionScore: result.detection.score,
-    faceWidthRatio: result.detection.box.width / imageData.width, // the box is in the (possibly downscaled) frame's pixels
-    frontality: computeFrontality(leftEye, rightEye, result.landmarks.getNose()[3]),
-    meanLuminance: meanLuminanceOfBox(imageData, result.detection.box),
-  };
-  const gateSample = { detectionScore: metrics.detectionScore, frontality: metrics.frontality };
-  const quality = assessFrameQuality(metrics, options.minDetectionScore);
-  if (!quality.passed) return { ...NOTHING, reasons: quality.reasons, codes: quality.codes, gateSample };
-
-  // Only once the rest of the gate passed - see assessEyeOcclusion's docstring for why that keeps it conservative.
-  if (assessEyeOcclusion(imageData, leftEye, rightEye).suspected) {
-    return { ...NOTHING, reasons: [EYE_OCCLUSION_MESSAGE], codes: ["eye_occlusion"], gateSample };
-  }
-  const qualityScore = frameQualityScore({
-    detectionScore: metrics.detectionScore, frontality: metrics.frontality,
-    sharpness: sharpnessOfBox(imageData, result.detection.box), luminance: metrics.meanLuminance,
-  });
-  return {
-    frame: snapshot(workingCanvas), score: metrics.detectionScore * metrics.frontality, reasons: [], codes: [], gateSample,
-    quality: qualityScore,
-  };
+  const reduced: JudgedImage = { canvas: workingCanvas, imageData, result: results[0] };
+  // The box is in the (possibly downscaled) frame's pixels.
+  const geometry = frameGeometry(results[0].detection.box, { width: imageData.width, height: imageData.height });
+  if (!options.roiCanvases || !hasNative) return judgeFace(reduced, geometry, options);
+  const refined = await refineOnRoi(options.roiCanvases, results[0].detection.box, imageData.width, options);
+  return { ...judgeFace(refined ?? reduced, geometry, options), roi: refined ? "used" : "fallback" };
 }
 
 export interface DescribedFrame {

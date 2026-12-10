@@ -5,13 +5,14 @@
 // FaceRegistrationModal.tsx, driven by useHRFaceCapture instead of
 // useFaceRegistrationCapture (posts to a different, HR-only endpoint with a
 // target employee instead of the caller's own identity).
-import { useEffect, useState } from "react";
+import { useEffect } from "react";
 import { createPortal } from "react-dom";
 import { useHRFaceCapture } from "@/hooks/useHRFaceRegistration";
 import FaceStatusPanel from "@/components/FaceStatusPanel";
 import FaceCaptureStage from "@/components/FaceCaptureStage";
-import FaceConsentPanel from "@/components/FaceConsentPanel";
-import { FACE_CONSENT_NOTICE_HR } from "@/lib/faceApi/consentText";
+import FaceConsentStep from "@/components/FaceConsentStep";
+import { useConsentStep } from "@/hooks/useConsentStep";
+import { scheduleFaceModelPreload } from "@/lib/faceApi/preload";
 import { useT } from "@/hooks/useI18n";
 import { useModelLoadMessage } from "@/hooks/useModelLoadMessage";
 import { FACE_FLOW_V2 } from "@/lib/faceApi/flowConfig";
@@ -28,10 +29,17 @@ interface HRFaceCaptureModalProps {
 export default function HRFaceCaptureModal({
   employeeUuid, employeeName, isUpdate, onClose, onRegistered,
 }: HRFaceCaptureModalProps) {
+  // The notice HR confirms (v3 while the server face check is on); its version is sent with the registration, and the
+  // updated notice comes back if the server says the one shown is out of date.
+  const consent = useConsentStep("hr");
   const { phase, errorMessage, registeredRequest, modelProgress, liveHint, lowLight, livenessProgress, videoRef, canvasRef, start, retry, stop } =
-    useHRFaceCapture(employeeUuid);
-  const [consentAcknowledged, setConsentAcknowledged] = useState(false);
+    useHRFaceCapture(employeeUuid, consent.requireUpdatedNotice);
+  const agreedVersion = consent.agreedVersion;
   const t = useT();
+  // The window just opened, so a face capture is the next step: start the model download + warm-up NOW, while the
+  // consent text is on screen, instead of when Start is pressed (the switches load via useConsentStep above).
+  // A no-op once loaded; closing only cancels a timer that has not fired - a running download carries on.
+  useEffect(() => scheduleFaceModelPreload("soon"), []);
   const modelLoadMessage = useModelLoadMessage();
 
   function handleClose() {
@@ -86,18 +94,12 @@ export default function HRFaceCaptureModal({
         </div>
 
         <div className="p-6" style={{ minHeight: 260 }}>
-          {!consentAcknowledged && (
-            <FaceConsentPanel
-              noticeText={FACE_CONSENT_NOTICE_HR}
-              onAcknowledge={() => setConsentAcknowledged(true)}
-              onCancel={handleClose}
-            />
-          )}
+          {agreedVersion === null && <FaceConsentStep step={consent} onCancel={handleClose} />}
 
-          {consentAcknowledged && (
+          {agreedVersion !== null && (
           <>
           <div style={{ display: showCameraPreview ? "block" : "none" }}>
-            <FaceCaptureStage videoRef={videoRef} canvasRef={canvasRef} phase={phase} hint={liveHint} progress={livenessProgress} />
+            <FaceCaptureStage videoRef={videoRef} canvasRef={canvasRef} phase={phase} hint={liveHint} progress={livenessProgress} livenessMode="turn_only" />
             {fillLight && (
               <p className="text-center text-[12px] mt-3" style={{ color: "#475569" }}>
                 {t("Low light detected — your screen is now acting as a light. Raising your screen brightness helps.")}
@@ -114,7 +116,7 @@ export default function HRFaceCaptureModal({
                   ? t("This will replace their currently registered face ID. Position them in front of the camera and start when ready.")
                   : t("Have the employee sit in front of this camera, then start — a quick liveness check confirms it's really them before it's saved.")
               }
-              action={{ label: t("Start"), onClick: () => start(true) }}
+              action={{ label: t("Start"), onClick: () => start(true, agreedVersion) }}
             />
           )}
 
@@ -146,7 +148,7 @@ export default function HRFaceCaptureModal({
             <FaceStatusPanel
               icon="ti-alert-triangle" iconColor="#b45309" iconBg="rgba(234,179,8,0.12)"
               title={t("Couldn't confirm they're live")}
-              message={t("Registration needs both a natural blink and a slight head turn, and we didn't see both in time. Make sure they're well-lit and centered, then try again.")}
+              message={t("We didn't detect a slight head turn in time. Make sure you're well-lit and centered, then try again.")}
               action={{ label: t("Try Again"), onClick: retry }}
               secondaryAction={{ label: t("Cancel"), onClick: handleClose }}
             />

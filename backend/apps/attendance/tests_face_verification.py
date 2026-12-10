@@ -317,7 +317,7 @@ class FaceRegistrationHRRegisterTests(TestCase):
             'face_embedding': REGISTERED_EMBEDDING,
             'liveness_passed': True,
             'liveness_score': 0.95,
-            'consent_acknowledged': True,
+            'consent_acknowledged': True, 'consent_text_version': 'v2',
         }
         payload.update(overrides)
         return self.client.post(reverse('face-registration-hr-register'), payload, format='json')
@@ -344,7 +344,7 @@ class FaceRegistrationHRRegisterTests(TestCase):
         self.assertEqual(
             client.post(reverse('face-registration-hr-register'), {
                 'employee_uuid': str(self.employee.pk), 'face_embedding': REGISTERED_EMBEDDING,
-                'liveness_passed': True, 'consent_acknowledged': True,
+                'liveness_passed': True, 'consent_acknowledged': True, 'consent_text_version': 'v2',
             }, format='json').status_code,
             403,
         )

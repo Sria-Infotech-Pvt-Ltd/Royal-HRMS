@@ -14,6 +14,7 @@ from unittest.mock import MagicMock, patch
 from django.test import SimpleTestCase
 
 from apps.voice_commands.conversation import handle_transcript
+from apps.voice_commands.tests.switches_off import assistant_switches_off
 
 
 def _fake_request(user_id=77):
@@ -63,3 +64,15 @@ class SttConfirmationGateTests(SimpleTestCase):
         )
 
         mock_start_confirmation.assert_called_once()
+
+
+# No database here: the AI assistant switches (stored in the database) read as off - see switches_off.py.
+_switches_patch = assistant_switches_off()
+
+
+def setUpModule():
+    _switches_patch.start()
+
+
+def tearDownModule():
+    _switches_patch.stop()

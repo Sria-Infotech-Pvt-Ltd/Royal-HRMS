@@ -39,7 +39,13 @@ def _get_user_from_token(raw_token: str):
     try:
         auth = JWTAuthentication()
         validated = auth.get_validated_token(raw_token.encode())
-        return auth.get_user(validated)
+        user = auth.get_user(validated)
+        # Same rule as CookieJWTAuthentication: a token issued before a security sign-out (password reset or change,
+        # deactivation, "sign out everyone") must not open a socket either, or a stolen token keeps live ws/voice access.
+        from apps.accounts.services_sessions import issued_before_cutoff
+        if issued_before_cutoff(user.pk, validated.get('iat')):
+            return AnonymousUser()
+        return user
     except Exception:
         return AnonymousUser()
     finally:

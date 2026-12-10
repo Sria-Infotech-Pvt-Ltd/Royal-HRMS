@@ -65,7 +65,7 @@ class FaceRegistrationSubmissionTests(TestCase):
                 'face_embedding': [0.1, 0.2, 0.3, 0.4],
                 'liveness_passed': True,
                 'liveness_score': 0.95,
-                'consent_acknowledged': True,
+                'consent_acknowledged': True, 'consent_text_version': 'v2',
             },
             format='json',
         )
@@ -87,7 +87,7 @@ class FaceRegistrationSubmissionTests(TestCase):
     def test_submit_rejects_missing_face_embedding(self):
         resp = self.client.post(
             reverse('face-registration-submit'),
-            {'liveness_passed': True, 'consent_acknowledged': True},
+            {'liveness_passed': True, 'consent_acknowledged': True, 'consent_text_version': 'v2'},
             format='json',
         )
         self.assertEqual(resp.status_code, 422)
@@ -98,7 +98,7 @@ class FaceRegistrationSubmissionTests(TestCase):
         # simply fails FloatField coercion instead of being stored anywhere.
         resp = self.client.post(
             reverse('face-registration-submit'),
-            {'face_embedding': ['not-a-float'], 'liveness_passed': True, 'consent_acknowledged': True},
+            {'face_embedding': ['not-a-float'], 'liveness_passed': True, 'consent_acknowledged': True, 'consent_text_version': 'v2'},
             format='json',
         )
         self.assertEqual(resp.status_code, 422)
@@ -120,7 +120,7 @@ class FaceRegistrationSubmissionTests(TestCase):
                 'face_embedding': [0.1, 0.2, 0.3, 0.4],
                 'liveness_passed': True,
                 'liveness_score': 0.95,
-                'consent_acknowledged': False,
+                'consent_acknowledged': False, 'consent_text_version': 'v2',
             },
             format='json',
         )
@@ -279,7 +279,7 @@ class FaceRegistrationApprovalTests(TestCase):
                 'face_embedding':  [0.4, 0.5, 0.6, 0.7],
                 'liveness_passed': True,
                 'liveness_score':  0.95,
-                'consent_acknowledged': True,
+                'consent_acknowledged': True, 'consent_text_version': 'v2',
             },
             format='json',
         )
@@ -343,7 +343,7 @@ class FaceRegistrationHRRegisterConsentTests(TestCase):
             'face_embedding':  [0.1, 0.2, 0.3, 0.4],
             'liveness_passed': True,
             'liveness_score':  0.95,
-            'consent_acknowledged': True,
+            'consent_acknowledged': True, 'consent_text_version': 'v2',
         }
         payload.update(overrides)
         return self.client.post(reverse('face-registration-hr-register'), payload, format='json')

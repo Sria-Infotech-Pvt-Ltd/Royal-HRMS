@@ -10,6 +10,9 @@ Signals (all optional; validated and bounded here):
   * passive_liveness_score / passive_liveness_model - photo / screen-replay score (0-1, higher = more likely real);
   * shadow_embedding / shadow_model_version         - the new recognition model's descriptor (unit length, 64-1024).
 
+The face picture ('face_crop', plan Phase 3) is kept only while the server face check is on AND the person has agreed
+to the notice that describes it (v3, services_face_notice); otherwise it is dropped here, unread and never stored.
+
 Stored in the Django cache (Redis in production) for SIGNALS_TTL_SECONDS, ENCRYPTED with the same Fernet key as
 stored face embeddings (core.encrypted_fields), bound to the employee and the session, and deleted when read.
 Nothing here ever decides a punch by itself: services_face_matching / services_face_shadow decide what a signal (or
@@ -26,6 +29,8 @@ from django.core.cache import cache
 from core.encrypted_fields import _fernet
 
 SIGNALS_TTL_SECONDS = 180
+# Plan Phase 3: one small face picture (base64 JPEG/PNG) for the server's own check (services_face_server_check).
+MAX_FACE_CROP_CHARS = 64_000
 MIN_EMBEDDING_LENGTH = 64
 MAX_EMBEDDING_LENGTH = 1024
 _KEY = 'face-capture-signals:{employee}:{session}'
@@ -66,11 +71,28 @@ def clean_signals(data: dict) -> dict:
         if not version or len(version) > 50:
             raise SignalsError('The new-model version is missing.')
         cleaned['shadow_model_version'] = version
+    crop = data.get('face_crop')
+    if crop:
+        if not isinstance(crop, str) or len(crop) > MAX_FACE_CROP_CHARS:
+            raise SignalsError('The face picture is too large.')
+        cleaned['face_crop'] = crop  # checked (decoded, size/format) only by services_face_server_check
     return cleaned
+
+
+def _may_keep_face_crop(employee) -> bool:
+    """The picture is used only while the server check is on, and only for someone who agreed to the v3 notice."""
+    from apps.attendance.services_face_notice import notice_needed_for
+    from apps.attendance.services_face_switches import server_check_mode
+
+    if server_check_mode() == 'off':
+        return False
+    return not notice_needed_for(employee)
 
 
 def store_signals(employee, capture_session_id: str, data: dict) -> dict:
     cleaned = clean_signals(data)
+    if 'face_crop' in cleaned and not _may_keep_face_crop(employee):
+        del cleaned['face_crop']   # never stored: the check is off, or the person has not agreed to its notice
     if cleaned:
         token = _fernet().encrypt(json.dumps(cleaned).encode('utf-8')).decode('ascii')
         cache.set(_key(employee, capture_session_id), token, timeout=SIGNALS_TTL_SECONDS)

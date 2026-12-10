@@ -3,12 +3,14 @@
 import { useEffect, useRef, useState } from "react";
 import { usePathname } from "next/navigation";
 import { useCurrentUser } from "@/hooks/useCurrentUser";
+import type { UserInfo } from "@/lib/auth";
 import { useVoiceCommand } from "@/hooks/useVoiceCommand";
 import { useVoiceMutePreference } from "@/hooks/useVoiceMutePreference";
 import { useT } from "@/hooks/useI18n";
 import VoiceConversationPanel from "@/components/VoiceConversationPanel";
 import FaceVerificationModal from "@/components/FaceVerificationModal";
 import { OPEN_ASSISTANT_EVENT } from "@/lib/assistantEvents";
+import { voiceSwitchStore } from "@/lib/voiceStream/runtimeSwitch";
 
 // One button, one size — no separate idle-orb/expanded-row states any more.
 // Clicking it always opens the same VoiceConversationPanel (greeting phase,
@@ -40,10 +42,23 @@ function clamp(value: number, min: number, max: number): number {
 // way — root layout still controls what renders.
 const HIDDEN_ROUTES = ["/login", "/signup"];
 
+// The assistant lives in the root layout, which stays mounted across a client-side sign-out and sign-in, so its
+// chat history, open conversation and panel would carry over to the next person who signs in on the same tab
+// (an employee saw the admin's exchanges). Keying it by the signed-in user remounts it whenever the identity
+// changes - sign-out (null) or a different user - which drops every piece of that state, and the hook's unmount
+// cleanup stops any listening, timers and speech. The server keeps conversation state per user already.
 export default function VoiceCommandButton() {
+  const user = useCurrentUser();
+  return <VoiceAssistantForUser key={user?.userId ?? "signed-out"} user={user} />;
+}
+
+interface VoiceAssistantForUserProps {
+  user: UserInfo | null;
+}
+
+function VoiceAssistantForUser({ user }: VoiceAssistantForUserProps) {
   const t = useT();
   const pathname = usePathname();
-  const user = useCurrentUser();
   const { isMuted, toggleMuted } = useVoiceMutePreference();
   // Same client-side auth-state check the rest of the app uses for UI
   // affordances (see hooks/useCurrentUser.ts, lib/auth.ts:isUnrestrictedUser).
@@ -61,6 +76,9 @@ export default function VoiceCommandButton() {
   // existing yet — the launcher's only job is opening this, voice vs typed
   // is then whichever the user picks inside VoiceInputControls.
   const [isPanelOpen, setIsPanelOpen] = useState(false);
+
+  // The in-app "Live speech" switch (one small request), so the first voice command does not wait for it.
+  useEffect(() => { if (isAuthenticated) void voiceSwitchStore.load(); }, [isAuthenticated]);
 
   // "Ask AIRA" buttons elsewhere (e.g. the Workforce dashboard) open this same panel; see lib/assistantEvents.ts.
   useEffect(() => {
@@ -180,6 +198,7 @@ export default function VoiceCommandButton() {
           isListeningForInterruption={isListeningForInterruption}
           history={history}
           lockoutSecondsRemaining={lockoutSecondsRemaining}
+          proposal={conversation.proposal ?? null}
         />
         {/* Opens on top of the panel above for clock_in/clock_out's "taking
             facial proof" turn (see conversation_clock_in_face.py) — same

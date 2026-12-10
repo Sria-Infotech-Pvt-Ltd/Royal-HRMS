@@ -102,6 +102,10 @@ ALLOWED_CHOICES_FIELDS = {
     # Allowlisted by explicit user decision (see note above performance.*) -
     # a genuine business-domain field, bypassed deliberately.
     'voice_commands.GenericEntityVoiceCapability.action',
+    # Internal event vocabulary of the AI voice assistant's own metrics log (proposed / confirmed / executed /
+    # shadow comparison ...): written only by code, each value has code behaviour attached (which events are
+    # audited), and no business admin ever adds a value.
+    'voice_commands.VoiceAssistantEvent.event',
     # platform_core itself — ChangeHistory.action and NumberSeries.reset_period
     # are internal state-machine vocabularies with code behavior attached to
     # every value, not a business list an admin would ever add a new value to

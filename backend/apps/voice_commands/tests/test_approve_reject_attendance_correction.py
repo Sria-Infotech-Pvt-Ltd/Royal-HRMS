@@ -9,6 +9,7 @@ from apps.voice_commands.executor import (
     INTENT_APPROVE_ATTENDANCE_CORRECTION, INTENT_REJECT_ATTENDANCE_CORRECTION, execute_intent,
 )
 from apps.voice_commands.matcher import get_conversational, get_required_permission
+from apps.voice_commands.tests.switches_off import assistant_switches_off
 
 # Mirrors test_approve_reject_leave.py's own shape almost exactly — see that
 # file for the leave-approval sibling of every test class here. The one
@@ -496,7 +497,12 @@ class StageIneligibilityStillBlockedTests(SimpleTestCase):
 _gate_patch = None
 
 
+# No database here: the AI assistant switches (stored in the database) read as off - see switches_off.py.
+_switches_patch = assistant_switches_off()
+
+
 def setUpModule():
+    _switches_patch.start()
     global _gate_patch
     _gate_patch = patch(
         'apps.voice_commands.executor.has_required_permission',
@@ -506,4 +512,5 @@ def setUpModule():
 
 
 def tearDownModule():
+    _switches_patch.stop()
     _gate_patch.stop()

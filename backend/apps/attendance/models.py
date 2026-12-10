@@ -1820,10 +1820,27 @@ FACE_RECOGNITION_MODEL_VERSION = 'face-api.js-faceRecognitionNet-v1'
 # recording exactly what was actually agreed to at the time, rather than
 # silently being reinterpreted under newer wording.
 #
-# THE single source of truth for the consent version: the frontend has no copy (the server stamps it on every new
-# registration, the browser never sends it). attendance/tests_face_consent_version.py pins a hash of the frontend
-# wording to this value, so editing the wording without bumping this constant fails the test suite.
+# The known versions live here; the browser sends the version of the notice it actually DISPLAYED (frontend
+# lib/faceApi/consentNotice.ts carries the same two values) and the server stores that, after checking it is one of
+# KNOWN_CONSENT_TEXT_VERSIONS (serializers_face_registration). attendance/tests_face_consent_version.py pins a hash of
+# the frontend wording to each version AND checks the frontend's two values match these constants, so editing the
+# wording without bumping a version fails the test suite.
 FACE_CONSENT_TEXT_VERSION = 'v2'   # v2 (2026-11-03): "clock-in/out" wording -> "Punch In/Out"; existing v1 rows are untouched
+# v3 (prepared 2026-12-04, plan Phase 3): the same notice plus "one small picture of my face is checked on the company's
+# server when I punch, kept encrypted for at most 3 minutes, then deleted". Shown while the server face check is record
+# or enforce (one in-app control, services_face_switches.py, or the FACE_SERVER_CROP_CHECK override; the browser gets
+# the same answer as `server_crop`). While the check is on, a registration that says it showed v2 is refused (the
+# person is asked to read the updated notice). People registered under v2 acknowledge v3 with one tap at their next
+# punch (services_face_notice). Wording needs legal review.
+FACE_CONSENT_TEXT_VERSION_SERVER_CHECK = 'v3'
+KNOWN_CONSENT_TEXT_VERSIONS = (FACE_CONSENT_TEXT_VERSION, FACE_CONSENT_TEXT_VERSION_SERVER_CHECK)
+
+
+def current_consent_text_version() -> str:
+    """The notice a NEW registration must have shown: v3 while the server face check is on, otherwise v2."""
+    from apps.attendance.services_face_switches import server_check_mode
+
+    return FACE_CONSENT_TEXT_VERSION_SERVER_CHECK if server_check_mode() != 'off' else FACE_CONSENT_TEXT_VERSION
 
 
 class FaceRegistrationRequest(models.Model):
@@ -1886,8 +1903,9 @@ class FaceRegistrationRequest(models.Model):
     liveness_passed         = models.BooleanField(default=False)
     liveness_score          = models.FloatField(null=True, blank=True)
 
-    # Biometric consent — stamped server-side (never from client-supplied
-    # data) at the moment this row is created, whether that's a self-service
+    # Biometric consent — consent_given_at is stamped server-side at the moment this row is created;
+    # consent_text_version is the notice version the browser says it displayed (validated against
+    # KNOWN_CONSENT_TEXT_VERSIONS, and refused if it is v2 while the server face check is on), whether that's a self-service
     # submission (employee ticked the consent checkbox in FaceRegistrationModal)
     # or an HR-witnessed capture (HR confirms the employee consented in person,
     # HRFaceCaptureModal). Nullable only for rows created before this field
@@ -1896,6 +1914,11 @@ class FaceRegistrationRequest(models.Model):
     # consent_acknowledged validation.
     consent_given_at        = models.DateTimeField(null=True, blank=True)
     consent_text_version    = models.CharField(max_length=20, blank=True, default='')
+    # A later, updated notice the employee agreed to with one tap at a punch (services_face_notice), WITHOUT
+    # registering again - kept apart so consent_text_version above always records what was agreed at registration.
+    # '' = none. Today only the v3 server face check notice is acknowledged this way.
+    notice_acknowledged_version = models.CharField(max_length=20, blank=True, default='')
+    notice_acknowledged_at      = models.DateTimeField(null=True, blank=True)
 
     status                  = models.CharField(
         max_length=20, choices=STATUS_CHOICES, default=STATUS_PENDING, db_index=True,
@@ -2029,6 +2052,8 @@ class FaceVerificationAttempt(models.Model):
     # reports True — that would need server-side frame analysis, which this
     # endpoint deliberately never receives.
     REJECTION_LIVENESS_FAILED = 'liveness_failed'
+    # Plan Phase 3, FACE_SERVER_CROP_CHECK=enforce: the server's own check of the face picture failed or was impossible.
+    REJECTION_SERVER_CHECK = 'server_check'
     REJECTION_CHOICES    = [
         ('',                              'Matched'),
         (REJECTION_MISMATCH,              'Face Mismatch'),
@@ -2037,6 +2062,7 @@ class FaceVerificationAttempt(models.Model):
         (REJECTION_INSECURE,              'Insecure Transport'),
         (REJECTION_LOW_CONFIDENCE_PENDING, 'Low-Confidence Match Rejected'),
         (REJECTION_LIVENESS_FAILED,       'Liveness Check Failed'),
+        (REJECTION_SERVER_CHECK,          'Server Face Check Failed'),
     ]
     rejection_reason     = models.CharField(max_length=30, choices=REJECTION_CHOICES, blank=True, default='')
     # Which extra reference gave the best distance (services_face_templates); null = the registration itself, or a
@@ -2051,6 +2077,18 @@ class FaceVerificationAttempt(models.Model):
     # new-model reference, when both exist. Logged for calibration; decides only with FACE_SHADOW_PRIMARY on.
     shadow_distance        = models.FloatField(null=True, blank=True)
     shadow_model_version   = models.CharField(max_length=50, blank=True, default='')
+    # Server-side check of the one face picture sent with the capture (services_face_server_check, plan Phase 3). Only
+    # numbers are kept - never the picture. status: ok / no_crop / bad_crop / no_face / unavailable / error / no_notice (skipped: the
+    # person has not agreed to the v3 notice yet); '' = off.
+    server_check_status    = models.CharField(max_length=16, blank=True, default='')
+    server_client_distance = models.FloatField(null=True, blank=True)       # picture's descriptor vs the browser's
+    server_reference_distance = models.FloatField(null=True, blank=True)    # picture's descriptor vs the references
+    server_check_ms        = models.PositiveIntegerField(null=True, blank=True)
+    # What was in effect for that check: the mode (record / enforce) and the two limits a refusal is judged against,
+    # so a later reader knows what the numbers above were compared with. '' / null = the check was off.
+    server_check_mode      = models.CharField(max_length=10, blank=True, default='')
+    server_max_client_distance    = models.FloatField(null=True, blank=True)
+    server_max_reference_distance = models.FloatField(null=True, blank=True)
 
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
@@ -2171,3 +2209,4 @@ from apps.attendance.models_geofence import Geofence  # noqa: E402,F401
 from apps.attendance.models_timesheet import Timesheet, TimesheetEntry, TimesheetEvent, TimesheetLine  # noqa: E402,F401
 from apps.attendance.models_face_templates import FaceTemplate  # noqa: E402,F401
 from apps.attendance.models_face_shadow import FaceShadowSample  # noqa: E402,F401
+from apps.attendance.models_face_switches import FaceCaptureSwitches  # noqa: E402,F401

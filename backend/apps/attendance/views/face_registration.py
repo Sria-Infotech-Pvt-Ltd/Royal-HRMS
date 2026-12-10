@@ -34,7 +34,6 @@ from core.permissions import RequiresSecureTransport, has_perm as _has_perm
 from core.responses import error, first_error, success
 
 from apps.attendance.models import (
-    FACE_CONSENT_TEXT_VERSION,
     FACE_RECOGNITION_MODEL_VERSION,
     FaceRegistrationRequest,
 )
@@ -47,7 +46,9 @@ from apps.attendance.serializers_face_registration import (
 from apps.attendance.models import AttendanceFaceVerificationRules as FaceRules
 from apps.attendance.services_face_approval import can_review, notify_approvers_of_submission, visible_to
 from apps.attendance.services_face_matching import activate_registration, is_face_verification_mandatory
+from apps.attendance.services_face_notice import notice_needed_for
 from apps.attendance.services_face_policy import guidance, registration_mode
+from apps.attendance.views.face_notice import outdated_consent_response
 
 _FEATURE_DISABLED_MESSAGE = (
     'Face ID verification is currently disabled. Contact your administrator to use this feature.'
@@ -91,6 +92,9 @@ class FaceRegistrationSubmitView(APIView):
             )
 
         data = serializer.validated_data
+        outdated = outdated_consent_response(data['consent_text_version'])
+        if outdated:
+            return outdated   # shown the older notice while the server face check is on: read the new one first
 
         # The client's own multi-frame liveness/motion check already ran
         # before this request was ever sent (see useFaceLivenessCapture) —
@@ -122,10 +126,10 @@ class FaceRegistrationSubmitView(APIView):
                 http_status=status.HTTP_409_CONFLICT,
             )
 
-        # consent_acknowledged is validated True-or-reject by the serializer;
-        # the timestamp/version actually persisted are stamped here, server-side
-        # — never taken from the client — so the recorded consent moment can't
-        # be backdated or forged.
+        # consent_acknowledged is validated True-or-reject by the serializer; the
+        # timestamp is stamped here, server-side — never taken from the client —
+        # so the recorded consent moment can't be backdated. The version is the
+        # notice the browser displayed (a known version, current enough - above).
         face_request = FaceRegistrationRequest.objects.create(
             employee=request.user,
             branch=_resolve_branch(request.user),
@@ -134,7 +138,7 @@ class FaceRegistrationSubmitView(APIView):
             liveness_passed=data['liveness_passed'],
             liveness_score=data.get('liveness_score'),
             consent_given_at=timezone.now(),
-            consent_text_version=FACE_CONSENT_TEXT_VERSION,
+            consent_text_version=data['consent_text_version'],  # what the browser displayed (validated)
             capture_frame_count=data.get('capture_frame_count'),
             capture_variance=data.get('capture_variance'),
             **registration_extras(data),
@@ -307,4 +311,8 @@ class FaceVerificationStatusView(APIView):
     permission_classes = [IsAuthenticated]
 
     def get(self, request: Request) -> Response:
-        return success('Face verification status retrieved.', guidance(request.user))
+        info = guidance(request.user)
+        # One-tap updated notice (services_face_notice): the punch flow learns from this answer it already loads
+        # whether to show the v3 notice before the camera. No query while the server face check is off.
+        info['server_check_notice_needed'] = bool(info.get('requires_face_to_punch')) and notice_needed_for(request.user)
+        return success('Face verification status retrieved.', info)

@@ -40,7 +40,7 @@ function turn(tracker: LivenessTracker) {
   feed(tracker, [[OPEN, CENTRE + 10], [OPEN, CENTRE + 20], [OPEN, CENTRE + 10], [OPEN, CENTRE]]);
 }
 
-describe("blink_and_turn (registration): BOTH signals are required", () => {
+describe("blink_and_turn (kept for callers that need it; no screen since Dec 2026): BOTH signals are required", () => {
   it("does not pass on a head turn alone", () => {
     const t = new LivenessTracker("blink_and_turn");
     settle(t); turn(t);

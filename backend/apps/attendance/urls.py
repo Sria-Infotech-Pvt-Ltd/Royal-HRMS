@@ -2,6 +2,8 @@
 from django.urls import path
 
 from apps.attendance.views_device import DevicePunchPushView
+from apps.attendance.views.face_capture_switches import FaceCaptureSwitchesAdminView, FaceCaptureSwitchesView
+from apps.attendance.views.face_notice import FaceNoticeAcknowledgeView
 from apps.attendance.views.timesheets import (
     MyTimesheetSubmitView,
     MyTimesheetView,
@@ -161,6 +163,7 @@ urlpatterns = [
     # ── Face Registration ─────────────────────────────────────────────────────
     path('face-registration/',                  FaceRegistrationSubmitView.as_view(),      name='face-registration-submit'),
     path('face-registration/me/',               FaceRegistrationMyStatusView.as_view(),    name='face-registration-me'),
+    path('face-registration/me/acknowledge-notice/', FaceNoticeAcknowledgeView.as_view(), name='face-registration-acknowledge-notice'),
     path('face-registration/pending/',           FaceRegistrationPendingListView.as_view(), name='face-registration-pending'),
     path('face-registration/<uuid:pk>/review/', FaceRegistrationReviewView.as_view(),      name='face-registration-review'),
 
@@ -178,6 +181,8 @@ urlpatterns = [
     # ── Face ID upgrade (Dec 2026): extra references, turn challenge, capture signals, punch patterns ──────
     path('face-challenge/',                           FaceChallengeView.as_view(),          name='face-challenge'),
     path('face-capture-signals/',                     FaceSignalsView.as_view(),            name='face-capture-signals'),
+    path('face-capture-switches/',                    FaceCaptureSwitchesView.as_view(),    name='face-capture-switches'),
+    path('face-capture-switches/admin/',              FaceCaptureSwitchesAdminView.as_view(), name='face-capture-switches-admin'),
     path('face-anomalies/',                           FaceAnomalyListView.as_view(),        name='face-anomalies'),
     path('face-templates/',                           FaceTemplateListView.as_view(),       name='face-template-list'),
     path('face-templates/<uuid:pk>/deactivate/',      FaceTemplateDeactivateView.as_view(), name='face-template-deactivate'),

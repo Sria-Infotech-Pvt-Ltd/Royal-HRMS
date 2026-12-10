@@ -63,3 +63,6 @@ backend/celerybeat-schedule.dir
 backend/celerybeat-schedule
 backend/celerybeat-schedule-shm
 backend/celerybeat-schedule-wal
+
+# Server-side face check model files (downloaded by manage.py face_server_models, never committed)
+backend/face_models/

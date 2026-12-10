@@ -10,8 +10,10 @@ Every case drives the real endpoints (status, punch, self-registration submit) s
 from __future__ import annotations
 
 import itertools
+from unittest.mock import patch
 
 from django.core.cache import cache
+from django.test import override_settings
 from django.urls import reverse
 
 from apps.accounts.factories import make_user
@@ -52,7 +54,7 @@ class ModeStateFallbackMatrixTests(FaceIdTestBase):
 
     def _submit(self):
         return self.client.post(reverse('face-registration-submit'), {
-            'face_embedding': _embedding(), 'liveness_passed': True, 'consent_acknowledged': True,
+            'face_embedding': _embedding(), 'liveness_passed': True, 'consent_acknowledged': True, 'consent_text_version': 'v2',
         }, format='json')
 
     def test_mode_x_state_x_fallback_matrix(self):
@@ -113,11 +115,12 @@ class ModeStateFallbackMatrixTests(FaceIdTestBase):
 
 
 class ConsentVersionContractTests(FaceIdTestBase):
-    """FACE_CONSENT_TEXT_VERSION is write-only metadata: stamped on creation, never read/validated afterwards."""
+    """The consent version is the one the browser displayed: stored on creation, never rewritten afterwards."""
 
-    def _submit(self):
+    def _submit(self, version='v2'):
         return self.client.post(reverse('face-registration-submit'), {
             'face_embedding': _embedding(), 'liveness_passed': True, 'consent_acknowledged': True,
+            'consent_text_version': version,
         }, format='json')
 
     def test_constant_is_v2_literal(self):
@@ -128,6 +131,31 @@ class ConsentVersionContractTests(FaceIdTestBase):
         set_face_rules(mode=SELF)
         self.assertEqual(self._submit().status_code, 201)
         self.assertEqual(FaceRegistrationRequest.objects.get(employee=self.employee).consent_text_version, 'v2')
+
+    @override_settings(FACE_SERVER_CROP_CHECK='record')
+    @patch('apps.attendance.services_face_switches.SERVER_CHECK_SWITCHABLE', True)
+    def test_while_the_server_face_check_is_on_v3_is_recorded_and_v2_refused(self):
+        # Plan Phase 3 / audit M1: the v3 wording describes the server check; a browser that showed v2 is sent back.
+        set_face_rules(mode=SELF)
+        refused = self._submit('v2')
+        self.assertEqual(refused.status_code, 409, refused.data)
+        self.assertEqual(refused.data['data']['code'], 'consent_notice_outdated')
+        self.assertFalse(FaceRegistrationRequest.objects.filter(employee=self.employee).exists())
+        self.assertEqual(self._submit('v3').status_code, 201)
+        self.assertEqual(FaceRegistrationRequest.objects.get(employee=self.employee).consent_text_version, 'v3')
+
+    def test_v3_shown_while_the_check_is_off_is_recorded_as_shown(self):
+        # A build with NEXT_PUBLIC_FACE_SERVER_CROP=1 shows v3 even with the server check off: store what was shown.
+        set_face_rules(mode=SELF)
+        self.assertEqual(self._submit('v3').status_code, 201)
+        self.assertEqual(FaceRegistrationRequest.objects.get(employee=self.employee).consent_text_version, 'v3')
+
+    def test_unknown_versions_are_refused(self):
+        set_face_rules(mode=SELF)
+        for version in ('v1', 'v4', '', 'V3'):
+            with self.subTest(version):
+                self.assertEqual(self._submit(version).status_code, 422)
+        self.assertFalse(FaceRegistrationRequest.objects.filter(employee=self.employee).exists())
 
     def test_existing_v1_record_stays_valid_and_untouched(self):
         set_face_rules(mode=SELF)

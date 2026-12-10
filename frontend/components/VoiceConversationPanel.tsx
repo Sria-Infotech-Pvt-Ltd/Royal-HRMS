@@ -6,6 +6,8 @@ import VoiceInputControls from "@/components/VoiceInputControls";
 import QuickActionChips from "@/components/QuickActionChips";
 import { voiceLockoutNotice } from "@/lib/voiceLockout";
 import { useT } from "@/hooks/useI18n";
+import VoiceProposalCard from "@/components/VoiceProposalCard";
+import type { VoiceProposal } from "@/types/voice";
 
 // Static placeholder shown only in the "greeting" phase, before any command
 // has been typed or spoken yet — never sent through speak() (see
@@ -111,6 +113,9 @@ interface VoiceConversationPanelProps {
   // Whole seconds left on the shared face lockout (0 = none). While > 0 the panel shows the countdown; the mic and
   // typed input stay usable for every other command. Optional so existing callers are unaffected.
   lockoutSecondsRemaining?: number;
+  // AI assistant proposal (plan Phase 2B): Confirm / Cancel send "yes" / "no" like a spoken answer. Optional: absent
+  // or null = no card, the panel exactly as before.
+  proposal?: VoiceProposal | null;
 }
 
 const PANEL_WIDTH = 300;
@@ -124,7 +129,7 @@ export default function VoiceConversationPanel({
   transcript, message, phase,
   isListening, isProcessing, interimTranscript,
   onStartListening, onStopListening, onSubmitText, onClose,
-  isMuted, onToggleMute, isListeningForInterruption, history, lockoutSecondsRemaining = 0,
+  isMuted, onToggleMute, isListeningForInterruption, history, lockoutSecondsRemaining = 0, proposal = null,
 }: VoiceConversationPanelProps) {
   const t = useT();
   const bodyRef = useRef<HTMLDivElement>(null);
@@ -283,14 +288,17 @@ export default function VoiceConversationPanel({
           // greeting screen. Submitting here calls submitTranscript, which
           // already clears the pending auto-close timer at its start, so
           // there's no race between a fresh request and the old timer.
-          <VoiceInputControls
-            isListening={isListening}
-            isProcessing={isProcessing}
-            interimTranscript={interimTranscript}
-            onStartListening={onStartListening}
-            onStopListening={onStopListening}
-            onSubmitText={onSubmitText}
-          />
+          <>
+            {proposal && <VoiceProposalCard proposal={proposal} isProcessing={isProcessing} onDecide={onSubmitText} />}
+            <VoiceInputControls
+              isListening={isListening}
+              isProcessing={isProcessing}
+              interimTranscript={interimTranscript}
+              onStartListening={onStartListening}
+              onStopListening={onStopListening}
+              onSubmitText={onSubmitText}
+            />
+          </>
         )}
       </div>
     </div>

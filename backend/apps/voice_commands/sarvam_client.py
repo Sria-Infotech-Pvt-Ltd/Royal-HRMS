@@ -248,6 +248,36 @@ def chat_completion(
         return None
 
 
+def chat_with_tools(
+    messages: list[dict], tools: list[dict], *, temperature: float = 0.1, max_tokens: int = 2048,
+) -> Optional[dict]:
+    """
+    POST /v1/chat/completions with OpenAI-compatible function `tools` (TEAM_CONTEXT plan Phase 2C - the assistant
+    planner). Returns the assistant message dict (`content`, optional `tool_calls`) or None on any failure - the same
+    fail-soft contract as chat_completion(). No `max_tool_calls` parameter (Sarvam rejects it with a 400); the caller
+    enforces its own per-turn limit on whatever comes back.
+    """
+    api_key = _api_key()
+    if not api_key or not tools:
+        return None
+    try:
+        response = requests.post(
+            _CHAT_COMPLETIONS_URL,
+            headers={'api-subscription-key': api_key, 'Content-Type': 'application/json'},
+            json={
+                'model': CHAT_MODEL, 'messages': messages, 'tools': tools, 'tool_choice': 'auto',
+                'temperature': temperature, 'max_tokens': max_tokens,
+            },
+            timeout=_CHAT_TIMEOUT_SECONDS,
+        )
+        response.raise_for_status()
+        message = response.json()['choices'][0]['message']
+        return message if isinstance(message, dict) else None
+    except (requests.RequestException, KeyError, IndexError, TypeError, ValueError) as exc:
+        logger.warning('Sarvam tool-calling completion failed: %s', exc)
+        return None
+
+
 def transcribe_audio(
     file_bytes: bytes, filename: str, content_type: str = 'audio/webm',
     language_code: Optional[str] = None, mode: str = 'translate',

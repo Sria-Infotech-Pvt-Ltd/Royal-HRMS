@@ -52,6 +52,9 @@ class Command(BaseCommand):
         from apps.attendance.management.commands._face_report_upgrade import upgrade_section
 
         upgrade_section(self.stdout.write, since)
+        from apps.attendance.management.commands._face_report_server import server_check_section
+
+        server_check_section(self.stdout.write, since)
 
     # -- client-side sessions ------------------------------------------------
     def _telemetry_section(self, model, since):
@@ -118,6 +121,9 @@ class Command(BaseCommand):
 
         self._model_loading_lines(rows)
         self._capture_gate_lines(rows)
+        from apps.attendance.management.commands._face_report_distance import distance_section
+
+        distance_section(self.stdout.write, rows, since)
 
         by_device: defaultdict = defaultdict(lambda: [0, 0])
         for r in captured:

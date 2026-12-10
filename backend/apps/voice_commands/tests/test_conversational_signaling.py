@@ -5,6 +5,7 @@ from django.test import SimpleTestCase
 from apps.voice_commands.conversation import handle_transcript
 from apps.voice_commands.executor import INTENT_APPLY_LEAVE, INTENT_CLOCK_IN, ExecutionResult
 from apps.voice_commands.matcher import NO_MATCH_INTENT, get_conversational
+from apps.voice_commands.tests.switches_off import assistant_switches_off
 
 
 def _fake_request(user_id=42):
@@ -245,3 +246,15 @@ class NoMatchSignalingTests(SimpleTestCase):
         result = handle_transcript(request, 'what is the weather today in paris')
 
         self.assertFalse(result['success'])
+
+
+# No database here: the AI assistant switches (stored in the database) read as off - see switches_off.py.
+_switches_patch = assistant_switches_off()
+
+
+def setUpModule():
+    _switches_patch.start()
+
+
+def tearDownModule():
+    _switches_patch.stop()

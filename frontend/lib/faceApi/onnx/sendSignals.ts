@@ -7,13 +7,19 @@ import clientApi from "@/lib/clientApi";
 import { API } from "@/lib/api/endpoints";
 import type { CaptureExtras } from "@/lib/faceApi/onnx/captureExtras";
 
-export const SEND_SIGNALS_TIMEOUT_MS = 4000;
-
-export function hasSignals(extras: CaptureExtras): boolean {
-  return extras.passiveLivenessScore !== undefined || extras.shadowEmbedding !== undefined;
+/** What is sent: the extra-model signals plus, with the server face check on, the face picture (plan Phase 3). The
+ *  picture is deliberately NOT part of CaptureExtras, which is handed back to the punch / registration callers. */
+export interface CaptureSignals extends CaptureExtras {
+  faceCrop?: string;
 }
 
-export async function sendCaptureSignals(captureSessionId: string, extras: CaptureExtras): Promise<boolean> {
+export const SEND_SIGNALS_TIMEOUT_MS = 4000;
+
+export function hasSignals(extras: CaptureSignals): boolean {
+  return extras.passiveLivenessScore !== undefined || extras.shadowEmbedding !== undefined || !!extras.faceCrop;
+}
+
+export async function sendCaptureSignals(captureSessionId: string, extras: CaptureSignals): Promise<boolean> {
   if (!hasSignals(extras)) return true;
   const body = {
     capture_session_id: captureSessionId,
@@ -21,6 +27,7 @@ export async function sendCaptureSignals(captureSessionId: string, extras: Captu
     passive_liveness_model: extras.passiveLivenessModel ?? "",
     shadow_embedding: extras.shadowEmbedding ?? null,
     shadow_model_version: extras.shadowModelVersion ?? "",
+    ...(extras.faceCrop ? { face_crop: extras.faceCrop } : {}),
   };
   try {
     await Promise.race([

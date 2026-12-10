@@ -9,10 +9,12 @@ import { useFetch } from "@/hooks/useFetch";
 import { API } from "@/lib/api/endpoints";
 import { useFaceLivenessCapture, type LivenessCapturePhase, type CaptureQualityMeta } from "@/hooks/useFaceLivenessCapture";
 import type { CaptureExtras } from "@/lib/faceApi/onnx/captureExtras";
+import { isConsentOutdatedError } from "@/lib/faceApi/consentNotice";
 import { readRosterCounts } from "@/lib/faceRegistrationStatus";
 import type {
   FaceRosterFilter,
   FaceRegistrationEmployee,
+  FaceRegistrationHRRegisterPayload,
   FaceRegistrationRequest,
   PaginatedFaceRegistrationEmployees,
 } from "@/types/faceRegistration";
@@ -57,8 +59,8 @@ interface UseHRFaceCapture {
   videoRef:          ReturnType<typeof useFaceLivenessCapture>["videoRef"];
   canvasRef:         ReturnType<typeof useFaceLivenessCapture>["canvasRef"];
   /** No-op (does not open the camera) if consentAcknowledged is false — see
-   *  useFaceRegistrationCapture's identical guard for the reasoning. */
-  start:             (consentAcknowledged: boolean) => void;
+   *  useFaceRegistrationCapture's identical guard for the reasoning. consentVersion: the notice HR was shown. */
+  start:             (consentAcknowledged: boolean, consentVersion: string) => void;
   retry:             () => void;
   stop:              () => void;
 }
@@ -70,12 +72,16 @@ interface UseHRFaceCapture {
  * useFaceRegistrationCapture.ts, just posting to a different endpoint with
  * a target employee_uuid instead of the caller's own identity.
  */
-export function useHRFaceCapture(employeeUuid: string | null): UseHRFaceCapture {
+export function useHRFaceCapture(employeeUuid: string | null, onConsentOutdated?: () => void): UseHRFaceCapture {
   const [submitPhase, setSubmitPhase] = useState<"idle" | "submitting" | "submitted" | "error">("idle");
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [registeredRequest, setRegisteredRequest] = useState<FaceRegistrationRequest | null>(null);
   const stopCaptureRef = useRef<() => void>(() => {});
   const consentAcknowledgedRef = useRef(false);
+  const consentVersionRef = useRef("");
+  // The server refused because the notice HR was shown is out of date: release the camera, show the new notice.
+  const onConsentOutdatedRef = useRef(onConsentOutdated);
+  useEffect(() => { onConsentOutdatedRef.current = onConsentOutdated; }, [onConsentOutdated]);
 
   const submit = useCallback(async (
     descriptor: number[], livenessScore: number, captureQuality?: CaptureQualityMeta, extras?: CaptureExtras,
@@ -83,22 +89,30 @@ export function useHRFaceCapture(employeeUuid: string | null): UseHRFaceCapture 
     if (!employeeUuid) return;
     setSubmitPhase("submitting");
     try {
-      const res = await clientApi.post<{ data: FaceRegistrationRequest }>(API.attendance.faceRegistration.register, {
+      const payload: FaceRegistrationHRRegisterPayload = {
         employee_uuid:        employeeUuid,
         face_embedding:       descriptor,
         liveness_passed:      true,
         liveness_score:       livenessScore,
         consent_acknowledged: consentAcknowledgedRef.current,
+        consent_text_version: consentVersionRef.current,
         capture_frame_count:  captureQuality?.frameCount,
         capture_variance:     captureQuality?.variance,
         shadow_embedding:     extras?.shadowEmbedding,
         shadow_model_version: extras?.shadowModelVersion,
         capture_quality_score: captureQuality?.qualityScore ?? null,
-      });
+      };
+      const res = await clientApi.post<{ data: FaceRegistrationRequest }>(API.attendance.faceRegistration.register, payload);
       stopCaptureRef.current();
       setRegisteredRequest(res.data.data);
       setSubmitPhase("submitted");
     } catch (err: unknown) {
+      if (isConsentOutdatedError(err)) {
+        stopCaptureRef.current();
+        setSubmitPhase("idle");
+        onConsentOutdatedRef.current?.();
+        return;
+      }
       const msg =
         (err as { response?: { data?: { message?: string } } })?.response?.data?.message ??
         (err as { message?: string })?.message ??
@@ -122,18 +136,20 @@ export function useHRFaceCapture(employeeUuid: string | null): UseHRFaceCapture 
     onCaptured: handleCaptured,
     framesToCapture: REGISTRATION_FRAMES_TO_CAPTURE,
     normalizeLighting: REGISTRATION_NORMALIZE_LIGHTING,
-    // HR-witnessed registration is still a registration: BOTH a blink and a head turn are required.
-    livenessMode: "blink_and_turn",
+    // Product decision (Dec 2026): registration liveness is the head turn alone, as at punch time. HR is present
+    // and approves the registration.
+    livenessMode: "turn_only",
     purpose: "register",
   });
   useEffect(() => { stopCaptureRef.current = capture.stop; }, [capture.stop]);
 
-  const start = useCallback((consentAcknowledged: boolean) => {
+  const start = useCallback((consentAcknowledged: boolean, consentVersion: string) => {
     if (!consentAcknowledged) {
       console.error("[useHRFaceCapture] start() called without consent acknowledged — refusing to open the camera.");
       return;
     }
     consentAcknowledgedRef.current = true;
+    consentVersionRef.current = consentVersion;
     setSubmitPhase("idle");
     setSubmitError(null);
     setRegisteredRequest(null);
