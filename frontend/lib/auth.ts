@@ -6,7 +6,9 @@ export const AUTH_COOKIE = "aira_hrms_auth";
 export const USER_COOKIE = "aira_hrms_user";
 const LEGACY_COOKIES = ["royal_hrms_auth", "royal_hrms_user", "royal_hrms_session_only"];
 
-const COOKIE_MAX_AGE = 60 * 60 * 8; // 8 hours
+// Must match the backend refresh cookie (REFRESH_COOKIE_MAX_AGE, 7 days). These marker cookies are what proxy.ts checks to
+// let a person into /dashboard; if they expired sooner than the refresh token, "Remember me" would sign people out early.
+const COOKIE_MAX_AGE = 60 * 60 * 24 * 7; // 7 days
 
 export interface UserInfo {
   userId:              string;
