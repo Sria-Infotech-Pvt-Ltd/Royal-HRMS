@@ -7361,3 +7361,11 @@ Access/audit:
 
 Not done (by decision or out of scope): L4 (separate WS/HTTP budgets), L6 (shadow mode scope), F8 (HR direct registration audit row), atomic server-check write on the attempt, Django admin delete on audit/attempts. Legal review of v3 wording still needed. Security sign-off for turn-only registration still open.
 Tests (targeted): attendance face 76 + 165 + notice 12 OK; corrections/audit/voice-approval 120 OK; voice/ws 145 OK; frontend 67 + 25 + translate 10 OK; tsc clean; makemigrations --check clean; manage.py check clean.
+
+## RELEASE (2026-12-10) - face/voice + review fixes pushed to New-AI
+
+Status: committed + pushed to origin/New-AI (auto-deploys to production). Commits: beea41da (face ID + voice assistant upgrades, in-app switches, review fixes; 216 files) and 9ee390e6 (merge of teammate commits 88fcfc17 payroll deduction free limit, 8838961c Employee directly; clean, no conflicts).
+Migrations that run on deploy: attendance 0061-0063, voice_commands 0003-0004 (ours, schema only), payroll 0048 (teammate).
+Verification on merged code (private aira-test-pg DB only): next build OK (67 pages); vitest 275 files / 2205 tests OK; backend 4654 tests OK (28 skipped); 4 CI pre-checks + tsc OK. After merging the 2 newer teammate commits: pre-checks + tsc OK, apps.payroll 384 OK, frontend payroll/employees/settings/i18n/hooks 46 files / 342 tests OK, next build OK.
+Test fix: apps/accounts/tests_my_skills.py (teammate test, commit 9871f777) expected messages without the field prefix that core.responses.first_error() always adds; 3 expectations updated, behaviour unchanged.
+Still open: legal review of consent v3 wording; security sign-off for head-turn-only registration; production timing check after deploy; read "Capture gate scores" after ~1 week.
