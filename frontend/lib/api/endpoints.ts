@@ -595,6 +595,7 @@ export const API = {
     // Payslips (HR)
     cyclePayslips: (cycleId: string) => `/payroll/cycles/${cycleId}/payslips/`,
     dispatchPayslips: (cycleId: string) => `/payroll/cycles/${cycleId}/payslips/dispatch/`,
+    resendPayslipEmails: (cycleId: string) => `/payroll/cycles/${cycleId}/payslips/resend-emails/`,
     expenseSummary: (cycleId: string) => `/payroll/cycles/${cycleId}/expense-summary/`,
     referralBonusSummary: (cycleId: string) => `/payroll/cycles/${cycleId}/referral-bonus-summary/`,
     payslip: (id: string) => `/payroll/payslips/${id}/`,

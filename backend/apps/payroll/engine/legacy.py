@@ -37,7 +37,7 @@ from apps.payroll.services_income_tax import estimate_monthly_tds
 from apps.accounts.models import User
 from apps.attendance.models import AttendanceRecord, AttendanceSettings, AttendanceLateMarkRules
 from apps.branch.models import Branch
-from apps.payroll.services_salary_structure import effective_components
+from apps.payroll.services_salary_structure import effective_components, first_component_start_after
 from apps.payroll.services_payroll_status import payroll_inactive_employee_ids
 
 logger = logging.getLogger(__name__)
@@ -750,13 +750,14 @@ def _run_payroll_processing(cycle: PayrollCycle, selected_employee_codes=None) -
         return statutory_cache[state.id]
 
     computed = {}   # employee_id -> payslip fields dict
+    later_start_by_structure = {}   # structure id -> first later component date, for the skip reason
     skipped = []
     skipped_ids = []   # their draft payslip from an earlier run of this cycle is removed below
 
     for employee in employees:
         salary_config = salary_config_by_employee.get(employee.id)
         if salary_config is None:
-            skipped.append(employee.full_name)
+            skipped.append(f'{employee.full_name} (no CTC in effect by {cycle.cycle_end.isoformat()})')
             skipped_ids.append(employee.id)
             continue
 
@@ -770,16 +771,20 @@ def _run_payroll_processing(cycle: PayrollCycle, selected_employee_codes=None) -
         if structure is None:
             structure = default_structure
         if structure is None:
-            skipped.append(f'{employee.full_name} (no structure)')
+            skipped.append(f'{employee.full_name} (no salary structure)')
             skipped_ids.append(employee.id)
             continue
 
         components = _components_for(structure)
         if not components:
             # Every component of the structure starts after this cycle (or is switched off): calculating would only
-            # produce an all-zero payslip.
+            # produce an all-zero payslip. Saying when they do start points HR at the Effective From date to correct.
+            if structure.id not in later_start_by_structure:
+                later_start_by_structure[structure.id] = first_component_start_after(structure, cycle.cycle_start)
+            later_start = later_start_by_structure[structure.id]
+            starts = f'; they take effect from {later_start.isoformat()}' if later_start else ''
             skipped.append(
-                f'{employee.full_name} ({structure.name} has no salary components in effect on {cycle.cycle_start.isoformat()})'
+                f'{employee.full_name} ({structure.name} has no salary components in effect on {cycle.cycle_start.isoformat()}{starts})'
             )
             skipped_ids.append(employee.id)
             continue

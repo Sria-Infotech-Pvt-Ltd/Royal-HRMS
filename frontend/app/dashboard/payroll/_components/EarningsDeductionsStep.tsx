@@ -128,10 +128,12 @@ export default function EarningsDeductionsStep({ cycleId, selection, onNext, onB
             <div className="alert alert-warn" style={{ alignItems: "flex-start" }}>
               <i className="ti ti-alert-triangle" />
               <span>
+                {/* Each name carries the engine's reason in brackets (no CTC, no structure, or a structure whose components
+                    start after this cycle), so the text names both places a reason is fixed rather than guessing one. */}
                 {skipped.length > 1
-                  ? t("{count} employees were skipped — no salary structure or CTC configured: {names}.", { count: skipped.length, names: skipped.join(", ") })
-                  : t("{count} employee was skipped — no salary structure or CTC configured: {names}.", { count: skipped.length, names: skipped.join(", ") })}{" "}
-                {t("Set up their salary in Employees → Salary tab, then reprocess to include them.")}
+                  ? t("{count} employees were skipped: {names}.", { count: skipped.length, names: skipped.join(", ") })
+                  : t("{count} employee was skipped: {names}.", { count: skipped.length, names: skipped.join(", ") })}{" "}
+                {t("Fix the reason in brackets: the CTC in Payroll → Salary Setup, or the salary structure's components and their Effective From dates in Settings → Payroll Configuration → Salary Structures. Then press Recompute.")}
               </span>
             </div>
           )}

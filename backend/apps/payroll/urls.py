@@ -59,6 +59,7 @@ from apps.payroll.views.tax_declarations import (
     TaxDeclarationListView,
     ApproveTaxDeclarationView,
 )
+from apps.payroll.views.payslip_emails import ResendPayslipEmailsView
 from apps.payroll.views.payslips import (
     CyclePayslipListView,
     EmployeePayslipHistoryView,
@@ -158,6 +159,7 @@ urlpatterns = [
     # ── Payslips (HR) ────────────────────────────────────────────────────────
     path('cycles/<uuid:cycle_pk>/payslips/', CyclePayslipListView.as_view(), name='cycle-payslip-list'),
     path('cycles/<uuid:cycle_pk>/payslips/dispatch/', DispatchPayslipsView.as_view(), name='payslip-dispatch'),
+    path('cycles/<uuid:cycle_pk>/payslips/resend-emails/', ResendPayslipEmailsView.as_view(), name='payslip-resend-emails'),
     path('cycles/<uuid:cycle_pk>/expense-summary/', ExpenseSummaryForCycleView.as_view(), name='cycle-expense-summary'),
     path('cycles/<uuid:cycle_pk>/referral-bonus-summary/', ReferralBonusSummaryForCycleView.as_view(), name='cycle-referral-bonus-summary'),
     path('payslips/<uuid:pk>/', PayslipDetailView.as_view(), name='payslip-detail'),

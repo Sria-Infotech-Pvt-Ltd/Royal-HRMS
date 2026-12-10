@@ -25,6 +25,7 @@ from apps.payroll.models import (
 from apps.payroll.serializers import EmployeePayslipSerializer
 from apps.payroll.notifications import notify_payslips_dispatched
 from apps.payroll.services_committee import dispatch_block_reason
+from apps.payroll.services_payslip_email import NOT_DISPATCHED, cycle_email_report
 from apps.payroll.views.shared import _is_admin
 from apps.payroll.views.employee_salary import _resolve_employee
 
@@ -88,11 +89,16 @@ class CyclePayslipListView(APIView):
         payslips = cycle.payslips.select_related('employee').order_by('employee__full_name')
 
         page_obj, paginator = paginate(payslips, request)
-        serializer = EmployeePayslipSerializer(page_obj.object_list, many=True)
-        return success(
-            'Payslips retrieved.',
-            paginated_data(paginator, page_obj, serializer.data),
-        )
+        page = list(page_obj.object_list)
+        rows = EmployeePayslipSerializer(page, many=True).data
+        # Whether each email went out: dispatch emails the payslips after marking them sent, so their status cannot say.
+        # The counts cover the whole cycle, for the step's banner; the rows cover this page.
+        email_statuses, email_summary = cycle_email_report(cycle)
+        for row, payslip in zip(rows, page):
+            row.update(email_statuses.get(payslip.pk, NOT_DISPATCHED))
+        data = paginated_data(paginator, page_obj, rows)
+        data['email_summary'] = email_summary
+        return success('Payslips retrieved.', data)
 
 
 class PayslipDetailView(APIView):

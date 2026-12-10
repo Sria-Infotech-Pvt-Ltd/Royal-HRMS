@@ -7,7 +7,8 @@ An active employee is PAYROLL READY only when ALL of these hold:
                       (A record that exists but starts in the future is "scheduled": it counts as configured, it is not
                       missing, but the employee is not payroll ready until it takes effect.)
   2. SALARY STRUCTURE - one resolves: the record's own structure, else the Company Code's structure, else the company
-                      default structure (all of them active).
+                      default structure (all of them active), AND it has at least one component in effect today. A
+                      structure whose components all start later gives an empty payslip, so payroll skips the employee.
   3. BANK DETAILS   - account number AND IFSC code on the employee profile.
 
 An employee HR marked INACTIVE for payroll (Salary Setup) is none of ready, missing or blocked: payroll leaves them out.
@@ -27,18 +28,20 @@ from django.utils import timezone
 from apps.accounts.services_headcount import current_workforce
 from apps.payroll.models import BranchPayrollConfig, EmployeeSalaryConfig, SalaryStructure
 from apps.payroll.services_payroll_status import payroll_inactive_employee_ids
+from apps.payroll.services_salary_structure import effective_components
 
 User = get_user_model()
 
 PAYROLL_READY_REQUIREMENTS = (
     'An active salary record with annual CTC above 0, effective today or earlier',
-    "A salary structure that resolves (the record's own, the Company Code's, or the company default)",
+    "A salary structure that resolves (the record's own, the Company Code's, or the company default) with components in effect today",
     'Bank account number and IFSC code on the employee profile',
 )
 
 BLOCKER_NO_SALARY = 'No salary record'
 BLOCKER_NOT_EFFECTIVE = 'Salary record starts in the future'
 BLOCKER_NO_STRUCTURE = 'No salary structure applies'
+BLOCKER_STRUCTURE_NOT_IN_EFFECT = 'Salary structure has no components in effect yet'
 BLOCKER_NO_BANK = 'Bank account number or IFSC code missing'
 BLOCKER_PAYROLL_INACTIVE = 'Inactive for payroll'
 
@@ -54,7 +57,8 @@ class ReadinessSnapshot:
     employee_ids: set = field(default_factory=set)
     current_ids: set = field(default_factory=set)       # an active, already-effective salary record
     scheduled_ids: set = field(default_factory=set)     # an active salary record that starts in the future
-    structure_ok_ids: set = field(default_factory=set)
+    structure_resolved_ids: set = field(default_factory=set)   # a structure applies to them
+    structure_ok_ids: set = field(default_factory=set)         # ... and it has components in effect
     bank_ok_ids: set = field(default_factory=set)
     inactive_ids: set = field(default_factory=set)      # marked inactive for payroll in Salary Setup
 
@@ -82,8 +86,10 @@ class ReadinessSnapshot:
             blockers.append(BLOCKER_NOT_EFFECTIVE)
         elif employee_pk not in self.current_ids:
             blockers.append(BLOCKER_NO_SALARY)
-        if employee_pk not in self.structure_ok_ids:
+        if employee_pk not in self.structure_resolved_ids:
             blockers.append(BLOCKER_NO_STRUCTURE)
+        elif employee_pk not in self.structure_ok_ids:
+            blockers.append(BLOCKER_STRUCTURE_NOT_IN_EFFECT)
         if employee_pk not in self.bank_ok_ids:
             blockers.append(BLOCKER_NO_BANK)
         return blockers
@@ -127,10 +133,11 @@ def payroll_readiness(employees, today: datetime.date | None = None) -> Readines
     inactive_ids = set(
         employees.filter(pk__in=payroll_inactive_employee_ids()).values_list('pk', flat=True)
     )
+    structure_resolved_ids, structure_ok_ids = _structure_ids(employees, employee_ids, today)
 
     return ReadinessSnapshot(
         employee_ids=employee_ids, current_ids=current_ids, scheduled_ids=scheduled_ids,
-        structure_ok_ids=_structure_ok_ids(employees, employee_ids),
+        structure_resolved_ids=structure_resolved_ids, structure_ok_ids=structure_ok_ids,
         bank_ok_ids=bank_ok_ids, inactive_ids=inactive_ids,
     )
 
@@ -164,17 +171,24 @@ def split_by_ctc(employee_rows: list[dict], as_of: datetime.date) -> tuple[list[
     return with_ctc, without_ctc
 
 
-def _structure_ok_ids(employees, employee_ids: set) -> set:
-    # A company default structure covers everyone who has no structure of their own.
-    if SalaryStructure.objects.filter(is_default=True, is_active=True).exists():
-        return set(employee_ids)
-    own_structure = set(
+def _structure_ids(employees, employee_ids: set, as_of: datetime.date) -> tuple[set, set]:
+    """Rule 2, per employee: (whose structure resolves, whose structure also has a component in effect on `as_of`).
+    The structure is the salary record's own, else the Company Code's, else the company default (each only if active)."""
+    own = dict(
         EmployeeSalaryConfig.objects.filter(
             employee_id__in=employee_ids, is_active=True, salary_structure__is_active=True,
-        ).values_list('employee_id', flat=True)
+        ).values_list('employee_id', 'salary_structure_id')
     )
-    branch_names = set(
-        BranchPayrollConfig.objects.filter(salary_structure__is_active=True).values_list('branch__branch_name', flat=True)
+    by_branch = dict(
+        BranchPayrollConfig.objects.filter(salary_structure__is_active=True)
+        .values_list('branch__branch_name', 'salary_structure_id')
     )
-    in_structured_branch = set(employees.filter(branch__in=branch_names).values_list('pk', flat=True))
-    return own_structure | in_structured_branch
+    default_id = SalaryStructure.objects.filter(is_default=True, is_active=True).values_list('pk', flat=True).first()
+    branch_of = dict(employees.values_list('pk', 'branch'))
+    structure_of = {pk: own.get(pk) or by_branch.get(branch_of.get(pk)) or default_id for pk in employee_ids}
+    structure_of = {pk: structure_id for pk, structure_id in structure_of.items() if structure_id}
+    in_effect = {
+        structure.pk for structure in SalaryStructure.objects.filter(pk__in=set(structure_of.values()))
+        if effective_components(structure, as_of)
+    }
+    return set(structure_of), {pk for pk, structure_id in structure_of.items() if structure_id in in_effect}

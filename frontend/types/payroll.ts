@@ -291,6 +291,25 @@ export interface EmployeePayslip {
   open_query_count: number;
   created_at: string;
   updated_at: string;
+  /** Only on a cycle's payslip list (the Payslips step); null until the payslip is dispatched. */
+  email_status?: PayslipEmailStatus | null;
+  /** The mail server's reason, when the email failed. */
+  email_error?: string;
+  email_attempted_at?: string | null;
+}
+
+/** Whether a dispatched payslip's email went out: sent, refused by the mail server, still going out, never tried
+ *  (to be resent), or the employee has no email address. */
+export type PayslipEmailStatus = "sent" | "failed" | "sending" | "not_sent" | "no_email";
+
+/** A cycle's dispatched payslips counted per email status, with the mail server's reason for the latest refusal. */
+export interface PayslipEmailSummary {
+  sent: number;
+  failed: number;
+  sending: number;
+  not_sent: number;
+  no_email: number;
+  latest_error: string;
 }
 
 export interface PayslipQuery {

@@ -3,7 +3,7 @@ from decimal import Decimal
 from types import SimpleNamespace
 
 from django.contrib.auth import get_user_model
-from django.db.models import Max, Q
+from django.db.models import Max, Min, Q
 from django.utils.text import slugify
 
 from apps.payroll.models import (
@@ -127,6 +127,15 @@ def effective_components(structure, as_of):
             },
         ))
     return components
+
+
+def first_component_start_after(structure, as_of):
+    """The earliest date after `as_of` on which one of the structure's components takes effect, or None. Explains why a
+    structure has nothing in effect on `as_of`: its components were dated later (a new component defaults to the next
+    pay cycle)."""
+    return SalaryComponentRevision.objects.filter(
+        component__structure=structure, effective_from__gt=as_of,
+    ).aggregate(first=Min('effective_from'))['first']
 
 
 def component_fields(component):
