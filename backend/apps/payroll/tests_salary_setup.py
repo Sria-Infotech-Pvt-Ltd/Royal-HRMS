@@ -236,6 +236,19 @@ class SavingTests(SalarySetupBase):
         self.assertEqual(records.filter(is_active=True).count(), 1)
         self.assertEqual(records.get(is_active=True).annual_ctc, Decimal('650000'))
 
+    def test_correcting_only_the_date_moves_the_current_record_and_the_row_shows_it(self):
+        # What Salary Setup's Edit dialog sends when only Effective From changed: the record's own date is corrected.
+        user = self.employee(1)
+        self._save(user, '600000')
+        record = EmployeeSalaryConfig.objects.get(employee=user)
+        new_date = (TODAY - datetime.timedelta(days=40)).isoformat()
+        resp = self.client.put(reverse('employee-salary-detail', args=[record.pk]), {'effective_from': new_date}, format='json')
+        self.assertEqual(resp.status_code, 200, resp.data)
+        self.assertEqual(EmployeeSalaryConfig.objects.filter(employee=user).count(), 1)
+        row = self.get('salary-setup-list', search=user.employee_id).data['data']['results'][0]
+        self.assertEqual(row['salary']['effective_from'], new_date)
+        self.assertEqual(row['salary']['annual_ctc'], '600000.00')
+
     def test_a_different_structure_is_a_change(self):
         user = self.employee(1)
         self._save(user, '600000')

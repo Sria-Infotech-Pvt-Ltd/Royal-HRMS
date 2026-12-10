@@ -48,6 +48,15 @@ export function useSalarySetup() {
     return { message: response.data.message ?? tr("Salary saved."), isUnchanged: !!response.data.data?.unchanged };
   }, [refetchList, refetchSummary]);
 
+  /** Moves the start date of an existing salary record (same pay, corrected date); resolves to the server's message.
+   *  A new record is not added for this: saving the same pay through `save` is reported as "no change" by the server. */
+  const correctEffectiveFrom = useCallback(async (salaryRecordId: string, effectiveFrom: string): Promise<string> => {
+    const response = await clientApi.put<{ message?: string }>(API.payroll.employeeSalaryDetail(salaryRecordId), { effective_from: effectiveFrom });
+    refetchList();
+    refetchSummary();
+    return response.data.message ?? tr("Salary saved.");
+  }, [refetchList, refetchSummary]);
+
   /** Includes an employee in payroll (active) or leaves them out (inactive); resolves to the server's message. */
   const setPayrollActive = useCallback(async (employeeUuid: string, isActive: boolean): Promise<string> => {
     const response = await clientApi.post<{ message?: string }>(API.payroll.salarySetupPayrollStatus(employeeUuid), { is_active: isActive });
@@ -56,5 +65,5 @@ export function useSalarySetup() {
     return response.data.message ?? tr("Saved.");
   }, [refetchList, refetchSummary]);
 
-  return { list, summary, search, setSearch, status, changeStatus, page, setPage, save, setPayrollActive };
+  return { list, summary, search, setSearch, status, changeStatus, page, setPage, save, correctEffectiveFrom, setPayrollActive };
 }

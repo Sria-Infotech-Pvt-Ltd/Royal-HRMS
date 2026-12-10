@@ -113,11 +113,10 @@ def payroll_readiness(employees, today: datetime.date | None = None) -> Readines
     today = today or timezone.localdate()
     employee_ids = set(employees.values_list('pk', flat=True))
 
-    active_records = EmployeeSalaryConfig.objects.filter(
-        employee_id__in=employee_ids, is_active=True, annual_ctc__gt=0,
-    )
-    current_ids = set(active_records.filter(effective_from__lte=today).values_list('employee_id', flat=True))
-    scheduled_ids = set(active_records.filter(effective_from__gt=today).values_list('employee_id', flat=True)) - current_ids
+    current_ids = set(ctc_in_force(employee_ids, today))
+    scheduled_ids = set(
+        _salary_records(employee_ids).filter(effective_from__gt=today).values_list('employee_id', flat=True)
+    ) - current_ids
 
     bank_ok_ids = set(
         employees.exclude(Q(profile__account_number__isnull=True) | Q(profile__account_number=''))
@@ -134,6 +133,35 @@ def payroll_readiness(employees, today: datetime.date | None = None) -> Readines
         structure_ok_ids=_structure_ok_ids(employees, employee_ids),
         bank_ok_ids=bank_ok_ids, inactive_ids=inactive_ids,
     )
+
+
+def _salary_records(employee_ids):
+    """Rule 1's records: active, with an annual CTC above zero."""
+    return EmployeeSalaryConfig.objects.filter(employee_id__in=employee_ids, is_active=True, annual_ctc__gt=0)
+
+
+def ctc_in_force(employee_ids, as_of: datetime.date) -> dict:
+    """Annual CTC by employee pk, for everyone whose salary record (rule 1) is in force on `as_of`. Nobody else has a
+    CTC to calculate pay from."""
+    ctc_by_employee = {}
+    records = _salary_records(employee_ids).filter(effective_from__lte=as_of).order_by('employee_id', '-effective_from')
+    for employee_id, annual_ctc in records.values_list('employee_id', 'annual_ctc'):
+        ctc_by_employee.setdefault(employee_id, annual_ctc)   # the latest record in force wins, as in the payroll engine
+    return ctc_by_employee
+
+
+def split_by_ctc(employee_rows: list[dict], as_of: datetime.date) -> tuple[list[dict], list[dict]]:
+    """Splits `employee_rows` (dicts with an 'id') into (with a CTC in force on `as_of`, without one). A payroll run
+    calculates only the first group; each of its rows gets its 'annual_ctc' (as a string) added."""
+    ctc_by_employee = ctc_in_force([row['id'] for row in employee_rows], as_of)
+    with_ctc, without_ctc = [], []
+    for row in employee_rows:
+        annual_ctc = ctc_by_employee.get(row['id'])
+        if annual_ctc is None:
+            without_ctc.append(row)
+        else:
+            with_ctc.append({**row, 'annual_ctc': str(annual_ctc)})
+    return with_ctc, without_ctc
 
 
 def _structure_ok_ids(employees, employee_ids: set) -> set:
