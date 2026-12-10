@@ -6,10 +6,10 @@ import InfoTable, { type InfoTableData } from "@/components/dashboard/InfoTable"
 // erasure wording is the one each employee record already shows under "Consent & Retention"); change this page when that behaviour changes.
 // Do not add a retention period, a certification or a legal claim that the system does not itself state or enforce.
 const HIGHLIGHTS: InfoHighlight[] = [
-  { value: "8 years", label: "an employee record is kept after the person leaves (Income Tax and EPF)" },
-  { value: "On exit", label: "a person's stored Face ID registration is deleted" },
-  { value: "30 days", label: "bulk employee import details are kept after the import finishes" },
-  { value: "Audit log", label: "important actions are recorded and cannot be edited from the screens" },
+  { icon: "ti-calendar-clock", value: "8 years", label: "an employee record is kept after the person leaves (Income Tax and EPF)" },
+  { icon: "ti-face-id", value: "On exit", label: "a person's stored Face ID registration is deleted" },
+  { icon: "ti-file-import", value: "30 days", label: "bulk employee import details are kept after the import finishes" },
+  { icon: "ti-history", value: "Audit log", label: "important actions are recorded and cannot be edited from the screens" },
 ];
 
 const SECTIONS: InfoSection[] = [
@@ -22,6 +22,14 @@ const SECTIONS: InfoSection[] = [
     ],
   },
   {
+    icon: "ti-eye-check", title: "Who can see it",
+    points: [
+      "Access follows roles and permissions: people see only what their role allows, and HR roles are limited to their own branch where that is set.",
+      "A reporting manager sees their own team, not everyone.",
+      "Important actions are written to an audit log (who did what, and when) that cannot be edited from the screens.",
+    ],
+  },
+  {
     icon: "ti-clock-hour-4", title: "How long it is kept",
     points: [
       "After someone leaves, their record is kept for 8 years, for Income Tax and EPF record-keeping.",
@@ -29,14 +37,6 @@ const SECTIONS: InfoSection[] = [
       "Non-statutory fields can be erased on request. Statutory records cannot be deleted early.",
       "When someone leaves, their stored Face ID registration is deleted. A record that a check happened is kept for audit, without the biometric data.",
       "Details of a bulk employee import (the rows and any errors) are deleted 30 days after the import finishes.",
-    ],
-  },
-  {
-    icon: "ti-eye-check", title: "Who can see it",
-    points: [
-      "Access follows roles and permissions: people see only what their role allows, and HR roles are limited to their own branch where that is set.",
-      "A reporting manager sees their own team, not everyone.",
-      "Important actions are written to an audit log (who did what, and when) that cannot be edited from the screens.",
     ],
   },
   {

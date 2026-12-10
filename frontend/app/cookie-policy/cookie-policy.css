@@ -1,0 +1,101 @@
+/* The cookie policy page (app/cookie-policy/page.tsx). Tokens only (aira-theme.css), so dark mode follows.
+   Layout: a sticky brand bar, a hero, four fact cards, then cards holding tables. Under 720px each table row becomes a stacked card. */
+
+.cp-page { min-height: 100vh; display: flex; flex-direction: column; color: var(--ink-2); background: var(--ground); }
+
+/* Brand bar */
+.cp-bar { position: sticky; top: 0; z-index: 20; background: color-mix(in srgb, var(--surface) 88%, transparent); backdrop-filter: blur(10px); border-bottom: 1px solid var(--line); }
+.cp-bar-in { display: flex; align-items: center; justify-content: space-between; gap: 12px; max-width: 1080px; margin: 0 auto; padding: 10px 24px; }
+.cp-brand { display: inline-flex; align-items: center; text-decoration: none; }
+.cp-back {
+  display: inline-flex; align-items: center; gap: 6px; padding: 8px 14px; font-size: 13px; font-weight: 600; text-decoration: none;
+  color: var(--brand-ink); background: var(--brand-tint); border-radius: 999px; transition: background 0.15s ease, transform 0.15s ease;
+}
+.cp-back:hover { background: color-mix(in srgb, var(--brand) 18%, var(--brand-tint)); transform: translateX(-1px); }
+
+.cp-main { flex: 1; width: 100%; max-width: 1080px; margin: 0 auto; padding: 0 24px 56px; }
+
+/* Hero */
+.cp-hero {
+  position: relative; margin: 28px 0 22px; padding: clamp(24px, 5vw, 44px) clamp(20px, 5vw, 44px); overflow: hidden;
+  border: 1px solid var(--line); border-radius: 24px;
+  background: radial-gradient(900px 260px at 100% 0%, color-mix(in srgb, #5d36ff 16%, transparent), transparent 70%),
+              radial-gradient(700px 240px at 0% 100%, color-mix(in srgb, #00c2e0 12%, transparent), transparent 70%), var(--surface);
+}
+.cp-hero-chip {
+  display: grid; place-items: center; width: 52px; height: 52px; margin-bottom: 16px; font-size: 26px; border-radius: 16px;
+  color: #fff; background: linear-gradient(135deg, #0070f2, #5d36ff 55%, #b84cf0); box-shadow: 0 10px 24px -10px rgba(93, 54, 255, 0.6);
+}
+.cp-hero h1 { margin: 0; font-size: clamp(26px, 4.4vw, 38px); font-weight: 800; letter-spacing: -0.03em; line-height: 1.1; color: var(--ink); }
+.cp-lede { margin: 10px 0 0; max-width: 56ch; font-size: clamp(14px, 1.8vw, 16px); line-height: 1.55; color: var(--muted); }
+
+/* Fact cards */
+.cp-stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; margin: 0 0 22px; padding: 0; list-style: none; }
+.cp-stat {
+  position: relative; overflow: hidden; padding: 18px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-card);
+  box-shadow: 0 1px 2px rgba(20, 21, 31, 0.04); transition: transform 0.18s ease, box-shadow 0.18s ease;
+}
+.cp-stat::before { content: ""; position: absolute; inset: 0 0 auto 0; height: 3px; background: linear-gradient(90deg, #0070f2, #5d36ff 55%, #b84cf0); }
+.cp-stat:hover { transform: translateY(-2px); box-shadow: 0 12px 26px -14px rgba(93, 54, 255, 0.4); }
+.cp-stat-value { font-size: 28px; font-weight: 800; letter-spacing: -0.03em; line-height: 1.05; color: var(--brand-ink); }
+.cp-stat-label { margin-top: 6px; font-size: 12.5px; line-height: 1.45; color: var(--muted); }
+
+/* Cards */
+.cp-card { margin: 0 0 18px; padding: 22px 24px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-card); box-shadow: 0 1px 2px rgba(20, 21, 31, 0.04); }
+.cp-card h2 { display: flex; align-items: center; gap: 12px; margin: 0; font-size: 17px; font-weight: 700; letter-spacing: -0.01em; color: var(--ink); }
+.cp-chip { flex: none; display: grid; place-items: center; width: 36px; height: 36px; font-size: 19px; color: var(--brand-ink); background: var(--brand-tint); border-radius: 11px; }
+.cp-card > p { margin: 10px 0 0; font-size: 14px; line-height: 1.65; color: var(--ink-2); }
+
+/* Tables */
+.cp-table-wrap { margin-top: 16px; overflow: hidden; border: 1px solid var(--line); border-radius: 12px; }
+.cp-table { width: 100%; border-collapse: separate; border-spacing: 0; font-size: 13px; line-height: 1.55; }
+.cp-table caption { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.cp-table th { padding: 10px 16px; text-align: left; font-size: 11px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); background: var(--sunken); border-bottom: 1px solid var(--line); }
+.cp-table td { padding: 14px 16px; vertical-align: top; color: var(--ink-2); border-bottom: 1px solid var(--line-soft); }
+.cp-table tbody tr:last-child td { border-bottom: 0; }
+.cp-table tbody tr:hover td { background: var(--surface-2); }
+.cp-table th:nth-child(1), .cp-table td:nth-child(1) { width: 25%; }
+.cp-table th:nth-child(3), .cp-table td:nth-child(3) { width: 30%; }
+.cp-code { display: inline-block; padding: 3px 8px; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12px; font-weight: 600; color: var(--brand-ink); background: var(--brand-tint); border-radius: 7px; overflow-wrap: anywhere; }
+.cp-name { font-weight: 600; color: var(--ink); }
+.cp-life { color: var(--ink); }
+
+/* Your choices */
+.cp-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 18px; }
+.cp-button {
+  display: inline-flex; align-items: center; gap: 8px; padding: 11px 18px; font-size: 14px; font-weight: 600; text-decoration: none; color: #fff;
+  background: linear-gradient(135deg, #5d36ff, #7c3aed); border-radius: 12px; box-shadow: 0 10px 22px -12px rgba(93, 54, 255, 0.7);
+  transition: transform 0.15s ease, box-shadow 0.15s ease;
+}
+.cp-button:hover { transform: translateY(-1px); box-shadow: 0 14px 26px -12px rgba(93, 54, 255, 0.8); }
+
+.cp-foot { padding: 18px 24px 26px; text-align: center; font-size: 12px; color: var(--faint); }
+
+@media (max-width: 960px) { .cp-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+
+/* Phones and small tablets: a row becomes a stacked card with its own labels */
+@media (max-width: 720px) {
+  .cp-bar-in, .cp-main { padding-left: 16px; padding-right: 16px; }
+  .cp-hero { margin-top: 18px; border-radius: 18px; }
+  .cp-card { padding: 18px 16px; }
+  .cp-table-wrap { border: 0; border-radius: 0; overflow: visible; }
+  .cp-table, .cp-table tbody, .cp-table tr, .cp-table td { display: block; width: 100%; }
+  .cp-table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+  .cp-table tbody { display: grid; gap: 12px; }
+  .cp-table tr { padding: 14px; background: var(--surface-2); border: 1px solid var(--line); border-radius: 12px; }
+  .cp-table td, .cp-table th:nth-child(1), .cp-table td:nth-child(1), .cp-table td:nth-child(3) { width: 100%; padding: 6px 0; border: 0; }
+  .cp-table tbody tr:hover td { background: transparent; }
+  .cp-table td::before {
+    content: attr(data-label); display: block; margin-bottom: 2px; font-size: 10.5px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted);
+  }
+}
+@media (max-width: 480px) {
+  .cp-stats { gap: 10px; }
+  .cp-stat { padding: 14px; }
+  .cp-stat-value { font-size: 22px; }
+  .cp-stat-label { font-size: 12px; }
+  .cp-back span { display: none; }
+  .cp-button { width: 100%; justify-content: center; }
+}
+@media (prefers-reduced-motion: reduce) { .cp-stat, .cp-back, .cp-button { transition: none; } .cp-stat:hover, .cp-button:hover, .cp-back:hover { transform: none; } }
+@media print { .cp-bar, .cp-actions { display: none; } .cp-hero, .cp-card, .cp-stat { box-shadow: none; } }

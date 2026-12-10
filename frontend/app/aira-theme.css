@@ -1019,14 +1019,3 @@ main>div:has(>.wf-dashboard){padding:0}
 .cookie-notice .rvbtn{flex:none}
 @media (max-width:560px){.cookie-notice{flex-wrap:wrap;bottom:12px}.cookie-notice .rvbtn{width:100%}}
 @media print{.cookie-notice{display:none}}
-.cookie-policy{max-width:860px;margin:0 auto;padding:40px 24px 64px;color:var(--ink-2);background:var(--ground);min-height:100vh}
-.cookie-policy h1{font-size:30px;color:var(--ink);margin:0}
-.cookie-policy .lede{color:var(--muted);margin:6px 0 24px}
-.cookie-policy h2{font-size:17px;color:var(--ink);margin:28px 0 8px}
-.cookie-policy p{font-size:14px;line-height:1.6;margin:0 0 12px}
-.cookie-policy a{color:var(--brand);font-weight:600}
-.cookie-table{width:100%;border-collapse:collapse;margin:8px 0 4px;font-size:13px;background:var(--surface);border:1px solid var(--line);border-radius:var(--r-field);overflow:hidden}
-.cookie-table caption{text-align:left;font-weight:700;color:var(--ink);padding:0 0 6px}
-.cookie-table th,.cookie-table td{text-align:left;vertical-align:top;padding:9px 12px;border-top:1px solid var(--line)}
-.cookie-table th{background:var(--surface-2);color:var(--muted);font-weight:600;border-top:0}
-.cookie-table code{font-size:12px;color:var(--ink)}

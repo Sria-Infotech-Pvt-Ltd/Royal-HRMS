@@ -7,6 +7,7 @@ import type { ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { useSupportTarget } from "@/hooks/useSupportTarget";
 import { useT } from "@/hooks/useI18n";
+import "./infoPage.css";
 
 export interface InfoSection { icon: string; title: string; intro?: string; points: string[] }
 
@@ -24,7 +25,7 @@ export default function InfoPage({ icon, title, subtitle, sections, footnote, le
   // "Contact HR" opens the HR help ticket form, so it is only offered to people who raise tickets (not to HR / admins who answer them).
   const supportTarget = useSupportTarget();
   return (
-    <>
+    <div className="info-wrap">
       <div className="page-header">
         <div>
           <div className="page-title">{t(title)}</div>
@@ -39,15 +40,15 @@ export default function InfoPage({ icon, title, subtitle, sections, footnote, le
 
       {lead}
 
-      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(340px, 1fr))", gap: 16, alignItems: "start" }}>
+      <div className="info-cols">
         {sections.map(section => (
-          <section key={section.title} aria-label={t(section.title)} className="card" style={{ padding: "18px 20px" }}>
-            <h2 style={{ margin: "0 0 4px", display: "flex", alignItems: "center", gap: 10, fontSize: 15, fontWeight: 800, color: "var(--on-bg)" }}>
-              <span aria-hidden="true" style={{ width: 32, height: 32, borderRadius: 9, display: "grid", placeItems: "center", fontSize: 17, background: "var(--bg-low)", color: "var(--primary)" }}><i className={`ti ${section.icon}`} /></span>
+          <section key={section.title} aria-label={t(section.title)} className="info-card">
+            <h2 className="info-card-head">
+              <span aria-hidden="true" className="info-chip"><i className={`ti ${section.icon}`} /></span>
               {t(section.title)}
             </h2>
-            {section.intro && <p style={{ margin: "6px 0 0", fontSize: 12.5, color: "var(--on-variant)" }}>{t(section.intro)}</p>}
-            <ul style={{ margin: "10px 0 0", paddingLeft: 18, display: "grid", gap: 7, fontSize: 13, lineHeight: 1.5, color: "var(--on-bg)" }}>
+            {section.intro && <p className="info-intro">{t(section.intro)}</p>}
+            <ul className="info-points">
               {section.points.map(point => <li key={point}>{t(point)}</li>)}
             </ul>
           </section>
@@ -56,13 +57,11 @@ export default function InfoPage({ icon, title, subtitle, sections, footnote, le
 
       {extra}
 
-      <p style={{ margin: "18px 2px 0", display: "flex", gap: 8, fontSize: 12.5, color: "var(--on-variant)" }}>
-        <i className={`ti ${icon}`} aria-hidden="true" style={{ fontSize: 16 }} />
-        <span>
-          {t(footnote)}{" "}
-          {supportTarget.canRaiseHrHelp && <button type="button" className="btn btn-ghost btn-sm" onClick={() => router.push(supportTarget.path)}>{t("Contact HR")}</button>}
-        </span>
+      <p className="info-note">
+        <i className={`ti ${icon}`} aria-hidden="true" />
+        <span>{t(footnote)}</span>
+        {supportTarget.canRaiseHrHelp && <button type="button" className="btn btn-ghost btn-sm" onClick={() => router.push(supportTarget.path)}>{t("Contact HR")}</button>}
       </p>
-    </>
+    </div>
   );
 }
