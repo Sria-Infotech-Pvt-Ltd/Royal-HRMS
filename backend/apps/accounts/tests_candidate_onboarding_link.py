@@ -139,7 +139,7 @@ class OpeningTheOnboardingLinkTests(_RecruitmentPathFixtures):
         client = APIClient()
         response = self._open(self.token, client)
         self.assertEqual(response.status_code, 200, response.json())
-        self.assertIn('royal_access_token', client.cookies)
+        self.assertIn('aira_access_token', client.cookies)
         self.assertEqual(response.json()['data']['user']['email'], self.candidate.email)
         self.assertTrue(response.json()['data']['user']['requires_self_service_onboarding'])
         self.assertTrue(AuditLog.objects.filter(action='onboarding_link_opened', object_id=str(self._portal_user().pk)).exists())
@@ -149,7 +149,7 @@ class OpeningTheOnboardingLinkTests(_RecruitmentPathFixtures):
         again = self._open(self.token)
         self.assertEqual(again.status_code, 410)
         self.assertIn('already used', again.json()['message'])
-        self.assertNotIn('royal_access_token', again.cookies)
+        self.assertNotIn('aira_access_token', again.cookies)
 
     def test_an_expired_link_is_refused(self):
         PasswordResetToken.objects.filter(pk=self.token.pk).update(expires_at=timezone.now() - datetime.timedelta(minutes=1))

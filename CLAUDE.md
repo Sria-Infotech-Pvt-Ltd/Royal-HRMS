@@ -342,7 +342,7 @@ accounts/views/
 - Route permission enforcement lives in `proxy.ts` (named export `proxy`)
 - The `matcher` config must include all protected routes
 - Proxy reads permissions from a **signed** source (JWT claims) — never from an unsigned cookie value
-- **Route permission checks in `proxy.ts` must read role and permissions from the signed httpOnly JWT cookie set by the backend, not from the `royal_hrms_user` cookie which is client-writable and unsigned.** Reading from an unsigned cookie allows any user to edit their permissions in the browser and bypass frontend route guards. The backend API will still reject the request but any server-side rendered content before the API call will be exposed.
+- **Route permission checks in `proxy.ts` must read role and permissions from the signed httpOnly JWT cookie set by the backend, not from the `aira_hrms_user` cookie which is client-writable and unsigned.** Reading from an unsigned cookie allows any user to edit their permissions in the browser and bypass frontend route guards. The backend API will still reject the request but any server-side rendered content before the API call will be exposed.
 - A user with role `employee` must not be able to see the content of `/dashboard/settings` even if they navigate there directly
 
 ### Cookies
@@ -351,7 +351,7 @@ accounts/views/
 - Refresh token: `httpOnly; Secure; SameSite=Lax; max-age=604800`
 - No sensitive data in non-httpOnly cookies
 - No sensitive data in localStorage or sessionStorage
-- **After login, all four of these cookies must be present in DevTools → Application → Cookies:** `royal_hrms_auth`, `royal_hrms_user`, `royal_access_token`, `royal_refresh_token`. If any are missing the auth loop will break — check `secure=not settings.DEBUG` and that `NEXT_PUBLIC_API_URL` uses `localhost` not `127.0.0.1`.
+- **After login, all four of these cookies must be present in DevTools → Application → Cookies:** `aira_hrms_auth`, `aira_hrms_user`, `aira_access_token`, `aira_refresh_token`. If any are missing the auth loop will break — check `secure=not settings.DEBUG` and that `NEXT_PUBLIC_API_URL` uses `localhost` not `127.0.0.1`.
 
 ### External Resources
 

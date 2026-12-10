@@ -70,6 +70,8 @@ interface Props {
 export default function ApprovalSection({ r, onDecide }: Props) {
   const t = useT();
   const stages = [...r.approval_stages].sort((a, b) => a.sequence - b.sequence);
+  // Whoever raised the request cannot also decide it (the server refuses it), so they get no buttons; this says who can instead.
+  const showsRequesterNote = r.is_requester_blocked === true && stages.some(stage => stage.status === "pending");
 
   return (
     <div className="card mb-16">
@@ -77,6 +79,13 @@ export default function ApprovalSection({ r, onDecide }: Props) {
         <span className="card-title"><i className="ti ti-checks" /> {t("Approval")}</span>
       </div>
       <div className="card-body" style={{ display: "flex", flexDirection: "column", gap: 16 }}>
+        {showsRequesterNote && (
+          <div role="note" style={{ display: "flex", gap: 8, alignItems: "flex-start", fontSize: 13, color: "var(--on-variant)", background: "var(--bg-low)", borderRadius: 8, padding: "8px 12px" }}>
+            <i className="ti ti-info-circle" style={{ marginTop: 2 }} />
+            {/* The stage below names its approver, so the note does not repeat it. */}
+            <span>{t("You raised this request, so you cannot approve or reject it. Another approver has to take this step.")}</span>
+          </div>
+        )}
         {stages.length === 0 ? (
           <p style={{ fontSize: 13, color: "var(--on-variant)", margin: 0 }}>{t("No approval stages configured.")}</p>
         ) : (

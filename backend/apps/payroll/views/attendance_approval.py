@@ -1,7 +1,7 @@
 from core.access import can_manage_team
 import logging
 
-from django.db.models import Count, Sum, Q
+from django.db.models import Count, Exists, OuterRef, Sum, Q
 from django.shortcuts import get_object_or_404
 from rest_framework.views import APIView
 from rest_framework.permissions import IsAuthenticated
@@ -71,10 +71,22 @@ class AttendancePendingCyclesView(APIView):
 
         # Only the caller's own assignments, so this is safe for everyone; the Approvals page uses it to decide whether a
         # reporting manager without a team-manager seat gets the Attendance Approval tab. Same rows the sign-off emails go to.
-        from apps.payroll.signoff import pending_signoffs
-        cycle_ids: set = set(pending_signoffs().filter(manager=user).values_list('cycle_id', flat=True))
+        from apps.payroll.signoff import awaits_signoff_from, holds_signoff_permission, pending_signoffs
+        own_cycle_ids: set = set(pending_signoffs().filter(manager=user).values_list('cycle_id', flat=True))
+        cycle_ids: set = set(own_cycle_ids)
+        is_hr = _is_hr(user)
+        # Branch HR holding only payroll.attendance_signoff: the pending cycles of their own branch, never another's.
+        branch_signoff_ids: set = set()
 
-        if _is_hr(user):
+        if not is_hr and holds_signoff_permission(user):
+            branch_obj = _resolve_user_branch(user)
+            if branch_obj is not None:
+                branch_signoff_ids = set(PayrollCycle.objects.filter(
+                    status=PayrollCycle.STATUS_ATTENDANCE_PENDING, branch=branch_obj,
+                ).values_list('id', flat=True))
+                cycle_ids |= branch_signoff_ids
+
+        if is_hr:
             hr_cycles = PayrollCycle.objects.filter(
                 status=PayrollCycle.STATUS_ATTENDANCE_PENDING,
             )
@@ -91,15 +103,24 @@ class AttendancePendingCyclesView(APIView):
                     hr_cycles = hr_cycles.filter(branch=branch_obj)
             cycle_ids |= set(hr_cycles.values_list('id', flat=True))
 
-        cycles = PayrollCycle.objects.filter(
+        cycles = list(PayrollCycle.objects.filter(
             id__in=cycle_ids,
             status=PayrollCycle.STATUS_ATTENDANCE_PENDING,
+        ).annotate(
+            has_manager_rows=Exists(ManagerAttendanceApproval.objects.filter(cycle=OuterRef('pk'))),
         ).select_related(
             'created_by', 'attendance_approved_by_l1', 'attendance_approved_by_l2',
-        ).order_by('-cycle_start')
+        ).order_by('-cycle_start'))
 
-        serializer = PayrollCycleSerializer(cycles, many=True)
-        return success('Pending attendance approval cycles.', serializer.data)
+        rows = PayrollCycleSerializer(cycles, many=True).data
+        for row, cycle in zip(rows, cycles):
+            # Lets the My Approvals overview count what needs this person now, not just what they can see: HR sees every cycle in
+            # scope, most of them still waiting on managers.
+            row['awaits_me'] = awaits_signoff_from(
+                cycle, has_open_own_row=cycle.id in own_cycle_ids, is_hr=is_hr or cycle.id in branch_signoff_ids,
+                has_manager_rows=cycle.has_manager_rows, l2_only=not is_hr,
+            )
+        return success('Pending attendance approval cycles.', rows)
 
 
 class CycleAttendanceSummaryView(APIView):
@@ -113,8 +134,11 @@ class CycleAttendanceSummaryView(APIView):
     permission_classes = [IsAuthenticated]
 
     def get(self, request, pk):
+        from apps.payroll.signoff import signs_as_branch_hr
+
         cycle = get_object_or_404(PayrollCycle, pk=pk)
-        if not (_can_view_approvals(request.user) or _is_assigned_to(request.user, cycle)):
+        as_branch_hr = signs_as_branch_hr(request.user, cycle)
+        if not (_can_view_approvals(request.user) or _is_assigned_to(request.user, cycle) or as_branch_hr):
             return error('Access denied.', http_status=403)
 
         from apps.attendance.models import AttendanceRecord
@@ -124,7 +148,10 @@ class CycleAttendanceSummaryView(APIView):
             employee__is_active=True,
         ).select_related('employee')
 
-        if not _is_hr(request.user):
+        if as_branch_hr:
+            # Branch HR signs off the whole branch, so they see its people, and only them.
+            records = records.filter(employee__branch=cycle.branch.branch_name)
+        elif not _is_hr(request.user):
             # Always scope to direct reportees — a manager with no reportees
             # configured must see an empty table, never every employee.
             records = records.filter(employee__reporting_manager=request.user)
@@ -155,13 +182,15 @@ class CycleAttendanceSummaryView(APIView):
         # Per-manager approval rows for this cycle
         mgr_rows = ManagerAttendanceApproval.objects.filter(
             cycle=cycle,
-        ).select_related('manager')
+        ).select_related('manager', 'approved_on_behalf_by')
         mgr_serializer = ManagerAttendanceApprovalSerializer(mgr_rows, many=True)
         total_mgrs    = mgr_rows.count()
         approved_mgrs = mgr_rows.filter(approved_at__isnull=False).count()
         current_user_pending = mgr_rows.filter(
             manager=request.user, approved_at__isnull=True,
         ).exists()
+        from apps.payroll.attendance_override import override_available
+        from apps.payroll.signoff import approval_reason_required
 
         cycle_data = {
             'id':                  str(cycle.id),
@@ -181,6 +210,10 @@ class CycleAttendanceSummaryView(APIView):
             'mgr_total_count':         total_mgrs,
             'mgr_all_approved':        total_mgrs > 0 and approved_mgrs == total_mgrs,
             'current_user_pending':    current_user_pending,
+            # A super admin may close L1 for the managers still to sign (their own open row, if any, comes first).
+            'l1_override_available':   not current_user_pending and override_available(request.user, cycle),
+            # A super admin's approval needs a reason at either level (signoff.approval_reason_required).
+            'reason_required':         approval_reason_required(request.user),
         }
 
         employees = [
@@ -211,8 +244,11 @@ class CycleEmployeeDailyView(APIView):
     permission_classes = [IsAuthenticated]
 
     def get(self, request, pk, employee_pk):
+        from apps.payroll.signoff import signs_as_branch_hr
+
         cycle = get_object_or_404(PayrollCycle, pk=pk)
-        if not (_can_view_approvals(request.user) or _is_assigned_to(request.user, cycle)):
+        as_branch_hr = signs_as_branch_hr(request.user, cycle)
+        if not (_can_view_approvals(request.user) or _is_assigned_to(request.user, cycle) or as_branch_hr):
             return error('Access denied.', http_status=403)
 
         import uuid as _uuid_mod
@@ -227,8 +263,11 @@ class CycleEmployeeDailyView(APIView):
         if not employee:
             return error('Employee not found.', http_status=404)
 
-        # Managers (and assigned sign-off holders) can only drill into their own direct reportees
-        if not _is_hr(request.user):
+        # Branch HR can drill into anyone in the cycle's branch; managers (and assigned sign-off holders) only their direct reportees
+        if as_branch_hr:
+            if (employee.branch or '').strip() != cycle.branch.branch_name:
+                return error('Access denied.', http_status=403)
+        elif not _is_hr(request.user):
             if employee.reporting_manager_id != request.user.pk:
                 return error('Access denied.', http_status=403)
 

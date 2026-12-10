@@ -88,6 +88,8 @@ export const API = {
     approverOptions: "/employees/approver-options/",
     approverAssignments: (id: string) => `/employees/${id}/approver-assignments/`,
     myApprovals: "/employees/me/approvals/",
+    mySkills: "/employees/me/skills/",
+    mySkill: (id: string) => `/employees/me/skills/${id}/`,
     documents: (id: string) => `/employees/${id}/documents/`,
     photo: (id: string) => `/employees/${id}/photo/`,
     customFileFields: (id: string) => `/employees/${id}/custom-file-fields/`,
@@ -476,6 +478,15 @@ export const API = {
     // One summary per client-side face-capture camera session (numbers only, fire-and-forget).
     faceCaptureTelemetry: "/attendance/face-capture-telemetry/",
 
+    // Face ID upgrade (Dec 2026): turn challenge, capture signals, punch patterns, HR view of extra references.
+    faceChallenge: "/attendance/face-challenge/",
+    faceCaptureSignals: "/attendance/face-capture-signals/",
+    faceAnomalies: (days = 7, page = 1) => `/attendance/face-anomalies/?days=${days}${page > 1 ? `&page=${page}` : ""}`,
+    faceTemplates: {
+      list:       (employeeUuid: string, page = 1) => `/attendance/face-templates/?employee=${encodeURIComponent(employeeUuid)}${page > 1 ? `&page=${page}` : ""}`,
+      deactivate: (templateId: string) => `/attendance/face-templates/${templateId}/deactivate/`,
+    },
+
     // Weekly Off Patterns (Settings) — existing backend CRUD, newly exposed to the frontend
     weeklyDayPolicies: "/attendance/weekly-days/",
     weeklyDayPolicy: (id: string) => `/attendance/weekly-days/${id}/`,
@@ -617,6 +628,7 @@ export const API = {
     // Employee salary config (CTC)
     salarySetup: "/payroll/salary-setup/",
     salarySetupSummary: "/payroll/salary-setup/summary/",
+    salarySetupPayrollStatus: (employeeUuid: string) => `/payroll/salary-setup/${employeeUuid}/payroll-status/`,
     employeeSalary: "/payroll/employee-salary/",
     employeeSalaryDetail: (id: string) => `/payroll/employee-salary/${id}/`,
     employeeSalaryHistory: (employeeId: string) => `/payroll/employee-salary/history/${employeeId}/`,
@@ -636,6 +648,10 @@ export const API = {
     salaryTransferStatus: (id: string) => `/payroll/cycles/${id}/salary-transfer/status/`,
     salaryTransferConfirm: (id: string) => `/payroll/cycles/${id}/salary-transfer/confirm/`,
     salaryTransferDownload: (id: string) => `/payroll/cycles/${id}/salary-transfer/download/`,
+    // Payroll committee (L1) approval of a calculated payroll
+    committeePending: "/payroll/committee/pending/",
+    committeeStatus: (id: string) => `/payroll/cycles/${id}/committee/`,
+    committeeDecide: (id: string) => `/payroll/cycles/${id}/committee/decide/`,
     cancelCycle: (id: string) => `/payroll/cycles/${id}/cancel/`,
     cycleEcr:     (id: string) => `/payroll/cycles/${id}/ecr/`,
     cycleEcrPdf:  (id: string) => `/payroll/cycles/${id}/ecr/pdf/`,

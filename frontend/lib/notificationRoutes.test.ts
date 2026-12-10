@@ -20,6 +20,14 @@ describe("notificationRoute", () => {
     expect(notificationRoute({ module: "leave", reference_id: "employee:1" })).toBe("/dashboard/ess?tab=leave")
     expect(notificationRoute({ module: "payroll", reference_id: "" })).toBe(MODULE_ROUTES.payroll)
   })
+  it("opens Approvals > Payslip Queries for a new payslip query, and the employee's own payslips for theirs", () => {
+    expect(notificationRoute({ module: "payroll", reference_id: "payslip-query:abc", notification_type: "payslip_query_raised", is_for_approver: true }))
+      .toBe("/dashboard/approvals?section=payslip_queries")
+    expect(notificationRoute({ module: "payroll", reference_id: "payslip:abc", notification_type: "payslip_ready", is_for_approver: false }))
+      .toBe(MODULE_ROUTES.payroll)
+    expect(notificationRoute({ module: "payroll", reference_id: "payslip:abc", notification_type: "payslip_query_answered", is_for_approver: false }))
+      .toBe(MODULE_ROUTES.payroll)
+  })
   it("opens the announcement a notification is about in the employee workspace", () => {
     expect(notificationRoute({ module: "announcement", reference_id: "12" })).toBe("/dashboard/ess?tab=announcements&announcement=12")
   })
@@ -83,6 +91,14 @@ describe("notificationRoute: the current screens, never the old standalone pages
     expect(notificationRoute({ ...signoff, is_for_approver: true })).toBe("/dashboard/approvals?section=attendance")
     // Sent before these notices were flagged for the approver: still the sign-off screen.
     expect(notificationRoute({ ...signoff, is_for_approver: false })).toBe("/dashboard/approvals?section=attendance")
+  })
+
+  it("opens Approvals > Payroll Committee for a payroll to review, and the payroll page for the committee's decision", () => {
+    const committee = { module: "payroll", notification_type: "payroll_approval" } as const
+    expect(notificationRoute({ ...committee, reference_id: "committee:cycle-1", is_for_approver: true }))
+      .toBe("/dashboard/approvals?section=payroll_committee")
+    expect(notificationRoute({ ...committee, reference_id: "committee-decision:cycle-1", is_for_approver: false }))
+      .toBe("/dashboard/payroll")
   })
 
   it("opens the approvals screens for a request that is waiting for the approver (an admin or manager)", () => {

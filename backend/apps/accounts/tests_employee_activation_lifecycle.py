@@ -40,7 +40,7 @@ def smtp_to_outbox():
 
 
 def jwt_claims(client: APIClient) -> dict:
-    part = client.cookies['royal_access_token'].value.split('.')[1]
+    part = client.cookies['aira_access_token'].value.split('.')[1]
     return json.loads(base64.urlsafe_b64decode(part + '=' * (-len(part) % 4)))
 
 
@@ -100,7 +100,7 @@ class ActivationLifecycleTests(_ImportCase):
         for guess in ('Fresh-Pass-1', 'password', self.employee.email.split('@')[0]):
             _client, response = self.login(guess)
             self.assertIn(response.status_code, (400, 401), guess)
-        self.assertNotIn('royal_access_token', _client.cookies)
+        self.assertNotIn('aira_access_token', _client.cookies)
 
     def test_sending_the_invitation_does_not_activate_anything(self):
         token = self.send_invitation()

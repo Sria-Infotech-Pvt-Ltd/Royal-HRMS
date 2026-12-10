@@ -9,6 +9,8 @@ import { API } from "@/lib/api/endpoints";
 import Modal from "@/components/Modal";
 import ConfirmModal from "@/components/ConfirmModal";
 import type { CompanyAllowance, PayrollSettings, SalaryStructure, SalaryStructureListItem, SalaryComponent } from "@/types/payroll";
+import EditSalaryComponentModal from "./EditSalaryComponentModal";
+import { CALCULATION_OPTIONS, Field, ModalError, ReleasedPayrollNote, serverMessage } from "./salaryComponentFormParts";
 
 const CALC_LABEL: Record<string, string> = {
   percentage_of_ctc:   "% of CTC",
@@ -64,6 +66,7 @@ export default function SalaryStructuresTab() {
     useFetch<CompanyAllowance[]>(API.payroll.allowances);
   const { data: payrollSettings } = useFetch<PayrollSettings>(API.payroll.settings);
   const canDelete = usePermission("payroll.delete");
+  const canEdit = usePermission("payroll.edit");
 
   const [selectedId, setSelectedId] = useState<string | null>(null);
 
@@ -88,13 +91,17 @@ export default function SalaryStructuresTab() {
   } | null>(null);
   const [componentEffectiveDate, setComponentEffectiveDate] = useState("");
   const [changeSaving, setChangeSaving] = useState(false);
+  const [editingComponent, setEditingComponent] = useState<SalaryComponent | null>(null);
 
   // Sidebar item (name, default flag) from the list; components from the detail
   const selectedItem = structures?.find(s => s.id === selectedId) ?? null;
   const components   = selectedDetail?.components ?? [];
   const activeAllowances = (allowances ?? []).filter(allowance => allowance.is_active);
   const selectedAllowance = activeAllowances.find(allowance => allowance.id === selectedAllowanceId);
-  const nextCycleDate = nextPayrollCycleStart(payrollSettings?.cycle_start_day ?? 1);
+  const nextCycleDate = selectedDetail?.next_cycle_start ?? nextPayrollCycleStart(payrollSettings?.cycle_start_day ?? 1);
+  // Any date may be picked; one inside released payroll ("" = none released yet) gets a warning.
+  const releasedUntil = selectedDetail?.released_payroll_until ?? "";
+  const releasedNote = t("Payroll up to {date} has already been released; those payslips stay as issued. Recompute any open payroll to use this change.", { date: releasedUntil });
 
   function flash(text: string, isError = false) {
     setMsg({ text, isError });
@@ -192,8 +199,8 @@ export default function SalaryStructuresTab() {
       setShowAddComp(false);
       refetchDetail();
       flash(t("Component added."));
-    } catch {
-      flash(t("Failed to add component."), true);
+    } catch (err: unknown) {
+      flash(serverMessage(err, t("Failed to add component.")), true);
     } finally {
       setSaving(false);
     }
@@ -236,8 +243,8 @@ export default function SalaryStructuresTab() {
       setPendingComponentChange(null);
       refetchDetail();
       flash(t("Component change scheduled for {date}.", { date: componentEffectiveDate }));
-    } catch {
-      flash(t("Could not schedule this component change."), true);
+    } catch (err: unknown) {
+      flash(serverMessage(err, t("Could not schedule this component change.")), true);
     } finally {
       setChangeSaving(false);
     }
@@ -330,6 +337,7 @@ export default function SalaryStructuresTab() {
                   type="button"
                   onClick={() => {
                     setShowAddComp(true);
+                    setMsg(null);
                     refetchAllowances();
                     setSelectedAllowanceId("");
                     setCompForm(EMPTY_COMP);
@@ -352,7 +360,7 @@ export default function SalaryStructuresTab() {
                 <table className="w-full text-sm">
                   <thead>
                     <tr className="bg-[var(--bg-mid)] border-b border-[var(--outline-v)]">
-                      {["Component", "Type", "Calc", "Value", "Taxable", "Effective from", "Order", "Status"].map(h => (
+                      {["Component", "Type", "Calc", "Value", "Taxable", "Effective from", "Order", "Status", ...(canEdit ? ["Actions"] : [])].map(h => (
                         <th key={h} className="text-left text-[11px] font-semibold text-[var(--on-variant)] uppercase tracking-wider px-4 py-3 whitespace-nowrap">{t(h)}</th>
                       ))}
                     </tr>
@@ -377,7 +385,20 @@ export default function SalaryStructuresTab() {
                             : `${comp.value}%`}
                         </td>
                         <td className="px-4 py-3 text-[12px] text-[var(--on-variant)]">{comp.is_taxable ? t("Yes") : t("No")}</td>
-                        <td className="px-4 py-3 text-[12px] text-[var(--on-variant)]">{comp.effective_from}</td>
+                        <td className="px-4 py-3 text-[12px] text-[var(--on-variant)] whitespace-nowrap">
+                          {canEdit ? (
+                            <button
+                              type="button"
+                              onClick={() => setEditingComponent(comp)}
+                              title={t("Change the effective date of {name}", { name: comp.name })}
+                              aria-label={t("Change the effective date of {name}", { name: comp.name })}
+                              className="inline-flex items-center gap-1.5 rounded px-1.5 py-0.5 -mx-1.5 hover:bg-[var(--info-c)] hover:text-[var(--info)] transition-colors"
+                            >
+                              {comp.effective_from}
+                              <i className="ti ti-calendar-event text-[13px]" aria-hidden="true" />
+                            </button>
+                          ) : comp.effective_from}
+                        </td>
                         <td className="px-4 py-3">
                           <div className="flex items-center gap-1">
                             <button
@@ -420,11 +441,24 @@ export default function SalaryStructuresTab() {
                             {comp.is_active ? t("Active") : t("Inactive")}
                           </button>
                         </td>
+                        {canEdit && (
+                          <td className="px-4 py-3">
+                            <button
+                              type="button"
+                              onClick={() => setEditingComponent(comp)}
+                              aria-label={t("Edit {name}", { name: comp.name })}
+                              title={t("Edit {name}", { name: comp.name })}
+                              className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[12px] font-semibold text-[var(--info)] hover:bg-[var(--info-c)] transition-colors"
+                            >
+                              <i className="ti ti-pencil" /> {t("Edit")}
+                            </button>
+                          </td>
+                        )}
                       </tr>
                     ))}
                     {components.length === 0 && (
                       <tr>
-                        <td colSpan={8} className="px-4 py-8 text-center text-[var(--outline)] text-sm">{t("No components yet — click \"Add Component\" above")}</td>
+                        <td colSpan={canEdit ? 9 : 8} className="px-4 py-8 text-center text-[var(--outline)] text-sm">{t("No components yet — click \"Add Component\" above")}</td>
                       </tr>
                     )}
                   </tbody>
@@ -522,6 +556,7 @@ export default function SalaryStructuresTab() {
           }
         >
           <div className="flex flex-col gap-4">
+            <ModalError text={msg?.isError ? msg.text : null} />
             <div className="grid grid-cols-2 gap-3">
               <Field label={t("Type")}>
                 <select
@@ -547,12 +582,9 @@ export default function SalaryStructuresTab() {
                   }}
                   className="w-full rounded-lg border border-[var(--outline-v)] px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[var(--info)] field-select"
                 >
-                  <option value="percentage_of_ctc">{t("% of CTC")}</option>
-                  <option value="percentage_of_basic">{t("% of Basic")}</option>
-                  <option value="percentage_of_basic_plus_da">{t("% of Basic + DA")}</option>
-                  <option value="fixed">{t("Fixed Amount")}</option>
-                  <option value="balance_to_ctc">{t("Balances earnings to CTC")}</option>
-                  <option value="metro_hra_of_basic">{t("Metro HRA (50%/40% of Basic)")}</option>
+                  {CALCULATION_OPTIONS.map(option => (
+                    <option key={option.value} value={option.value}>{t(option.label)}</option>
+                  ))}
                 </select>
               </Field>
             </div>
@@ -631,14 +663,15 @@ export default function SalaryStructuresTab() {
             <Field label={t("Effective from")}>
               <input
                 type="date"
-                min={nextCycleDate}
                 value={componentEffectiveDate || nextCycleDate}
                 onChange={event => setComponentEffectiveDate(event.target.value)}
                 className="w-full rounded-lg border border-[var(--outline-v)] px-3 py-2 text-sm"
               />
               <span className="text-[11px] text-[var(--on-variant)]">
-                {t("Defaults to the next payroll cycle; issued payslips are not recalculated.")}
+                {t("Defaults to the next payroll cycle; issued payslips are not recalculated.")}{" "}
+                {t("You can pick any earlier or later date.")}
               </span>
+              <ReleasedPayrollNote date={componentEffectiveDate || nextCycleDate} releasedUntil={releasedUntil} text={releasedNote} />
             </Field>
             <div className="flex items-center gap-2 py-1">
               <input
@@ -665,7 +698,7 @@ export default function SalaryStructuresTab() {
               <button
                 className="btn btn-filled"
                 onClick={saveComponentChange}
-                disabled={changeSaving || !componentEffectiveDate || componentEffectiveDate < nextCycleDate}
+                disabled={changeSaving || !componentEffectiveDate}
               >
                 {changeSaving ? t("Scheduling…") : t("Schedule change")}
               </button>
@@ -673,6 +706,7 @@ export default function SalaryStructuresTab() {
           }
         >
           <div className="flex flex-col gap-4">
+            <ModalError text={msg?.isError ? msg.text : null} />
             <p className="text-sm leading-relaxed text-[var(--on-variant)]">
               {pendingComponentChange.orderedIds
                 ? t("The new component order will apply to {count} affected employee(s).", { count: pendingComponentChange.component.affected_employee_count })
@@ -683,17 +717,33 @@ export default function SalaryStructuresTab() {
             <Field label={t("Effective from")}>
               <input
                 type="date"
-                min={nextCycleDate}
                 value={componentEffectiveDate}
                 onChange={event => setComponentEffectiveDate(event.target.value)}
                 className="w-full rounded-lg border border-[var(--outline-v)] px-3 py-2 text-sm"
               />
               <span className="text-[11px] text-[var(--on-variant)]">
-                {t("Default: next payroll cycle start ({date}).", { date: nextCycleDate })}
+                {t("Default: next payroll cycle start ({date}).", { date: nextCycleDate })}{" "}
+                {t("You can pick any earlier or later date.")}
               </span>
+              <ReleasedPayrollNote date={componentEffectiveDate} releasedUntil={releasedUntil} text={releasedNote} />
             </Field>
           </div>
         </Modal>
+      )}
+      {editingComponent && selectedId && (
+        <EditSalaryComponentModal
+          key={editingComponent.id}
+          structureId={selectedId}
+          component={editingComponent}
+          nextCycleDate={nextCycleDate}
+          releasedUntil={releasedUntil}
+          onClose={() => setEditingComponent(null)}
+          onSaved={effectiveFrom => {
+            setEditingComponent(null);
+            refetchDetail();
+            flash(t("Component change scheduled for {date}.", { date: effectiveFrom }));
+          }}
+        />
       )}
       {showDeleteConfirm && selectedItem && (
         <ConfirmModal
@@ -706,17 +756,6 @@ export default function SalaryStructuresTab() {
           onCancel={() => setShowDeleteConfirm(false)}
         />
       )}
-    </div>
-  );
-}
-
-function Field({ label, children, required }: { label: string; children: React.ReactNode; required?: boolean }) {
-  return (
-    <div>
-      <label className="block text-[12px] font-semibold text-[var(--on-bg)] mb-1.5">
-        {label}{required && <span className="text-[var(--error)] ml-0.5">*</span>}
-      </label>
-      {children}
     </div>
   );
 }

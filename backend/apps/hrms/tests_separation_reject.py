@@ -162,3 +162,42 @@ class SegregationOfDutiesTests(TestCase):
     def test_the_override_is_off_by_default(self):
         from django.conf import settings
         self.assertFalse(settings.SEPARATION_ALLOW_REQUESTER_APPROVAL)
+
+    def _screen_flags(self, user):
+        """What the detail page is told: the stage's and clearance's button flags, and the requester note's flag."""
+        self.client.force_authenticate(user=user)
+        detail = self.client.get(reverse('separation-request-detail', args=[self.request_row.id])).json()['data']
+        clearances = self.client.get(reverse('separation-clearance-list', args=[self.request_row.id])).json()['data']
+        return {
+            'stage': detail['approval_stages'][0]['can_action'], 'can_approve': detail['can_approve'],
+            'can_delete': detail['can_delete'], 'clearance': clearances[0]['can_action'],
+            'is_requester_blocked': detail['is_requester_blocked'],
+        }
+
+    def test_the_requester_is_not_offered_buttons_the_server_refuses(self):
+        # The bug: the requester saw Approve/Reject, filled in a comment, and was then refused with "You submitted this…".
+        self.assertEqual(self._screen_flags(self.admin), {
+            'stage': False, 'can_approve': False, 'can_delete': False, 'clearance': False, 'is_requester_blocked': True,
+        })
+
+    def test_another_approver_still_gets_the_buttons(self):
+        self.assertEqual(self._screen_flags(self.other), {
+            'stage': True, 'can_approve': True, 'can_delete': True, 'clearance': True, 'is_requester_blocked': False,
+        })
+
+    def test_with_the_override_on_the_requester_gets_the_buttons_back(self):
+        from django.test import override_settings
+        with override_settings(SEPARATION_ALLOW_REQUESTER_APPROVAL=True):
+            flags = self._screen_flags(self.admin)
+        self.assertEqual(flags, {
+            'stage': True, 'can_approve': True, 'can_delete': True, 'clearance': True, 'is_requester_blocked': False,
+        })
+
+    def test_the_requester_cannot_reject_from_the_list_either(self):
+        # The list's quick Reject relied on the same check, so it used to let the requester past the requester ≠ approver rule.
+        self.client.force_authenticate(user=self.admin)
+        url = reverse('separation-request-detail', args=[self.request_row.id])
+        response = self.client.patch(url, {'action': 'reject', 'reason': 'Raised in error.'}, format='json')
+        self.assertEqual(response.status_code, 403, response.json())
+        self.request_row.refresh_from_db()
+        self.assertEqual(self.request_row.status, SEP_PENDING)

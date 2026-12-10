@@ -23,7 +23,7 @@ PERMISSIONS = ['employees.view', 'recruitment.view', 'payroll.view']
 
 def _client_for(user) -> APIClient:
     client = APIClient()
-    client.cookies['royal_access_token'] = str(RoleBasedRefreshToken.for_user(user).access_token)
+    client.cookies['aira_access_token'] = str(RoleBasedRefreshToken.for_user(user).access_token)
     return client
 
 

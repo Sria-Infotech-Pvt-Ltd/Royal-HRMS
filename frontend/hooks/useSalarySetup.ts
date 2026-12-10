@@ -48,5 +48,13 @@ export function useSalarySetup() {
     return { message: response.data.message ?? tr("Salary saved."), isUnchanged: !!response.data.data?.unchanged };
   }, [refetchList, refetchSummary]);
 
-  return { list, summary, search, setSearch, status, changeStatus, page, setPage, save };
+  /** Includes an employee in payroll (active) or leaves them out (inactive); resolves to the server's message. */
+  const setPayrollActive = useCallback(async (employeeUuid: string, isActive: boolean): Promise<string> => {
+    const response = await clientApi.post<{ message?: string }>(API.payroll.salarySetupPayrollStatus(employeeUuid), { is_active: isActive });
+    refetchList();
+    refetchSummary();
+    return response.data.message ?? tr("Saved.");
+  }, [refetchList, refetchSummary]);
+
+  return { list, summary, search, setSearch, status, changeStatus, page, setPage, save, setPayrollActive };
 }

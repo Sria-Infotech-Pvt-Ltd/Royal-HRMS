@@ -25,6 +25,7 @@ import FaceRegistrationModal from "@/components/FaceRegistrationModal";
 import ProfilePhotoModal from "@/components/ProfilePhotoModal";
 import SeparationCard from "./_components/SeparationCard";
 import ProfileDocumentsCard from "./ProfileDocumentsCard";
+import ProfileSkillsCard from "./ProfileSkillsCard";
 import ProfileFaceIdCard from "./ProfileFaceIdCard";
 import { formatDate } from "@/lib/formatDate";
 import { useT } from "@/hooks/useI18n";
@@ -228,6 +229,9 @@ export default function ProfileClient({ session }: { session: SessionPayload }) 
         uploadingDocType={uploadingDocType}
         onUploadDocument={handleUploadDocument}
       />
+
+      {/* ── Skills & Certificates — added one by one, true self-service ── */}
+      <ProfileSkillsCard />
 
       {/* ── Face ID — true self-service, no approval needed ── */}
       {!faceTabHidden && (

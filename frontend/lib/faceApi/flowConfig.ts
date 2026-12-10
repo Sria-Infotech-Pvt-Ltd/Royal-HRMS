@@ -25,3 +25,28 @@ export const FACE_FLOW_V2: boolean = process.env.NEXT_PUBLIC_FACE_FLOW_V2 !== "0
 export function isFaceLoaderV2(): boolean {
   return process.env.NEXT_PUBLIC_FACE_LOADER_V2 !== "0";
 }
+
+// Per-frame detector-confidence bar for PUNCH-TIME capture only (registration always keeps 0.8: a stored reference
+// must be the cleanest possible picture). Production data (face_clockin_report, Dec 2026) showed `detection_low` as
+// 62% of rejected punch frames while the server still matched 96.8% of the faces it received - the bar was stricter
+// than identity needs. It only asks "is this clearly a face"; who the face belongs to is still decided on the server
+// (0.60 limit, 0.55-0.60 rejection band, liveness, anti-replay, lockout - none of which this touches).
+//
+// Default 0.8 = unchanged behaviour. After a week of `capture gate scores` in face_clockin_report, set
+// NEXT_PUBLIC_FACE_VERIFY_MIN_DETECTION (e.g. 0.7) at build time. Clamped to [0.6, 0.8]; anything else -> 0.8.
+export const VERIFY_MIN_DETECTION_FLOOR = 0.6;
+export const VERIFY_MIN_DETECTION_DEFAULT = 0.8;
+
+export function verifyMinDetectionScore(raw: string | undefined = process.env.NEXT_PUBLIC_FACE_VERIFY_MIN_DETECTION): number {
+  const value = Number.parseFloat(raw ?? "");
+  if (!Number.isFinite(value)) return VERIFY_MIN_DETECTION_DEFAULT;
+  if (value < VERIFY_MIN_DETECTION_FLOOR || value > VERIFY_MIN_DETECTION_DEFAULT) return VERIFY_MIN_DETECTION_DEFAULT;
+  return value;
+}
+
+// Directed head turn for Punch In / Punch Out (plan Phase 2): the server names "left" or "right" per capture session
+// and only a turn that way passes (lib/faceApi/turnChallenge.ts, liveness.ts). OFF unless NEXT_PUBLIC_FACE_DIRECTED_TURN
+// is exactly "1". Switch this on first, then the server's FACE_DIRECTED_TURN_CHALLENGE (which refuses punches without).
+export function isDirectedTurnEnabled(raw: string | undefined = process.env.NEXT_PUBLIC_FACE_DIRECTED_TURN): boolean {
+  return raw === "1";
+}

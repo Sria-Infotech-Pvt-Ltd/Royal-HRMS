@@ -111,14 +111,16 @@ def create_overtime(data: dict, created_by, employee_ids: list[str] | None = Non
     if employee_ids is not None and str(employee.pk) not in {str(i) for i in employee_ids}:
         raise ValueError(f"Employee '{data['employee_id']}' not found.")
 
-    approved_by = None
-    if data.get('approved_by'):
-        try:
-            approved_by = User.objects.get(
-                Q(employee_id=data['approved_by']) | Q(full_name__iexact=data['approved_by'])
-            )
-        except User.DoesNotExist:
-            pass
+    # The approver is mandatory, like the employee: an unknown one is refused
+    # rather than silently saving the entry as Pending with no approver.
+    if not data.get('approved_by'):
+        raise ValueError('Please select an approver.')
+    try:
+        approved_by = User.objects.get(
+            Q(employee_id=data['approved_by']) | Q(full_name__iexact=data['approved_by'])
+        )
+    except User.DoesNotExist:
+        raise ValueError(f"Approver '{data['approved_by']}' not found.")
 
     start: datetime.time = data['ot_start']
     end:   datetime.time = data['ot_end']
@@ -142,7 +144,7 @@ def create_overtime(data: dict, created_by, employee_ids: list[str] | None = Non
             ot_amount=ot_amount,
             reason=data.get('reason', ''),
             approved_by=approved_by,
-            status=AttendanceOvertime.STATUS_APPROVED if approved_by else AttendanceOvertime.STATUS_PENDING,
+            status=AttendanceOvertime.STATUS_APPROVED,
             created_by=created_by,
         )
 

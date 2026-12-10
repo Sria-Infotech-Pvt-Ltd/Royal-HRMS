@@ -219,7 +219,11 @@ class OvertimeWriteSerializer(serializers.Serializer):
     )
     ot_start    = serializers.TimeField()
     ot_end      = serializers.TimeField()
-    approved_by = serializers.CharField(required=False, allow_blank=True, default='')
+    # Mandatory, like employee_id: every OT entry must name who approved it.
+    approved_by = serializers.CharField(error_messages={
+        'required': 'Please select an approver.',
+        'blank':    'Please select an approver.',
+    })
     reason      = serializers.CharField(max_length=500, required=False, allow_blank=True, default='')
 
     def validate(self, attrs: dict) -> dict:

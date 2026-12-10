@@ -32,10 +32,10 @@ class LoginFlowTests(TestCase):
             format='json',
         )
         self.assertEqual(resp.status_code, 200)
-        self.assertIn('royal_access_token', resp.cookies)
-        self.assertIn('royal_refresh_token', resp.cookies)
-        self.assertTrue(resp.cookies['royal_access_token']['httponly'])
-        self.assertEqual(resp.cookies['royal_access_token']['samesite'], 'Lax')
+        self.assertIn('aira_access_token', resp.cookies)
+        self.assertIn('aira_refresh_token', resp.cookies)
+        self.assertTrue(resp.cookies['aira_access_token']['httponly'])
+        self.assertEqual(resp.cookies['aira_access_token']['samesite'], 'Lax')
         self.assertTrue(
             AuditLog.objects.filter(user=self.user, action='login').exists()
         )
@@ -105,13 +105,13 @@ class TokenRefreshTests(TestCase):
             {'email': 'refresh@test.com', 'password': 'CorrectPass123!'},
             format='json',
         )
-        self.refresh_cookie = login_resp.cookies['royal_refresh_token'].value
+        self.refresh_cookie = login_resp.cookies['aira_refresh_token'].value
 
     def test_refresh_with_valid_cookie_issues_new_access_cookie(self):
-        self.client.cookies['royal_refresh_token'] = self.refresh_cookie
+        self.client.cookies['aira_refresh_token'] = self.refresh_cookie
         resp = self.client.post(reverse('token-refresh'), {}, format='json')
         self.assertEqual(resp.status_code, 200)
-        self.assertIn('royal_access_token', resp.cookies)
+        self.assertIn('aira_access_token', resp.cookies)
 
     def test_refresh_without_cookie_is_rejected(self):
         # setUp's login already left a refresh cookie on self.client — use a
@@ -229,12 +229,12 @@ class ChangePasswordTests(TestCase):
             {'email': 'change@test.com', 'password': 'OldPass123!'},
             format='json',
         )
-        self.access_cookie = login_resp.cookies['royal_access_token'].value
-        self.refresh_cookie = login_resp.cookies['royal_refresh_token'].value
+        self.access_cookie = login_resp.cookies['aira_access_token'].value
+        self.refresh_cookie = login_resp.cookies['aira_refresh_token'].value
 
     def test_change_password_blacklists_old_refresh_token(self):
-        self.client.cookies['royal_access_token'] = self.access_cookie
-        self.client.cookies['royal_refresh_token'] = self.refresh_cookie
+        self.client.cookies['aira_access_token'] = self.access_cookie
+        self.client.cookies['aira_refresh_token'] = self.refresh_cookie
 
         resp = self.client.post(
             reverse('change-password'),
@@ -249,7 +249,7 @@ class ChangePasswordTests(TestCase):
 
         # The refresh token issued at login must no longer work.
         refresh_client = APIClient()
-        refresh_client.cookies['royal_refresh_token'] = self.refresh_cookie
+        refresh_client.cookies['aira_refresh_token'] = self.refresh_cookie
         refresh_resp = refresh_client.post(reverse('token-refresh'), {}, format='json')
         self.assertEqual(refresh_resp.status_code, 401)
 

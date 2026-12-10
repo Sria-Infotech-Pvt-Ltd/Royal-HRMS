@@ -43,8 +43,8 @@ describe("FACE_FLOW_V2 selects the flow", () => {
     const { flag, params, light } = await paramsFor("0");
     expect(flag).toBe(false);
     expect(params).toEqual({
-      stableFramesToStartLiveness: 10, livenessTimeoutMs: 12000, multiFrameIntervalMs: 350,
-      readinessGate: false, luminanceSampling: false, cameraBoost: false, guideOval: false,
+      stableFramesToStartLiveness: 10, livenessTimeoutMs: 12000, livenessExtendedTimeoutMs: 12000, multiFrameIntervalMs: 350,
+      readinessGate: false, luminanceSampling: false, cameraBoost: false, guideOval: false, poseSettle: false,
     });
     expect(light).toEqual({ screenLight: false, fillLight: false });
   });
@@ -53,8 +53,8 @@ describe("FACE_FLOW_V2 selects the flow", () => {
     const { flag, params, light } = await paramsFor("1");
     expect(flag).toBe(true);
     expect(params).toEqual({
-      stableFramesToStartLiveness: 5, livenessTimeoutMs: 9000, multiFrameIntervalMs: 250,
-      readinessGate: true, luminanceSampling: true, cameraBoost: true, guideOval: true,
+      stableFramesToStartLiveness: 5, livenessTimeoutMs: 9000, livenessExtendedTimeoutMs: 15000, multiFrameIntervalMs: 250,
+      readinessGate: true, luminanceSampling: true, cameraBoost: true, guideOval: true, poseSettle: true,
     });
     expect(light).toEqual({ screenLight: true, fillLight: true });
   });
@@ -81,5 +81,34 @@ describe("isFaceLoaderV2 (model-loading reliability layer)", () => {
     const { isFaceLoaderV2 } = await import("./flowConfig");
     vi.stubEnv("NEXT_PUBLIC_FACE_LOADER_V2", "0");
     expect(isFaceLoaderV2()).toBe(false);
+  });
+});
+
+describe("verifyMinDetectionScore (punch-time detection bar)", () => {
+  it("defaults to 0.8, i.e. unchanged behaviour", async () => {
+    const { verifyMinDetectionScore } = await import("./flowConfig");
+    expect(verifyMinDetectionScore(undefined)).toBe(0.8);
+    expect(verifyMinDetectionScore("")).toBe(0.8);
+  });
+
+  it("accepts a value between 0.6 and 0.8", async () => {
+    const { verifyMinDetectionScore } = await import("./flowConfig");
+    expect(verifyMinDetectionScore("0.7")).toBe(0.7);
+    expect(verifyMinDetectionScore("0.6")).toBe(0.6);
+    expect(verifyMinDetectionScore("0.8")).toBe(0.8);
+  });
+
+  it("anything outside the safe range or unreadable falls back to 0.8 - it can never be switched off", async () => {
+    const { verifyMinDetectionScore } = await import("./flowConfig");
+    for (const value of ["0", "0.3", "0.59", "0.81", "1", "-1", "abc", "NaN"]) {
+      expect(verifyMinDetectionScore(value), value).toBe(0.8);
+    }
+  });
+
+  it("reads NEXT_PUBLIC_FACE_VERIFY_MIN_DETECTION", async () => {
+    vi.stubEnv("NEXT_PUBLIC_FACE_VERIFY_MIN_DETECTION", "0.7");
+    const { verifyMinDetectionScore } = await import("./flowConfig");
+    expect(verifyMinDetectionScore()).toBe(0.7);
+    vi.unstubAllEnvs();
   });
 });

@@ -58,6 +58,17 @@ class PayrollSettings(models.Model):
     )
     enable_reimbursements = models.BooleanField(default=True)
     enable_bonuses = models.BooleanField(default=True)
+    # Payroll committee review of the CALCULATED pay (apps/payroll/services_committee.py): after Calculation, before payslips go to
+    # employees. Off by default, so an installation that has not named its committee yet keeps running payroll as before. Only a
+    # settings admin may change these two (PayrollSettingsView): a payroll admin could otherwise switch off the check on their own run.
+    committee_approval_enabled = models.BooleanField(
+        default=False,
+        help_text='Calculated payroll must be approved by the payroll committee before payslips are dispatched.',
+    )
+    committee_l1_required_approvals = models.PositiveSmallIntegerField(
+        default=1,
+        help_text='How many committee members must approve a calculated payroll (L1).',
+    )
     basic_pay_visible_lines = models.JSONField(
         default=default_basic_pay_visible_lines,
         help_text='Pay breakup rows visible in the employee Basic Pay editor. Hiding a row does not change its calculations.',
@@ -174,6 +185,14 @@ class StatutoryConfig(models.Model):
         related_name='statutory_config',
     )
 
+    # A company rule, not a statutory one: an employee whose full-month gross is at or below this amount has no PF, ESI,
+    # PT or LWF calculated, neither their own share nor the employer's. 0 (the default) switches it off, so every
+    # deduction follows only its own settings.
+    deduction_free_gross_limit = models.DecimalField(
+        max_digits=12, decimal_places=2, default=0,
+        help_text='Full-month gross at or below this: no PF, ESI, PT or LWF (employee or employer share). 0 = off.',
+    )
+
     # Professional Tax
     pt_applicable = models.BooleanField(default=False)
     # JSON: [{"min": 0, "max": 10000, "amount": 0}, {"min": 10001, "max": 15000, "amount": 110}, ...]
@@ -230,6 +249,11 @@ class StatutoryConfig(models.Model):
 
     def __str__(self):
         return f'StatutoryConfig – {self.state.name}'
+
+    def is_deduction_free(self, full_month_gross):
+        """True when the salary limit is on and this full-month gross is at or below it: no statutory deductions."""
+        limit = self.deduction_free_gross_limit or 0
+        return limit > 0 and full_month_gross <= limit
 
     def compute_pt(self, monthly_gross):
         """Return PT amount for a given monthly gross salary using the slab table."""
@@ -571,6 +595,19 @@ class PayrollCycle(models.Model):
     # reports can tell a self-attestation apart from a third-party review.
     hr_self_approved_at = models.DateTimeField(null=True, blank=True)
 
+    # Who last calculated this cycle's payslips (Process or Recalculate). That person, like the cycle's creator, may not approve
+    # the payroll as a committee member: whoever prepares the pay cannot also approve it (services_committee.py).
+    processed_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True, blank=True,
+        related_name='payroll_cycles_processed',
+    )
+    processed_at = models.DateTimeField(null=True, blank=True)
+    # Set once enough committee members approve the current calculation. Cleared by every recalculation: an approval covers the
+    # figures the committee saw, not later ones.
+    committee_l1_approved_at = models.DateTimeField(null=True, blank=True)
+
     query_window_closes_at = models.DateTimeField(null=True, blank=True)
     paid_at = models.DateTimeField(null=True, blank=True)
     marked_paid_by = models.ForeignKey(
@@ -812,6 +849,14 @@ class ManagerAttendanceApproval(models.Model):
     # attendance for the cycle — distinct from approved_at (which covers their
     # team) so reports can tell a self-attestation apart from a peer review.
     self_approved_at = models.DateTimeField(null=True, blank=True)
+    # Set only when a super admin gave this sign-off on the manager's behalf (apps.payroll.attendance_override); empty means
+    # the manager signed it themselves. `note` then holds the super admin's reason.
+    approved_on_behalf_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True, blank=True,
+        related_name='+',
+    )
     note        = models.TextField(blank=True)
     created_at  = models.DateTimeField(auto_now_add=True)
     updated_at  = models.DateTimeField(auto_now=True)
@@ -1090,6 +1135,8 @@ from apps.payroll.models_gl_journal import GLMapping, JournalEntry  # noqa: E402
 from apps.payroll.models_statutory_file import StatutoryFileTemplate, GeneratedStatutoryFile  # noqa: E402,F401
 # Phase 7B Task K.
 from apps.payroll.models_payslip_template import PayslipTemplate  # noqa: E402,F401
+# Salary Setup: per-employee payroll active / inactive.
+from apps.payroll.models_payroll_status import EmployeePayrollStatus  # noqa: E402,F401
 # Phase 7B Task O.
 from apps.payroll.models_ops_v2 import PayrollOpsV2Entitlement  # noqa: E402,F401
 
@@ -1099,3 +1146,5 @@ from apps.payroll.models_payroll_entry import PayrollEntry, PayrollEntryEmployee
 from apps.payroll.models_tax_previous import PreviousEmployerIncome  # noqa: E402,F401
 from apps.payroll.models_opening_balance import OpeningBalance, OpeningBalanceBatch  # noqa: E402,F401
 from apps.payroll.models_accounting import PayrollJournal, PayrollJournalLine, SlipBankFile, SlipBankTemplate  # noqa: E402,F401
+# Payroll committee (L1) approval of a calculated cycle.
+from apps.payroll.models_committee import PayrollCommitteeDecision  # noqa: E402,F401

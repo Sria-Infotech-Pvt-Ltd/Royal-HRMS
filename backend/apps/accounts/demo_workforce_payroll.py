@@ -55,11 +55,13 @@ def _approve_attendance(client, actor, cycle, can_act_as_any_manager):
                 'approve it in the app, or re-run with --approve-as-any-manager.')
         _call(client, row.manager, 'post', f'/api/payroll/cycles/{cycle.pk}/approve-attendance/', {'level': 'L1'})
     cycle.refresh_from_db()
+    # The actor is usually a super admin, whose approval must carry a reason (apps.payroll.signoff.approval_reason_required).
+    reason = 'Demo payroll run (seed command)'
     if not cycle.attendance_approved_by_l1_id:  # no manager rows existed → HR approves L1 directly
-        _call(client, actor, 'post', f'/api/payroll/cycles/{cycle.pk}/approve-attendance/', {'level': 'L1'})
+        _call(client, actor, 'post', f'/api/payroll/cycles/{cycle.pk}/approve-attendance/', {'level': 'L1', 'comment': reason})
         cycle.refresh_from_db()
     if cycle.status == PayrollCycle.STATUS_ATTENDANCE_PENDING:
-        _call(client, actor, 'post', f'/api/payroll/cycles/{cycle.pk}/approve-attendance/', {'level': 'L2'})
+        _call(client, actor, 'post', f'/api/payroll/cycles/{cycle.pk}/approve-attendance/', {'level': 'L2', 'comment': reason})
 
 
 def _advance(client, actor, cycle, employee_codes, can_act_as_any_manager):

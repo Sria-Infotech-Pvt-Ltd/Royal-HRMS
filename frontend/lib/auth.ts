@@ -1,7 +1,10 @@
 // Client-side auth helpers — run in the browser only.
 
-export const AUTH_COOKIE = "royal_hrms_auth";
-export const USER_COOKIE = "royal_hrms_user";
+// Named royal_hrms_* until 2026-12-08, when they were renamed for AIRA HRMS (the server's token cookies too, see backend
+// apps/accounts/services_session.py). The old names are no longer read; saveAuth and clearAuth delete them.
+export const AUTH_COOKIE = "aira_hrms_auth";
+export const USER_COOKIE = "aira_hrms_user";
+const LEGACY_COOKIES = ["royal_hrms_auth", "royal_hrms_user", "royal_hrms_session_only"];
 
 const COOKIE_MAX_AGE = 60 * 60 * 8; // 8 hours
 
@@ -22,7 +25,11 @@ export interface UserInfo {
 
 // Set while the person signed in with "Remember me" unticked: the marker cookies below are then session cookies too, like
 // the httpOnly token cookies the server set, so closing the browser signs them out completely. Holds no data, only "1".
-const SESSION_ONLY_COOKIE = "royal_hrms_session_only";
+const SESSION_ONLY_COOKIE = "aira_hrms_session_only";
+
+function clearLegacyCookies() {
+  for (const name of LEGACY_COOKIES) document.cookie = `${name}=; path=/; max-age=0`;
+}
 
 function isSessionOnly(): boolean {
   return typeof document !== "undefined" && document.cookie.split("; ").some(row => row === `${SESSION_ONLY_COOKIE}=1`);
@@ -40,12 +47,14 @@ export function saveAuth(user: UserInfo, persistent?: boolean) {
   document.cookie = `${AUTH_COOKIE}=1; path=/${lifetime}; samesite=lax`;
   // User info cookie — lets server components and middleware read name/designation/permissions
   document.cookie = `${USER_COOKIE}=${encodeURIComponent(JSON.stringify(user))}; path=/${lifetime}; samesite=lax`;
+  clearLegacyCookies();
 }
 
 export function clearAuth() {
   document.cookie = `${AUTH_COOKIE}=; path=/; max-age=0`;
   document.cookie = `${USER_COOKIE}=; path=/; max-age=0`;
   document.cookie = `${SESSION_ONLY_COOKIE}=; path=/; max-age=0`;
+  clearLegacyCookies();
 }
 
 export function setOnboardingStatus(newStatus: string) {

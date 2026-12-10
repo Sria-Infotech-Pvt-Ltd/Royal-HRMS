@@ -2,7 +2,7 @@
 WebSocket auth middleware — mirrors apps.accounts.authentication.CookieJWTAuthentication
 for the Channels ASGI stack.
 
-The REST API authenticates via the httpOnly 'royal_access_token' cookie (see
+The REST API authenticates via the httpOnly 'aira_access_token' cookie (see
 CookieJWTAuthentication) rather than Django sessions, so Channels' built-in
 AuthMiddlewareStack (session-based) doesn't apply here — this reads the same
 cookie and validates it with the same SimpleJWT logic instead.
@@ -56,10 +56,11 @@ def _get_user_from_token(raw_token: str):
 
 
 class CookieJWTAuthMiddleware(BaseMiddleware):
-    """Populates scope['user'] from the royal_access_token cookie on the WS handshake."""
+    """Populates scope['user'] from the aira_access_token cookie on the WS handshake."""
 
     async def __call__(self, scope, receive, send):
-        raw_token = _cookie_from_scope(scope, 'royal_access_token')
+        from apps.accounts.services_session import ACCESS_COOKIE
+        raw_token = _cookie_from_scope(scope, ACCESS_COOKIE)
         scope['user'] = await _get_user_from_token(raw_token)
         return await super().__call__(scope, receive, send)
 

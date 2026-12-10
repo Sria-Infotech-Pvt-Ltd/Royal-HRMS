@@ -13,6 +13,7 @@ import SalaryStructuresTab from "./_components/SalaryStructuresTab";
 import StatutoryConfigTab from "./_components/StatutoryConfigTab";
 import BranchConfigTab from "./_components/BranchConfigTab";
 import AllowanceCatalogueTab from "./_components/AllowanceCatalogueTab";
+import CommitteeApprovalSettings from "./_components/CommitteeApprovalSettings";
 
 type TabId = "run" | "structures" | "allowances" | "statutory" | "branch";
 
@@ -24,6 +25,14 @@ const TABS: { id: TabId; icon: string; label: string }[] = [
   { id: "branch",    icon: "ti-building",      label: "Company Code Config"   },
 ];
 
+// Rates the server needs as numbers: an emptied box would otherwise be sent as "" and refused with a field code.
+const REQUIRED_RATE_FIELDS: { key: "eps_rate" | "edli_rate" | "edli_wage_ceiling" | "epf_admin_rate"; label: string }[] = [
+  { key: "eps_rate", label: "EPS Rate (%)" },
+  { key: "edli_rate", label: "EDLI Rate (%)" },
+  { key: "edli_wage_ceiling", label: "EDLI Wage Ceiling (₹)" },
+  { key: "epf_admin_rate", label: "EPF Admin Rate (%)" },
+];
+
 export default function PayrollConfigPage() {
   const t = useT();
   const router  = useRouter();
@@ -31,6 +40,8 @@ export default function PayrollConfigPage() {
   const [saving, setSaving] = useState(false);
   const [saveMsg, setSaveMsg] = useState<{ text: string; isError: boolean } | null>(null);
   const canEditPayroll = usePermission("payroll.edit");
+  // The committee check is a settings admin's call (the server refuses anyone else), and saving needs payroll.edit too.
+  const canEditCommittee = usePermission("settings.edit") && canEditPayroll;
 
   const { data: settings, loading, refetch } = useFetch<PayrollSettings>(API.payroll.settings);
 
@@ -50,6 +61,11 @@ export default function PayrollConfigPage() {
   }
 
   async function saveSettings() {
+    const emptyRate = REQUIRED_RATE_FIELDS.find(({ key }) => key in form && (String(form[key] ?? "").trim() === "" || Number.isNaN(Number(form[key]))));
+    if (emptyRate) {
+      setSaveMsg({ text: t("{label} is required.", { label: t(emptyRate.label) }), isError: true });
+      return;
+    }
     setSaving(true);
     setSaveMsg(null);
     try {
@@ -222,6 +238,14 @@ export default function PayrollConfigPage() {
                   </div>
                 </div>
               </div>
+
+              <CommitteeApprovalSettings
+                isEnabled={draft.committee_approval_enabled ?? false}
+                requiredApprovals={draft.committee_l1_required_approvals ?? 1}
+                canEdit={canEditCommittee}
+                onEnabledChange={isEnabled => set("committee_approval_enabled", isEnabled)}
+                onRequiredApprovalsChange={count => set("committee_l1_required_approvals", count)}
+              />
 
               {/* EPF / Statutory Rates */}
               <div className="px-5 py-5 border-b border-[var(--outline-v)]">

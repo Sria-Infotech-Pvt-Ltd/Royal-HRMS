@@ -2,7 +2,7 @@
 // cards. Both come from the server, which uses the same "payroll ready" definition as the dashboards.
 
 export type SalarySetupState = "configured" | "scheduled" | "missing";
-export type SalarySetupFilter = "all" | "configured" | "missing" | "ready" | "blocked";
+export type SalarySetupFilter = "all" | "configured" | "missing" | "ready" | "blocked" | "inactive";
 
 export interface SalarySetupRecord {
   id: string;
@@ -24,8 +24,22 @@ export interface SalarySetupRow {
   /** configured: a current record; scheduled: a record that starts in the future; missing: none. */
   state: SalarySetupState;
   payroll_ready: boolean;
+  /** False when HR marked the employee inactive: payroll leaves them out until they are made active again. */
+  payroll_active: boolean;
   /** Why this employee is not payroll ready (empty when ready). */
   blockers: string[];
+}
+
+export interface SalaryValues {
+  annual_ctc: string;
+  effective_from: string;
+  salary_structure: string | null;
+}
+
+/** What the Assign / Update CTC dialog changed: null means "leave as it is". */
+export interface SalaryEditChanges {
+  salary: SalaryValues | null;
+  payrollActive: boolean | null;
 }
 
 export interface SalarySetupPage {
@@ -42,6 +56,8 @@ export interface SalarySetupSummary {
   scheduled: number;
   missing: number;
   payroll_ready: number;
+  /** Marked inactive for payroll; not counted as ready, missing or blocked. */
+  payroll_inactive: number;
   blocked: number;
   blocked_by: { no_salary_record: number; no_salary_structure: number; no_bank_details: number };
   /** What "payroll ready" requires, in plain words. */

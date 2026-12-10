@@ -12,7 +12,7 @@ from rest_framework.test import APIClient
 from apps.accounts.factories import make_role, make_user
 from apps.accounts.models import AuditLog
 from apps.payroll.models import (
-    EmployeeSalaryConfig, PayComponent, SalaryComponent, SalaryComponentRevision, SalaryStructure,
+    EmployeeSalaryConfig, PayComponent, PayrollCycle, SalaryComponent, SalaryComponentRevision, SalaryStructure,
 )
 from apps.payroll.services_salary_structure import effective_components, next_pay_cycle_start
 
@@ -72,12 +72,48 @@ class SalaryStructureChangeTests(TestCase):
         self.assertNotIn('Internet', before)
         self.assertIn('Internet', after)
 
-    def test_a_change_cannot_start_before_the_next_pay_cycle(self):
+    def _cycle(self, start, end, status=PayrollCycle.STATUS_PAID):
+        return PayrollCycle.objects.create(
+            cycle_start=start, cycle_end=end, pay_date=end, status=status, created_by=self.admin,
+        )
+
+    def test_a_change_may_be_dated_inside_payroll_already_released(self):
+        # August was sent to employees: the date is allowed (its payslips are frozen) and the page is told where
+        # released payroll ends, to warn about it.
+        self._cycle(datetime.date(2026, 8, 1), datetime.date(2026, 8, 31))
         resp = _api(self.admin).post(self._components_url(), {
             'name': 'Backdated', 'component_type': 'earning', 'calculation_type': 'fixed', 'value': '1',
-            'effective_from': (self.cycle_start - datetime.timedelta(days=5)).isoformat(),
+            'effective_from': '2026-08-15',
         }, format='json')
-        self.assertEqual(resp.status_code, 400, resp.data)
+        self.assertEqual(resp.status_code, 201, resp.data)
+        self.assertIn('Backdated', {c.name for c in effective_components(self.structure, datetime.date(2026, 8, 15))})
+        detail = _api(self.admin).get(f'/api/payroll/structures/{self.structure.pk}/').data['data']
+        self.assertEqual(detail['released_payroll_until'], '2026-08-31')
+        self.assertEqual(detail['next_cycle_start'], self.cycle_start.isoformat())
+
+    def test_a_change_can_start_in_a_payroll_month_not_released_yet(self):
+        # August was sent to employees; September is still being processed, so a new structure can apply from 1 September.
+        self._cycle(datetime.date(2026, 8, 1), datetime.date(2026, 8, 31), status=PayrollCycle.STATUS_QUERY_WINDOW_OPEN)
+        self._cycle(datetime.date(2026, 9, 1), datetime.date(2026, 9, 30), status=PayrollCycle.STATUS_PAYSLIPS_GENERATED)
+        resp = _api(self.admin).post(self._components_url(), {
+            'name': 'September Pay', 'component_type': 'earning', 'calculation_type': 'fixed', 'value': '300',
+            'effective_from': '2026-09-01',
+        }, format='json')
+        self.assertEqual(resp.status_code, 201, resp.data)
+        self.assertIn('September Pay', {c.name for c in effective_components(self.structure, datetime.date(2026, 9, 1))})
+        detail = _api(self.admin).get(f'/api/payroll/structures/{self.structure.pk}/').data['data']
+        self.assertEqual(detail['released_payroll_until'], '2026-08-31')
+
+    def test_without_released_payroll_any_date_after_the_baseline_is_allowed(self):
+        resp = _api(self.admin).post(self._components_url(), {
+            'name': 'Early Pay', 'component_type': 'earning', 'calculation_type': 'fixed', 'value': '1',
+            'effective_from': '2025-01-01',
+        }, format='json')
+        self.assertEqual(resp.status_code, 201, resp.data)
+        self.assertEqual(_api(self.admin).post(self._components_url(), {
+            'name': 'Ancient Pay', 'component_type': 'earning', 'calculation_type': 'fixed', 'value': '1',
+            'effective_from': LONG_AGO.isoformat(),
+        }, format='json').status_code, 400)
 
     # ── disabling a component ──────────────────────────────────────────────────
 
@@ -140,6 +176,139 @@ class SalaryStructureChangeTests(TestCase):
         )
         resp = _api(self.admin).post(self._components_url('reorder'), {'component_ids': [str(stray.pk)]}, format='json')
         self.assertEqual(resp.status_code, 400)
+
+    # ── editing a component ────────────────────────────────────────────────────
+
+    def _seeded_component(self, name='Basic', order=0):
+        """A component as the seed commands create it: no revision history at all."""
+        return SalaryComponent.objects.create(
+            structure=self.structure, name=name, component_type=SalaryComponent.TYPE_EARNING,
+            calculation_type=SalaryComponent.CALC_PCT_CTC, value=Decimal('40'), order=order,
+        )
+
+    def test_a_component_can_be_edited_from_the_next_pay_cycle(self):
+        component = self._component('Internet Pay')
+        resp = _api(self.admin).put(self._components_url(component.pk), {
+            'name': 'Broadband Pay', 'calculation_type': 'percentage_of_basic', 'value': '12.5', 'is_taxable': False,
+        }, format='json')
+        self.assertEqual(resp.status_code, 200, resp.data)
+        now = {c.name: c for c in effective_components(self.structure, datetime.date.today())}
+        later = {c.name: c for c in effective_components(self.structure, self.cycle_start)}
+        self.assertEqual(now['Internet Pay'].value, Decimal('500'))
+        self.assertEqual(later['Broadband Pay'].calculation_type, 'percentage_of_basic')
+        self.assertEqual(later['Broadband Pay'].value, Decimal('12.5'))
+        self.assertFalse(later['Broadband Pay'].is_taxable)
+        self.assertEqual(later['Broadband Pay'].code, component.code)
+
+    def test_editing_a_seeded_component_keeps_it_in_payroll_until_the_change_applies(self):
+        component = self._seeded_component()
+        resp = _api(self.admin).put(self._components_url(component.pk), {'value': '45'}, format='json')
+        self.assertEqual(resp.status_code, 200, resp.data)
+        now = {c.name: c.value for c in effective_components(self.structure, datetime.date.today())}
+        later = {c.name: c.value for c in effective_components(self.structure, self.cycle_start)}
+        self.assertEqual(now, {'Basic': Decimal('40')})
+        self.assertEqual(later, {'Basic': Decimal('45')})
+
+    def test_reordering_seeded_components_keeps_them_in_payroll_until_the_change_applies(self):
+        basic = self._seeded_component('Basic', order=0)
+        hra = self._seeded_component('HRA', order=1)
+        resp = _api(self.admin).post(self._components_url('reorder'), {'component_ids': [str(hra.pk), str(basic.pk)]}, format='json')
+        self.assertEqual(resp.status_code, 200, resp.data)
+        self.assertEqual([c.name for c in effective_components(self.structure, datetime.date.today())], ['Basic', 'HRA'])
+        self.assertEqual([c.name for c in effective_components(self.structure, self.cycle_start)], ['HRA', 'Basic'])
+
+    # ── moving an effective date ───────────────────────────────────────────────
+
+    def _scheduled_component(self, name='Bonus Pay', effective_from=datetime.date(2026, 12, 25), value='40'):
+        """A component added through the page: its only revision is the date it starts."""
+        resp = _api(self.admin).post(self._components_url(), {
+            'name': name, 'component_type': 'earning', 'calculation_type': 'fixed', 'value': value,
+            'effective_from': effective_from.isoformat(),
+        }, format='json')
+        self.assertEqual(resp.status_code, 201, resp.data)
+        return SalaryComponent.objects.get(structure=self.structure, name=name)
+
+    def _dates(self, component):
+        return [r.effective_from.isoformat() for r in component.revisions.order_by('effective_from')]
+
+    def _shown(self):
+        detail = _api(self.admin).get(f'/api/payroll/structures/{self.structure.pk}/').data['data']
+        return {c['name']: (c['effective_from'], c['value']) for c in detail['components']}
+
+    def test_moving_a_start_date_earlier_replaces_it(self):
+        component = self._scheduled_component()
+        resp = _api(self.admin).put(self._components_url(component.pk), {
+            'effective_from': '2026-09-01', 'replaces_effective_from': '2026-12-25',
+        }, format='json')
+        self.assertEqual(resp.status_code, 200, resp.data)
+        self.assertEqual(self._dates(component), ['2026-09-01'])
+        self.assertEqual(self._shown()['Bonus Pay'][0], '2026-09-01')
+        self.assertIn('Bonus Pay', {c.name for c in effective_components(self.structure, datetime.date(2026, 9, 1))})
+        entry = AuditLog.objects.filter(action='salary_component_updated').latest('created_at')
+        self.assertEqual(entry.changes['replaced_changes'][0]['effective_from'], '2026-12-25')
+        self.assertEqual(Decimal(entry.changes['replaced_changes'][0]['configuration']['value']), Decimal('40'))
+
+    def test_moving_a_start_date_later_moves_it(self):
+        component = self._scheduled_component(effective_from=datetime.date(2026, 9, 1))
+        resp = _api(self.admin).put(self._components_url(component.pk), {
+            'effective_from': '2027-01-25', 'replaces_effective_from': '2026-09-01',
+        }, format='json')
+        self.assertEqual(resp.status_code, 200, resp.data)
+        self.assertEqual(self._dates(component), ['2027-01-25'])
+        self.assertNotIn('Bonus Pay', {c.name for c in effective_components(self.structure, datetime.date(2026, 12, 1))})
+
+    def test_a_later_change_can_keep_the_current_settings_until_then(self):
+        component = self._scheduled_component(effective_from=datetime.date(2026, 9, 1))
+        resp = _api(self.admin).put(self._components_url(component.pk), {
+            'value': '45', 'effective_from': '2027-01-25', 'replaces_effective_from': '2026-09-01',
+            'keep_current_settings': True,
+        }, format='json')
+        self.assertEqual(resp.status_code, 200, resp.data)
+        self.assertEqual(self._dates(component), ['2026-09-01', '2027-01-25'])
+        values = {c.name: c.value for c in effective_components(self.structure, datetime.date(2026, 12, 1))}
+        self.assertEqual(values['Bonus Pay'], Decimal('40'))
+        self.assertEqual(self._shown()['Bonus Pay'], ('2027-01-25', '45.0000'))
+
+    def test_an_earlier_date_replaces_every_later_change(self):
+        component = self._component('Special Pay')
+        _api(self.admin).put(self._components_url(component.pk), {'value': '600', 'effective_from': '2026-11-01'}, format='json')
+        _api(self.admin).put(self._components_url(component.pk), {'value': '700', 'effective_from': '2027-02-01'}, format='json')
+        resp = _api(self.admin).put(self._components_url(component.pk), {
+            'value': '650', 'effective_from': '2026-10-01', 'replaces_effective_from': '2027-02-01',
+        }, format='json')
+        self.assertEqual(resp.status_code, 200, resp.data)
+        # The baseline stays; the November and February changes are replaced by the October one.
+        self.assertEqual(self._dates(component), [LONG_AGO.isoformat(), '2026-10-01'])
+        self.assertEqual(self._shown()['Special Pay'], ('2026-10-01', '650.0000'))
+
+    def test_an_edit_without_replace_scope_keeps_scheduled_changes(self):
+        component = self._component('Special Pay')
+        _api(self.admin).put(self._components_url(component.pk), {'value': '700', 'effective_from': '2027-02-01'}, format='json')
+        _api(self.admin).put(self._components_url(component.pk), {'is_active': False, 'effective_from': '2026-11-01'}, format='json')
+        self.assertEqual(self._dates(component), [LONG_AGO.isoformat(), '2026-11-01', '2027-02-01'])
+
+    def test_components_the_payroll_engine_finds_by_name_cannot_be_renamed(self):
+        component = self._seeded_component('Basic')
+        resp = _api(self.admin).put(self._components_url(component.pk), {'name': 'Basic Salary'}, format='json')
+        self.assertEqual(resp.status_code, 400, resp.data)
+        self.assertIn('cannot be renamed', resp.data['message'])
+        # Its other settings can still change.
+        self.assertEqual(_api(self.admin).put(self._components_url(component.pk), {'name': 'Basic', 'value': '50'}, format='json').status_code, 200)
+
+    def test_a_component_cannot_take_another_components_name(self):
+        self._component('Internet Pay')
+        other = self._component('Phone Pay')
+        resp = _api(self.admin).put(self._components_url(other.pk), {'name': 'internet pay'}, format='json')
+        self.assertEqual(resp.status_code, 400, resp.data)
+        self.assertIn('already exists', resp.data['message'])
+
+    def test_adding_a_component_with_a_name_already_in_use_says_so(self):
+        self._component('Internet Pay')
+        resp = _api(self.admin).post(self._components_url(), {
+            'name': 'Internet Pay', 'component_type': 'earning', 'calculation_type': 'fixed', 'value': '300',
+        }, format='json')
+        self.assertEqual(resp.status_code, 400, resp.data)
+        self.assertIn('already exists', resp.data['message'])
 
     # ── access ─────────────────────────────────────────────────────────────────
 

@@ -2,6 +2,7 @@ import json
 import logging
 import re
 import uuid
+
 from rest_framework.views import APIView
 from rest_framework.permissions import IsAuthenticated
 from django.shortcuts import get_object_or_404
@@ -18,14 +19,21 @@ from apps.payroll.serializers import (
     SalaryStructureSerializer,
     SalaryStructureListSerializer,
     SalaryComponentSerializer,
+    SalaryComponentEditScopeSerializer,
     CompanyAllowanceSerializer,
 )
 from apps.payroll.services_salary_structure import (
+    BASELINE_EFFECTIVE_FROM,
+    ENGINE_NAMED_COMPONENTS,
     affected_employee_count,
     component_fields,
     component_configuration,
+    component_name_in_use,
     create_component_code,
+    ensure_baseline_revision,
+    last_released_payroll_end,
     next_pay_cycle_start,
+    remove_superseded_revisions,
     structure_component_configurations,
 )
 
@@ -33,15 +41,30 @@ logger = logging.getLogger(__name__)
 
 
 def _component_effective_date(request):
+    """Any date after the baseline, earlier or later. A date inside released payroll is allowed: issued payslips are
+    frozen, so it only changes payroll not released yet (the settings page warns about it)."""
     raw_date = request.data.get('effective_from')
     effective_from = parse_date(str(raw_date)) if raw_date else next_pay_cycle_start()
     if effective_from is None:
         return None, error('Effective date must use YYYY-MM-DD format.')
-    if effective_from < next_pay_cycle_start():
-        return None, error(
-            f'Changes must take effect on or after {next_pay_cycle_start().isoformat()}.',
-        )
+    if effective_from <= BASELINE_EFFECTIVE_FROM:
+        return None, error(f'Effective date must be after {BASELINE_EFFECTIVE_FROM.isoformat()}.')
     return effective_from, None
+
+
+def _duplicate_name_error(name):
+    return error(f'A component named "{name}" already exists in this salary structure.')
+
+
+def _rename_error(component, old_name, new_name):
+    """Why the component may not take this new name, or None when it may."""
+    if not old_name or new_name.casefold() == old_name.casefold():
+        return None
+    if old_name.casefold() in ENGINE_NAMED_COMPONENTS:
+        return error(f'"{old_name}" is used by the payroll calculation, so it cannot be renamed.')
+    if component_name_in_use(component.structure, new_name, exclude_pk=component.pk):
+        return _duplicate_name_error(new_name)
+    return None
 
 
 def _component_response(component):
@@ -66,15 +89,19 @@ def _audit_change(request, action, object_id, changes):
     )
 
 
-def _audit_component_change(request, component, action, old_config, new_config, effective_from):
-    _audit_change(request, action, component.pk, {
+def _audit_component_change(request, component, action, old_config, new_config, effective_from, replaced=()):
+    changes = {
         'structure_id': str(component.structure_id),
         'structure_name': component.structure.name,
         'component_code': component.code,
         'effective_from': effective_from.isoformat(),
         'before': old_config,
         'after': new_config,
-    })
+    }
+    if replaced:
+        # Dated changes this edit replaced: they are deleted, so this entry is their only record.
+        changes['replaced_changes'] = list(replaced)
+    _audit_change(request, action, component.pk, changes)
 
 
 def _structure_snapshot(structure):
@@ -217,7 +244,13 @@ class SalaryStructureDetailView(APIView):
             structure,
             context={'effective_as_of': effective_as_of, 'include_future': effective_as_of is None},
         )
-        return success('Salary structure retrieved.', serializer.data)
+        data = serializer.data
+        # For the component date pickers: the suggested date, and the end of released payroll (None: nothing released)
+        # so the page can warn that issued payslips stay as they are.
+        released_until = last_released_payroll_end()
+        data['released_payroll_until'] = released_until.isoformat() if released_until else None
+        data['next_cycle_start'] = next_pay_cycle_start().isoformat()
+        return success('Salary structure retrieved.', data)
 
     def put(self, request, pk):
         if not _has_perm(request.user, 'payroll.edit'):
@@ -286,6 +319,8 @@ class SalaryComponentListView(APIView):
             return error(first_error(serializer.errors))
 
         configuration = serializer.validated_data
+        if component_name_in_use(structure, configuration['name']):
+            return _duplicate_name_error(configuration['name'])
         with transaction.atomic():
             component = serializer.save(
                 structure=structure,
@@ -326,13 +361,17 @@ class SalaryComponentDetailView(APIView):
         effective_from, date_error = _component_effective_date(request)
         if date_error:
             return date_error
+        scope = SalaryComponentEditScopeSerializer(data=request.data)
+        if not scope.is_valid():
+            return error(first_error(scope.errors))
+        replaces_effective_from = scope.validated_data.get('replaces_effective_from')
         old_config = component_configuration(component, include_future=True)
         if old_config is None:
             old_config = {}
         changes = {
             key: value
             for key, value in request.data.items()
-            if key != 'effective_from'
+            if key not in ('effective_from', 'replaces_effective_from', 'keep_current_settings')
         }
         updated_config = {
             key: old_config[key]
@@ -346,6 +385,9 @@ class SalaryComponentDetailView(APIView):
         serializer = SalaryComponentSerializer(data=updated_config)
         if not serializer.is_valid():
             return error(first_error(serializer.errors))
+        rename_error = _rename_error(component, old_config.get('name'), serializer.validated_data['name'])
+        if rename_error:
+            return rename_error
 
         new_config = {
             **serializer.validated_data,
@@ -360,6 +402,15 @@ class SalaryComponentDetailView(APIView):
             )
         )
         with transaction.atomic():
+            ensure_baseline_revision(component)
+            replaced = []
+            if replaces_effective_from is not None:
+                replaced = remove_superseded_revisions(
+                    component,
+                    effective_from,
+                    replaces_effective_from,
+                    keep_current_settings=scope.validated_data['keep_current_settings'],
+                )
             revision, _ = SalaryComponentRevision.objects.update_or_create(
                 component=component,
                 effective_from=effective_from,
@@ -376,6 +427,13 @@ class SalaryComponentDetailView(APIView):
                 old_config,
                 {**new_config, 'reset_override': reset_override},
                 effective_from,
+                replaced=replaced,
+            )
+        if replaced:
+            logger.info(
+                'Component "%s" edited from %s by %s; replaced its changes dated %s',
+                component.name, effective_from, request.user.email,
+                ', '.join(item['effective_from'].isoformat() for item in replaced),
             )
         response = _component_response(component)
         response['effective_from'] = effective_from.isoformat()
@@ -401,6 +459,7 @@ class SalaryComponentDetailView(APIView):
             )
         }
         with transaction.atomic():
+            ensure_baseline_revision(component)
             SalaryComponentRevision.objects.update_or_create(
                 component=component,
                 effective_from=effective_from,
@@ -455,6 +514,7 @@ class SalaryComponentReorderView(APIView):
         with transaction.atomic():
             for index, component_id in enumerate(component_ids):
                 component = by_id[component_id]
+                ensure_baseline_revision(component)
                 old_config = component_configuration(component, include_future=True) or {}
                 new_config = {
                     key: old_config[key]

@@ -8,6 +8,7 @@ import { API } from "@/lib/api/endpoints";
 import ConfirmModal from "@/components/ConfirmModal";
 import type { EmployeePayslip, PayrollCycle } from "@/types/payroll";
 import { formatDate } from "@/lib/formatDate";
+import { formatPayAmount as fmt } from "@/lib/formatMoney";
 
 interface Props {
   cycleId: string;
@@ -22,15 +23,20 @@ interface SalaryTransferStatus {
   reason: string;
   batch_status: "confirmed" | "cancelled" | null;
   item_count: number;
+  /** Server text, set when some payslips count as accepted because their query window closed without a query. */
+  note?: string;
+  /** Whole-cycle figures (the payslip list below is paged, so it cannot be summed for these). */
+  payslip_count?: number;
+  total_net_pay?: string;
 }
 
-const fmt = (n: number | string) =>
-  `₹${Number(n).toLocaleString("en-IN", { minimumFractionDigits: 0 })}`;
+/** The server's largest page (core/pagination.py); rows past it are counted in the totals but not listed. */
+const PAYSLIP_PAGE_SIZE = 100;
 
 export default function BankTransferStep({ cycleId, onNext, onBack }: Props) {
   const t = useT();
   const { data: payslipPage, loading, refetch } =
-    useFetch<PagedResponse<EmployeePayslip>>(API.payroll.cyclePayslips(cycleId));
+    useFetch<PagedResponse<EmployeePayslip>>(`${API.payroll.cyclePayslips(cycleId)}?page_size=${PAYSLIP_PAGE_SIZE}`);
   const { data: cycle, refetch: refetchCycle } = useFetch<PayrollCycle>(API.payroll.cycle(cycleId));
   const { data: transferStatus, loading: transferLoading, refetch: refetchTransfer } =
     useFetch<SalaryTransferStatus>(API.payroll.salaryTransferStatus(cycleId));
@@ -43,9 +49,24 @@ export default function BankTransferStep({ cycleId, onNext, onBack }: Props) {
   const [showTransferConfirm, setShowTransferConfirm] = useState(false);
 
   const payslips = payslipPage?.results ?? [];
-  const totalNet = payslips.reduce((s, p) => s + Number(p.net_pay), 0);
+  // Count and amount HR confirms come from the server's whole-cycle totals: "Mark All Paid" pays every payslip in the cycle,
+  // not just the rows loaded here. The page-based figures are only a stand-in while the status is loading.
+  const payslipCount = transferStatus?.payslip_count ?? payslipPage?.count ?? payslips.length;
+  const totalNet = transferStatus?.total_net_pay !== undefined
+    ? Number(transferStatus.total_net_pay)
+    : payslips.reduce((s, p) => s + Number(p.net_pay), 0);
   const isPaid   = cycle?.status === "paid" || cycle?.status === "closed";
   const transferConfirmed = transferStatus?.batch_status === "confirmed";
+  // Where the cycle stands on the way to "Mark All Paid": shown in the banner and again beside the buttons, so a locked button
+  // always says why (the server's reason names what is still waiting and when the query window closes).
+  const readinessText = transferLoading
+    ? t("Checking salary transfer readiness…")
+    : transferConfirmed
+      ? t("Salary transfer locked for {count} employee(s). Download the NEFT CSV and submit it to your bank before marking payroll paid.", { count: transferStatus?.item_count ?? 0 })
+      : transferStatus?.employee_side_ready
+        ? `${t("Employees have acknowledged their payslips. Confirm the salary transfer to lock bank details and generate the NEFT CSV.")}${transferStatus.note ? ` ${transferStatus.note}` : ""}`
+        : transferStatus?.reason || t("Salary transfer readiness is unavailable.");
+  const lockedHint = !isPaid && !transferConfirmed && !transferLoading ? readinessText : null;
 
   async function confirmTransfer() {
     setShowTransferConfirm(false);
@@ -128,15 +149,7 @@ export default function BankTransferStep({ cycleId, onNext, onBack }: Props) {
       {!isPaid && (
         <div className={`alert ${transferConfirmed ? "alert-success" : "alert-info"}`} style={{ margin: 0, borderRadius: 0 }}>
           <i className={`ti ${transferConfirmed ? "ti-lock-check" : "ti-building-bank"}`} />
-          <span>
-            {transferLoading
-              ? t("Checking salary transfer readiness…")
-              : transferConfirmed
-                ? t("Salary transfer locked for {count} employee(s). Download the NEFT CSV and submit it to your bank before marking payroll paid.", { count: transferStatus?.item_count ?? 0 })
-                : transferStatus?.employee_side_ready
-                  ? t("Employees have acknowledged their payslips. Confirm the salary transfer to lock bank details and generate the NEFT CSV.")
-                  : transferStatus?.reason || t("Salary transfer readiness is unavailable.")}
-          </span>
+          <span>{readinessText}</span>
         </div>
       )}
 
@@ -144,7 +157,7 @@ export default function BankTransferStep({ cycleId, onNext, onBack }: Props) {
       <div style={{ padding: "20px", display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: 16, borderBottom: "1px solid var(--outline-v)" }}>
         <div className="stat-card">
           <div className="stat-label">{t("Employees")}</div>
-          <div className="stat-value">{payslips.length}</div>
+          <div className="stat-value">{payslipCount}</div>
           <div className="stat-sub">{t("In this payroll run")}</div>
         </div>
         <div className="stat-card">
@@ -211,66 +224,79 @@ export default function BankTransferStep({ cycleId, onNext, onBack }: Props) {
               )}
             </tbody>
           </table>
+          {payslipCount > payslips.length && (
+            <div style={{ padding: "8px 20px", fontSize: 12, color: "var(--on-variant)" }}>
+              {t("Showing {shown} of {total}", { shown: payslips.length, total: payslipCount })}
+            </div>
+          )}
         </div>
       )}
 
-      <div style={{ padding: "16px 20px", borderTop: "1px solid var(--outline-v)", display: "flex", alignItems: "center", justifyContent: "space-between" }}>
-        <div style={{ display: "flex", gap: 8 }}>
-          {!isPaid && !transferConfirmed && (
-            <button
-              className="btn btn-outline"
-              onClick={() => setShowTransferConfirm(true)}
-              disabled={confirmingTransfer || transferLoading || !transferStatus?.employee_side_ready}
-            >
-              {confirmingTransfer
-                ? <><i className="ti ti-loader-2 animate-spin" /> {t("Locking Transfer…")}</>
-                : <><i className="ti ti-lock" /> {t("Confirm Salary Transfer")}</>}
+      <div style={{ padding: "16px 20px", borderTop: "1px solid var(--outline-v)" }}>
+        {lockedHint && (
+          <div role="status" style={{ display: "flex", gap: 6, alignItems: "flex-start", marginBottom: 12, fontSize: 12, color: "var(--on-variant)" }}>
+            <i className="ti ti-lock" style={{ marginTop: 2 }} />
+            <span>{lockedHint}</span>
+          </div>
+        )}
+        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
+          <div style={{ display: "flex", gap: 8 }}>
+            {!isPaid && !transferConfirmed && (
+              <button
+                className="btn btn-outline"
+                onClick={() => setShowTransferConfirm(true)}
+                disabled={confirmingTransfer || transferLoading || !transferStatus?.employee_side_ready}
+              >
+                {confirmingTransfer
+                  ? <><i className="ti ti-loader-2 animate-spin" /> {t("Locking Transfer…")}</>
+                  : <><i className="ti ti-lock" /> {t("Confirm Salary Transfer")}</>}
+              </button>
+            )}
+            {!isPaid && transferConfirmed && (
+              <button
+                className="btn btn-outline"
+                onClick={downloadTransferFile}
+                disabled={downloadingTransfer}
+              >
+                {downloadingTransfer
+                  ? <><i className="ti ti-loader-2 animate-spin" /> {t("Preparing CSV…")}</>
+                  : <><i className="ti ti-download" /> {t("Download NEFT CSV")}</>}
+              </button>
+            )}
+            {!isPaid && (
+              <button
+                className="btn btn-success"
+                onClick={() => setShowConfirm(true)}
+                disabled={marking || payslipCount === 0 || !transferConfirmed}
+              >
+                {marking
+                  ? <><i className="ti ti-loader-2 animate-spin" /> {t("Marking Paid…")}</>
+                  : <><i className="ti ti-checks" /> {t("Mark All Paid")}</>}
+              </button>
+            )}
+          </div>
+          <div style={{ display: "flex", gap: 10 }}>
+            <button className="btn btn-ghost" onClick={onBack} disabled={isPaid}>
+              <i className="ti ti-arrow-left" /> {t("Back")}
             </button>
-          )}
-          {!isPaid && transferConfirmed && (
             <button
-              className="btn btn-outline"
-              onClick={downloadTransferFile}
-              disabled={downloadingTransfer}
+              className="btn btn-filled"
+              onClick={onNext}
+              disabled={!isPaid}
+              style={{ opacity: isPaid ? 1 : 0.5 }}
             >
-              {downloadingTransfer
-                ? <><i className="ti ti-loader-2 animate-spin" /> {t("Preparing CSV…")}</>
-                : <><i className="ti ti-download" /> {t("Download NEFT CSV")}</>}
+              <i className="ti ti-circle-check" /> {t("Finish Payroll Run")}
             </button>
-          )}
-          {!isPaid && (
-            <button
-              className="btn btn-success"
-              onClick={() => setShowConfirm(true)}
-              disabled={marking || payslips.length === 0 || !transferConfirmed}
-            >
-              {marking
-                ? <><i className="ti ti-loader-2 animate-spin" /> {t("Marking Paid…")}</>
-                : <><i className="ti ti-checks" /> {t("Mark All Paid")}</>}
-            </button>
-          )}
-        </div>
-        <div style={{ display: "flex", gap: 10 }}>
-          <button className="btn btn-ghost" onClick={onBack} disabled={isPaid}>
-            <i className="ti ti-arrow-left" /> {t("Back")}
-          </button>
-          <button
-            className="btn btn-filled"
-            onClick={onNext}
-            disabled={!isPaid}
-            style={{ opacity: isPaid ? 1 : 0.5 }}
-          >
-            <i className="ti ti-circle-check" /> {t("Finish Payroll Run")}
-          </button>
+          </div>
         </div>
       </div>
 
       {showConfirm && (
         <ConfirmModal
           title={t("Mark payroll as paid?")}
-          body={payslips.length === 1
-            ? t("This marks all {count} payslip (total {amount}) as paid and closes this payroll run. This does not itself transfer money — it records that the transfer already happened. This cannot be undone.", { count: payslips.length, amount: fmt(totalNet) })
-            : t("This marks all {count} payslips (total {amount}) as paid and closes this payroll run. This does not itself transfer money — it records that the transfer already happened. This cannot be undone.", { count: payslips.length, amount: fmt(totalNet) })}
+          body={payslipCount === 1
+            ? t("This marks all {count} payslip (total {amount}) as paid and closes this payroll run. This does not itself transfer money — it records that the transfer already happened. This cannot be undone.", { count: payslipCount, amount: fmt(totalNet) })
+            : t("This marks all {count} payslips (total {amount}) as paid and closes this payroll run. This does not itself transfer money — it records that the transfer already happened. This cannot be undone.", { count: payslipCount, amount: fmt(totalNet) })}
           confirmLabel={t("Mark All Paid")}
           saving={marking}
           onConfirm={markPaid}
@@ -281,7 +307,7 @@ export default function BankTransferStep({ cycleId, onNext, onBack }: Props) {
       {showTransferConfirm && (
         <ConfirmModal
           title={t("Confirm salary transfer?")}
-          body={t("This locks the current bank details and net pay for all {count} employee(s) into a transfer batch. Download the NEFT CSV after confirmation and submit it through your bank before marking payroll paid.", { count: payslips.length })}
+          body={t("This locks the current bank details and net pay for all {count} employee(s) into a transfer batch. Download the NEFT CSV after confirmation and submit it through your bank before marking payroll paid.", { count: payslipCount })}
           confirmLabel={t("Confirm and Lock")}
           saving={confirmingTransfer}
           onConfirm={confirmTransfer}

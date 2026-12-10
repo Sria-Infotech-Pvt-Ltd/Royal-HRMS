@@ -8,9 +8,16 @@ const formatRupees = (amount: number | string) => `₹${Number(amount).toLocaleS
 interface Props {
   rows: SalarySetupRow[];
   onEdit: (row: SalarySetupRow) => void;
+  /** Asks to include the employee in payroll or leave them out; omitted when the viewer may not change it. */
+  onTogglePayrollActive?: (row: SalarySetupRow) => void;
 }
 
-export default function SalarySetupTable({ rows, onEdit }: Props) {
+function rowStyle(row: SalarySetupRow) {
+  if (!row.payroll_active) return { background: "var(--bg-mid)", color: "var(--on-variant)" };
+  return row.state === "missing" ? { background: "var(--warn-c)" } : undefined;
+}
+
+export default function SalarySetupTable({ rows, onEdit, onTogglePayrollActive }: Props) {
   const t = useT();
   return (
     <div className="table-wrap">
@@ -25,12 +32,13 @@ export default function SalarySetupTable({ rows, onEdit }: Props) {
             <th>{t("Effective From")}</th>
             <th>{t("Structure")}</th>
             <th>{t("Payroll")}</th>
+            <th>{t("Status")}</th>
             <th />
           </tr>
         </thead>
         <tbody>
           {rows.map(row => (
-            <tr key={row.uuid} style={row.state === "missing" ? { background: "var(--warn-c)" } : undefined}>
+            <tr key={row.uuid} style={rowStyle(row)}>
               <td>
                 <div style={{ fontWeight: 600, fontSize: 13 }}>{row.full_name}</div>
                 <div style={{ fontSize: 11, color: "var(--on-variant)" }}>{row.employee_id}</div>
@@ -44,13 +52,30 @@ export default function SalarySetupTable({ rows, onEdit }: Props) {
               <td style={{ fontSize: 12, color: "var(--on-variant)" }}>{row.salary?.effective_from ?? "—"}</td>
               <td style={{ fontSize: 12, color: "var(--on-variant)" }}>{row.salary?.structure_name ?? (row.salary ? t("Default") : "—")}</td>
               <td style={{ fontSize: 12 }}>
-                {row.payroll_ready ? (
+                {!row.payroll_active ? (
+                  <span style={{ color: "var(--on-variant)" }}><i className="ti ti-ban" /> {row.blockers[0]}</span>
+                ) : row.payroll_ready ? (
                   <span style={{ color: "var(--success)", fontWeight: 600 }}><i className="ti ti-circle-check" /> {t("Ready")}</span>
                 ) : (
                   <span style={{ color: "var(--warn)" }} title={row.blockers.join("; ")}>
                     <i className="ti ti-alert-triangle" /> {row.blockers[0] ?? t("Not ready")}{row.blockers.length > 1 ? ` +${row.blockers.length - 1}` : ""}
                   </span>
                 )}
+              </td>
+              <td>
+                <button
+                  type="button"
+                  className={`badge ${row.payroll_active ? "badge-success" : "badge-neutral"}`}
+                  style={{ border: "none", cursor: onTogglePayrollActive ? "pointer" : "default" }}
+                  disabled={!onTogglePayrollActive}
+                  onClick={() => onTogglePayrollActive?.(row)}
+                  aria-pressed={row.payroll_active}
+                  title={onTogglePayrollActive ? (row.payroll_active
+                    ? t("Click to deactivate {name}", { name: row.full_name })
+                    : t("Click to activate {name}", { name: row.full_name })) : undefined}
+                >
+                  {row.payroll_active ? t("Active") : t("Inactive")}
+                </button>
               </td>
               <td>
                 <button className="btn btn-ghost btn-sm" type="button" onClick={() => onEdit(row)}>

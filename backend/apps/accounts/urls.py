@@ -173,6 +173,7 @@ from apps.accounts.views_profile_photo import ProfilePhotoView
 from apps.accounts.views_theme import MyThemeView
 from apps.accounts.views_my_access import MyAccessView
 from apps.accounts.views_language import MyLanguageView
+from apps.accounts.views_skills import MySkillCertificateView, MySkillDetailView, MySkillListCreateView
 from apps.accounts.views_employee_photo import EmployeePhotoView
 from apps.accounts.views_pincode import PincodeLookupView, PincodesInDistrictView
 from apps.accounts.views_location import CountryListView, DistrictListView, StateListView
@@ -221,6 +222,9 @@ urlpatterns = [
     path('employees/me/theme/',                                  MyThemeView.as_view(),                  name='my-theme'),
     path('employees/me/access/',                                 MyAccessView.as_view(),                 name='my-access'),
     path('employees/me/language/',                               MyLanguageView.as_view(),               name='my-language'),
+    path('employees/me/skills/',                                 MySkillListCreateView.as_view(),        name='my-skills'),
+    path('employees/me/skills/<uuid:skill_id>/',                 MySkillDetailView.as_view(),            name='my-skill-detail'),
+    path('employees/me/skills/<uuid:skill_id>/certificate/',     MySkillCertificateView.as_view(),       name='my-skill-certificate'),
     path('employees/me/employment-letter/',                      MyEmploymentLetterPdfView.as_view(),    name='my-employment-letter-pdf'),
     path('employees/hrs/',                                       HRListView.as_view(),                   name='employee-hr-list'),
     path('employees/managers/',                                  ManagerListView.as_view(),              name='employee-manager-list'),

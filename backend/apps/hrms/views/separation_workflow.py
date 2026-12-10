@@ -24,7 +24,7 @@ from ..serializers import (
     SeparationHandoverTaskSerializer, SeparationRequestSerializer, SeparationSettlementSerializer,
 )
 from ..services_settlement import compute_draft, negative_net_message, recompute_net_payable
-from .separation import _has_perm, _log, _user_branch
+from .separation import _has_perm, _is_stage_approver, _log, _user_branch
 
 logger = logging.getLogger(__name__)
 
@@ -61,7 +61,12 @@ def _get_visible_request(request_id: str, user):
     except SeparationRequest.DoesNotExist:
         return None, error('Separation request not found.', http_status=status.HTTP_404_NOT_FOUND)
     is_own  = sep_request.employee_id == user.id
-    can_see = is_own or _has_perm(user, 'separation.approve') or _has_perm(user, 'employees.view')
+    # A stage's named approver reads what the separation page shows (tasks, clearances, documents, activity); every write
+    # here still checks its own permission (own request, separation.approve or payroll.edit).
+    can_see = (
+        is_own or _has_perm(user, 'separation.approve') or _has_perm(user, 'employees.view')
+        or _is_stage_approver(user, sep_request)
+    )
     if not can_see:
         return None, error('Permission denied.', http_status=status.HTTP_403_FORBIDDEN)
     return sep_request, None

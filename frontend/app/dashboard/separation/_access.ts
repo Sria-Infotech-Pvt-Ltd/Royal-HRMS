@@ -12,6 +12,7 @@
 // ============================================================
 
 import { useAnyPermission } from "@/hooks/usePermission";
+import { useCurrentUser } from "@/hooks/useCurrentUser";
 
 export interface SeparationAccess {
   // May select another employee when creating a request, and filter the
@@ -25,6 +26,10 @@ export interface SeparationAccess {
 
 export function useSeparationAccess(): SeparationAccess {
   const canPickEmployee = useAnyPermission("employees.view", "settings.edit");
-  const canApprove      = useAnyPermission("separation.approve", "settings.edit");
+  // A manager is the first approver of their team's separations, often without separation.approve: the Team Requests list
+  // (the server's queue of requests naming them as a stage's approver) is theirs too.
+  const holdsApprove    = useAnyPermission("separation.approve", "settings.edit");
+  const user            = useCurrentUser();
+  const canApprove      = holdsApprove || user?.can_manage_team === true;
   return { canPickEmployee, canApprove };
 }

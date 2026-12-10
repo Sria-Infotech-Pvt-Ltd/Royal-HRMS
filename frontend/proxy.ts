@@ -1,7 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 
-const AUTH_COOKIE = "royal_hrms_auth";
-const ACCESS_COOKIE = "royal_access_token";
+// Same names as lib/auth.ts (AUTH_COOKIE) and backend apps/accounts/services_session.py (ACCESS_COOKIE).
+const AUTH_COOKIE = "aira_hrms_auth";
+const ACCESS_COOKIE = "aira_access_token";
 
 const ROUTE_PERMISSIONS: Record<string, string | string[]> = {
   "/dashboard/announcements": "announcements.view",
@@ -33,7 +34,7 @@ const ROUTE_PERMISSIONS: Record<string, string | string[]> = {
   "/dashboard/payroll": "payroll.view",
   "/dashboard/leave": "leave.view",
   "/dashboard/expenses": "expenses.view",
-  "/dashboard/approvals": ["leave.approve", "expenses.approve", "payroll.edit", "employees.approve", "employees.raise_action", "facial_recognition.approve", "timesheet.approve"],
+  "/dashboard/approvals": ["leave.approve", "expenses.approve", "payroll.edit", "employees.approve", "employees.raise_action", "facial_recognition.approve", "timesheet.approve", "payroll.committee_approve", "payroll.attendance_signoff", "payroll.query_respond"],
   // /dashboard/separation intentionally absent — every employee can create
   // and view their own separation request, not just Manager/HR (same
   // self-service reasoning as my-payslip/my-attendance above). The page
@@ -74,14 +75,14 @@ function getPermissions(request: NextRequest): string[] {
 }
 
 // Onboarding/assessment/must-change-password/superuser gates used to read
-// royal_hrms_user — a plain, non-httpOnly cookie the client sets via
+// aira_hrms_user — a plain, non-httpOnly cookie the client sets via
 // document.cookie (see lib/auth.ts saveAuth/setOnboardingStatus/
 // setAssessmentStatus) and can therefore edit freely in devtools to force
 // any value here. The real API still rejects anything that value would
 // have let through, so this was never an actual data-exposure path — but
 // it did mean a user could bypass these route gates and briefly see
 // dashboard/change-password shell/layout they shouldn't. These now come
-// from the signed royal_access_token JWT instead
+// from the signed aira_access_token JWT instead
 // (apps.accounts.tokens.RoleBasedRefreshToken / FreshClaimsTokenRefreshSerializer
 // keep the volatile ones re-derived from the current User row on every
 // login/refresh), matching how getPermissions() above already worked.

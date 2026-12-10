@@ -1,6 +1,7 @@
 from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 
+from django.db.models import Q
 from django.test import SimpleTestCase
 
 from apps.voice_commands.executor import INTENT_CHECK_MY_PAYSLIP, execute_intent
@@ -108,7 +109,8 @@ class CheckMyPayslipExecutorTests(SimpleTestCase):
 
         execute_intent(INTENT_CHECK_MY_PAYSLIP, request)
 
-        mock_model.objects.filter.assert_called_once_with(employee_id=request.user.id)
+        # Own id only, and never a draft: a payslip is the employee's once dispatched (as MyPayslipsView).
+        mock_model.objects.filter.assert_called_once_with(~Q(status=mock_model.STATUS_DRAFT), employee_id=request.user.id)
 
     @patch('apps.voice_commands.executor_payroll.EmployeePayslipSerializer')
     @patch('apps.voice_commands.executor_payroll.EmployeePayslip')

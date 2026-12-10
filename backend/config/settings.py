@@ -521,6 +521,27 @@ EMAIL_TIMEOUT = env.int('EMAIL_TIMEOUT', default=20)
 EMPLOYEE_IMPORT_INVITE_MAX_ATTEMPTS  = 4
 EMPLOYEE_IMPORT_INVITE_STALE_SECONDS = 600       # a "processing" invitation older than this is treated as abandoned (worker died)
 EMPLOYEE_IMPORT_INVITE_RATE_LIMIT    = '20/m'    # per worker; keep below the sending limit of the mail account
+
+# ── Face ID upgrade switches (Dec 2026 plan, see TEAM_CONTEXT.md) ──────────────
+# Every switch is OFF by default, so deploying the code changes nothing until an operator turns a stage on in .env.
+# Identity rules that never move with these switches: the 0.60 limit and the 0.55-0.60 reject band (services_face_matching).
+# Phase 1b - extra face references per person, learned only from very confident punches (services_face_templates).
+FACE_AUTO_TEMPLATE_LEARNING   = env.bool('FACE_AUTO_TEMPLATE_LEARNING', default=False)   # store new references
+FACE_MULTI_TEMPLATE_MATCHING  = env.bool('FACE_MULTI_TEMPLATE_MATCHING', default=False)  # match against them too
+# Phase 2 - the server names the head-turn direction for each capture (services_face_challenge).
+FACE_DIRECTED_TURN_CHALLENGE  = env.bool('FACE_DIRECTED_TURN_CHALLENGE', default=False)
+# Phase 2 - passive photo/screen check score from the capture (services_face_signals). 0 = recorded only, never decides.
+FACE_PASSIVE_LIVENESS_MIN_SCORE = env.float('FACE_PASSIVE_LIVENESS_MIN_SCORE', default=0.0)
+# Phase 3 - second recognition model, run silently next to face-api.js (services_face_shadow).
+FACE_SHADOW_MODEL_VERSION     = env('FACE_SHADOW_MODEL_VERSION', default='')    # '' = no shadow model accepted
+FACE_SHADOW_PRIMARY           = env.bool('FACE_SHADOW_PRIMARY', default=False)    # new model decides once enrolled
+FACE_SHADOW_MATCH_MAX_DISTANCE = env.float('FACE_SHADOW_MATCH_MAX_DISTANCE', default=0.0)  # 0 = never decides
+# Reject band just under the new model's limit (same idea as face-api.js's 0.55-0.60 band), and how tightly a person's
+# silent-enrolment samples must agree (unit-length descriptors: distances run 0-2). Set both from the calibration report.
+FACE_SHADOW_REJECT_BAND       = env.float('FACE_SHADOW_REJECT_BAND', default=0.05)
+FACE_SHADOW_ENROL_MAX_SPREAD  = env.float('FACE_SHADOW_ENROL_MAX_SPREAD', default=0.9)
+# Phase 4 - minimum capture quality (0-1) for a new registration; 0 = record the score only.
+FACE_REGISTRATION_MIN_QUALITY = env.float('FACE_REGISTRATION_MIN_QUALITY', default=0.0)
 # Bulk employee import as a background job (apps/accounts/services_employee_import_job.py).
 EMPLOYEE_IMPORT_CHUNK_SIZE           = 2000      # rows handled per Celery task run before the next run is queued
 EMPLOYEE_IMPORT_COMMIT_BATCH         = 25        # rows per database transaction (keeps locks short; a file this small is all-or-nothing)
@@ -549,12 +570,12 @@ CSRF_TRUSTED_ORIGINS = env.list('CSRF_TRUSTED_ORIGINS', default=[])
 # views; DRF only re-enables a CSRF check itself when SessionAuthentication is
 # the authenticating class (SessionAuthentication.enforce_csrf()). This app's
 # DEFAULT_AUTHENTICATION_CLASSES is apps.accounts.authentication.CookieJWTAuthentication
-# (see below), which reads the JWT straight from the httpOnly royal_access_token
+# (see below), which reads the JWT straight from the httpOnly aira_access_token
 # cookie — so that CSRF check path never runs, and no separate CSRF token is
 # issued or verified anywhere in this stack.
 #
 # The only thing preventing a cross-site page from riding that cookie into a
-# state-changing request is SameSite=Lax on royal_access_token/royal_refresh_token
+# state-changing request is SameSite=Lax on aira_access_token/aira_refresh_token
 # (set in accounts/views.py's LoginView/TokenRefreshAPIView) — every modern
 # browser withholds a Lax cookie from cross-site POST/PUT/PATCH/DELETE and from
 # any cross-site fetch/XHR regardless of method, which covers this API (JSON,

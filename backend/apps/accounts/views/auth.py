@@ -204,7 +204,7 @@ class LoginView(APIView):
 
         from apps.accounts.services_session import login_user_payload, set_auth_cookies
         resp = success('Login successful.', data={'user': login_user_payload(user)})
-        set_auth_cookies(resp, refresh)
+        set_auth_cookies(resp, refresh, request)
         if settings.DEBUG:
             for name, morsel in resp.cookies.items():
                 attrs = '; '.join(filter(None, [
@@ -225,8 +225,9 @@ class TokenRefreshAPIView(APIView):
     authentication_classes = []
 
     def post(self, request):
+        from apps.accounts.services_session import REFRESH_COOKIE
         refresh_str = (
-            request.COOKIES.get('royal_refresh_token')
+            request.COOKIES.get(REFRESH_COOKIE)
             or request.data.get('refresh')
         )
         if not refresh_str:
@@ -253,7 +254,8 @@ class LogoutView(APIView):
     permission_classes = [IsAuthenticated]
 
     def post(self, request):
-        refresh_str = request.COOKIES.get('royal_refresh_token')
+        from apps.accounts.services_session import REFRESH_COOKIE, delete_auth_cookies
+        refresh_str = request.COOKIES.get(REFRESH_COOKIE)
         if refresh_str:
             try:
                 RefreshToken(refresh_str).blacklist()
@@ -266,8 +268,7 @@ class LogoutView(APIView):
         )
         logger.info('User %s logged out', request.user.pk)
         resp = success('Logged out successfully.')
-        resp.delete_cookie('royal_access_token', path='/')
-        resp.delete_cookie('royal_refresh_token', path='/')
+        delete_auth_cookies(request, resp)
         return resp
 
 
@@ -559,8 +560,8 @@ class ChangePasswordView(APIView):
         )
         logger.info('Password changed for user %s', user.pk)
         resp = success('Password changed successfully. Please log in again with your new password.')
-        resp.delete_cookie('royal_access_token', path='/')
-        resp.delete_cookie('royal_refresh_token', path='/')
+        from apps.accounts.services_session import delete_auth_cookies
+        delete_auth_cookies(request, resp)
         return resp
 
 

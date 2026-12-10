@@ -98,9 +98,9 @@ class FaceAntiSpoofingGuard:
     def record_attempt(
         employee, source: str, capture_session_id: str, fingerprint: str,
         liveness_passed: Optional[bool], liveness_score: Optional[float],
-        *, is_match: bool, distance: Optional[float], rejection_reason: str,
-    ) -> None:
-        FaceVerificationAttempt.objects.create(
+        *, is_match: bool, distance: Optional[float], rejection_reason: str, matched_template=None,
+    ) -> FaceVerificationAttempt:
+        return FaceVerificationAttempt.objects.create(
             employee=employee,
             source=source,
             capture_session_id=capture_session_id or '',
@@ -110,4 +110,5 @@ class FaceAntiSpoofingGuard:
             is_match=is_match,
             distance=distance,
             rejection_reason=rejection_reason,
+            matched_template=matched_template,
         )

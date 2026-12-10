@@ -1,10 +1,12 @@
 import logging
 from rest_framework.views import APIView
 from rest_framework.permissions import IsAuthenticated
+from django.db import transaction
 from django.shortcuts import get_object_or_404
 
-from core.responses import success, error, first_error
+from core.responses import success, error, first_error, get_client_ip
 from core.permissions import has_perm as _has_perm
+from apps.accounts.models import AuditLog
 from apps.payroll.models import StatutoryConfig
 from apps.payroll.serializers import StatutoryConfigSerializer
 from apps.branch.models import State
@@ -53,13 +55,32 @@ class StatutoryConfigDetailView(APIView):
             return error('Only HR admin can update statutory configs.', http_status=403)
 
         config = get_object_or_404(StatutoryConfig, pk=pk)
+        before = StatutoryConfigSerializer(config).data
         serializer = StatutoryConfigSerializer(config, data=request.data, partial=True)
         if not serializer.is_valid():
             return error(first_error(serializer.errors))
 
-        serializer.save()
+        with transaction.atomic():
+            serializer.save()
+            after = serializer.data
+            changed = {
+                field: {'before': before.get(field), 'after': value}
+                for field, value in after.items()
+                if field != 'updated_at' and before.get(field) != value
+            }
+            if changed:
+                # These settings decide who pays PF, ESI, PT and LWF, so every change is on record.
+                AuditLog.objects.create(
+                    user=request.user,
+                    action='statutory_config_updated',
+                    module='payroll',
+                    object_id=str(config.pk),
+                    branch=request.user.branch,
+                    ip_address=get_client_ip(request),
+                    changes={'state': config.state.name, 'changes': changed},
+                )
         logger.info('StatutoryConfig for %s updated by %s', config.state.name, request.user.email)
-        return success('Statutory config updated.', serializer.data)
+        return success('Statutory config updated.', after)
 
 
 class StatutoryConfigByStateView(APIView):

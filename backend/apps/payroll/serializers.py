@@ -35,6 +35,9 @@ class PayrollSettingsSerializer(serializers.ModelSerializer):
             'default_working_days_per_month',
             'enable_reimbursements',
             'enable_bonuses',
+            # Only a settings admin may change these two (PayrollSettingsView.put).
+            'committee_approval_enabled',
+            'committee_l1_required_approvals',
             'basic_pay_visible_lines',
             'eps_rate',
             'edli_rate',
@@ -81,6 +84,12 @@ class PayrollSettingsSerializer(serializers.ModelSerializer):
             raise serializers.ValidationError('Visible pay breakup rows must not contain duplicates.')
         return value
 
+    def validate_committee_l1_required_approvals(self, value):
+        from apps.payroll.services_committee import MAX_REQUIRED_APPROVALS
+        if not 1 <= value <= MAX_REQUIRED_APPROVALS:
+            raise serializers.ValidationError(f'Committee approvals needed must be between 1 and {MAX_REQUIRED_APPROVALS}.')
+        return value
+
     def validate_eps_rate(self, value):
         if value is not None and not (0 < value <= 100):
             raise serializers.ValidationError('EPS rate must be between 0.01 and 100.')
@@ -122,6 +131,7 @@ class StatutoryConfigSerializer(serializers.ModelSerializer):
             'state',
             'state_name',
             'state_code',
+            'deduction_free_gross_limit',
             'pt_applicable',
             'pt_slabs',
             'esi_applicable',
@@ -152,6 +162,11 @@ class StatutoryConfigSerializer(serializers.ModelSerializer):
     def validate_esi_wage_ceiling(self, value):
         if value is not None and value < 0:
             raise serializers.ValidationError('ESI wage ceiling cannot be negative.')
+        return value
+
+    def validate_deduction_free_gross_limit(self, value):
+        if value is not None and value < 0:
+            raise serializers.ValidationError('The salary limit for deductions cannot be negative.')
         return value
 
     def validate_esi_employee_rate(self, value):
@@ -247,6 +262,15 @@ class SalaryComponentSerializer(serializers.ModelSerializer):
             ) and value > 100:
                 raise serializers.ValidationError({'value': 'Percentage cannot exceed 100.'})
         return data
+
+
+class SalaryComponentEditScopeSerializer(serializers.Serializer):
+    """Which change a component edit replaces: the one dated `replaces_effective_from`, the date the person edited.
+    Left out, the edit is added as one more change and nothing is replaced. `keep_current_settings` applies when the
+    edit moves to a later date: the replaced settings then stay in effect until that date instead of being removed."""
+
+    replaces_effective_from = serializers.DateField(required=False, allow_null=True)
+    keep_current_settings = serializers.BooleanField(required=False, default=False)
 
 
 class CompanyAllowanceSerializer(serializers.ModelSerializer):
@@ -508,6 +532,7 @@ class PayrollCycleSerializer(serializers.ModelSerializer):
         source='attendance_approved_by_l2.full_name', read_only=True,
     )
     cancelled_by_name = serializers.CharField(source='cancelled_by.full_name', read_only=True)
+    processed_by_name = serializers.CharField(source='processed_by.full_name', read_only=True, default=None)
     payslip_count = serializers.SerializerMethodField()
     branch_name = serializers.CharField(source='branch.branch_name', read_only=True)
 
@@ -530,6 +555,10 @@ class PayrollCycleSerializer(serializers.ModelSerializer):
             'attendance_l1_approved_at',
             'attendance_l2_approved_at',
             'hr_self_approved_at',
+            'processed_by',
+            'processed_by_name',
+            'processed_at',
+            'committee_l1_approved_at',
             'query_window_closes_at',
             'paid_at',
             'cancelled_at',
@@ -547,6 +576,7 @@ class PayrollCycleSerializer(serializers.ModelSerializer):
             'attendance_approved_by_l1', 'l1_approver_name',
             'attendance_approved_by_l2', 'l2_approver_name',
             'attendance_l1_approved_at', 'attendance_l2_approved_at',
+            'processed_by', 'processed_by_name', 'processed_at', 'committee_l1_approved_at',
             'query_window_closes_at', 'paid_at',
             'cancelled_at', 'cancelled_by', 'cancelled_by_name', 'cancellation_reason',
             'payslip_count', 'created_at', 'updated_at',
@@ -559,6 +589,8 @@ class PayrollCycleSerializer(serializers.ModelSerializer):
 class ManagerAttendanceApprovalSerializer(serializers.ModelSerializer):
     manager_name = serializers.CharField(source='manager.full_name', read_only=True)
     manager_email = serializers.CharField(source='manager.email', read_only=True)
+    # Set when a super admin signed this row for the manager (apps.payroll.attendance_override); null when the manager did.
+    approved_on_behalf_by_name = serializers.CharField(source='approved_on_behalf_by.full_name', read_only=True, default=None)
 
     class Meta:
         model = ManagerAttendanceApproval
@@ -570,6 +602,7 @@ class ManagerAttendanceApprovalSerializer(serializers.ModelSerializer):
             'manager_email',
             'approved_at',
             'self_approved_at',
+            'approved_on_behalf_by_name',
             'note',
             'created_at',
             'updated_at',
@@ -680,6 +713,14 @@ class PayrollAdjustmentSerializer(serializers.ModelSerializer):
 class PayslipQuerySerializer(serializers.ModelSerializer):
     raised_by_name = serializers.CharField(source='raised_by.full_name', read_only=True)
     resolved_by_name = serializers.CharField(source='resolved_by.full_name', read_only=True)
+    # What the person answering needs beside the question: whose payslip, which period, its net pay and where it stands.
+    employee_id_code = serializers.CharField(source='payslip.employee.employee_id', read_only=True)
+    branch_name = serializers.CharField(source='payslip.cycle.branch.branch_name', read_only=True)
+    cycle_start = serializers.DateField(source='payslip.cycle.cycle_start', read_only=True)
+    cycle_end = serializers.DateField(source='payslip.cycle.cycle_end', read_only=True)
+    net_pay = serializers.DecimalField(source='payslip.net_pay', max_digits=12, decimal_places=2, read_only=True)
+    payslip_status = serializers.CharField(source='payslip.status', read_only=True)
+    query_deadline = serializers.DateTimeField(source='payslip.query_deadline', read_only=True)
 
     class Meta:
         model = PayslipQuery
@@ -688,6 +729,13 @@ class PayslipQuerySerializer(serializers.ModelSerializer):
             'payslip',
             'raised_by',
             'raised_by_name',
+            'employee_id_code',
+            'branch_name',
+            'cycle_start',
+            'cycle_end',
+            'net_pay',
+            'payslip_status',
+            'query_deadline',
             'description',
             'status',
             'resolved_by',

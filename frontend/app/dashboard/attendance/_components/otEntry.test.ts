@@ -20,7 +20,7 @@ describe("minutesBetween and durationLabel", () => {
 });
 
 describe("validateOtForm", () => {
-  const ok = { employee_id: "E1", date: "2026-11-18", ot_start: "18:00", ot_end: "20:00" };
+  const ok = { employee_id: "E1", date: "2026-11-18", ot_start: "18:00", ot_end: "20:00", approved_by: "HR1" };
   it("accepts a complete form", () => {
     expect(validateOtForm(ok)).toBeNull();
   });
@@ -29,6 +29,11 @@ describe("validateOtForm", () => {
     expect(validateOtForm({ ...ok, date: "" })).toBe("Please select a date.");
     expect(validateOtForm({ ...ok, ot_end: "17:00" })).toBe("OT end time must be after OT start time.");
     expect(validateOtForm({ ...ok, employee_id: "", date: "" })).toBe("Please select an employee.");
+  });
+  it("requires an approver, the same as an employee, asked last as the form asks it last", () => {
+    expect(validateOtForm({ ...ok, approved_by: "" })).toBe("Please select an approver.");
+    expect(validateOtForm({ ...ok, approved_by: "", employee_id: "" })).toBe("Please select an employee.");
+    expect(validateOtForm({ ...ok, approved_by: "", ot_end: "17:00" })).toBe("OT end time must be after OT start time.");
   });
 });
 

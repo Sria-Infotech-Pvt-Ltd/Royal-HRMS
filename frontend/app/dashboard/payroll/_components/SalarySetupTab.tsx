@@ -1,12 +1,14 @@
 "use client";
 
 import { useState } from "react";
+import ConfirmModal from "@/components/ConfirmModal";
 import { useFetch } from "@/hooks/useFetch";
 import { useT } from "@/hooks/useI18n";
+import { usePermission } from "@/hooks/usePermission";
 import { useSalarySetup } from "@/hooks/useSalarySetup";
 import { API } from "@/lib/api/endpoints";
 import type { SalaryStructureListItem } from "@/types/payroll";
-import type { SalarySetupFilter, SalarySetupRow } from "@/types/salarySetup";
+import type { SalaryEditChanges, SalarySetupFilter, SalarySetupRow } from "@/types/salarySetup";
 import SalaryAssignModal from "./SalaryAssignModal";
 import SalarySetupTable from "./SalarySetupTable";
 
@@ -16,14 +18,18 @@ const FILTERS: { value: SalarySetupFilter; label: string }[] = [
   { value: "configured", label: "CTC configured" },
   { value: "blocked", label: "Not payroll ready" },
   { value: "ready", label: "Payroll ready" },
+  { value: "inactive", label: "Payroll inactive" },
 ];
 
 export default function SalarySetupTab() {
   const t = useT();
-  const { list, summary, search, setSearch, status, changeStatus, page, setPage, save } = useSalarySetup();
+  const { list, summary, search, setSearch, status, changeStatus, page, setPage, save, setPayrollActive } = useSalarySetup();
+  const canEdit = usePermission("payroll.edit");
   const { data: structures } = useFetch<SalaryStructureListItem[]>(API.payroll.structures);
   const [editing, setEditing] = useState<SalarySetupRow | null>(null);
   const [message, setMessage] = useState<{ text: string; isError: boolean } | null>(null);
+  const [statusChange, setStatusChange] = useState<SalarySetupRow | null>(null);
+  const [statusSaving, setStatusSaving] = useState(false);
 
   const rows = list.data?.results ?? [];
   const totals = summary.data;
@@ -33,17 +39,33 @@ export default function SalarySetupTab() {
     setTimeout(() => setMessage(null), isError ? 5000 : 3500);
   }
 
-  async function saveSalary(values: { annual_ctc: string; effective_from: string; salary_structure: string | null }) {
+  async function saveEdits(changes: SalaryEditChanges) {
     if (!editing) return;
-    const result = await save({ employee: editing.uuid, ...values });
+    const messages: string[] = [];
+    if (changes.payrollActive !== null) messages.push(await setPayrollActive(editing.uuid, changes.payrollActive));
+    if (changes.salary) messages.push((await save({ employee: editing.uuid, ...changes.salary })).message);
     setEditing(null);
-    flash(result.message);
+    flash(messages.join(" "));
+  }
+
+  async function confirmStatusChange() {
+    if (!statusChange) return;
+    setStatusSaving(true);
+    try {
+      flash(await setPayrollActive(statusChange.uuid, !statusChange.payroll_active));
+    } catch (err: unknown) {
+      const reason = (err as { message?: unknown } | null)?.message;   // clientApi's normalised error shape
+      flash(typeof reason === "string" && reason ? reason : t("Something went wrong. Please try again."), true);
+    } finally {
+      setStatusSaving(false);
+      setStatusChange(null);
+    }
   }
 
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
       <div className="stats-grid" style={{ marginBottom: 0 }}>
-        <div className="stat-card"><div className="stat-label">{t("Total Employees")}</div><div className="stat-value">{totals?.total ?? "—"}</div><div className="stat-sub">{t("Active in system")}</div></div>
+        <div className="stat-card"><div className="stat-label">{t("Total Employees")}</div><div className="stat-value">{totals?.total ?? "—"}</div><div className="stat-sub">{totals?.payroll_inactive ? t("{count} inactive for payroll", { count: totals.payroll_inactive }) : t("Active in system")}</div></div>
         <div className="stat-card">
           <div className="stat-label">{t("CTC Configured")}</div>
           <div className="stat-value" style={{ color: "var(--success)" }}>{totals?.configured ?? "—"}</div>
@@ -94,7 +116,7 @@ export default function SalarySetupTab() {
 
         {list.loading && <div style={{ padding: 24, textAlign: "center", color: "var(--on-variant)" }}><i className="ti ti-loader-2 animate-spin" /> {t("Loading…")}</div>}
         {!list.loading && rows.length === 0 && <div style={{ padding: 24, textAlign: "center", color: "var(--on-variant)", fontSize: 13 }}>{t("No employees found.")}</div>}
-        {rows.length > 0 && <SalarySetupTable rows={rows} onEdit={setEditing} />}
+        {rows.length > 0 && <SalarySetupTable rows={rows} onEdit={setEditing} onTogglePayrollActive={canEdit ? setStatusChange : undefined} />}
 
         {list.data && list.data.total_pages > 1 && (
           <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", padding: "12px 20px", borderTop: "1px solid var(--outline-v)" }}>
@@ -107,7 +129,22 @@ export default function SalarySetupTab() {
         )}
       </div>
 
-      {editing && <SalaryAssignModal employee={editing} structures={structures ?? []} onClose={() => setEditing(null)} onSave={saveSalary} />}
+      {statusChange && (
+        <ConfirmModal
+          title={statusChange.payroll_active
+            ? t("Leave {name} out of payroll?", { name: statusChange.full_name })
+            : t("Include {name} in payroll again?", { name: statusChange.full_name })}
+          body={statusChange.payroll_active
+            ? t("{name} will not be calculated in payroll until made active again. A draft payslip is removed when the payroll is recomputed; approved or paid payroll does not change.", { name: statusChange.full_name })
+            : t("{name} will be calculated in payroll again. Recompute an open payroll to add them to it.", { name: statusChange.full_name })}
+          confirmLabel={statusSaving ? t("Saving…") : statusChange.payroll_active ? t("Deactivate") : t("Activate")}
+          danger={statusChange.payroll_active}
+          saving={statusSaving}
+          onConfirm={confirmStatusChange}
+          onCancel={() => setStatusChange(null)}
+        />
+      )}
+      {editing && <SalaryAssignModal employee={editing} structures={structures ?? []} canChangePayrollStatus={canEdit} onClose={() => setEditing(null)} onSave={saveEdits} />}
     </div>
   );
 }

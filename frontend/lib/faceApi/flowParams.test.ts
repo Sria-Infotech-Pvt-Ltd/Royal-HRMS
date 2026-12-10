@@ -7,7 +7,7 @@ describe("flowParams(true) - flow V2 ON", () => {
   });
 
   it("turns every V2 feature on", () => {
-    expect(flowParams(true)).toMatchObject({ readinessGate: true, luminanceSampling: true, cameraBoost: true, guideOval: true });
+    expect(flowParams(true)).toMatchObject({ readinessGate: true, luminanceSampling: true, cameraBoost: true, guideOval: true, poseSettle: true });
   });
 });
 
@@ -17,12 +17,12 @@ describe("flowParams(false) - flow V2 OFF restores the original capture behaviou
   });
 
   it("turns every V2-only feature off: no readiness gate, no hints source, no camera boost, no oval", () => {
-    expect(flowParams(false)).toMatchObject({ readinessGate: false, luminanceSampling: false, cameraBoost: false, guideOval: false });
+    expect(flowParams(false)).toMatchObject({ readinessGate: false, luminanceSampling: false, cameraBoost: false, guideOval: false, poseSettle: false });
   });
 
   it("every V2 feature flag is false, so none can stay active by accident", () => {
-    const { readinessGate, luminanceSampling, cameraBoost, guideOval } = flowParams(false);
-    expect([readinessGate, luminanceSampling, cameraBoost, guideOval].every(flag => flag === false)).toBe(true);
+    const { readinessGate, luminanceSampling, cameraBoost, guideOval, poseSettle } = flowParams(false);
+    expect([readinessGate, luminanceSampling, cameraBoost, guideOval, poseSettle].every(flag => flag === false)).toBe(true);
   });
 
   it("the capture timing is unchanged in size: OFF is slower/more patient than ON, never the reverse", () => {

@@ -9,6 +9,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import clientApi from "@/lib/clientApi";
 import { API } from "@/lib/api/endpoints";
 import { useFaceLivenessCapture, type LivenessCapturePhase, type CaptureQualityMeta } from "@/hooks/useFaceLivenessCapture";
+import type { CaptureExtras } from "@/lib/faceApi/onnx/captureExtras";
 import type { FaceRegistrationRequest, FaceRegistrationSubmitPayload } from "@/types/faceRegistration";
 
 // A registered face is a long-lived reference every future clock-in gets
@@ -72,12 +73,18 @@ export function useFaceRegistrationCapture(): UseFaceRegistrationCapture {
   }, []);
 
   const handleCaptured = useCallback(
-    (descriptor: number[], livenessScore: number, _captureSessionId: string, captureQuality?: CaptureQualityMeta) => {
+    (
+      descriptor: number[], livenessScore: number, _captureSessionId: string, captureQuality?: CaptureQualityMeta,
+      extras?: CaptureExtras,
+    ) => {
       void submit({
         face_embedding: descriptor, liveness_passed: true, liveness_score: livenessScore,
         consent_acknowledged: consentAcknowledgedRef.current,
         capture_frame_count: captureQuality?.frameCount,
         capture_variance: captureQuality?.variance,
+        shadow_embedding: extras?.shadowEmbedding,
+        shadow_model_version: extras?.shadowModelVersion,
+        capture_quality_score: captureQuality?.qualityScore ?? null,
       });
     },
     [submit],

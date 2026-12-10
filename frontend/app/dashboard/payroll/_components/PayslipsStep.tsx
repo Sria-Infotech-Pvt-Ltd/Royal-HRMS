@@ -8,6 +8,7 @@ import { API } from "@/lib/api/endpoints";
 import { formatDate } from "@/lib/formatDate";
 import ConfirmModal from "@/components/ConfirmModal";
 import type { EmployeePayslip, PayrollCycle } from "@/types/payroll";
+import { formatPayAmount as fmt } from "@/lib/formatMoney";
 
 interface Props {
   cycleId: string;
@@ -27,9 +28,6 @@ const STATUS_STYLE: Record<SlipStatus, { bg: string; text: string; label: string
   resolved:     { bg: "bg-emerald-50", text: "text-emerald-700", label: "Resolved"     },
   paid:         { bg: "bg-[var(--success-c)]",   text: "text-[var(--success)]",   label: "Paid"         },
 };
-
-const fmt = (n: number | string) =>
-  `₹${Number(n).toLocaleString("en-IN", { minimumFractionDigits: 0 })}`;
 
 export default function PayslipsStep({ cycleId, onNext, onBack }: Props) {
   const t = useT();

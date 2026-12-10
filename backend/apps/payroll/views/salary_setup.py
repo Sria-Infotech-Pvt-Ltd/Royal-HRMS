@@ -2,26 +2,35 @@
 summary for the KPI cards. Both read the same readiness definition (services_payroll_readiness) as the dashboards, so the
 numbers on every screen agree.
 
-GET /api/payroll/salary-setup/           ?search= &status=all|configured|missing|ready|blocked &page= &page_size=
-GET /api/payroll/salary-setup/summary/   counts for the whole scope, not the current page
+GET  /api/payroll/salary-setup/           ?search= &status=all|configured|missing|ready|blocked|inactive &page= &page_size=
+GET  /api/payroll/salary-setup/summary/   counts for the whole scope, not the current page
+POST /api/payroll/salary-setup/<employee uuid>/payroll-status/   {"is_active": bool}: include or leave out of payroll
 """
 from __future__ import annotations
 
+import logging
+
+from django.db import transaction
 from django.db.models import Q
+from rest_framework import serializers
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.views import APIView
 
 from core.access import can_manage_team
 from core.pagination import paginate, paginated_data
 from core.permissions import has_perm as _has_perm
-from core.responses import error, success
+from core.responses import error, first_error, get_client_ip, success
+from apps.accounts.models import AuditLog
 from apps.payroll.models import EmployeeSalaryConfig
 from apps.payroll.services_payroll_readiness import (
     PAYROLL_READY_REQUIREMENTS, payroll_employees, payroll_readiness,
 )
+from apps.payroll.services_payroll_status import set_payroll_active
 from apps.payroll.views.shared import _is_admin
 
-STATUS_FILTERS = ('all', 'configured', 'missing', 'ready', 'blocked')
+logger = logging.getLogger(__name__)
+
+STATUS_FILTERS = ('all', 'configured', 'missing', 'ready', 'blocked', 'inactive')
 
 
 def scoped_payroll_employees(user):
@@ -88,7 +97,9 @@ class SalarySetupListView(APIView):
         elif status_filter == 'ready':
             rows = rows.filter(pk__in=snapshot.ready_ids)
         elif status_filter == 'blocked':
-            rows = rows.exclude(pk__in=snapshot.ready_ids)
+            rows = rows.filter(pk__in=snapshot.active_ids - snapshot.ready_ids)
+        elif status_filter == 'inactive':
+            rows = rows.filter(pk__in=snapshot.inactive_ids)
 
         search = request.query_params.get('search', '').strip()
         if search:
@@ -119,8 +130,51 @@ class SalarySetupListView(APIView):
                     else 'scheduled' if employee.pk in snapshot.scheduled_ids else 'missing'
                 ),
                 'payroll_ready': employee.pk in snapshot.ready_ids,
+                'payroll_active': employee.pk not in snapshot.inactive_ids,
                 'blockers': snapshot.blockers_for(employee.pk),
             }
             for employee in page_employees
         ]
         return success('Salary setup retrieved.', paginated_data(paginator, page_obj, results))
+
+
+class PayrollStatusSerializer(serializers.Serializer):
+    is_active = serializers.BooleanField()
+
+
+class SalarySetupPayrollStatusView(APIView):
+    """Include an employee in payroll (active) or leave them out of every payroll run (inactive)."""
+
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request, employee_pk):
+        if not _has_perm(request.user, 'payroll.edit'):
+            return error('Only HR admin can change who is included in payroll.', http_status=403)
+        employees, failure = scoped_payroll_employees(request.user)
+        if failure:
+            return failure
+        employee = employees.filter(pk=employee_pk).first()
+        if employee is None:
+            return error('Employee not found.', http_status=404)
+        serializer = PayrollStatusSerializer(data=request.data)
+        if not serializer.is_valid():
+            return error(first_error(serializer.errors))
+
+        is_active = serializer.validated_data['is_active']
+        with transaction.atomic():
+            changed = set_payroll_active(employee, is_active, request.user)
+            if changed:
+                AuditLog.objects.create(
+                    user=request.user, action='employee_payroll_status_changed', module='payroll',
+                    object_id=str(employee.pk), branch=request.user.branch, ip_address=get_client_ip(request),
+                    changes={'employee_id': employee.employee_id, 'before': {'payroll_active': not is_active},
+                             'after': {'payroll_active': is_active}},
+                )
+        if changed:
+            logger.info('Employee %s marked %s for payroll by %s', employee.employee_id,
+                        'active' if is_active else 'inactive', request.user.email)
+        message = (
+            f'{employee.full_name} is included in payroll again.' if is_active
+            else f'{employee.full_name} is now left out of payroll.'
+        )
+        return success(message, {'payroll_active': is_active, 'changed': changed})

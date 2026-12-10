@@ -39,7 +39,7 @@ class OnboardingLinkExchangeView(APIView):
         AuditLog.objects.create(user=user, action='onboarding_link_opened', module='accounts', object_id=str(user.pk),
                                 ip_address=get_client_ip(request))
         resp = success('Onboarding link accepted.', data={'user': login_user_payload(user)})
-        set_auth_cookies(resp, RoleBasedRefreshToken.for_user(user))
+        set_auth_cookies(resp, RoleBasedRefreshToken.for_user(user), request)
         return resp
 
 

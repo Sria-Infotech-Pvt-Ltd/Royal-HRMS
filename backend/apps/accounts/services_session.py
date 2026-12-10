@@ -16,6 +16,14 @@ from core.permissions import effective_permission_codenames
 ACCESS_COOKIE_MAX_AGE = 900          # 15 minutes
 REFRESH_COOKIE_MAX_AGE = 604800      # 7 days
 
+# The httpOnly token cookies, defined once (the frontend's own cookies are in frontend/lib/auth.ts; proxy.ts reads the access
+# token). Named royal_* until 2026-12-08, when they were renamed for AIRA HRMS (admin request): the old names are no longer read,
+# so a browser holding them signs in once more, and retire_legacy_cookies clears them at that sign-in or at sign-out.
+ACCESS_COOKIE = 'aira_access_token'
+REFRESH_COOKIE = 'aira_refresh_token'
+LEGACY_REFRESH_COOKIE = 'royal_refresh_token'
+LEGACY_COOKIES = ('royal_access_token', LEGACY_REFRESH_COOKIE, 'royal_hrms_auth', 'royal_hrms_session_only', 'royal_hrms_user')
+
 
 def access_summary(user) -> dict:
     """What a person may do, in the shape the frontend's navigation and search use. The login payload carries it too."""
@@ -70,18 +78,45 @@ def apply_remember_choice(refresh, remember: bool) -> None:
 
 
 def set_access_cookie(response, access_token: str, persistent: bool = True) -> None:
-    response.set_cookie('royal_access_token', access_token, max_age=ACCESS_COOKIE_MAX_AGE if persistent else None,
+    response.set_cookie(ACCESS_COOKIE, access_token, max_age=ACCESS_COOKIE_MAX_AGE if persistent else None,
                         httponly=True, secure=not settings.DEBUG, samesite='Lax', domain=None)
 
 
 def set_refresh_cookie(response, refresh_token: str, persistent: bool = True) -> None:
     # Not persistent: a session cookie (no Max-Age), which the browser drops when it closes. The token itself also expires
     # server-side: after 7 days when remembered, after SESSION_ONLY_REFRESH_LIFETIME (12 hours) when not.
-    response.set_cookie('royal_refresh_token', refresh_token, max_age=REFRESH_COOKIE_MAX_AGE if persistent else None,
+    response.set_cookie(REFRESH_COOKIE, refresh_token, max_age=REFRESH_COOKIE_MAX_AGE if persistent else None,
                         httponly=True, secure=not settings.DEBUG, samesite='Lax', domain=None)
 
 
-def set_auth_cookies(response, refresh) -> None:
+def set_auth_cookies(response, refresh, request=None) -> None:
+    """Set both token cookies; given the request, also retire any cookies left from before the rename."""
     persistent = is_persistent(refresh)
     set_access_cookie(response, str(refresh.access_token), persistent)
     set_refresh_cookie(response, str(refresh), persistent)
+    if request is not None:
+        retire_legacy_cookies(request, response)
+
+
+def delete_auth_cookies(request, response) -> None:
+    """Sign-out: delete both token cookies, and any cookies left from before the rename."""
+    response.delete_cookie(ACCESS_COOKIE, path='/')
+    response.delete_cookie(REFRESH_COOKIE, path='/')
+    retire_legacy_cookies(request, response)
+
+
+def retire_legacy_cookies(request, response) -> None:
+    """A browser that signed in before the rename still holds royal_* cookies, which are no longer read. Revoke its old
+    refresh token so it cannot be used again, and delete each old cookie the browser sent."""
+    from rest_framework_simplejwt.exceptions import TokenError
+    from rest_framework_simplejwt.tokens import RefreshToken
+
+    legacy_refresh = request.COOKIES.get(LEGACY_REFRESH_COOKIE)
+    if legacy_refresh:
+        try:
+            RefreshToken(legacy_refresh).blacklist()
+        except TokenError:
+            pass  # already expired or revoked
+    for name in LEGACY_COOKIES:
+        if name in request.COOKIES:
+            response.delete_cookie(name, path='/')

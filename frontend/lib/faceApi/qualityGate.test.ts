@@ -117,3 +117,15 @@ describe("MULTIPLE_FACES_MESSAGE and EYE_OCCLUSION_MESSAGE", () => {
     expect(EYE_OCCLUSION_MESSAGE).not.toBe(gateReason);
   });
 });
+
+describe("assessFrameQuality detection bar (punch-time may be lower; registration keeps 0.8)", () => {
+  it("defaults to the 0.8 registration bar", () => {
+    expect(assessFrameQuality({ ...GOOD_METRICS, detectionScore: 0.75 }).codes).toEqual(["detection_low"]);
+  });
+
+  it("a lower bar accepts a clear face the default would reject, and changes nothing else", () => {
+    expect(assessFrameQuality({ ...GOOD_METRICS, detectionScore: 0.75 }, 0.7).passed).toBe(true);
+    expect(assessFrameQuality({ ...GOOD_METRICS, detectionScore: 0.65 }, 0.7).codes).toEqual(["detection_low"]);
+    expect(assessFrameQuality({ ...GOOD_METRICS, detectionScore: 0.75, frontality: 0.5 }, 0.7).codes).toEqual(["not_frontal"]);
+  });
+});

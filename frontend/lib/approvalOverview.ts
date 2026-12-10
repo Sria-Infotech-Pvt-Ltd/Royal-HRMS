@@ -16,7 +16,7 @@ export const KIND_LABELS: Record<ApprovalKind, string> = {
   wfh: "Work from home",
   expense: "Expenses",
   attendance_correction: "Attendance regularization",
-  separation: "Separation",
+  separation: "Separation & Exit",   // the menu's name for it
 };
 
 // How each workflow decides who sees a request — they are deliberately not identical, so the screen says so.

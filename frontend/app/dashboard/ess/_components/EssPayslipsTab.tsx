@@ -18,6 +18,7 @@ import {
   type ApiTaxDeclarationBrief, type PagedResponse,
 } from "../../my-payslip/_components/types";
 import { tr } from "@/lib/i18n/tr";
+import PayslipQueryPanel from "../../my-payslip/_components/PayslipQueryPanel";
 
 interface Line { label: string; value: number }
 
@@ -154,6 +155,7 @@ export default function EssPayslipsTab({ onNavigateToTax }: { onNavigateToTax: (
         </div>
 
         <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
+          <PayslipQueryPanel slip={slip} onChanged={slips.refetch} />
           <div className="ess-card">
             <h2>{tr("Employer contributions")}</h2>
             <p>{tr("Benefits paid in addition to net salary.")}</p>

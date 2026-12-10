@@ -41,6 +41,8 @@ export interface ApiPayslip {
   status: string;
   payslip_pdf: string | null;
   sent_at: string | null;
+  /** Until when the employee may raise a query on this payslip (set when HR dispatches it). */
+  query_deadline: string | null;
   paid_at: string | null;
   open_query_count: number;
 }

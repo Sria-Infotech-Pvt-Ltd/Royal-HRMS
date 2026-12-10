@@ -10,6 +10,8 @@ export interface FlowParams {
   stableFramesToStartLiveness: number;
   /** One liveness window, in ms. */
   livenessTimeoutMs: number;
+  /** The window stretches once to this when the face stayed in view but no head turn registered (livenessWindow.ts). */
+  livenessExtendedTimeoutMs: number;
   /** Pause between captured frames, in ms. */
   multiFrameIntervalMs: number;
   /** Framing hints against the dotted guide, and the readiness gate before liveness. */
@@ -20,17 +22,21 @@ export interface FlowParams {
   cameraBoost: boolean;
   /** Dotted oval + reminder line on the capture stage. */
   guideOval: boolean;
+  /** "Now look straight at the camera" pause between the head turn and the still capture (poseSettle.ts). */
+  poseSettle: boolean;
 }
 
 export function flowParams(v2: boolean): FlowParams {
   return {
     stableFramesToStartLiveness: v2 ? 5 : 10,
     livenessTimeoutMs: v2 ? 9000 : 12000,
+    livenessExtendedTimeoutMs: v2 ? 15000 : 12000,
     multiFrameIntervalMs: v2 ? 250 : 350,
     readinessGate: v2,
     luminanceSampling: v2,
     cameraBoost: v2,
     guideOval: v2,
+    poseSettle: v2,
   };
 }
 

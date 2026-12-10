@@ -41,6 +41,17 @@ logger = logging.getLogger(__name__)
 from apps.payroll.views.shared import *  # noqa: F401,F403
 
 
+def _approve_l1_on_behalf(request, cycle, reason):
+    from apps.payroll.attendance_override import AttendanceOverrideError, approve_l1_on_behalf
+
+    try:
+        cycle, managers = approve_l1_on_behalf(request.user, cycle.pk, reason=reason, ip_address=get_client_ip(request))
+    except AttendanceOverrideError as exc:
+        return error(exc.message, http_status=exc.http_status)
+    return success(
+        f'L1 attendance approval recorded on behalf of {len(managers)} manager(s).', PayrollCycleSerializer(cycle).data,
+    )
+
 
 class AttendanceApprovalView(APIView):
     """L1 (manager) or L2 (HR) attendance approval for a payroll cycle.
@@ -53,8 +64,12 @@ class AttendanceApprovalView(APIView):
       - They must approve their own row.
       - L1 is complete only when ALL rows for the cycle are approved.
       - Fallback: if no manager rows exist, HR/sysadmin can approve L1 directly.
+      - A super admin may close L1 on behalf of managers who have not signed: apps.payroll.attendance_override.
 
-    L2 logic: unchanged — requires payroll.edit permission, runs after L1 is done.
+    A super admin's approval at either level needs a reason in "comment"; every note is limited to 1000 characters.
+
+    L2 logic: runs after L1 is done; requires payroll.edit, or payroll.attendance_signoff for a cycle of the
+    approver's own branch (apps.payroll.signoff.can_hr_sign_off).
     """
 
     permission_classes = [IsAuthenticated]
@@ -70,10 +85,22 @@ class AttendanceApprovalView(APIView):
         note = request.data.get('comment', '').strip()
         self_approve = bool(request.data.get('self_approve', False))
 
+        # A super admin must give a reason at either level; every note is length-limited (attendance_override.reason_error).
+        from apps.payroll.attendance_override import reason_error
+        note_problem = reason_error(request.user, note)
+        if note_problem:
+            return error(note_problem)
+
         if level == 'L1':
             manager_row = ManagerAttendanceApproval.objects.filter(
                 cycle=cycle, manager=request.user,
             ).first()
+
+            # A super admin with no sign-off of their own still open closes L1 for the managers who have not signed
+            # (apps.payroll.attendance_override). Their own open row, if they have one, is signed the normal way first.
+            from apps.payroll.attendance_override import override_available
+            if not (manager_row and not manager_row.approved_at) and override_available(request.user, cycle):
+                return _approve_l1_on_behalf(request, cycle, note)
 
             if manager_row:
                 if manager_row.approved_at:
@@ -161,7 +188,9 @@ class AttendanceApprovalView(APIView):
             return success('Your attendance approval recorded.', PayrollCycleSerializer(cycle).data)
 
         elif level == 'L2':
-            if not _can_l2_approve(request.user):
+            # payroll.edit / superuser as before, or branch HR holding payroll.attendance_signoff for a cycle of their own branch.
+            from apps.payroll.signoff import can_hr_sign_off
+            if not can_hr_sign_off(request.user, cycle):
                 return error('HR admin role required for L2 approval.', http_status=403)
             if not cycle.attendance_approved_by_l1_id:
                 return error('L1 approval must be completed first.')
@@ -220,7 +249,7 @@ class ManagerAttendanceApprovalListView(APIView):
                     pk, len(managers),
                 )
 
-        rows = ManagerAttendanceApproval.objects.filter(cycle=cycle).select_related('manager')
+        rows = ManagerAttendanceApproval.objects.filter(cycle=cycle).select_related('manager', 'approved_on_behalf_by')
         serializer = ManagerAttendanceApprovalSerializer(rows, many=True)
 
         total    = rows.count()

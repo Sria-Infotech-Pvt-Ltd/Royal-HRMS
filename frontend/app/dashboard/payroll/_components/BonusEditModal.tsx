@@ -7,6 +7,7 @@ import { useToast } from "@/components/ToastProvider";
 import { useT } from "@/hooks/useI18n";
 import { API } from "@/lib/api/endpoints";
 import type { BonusEntry, EmployeePayslip, EmployeeReferralSummary } from "@/types/payroll";
+import { formatPayAmount as fmt } from "@/lib/formatMoney";
 
 interface Props {
   payslip: EmployeePayslip;
@@ -16,9 +17,6 @@ interface Props {
 }
 
 const BONUS_TYPES = ["Annual", "Performance", "Referral", "Festival", "Retention", "Ad-hoc"];
-
-const fmt = (n: string | number) =>
-  `₹${Number(n).toLocaleString("en-IN", { minimumFractionDigits: 0 })}`;
 
 function emptyEntry(): BonusEntry {
   return { type: "Performance", amount: "", note: "" };

@@ -7,6 +7,7 @@ import { useToast } from "@/components/ToastProvider";
 import { useT } from "@/hooks/useI18n";
 import { API } from "@/lib/api/endpoints";
 import type { EmployeeExpenseSummary, EmployeePayslip, ExpenseItem } from "@/types/payroll";
+import { formatPayAmount as fmt } from "@/lib/formatMoney";
 
 interface Props {
   payslip: EmployeePayslip;
@@ -18,9 +19,6 @@ interface Props {
 const CATEGORY_LABEL: Record<string, string> = {
   travel: "Travel", meals: "Meals", equipment: "Equipment", other: "Other",
 };
-
-const fmt = (n: string | number) =>
-  `₹${Number(n).toLocaleString("en-IN", { minimumFractionDigits: 0 })}`;
 
 export default function ReimbEditModal({ payslip, summary, onSaved, onClose }: Props) {
   const t = useT();

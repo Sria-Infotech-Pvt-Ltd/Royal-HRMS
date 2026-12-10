@@ -9,6 +9,7 @@ import type { StatutoryConfig } from "@/types/payroll";
 import { Section, ToggleRow, MonthSelect, NumField } from "./statutoryFormFields";
 import PtSlabsEditor, { type PTSlab } from "./PtSlabsEditor";
 import NewStatutoryConfigModal from "./NewStatutoryConfigModal";
+import { serverMessage } from "./salaryComponentFormParts";
 
 // State model uses integer PK in the backend
 interface StateOption { id: number; name: string; code: string; is_active: boolean; }
@@ -64,6 +65,8 @@ export default function StatutoryConfigTab() {
   }
 
   function validateDraft(): string | null {
+    const salaryLimit = Number(current.deduction_free_gross_limit ?? 0);
+    if (Number.isNaN(salaryLimit) || salaryLimit < 0) return t("The salary limit must be a non-negative number.");
     if (current.esi_applicable) {
       const ceiling = Number(current.esi_wage_ceiling ?? 0);
       if (Number.isNaN(ceiling) || ceiling < 0) return t("ESI wage ceiling must be a non-negative number.");
@@ -108,8 +111,8 @@ export default function StatutoryConfigTab() {
       setDraft({});
       refetch();
       flash(t("Statutory config saved."));
-    } catch {
-      flash(t("Failed to save."), true);
+    } catch (err: unknown) {
+      flash(serverMessage(err, t("Failed to save.")), true);
     } finally {
       setSaving(false);
     }
@@ -201,6 +204,26 @@ export default function StatutoryConfigTab() {
             </div>
 
             <div className="divide-y divide-[var(--outline-v)]">
+              {/* Company salary limit: below it no statutory deduction at all (StatutoryConfig.deduction_free_gross_limit) */}
+              <Section title={t("Salary limit for deductions")}>
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                  <NumField
+                    label={t("No deductions up to (₹ per month)")}
+                    value={String(current.deduction_free_gross_limit ?? "")}
+                    onChange={v => setField("deduction_free_gross_limit", v)}
+                  />
+                </div>
+                <p className="text-[11px] text-gray-500 mt-2">
+                  {t("Employees whose monthly gross salary is at or below this amount have no PF, ESI, PT or LWF, neither their own share nor the employer's. Above it, each deduction follows its own settings. 0 = off.")}
+                </p>
+                {Number(current.deduction_free_gross_limit ?? 0) > 0 && (
+                  <p role="status" className="mt-2 flex items-start gap-1.5 rounded-lg bg-[var(--warn-c)] px-2.5 py-2 text-[11px] leading-relaxed text-[var(--warn)]">
+                    <i className="ti ti-alert-triangle mt-px" aria-hidden="true" />
+                    <span>{t("PF and ESI laws decide which employees must be covered. Confirm this limit with your payroll or compliance advisor.")}</span>
+                  </p>
+                )}
+              </Section>
+
               {/* Professional Tax */}
               <Section title={t("Professional Tax (PT)")}>
                 <ToggleRow

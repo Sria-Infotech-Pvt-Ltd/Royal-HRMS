@@ -1893,22 +1893,28 @@ class EmployeeDocumentSerializer(serializers.ModelSerializer):
         return request.build_absolute_uri(f'/api/onboarding/documents/{obj.pk}/')
 
     def validate_file(self, value):
-        import os
-        if not getattr(value, 'name', None):
-            raise serializers.ValidationError('Uploaded file must have a name.')
-        if value.size == 0:
-            raise serializers.ValidationError('Uploaded file is empty.')
-        if value.content_type not in EmployeeDocument.ALLOWED_MIME_TYPES:
-            raise serializers.ValidationError('Only PDF, JPG, and PNG files are allowed.')
-        content_error = _validate_file_content(value, value.content_type)
-        if content_error:
-            raise serializers.ValidationError(content_error)
-        if value.size > EmployeeDocument.MAX_FILE_SIZE:
-            raise serializers.ValidationError(
-                f'File size {value.size / (1024 * 1024):.1f} MB exceeds the 5 MB limit.'
-            )
-        value.name = os.path.basename(value.name).strip()
-        return value
+        return validate_document_upload(value)
+
+
+def validate_document_upload(value):
+    """The rules every employee document upload follows (also skill certificates): PDF/JPG/PNG checked against the file's
+    real content, not empty, at most 5 MB. Returns the file with a cleaned name, or raises a ValidationError."""
+    import os
+    if not getattr(value, 'name', None):
+        raise serializers.ValidationError('Uploaded file must have a name.')
+    if value.size == 0:
+        raise serializers.ValidationError('Uploaded file is empty.')
+    if value.content_type not in EmployeeDocument.ALLOWED_MIME_TYPES:
+        raise serializers.ValidationError('Only PDF, JPG, and PNG files are allowed.')
+    content_error = _validate_file_content(value, value.content_type)
+    if content_error:
+        raise serializers.ValidationError(content_error)
+    if value.size > EmployeeDocument.MAX_FILE_SIZE:
+        raise serializers.ValidationError(
+            f'File size {value.size / (1024 * 1024):.1f} MB exceeds the 5 MB limit.'
+        )
+    value.name = os.path.basename(value.name).strip()
+    return value
 
 
 class HireActionDocumentSerializer(serializers.ModelSerializer):

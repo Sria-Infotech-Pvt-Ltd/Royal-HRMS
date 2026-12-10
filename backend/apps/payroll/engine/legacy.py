@@ -19,6 +19,7 @@ from datetime import date
 from decimal import Decimal
 
 from django.db import transaction
+from django.db.models import Q
 
 from apps.payroll.models import (
     PayrollCycle,
@@ -37,6 +38,7 @@ from apps.accounts.models import User
 from apps.attendance.models import AttendanceRecord, AttendanceSettings, AttendanceLateMarkRules
 from apps.branch.models import Branch
 from apps.payroll.services_salary_structure import effective_components
+from apps.payroll.services_payroll_status import payroll_inactive_employee_ids
 
 logger = logging.getLogger(__name__)
 
@@ -206,6 +208,11 @@ def _compute_employee_payslip(
             other_earnings[component.name] = float(amount)
             other_earnings_total += amount
 
+    # The company's salary limit for statutory deductions is judged on the employee's full-month salary, before a
+    # mid-cycle join or exit and before LOP, so a part month never moves them across it.
+    full_month_gross = basic + hra + special_allowance + other_earnings_total
+    deduction_free = bool(statutory) and statutory.is_deduction_free(full_month_gross)
+
     if proration_factor != Decimal('1'):
         basic = basic * proration_factor
         hra = hra * proration_factor
@@ -221,7 +228,7 @@ def _compute_employee_payslip(
     lop_deduction = (gross / total_working_days) * lop_days if total_working_days else Decimal('0')
 
     # PF: use branch config if present, else statutory defaults (12%/12%, Rs.15,000 ceiling)
-    pf_applicable = branch_config.pf_applicable if branch_config is not None else True
+    pf_applicable = (branch_config.pf_applicable if branch_config is not None else True) and not deduction_free
     pf_employee = Decimal('0')
     pf_employer = Decimal('0')
     pf_wage_base = Decimal('0')
@@ -254,7 +261,7 @@ def _compute_employee_payslip(
     # rest of the current contribution period (Apr-Sep / Oct-Mar), per
     # ESIC rules. esi_covered_earlier_this_period is bulk-checked by the
     # caller against prior payslips this period (see _run_payroll_processing).
-    if statutory and statutory.esi_applicable and (
+    if statutory and statutory.esi_applicable and not deduction_free and (
         gross <= statutory.esi_wage_ceiling or esi_covered_earlier_this_period
     ):
         esi_employer = gross * statutory.esi_employer_rate / 100
@@ -267,10 +274,10 @@ def _compute_employee_payslip(
             esi_employee = gross * statutory.esi_employee_rate / 100
 
     # PT
-    pt = Decimal(str(statutory.compute_pt(gross))) if statutory else Decimal('0')
+    pt = Decimal(str(statutory.compute_pt(gross))) if statutory and not deduction_free else Decimal('0')
 
     # LWF — only charged in the state's configured due cycle(s); see _lwf_due_this_cycle().
-    lwf_due = _lwf_due_this_cycle(statutory, cycle_month)
+    lwf_due = not deduction_free and _lwf_due_this_cycle(statutory, cycle_month)
     lwf_employee = statutory.lwf_employee_amount if lwf_due else Decimal('0')
     lwf_employer = statutory.lwf_employer_amount if lwf_due else Decimal('0')
 
@@ -426,6 +433,9 @@ def _eligible_employees_qs(cycle: PayrollCycle):
     from apps.accounts.services_lifecycle_status import ended_separation_q
 
     employees_qs = employees_qs.exclude(ended_separation_q(as_of=cycle.cycle_start))
+
+    # HR marked them inactive for payroll in Salary Setup: not calculated, and not reported as skipped either.
+    employees_qs = employees_qs.exclude(pk__in=payroll_inactive_employee_ids())
 
     if cycle.branch:
         employees_qs = employees_qs.filter(branch=cycle.branch.branch_name)
@@ -741,11 +751,13 @@ def _run_payroll_processing(cycle: PayrollCycle, selected_employee_codes=None) -
 
     computed = {}   # employee_id -> payslip fields dict
     skipped = []
+    skipped_ids = []   # their draft payslip from an earlier run of this cycle is removed below
 
     for employee in employees:
         salary_config = salary_config_by_employee.get(employee.id)
         if salary_config is None:
             skipped.append(employee.full_name)
+            skipped_ids.append(employee.id)
             continue
 
         branch_obj = branch_by_name.get(employee.branch)
@@ -759,9 +771,18 @@ def _run_payroll_processing(cycle: PayrollCycle, selected_employee_codes=None) -
             structure = default_structure
         if structure is None:
             skipped.append(f'{employee.full_name} (no structure)')
+            skipped_ids.append(employee.id)
             continue
 
         components = _components_for(structure)
+        if not components:
+            # Every component of the structure starts after this cycle (or is switched off): calculating would only
+            # produce an all-zero payslip.
+            skipped.append(
+                f'{employee.full_name} ({structure.name} has no salary components in effect on {cycle.cycle_start.isoformat()})'
+            )
+            skipped_ids.append(employee.id)
+            continue
         statutory = _statutory_for(branch_obj.state) if branch_obj else None
         adjustments = adjustments_by_employee.get(employee.id, [])
 
@@ -791,6 +812,13 @@ def _run_payroll_processing(cycle: PayrollCycle, selected_employee_codes=None) -
 
     # ── Write phase: bulk_create + bulk_update instead of update_or_create per employee ──
     with transaction.atomic():
+        # Someone marked inactive, or skipped this time, after this (still unreleased) cycle was first calculated keeps no
+        # stale draft payslip. A payslip that arrears or a reversal already refer to is left alone (those only exist for
+        # paid payroll).
+        EmployeePayslip.objects.filter(
+            Q(employee_id__in=payroll_inactive_employee_ids()) | Q(employee_id__in=skipped_ids),
+            cycle=cycle, arrears_lines__isnull=True, reversal_entries__isnull=True,
+        ).delete()
         existing_by_employee = {
             p.employee_id: p
             for p in EmployeePayslip.objects.filter(cycle=cycle, employee_id__in=list(computed.keys()))

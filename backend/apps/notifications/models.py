@@ -33,6 +33,9 @@ NOTIFICATION_TYPE_CHOICES = [
     ('timesheet_approved',       'Timesheet Approved'),
     ('timesheet_reminder',       'Timesheet Reminder'),
     ('hr_help_request',          'HR Help Request'),
+    ('payslip_ready',            'Payslip Ready'),
+    ('payslip_query_raised',     'Payslip Query Raised'),
+    ('payslip_query_answered',   'Payslip Query Answered'),
 ]
 
 MODULE_CHOICES = [

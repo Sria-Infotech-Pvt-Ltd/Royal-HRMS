@@ -7029,3 +7029,178 @@ results in docs/payroll/TEST_REPORT.md). Stop after Phase 4 with the 4-part summ
 - Known flaky under load: `components/FaceCaptureStage.test.tsx` (5 s timeout while backend tests run); passes when the machine is idle.
 - Still open: Phase 5 needs its own review and 4-part summary; the owner's open payroll decisions
   (loss-of-pay basis, mid-period revision rule) are in docs/payroll/PAYROLL_PROGRESS.md section 7.
+## Face punch retries - Phase 0 result + Phase 1 capture fixes (2026-12-01, NOT committed yet)
+Phase 0 (production face_clockin_report, 30 days): first-try success 71% (target 90%), 10.2% needed 3+ tries, median 10.9 s.
+Server matched 96.8% of faces it received; 0.55-0.60 band only 10 rejects (8 = one employee, 09000057). Retries are in the
+browser capture gate: detection_low 62% of rejected frames, not_frontal 20%; 62% of sessions under 8 detections/s.
+Note: blink_seen/turn_seen are counted ONLY in timed-out liveness windows (not a liveness bug); report label now says so.
+Phase 1 built (frontend/lib/faceApi):
+- poseSettle.ts: "Now look straight at the camera" pause after the head turn (needs 2 frontal preview frames >= 0.75,
+  max 2.5 s, then the capture runs anyway). Punch AND registration. Behind NEXT_PUBLIC_FACE_FLOW_V2 (flowParams.poseSettle).
+- bestFrames.ts + frameScan.ts: scan frames with detector+landmarks+gate only, keep best (score = detection x frontality)
+  + 1 spare, run the recognition network only on the chosen frames (same detectAllFaces...withFaceDescriptors call, so
+  descriptors stay comparable with stored references). Averaging + consistency check unchanged.
+- flowConfig.verifyMinDetectionScore(): NEXT_PUBLIC_FACE_VERIFY_MIN_DETECTION, punch only, clamped 0.6-0.8, default 0.8
+  (= no change). Registration always 0.8. Identity checks (0.60 limit, band, liveness, replay, lockout) untouched.
+- gateScores.ts + telemetry: details.gate_scores (n, det p10/p50/p90, frames >= 0.6/0.7/0.8, frontality p50),
+  min_detection_score, pose_settle, pose_settle_ms, frame_scans. Numbers only.
+- face_clockin_report: per-session counts next to frame counts, corrected liveness line, "Capture gate scores",
+  "Punch detection bar in use", "Look straight" pause lines.
+Checks: backend tests_face_clockin_report + tests_face_capture_telemetry 20 OK; vitest 239 files / 1895 OK
+(--testTimeout=30000); tsc 0; eslint 0 on changed files. No migrations. Turbopack build not re-run.
+After deploy: wait ~1 week, run face_clockin_report, read "Capture gate scores", then set
+NEXT_PUBLIC_FACE_VERIFY_MIN_DETECTION (likely 0.7) and rebuild; re-run the report 1-2 weeks later.
+Open: translation of "Now look straight at the camera"; HR decision on 09000057 re-registration;
+useFaceLivenessCapture.ts still 728 lines (300-line rule); Phase 1b (multi-reference, HR-approval fallback) not started.
+
+
+## Face ID upgrade Phases 1b-4 (2026-12-01, NOT committed, NOT pushed - user said: do not push)
+Every switch is OFF by default (backend .env / frontend build env). Deploying changes nothing until a switch is set.
+Identity rules never moved: 0.60 limit, 0.55-0.60 hard-reject band, liveness, anti-replay, lockout, geofence first.
+Migrations (additive only): attendance 0057_face_templates_and_review, 0058_face_passive_liveness, 0059_face_shadow_model,
+0060_face_registration_quality. Applied to LOCAL hrms_dev only (2026-12-01). Not applied anywhere else.
+Phase 1b:
+- FaceTemplate (models_face_templates.py, encrypted embedding, tied to the registration, CASCADE) +
+  services_face_templates.py. FACE_AUTO_TEMPLATE_LEARNING stores a reference only after legacy distance <=0.40 AND
+  <=0.45 to the registration itself (poisoning guard), liveness passed, novelty >=0.10, 1/day, max 4 active.
+  FACE_MULTI_TEMPLATE_MATCHING matches on the closest reference; band applies to it. Attempt.matched_template recorded.
+  HR: GET face-templates/?employee=, POST face-templates/<id>/deactivate/ (reason, audited, embedding cleared);
+  facial_recognition.approve + services_face_approval.scope_q. UI: FaceReferencesPanel on Face ID registrations page.
+- FACE_LOW_CONFIDENCE_HR_REVIEW: band refusal carries a signed single-use token (10 min); POST face-review-request/
+  re-checks geofence and raises an ordinary AttendanceCorrection (reason biometric_error, face_attempt one-to-one) through
+  Aira's existing L1/L2 correction chain. No punch until approved. Max 2/day. Band refusals then stop counting to lockout.
+  UI: FaceReviewPrompt under both punch buttons (useFaceReviewRequest, useClockWidget.faceReview).
+- Liveness window stretches once 9s -> 15s when the face stayed in view (>=70% frames) but no turn registered
+  (lib/faceApi/livenessWindow.ts, flowParams.livenessExtendedTimeoutMs).
+Phase 2:
+- Directed turn: POST face-challenge/ {capture_session_id} -> left/right (cache, 180s, single use). LivenessTracker
+  .setRequiredDirection (positive nose shift in the raw frame = person's LEFT). Client NEXT_PUBLIC_FACE_DIRECTED_TURN=1
+  first, then server FACE_DIRECTED_TURN_CHALLENGE (refuses punches whose session asked for none).
+- Capture signals: POST face-capture-signals/ (passive score / new-model descriptor) stored encrypted in cache by
+  capture_session_id, read once inside verify_for_punch -> web AND voice covered without payload changes.
+  FACE_PASSIVE_LIVENESS_MIN_SCORE (0 = record only). Gates in services_face_gates.py.
+- onnxruntime-web 1.30.0 (MIT, exact pin), lazy-loaded; wasm self-hosted at /ort/ by scripts/copy-ort-wasm.mjs
+  (predev/prebuild; public/ort git-ignored). Models via JSON manifests (lib/faceApi/onnx/manifest.ts):
+  NEXT_PUBLIC_FACE_PASSIVE_LIVENESS_MANIFEST, NEXT_PUBLIC_FACE_SHADOW_MODEL_MANIFEST. NO MODEL FILE SHIPPED (decision 3).
+Phase 3 (new model, silent): FACE_SHADOW_MODEL_VERSION; FaceShadowSample (legacy <=0.45 + liveness); 3 samples on 2 days
+agreeing within FACE_SHADOW_ENROL_MAX_SPREAD -> FaceTemplate(shadow_enrolment), samples deleted. Registrations can carry
+shadow_embedding -> reference on approval (stragglers re-register once). Attempt.shadow_distance logged.
+Cut-over per employee: FACE_SHADOW_PRIMARY + FACE_SHADOW_MATCH_MAX_DISTANCE (>0) + FACE_SHADOW_REJECT_BAND.
+Commands: face_shadow_calibration (--model-version, --target-fmr), face_shadow_status (--stragglers --days).
+Phase 4: capture quality 0-1 (lib/faceApi/captureQuality.ts: detection, pose, Laplacian sharpness, exposure) sent with
+registrations, shown to approvers; FACE_REGISTRATION_MIN_QUALITY enforces. Anomalies: services_face_anomalies.py, GET
+face-anomalies/?days=7, FaceAnomaliesCard, command face_anomaly_report. Exit purge also deletes templates + samples, logs
+pk not email. face_clockin_report gains "[Face ID upgrade]" section (_face_report_upgrade.py).
+Translations: 36 new strings x 12 languages, machine-drafted - need native review.
+Results: see the final report in the session (backend full attendance+voice suite, vitest, tsc, eslint, build).
+Open: decisions 1-4 (HR review policy, server-side frame check, model choice + licence, DPDP notice/legal);
+useFaceLivenessCapture.ts ~800 lines and services_face_matching.py 447 lines (300-line rule) - split next;
+pre-existing npm audit findings (next, axios, etc.) unrelated to this work.
+
+
+## Face ID upgrade - "Send for approval" REMOVED (2026-12-02, user decision)
+User decided the 0.55-0.60 "send for approval" route must not exist: the approver sees no face, so an employee could
+show someone else's face and get the punch approved, and approvals would burden HR. Removed completely (not just off):
+services_face_review.py, views/face_review.py, route face-review-request/, FACE_LOW_CONFIDENCE_HR_REVIEW, review_token
+on FaceVerificationOutcome / FaceVerificationBlockedError / punch 403 payload, the lockout exclusion (lockout counting is
+back to the original exactly), AttendanceCorrection.face_attempt (migration 0057 rewritten and renamed to
+0057_face_templates - it was never committed; local hrms_dev rolled back to 0056 and re-migrated, the new tables were
+empty), report line, tests. Frontend: useFaceReviewRequest, FaceReviewPrompt (+tests), faceReviewRequest endpoint, 7
+translation keys x 12 languages; useClockWidget, ClockInButton, ClockWidget restored to their committed versions.
+Tests renamed: tests_face_templates_review.py -> tests_face_templates.py.
+Kept unchanged per user: everything else from Phases 1b-4. Decision 2 (server-side frame check): never built.
+Decision 3: no model file and no offline comparison (user: do not build it). Consent: internal use only for now.
+Alternative for borderline cases: HR asks employee 09000057 to re-register; extra references reduce genuine band hits.
+
+
+## Large-file split (2026-12-02, committed locally on New-AI, not pushed)
+Behaviour unchanged (backend face + voice 989 OK; frontend 1947 OK; tsc/eslint clean).
+- services_face_matching.py 436 -> 297: result types -> services_face_outcome.py; activate_registration /
+  is_face_verification_mandatory -> services_face_registration_state.py; anti-spoofing gate checks ->
+  services_face_gates.anti_spoofing_rejection. All names still importable from services_face_matching.
+- useFaceLivenessCapture.ts 796 -> 255: lib/faceApi/livenessCaptureConfig.ts (types, numbers, CaptureContext),
+  hooks/useFaceCamera.ts, hooks/useLivenessPreview.ts, hooks/useBestFrameCapture.ts. Public API unchanged.
+NOTE for test runs: the local backend/.env has FACE_* test switches on (manual testing). The suite reads .env, so run
+tests with FACE_DIRECTED_TURN_CHALLENGE=False FACE_AUTO_TEMPLATE_LEARNING=False FACE_MULTI_TEMPLATE_MATCHING=False.
+
+
+## Sync with origin/New-AI and push (2026-12-02)
+- Merged 10 commits from origin/New-AI into the local branch (merge commit, no history rewritten): sign-in page
+  redesign, payroll sign-off email fixes, attendance test clock pin, 3 backend test fixes, package-lock fixes for the
+  server's npm ci. Their migrations: accounts 0231_company_it_support_email, payroll 0042/0043 - no attendance clash
+  with our 0057_face_templates .. 0060_face_registration_quality.
+- Conflicts only in the 12 translation files (lib/i18n/messages/*.ts): both sides appended texts at the end. Resolved
+  by keeping both blocks (Face ID block, then the sign-in block); checked: no duplicate keys, no markers left.
+- package-lock.json merged automatically; checked in sync with package.json (npm ci --dry-run OK, onnxruntime-web
+  and the yaml entry both present).
+- Targeted checks after the merge (user asked for targeted, not the full suite): frontend tsc + eslint clean, 34 test
+  files / 263 tests OK (translations, faceApi, punch hooks, capture stage, Face ID page); backend 181 tests (face
+  tests + the 3 test files fixed upstream): 181 OK (run with the FACE_* test switches forced off).
+- Pushing New-AI triggers deploy.yml -> production. On deploy: migrations 0057-0060 run (additive, empty tables),
+  npm run build runs prebuild (copies /ort/ wasm). Every Face ID upgrade switch stays OFF in production (no .env
+  change made there), so behaviour only changes once an operator sets a switch.
+- Local only (never pushed): backend/.env and frontend/.env.local have the FACE_* test switches ON for manual testing.
+After deploy: run `manage.py face_clockin_report --days 7` on the server in a week; then decide which switches to set
+(suggested order: FACE_AUTO_TEMPLATE_LEARNING, then FACE_MULTI_TEMPLATE_MATCHING, then the directed turn pair).
+Still open before relying on it in production: security-architect + auditor review (CLAUDE.md house rule 2).
+
+## OT Entry: "Approved By" is mandatory (2026-12-02)
+
+**What:** like Employee, an OT entry can no longer be saved without an approver. Client: `validateOtForm` (otEntry.ts) says
+"Please select an approver." (translated in all 12 languages; no red star on the label, by request). Server: `OvertimeWriteSerializer.approved_by`
+is required, and `create_overtime` refuses an unknown approver instead of silently saving a Pending entry with none, so every new
+entry is Approved. The approver list needs a branch (`/employees/hrs/`); an admin viewing all branches now gets the chosen
+employee's branch instead of an empty list. Existing Pending entries are untouched.
+**Tests:** otEntry.test.ts, OtEntryTab.test.tsx (pass); `tests_overtime_approver.py` (NOT run: the local DB user cannot create a test database).
+
+## Branch demo logins - an HR, a manager and 5 employees in every branch (2026-12-03)
+
+**What:** new command `python manage.py seed_branch_staff` (`backend/apps/accounts/management/commands/seed_branch_staff.py`,
+NOT committed). For every active branch it creates a branch HR, a branch manager and 5 employees, each on a seat of their own
+in org unit "Branch Demo Staff" (the seat is tagged with its branch). Run on the LOCAL dev DB `royal_hrms` only: these
+accounts do not exist in production.
+
+**Password for every account below: `N@123`** (given on the command line with `--password`; the command does not store it).
+No forced password change, onboarding complete, so they sign in straight away.
+
+| Branch | HR | Manager | Employees (report to that branch's manager) |
+|---|---|---|---|
+| Kondapur Office (KDP, HQ) | `hr.kondapur@example.com` - Lakshmi Prasad, EMP00101 | `manager.kondapur@example.com` - Mahesh Varma, EMP00102 | `emp1.kondapur@example.com` .. `emp5.kondapur@example.com` - EMP00103-EMP00107 |
+| Bengaluru Office (BLR) | `hr.bengaluru@example.com` - Nandini Kulkarni, EMP00108 | `manager.bengaluru@example.com` - Arjun Hegde, EMP00109 | `emp1.bengaluru@example.com` .. `emp5.bengaluru@example.com` - EMP00110-EMP00114 |
+| Chennai Office (MAA) | `hr.chennai@example.com` - Revathi Sundaram, EMP00115 | `manager.chennai@example.com` - Senthil Murugan, EMP00116 | `emp1.chennai@example.com` .. `emp5.chennai@example.com` - EMP00117-EMP00121 |
+| Pune Office (PNQ) | `hr.pune@example.com` - Sonal Joshi, EMP00122 | `manager.pune@example.com` - Amit Deshmukh, EMP00123 | `emp1.pune@example.com` .. `emp5.pune@example.com` - EMP00124-EMP00128 |
+
+**Access each seat carries:**
+- **HR** (seat "Branch HR", `can_manage_branch` = branch admin): sees only its own branch. Permissions = the "L2 Approver (HR)"
+  template (attendance.create/view, employees.view, expenses.approve, leave.approve, timesheet.approve, wfh.approve) plus
+  attendance.edit/export, documents.view, employees.confirm/create/edit/export, facial_recognition.approve, hr_help.respond,
+  leave.record, onboarding.approve/edit, reports.view, separation.approve. Deliberately NOT given: settings.edit (it lifts the
+  branch scope), employees.view_sensitive, employees.reset_password, payroll.*.
+- **Manager** (seat "Branch Manager", `can_manage_team`): sees only its direct reports (the 5 employees). Permissions = the
+  "L1 Approver" template (attendance.create/view, employees.view, expenses.approve, leave.approve, wfh.approve) plus
+  performance.review_team, timesheet.approve.
+- **Employee** (seat "Associate"): company baseline (self-service) only.
+
+**Links set (blank fields only):** employees -> reporting manager = branch manager, HR = branch HR; the manager's HR = branch HR;
+`Branch.hr` = the new HR (was empty in all 4 branches); the 103 existing `@example.com` people in these branches got their
+branch HR (their reporting managers were left unchanged).
+
+**Commands:**
+```
+python manage.py seed_branch_staff --dry-run                                        # who would be created; writes nothing
+python manage.py seed_branch_staff --confirm-demo-server --password "N@123"         # creates whatever is missing
+python manage.py seed_branch_staff --confirm-demo-server --password "N@123" --employees 5
+python manage.py seed_branch_staff --confirm-demo-server --cleanup                  # removes the people, seats and unit it made
+```
+Guards: DEBUG must be on; writes only with `--confirm-demo-server`; only `@example.com` addresses; never changes an existing
+user's details or password; outgoing email stubbed for the run.
+
+**Verified:** all 28 passwords check out; real sign-in through `POST /api/login/` returned "Login successful." (hr.kondapur,
+manager.pune, emp1.chennai); each HR sees exactly its branch (35 / 32 / 32 / 32 people) and nobody in another branch; each
+manager sees exactly its 5 reports; employees have no approve rights.
+**Known limits:** the 20 new employees have profile, salary and leave balances but no attendance or payroll history;
+department is blank (the demo unit has no department above it). The older demo logins (`demo@1`) are unchanged.
+**Before committing:** the command grants access rights, so it needs security-architect then auditor review (CLAUDE.md house
+rule 2). This section contains the demo password: committing it puts `N@123` in git history (user decision, 2026-12-03).
+
+

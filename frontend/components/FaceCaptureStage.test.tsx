@@ -50,6 +50,19 @@ describe("FaceCaptureStage with flow V2 ON", () => {
     expect(html.toLowerCase()).not.toContain("blink");
   });
 
+  it("after the head turn passed, says to look straight (punch and registration alike)", async () => {
+    const hint = "Now look straight at the camera";
+    expect(await render(true, { phase: "liveness_checking", livenessMode: "turn_only", hint })).toContain(hint);
+    expect(await render(true, { phase: "liveness_checking", progress: { blink: true, turn: true }, hint })).toContain(hint);
+  });
+
+  it("names the direction for a directed punch turn, and shows the 'other way' hint over it", async () => {
+    expect(await render(true, { phase: "liveness_checking", livenessMode: "turn_only", turnDirection: "left" })).toContain("your LEFT");
+    expect(await render(true, { phase: "liveness_checking", livenessMode: "turn_only", turnDirection: "right" })).toContain("your RIGHT");
+    const html = await render(true, { phase: "liveness_checking", livenessMode: "turn_only", turnDirection: "left", hint: "Other way - turn to your LEFT" });
+    expect(html).toContain("Other way");
+  });
+
   it("says to hold still while capturing", async () => {
     expect(await render(true, { phase: "capturing_multi" })).toContain("Hold still");
   });

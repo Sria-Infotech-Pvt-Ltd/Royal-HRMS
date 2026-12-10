@@ -15,8 +15,10 @@ import ApprovalWorkflowRow from "./ApprovalWorkflowRow";
 import { ApprovalOverviewStyles } from "./approvalOverviewStyles";
 import { PROFILE_CORRECTION_TOPIC } from "@/app/dashboard/ess/_components/ProfileCorrectionModal";
 import { useTimesheetPending } from "@/hooks/useTimesheetQueue";
+import { usePayrollSignoffPending } from "@/hooks/usePayrollSignoff";
 import { KIND_LABELS, KIND_SCOPE_NOTES } from "@/lib/approvalOverview";
 import type { ApprovalSectionKey } from "@/lib/approvalSections";
+import type { ApprovalLinkFilters } from "@/lib/approvalLink";
 
 interface MyApprovalsOverviewProps {
   canApprove: boolean;
@@ -28,7 +30,8 @@ interface MyApprovalsOverviewProps {
   canRespondHrHelp?: boolean;
   /** Show the HR requests queue straight away (a link such as the new-ticket bell notice asked for it). */
   openHrRequestsInitially?: boolean;
-  onOpen: (section: ApprovalSectionKey) => void;
+  /** Opens a tab; `filters` opens Team Approvals already on one request type (the Leave row opens the Leave tab, and so on). */
+  onOpen: (section: ApprovalSectionKey, filters?: ApprovalLinkFilters) => void;
 }
 
 interface Row {
@@ -38,6 +41,8 @@ interface Row {
   pending: number | null;
   mine: number | null;
   section: ApprovalSectionKey;
+  /** What the tab opens on: a request-type row opens Team Approvals on that type's tab. */
+  filters?: ApprovalLinkFilters;
   /** Overrides going to a tab: the row opens something in place instead. */
   open?: () => void;
 }
@@ -70,20 +75,24 @@ export default function MyApprovalsOverview({
   useEffect(() => { if (openHrRequestsInitially) setIsCorrectionsOpen(true); }, [openHrRequestsInitially]);
   const overview = useApprovalOverview({ includeTeam: canApprove, includeFace: canApproveFace });
   const timesheetsWaiting = useTimesheetPending(canApproveTimesheets);
+  const payrollSignoffs = usePayrollSignoffPending(canApproveAttendance);
 
   const rows: Row[] = [
     ...(canApprove ? overview.team.map(count => ({
       key: count.kind, label: t(KIND_LABELS[count.kind]), scope: t(KIND_SCOPE_NOTES[count.kind]),
-      pending: count.pending, mine: count.needsMyAction, section: "approvals" as const,
+      // Opens straight on this type's tab (Work from home opens the Work From Home tab); the status stays "pending", what the counts show.
+      pending: count.pending, mine: count.needsMyAction, section: "approvals" as const, filters: { type: count.kind },
     })) : []),
     ...(canApproveFace ? [{
       key: "face", label: t("Face ID registration"),
       scope: t("Employees assigned to you; with no assigned HR, employees on your branch. A full-access user sees all."),
       pending: overview.faceVisible, mine: overview.faceAssignedToMe, section: "face_registration" as const,
     }] : []),
+    // A payroll cycle waits here on its managers' attendance sign-off; named for payroll so a manager can tell what is waiting.
     ...(canApproveAttendance ? [{
-      key: "attendance", label: t("Attendance approval"), scope: t("Cycle sign-off for your team or payroll scope. Open the tab to see what is due."),
-      pending: null, mine: null, section: "attendance" as const,
+      key: "attendance", label: t("Payroll attendance sign-off"),
+      scope: t("Payroll cycles waiting on attendance sign-off: managers for their own team, then HR for the final step."),
+      pending: payrollSignoffs.waiting, mine: payrollSignoffs.mine, section: "attendance" as const,
     }] : []),
     // The timesheet queue is exactly the sheets this person may decide, so what is waiting is also what is theirs to act on.
     ...(canApproveTimesheets ? [{
@@ -104,7 +113,7 @@ export default function MyApprovalsOverview({
 
   const shown = isMineOnly ? rows.filter(row => row.mine === null || row.mine > 0) : rows;
   const actionLabelOf = (row: Row) => (row.key === "profile_corrections" && isCorrectionsOpen ? t("Hide") : t("Open"));
-  const runAction = (row: Row) => (row.open ? row.open() : onOpen(row.section));
+  const runAction = (row: Row) => (row.open ? row.open() : onOpen(row.section, row.filters));
   const totalWaiting = rows.reduce((sum, row) => sum + (row.pending ?? 0), 0);
   const totalMine = rows.reduce((sum, row) => sum + (row.mine ?? 0), 0);
   const workflowsWithWork = rows.filter(row => (row.mine ?? 0) > 0).length;

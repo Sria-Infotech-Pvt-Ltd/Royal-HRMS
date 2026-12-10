@@ -69,6 +69,7 @@ export default function AttendanceCycleSteps({ managers, managersApproved, manag
               <b>{row.manager_name}</b>
               {row.approved_at && <small>{dateTime(row.approved_at)}</small>}
               {row.self_approved_at && <em>{t("Self-approved")}</em>}
+              {row.approved_on_behalf_by_name && <em>{t("Signed by {name} on their behalf", { name: row.approved_on_behalf_by_name })}</em>}
             </span>
           ))}
         </div>

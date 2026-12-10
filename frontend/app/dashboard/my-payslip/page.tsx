@@ -18,6 +18,7 @@ import PayslipYtdSummary from "./_components/PayslipYtdSummary";
 import PayslipTaxNotice from "./_components/PayslipTaxNotice";
 import PayslipStatements from "./_components/PayslipStatements";
 import PayslipConfidentialNotice from "./_components/PayslipConfidentialNotice";
+import PayslipQueryPanel from "./_components/PayslipQueryPanel";
 import {
   currentFinancialYearStart, financialYearLabel, fyEndLabel, computeYtd,
   type ApiPayslip, type ApiMe, type ApiPayrollSettings, type ApiTaxDeclarationBrief,
@@ -38,7 +39,7 @@ export default function MyPayslipPage({ onNavigateToTax }: Props) {
   const router = useRouter();
   const [selectedId, setSelectedId] = useState<string | null>(null);
 
-  const { data: slipPage, loading, error } = useFetch<PagedResponse<ApiPayslip>>(API.payroll.myPayslips);
+  const { data: slipPage, loading, error, refetch } = useFetch<PagedResponse<ApiPayslip>>(API.payroll.myPayslips);
   const { data: me } = useFetch<ApiMe>(API.employees.me);
   const { data: settings } = useFetch<ApiPayrollSettings>(API.payroll.settings);
   const { data: taxDecl } = useFetch<ApiTaxDeclarationBrief>(API.payroll.myTaxDeclaration);
@@ -111,6 +112,7 @@ export default function MyPayslipPage({ onNavigateToTax }: Props) {
           <PayslipYtdSummary monthRangeLabel={ytd.monthRangeLabel} ytdGross={ytd.gross} ytdNet={ytd.net} ytdIncomeTax={ytd.incomeTax} periodCount={ytd.periodCount} />
         </div>
         <div className="w-full lg:w-72 shrink-0 flex flex-col gap-4">
+          <PayslipQueryPanel slip={slip} onChanged={refetch} />
           <PayslipTaxNotice
             financialYearLabel={taxDecl?.financial_year ? tr("FY {year}", { year: taxDecl.financial_year }) : fyLabel}
             fyEndLabel={fyEndLabel(fyStart)}

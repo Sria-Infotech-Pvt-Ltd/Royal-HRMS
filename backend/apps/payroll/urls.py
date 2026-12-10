@@ -54,7 +54,7 @@ from apps.payroll.views.branch_config import (
     BranchPayrollConfigDetailView,
     BranchPayrollConfigByBranchView,
 )
-from apps.payroll.views.salary_setup import SalarySetupListView, SalarySetupSummaryView
+from apps.payroll.views.salary_setup import SalarySetupListView, SalarySetupPayrollStatusView, SalarySetupSummaryView
 from apps.payroll.views.employee_salary import (
     EmployeeSalaryConfigListView,
     EmployeeSalaryConfigDetailView,
@@ -68,6 +68,11 @@ from apps.payroll.views.cycle_list_detail import (
 from apps.payroll.views.cycle_attendance_approval import (
     AttendanceApprovalView,
     ManagerAttendanceApprovalListView,
+)
+from apps.payroll.views.committee_approval import (
+    CommitteePendingCyclesView,
+    CycleCommitteeStatusView,
+    CycleCommitteeDecisionView,
 )
 from apps.payroll.views.process_actions import (
     ProcessPayrollView,
@@ -98,11 +103,10 @@ from apps.payroll.views.payslips import (
     LogPayslipDownloadView,
     MyForm16PdfView,
     MyPayslipPdfView,
-    PayslipQueryListView,
-    PayslipQueryResolveView,
     ExpenseSummaryForCycleView,
     ReferralBonusSummaryForCycleView,
 )
+from apps.payroll.views.payslip_queries import PayslipQueryListView, PayslipQueryResolveView
 from apps.payroll.views.adjustments import (
     PayrollAdjustmentListCreateView,
     PayrollAdjustmentDeleteView,
@@ -143,6 +147,7 @@ urlpatterns = [
     # ── Employee salary config (CTC assignment) ──────────────────────────────
     path('salary-setup/', SalarySetupListView.as_view(), name='salary-setup-list'),
     path('salary-setup/summary/', SalarySetupSummaryView.as_view(), name='salary-setup-summary'),
+    path('salary-setup/<uuid:employee_pk>/payroll-status/', SalarySetupPayrollStatusView.as_view(), name='salary-setup-payroll-status'),
     path('employee-salary/', EmployeeSalaryConfigListView.as_view(), name='employee-salary-list'),
     path('employee-salary/<uuid:pk>/', EmployeeSalaryConfigDetailView.as_view(), name='employee-salary-detail'),
     path('employee-salary/history/<str:employee_pk>/', EmployeeSalaryHistoryView.as_view(), name='employee-salary-history'),
@@ -154,6 +159,11 @@ urlpatterns = [
     path('cycles/pending-approval/', AttendancePendingCyclesView.as_view(), name='payroll-pending-approval'),
     path('cycles/<uuid:pk>/attendance-summary/', CycleAttendanceSummaryView.as_view(), name='payroll-attendance-summary'),
     path('cycles/<uuid:pk>/attendance-daily/<str:employee_pk>/', CycleEmployeeDailyView.as_view(), name='payroll-employee-daily'),
+
+    # ── Payroll committee approval (L1) of a calculated payroll ──────────────
+    path('committee/pending/', CommitteePendingCyclesView.as_view(), name='payroll-committee-pending'),
+    path('cycles/<uuid:pk>/committee/', CycleCommitteeStatusView.as_view(), name='payroll-committee-status'),
+    path('cycles/<uuid:pk>/committee/decide/', CycleCommitteeDecisionView.as_view(), name='payroll-committee-decide'),
 
     # ── Branch payroll status overview (admin) ───────────────────────────────
     path('branch-status/', BranchPayrollStatusView.as_view(), name='payroll-branch-status'),
