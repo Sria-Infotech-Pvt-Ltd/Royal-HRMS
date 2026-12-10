@@ -9,6 +9,7 @@ import { useT } from "@/hooks/useI18n";
 import VoiceConversationPanel from "@/components/VoiceConversationPanel";
 import FaceVerificationModal from "@/components/FaceVerificationModal";
 import { OPEN_ASSISTANT_EVENT } from "@/lib/assistantEvents";
+import { voiceSwitchStore } from "@/lib/voiceStream/runtimeSwitch";
 
 // One button, one size — no separate idle-orb/expanded-row states any more.
 // Clicking it always opens the same VoiceConversationPanel (greeting phase,
@@ -61,6 +62,9 @@ export default function VoiceCommandButton() {
   // existing yet — the launcher's only job is opening this, voice vs typed
   // is then whichever the user picks inside VoiceInputControls.
   const [isPanelOpen, setIsPanelOpen] = useState(false);
+
+  // The in-app "Live speech" switch (one small request), so the first voice command does not wait for it.
+  useEffect(() => { if (isAuthenticated) void voiceSwitchStore.load(); }, [isAuthenticated]);
 
   // "Ask AIRA" buttons elsewhere (e.g. the Workforce dashboard) open this same panel; see lib/assistantEvents.ts.
   useEffect(() => {
@@ -180,6 +184,7 @@ export default function VoiceCommandButton() {
           isListeningForInterruption={isListeningForInterruption}
           history={history}
           lockoutSecondsRemaining={lockoutSecondsRemaining}
+          proposal={conversation.proposal ?? null}
         />
         {/* Opens on top of the panel above for clock_in/clock_out's "taking
             facial proof" turn (see conversation_clock_in_face.py) — same

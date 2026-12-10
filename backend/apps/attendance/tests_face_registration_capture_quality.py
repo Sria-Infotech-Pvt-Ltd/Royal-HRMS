@@ -45,7 +45,7 @@ class SelfSubmitCaptureQualityTests(TestCase):
     def _submit(self, **overrides):
         payload = {
             'face_embedding': REGISTERED_EMBEDDING, 'liveness_passed': True, 'liveness_score': 0.95,
-            'consent_acknowledged': True,
+            'consent_acknowledged': True, 'consent_text_version': 'v2',
         }
         payload.update(overrides)
         return self.client.post(reverse('face-registration-submit'), payload, format='json')
@@ -110,7 +110,7 @@ class HRRegisterCaptureQualityTests(TestCase):
             'face_embedding': REGISTERED_EMBEDDING,
             'liveness_passed': True,
             'liveness_score': 0.95,
-            'consent_acknowledged': True,
+            'consent_acknowledged': True, 'consent_text_version': 'v2',
         }
         payload.update(overrides)
         return self.client.post(reverse('face-registration-hr-register'), payload, format='json')

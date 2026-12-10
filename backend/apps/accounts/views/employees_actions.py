@@ -404,6 +404,19 @@ class EmployeeRevealSensitiveView(APIView):
         return success('Sensitive fields revealed.', data=data)
 
 
+def _switch_audit_rows_q() -> Q:
+    """Branch-less audit rows written when the Face ID or voice-assistant switches change (matched on the exact
+    module/action those services write), which every audit.view holder may review."""
+    from apps.attendance import services_face_switches as face_switches
+    from apps.voice_commands import assistant_switches as voice_switches
+
+    switch_kinds = (
+        Q(module=face_switches.AUDIT_MODULE, action=face_switches.AUDIT_ACTION)
+        | Q(module=voice_switches.AUDIT_MODULE, action=voice_switches.AUDIT_ACTION)
+    )
+    return switch_kinds & (Q(branch__isnull=True) | Q(branch=''))
+
+
 class AuditLogListView(APIView):
     # audit.view, not settings.edit — this was requiring CanManageRoles
     # (settings.edit), but audit logs are read-only for every viewer (no
@@ -429,11 +442,13 @@ class AuditLogListView(APIView):
         # visibility here, although it no longer grants company-wide employee scope in core.access.employee_in_scope.
         # Do not narrow or widen it without that decision.
         # Everyone else is default-deny: a requester with no branch sees nothing (it used to see every branch's events).
+        # The one company-wide exception: Face ID / voice switch changes carry no branch, so every audit.view holder also
+        # sees those rows (and no other branch-less row); otherwise only the people who flip the switches could review them.
         if not _has_perm(request.user, 'settings.edit'):
             if (request.user.branch or '').strip():
-                qs = qs.filter(branch__iexact=request.user.branch)
+                qs = qs.filter(Q(branch__iexact=request.user.branch) | _switch_audit_rows_q())
             else:
-                qs = qs.none()
+                qs = qs.filter(_switch_audit_rows_q())
 
         module    = request.query_params.get('module', '').strip()
         action    = request.query_params.get('action', '').strip()

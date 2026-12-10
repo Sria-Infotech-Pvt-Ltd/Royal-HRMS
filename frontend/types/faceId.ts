@@ -19,6 +19,9 @@ export interface FaceIdGuidance {
   fallback_until: string | null;
   /** What HR / an admin should know about how registration works here. */
   hr_note: string;
+  /** The server face check is on and this person has not yet agreed to the updated (v3) notice: shown once before the
+   *  punch camera (lib/faceApi/serverCheckNotice.ts). Absent from older servers = false. */
+  server_check_notice_needed?: boolean;
 }
 
 /** Face ID status and next steps returned when a hire is completed. */

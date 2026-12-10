@@ -1,4 +1,5 @@
 import type { TtsLanguage } from "@/lib/voiceTts";
+import type { VoiceProposal } from "@/types/voice";
 
 export type NormalisedError = { message?: string };
 
@@ -20,6 +21,8 @@ export interface VoiceParseOutcome {
   language: TtsLanguage;
   // See types/voice.ts's VoiceParseResult.is_clarification. Drives the Hindi-recovery decision only.
   isClarification: boolean;
+  // AI assistant proposal waiting for "yes" / "no" (plan Phase 2B); null on every other response.
+  proposal?: VoiceProposal | null;
 }
 
 export type LocationResult = { latitude: number; longitude: number } | { errorMessage: string };
@@ -115,4 +118,6 @@ export interface VoiceConversationState {
   // matching fixes produced the first genuine voice mismatch this flow had
   // ever hit in practice.
   faceProofTurn: number;
+  // AI assistant proposal shown with Confirm / Cancel (plan Phase 2B). Optional: absent = no card.
+  proposal?: VoiceProposal | null;
 }

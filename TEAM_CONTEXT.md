@@ -7067,3 +7067,297 @@ department is blank (the demo unit has no department above it). The older demo l
 rule 2). This section contains the demo password: committing it puts `N@123` in git history (user decision, 2026-12-03).
 
 
+
+## IMPLEMENTATION PLAN - Face distance fix, voice tool-calling assistant, server face check (approved 2026-12-03)
+Status: PLAN ONLY - nothing below is built. Mark each step implemented-and-tested / implemented-untested / partial /
+not started / blocked as work happens. Order: Phase 1 (face distance) -> Phase 2 (voice) -> Phase 3 (server face check).
+Phase 3 comes after Phase 1 because it sends the same face crop that Phase 1's ROI step produces.
+Constraints that hold for every phase: free/open-source only; no employee re-registration; identity rules unchanged
+(0.60 limit, 0.55-0.60 hard-reject band, liveness, anti-replay, lockout, geofence first); every new behaviour behind a
+switch that is OFF by default; Aira seat permissions (has_perm / is_full_access), never Royal roles; no real employee
+data in dev (CLAUDE.md house rule 5); auth/PII/access changes go through security-architect then auditor review
+(house rule 2). "Send for approval" stays removed (2026-12-02 decision) - no phase may re-add it.
+
+### Phase 1 - Face capture works at any normal distance (frontend lib/faceApi, hooks)
+Root cause (from code): camera asks for 640x480 (lib/faceApi/camera.ts:8); gate needs face width >= 20% of frame
+(qualityGate.ts MIN_FACE_WIDTH_RATIO) and <= 75%, plus the fixed oval (guide.ts); detector input 224 px
+(camera.ts DETECTOR_INPUT). A laptop webcam at ~60 cm puts a 15 cm face at ~20% of the frame, so a normal sitting
+distance is right at the cut-off, and at 224 px the face is ~45 px for the detector -> detection_low (62% of rejected
+frames in the Phase 0 report). The rule measures a share of the frame, which forces one distance per camera.
+- 1A Telemetry first (no behaviour change): add to gate_scores the inter-eye distance in pixels (IED, from the 68
+  landmarks), frame width/height, face width px; face_clockin_report shows pass/fail and server distance by IED bucket
+  and by camera resolution, plus what the new pixel gate WOULD have decided. Run ~1 week in production.
+- 1B HD camera + two-step (ROI) detection: request 1280x720 ideal, fall back to 640x480 (NEXT_PUBLIC_FACE_HD_CAMERA).
+  Detect on the downscaled frame, then re-detect + landmarks + descriptor on a full-resolution crop around the face
+  (NEXT_PUBLIC_FACE_ROI_DETECT). Keep the same faceapi detectAllFaces...withFaceDescriptors call so descriptors stay
+  comparable. Proof of no re-registration: offline comparison of old vs new pipeline on recorded frames from
+  consenting team members (not employee data) - mean descriptor distance must stay small (target < 0.05); in
+  production, Attempt match distance by IED bucket must not drift.
+- 1C Pixel gate replaces the percentage gate (NEXT_PUBLIC_FACE_PIXEL_GATE): "too far" = IED below a floor
+  (registration floor stays strict, ~ today's effective 54 px; punch floor starts ~40 px via
+  NEXT_PUBLIC_FACE_PUNCH_MIN_IED, clamped, set from 1A data - starting values, not standards). "Too close" only
+  when the face box touches the frame edge / landmarks clipped. Frontality, lighting, detection bar unchanged.
+  Keep a hard pixel floor so a small photo held far away gets no easier.
+- 1D Auto-zoom preview (NEXT_PUBLIC_FACE_AUTO_ZOOM): smoothly scale/translate the preview around the face (clamp
+  1x-2.5x) so the face fills the dotted oval at any distance; guide/overlay maths in zoomed coordinates; the oval
+  check becomes "face fully in frame". Hints rewritten ("Move closer" only below the IED floor) + 12 translations.
+- 1E Rollout: switches on in order 1B -> 1C -> 1D, one at a time, re-run face_clockin_report after each.
+  Success: first-try success >= 90% (Phase 0: 71%), too_far + detection_low share down, server match distances
+  unchanged. Tests: pure-function tests for pixel gate, ROI maths, zoom maths; vitest/tsc/eslint/build ON+OFF;
+  manual real-camera check on laptop at 40/70/100/120 cm and phone at arm's length.
+
+### Phase 2 - Voice: tool-calling assistant (approved plan; apps/voice_commands + frontend voice)
+Today: rule matcher -> LLM fallback picks one of 23 intents -> hand-written conversation_*/executor_* flows.
+Target: the LLM calls typed tools; the app enforces permissions, confirmation and limits in code (OWASP LLM 2026:
+excessive agency #3). Punch In/Out stays on today's fixed path with Face ID - never routed through the LLM.
+- 2A Tool layer: each existing executor exposed as a typed tool (JSON schema, e.g. apply_leave(from,to,type,reason),
+  get_attendance_summary(period)) built from services_capability_registry. Tools run as the signed-in user through
+  the same execute_intent permission gate (has_perm, seat scope). Read-only tools first (leave balance, attendance
+  summary, payslip status, team summary for can_manage_team seats). No tools for settings, permissions or payroll
+  writes. Tool results are passed to the model as data, never instructions (prompt-injection guard: e.g. another
+  employee's leave reason).
+- 2B Propose -> confirm for every change: a write tool returns a proposal only ("Apply casual leave 4-5 Dec, 2 days?"),
+  stored server-side (single use, bound to user + session, ~5 min, idempotency key). Executes only after a Confirm
+  tap or a spoken "yes" through a confirm endpoint; every proposal/confirm/execute audited (existing voice audit).
+- 2C Planner in shadow mode (VOICE_TOOL_PLANNER = off/shadow/on): Sarvam-105B tool calling (OpenAI-compatible API,
+  Indian-hosted; Apache 2.0 open weights allow self-hosting later). Shadow = run beside the matcher, log
+  disagreements, execute nothing. Max tool calls per turn enforced in our loop (Sarvam rejects max_tool_calls).
+  Golden test set EN / HI / Hinglish per tool; cut-over only when tool choice + slot accuracy beat the matcher.
+  Existing VOICE_LLM_RATE / rate limits apply. Sarvam has published no Indian-language tool-calling benchmark -
+  our own test set is the evidence.
+- 2D Streaming speech: Saaras realtime STT (saaras:v3-realtime or v4, WebSocket, partial transcripts) and Bulbul
+  streaming TTS, proxied through Django Channels (already installed) so the API key stays server-side; prewarm the
+  TTS socket; "checking..." filler while a tool runs; fall back to today's upload path on any error. Note: the
+  channel layer is InMemoryChannelLayer - check it is fine for one VPS / multiple workers before relying on it.
+- 2E Cut-over: per-seat rollout, then retire hand-written conversation_* flows only after parity tests pass.
+  Hindi recovery, aira_voice_muted, face lockout sharing stay as they are. Review gate: security-architect + auditor.
+
+### Phase 3 - Server-side face check from one small crop (Decision 2 now APPROVED, 2026-12-03)
+Gap: liveness and the descriptor are computed in the browser; the server only receives numbers, so a tampered page
+or virtual camera (injection attacks, CEN/TS 18099) is not detectable. Fix at no cost:
+- 3A Crop: client sends ONE small aligned face crop (e.g. 160x160 JPEG, a few KB) from the best frame used for the
+  descriptor, through the existing POST face-capture-signals/ keyed by capture_session_id (covers web AND voice
+  punches, no punch payload change). Server validates type/size (small hard cap), decodes in memory with Pillow.
+- 3B Server check: compute a 128-d descriptor from the crop with the dlib ResNet model (same model family as
+  face-api.js FaceRecognitionNet; dlib Boost licence, face_recognition MIT - confirm model-file licence and
+  compatibility before building). Record: crop-vs-client-descriptor distance (tamper/injection signal),
+  crop-vs-registration distance, one face found yes/no. Optional later: free passive anti-spoof model on the crop
+  (licence check needed). Install route (dlib wheel vs onnxruntime + ONNX export) and CPU cost per punch to be
+  measured on the VPS.
+- 3C Privacy: the image is never stored or logged - in-memory only, discarded after scoring; only scores saved on the
+  attempt. DPDP notice / face consent text must mention server processing (consent version bump = user + legal
+  decision). Security-architect + auditor review before any switch is turned on.
+- 3D Rollout: FACE_SERVER_CROP_CHECK = off / record / enforce. Record-only for >= 2 weeks, calibrate thresholds from
+  real distances, then enforce (missing or mismatching crop -> punch refused with the normal retry message, counts
+  toward lockout like any failed check). Tests: unit (decode, size cap, no-storage, thresholds), API, punch + voice
+  punch integration, timing.
+
+
+## IMPLEMENTATION REPORT - Phases 1A-3D (2026-12-03/04, NOT committed, NOT pushed)
+Status: ALL implemented-and-tested automatically. Every new behaviour is behind a switch that is OFF by default, so
+deploying changes nothing for users. NOT done: manual real-camera / real-microphone testing, live Sarvam calls, the
+1-2 week record/shadow periods, security-architect + auditor review (CLAUDE.md house rule 2), legal review of consent v3.
+Final checks (throwaway Postgres container aira-test-pg on 127.0.0.1:5441, never the user's DBs - port 5434 is now used
+by another project's container): backend apps.attendance + apps.voice_commands + apps.notifications +
+accounts.tests_permission_registry = 1649 tests OK (5 skipped = the existing opt-in timesheet DB-flushing tests);
+frontend vitest 260 files / 2089 tests OK; tsc 0; eslint 0 on every changed file; next build OK with all switches OFF and
+with all switches ON (build output removed afterwards, .next/dev kept).
+Bug caught by the new tests before it shipped: maybe_assist() got `lang` twice (would have broken every voice command).
+
+### Phase 1 - face distance (frontend lib/faceApi, hooks; backend report only)
+Switches (build-time, exactly "1"): NEXT_PUBLIC_FACE_HD_CAMERA, NEXT_PUBLIC_FACE_ROI_DETECT, NEXT_PUBLIC_FACE_PIXEL_GATE,
+NEXT_PUBLIC_FACE_AUTO_ZOOM; floors NEXT_PUBLIC_FACE_PUNCH_MIN_IED (default 40, 32-50), NEXT_PUBLIC_FACE_REGISTER_MIN_IED
+(default 50, 44-64). New: distanceConfig.ts, pixelGate.ts, distanceSamples.ts, roiCrop.ts, autoZoom.ts (+tests,
+frameScan.test.ts, cameraHd.test.ts, FaceCaptureStageZoom.test.tsx). Changed: qualityGate/readiness (optional
+distanceCode override; undefined = original rule), frameScan (measures eye distance always; optional full-res crop pass),
+camera.ts (HD request first only with the switch), useFaceCamera (video_size flag), useLivenessPreview (preview
+distance telemetry, auto-zoom layer), useBestFrameCapture, telemetry (details.distance, distance_switches),
+FaceCaptureStage (zoom wrapper only when on). Backend: _face_report_distance.py ("Distance" lines in
+face_clockin_report: eye-distance spread, old-rule vs pixel-rule acceptance, rescued / newly refused, camera sizes,
+server match distance per eye-distance bucket). 1A telemetry is always on (numbers only) - deploy it first, read the
+report after ~1 week, then set the floors and turn on 1B -> 1C -> 1D one at a time.
+
+### Phase 2 - voice assistant (apps/voice_commands; frontend voice panel)
+Switches: VOICE_TOOL_PLANNER off|shadow|on (+ seat permission voice.assistant_tools, code-defined in
+permissions_registry, granted to nobody), VOICE_SHADOW_MAX_PER_DAY (500), VOICE_STREAMING_ENABLED, VOICE_STREAM_RATE
+(120/hour); frontend NEXT_PUBLIC_VOICE_STREAMING=1. Migration voice_commands 0003_assistant_events (VoiceAssistantEvent:
+numbers + keyed hash of the transcript, never the text).
+- 2A assistant_tools.py: 23 tools = existing intents (read / write / handoff); only permitted tools are offered;
+  execute_intent's permission gate runs again. Punch In/Out = handoff to the existing Face ID flow.
+- 2B assistant_tool_args.py (validation through the spoken flow's own parsers) + assistant_proposals.py (server-side,
+  user-bound, single-use via cache.add, 300 s) + assistant_router.py (spoken yes/no; hooks in handle_transcript return
+  None unless on) + views_assistant.py POST /api/voice/assistant/decision/ (404 unless on). Frontend VoiceProposalCard
+  (Confirm/Cancel send "yes"/"no" through the normal request). Every proposal/confirm/cancel/execute -> AuditLog
+  action voice_assistant.
+- 2C assistant_planner.py: ONE Sarvam tool-calling call (sarvam_client.chat_with_tools), tool results never sent back to
+  the model (prompt-injection route closed), model prose never shown; caps in our code. assistant_shadow.py (Celery
+  task apps.voice_commands.tasks.compare_with_planner, daily cost cap). Golden set assistant_golden.json +
+  `manage.py voice_assistant_eval --employee <id>` (paid calls, read-only).
+- 2D consumers_stt.py / consumers_tts.py at ws/voice/stt/ and ws/voice/tts/ (routing before the notifications
+  catch-all), streaming_guard.py (switch, sign-in, ORIGIN check, hourly budget), streaming_sarvam.py (realtime STT
+  saaras, TTS bulbul per docs read 2026-12-03). websockets==15.0.1 added to requirements.txt. Frontend lib/voiceStream
+  (PCM16 16 kHz streaming; MediaSource TTS playback) behind captureAndTranscribeViaSarvam / openSpeechSource with
+  automatic fallback to the upload / POST /voice/speak/ paths.
+- 2E per-seat rollout = the permission. Retiring the hand-written conversation_* flows is deliberately NOT done: only
+  after shadow data + voice_assistant_eval show parity.
+
+### Phase 3 - server face check (apps/attendance; frontend capture)
+Switches: FACE_SERVER_CROP_CHECK off|record|enforce (enforce fails CLOSED - user decision), FACE_SERVER_MODEL_DIR,
+FACE_SERVER_CROP_MAX_CLIENT_DISTANCE (0.45), FACE_SERVER_CROP_MAX_REFERENCE_DISTANCE (0.60); frontend
+NEXT_PUBLIC_FACE_SERVER_CROP=1. Migration attendance 0061_face_server_check (attempt fields server_check_status,
+server_client_distance, server_reference_distance, server_check_ms; rejection reason server_check).
+- 3A faceCrop.ts: 160x160 JPEG of the best frame, sent ONLY inside face-capture-signals (face_crop), never in the punch or
+  in CaptureExtras. 3B services_face_server_check.py (dlib ResNet + 5-point predictor, CC0 per dlib-models README;
+  pinned SHA-256; optional requirements-face-server.txt - NOT in requirements.txt so deploys never depend on a native
+  wheel) + services_face_gates.server_check_gate in verify_for_punch (web and voice alike). `manage.py
+  face_server_models [--check]` downloads over HTTPS, verifies .bz2 and .dat hashes, writes atomically into
+  backend/face_models/ (git-ignored). 3C picture held only Fernet-encrypted in the cache until read, decoded in memory,
+  never stored/logged. Consent v3 PREPARED: consentText *_V3 + consentNotice.ts (shown only with the crop switch on);
+  models.current_consent_text_version() stamps v3 only while the check is record/enforce (consent test pins v3 hash).
+  3D report section "[Server face check]" (_face_report_server.py) incl. "enforce would refuse N of M".
+
+### Open / for the user
+- Consent: Aira asks for face consent only at registration - v3 applies to NEW registrations; already-registered
+  employees need a separate notice (HR/legal). v3 wording needs legal review. dlib-models README does not address the
+  licences of its training images - legal check before commercial use.
+- Pre-existing finding (not changed): the ASGI WebSocket stack has no Origin check, so ws/notifications/ relies on the
+  cookie only (cross-site WebSocket hijacking risk). The new voice sockets check Origin themselves.
+- Face-api.js vs dlib-python descriptor compatibility is unmeasured on real faces: run record mode >= 2 weeks, read the
+  report, then set FACE_SERVER_CROP_MAX_CLIENT_DISTANCE before enforce.
+- Sarvam has published no Indian-language tool-calling benchmark: shadow + voice_assistant_eval are the evidence.
+- Rollout order: Phase 1A telemetry -> 1B/1C/1D; VOICE_TOOL_PLANNER=shadow -> eval -> on for pilot seats;
+  VOICE_STREAMING (both switches) for a pilot; Phase 3: install extras + models, both crop switches in record ->
+  enforce. Set NEXT_PUBLIC_FACE_SERVER_CROP and FACE_SERVER_CROP_CHECK together (consent wording follows them).
+
+### In-app switches for the Face ID upgrades and the voice assistant (2026-12-07, NOT committed)
+What: every new feature from Phases 1A-3D can now be turned on/off by an admin in the app (saved in the DB, audited,
+effective within ~60 s, no deploy). Server env vars stay as an EMERGENCY OVERRIDE only: set to any value they win;
+empty/unset = the in-app switch decides. NEXT_PUBLIC_* values baked into a build still win in the browser ("1" = on).
+- Backend: attendance.FaceCaptureSwitches (singleton; hd_camera, roi_detect, pixel_gate, auto_zoom, server_check
+  off|record|enforce; migration attendance 0062) + services_face_switches.py; voice_commands.VoiceAssistantSwitches
+  (assistant_mode off|shadow|on, streaming; migration voice_commands 0004) + assistant_switches.py. Cached 60 s, cache
+  cleared on save; each change = AuditLog row (face_capture_switches_changed / voice_assistant_switches_changed, field
+  [old, new]); DB error = everything off. Endpoints: GET attendance/face-capture-switches/ and voice/switches/ (any
+  signed-in user, browser values only); GET/PATCH .../admin/ (HasSettingsPermission: settings.view reads,
+  settings.edit changes). settings.py defaults for VOICE_TOOL_PLANNER, VOICE_STREAMING_ENABLED, FACE_SERVER_CROP_CHECK
+  are now '' (was off/False). One server-check control drives the browser crop, the server check and consent v3 together.
+- Server face check is LOCKED in the app (SERVER_CHECK_SWITCHABLE = False in services_face_switches.py) until the
+  7-12 s punch delay is fixed (record mode must run off the request path); once released it also needs the dlib models.
+- check_no_new_choices allow-list: added voice_commands.VoiceAssistantEvent.event (Phase 2 field; was a CI blocker).
+- Frontend: lib/runtimeSwitchStore.ts (per-tab store, off by default/on failure, 60 s fresh, 2.5 s timeout),
+  lib/faceApi/runtimeSwitches.ts, lib/voiceStream/runtimeSwitch.ts; capture/voice load the switches before use.
+  Screens: Settings -> Attendance Rules -> "Face ID upgrades" card; Settings -> Voice Assistant (new tile + page).
+  24 new UI texts translated into the 12 languages (machine-quality: native review needed).
+- Checks: backend switch tests + affected suites OK; manage.py check / makemigrations --check / choices / permission
+  migration scripts OK; frontend tsc 0, eslint 0, vitest 264 files / 2116 OK (after the translation fix), next build OK.
+  Manual smoke (private DB): signed-out 401, employee PATCH 403, admin toggle effective at once, audit rows written.
+- Open: security-architect + auditor review (house rule 2: access/PII); fix the server-check delay before release;
+  push to New-AI applies migrations 0062/0004 on deploy (all switches start OFF = no change for users).
+- 2026-12-07 (later, user request): the switch screens now edit a DRAFT; nothing reaches the app until Save.
+  Attendance Rules: the page's one "Save All" / "Discard Changes" bar now sits under the Face ID upgrades card and
+  covers both (AttendanceSettings `companion` prop; the page owns useAdminSwitches). Voice Assistant: own "Discard
+  Changes" / "Save" bar, enabled only with unsaved changes. A save is one PATCH with only the changed fields = one
+  audit entry. Tests: useAdminSwitches (draft/discard/save/refused), both cards, new AttendanceSettings.test.tsx.
+- 2026-12-07 (later): Server face check control REMOVED from the Face ID upgrades card (user request); it stays off
+  unless FACE_SERVER_CROP_CHECK is set on the server. Intro sentences on both switch cards removed (user request).
+  Backend test fix: DB-free voice tests (SimpleTestCase) hit the DB because every voice command now reads the assistant
+  switch; order-dependent, so CI could fail. New apps/voice_commands/tests/switches_off.py (patches
+  assistant_switches.stored to "off") started in setUpModule of 22 voice test files. Targeted re-check, each file in its
+  own process (empty cache = worst case): 38 switch-reachable test files, all pass (22 changed files = 256 tests).
+- 2026-12-08 Face ID upgrades - manual-test findings (headless Chrome + fake camera from an illustrative headshot,
+  localhost:3010) and fixes, NOT committed:
+  1 BUG: switch answer took 3.5-12 s on the dev server; the store's 2.5 s limit threw it away -> every upgrade silently
+    off for that capture (camera 640x480, no zoom). Fix: runtimeSwitchStore load(waitMs) stops WAITING but the request
+    carries on and applies late values (subscribers told); capture waits up to CAPTURE_SWITCH_WAIT_MS = 8 s.
+  2 BUG: a late answer re-rendered FaceCaptureStage with a NEW <video> (zoom layer) while the stream stayed on the old
+    one. Fix: one video element always inside the layer; only the data-face-zoom marker changes.
+  3 UX: zoomed preview + too far said "fill the dotted frame" (already looks filled). Fix: ZOOMED_TOO_FAR_HINT
+    "Come closer to the camera - you are too far away" (12 languages).
+  4 Full-detail check + Eye-distance rule only matter with HD camera (640x480 frames are never downscaled); card
+    descriptions now say so; auto-zoom description says it shows only when the person stands back.
+  5 OPEN (design decision): the live preview detects on the whole frame at 224 px input (160 on slow devices); a face
+    beyond ~1.5-2 m is never found, so no zoom/hint at all, even with HD. Option: when no face for ~1 s, try a larger
+    detector input (e.g. 416) on alternate frames - more CPU on weak phones.
+  Verified after fixes: HD on + slow answer -> 1280x720, zoom, medium distance passes to liveness; HD off -> zoom 1.41x
+  with the new hint. Tests: tsc 0, eslint 0, 83 files / 692 tests OK (new: late-answer store tests,
+  FaceCaptureStageLateSwitch.test.tsx, zoomed hint).
+- 2026-12-08 (user request, item 5 above, under the Full-detail switch; rule: NO latency vs production): preview
+  "far mode" (frontend/lib/faceApi/farMode.ts, wired in hooks/useLivenessPreview.ts). Full-detail (roi_detect) on and
+  NO face found for 1 s in the detecting step -> the PREVIEW detector uses a 416 px input (FAR_DETECTOR_OPTIONS) until
+  the face is >= 20% of the frame width (the "not too far" bar); kept during liveness if already on (never started
+  there), off outside detecting/liveness. Switch off = code path unchanged. A face at normal distance is found on the
+  first frames, so far mode never starts. Far-mode frames stay out of the fps sampling (cannot push the preview to the
+  160 input). Capture-time detection, liveness and matching untouched. Telemetry flag far_mode.
+  Probe (headless Chrome, fake camera, manual stack 3010/8010): far face - before: never found; now: found, zoom 2.49x,
+  "Come closer" hint. Near face time to liveness prompt: switches off 43.9 s, on 44.6 s (same within run noise; both
+  dominated by the 20-45 s model load / shader compile freezes of headless software WebGL - the open "slow camera
+  screen" item, not caused by these changes). Tests: farMode.test.ts (6), face/hook suites 501 OK; the 7 timeouts in
+  FaceCaptureStage*.test.tsx are the 5 s limit on a cold per-test re-import (12 s on this loaded machine); all pass with
+  --testTimeout=60000. tsc 0, eslint 0.
+- 2026-12-08 (user request "fix the slow camera screen"): two causes found and fixed.
+  1 REGRESSION from the in-app switches: start() awaited faceSwitchStore.load(8 s) BEFORE opening the camera, and the
+    store re-fetched (and waited) whenever its values were > 60 s old -> on a page open for a minute, every Punch In /
+    registration waited a network round trip (measured 1-12 s on the manual stack) before the camera. Voice playback /
+    live STT awaited voiceSwitchStore.load() the same way. Fix (lib/runtimeSwitchStore.ts): new refresh() never waits;
+    load() waits only when NOTHING was ever loaded, otherwise answers at once and refreshes in the background. The
+    camera and voice hot paths call refresh() (CAPTURE_SWITCH_WAIT_MS removed). Values come from the login preload
+    (FaceModelPreloader), the registration windows (useFaceRuntimeSwitches) and VoiceCommandButton; a late value still
+    turns the preview switches on for that capture, HD from the next one.
+  2 SAME AS PRODUCTION, now improved: the registration windows (FaceRegistrationModal, HRFaceCaptureModal) only began
+    the ~7 MB model download + warm-up when Start was pressed. They now call scheduleFaceModelPreload("soon") when they
+    open (only mounted when opened; the always-mounted punch FaceVerificationModal is deliberately NOT changed - orgs
+    with Face ID off must never download the models; punch keeps the login preload).
+  Probe (registration, near face, 10 s consent read): first instruction 0.6 s after Start (was 24-29 s), liveness
+  prompt 2.6 s (was ~44 s); camera picture 0.6 s (was 0.7 s). Tests: store refresh/old-values tests, voice "never
+  waits" test, FaceRegistrationModalPreload.test.tsx; 28 + 7 files OK, tsc 0, eslint 0.
+  Possible next step (not done): Punch In clicked within ~5-7 s of opening the dashboard still loads the models on
+  click (background preload waits page load + 4 s + idle) - same as production.
+- 2026-12-08 (user request "make punch in faster too"): lib/faceApi/preload.ts background preload is now two steps:
+  the SMALL detector + landmark models (~0.56 MB, what the camera screen needs first) load + warm as soon as the page
+  `load` event has fired and the browser is idle; the LARGE recognition model (~6.4 MB, needed only at the final
+  capture) keeps the old timing (load + START_DELAY_MS + idle). A "soon" call may now upgrade a pending preload while
+  the small models are loading (state "loading" with a preload still scheduled). Still only for employees whose org has
+  Face ID mandatory (FaceModelPreloader unchanged). Punch probe (registered synthetic employee, Punch In clicked 2 s
+  after the dashboard opened, near face): first instruction 0.6 s after the click (production preload: 14.5 s),
+  liveness prompt 2.3 s (was 16.2 s). Trade-off: the detector warm-up (WebGL shader compile, ~1-3 s on a phone) now
+  runs at the first idle moment after the dashboard loads instead of ~4 s later. Tests: preload.test.ts (+3),
+  FaceModelPreloader.test.tsx (+1); 5 files / 37 tests OK, tsc 0, eslint 0.
+- 2026-12-08 PRODUCT DECISION (user): registration liveness = head turn only (no blink), same as Punch In/Out.
+  useFaceRegistrationCapture + useHRFaceRegistration now pass livenessMode "turn_only"; both registration windows pass
+  it to FaceCaptureStage (prompt "Slowly turn your head slightly to one side, then back"); intro / failure / HR card
+  wording updated (12 languages; failure reuses the punch wording). The server never checked the blink, so frontend
+  only. RISK ACCEPTED KNOWINGLY: the blink was the only browser check a tilted printed photo cannot fake (see
+  lib/faceApi/liveness.ts header). Remaining controls: HR approval of every registration, the match at every punch,
+  the directed (random-direction) turn at punch when NEXT_PUBLIC_FACE_DIRECTED_TURN=1. Needs security-architect sign-off
+  under house rule 2. Tests: liveness, translations, capture stage, Face ID page - 42 OK; tsc 0, eslint 0. Probe:
+  update-face flow shows the turn-only prompt.
+
+## REVIEW FIXES (2026-12-09) - security-architect + auditor findings on the face/voice changes
+
+Status: implemented + targeted tests pass; NOT committed. Full rerun pending. User decisions (2026-12-09): F4 fix now; F5 written reason (no 2nd approver); M2 one-tap new consent; F7 90-day retention.
+
+Face (backend apps/attendance, frontend lib/faceApi + face hooks/modals):
+- M1: browser sends the consent_text_version it displayed (self + HR registration). Field optional with default v2 for deploy safety (pages loaded before the release only ever showed v2). While the server check is on, v2/missing is refused 409 {code: consent_notice_outdated, consent_text_version: v3}; the modal re-shows the v3 notice.
+- M2: new FaceRegistrationRequest.notice_acknowledged_version/_at; POST /api/attendance/face-registration/me/acknowledge-notice/ {consent_text_version: v3} (own active approved registration only, AuditLog face_notice_acknowledged, idempotent, original consent_text_version never rewritten). server_check_notice_needed on GET face-capture-switches + face-verification/status. Punch shows the v3 notice before the camera only when needed (Agree runs in background; Not now continues without crop). Until agreed the server check records status no_notice and never refuses. Voice punch shows no notice (server skips such people).
+- M3: v3 wording now says the picture is kept encrypted for at most 3 minutes for the check, then deleted, never saved to DB or logs. v3 hash re-pinned in place (v3 never shown); needs legal review.
+- L1: face_crop dropped (never cached) when mode is off or the notice is still needed.
+- L7/F2: env override record/enforce is ignored while SERVER_CHECK_SWITCHABLE=False (ERROR once); unknown override value ignored + reported (server_check_override_invalid / server_check_override_locked in admin GET); active overrides logged WARNING once.
+- F5: PATCH face switches needs `reason` (400 "Please give a reason for turning this check off.") when a switch goes on->off or server_check is lowered; stored in AuditLog changes.reason. Settings card asks for the reason on Save.
+- F6: last successfully read switch values kept per process and used on a DB read error; attempts store server_check_mode + both distance limits.
+- Migration attendance 0063_face_notice_ack_and_check_limits: 5 AddField (nullable/defaulted), schema only.
+
+Voice (apps/voice_commands, apps/notifications):
+- L2: ws_auth applies issued_before_cutoff like REST auth.
+- L3: proposal confirmation accepts only a short yes-only/no-only reply (<= 3 words); low-confidence yes re-asks. Side effect: a new command containing a yes/no word while a proposal is pending re-asks first.
+- L5: text frames > 4096 chars refused before json.loads (STT, TTS).
+- F3: assistant audit rows carry proposal_id, summary, validated arguments, confirmation_method (button/voice), cancel reason, record_id, branch. The confirmed row is written before executing; if it fails nothing runs (fail closed).
+- F7: VOICE_ASSISTANT_EVENT_RETENTION_DAYS=90; Celery beat purge-old-voice-assistant-events daily 03:40 (batches of 1000).
+- F5 (voice): optional reason recorded; no voice switch is a safeguard, so never required.
+- F2 (frontend): Face card shows effective server-check mode, server override, invalid override, locked override, and switches fixed by NEXT_PUBLIC_FACE_* build vars (read-only).
+
+Access/audit:
+- F4: nobody approves or rejects their own attendance correction at any stage/permission (services_hr_corrections); can_action false on own rows.
+- F1: audit.view holders also see branch-less face/voice switch-change audit rows (exact module/action match), nothing else widened. Viewers with no branch now see those rows only.
+
+Not done (by decision or out of scope): L4 (separate WS/HTTP budgets), L6 (shadow mode scope), F8 (HR direct registration audit row), atomic server-check write on the attempt, Django admin delete on audit/attempts. Legal review of v3 wording still needed. Security sign-off for turn-only registration still open.
+Tests (targeted): attendance face 76 + 165 + notice 12 OK; corrections/audit/voice-approval 120 OK; voice/ws 145 OK; frontend 67 + 25 + translate 10 OK; tsc clean; makemigrations --check clean; manage.py check clean.

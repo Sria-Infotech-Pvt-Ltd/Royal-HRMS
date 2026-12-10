@@ -10,6 +10,7 @@ import clientApi from "@/lib/clientApi";
 import { API } from "@/lib/api/endpoints";
 import { useFaceLivenessCapture, type LivenessCapturePhase, type CaptureQualityMeta } from "@/hooks/useFaceLivenessCapture";
 import type { CaptureExtras } from "@/lib/faceApi/onnx/captureExtras";
+import { isConsentOutdatedError } from "@/lib/faceApi/consentNotice";
 import type { FaceRegistrationRequest, FaceRegistrationSubmitPayload } from "@/types/faceRegistration";
 
 // A registered face is a long-lived reference every future clock-in gets
@@ -35,17 +36,24 @@ interface UseFaceRegistrationCapture {
   livenessProgress: { blink: boolean; turn: boolean };
   videoRef:         ReturnType<typeof useFaceLivenessCapture>["videoRef"];
   canvasRef:        ReturnType<typeof useFaceLivenessCapture>["canvasRef"];
-  /** No-ops (does not open the camera) if consentAcknowledged is false —
+  /** consentVersion: the version of the notice the person agreed to (useConsentStep), sent with the registration.
+   *  No-ops (does not open the camera) if consentAcknowledged is false —
    *  the caller (FaceRegistrationModal) is expected to gate the "Start"
    *  action behind its own consent screen, but this guard exists so the
    *  hook can never submit a capture without consent even if that gating
    *  is ever bypassed by a future caller. */
-  start:            (consentAcknowledged: boolean) => void;
+  start:            (consentAcknowledged: boolean, consentVersion: string) => void;
   retry:            () => void;
   stop:             () => void;
 }
 
-export function useFaceRegistrationCapture(): UseFaceRegistrationCapture {
+interface FaceRegistrationCaptureOptions {
+  /** The server refused the registration because the notice shown is out of date: the camera is released and the
+   *  caller shows the updated notice again (useConsentStep.requireUpdatedNotice). */
+  onConsentOutdated?: () => void;
+}
+
+export function useFaceRegistrationCapture(options: FaceRegistrationCaptureOptions = {}): UseFaceRegistrationCapture {
   const [submitPhase, setSubmitPhase]   = useState<"idle" | "submitting" | "submitted" | "error">("idle");
   const [submitError, setSubmitError]   = useState<string | null>(null);
   const [submittedRequest, setSubmittedRequest] = useState<FaceRegistrationRequest | null>(null);
@@ -54,6 +62,9 @@ export function useFaceRegistrationCapture(): UseFaceRegistrationCapture {
   // a capture actually completes (handleCaptured) — by construction that's
   // always after start() already ran, so this is never stale/unset at read time.
   const consentAcknowledgedRef = useRef(false);
+  const consentVersionRef = useRef("");
+  const onConsentOutdatedRef = useRef(options.onConsentOutdated);
+  useEffect(() => { onConsentOutdatedRef.current = options.onConsentOutdated; }, [options.onConsentOutdated]);
 
   const submit = useCallback(async (payload: FaceRegistrationSubmitPayload) => {
     setSubmitPhase("submitting");
@@ -63,6 +74,12 @@ export function useFaceRegistrationCapture(): UseFaceRegistrationCapture {
       setSubmittedRequest(res.data.data);
       setSubmitPhase("submitted");
     } catch (err: unknown) {
+      if (isConsentOutdatedError(err)) {
+        stopCaptureRef.current();
+        setSubmitPhase("idle");
+        onConsentOutdatedRef.current?.();
+        return;
+      }
       const msg =
         (err as { response?: { data?: { message?: string } } })?.response?.data?.message ??
         (err as { message?: string })?.message ??
@@ -80,6 +97,7 @@ export function useFaceRegistrationCapture(): UseFaceRegistrationCapture {
       void submit({
         face_embedding: descriptor, liveness_passed: true, liveness_score: livenessScore,
         consent_acknowledged: consentAcknowledgedRef.current,
+        consent_text_version: consentVersionRef.current,
         capture_frame_count: captureQuality?.frameCount,
         capture_variance: captureQuality?.variance,
         shadow_embedding: extras?.shadowEmbedding,
@@ -94,13 +112,14 @@ export function useFaceRegistrationCapture(): UseFaceRegistrationCapture {
     onCaptured: handleCaptured,
     framesToCapture: REGISTRATION_FRAMES_TO_CAPTURE,
     normalizeLighting: REGISTRATION_NORMALIZE_LIGHTING,
-    // Registration needs BOTH a blink and a head turn (the hook's default mode) - never just one.
-    livenessMode: "blink_and_turn",
+    // Product decision (Dec 2026): registration liveness is the head turn alone, the same as Punch In / Punch Out.
+    // The face is then matched at every punch and each registration is approved by HR.
+    livenessMode: "turn_only",
     purpose: "register",
   });
   useEffect(() => { stopCaptureRef.current = capture.stop; }, [capture.stop]);
 
-  const start = useCallback((consentAcknowledged: boolean) => {
+  const start = useCallback((consentAcknowledged: boolean, consentVersion: string) => {
     if (!consentAcknowledged) {
       // Should be unreachable — FaceRegistrationModal only renders the
       // "Start" action after its own consent screen is acknowledged. Logged
@@ -111,6 +130,7 @@ export function useFaceRegistrationCapture(): UseFaceRegistrationCapture {
       return;
     }
     consentAcknowledgedRef.current = true;
+    consentVersionRef.current = consentVersion;
     setSubmitPhase("idle");
     setSubmitError(null);
     setSubmittedRequest(null);

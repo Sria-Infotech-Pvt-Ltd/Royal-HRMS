@@ -1,5 +1,6 @@
 "use client";
 
+import type { ReactNode } from "react";
 import { useT } from "@/hooks/useI18n";
 import { useAttendanceSettings } from "@/hooks/useAttendanceSettings";
 import type { AttendanceSettingsForm } from "@/types/attendanceSettings";
@@ -55,9 +56,18 @@ function SectionSave({ section, savingSection, isBusy, onSave }: SectionSaveProp
   );
 }
 
+/** Another section shown above the save bar (Settings -> Attendance Rules adds the Face ID upgrades card), so the one
+ *  "Save All" / "Discard Changes" pair covers it too. */
+export interface CompanionSection {
+  content: ReactNode;
+  isBusy: boolean;
+  save: () => Promise<boolean>;
+  discard: () => void;
+}
+
 // ─── Component ────────────────────────────────────────────────────────────────
 
-export default function AttendanceSettings() {
+export default function AttendanceSettings({ companion }: { companion?: CompanionSection }) {
   const {
     form, setForm,
     loading, error,
@@ -67,7 +77,9 @@ export default function AttendanceSettings() {
   } = useAttendanceSettings();
 
   const t = useT();
-  const isBusy = saving || savingSection !== null;
+  const isBusy = saving || savingSection !== null || (companion?.isBusy ?? false);
+  const saveAll = async () => { await save(); await companion?.save(); };
+  const discardAll = () => { reset(); companion?.discard(); };
 
   // Field-level error helpers
   const fe = fieldErrors;
@@ -433,10 +445,12 @@ export default function AttendanceSettings() {
         </div>
       </div>
 
-      {/* Save bar */}
+      {companion?.content}
+
+      {/* Save bar - covers the companion section too */}
       <div style={{ display: "flex", justifyContent: "flex-end", alignItems: "center", gap: 8, paddingTop: 8 }}>
-        <button className="btn btn-ghost" onClick={reset} disabled={isBusy}>{t("Discard Changes")}</button>
-        <button className="btn btn-filled" onClick={save} disabled={isBusy || loading}>
+        <button className="btn btn-ghost" onClick={discardAll} disabled={isBusy}>{t("Discard Changes")}</button>
+        <button className="btn btn-filled" onClick={() => void saveAll()} disabled={isBusy || loading}>
           {saving
             ? <><Spin />&nbsp;{t("Saving…")}</>
             : <><i className="ti ti-device-floppy" /> {t("Save All")}</>}

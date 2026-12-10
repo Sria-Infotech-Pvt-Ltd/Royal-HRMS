@@ -12,8 +12,10 @@ from channels.routing import ProtocolTypeRouter, URLRouter  # noqa: E402
 
 from apps.notifications.routing import websocket_urlpatterns  # noqa: E402
 from apps.notifications.ws_auth import CookieJWTAuthMiddlewareStack  # noqa: E402
+from apps.voice_commands.routing import websocket_urlpatterns as voice_websocket_urlpatterns  # noqa: E402
 
+# Voice routes first: the notifications list ends with a catch-all that would otherwise swallow them.
 application = ProtocolTypeRouter({
     'http': django_asgi_app,
-    'websocket': CookieJWTAuthMiddlewareStack(URLRouter(websocket_urlpatterns)),
+    'websocket': CookieJWTAuthMiddlewareStack(URLRouter(voice_websocket_urlpatterns + websocket_urlpatterns)),
 })

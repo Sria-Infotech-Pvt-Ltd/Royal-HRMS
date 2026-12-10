@@ -31,6 +31,12 @@ export interface LiveReadinessInput {
   faceLuminance: number | null;
   /** Mean luminance of the whole frame, 0-255; null if not sampled yet. */
   frameLuminance: number | null;
+  /** Pixel distance rule verdict (pixelGate.ts) - only passed when NEXT_PUBLIC_FACE_PIXEL_GATE is on, and then it
+   *  replaces the faceWidthRatio limits. Omitted = the original share-of-frame limits, unchanged. */
+  distanceCode?: "too_far" | "too_close" | null;
+  /** The preview is auto-zoomed (Phase 1D): the face already LOOKS like it fills the oval, so "too far" must talk
+   *  about the distance to the camera, not about filling the frame. */
+  isZoomed?: boolean;
 }
 
 export interface LiveReadiness {
@@ -61,6 +67,10 @@ export const READINESS_HINTS: Record<ReadinessCode, string> = {
   low_confidence: "Hold still and keep your face uncovered",
 };
 
+/** "Too far" while the preview is auto-zoomed: the zoom already makes the face fill the oval on screen, so asking the
+ *  person to "fill the dotted frame" would contradict what they see. */
+export const ZOOMED_TOO_FAR_HINT = "Come closer to the camera — you are too far away";
+
 export function assessLiveReadiness(input: LiveReadinessInput): LiveReadiness {
   const { faceLuminance, frameLuminance } = input;
 
@@ -71,13 +81,17 @@ export function assessLiveReadiness(input: LiveReadinessInput): LiveReadiness {
 
   let code: ReadinessCode | null = null;
   let ready = true;
-  if (input.faceWidthRatio < QUALITY_THRESHOLDS.MIN_FACE_WIDTH_RATIO) { code = "too_far"; ready = false; }
-  else if (input.faceWidthRatio > QUALITY_THRESHOLDS.MAX_FACE_WIDTH_RATIO) { code = "too_close"; ready = false; }
+  const isPixelRule = input.distanceCode !== undefined;
+  const isTooFar = isPixelRule ? input.distanceCode === "too_far" : input.faceWidthRatio < QUALITY_THRESHOLDS.MIN_FACE_WIDTH_RATIO;
+  const isTooClose = isPixelRule ? input.distanceCode === "too_close" : input.faceWidthRatio > QUALITY_THRESHOLDS.MAX_FACE_WIDTH_RATIO;
+  if (isTooFar) { code = "too_far"; ready = false; }
+  else if (isTooClose) { code = "too_close"; ready = false; }
   else if (input.insideGuide === false) { code = "not_centered"; ready = false; }
   else if (input.frontality < QUALITY_THRESHOLDS.MIN_FRONTALITY) { code = "not_frontal"; ready = false; }
   else if (backlit) code = "backlit";
   else if (lowLight) code = "too_dark";
   else if (input.detectionScore < QUALITY_THRESHOLDS.MIN_DETECTION_SCORE) code = "low_confidence";
 
-  return { ready, code, hint: code ? READINESS_HINTS[code] : null, lowLight, backlit };
+  const hint = code === "too_far" && input.isZoomed ? ZOOMED_TOO_FAR_HINT : code ? READINESS_HINTS[code] : null;
+  return { ready, code, hint, lowLight, backlit };
 }

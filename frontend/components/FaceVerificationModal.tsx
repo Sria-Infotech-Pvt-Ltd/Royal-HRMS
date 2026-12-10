@@ -10,6 +10,8 @@ import { createPortal } from "react-dom";
 import { useFaceLivenessCapture } from "@/hooks/useFaceLivenessCapture";
 import FaceStatusPanel from "@/components/FaceStatusPanel";
 import FaceCaptureStage from "@/components/FaceCaptureStage";
+import ServerCheckNoticePanel from "@/components/ServerCheckNoticePanel";
+import { useServerCheckNoticeGate } from "@/hooks/useServerCheckNoticeGate";
 import { FACE_FLOW_V2 } from "@/lib/faceApi/flowConfig";
 import { faceBackdropStyle, fillLightState } from "@/lib/faceApi/flowParams";
 import { useT } from "@/hooks/useI18n";
@@ -39,7 +41,7 @@ export default function FaceVerificationModal({ isOpen, onCaptured, onClose }: F
   const t = useT();
   const modelLoadMessage = useModelLoadMessage();
   const { phase, errorMessage, liveHint, lowLight, livenessProgress, modelProgress, turnDirection, videoRef, canvasRef, start, retry, stop } = useFaceLivenessCapture({
-    // Punch In / Punch Out: a head turn is the single liveness step (registration still requires blink AND turn).
+    // Punch In / Punch Out: a head turn is the single liveness step (registration too, since Dec 2026).
     livenessMode: "turn_only",
     purpose: "verify",
     // Release the camera the instant we have a descriptor - don't wait for the
@@ -65,13 +67,9 @@ export default function FaceVerificationModal({ isOpen, onCaptured, onClose }: F
     onClose();
   }
 
-  useEffect(() => {
-    // Closed from OUTSIDE too (e.g. the geofence check running alongside the camera refused the punch): release the
-    // camera and void any start() still waiting for the permission prompt or the models - stop() is idempotent.
-    if (isOpen) start();
-    else stop();
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- start()/stop() are stable; only isOpen should re-trigger this
-  }, [isOpen]);
+  // Opens the camera with the window (and releases it when closed, also from outside) - after the one-tap updated
+  // notice, only for someone who still needs it while the server face check is on.
+  const notice = useServerCheckNoticeGate(isOpen, start, stop);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -128,7 +126,9 @@ export default function FaceVerificationModal({ isOpen, onCaptured, onClose }: F
             )}
           </div>
 
-          {(phase === "idle" || phase === "loading_models") && (
+          {notice.isNoticeShown && <ServerCheckNoticePanel onAgree={notice.agree} onNotNow={notice.notNow} />}
+
+          {!notice.isNoticeShown && (phase === "idle" || phase === "loading_models") && (
             <FaceStatusPanel
               icon="ti-loader-2" iconColor="var(--primary)" iconBg="color-mix(in srgb, var(--brand) 8%, transparent)" spinning
               title={t("Preparing face verification")} message={t(modelLoadMessage)} progress={modelProgress}

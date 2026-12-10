@@ -6,6 +6,7 @@ from django.test import SimpleTestCase
 from apps.voice_commands.conversation import handle_transcript
 from apps.voice_commands.executor import INTENT_CHECK_EMPLOYEE_PAYSLIP, execute_intent
 from apps.voice_commands.matcher import get_conversational, get_required_permission
+from apps.voice_commands.tests.switches_off import assistant_switches_off
 
 _PERMISSION_DENIED_MESSAGE = "You don't have permission to do that."
 
@@ -298,7 +299,12 @@ class SingleMatchImmediateResponseTests(SimpleTestCase):
 _gate_patch = None
 
 
+# No database here: the AI assistant switches (stored in the database) read as off - see switches_off.py.
+_switches_patch = assistant_switches_off()
+
+
 def setUpModule():
+    _switches_patch.start()
     global _gate_patch
     _gate_patch = patch(
         'apps.voice_commands.executor.has_required_permission',
@@ -308,4 +314,5 @@ def setUpModule():
 
 
 def tearDownModule():
+    _switches_patch.stop()
     _gate_patch.stop()

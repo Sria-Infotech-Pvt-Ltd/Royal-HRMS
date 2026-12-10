@@ -198,3 +198,41 @@ def parse_yes_no(text: str) -> Optional[bool]:
     if has_no and not has_yes:
         return False
     return None
+
+
+# A spoken answer to an AI-assistant proposal (assistant_router.answer_pending_proposal) must be ONLY a yes or a no:
+# parse_yes_no's substring search would let "yes, but make it sick leave" confirm the original proposal. A short answer
+# is at most this many words, and nothing but yes-words (or no-words) plus these politeness fillers.
+_SHORT_ANSWER_MAX_WORDS = 3
+_ANSWER_PUNCTUATION_RE = re.compile(r'[.,!?;:"।॥]+')
+_FILLER_WORDS = frozenset({'please', 'ji', 'sir', 'madam', 'maam', 'thanks', 'thank', 'you', 'kripya',
+                           _nfc('कृपया'), _nfc('जी')})  # कृपया, जी
+
+
+def _answer_words(text: str) -> list:
+    return _ANSWER_PUNCTUATION_RE.sub(' ', text).split()
+
+
+def parse_short_yes_no(text: str) -> Optional[bool]:
+    """
+    True/False only for a short yes-only or no-only answer ("yes", "haan ji", "no thanks", "नहीं"); None for anything
+    else, including a yes/no inside a longer sentence. Same languages as parse_yes_no (English, Hindi romanized and
+    Devanagari).
+    """
+    normalized = unicodedata.normalize('NFC', (text or '')).strip().lower()
+    words = _answer_words(normalized)
+    if not words or len(words) > _SHORT_ANSWER_MAX_WORDS:
+        return None
+    decision = parse_yes_no(normalized)
+    if decision is None:
+        return None
+    leftover = _answer_words((_YES_RE if decision else _NO_RE).sub(' ', normalized))
+    if any(word not in _FILLER_WORDS for word in leftover):
+        return None
+    return decision
+
+
+def mentions_yes_or_no(text: str) -> bool:
+    """True when the text holds any yes- or no-word at all (the caller re-asks instead of treating it as new)."""
+    normalized = unicodedata.normalize('NFC', (text or '')).strip()
+    return bool(_YES_RE.search(normalized) or _NO_RE.search(normalized))

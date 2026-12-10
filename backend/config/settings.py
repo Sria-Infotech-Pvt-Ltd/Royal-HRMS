@@ -170,6 +170,22 @@ IMAGEKIT_URL_ENDPOINT = env('IMAGEKIT_URL_ENDPOINT').rstrip('/')
 # haven't added it yet.
 SARVAM_API_KEY = env('SARVAM_API_KEY', default='')
 
+# ─── Voice assistant: tool calling + streaming (TEAM_CONTEXT plan Phase 2, Dec 2026) ─────────────────────────────────
+# Both are switched in the app (Settings -> Voice assistant; apps/voice_commands/assistant_switches.py), default OFF.
+# These variables are the SERVER OVERRIDE: unset (default) = the in-app switch decides; any value wins over the app
+# (e.g. VOICE_TOOL_PLANNER=off / VOICE_STREAMING_ENABLED=False = emergency off).
+#   VOICE_TOOL_PLANNER   off | shadow | on
+#     shadow - the AI planner runs beside the rule engine after each command and only LOGS which tool it would have
+#              picked (VoiceAssistantEvent); it never executes anything and never changes the answer.
+#     on     - for seats holding voice.assistant_tools only: the planner answers what the rule engine cannot (and
+#              sentences with several requests). Changes are proposed and run only after the person confirms.
+#   VOICE_STREAMING_ENABLED  live speech-to-text / text-to-speech over WebSockets (ws/voice/stt/, ws/voice/tts/).
+VOICE_TOOL_PLANNER = env('VOICE_TOOL_PLANNER', default='')
+VOICE_STREAMING_ENABLED = env('VOICE_STREAMING_ENABLED', default='')
+# AI voice-assistant metrics rows (VoiceAssistantEvent) are deleted automatically after this many days (daily beat task
+# 'purge-old-voice-assistant-events'). Their AuditLog rows are kept.
+VOICE_ASSISTANT_EVENT_RETENTION_DAYS = env.int('VOICE_ASSISTANT_EVENT_RETENTION_DAYS', default=90)
+
 # Django 5.1+ dropped the automatic DEFAULT_FILE_STORAGE/STATICFILES_STORAGE
 # -> STORAGES translation shim (deprecated since 4.2) — STORAGES is now the
 # only setting Django itself reads for FileField/ImageField.storage and
@@ -460,6 +476,12 @@ CELERY_BEAT_SCHEDULE = {
         'task':     'apps.accounts.tasks.purge_old_import_jobs',
         'schedule': crontab(hour=3, minute=30),
     },
+    # Daily at 03:40 IST — deletes AI voice-assistant metrics rows (VoiceAssistantEvent) older than
+    # VOICE_ASSISTANT_EVENT_RETENTION_DAYS (default 90), in batches. AuditLog rows are not touched.
+    'purge-old-voice-assistant-events': {
+        'task':     'apps.voice_commands.tasks.purge_old_voice_assistant_events',
+        'schedule': crontab(hour=3, minute=40),
+    },
 }
 
 # ─── DRF ─────────────────────────────────────────────────────────────────────
@@ -487,6 +509,8 @@ REST_FRAMEWORK = {
         'voice_speak':          env('VOICE_SPEAK_RATE', default='150/hour'),
         'voice_transcribe':     env('VOICE_TRANSCRIBE_RATE', default='60/hour'),
         'voice_llm':            env('VOICE_LLM_RATE', default='40/hour'),
+        # Live speech sessions over WebSockets (Phase 2D) - one session = one utterance.
+        'voice_stream':         env('VOICE_STREAM_RATE', default='120/hour'),
         # A polling internal system (e.g. Project Budget & Tracking)
         # reasonably needs more headroom than a human-facing anon action
         # like login/forgot-password, but still capped well under
@@ -542,6 +566,19 @@ FACE_SHADOW_REJECT_BAND       = env.float('FACE_SHADOW_REJECT_BAND', default=0.0
 FACE_SHADOW_ENROL_MAX_SPREAD  = env.float('FACE_SHADOW_ENROL_MAX_SPREAD', default=0.9)
 # Phase 4 - minimum capture quality (0-1) for a new registration; 0 = record the score only.
 FACE_REGISTRATION_MIN_QUALITY = env.float('FACE_REGISTRATION_MIN_QUALITY', default=0.0)
+# Server-side face check from one small face picture per punch (TEAM_CONTEXT plan Phase 3, services_face_server_check).
+#   off     - nothing happens (default);
+#   record  - the picture is checked and the distances are written on the attempt row; never decides;
+#   enforce - a punch whose picture is missing, unreadable or does not match is refused (fails closed).
+# The picture is held only encrypted in the cache until the punch reads it, then checked in memory and discarded.
+# Switched in the app (Settings -> Attendance Rules -> Face ID upgrades; services_face_switches.py), default off. This
+# variable is the SERVER OVERRIDE: unset (default) = the in-app switch decides; any value wins (off = emergency off).
+FACE_SERVER_CROP_CHECK = env('FACE_SERVER_CROP_CHECK', default='')
+FACE_SERVER_MODEL_DIR = env('FACE_SERVER_MODEL_DIR', default=str(BASE_DIR / 'face_models'))  # manage.py face_server_models
+# Enforce limits, set from the record-mode report (face_clockin_report "[Server face check]"): how far the picture's own
+# descriptor may be from what the browser sent (tamper signal) and from the employee's references (the usual 0.60 limit).
+FACE_SERVER_CROP_MAX_CLIENT_DISTANCE = env.float('FACE_SERVER_CROP_MAX_CLIENT_DISTANCE', default=0.45)
+FACE_SERVER_CROP_MAX_REFERENCE_DISTANCE = env.float('FACE_SERVER_CROP_MAX_REFERENCE_DISTANCE', default=0.60)
 # Bulk employee import as a background job (apps/accounts/services_employee_import_job.py).
 EMPLOYEE_IMPORT_CHUNK_SIZE           = 2000      # rows handled per Celery task run before the next run is queued
 EMPLOYEE_IMPORT_COMMIT_BATCH         = 25        # rows per database transaction (keeps locks short; a file this small is all-or-nothing)

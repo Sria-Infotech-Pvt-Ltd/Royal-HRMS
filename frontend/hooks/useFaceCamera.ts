@@ -5,6 +5,7 @@
 // brightness back, since some drivers keep the setting after the page closes.
 import { useCallback, useRef } from "react";
 import { openFaceCamera, prepareCameraBoost, type CameraBoostState } from "@/lib/faceApi/camera";
+import { isHdCameraEnabled } from "@/lib/faceApi/distanceConfig";
 import { nextBoostValue } from "@/lib/faceApi/cameraBoost";
 import { FACE_FLOW_V2 } from "@/lib/faceApi/flowConfig";
 import { CAMERA_BOOST_INTERVAL_MS, FLOW, type CaptureContext } from "@/lib/faceApi/livenessCaptureConfig";
@@ -63,7 +64,7 @@ export function useFaceCamera(context: CaptureContext) {
   const startCamera = useCallback(async (isStale: () => boolean): Promise<boolean> => {
     let stream: MediaStream;
     try {
-      stream = await openFaceCamera(navigator.mediaDevices, FACE_FLOW_V2);
+      stream = await openFaceCamera(navigator.mediaDevices, FACE_FLOW_V2, isHdCameraEnabled());
     } catch (err: unknown) {
       if (isStale()) return false;
       const name = (err as { name?: string } | null)?.name;
@@ -91,6 +92,8 @@ export function useFaceCamera(context: CaptureContext) {
       if (videoRef.current) {
         videoRef.current.srcObject = stream;
         await videoRef.current.play();
+        // Which resolution the camera really delivered - face_clockin_report splits the distance numbers by it.
+        telemetryRef.current.recordFlag("video_size", `${videoRef.current.videoWidth}x${videoRef.current.videoHeight}`);
       }
     } catch {
       if (isStale()) return false;

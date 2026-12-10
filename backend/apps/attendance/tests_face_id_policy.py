@@ -132,7 +132,7 @@ class OneInstructionPerModeTests(FaceIdTestBase):
 class RegistrationByModeTests(FaceIdTestBase):
     def _submit(self):
         return self.client.post(reverse('face-registration-submit'), {
-            'face_embedding': _embedding(), 'liveness_passed': True, 'consent_acknowledged': True,
+            'face_embedding': _embedding(), 'liveness_passed': True, 'consent_acknowledged': True, 'consent_text_version': 'v2',
         }, format='json')
 
     def test_hr_in_person_refuses_self_registration_with_the_same_instruction(self):

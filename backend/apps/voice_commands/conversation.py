@@ -3,6 +3,7 @@ from __future__ import annotations
 import logging
 from typing import Optional
 
+from apps.voice_commands import assistant_router
 from apps.voice_commands.approval_extractor import strip_employee_name_phrases
 from apps.voice_commands.audit import log_no_match
 from apps.voice_commands.clarification import clear_pending, get_pending, set_pending
@@ -224,12 +225,19 @@ def handle_transcript(
         set_current_language(detect_language(stt_used_language_hint, stt_detected_language))
 
     user = request.user
-    pending = get_pending(user.id)
-
-    if pending is None and (
+    # AI assistant (plan Phase 2, VOICE_TOOL_PLANNER=on + voice.assistant_tools only): a spoken yes/no to its pending
+    # proposal. None for everyone else and for any other sentence - nothing below changes.
+    # A low-confidence transcript never confirms that proposal (it re-asks) - same signal as the STT gate below.
+    is_low_confidence = (
         (stt_language_probability is not None and stt_language_probability < STT_CONFIRM_THRESHOLD)
         or stt_used_language_hint
-    ):
+    )
+    proposal_answer = assistant_router.answer_pending_proposal(request, transcript, low_confidence=is_low_confidence)
+    if proposal_answer is not None:
+        return proposal_answer
+    pending = get_pending(user.id)
+
+    if pending is None and is_low_confidence:
         return start_stt_confirmation(request, transcript, lang, stt_language_probability)
 
     normalized = normalize_transcript(transcript)
@@ -262,6 +270,15 @@ def handle_transcript(
             request, pending, normalized, latitude, longitude,
             face_embedding, liveness_passed, liveness_score, capture_session_id,
         )
+
+    # AI assistant (plan Phase 2): only when the rule engine is not confident or the sentence holds several requests,
+    # and only for seats it is switched on for. None = the existing flow below runs exactly as before.
+    assisted = assistant_router.maybe_assist(
+        request, transcript, intent_text, lang, fresh_match, _dispatch_matched_intent,
+        {'attendance_mode': attendance_mode, 'lang': lang, 'latitude': latitude, 'longitude': longitude},
+    )
+    if assisted is not None:
+        return assisted
 
     if fresh_match.intent == NO_MATCH_INTENT:
         # Every path through this branch — a "did you mean" candidate, an

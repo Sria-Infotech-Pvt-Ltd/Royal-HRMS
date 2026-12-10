@@ -3,6 +3,7 @@ from unittest.mock import MagicMock, patch
 from django.test import SimpleTestCase
 
 from apps.voice_commands.views import VoiceParseView
+from apps.voice_commands.tests.switches_off import assistant_switches_off
 
 
 def _fake_request(body: dict):
@@ -90,3 +91,15 @@ class VoiceParseViewGeolocationTests(SimpleTestCase):
 
         self.assertEqual(response.data['data'], payload)
         self.assertEqual(response.data['message'], payload['message'])
+
+
+# No database here: the AI assistant switches (stored in the database) read as off - see switches_off.py.
+_switches_patch = assistant_switches_off()
+
+
+def setUpModule():
+    _switches_patch.start()
+
+
+def tearDownModule():
+    _switches_patch.stop()

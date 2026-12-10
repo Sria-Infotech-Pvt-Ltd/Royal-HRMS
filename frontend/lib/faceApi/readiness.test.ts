@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { assessLiveReadiness, READINESS_HINTS, type LiveReadinessInput } from "./readiness";
+import { assessLiveReadiness, READINESS_HINTS, ZOOMED_TOO_FAR_HINT, type LiveReadinessInput } from "./readiness";
 import { QUALITY_THRESHOLDS } from "./qualityGate";
 
 const GOOD: LiveReadinessInput = {
@@ -18,6 +18,13 @@ describe("assessLiveReadiness - geometry blocks", () => {
     expect(r.ready).toBe(false);
     expect(r.code).toBe("too_far");
     expect(r.hint).toBe(READINESS_HINTS.too_far);
+  });
+
+  it("asks to come closer to the camera, not to fill the frame, while the preview is zoomed", () => {
+    const zoomed = assessLiveReadiness({ ...GOOD, faceWidthRatio: 0.05, isZoomed: true });
+    expect(zoomed.code).toBe("too_far");
+    expect(zoomed.hint).toBe(ZOOMED_TOO_FAR_HINT);
+    expect(assessLiveReadiness({ ...GOOD, faceWidthRatio: 0.05, isZoomed: false }).hint).toBe(READINESS_HINTS.too_far);
   });
 
   it("blocks a face that is too close", () => {
@@ -82,5 +89,24 @@ describe("assessLiveReadiness - lighting is advisory and never blocks", () => {
   it("makes no lighting claim before luminance has been sampled", () => {
     const r = assessLiveReadiness({ ...GOOD, faceLuminance: null, frameLuminance: null });
     expect(r).toMatchObject({ ready: true, code: null, lowLight: false, backlit: false });
+  });
+});
+
+describe("assessLiveReadiness - pixel distance rule override (plan Phase 1)", () => {
+  it("without an override, the share-of-frame rule still blocks a small face", () => {
+    expect(assessLiveReadiness({ ...GOOD, faceWidthRatio: 0.1 }).code).toBe("too_far");
+  });
+  it("a null pixel verdict lets a small-share face through", () => {
+    expect(assessLiveReadiness({ ...GOOD, faceWidthRatio: 0.1, distanceCode: null })).toMatchObject({ ready: true, code: null });
+  });
+  it("a pixel too_far / too_close verdict blocks with the usual hint", () => {
+    expect(assessLiveReadiness({ ...GOOD, distanceCode: "too_far" })).toMatchObject({ ready: false, code: "too_far", hint: READINESS_HINTS.too_far });
+    expect(assessLiveReadiness({ ...GOOD, distanceCode: "too_close" })).toMatchObject({ ready: false, code: "too_close" });
+  });
+  it("an undefined guide (auto-zoom) is never judged off-centre", () => {
+    expect(assessLiveReadiness({ ...GOOD, insideGuide: undefined, distanceCode: null }).ready).toBe(true);
+  });
+  it("still blocks a turned head with the override", () => {
+    expect(assessLiveReadiness({ ...GOOD, distanceCode: null, frontality: 0.3 }).code).toBe("not_frontal");
   });
 });

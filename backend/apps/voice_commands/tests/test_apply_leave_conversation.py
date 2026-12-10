@@ -14,6 +14,7 @@ from apps.voice_commands.conversation import (
 from apps.voice_commands.executor import INTENT_APPLY_LEAVE, ExecutionResult
 from apps.voice_commands.language import text
 from apps.voice_commands.matcher import NO_MATCH_INTENT
+from apps.voice_commands.tests.switches_off import assistant_switches_off
 
 
 def _fake_request(user_id=42):
@@ -22,6 +23,18 @@ def _fake_request(user_id=42):
     request.user.id = user_id
     request.user.pk = user_id
     return request
+
+
+# No database here: the AI assistant switches (stored in the database) read as off - see switches_off.py.
+_switches_patch = assistant_switches_off()
+
+
+def setUpModule():
+    _switches_patch.start()
+
+
+def tearDownModule():
+    _switches_patch.stop()
 
 
 class _FakePendingStore:

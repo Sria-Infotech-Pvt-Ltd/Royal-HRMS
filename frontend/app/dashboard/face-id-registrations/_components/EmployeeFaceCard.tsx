@@ -22,7 +22,7 @@ interface EmployeeFaceCardProps {
 const STEPS = [
   { icon: "ti-user-search",  title: "Pick an employee", text: "Search the list and choose who is with you.",                          isOpen: true },
   { icon: "ti-shield-check", title: "Get their consent", text: "They read and agree to the notice before the camera opens.",           isOpen: false },
-  { icon: "ti-camera",       title: "Capture the face",  text: "A short blink and head-turn check, then it is saved and approved.",    isOpen: false },
+  { icon: "ti-camera",       title: "Capture the face",  text: "A short head-turn check, then it is saved and approved.",    isOpen: false },
 ];
 
 function EmptyDetail({ onStart }: { onStart: () => void }) {
