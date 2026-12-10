@@ -3,6 +3,7 @@ import { NextRequest, NextResponse } from "next/server";
 // Same names as lib/auth.ts (AUTH_COOKIE) and backend apps/accounts/services_session.py (ACCESS_COOKIE).
 const AUTH_COOKIE = "aira_hrms_auth";
 const ACCESS_COOKIE = "aira_access_token";
+const REFRESH_COOKIE = "aira_refresh_token";
 
 const ROUTE_PERMISSIONS: Record<string, string | string[]> = {
   "/dashboard/announcements": "announcements.view",
@@ -246,7 +247,14 @@ export function proxy(request: NextRequest) {
       .filter(r => pathname === r || pathname.startsWith(r + "/"))
       .sort((a, b) => b.length - a.length)[0];
 
-    if (matchedRoute) {
+    // The access token lasts 15 minutes and the browser then deletes its cookie, while the refresh token (7 days) is still
+    // there. With no access token there is nothing to read the permissions from, and refusing here sent every full reload and
+    // every back/forward navigation to a guarded page (org chart, employees, leave ...) to /dashboard before the app could renew
+    // the token. Let the page load: the app renews the token on its first request, the backend checks permissions on every API
+    // call, and the next navigation is checked against the fresh token as usual.
+    const isAwaitingTokenRenewal = !request.cookies.get(ACCESS_COOKIE)?.value && Boolean(request.cookies.get(REFRESH_COOKIE)?.value);
+
+    if (matchedRoute && !isAwaitingTokenRenewal) {
       const needed = ROUTE_PERMISSIONS[matchedRoute];
       const permissions = getPermissions(request);
       const hasPermission = Array.isArray(needed)
