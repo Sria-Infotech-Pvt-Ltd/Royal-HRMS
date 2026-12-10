@@ -83,7 +83,7 @@ export default function LoginHero({ brandName, portalName, brandLogo }: LoginHer
 
       {/* Kept at its own shape and anchored to the bottom, so the person is never cropped at any width. */}
       <div className="login-hero-photo">
-        <Image src="/login-hero-photo.jpg" alt="" width={296} height={500} sizes="296px" className="login-hero-img" />
+        <Image src="/login-hero-photo.jpg" alt="" width={296} height={500} sizes="296px" loading="eager" fetchPriority="high" className="login-hero-img" />
         <span className="login-hero-photo-note">{t("Illustrative image")}</span>
       </div>
 
