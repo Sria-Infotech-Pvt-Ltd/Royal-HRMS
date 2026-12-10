@@ -12,7 +12,7 @@ from django.urls import reverse
 from rest_framework.test import APIClient
 
 from apps.accounts.factories import make_role, make_user
-from apps.accounts.models import SMTPSettings
+from apps.accounts.models import AuditLog, SMTPSettings
 
 
 def _login(client: APIClient, email: str, password: str = 'TestPass123!'):
@@ -143,6 +143,21 @@ class SMTPActivationTests(TestCase):
         self.client.post(reverse('smtp-activate', args=[self.config_a.pk]))
         active_count = SMTPSettings.objects.filter(is_active=True).count()
         self.assertEqual(active_count, 1)
+
+    def test_deactivating_the_active_config_leaves_none_active(self):
+        resp = self.client.post(reverse('smtp-deactivate', args=[self.config_a.pk]))
+        self.assertEqual(resp.status_code, 200, resp.data)
+        self.config_a.refresh_from_db()
+        self.assertFalse(self.config_a.is_active)
+        self.assertIsNone(SMTPSettings.get_active())
+
+    def test_deactivating_an_inactive_config_is_refused(self):
+        resp = self.client.post(reverse('smtp-deactivate', args=[self.config_b.pk]))
+        self.assertEqual(resp.status_code, 400)
+
+    def test_deactivating_is_audited(self):
+        self.client.post(reverse('smtp-deactivate', args=[self.config_a.pk]))
+        self.assertTrue(AuditLog.objects.filter(action='smtp_deactivated', object_id=str(self.config_a.pk)).exists())
 
     def test_deleting_the_active_config_warns_nothing_is_active(self):
         resp = self.client.delete(reverse('smtp-detail', args=[self.config_a.pk]))

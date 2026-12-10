@@ -9,7 +9,7 @@ import EmptyState from "@/components/EmptyState";
 import LoadingState from "@/components/LoadingState";
 import SmtpModal from "./_components/SmtpModal";
 import {
-  SMTP_BASE, smtpDetail, smtpActivate, SMTP_TEST,
+  SMTP_BASE, smtpDetail, smtpActivate, smtpDeactivate, SMTP_TEST,
   formToPayload,
   type ApiSmtpEntry, type ApiSmtpResponse, type SmtpForm,
 } from "./_data";
@@ -27,6 +27,7 @@ export default function SmtpSettingsPage() {
   const [editing,     setEditing]     = useState<ApiSmtpEntry | null | "add">(null);
   const [saving,      setSaving]      = useState(false);
   const [activating,  setActivating]  = useState<number | null>(null);
+  const [deactivating, setDeactivating] = useState<number | null>(null);
   const [deleting,    setDeleting]    = useState<number | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<ApiSmtpEntry | null>(null);
 
@@ -95,6 +96,20 @@ export default function SmtpSettingsPage() {
   }
 
   // ── Activate ─────────────────────────────────────────────────────────────────
+
+  async function handleDeactivate(entry: ApiSmtpEntry) {
+    if (!(await confirmDialog(t("Make \"{name}\" inactive? No company email will be sent until an SMTP configuration is activated again.", { name: entry.name })))) return;
+    setDeactivating(entry.id);
+    try {
+      await clientApi.post(smtpDeactivate(entry.id));
+      setEntries(prev => prev.map(e => (e.id === entry.id ? { ...e, is_active: false } : e)));
+      showToast(t("\"{name}\" is now inactive", { name: entry.name }));
+    } catch (err: unknown) {
+      showToast((err as { message?: string }).message ?? t("Failed to deactivate"), false);
+    } finally {
+      setDeactivating(null);
+    }
+  }
 
   async function handleActivate(entry: ApiSmtpEntry) {
     if (!(await confirmDialog(t("Make \"{name}\" the active SMTP configuration? Every company email will be sent through it from now on.", { name: entry.name })))) return;
@@ -231,6 +246,14 @@ export default function SmtpSettingsPage() {
         </div>
       )}
 
+      {/* No active config warning */}
+      {!loading && !error && entries.length > 0 && !activeEntry && (
+        <div style={{ display: "flex", alignItems: "center", gap: 10, padding: "10px 16px", marginBottom: 20, background: "rgba(200,120,0,0.08)", border: "1px solid rgba(200,120,0,0.25)", borderRadius: "var(--radius)" }}>
+          <i className="ti ti-alert-triangle" style={{ fontSize: 16, color: "var(--warning, #c87800)" }} />
+          <span style={{ fontSize: 13 }}>{t("No SMTP configuration is active. Company emails will not be sent until you set one active.")}</span>
+        </div>
+      )}
+
       {/* Empty state */}
       {!loading && !error && entries.length === 0 && (
         <EmptyState icon="ti-mail-off" title={t("No SMTP configurations yet")} description={t("Click Add SMTP to get started")} />
@@ -283,6 +306,14 @@ export default function SmtpSettingsPage() {
                     {activating === entry.id
                       ? <><i className="ti ti-loader-2" style={{ animation: "spin 1s linear infinite" }} /> {t("Activating…")}</>
                       : <><i className="ti ti-star" style={{ color: "var(--secondary)" }} /> {t("Set Active")}</>
+                    }
+                  </button>
+                )}
+                {entry.is_active && (
+                  <button className="btn btn-ghost btn-sm" onClick={() => handleDeactivate(entry)} disabled={deactivating === entry.id} style={{ gap: 6 }} suppressHydrationWarning>
+                    {deactivating === entry.id
+                      ? <><i className="ti ti-loader-2" style={{ animation: "spin 1s linear infinite" }} /> {t("Deactivating…")}</>
+                      : <><i className="ti ti-player-pause" style={{ color: "var(--secondary)" }} /> {t("Set Inactive")}</>
                     }
                   </button>
                 )}

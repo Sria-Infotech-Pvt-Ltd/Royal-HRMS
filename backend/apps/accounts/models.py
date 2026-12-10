@@ -1294,6 +1294,11 @@ class SMTPSettings(models.Model):
         SMTPSettings.objects.filter(pk=self.pk).update(is_active=True)
         self.is_active = True
 
+    def deactivate(self) -> None:
+        """Switch this config off. No config is then active, so outgoing email stops until one is activated."""
+        SMTPSettings.objects.filter(pk=self.pk).update(is_active=False)
+        self.is_active = False
+
 
 # ─── Email Templates ──────────────────────────────────────────────────────────
 

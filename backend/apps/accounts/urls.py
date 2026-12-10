@@ -153,6 +153,7 @@ from apps.accounts.views import (
     SMTPSettingsListCreateView,
     SMTPSettingsDetailView,
     SMTPActivateView,
+    SMTPDeactivateView,
     SMTPTestEmailView,
     EmailTemplateCategoryListCreateView,
     EmailTemplateCategoryDetailView,
@@ -396,6 +397,7 @@ urlpatterns = [
     path('settings/smtp/',                    SMTPSettingsListCreateView.as_view(), name='smtp-list'),
     path('settings/smtp/<int:pk>/',           SMTPSettingsDetailView.as_view(),     name='smtp-detail'),
     path('settings/smtp/<int:pk>/activate/',  SMTPActivateView.as_view(),           name='smtp-activate'),
+    path('settings/smtp/<int:pk>/deactivate/', SMTPDeactivateView.as_view(),        name='smtp-deactivate'),
     path('settings/smtp/test/',               SMTPTestEmailView.as_view(),          name='smtp-test'),
 
     # Email Template Categories (dynamic headings)

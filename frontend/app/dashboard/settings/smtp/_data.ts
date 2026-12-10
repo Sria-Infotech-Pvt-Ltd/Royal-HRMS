@@ -4,7 +4,8 @@ import { tr } from "@/lib/i18n/tr";
 export const SMTP_BASE    = "/settings/smtp/";
 export const smtpDetail   = (id: number) => `/settings/smtp/${id}/`;
 export const smtpActivate = (id: number) => `/settings/smtp/${id}/activate/`;
-export const SMTP_TEST    = "/settings/smtp/test/";
+export const smtpDeactivate = (id: number) => `/settings/smtp/${id}/deactivate/`;
+export const SMTP_TEST    ="/settings/smtp/test/";
 
 // ─── API response types ───────────────────────────────────────────────────────
 

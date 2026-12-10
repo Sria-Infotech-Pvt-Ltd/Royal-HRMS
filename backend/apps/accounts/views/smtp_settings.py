@@ -274,6 +274,38 @@ class SMTPActivateView(APIView):
         )
 
 
+class SMTPDeactivateView(APIView):
+    """POST /api/settings/smtp/<pk>/deactivate/  — switch the active config off (leaves no sender until another is activated)"""
+
+    permission_classes = [IsAuthenticated, CanManageRoles]
+
+    def post(self, request, pk: int):
+        try:
+            cfg = SMTPSettings.objects.get(pk=pk)
+        except SMTPSettings.DoesNotExist:
+            return error('SMTP configuration not found.', http_status=status.HTTP_404_NOT_FOUND)
+
+        if not cfg.is_active:
+            return error('This SMTP configuration is already inactive.', http_status=status.HTTP_400_BAD_REQUEST)
+
+        cfg.deactivate()
+        cfg.updated_by = request.user
+        cfg.save(update_fields=['updated_by', 'updated_at'])
+
+        AuditLog.objects.create(
+            user=request.user, action='smtp_deactivated', module='settings',
+            object_id=str(cfg.id),
+            changes={'name': cfg.name},
+            ip_address=get_client_ip(request),
+        )
+        logger.info('SMTP config "%s" deactivated by %s', cfg.name, request.user.email)
+        return success(
+            f'SMTP configuration "{cfg.name}" is now inactive. '
+            f'No outgoing emails will be sent until a configuration is activated.',
+            data=SMTPSettingsSerializer(cfg).data,
+        )
+
+
 class SMTPTestEmailView(APIView):
     
     permission_classes = [IsAuthenticated, CanManageRoles]
