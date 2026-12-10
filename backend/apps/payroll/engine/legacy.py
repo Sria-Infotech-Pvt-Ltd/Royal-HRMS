@@ -208,6 +208,11 @@ def _compute_employee_payslip(
             other_earnings[component.name] = float(amount)
             other_earnings_total += amount
 
+    # The company's salary limit for statutory deductions is judged on the employee's full-month salary, before a
+    # mid-cycle join or exit and before LOP, so a part month never moves them across it.
+    full_month_gross = basic + hra + special_allowance + other_earnings_total
+    deduction_free = bool(statutory) and statutory.is_deduction_free(full_month_gross)
+
     if proration_factor != Decimal('1'):
         basic = basic * proration_factor
         hra = hra * proration_factor
@@ -223,7 +228,7 @@ def _compute_employee_payslip(
     lop_deduction = (gross / total_working_days) * lop_days if total_working_days else Decimal('0')
 
     # PF: use branch config if present, else statutory defaults (12%/12%, Rs.15,000 ceiling)
-    pf_applicable = branch_config.pf_applicable if branch_config is not None else True
+    pf_applicable = (branch_config.pf_applicable if branch_config is not None else True) and not deduction_free
     pf_employee = Decimal('0')
     pf_employer = Decimal('0')
     pf_wage_base = Decimal('0')
@@ -256,7 +261,7 @@ def _compute_employee_payslip(
     # rest of the current contribution period (Apr-Sep / Oct-Mar), per
     # ESIC rules. esi_covered_earlier_this_period is bulk-checked by the
     # caller against prior payslips this period (see _run_payroll_processing).
-    if statutory and statutory.esi_applicable and (
+    if statutory and statutory.esi_applicable and not deduction_free and (
         gross <= statutory.esi_wage_ceiling or esi_covered_earlier_this_period
     ):
         esi_employer = gross * statutory.esi_employer_rate / 100
@@ -269,10 +274,10 @@ def _compute_employee_payslip(
             esi_employee = gross * statutory.esi_employee_rate / 100
 
     # PT
-    pt = Decimal(str(statutory.compute_pt(gross))) if statutory else Decimal('0')
+    pt = Decimal(str(statutory.compute_pt(gross))) if statutory and not deduction_free else Decimal('0')
 
     # LWF — only charged in the state's configured due cycle(s); see _lwf_due_this_cycle().
-    lwf_due = _lwf_due_this_cycle(statutory, cycle_month)
+    lwf_due = not deduction_free and _lwf_due_this_cycle(statutory, cycle_month)
     lwf_employee = statutory.lwf_employee_amount if lwf_due else Decimal('0')
     lwf_employer = statutory.lwf_employer_amount if lwf_due else Decimal('0')
 

@@ -131,6 +131,14 @@ class StatutoryConfig(models.Model):
         related_name='statutory_config',
     )
 
+    # A company rule, not a statutory one: an employee whose full-month gross is at or below this amount has no PF, ESI,
+    # PT or LWF calculated, neither their own share nor the employer's. 0 (the default) switches it off, so every
+    # deduction follows only its own settings.
+    deduction_free_gross_limit = models.DecimalField(
+        max_digits=12, decimal_places=2, default=0,
+        help_text='Full-month gross at or below this: no PF, ESI, PT or LWF (employee or employer share). 0 = off.',
+    )
+
     # Professional Tax
     pt_applicable = models.BooleanField(default=False)
     # JSON: [{"min": 0, "max": 10000, "amount": 0}, {"min": 10001, "max": 15000, "amount": 110}, ...]
@@ -187,6 +195,11 @@ class StatutoryConfig(models.Model):
 
     def __str__(self):
         return f'StatutoryConfig – {self.state.name}'
+
+    def is_deduction_free(self, full_month_gross):
+        """True when the salary limit is on and this full-month gross is at or below it: no statutory deductions."""
+        limit = self.deduction_free_gross_limit or 0
+        return limit > 0 and full_month_gross <= limit
 
     def compute_pt(self, monthly_gross):
         """Return PT amount for a given monthly gross salary using the slab table."""

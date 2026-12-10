@@ -204,6 +204,12 @@ def _compute_from_gross_basis(
 
     pt = Decimal(str(statutory.compute_pt(gross))) if statutory else Decimal('0')
 
+    if statutory and statutory.is_deduction_free(gross):
+        # The company's salary limit (StatutoryConfig.deduction_free_gross_limit), as payroll applies it: no PF, ESI or
+        # PT on this salary, neither share. The gratuity provision is not a deduction and stays.
+        pf_wage_base = pf_employee = pf_employer = employer_eps = Decimal('0')
+        esi_employee = esi_employer = pt = Decimal('0')
+
     total_deductions = pf_employee + esi_employee + pt + component_deductions_total
     net_pay = gross - total_deductions
     total_employer_contributions = pf_employer + employer_eps + gratuity_provision + esi_employer

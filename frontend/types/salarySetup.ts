@@ -39,6 +39,8 @@ export interface SalaryValues {
 /** What the Assign / Update CTC dialog changed: null means "leave as it is". */
 export interface SalaryEditChanges {
   salary: SalaryValues | null;
+  /** Only the date changed (same CTC and structure): the current record's Effective From is corrected, no new record. */
+  correctedEffectiveFrom: string | null;
   payrollActive: boolean | null;
 }
 

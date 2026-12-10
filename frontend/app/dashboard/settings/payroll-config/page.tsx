@@ -25,6 +25,14 @@ const TABS: { id: TabId; icon: string; label: string }[] = [
   { id: "branch",    icon: "ti-building",      label: "Company Code Config"   },
 ];
 
+// Rates the server needs as numbers: an emptied box would otherwise be sent as "" and refused with a field code.
+const REQUIRED_RATE_FIELDS: { key: "eps_rate" | "edli_rate" | "edli_wage_ceiling" | "epf_admin_rate"; label: string }[] = [
+  { key: "eps_rate", label: "EPS Rate (%)" },
+  { key: "edli_rate", label: "EDLI Rate (%)" },
+  { key: "edli_wage_ceiling", label: "EDLI Wage Ceiling (₹)" },
+  { key: "epf_admin_rate", label: "EPF Admin Rate (%)" },
+];
+
 export default function PayrollConfigPage() {
   const t = useT();
   const router  = useRouter();
@@ -53,6 +61,11 @@ export default function PayrollConfigPage() {
   }
 
   async function saveSettings() {
+    const emptyRate = REQUIRED_RATE_FIELDS.find(({ key }) => key in form && (String(form[key] ?? "").trim() === "" || Number.isNaN(Number(form[key]))));
+    if (emptyRate) {
+      setSaveMsg({ text: t("{label} is required.", { label: t(emptyRate.label) }), isError: true });
+      return;
+    }
     setSaving(true);
     setSaveMsg(null);
     try {

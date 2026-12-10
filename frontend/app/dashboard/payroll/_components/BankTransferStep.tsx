@@ -8,6 +8,7 @@ import { API } from "@/lib/api/endpoints";
 import ConfirmModal from "@/components/ConfirmModal";
 import type { EmployeePayslip, PayrollCycle } from "@/types/payroll";
 import { formatDate } from "@/lib/formatDate";
+import { formatPayAmount as fmt } from "@/lib/formatMoney";
 
 interface Props {
   cycleId: string;
@@ -31,9 +32,6 @@ interface SalaryTransferStatus {
 
 /** The server's largest page (core/pagination.py); rows past it are counted in the totals but not listed. */
 const PAYSLIP_PAGE_SIZE = 100;
-
-const fmt = (n: number | string) =>
-  `₹${Number(n).toLocaleString("en-IN", { minimumFractionDigits: 0 })}`;
 
 export default function BankTransferStep({ cycleId, onNext, onBack }: Props) {
   const t = useT();

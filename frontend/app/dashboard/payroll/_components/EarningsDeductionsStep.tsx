@@ -1,25 +1,25 @@
 "use client";
 
-import { Fragment, useEffect, useState } from "react";
+import { Fragment, useState } from "react";
 import { useFetch } from "@/hooks/useFetch";
 import { useT } from "@/hooks/useI18n";
 import clientApi from "@/lib/clientApi";
 import { API } from "@/lib/api/endpoints";
 import ConfirmModal from "@/components/ConfirmModal";
-import type { EligibleEmployee, EmployeePayslip, ProcessPayrollResult } from "@/types/payroll";
+import type { EmployeePayslip, PayrollEmployeeSelection, ProcessPayrollResult } from "@/types/payroll";
+import { formatPayAmount as fmt } from "@/lib/formatMoney";
 
 interface Props {
   cycleId: string;
+  /** Who the first calculation covers, chosen on the Employees step (only employees with a CTC). null: not chosen. */
+  selection: PayrollEmployeeSelection | null;
   onNext: () => void;
   onBack: () => void;
 }
 
 interface PagedResponse<T> { results: T[]; count: number; }
 
-const fmt = (n: number | string) =>
-  `₹${Number(n).toLocaleString("en-IN", { minimumFractionDigits: 0 })}`;
-
-export default function EarningsDeductionsStep({ cycleId, onNext, onBack }: Props) {
+export default function EarningsDeductionsStep({ cycleId, selection, onNext, onBack }: Props) {
   const t = useT();
   const [processing, setProcessing] = useState(false);
   const [processed, setProcessed]   = useState(false);
@@ -36,51 +36,20 @@ export default function EarningsDeductionsStep({ cycleId, onNext, onBack }: Prop
   // Show results view if user just computed OR if payslips already existed from a prior run
   const showResults = processed || (payslipPage !== null && payslips.length > 0);
 
-  // Eligible-employee selection — only relevant before the first compute; the
-  // Recompute button on the results view below is unchanged (always a full
-  // reprocess, exactly as before this feature existed).
-  const { data: eligibleData } = useFetch<{ results: EligibleEmployee[]; count: number }>(
-    showResults ? null : API.payroll.eligibleEmployees(cycleId)
-  );
-  const eligible = eligibleData?.results ?? [];
-  const [selectedIds, setSelectedIds] = useState<Set<string> | null>(null);
+  // The employee choice from the Employees step applies to the first calculation only; Recompute on the results view
+  // is always a full reprocess, exactly as before.
+  const selectedCount = selection?.codes.size ?? 0;
 
-  // Default: everyone selected, the moment the eligible list arrives —
-  // matches "HR opens payroll processing → all eligible employees are
-  // already selected" exactly.
-  useEffect(() => {
-    if (eligibleData && selectedIds === null) {
-      setSelectedIds(new Set(eligibleData.results.map(e => e.employee_id)));
-    }
-  }, [eligibleData, selectedIds]);
-
-  const selectedCount = selectedIds?.size ?? 0;
-  const allSelected = selectedIds !== null && eligible.length > 0 && selectedCount === eligible.length;
-
-  function toggleEmployee(code: string) {
-    setSelectedIds(prev => {
-      const next = new Set(prev ?? []);
-      if (next.has(code)) next.delete(code); else next.add(code);
-      return next;
-    });
-  }
-
-  function toggleSelectAll() {
-    setSelectedIds(allSelected ? new Set() : new Set(eligible.map(e => e.employee_id)));
-  }
-
-  async function runProcess() {
+  async function runProcess(isRecompute: boolean) {
     setShowRecomputeConfirm(false);
     setProcessing(true);
     setProcessErr(null);
     try {
-      // Send an explicit employee_ids list only when HR has deliberately
-      // narrowed the selection — "everyone selected" (including before the
-      // eligible list has even loaded, e.g. Recompute) omits the field
-      // entirely, preserving the exact original all-eligible-employees
-      // backend behavior rather than freezing a possibly-stale employee list.
-      const body = selectedIds !== null && !allSelected
-        ? { employee_ids: Array.from(selectedIds) }
+      // The chosen employees are always sent explicitly: they are only people with a CTC, so nobody without one is
+      // calculated. With no choice made (the list never loaded), the field is omitted and the server takes everyone
+      // eligible, skipping, and naming, anyone without a CTC.
+      const body = !isRecompute && selection !== null
+        ? { employee_ids: Array.from(selection.codes) }
         : undefined;
       const res = await clientApi.post<{ data: ProcessPayrollResult }>(API.payroll.processCycle(cycleId), body);
       setSkipped(res.data.data.skipped ?? []);
@@ -112,33 +81,14 @@ export default function EarningsDeductionsStep({ cycleId, onNext, onBack }: Prop
               {t("This will calculate salaries for all eligible employees using their CTC, salary structure, and statutory rules for each branch.")}
             </p>
 
-            {eligible.length > 0 && (
-              <div style={{ textAlign: "left", maxWidth: 440, margin: "0 auto 20px", border: "1px solid var(--outline-v)", borderRadius: "var(--radius)" }}>
-                <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", padding: "10px 14px", borderBottom: "1px solid var(--outline-v)" }}>
-                  <label style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 13, fontWeight: 600, cursor: "pointer" }}>
-                    <input type="checkbox" checked={allSelected} onChange={toggleSelectAll} />
-                    {t("Select All")}
-                  </label>
-                  <span style={{ fontSize: 12, color: "var(--on-variant)" }}>
-                    {t("Selected: {selected} of {total} employees", { selected: selectedCount, total: eligible.length })}
-                  </span>
-                </div>
-                <div style={{ maxHeight: 220, overflowY: "auto" }}>
-                  {eligible.map(emp => (
-                    <label
-                      key={emp.employee_id}
-                      style={{ display: "flex", alignItems: "center", gap: 8, padding: "8px 14px", fontSize: 13, cursor: "pointer", borderBottom: "1px solid var(--outline-v)" }}
-                    >
-                      <input
-                        type="checkbox"
-                        checked={selectedIds?.has(emp.employee_id) ?? false}
-                        onChange={() => toggleEmployee(emp.employee_id)}
-                      />
-                      <span style={{ flex: 1 }}>{emp.full_name}</span>
-                      <span style={{ color: "var(--on-variant)", fontSize: 12 }}>{emp.department}</span>
-                    </label>
-                  ))}
-                </div>
+            {selection && (
+              <div style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: 10, marginBottom: 20 }}>
+                <span className="badge badge-info">
+                  <i className="ti ti-users" /> {t("Selected: {selected} of {total} employees", { selected: selectedCount, total: selection.total })}
+                </span>
+                <button className="btn btn-ghost btn-sm" type="button" onClick={onBack}>
+                  <i className="ti ti-edit" /> {t("Change")}
+                </button>
               </div>
             )}
 
@@ -149,7 +99,7 @@ export default function EarningsDeductionsStep({ cycleId, onNext, onBack }: Prop
               </div>
             )}
 
-            {eligible.length > 0 && selectedCount === 0 && (
+            {selection && selectedCount === 0 && (
               <div className="alert alert-warn" style={{ marginBottom: 16, textAlign: "left" }}>
                 <i className="ti ti-alert-triangle" />
                 <span>{t("Select at least one employee to process.")}</span>
@@ -158,12 +108,9 @@ export default function EarningsDeductionsStep({ cycleId, onNext, onBack }: Prop
 
             <button
               className="btn btn-filled"
-              onClick={runProcess}
-              // The "must select someone" guard only applies once we actually
-              // have a non-empty eligible list to select from — an empty/not-
-              // yet-loaded list falls back to the original disabled={processing}
-              // behavior rather than a permanently-disabled button.
-              disabled={processing || (eligible.length > 0 && selectedCount === 0)}
+              onClick={() => runProcess(false)}
+              // A choice that leaves nobody selected cannot be calculated; with no choice made the server takes everyone.
+              disabled={processing || (selection !== null && selectedCount === 0)}
               style={{ minWidth: 180 }}
             >
               {processing
@@ -194,7 +141,7 @@ export default function EarningsDeductionsStep({ cycleId, onNext, onBack }: Prop
             <div className="stat-card">
               <div className="stat-label">{t("Total Gross")}</div>
               <div className="stat-value" style={{ color: "var(--primary)" }}>{fmt(totalGross)}</div>
-              <div className="stat-sub">{t("{count} employees", { count: payslips.length })}</div>
+              <div className="stat-sub">{payslips.length === 1 ? t("{count} employee", { count: 1 }) : t("{count} employees", { count: payslips.length })}</div>
             </div>
             <div className="stat-card">
               <div className="stat-label">{t("Total Deductions")}</div>
@@ -237,7 +184,7 @@ export default function EarningsDeductionsStep({ cycleId, onNext, onBack }: Prop
               </div>
             ) : (
               <div className="table-wrap">
-                <table>
+                <table style={{ fontVariantNumeric: "tabular-nums" }}>
                   <thead>
                     <tr>
                       <th>{t("Employee")}</th>
@@ -380,7 +327,7 @@ export default function EarningsDeductionsStep({ cycleId, onNext, onBack }: Prop
           confirmLabel={t("Recompute")}
           danger
           saving={processing}
-          onConfirm={runProcess}
+          onConfirm={() => runProcess(true)}
           onCancel={() => setShowRecomputeConfirm(false)}
         />
       )}

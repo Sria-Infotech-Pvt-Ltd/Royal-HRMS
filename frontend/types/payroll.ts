@@ -86,6 +86,8 @@ export interface StatutoryConfig {
   state: string;
   state_name: string;
   state_code: string;
+  /** Company rule: full-month gross at or below this gets no PF, ESI, PT or LWF (either share). "0.00" = off. */
+  deduction_free_gross_limit: string;
   pt_applicable: boolean;
   pt_slabs: { min: number; max: number | null; amount: number }[];
   esi_applicable: boolean;
@@ -166,6 +168,24 @@ export interface EligibleEmployee {
   full_name: string;
   department: string;
   designation: string;
+  /** Company Code (branch) name. */
+  branch: string;
+  /** The CTC payroll calculates from; only on employees in `results`. */
+  annual_ctc?: string;
+}
+
+/** GET payroll/cycles/<id>/eligible-employees/: `results` are the employees with a CTC in force by the cycle end, the
+ *  only people a run can pay; `without_ctc` are the rest of the cycle's employees, shown as not included. */
+export interface EligibleEmployeesResponse {
+  results: EligibleEmployee[];
+  count: number;
+  without_ctc: EligibleEmployee[];
+}
+
+/** The Run Payroll wizard's employee choice: the employee codes to calculate, out of `total` with a CTC. */
+export interface PayrollEmployeeSelection {
+  codes: ReadonlySet<string>;
+  total: number;
 }
 
 export interface PayrollCycle {
