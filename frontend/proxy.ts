@@ -125,16 +125,12 @@ function getIsSuperuser(request: NextRequest): boolean {
 export function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
 
-  // API routes — attach the access token as an Authorization header so the
-  // Django backend can authenticate all HTTP methods (GET, POST, PUT, PATCH, DELETE).
-  // The rewrite in next.config.ts handles forwarding to the backend.
+  // API routes — passed straight to the Django backend by the rewrite in next.config.ts, which forwards the browser's cookies.
+  // Django authenticates from the aira_access_token cookie itself (CookieJWTAuthentication). This used to also copy the token
+  // into an Authorization header, which sent the ~4 KB token twice: together with the other cookies that pushed the request
+  // past Node's 16 KB header limit, so some calls (including /token/refresh/) were rejected with 400/431 and the session
+  // could not renew itself, which showed up as a wall of 401s.
   if (pathname.startsWith("/api/")) {
-    const token = request.cookies.get(ACCESS_COOKIE)?.value;
-    if (token) {
-      const headers = new Headers(request.headers);
-      headers.set("Authorization", `Bearer ${token}`);
-      return NextResponse.next({ request: { headers } });
-    }
     return NextResponse.next();
   }
 
