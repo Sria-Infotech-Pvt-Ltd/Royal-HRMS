@@ -8,6 +8,7 @@
 import { useState } from "react";
 import clientApi from "@/lib/clientApi";
 import { API } from "@/lib/api/endpoints";
+import PhotoCropDialog from "@/components/PhotoCropDialog";
 import { useT } from "@/hooks/useI18n";
 
 interface Props {
@@ -20,6 +21,7 @@ export default function EmployeePhotoUpload({ hireActionId, photoUrl, onPhotoCha
   const t = useT();
   const [uploading, setUploading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [cropFile, setCropFile] = useState<File | null>(null);       // the chosen photo while it is being cropped
 
   async function handleFile(file: File) {
     setUploading(true);
@@ -59,12 +61,19 @@ export default function EmployeePhotoUpload({ hireActionId, photoUrl, onPhotoCha
             onChange={e => {
               const file = e.target.files?.[0];
               e.target.value = "";
-              if (file) handleFile(file);
+              if (file) setCropFile(file);
             }}
           />
         </label>
         {error && <div className="hint" style={{ color: "var(--crit)", marginTop: 4 }}>{error}</div>}
       </div>
+      {cropFile && (
+        <PhotoCropDialog
+          file={cropFile}
+          onCancel={() => setCropFile(null)}
+          onCropped={cropped => { setCropFile(null); void handleFile(cropped); }}
+        />
+      )}
     </div>
   );
 }

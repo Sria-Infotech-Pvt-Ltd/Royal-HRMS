@@ -10,6 +10,8 @@ import { createPortal } from "react-dom";
 import { useProfilePhotoCapture } from "@/hooks/useProfilePhotoCapture";
 import { useProfilePhotoUpload } from "@/hooks/useProfilePhotoUpload";
 import FaceStatusPanel from "@/components/FaceStatusPanel";
+import PhotoCropper from "@/components/PhotoCropper";
+import RemovePhotoButton from "@/components/RemovePhotoButton";
 import { useT } from "@/hooks/useI18n";
 
 const ACCEPTED_TYPES = ["image/jpeg", "image/png"];
@@ -29,6 +31,10 @@ export default function ProfilePhotoModal({ onClose, onUploaded, hasExistingPhot
   const t = useT();
   const [mode, setMode]                 = useState<Mode>("choose");
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
+  // The photo the person chose, waiting to be cropped (the cropper is open while this is set), and the original kept so "Adjust Crop" can
+  // reopen it from the start instead of cropping an already-cropped copy.
+  const [cropSource, setCropSource]     = useState<File | null>(null);
+  const [originalFile, setOriginalFile] = useState<File | null>(null);
   const [previewUrl, setPreviewUrl]     = useState<string | null>(null);
   const [validationError, setValidationError] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
@@ -44,11 +50,21 @@ export default function ProfilePhotoModal({ onClose, onUploaded, hasExistingPhot
     },
   });
 
+  // A chosen or captured photo is cropped by hand first: it opens in the cropper, centred (the automatic position), ready to adjust.
   function applySelection(file: File) {
     if (previewUrl) URL.revokeObjectURL(previewUrl);
     setValidationError(null);
-    setSelectedFile(file);
-    setPreviewUrl(URL.createObjectURL(file));
+    setSelectedFile(null);
+    setPreviewUrl(null);
+    setOriginalFile(file);
+    setCropSource(file);
+  }
+
+  function finishCrop(cropped: File) {
+    if (previewUrl) URL.revokeObjectURL(previewUrl);
+    setCropSource(null);
+    setSelectedFile(cropped);
+    setPreviewUrl(URL.createObjectURL(cropped));
   }
 
   function handleClose() {
@@ -107,6 +123,8 @@ export default function ProfilePhotoModal({ onClose, onUploaded, hasExistingPhot
     if (previewUrl) URL.revokeObjectURL(previewUrl);
     setPreviewUrl(null);
     setSelectedFile(null);
+    setCropSource(null);
+    setOriginalFile(null);
     setValidationError(null);
     if (mode === "camera") void startCamera();
   }
@@ -122,7 +140,7 @@ export default function ProfilePhotoModal({ onClose, onUploaded, hasExistingPhot
     if (ok) onRemoved?.();
   }
 
-  const showLiveCamera = mode === "camera" && cameraPhase === "live" && !previewUrl;
+  const showLiveCamera = mode === "camera" && cameraPhase === "live" && !previewUrl && !cropSource;
 
   const overlay = (
     <div
@@ -169,16 +187,7 @@ export default function ProfilePhotoModal({ onClose, onUploaded, hasExistingPhot
               />
               {hasExistingPhoto && (
                 <div className="flex justify-center -mt-3">
-                  <button
-                    type="button"
-                    className="text-sm"
-                    style={{ color: "var(--error)", background: "none", border: "none", cursor: uploading ? "not-allowed" : "pointer" }}
-                    onClick={handleRemove}
-                    disabled={uploading}
-                    suppressHydrationWarning
-                  >
-                    {uploading ? t("Removing…") : t("Remove Current Photo")}
-                  </button>
+                  <RemovePhotoButton isBusy={uploading} onConfirm={handleRemove} />
                 </div>
               )}
             </>
@@ -223,13 +232,15 @@ export default function ProfilePhotoModal({ onClose, onUploaded, hasExistingPhot
             </div>
           )}
 
-          {previewUrl && (
+          {cropSource && <PhotoCropper file={cropSource} onCropped={finishCrop} onCancel={handleRetake} />}
+
+          {previewUrl && !cropSource && (
             <div className="flex flex-col items-center">
               {/* eslint-disable-next-line @next/next/no-img-element -- transient blob: preview URL, not a static/remote asset next/image can optimise */}
               <img
                 src={previewUrl}
                 alt={t("Selected profile photo preview")}
-                className="rounded-2xl object-cover"
+                className="rounded-2xl"
                 style={{ width: 200, height: 200 }}
               />
               {(validationError || uploadError) && (
@@ -238,6 +249,9 @@ export default function ProfilePhotoModal({ onClose, onUploaded, hasExistingPhot
               <div className="flex gap-3 mt-4">
                 <button className="btn btn-ghost btn-sm" suppressHydrationWarning onClick={handleRetake} disabled={uploading}>
                   {mode === "camera" ? t("Retake") : t("Choose Another")}
+                </button>
+                <button className="btn btn-ghost btn-sm" suppressHydrationWarning onClick={() => setCropSource(originalFile)} disabled={uploading || !originalFile}>
+                  {t("Adjust Crop")}
                 </button>
                 <button className="btn btn-filled btn-sm" suppressHydrationWarning onClick={handleConfirm} disabled={uploading}>
                   {uploading
@@ -253,7 +267,7 @@ export default function ProfilePhotoModal({ onClose, onUploaded, hasExistingPhot
               cancelled (or closed with no file chosen) — mode had already
               left "choose" by then, so nothing rendered at all and the only
               way out was closing the whole modal. */}
-          {mode === "device" && !previewUrl && (
+          {mode === "device" && !previewUrl && !cropSource && (
             <FaceStatusPanel
               icon={validationError ? "ti-alert-circle" : "ti-photo"}
               iconColor={validationError ? "var(--error)" : "var(--primary)"}

@@ -53,16 +53,25 @@ export function useProfilePhotoCapture(
 
   useEffect(() => () => stopCamera(), [stopCamera]); // always release the camera on unmount
 
+  useEffect(() => {
+    const video = videoRef.current;
+    const stream = streamRef.current;
+    if (phase !== "live" || !video || !stream) return;
+    video.srcObject = stream;
+    video.play().catch(() => {
+      setErrorMessage(tr("Could not access the camera. Please check it isn't in use by another app."));
+      setPhase("error");
+    });
+  }, [phase]);
+
   const start = useCallback(async () => {
     setErrorMessage(null);
     setPhase("requesting_camera");
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "user" } });
       streamRef.current = stream;
-      if (videoRef.current) {
-        videoRef.current.srcObject = stream;
-        await videoRef.current.play();
-      }
+      // The <video> is only on screen once the phase is "live", so it does not exist yet here. The effect below attaches the stream to it
+      // as soon as it mounts; attaching it now (to a null ref) is what left the preview black.
       setPhase("live");
     } catch (err: unknown) {
       const name = (err as { name?: string })?.name;
