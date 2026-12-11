@@ -23,6 +23,14 @@ const type = (label: string, value: string) => { openFor(label); fireEvent.chang
 const alpha = (index: number) => `Alpha hours on ${DATES[index]}`;
 
 describe("TimesheetEditor: a draft", () => {
+  it("starts an empty draft with the hours attendance recorded on the Internal row", () => {
+    const view = weekView({ lines: [internalLine()] });
+    view.days = view.days.map(day => (day.date === DATES[0] ? { ...day, attendance_minutes: 480 } : day));
+    mount(view);
+    expect((screen.getByLabelText(`Internal / Non-project work hours on ${DATES[0]}`) as HTMLInputElement).value).toBe("8");
+    expect(screen.getByTestId("week-total").textContent).toBe("8");
+  });
+
   it("starts with Save disabled (nothing changed) and Submit available", () => {
     mount(weekView());
     expect((screen.getByRole("button", { name: "Save draft" }) as HTMLButtonElement).disabled).toBe(true);

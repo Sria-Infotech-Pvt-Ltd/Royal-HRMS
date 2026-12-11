@@ -51,8 +51,14 @@ function StatusBanner({ view }: { view: TimesheetWeekView }) {
 export default function TimesheetEditor({ view, isReadOnly: isViewOnly = false, isSaving, isSubmitting, problems, onSave, onSubmit }: Props) {
   const t = useT();
   const savedLines = useMemo(() => toGridLines(view.lines), [view.lines]);
-  const [lines, setLines] = useState<GridLine[]>(savedLines);
   const dates = view.days.map(day => day.date);
+  // A brand-new empty draft starts with the hours attendance already recorded (the Internal row), so punches never have to be
+  // retyped. It is only a starting point: the cells stay editable, and autosave stores it as a draft like any other edit.
+  const [lines, setLines] = useState<GridLine[]>(() => {
+    const internal = savedLines.find(line => line.is_internal);
+    const isFreshDraft = !isViewOnly && view.is_editable && weekTotal(savedLines, dates) === 0;
+    return isFreshDraft && internal ? fillFromPunches(savedLines, view.days, internal.key) : savedLines;
+  });
   const isReadOnly = isViewOnly || !view.is_editable;
   const isBusy = isSaving || isSubmitting;
   const hasTypo = hasInvalidCells(lines);
