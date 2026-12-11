@@ -5,6 +5,9 @@ from core.access import can_manage_branch, can_manage_team
 import csv
 import io
 import logging
+
+import jwt
+
 import os
 import re
 import secrets
@@ -219,6 +222,32 @@ class LoginView(APIView):
         return resp
 
 
+REFRESH_REJECTED_NO_COOKIE = 'no_refresh_cookie'
+
+
+def _refresh_rejection_reason(refresh_str: str) -> str:
+    """
+    A safe, fixed reason code for a refused refresh, for the log only (never the token, the user or the error text):
+    `already_rotated` = the token was used (or signed out) before, which is what a second tab or a lost response looks like;
+    `expired`; `invalid` = malformed, wrong signature or any other failure. Called only after the refresh already failed, so
+    it has no side effects.
+    """
+    try:
+        RefreshToken(refresh_str)
+    except TokenError as exc:
+        if 'blacklisted' in str(exc).lower():
+            return 'already_rotated'
+        # SimpleJWT words an expired token and a forged one alike, so check the signature on its own with expiry ignored.
+        try:
+            from rest_framework_simplejwt.state import token_backend as backend
+            jwt.decode(refresh_str, backend.get_verifying_key(refresh_str), algorithms=[backend.algorithm],
+                       options={'verify_exp': False})
+            return 'expired'
+        except Exception:   # a logging helper must never turn a clean 401 into a 500
+            return 'invalid'
+    return 'invalid'
+
+
 class TokenRefreshAPIView(APIView):
     """Silent token refresh. Reads the httpOnly refresh cookie → sets new httpOnly cookies."""
     permission_classes = [AllowAny]
@@ -231,12 +260,14 @@ class TokenRefreshAPIView(APIView):
             or request.data.get('refresh')
         )
         if not refresh_str:
+            logger.warning('Token refresh rejected: reason=%s', REFRESH_REJECTED_NO_COOKIE)
             return error('Session expired. Please log in again.', http_status=status.HTTP_401_UNAUTHORIZED)
 
         serializer = FreshClaimsTokenRefreshSerializer(data={'refresh': refresh_str})
         try:
             serializer.is_valid(raise_exception=True)
         except (TokenError, InvalidToken):
+            logger.warning('Token refresh rejected: reason=%s', _refresh_rejection_reason(refresh_str))
             return error('Token is invalid or expired.', http_status=status.HTTP_401_UNAUTHORIZED)
         from apps.accounts.services_session import is_persistent, set_access_cookie, set_refresh_cookie
         validated = serializer.validated_data

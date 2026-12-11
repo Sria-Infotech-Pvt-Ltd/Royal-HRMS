@@ -25,7 +25,9 @@ export function markIntentionalLogout() { _intentionalLogout = true; }
 // independently retries the refresh call and 401s again, hammering
 // /token/refresh/ in a burst. Reset on the next successful login.
 let _sessionKnownExpired = false;
-export function resetSessionExpired() { _sessionKnownExpired = false; }
+// A sign-in also ends any earlier intentional sign-out: that flag lives in module state, which survives a soft navigation
+// from "log out" to "log in", and left set it silently disabled the keep-alive and the session-expired event for the new session.
+export function resetSessionExpired() { _sessionKnownExpired = false; _intentionalLogout = false; }
 
 /** True once a refresh attempt has failed: the session is over, so background work (polling) should stop. */
 export function isSessionKnownExpired(): boolean { return _sessionKnownExpired; }
@@ -155,12 +157,17 @@ export function refreshAccessToken(): Promise<void> {
 }
 
 /**
- * Refresh the access cookie for a background caller (the notification socket) without touching session state: same lock,
- * same recent-refresh check, same single in-flight call as every other refresh, and it never throws. If the session really
- * is over, the next ordinary request gets a 401 and the interceptor below ends it properly.
+ * Refresh the access cookie for a background caller (the notification socket, the keep-alive): same lock, same recent-refresh
+ * check, same single in-flight call as every other refresh, and it never throws. A refresh the server rejects (401) ends the
+ * session exactly as the interceptor below does; any other failure (503, timeout, offline) leaves the session alone.
  */
 export function refreshAccessTokenQuietly(): Promise<void> {
-  return refreshAccessToken().catch(() => undefined);
+  if (_sessionKnownExpired) return Promise.resolve();   // already over: no further calls to /token/refresh/
+  return refreshAccessToken().catch((refreshErr: unknown) => {
+    // A refresh token the server rejected means the session is over, whoever noticed first. Ending it here (once) sends every
+    // tab to /login instead of leaving mounted widgets to 401 one after another.
+    if (isRefreshTokenRejected(refreshErr) && !_sessionKnownExpired) dispatchSessionExpired();
+  });
 }
 
 // The access login lasts 15 minutes. Renewing it once it is 11 minutes old leaves a few minutes to spare, so a request is
