@@ -11,7 +11,11 @@ import {
   apiError, courseFormPayload, courseToForm, todayIso, validateCourse, type Course, type CourseForm,
 } from "@/lib/training";
 
-interface AssessmentOption { id: string; title: string; questions: number; pass_percentage: number }
+interface AssessmentOption {
+  id: string; title: string; questions: number; pass_percentage: number;
+  /** Can be linked (active, at least one MCQ question); otherwise `reason` says why not. */
+  eligible?: boolean; reason?: string;
+}
 
 export default function CourseDetailsForm({ course, canEdit, onSaved, onContinue, onClose }: {
   course: Course; canEdit: boolean; onSaved: () => void;
@@ -30,8 +34,13 @@ export default function CourseDetailsForm({ course, canEdit, onSaved, onContinue
   useEffect(() => {
     if (!canLink) return;
     const onFocus = () => refetchAssessments();
+    const onVisible = () => { if (document.visibilityState === "visible") refetchAssessments(); };
     window.addEventListener("focus", onFocus);
-    return () => window.removeEventListener("focus", onFocus);
+    document.addEventListener("visibilitychange", onVisible);
+    return () => {
+      window.removeEventListener("focus", onFocus);
+      document.removeEventListener("visibilitychange", onVisible);
+    };
   }, [canLink, refetchAssessments]);
   const { data: picker } = useFetch<{ departments: string[]; branches: string[] }>(
     canAssign ? API.training.employees : null);
@@ -41,6 +50,26 @@ export default function CourseDetailsForm({ course, canEdit, onSaved, onContinue
   const { showToast } = useToast();
   const [thumbKey, setThumbKey] = useState(0);
   const errors = validateCourse(form);
+
+  // After "+ New Assessment": the ids that existed then. When a reloaded list has a new one, it is
+  // selected if it can be linked; otherwise its reason is shown (and it is selected once it qualifies).
+  const [knownIds, setKnownIds] = useState<Set<string> | null>(null);
+  const [newNote, setNewNote] = useState<{ title: string; reason?: string } | null>(null);
+  const [seenList, setSeenList] = useState(assessments);
+  if (assessments !== seenList) {
+    setSeenList(assessments);
+    const fresh = knownIds && assessments ? assessments.filter(a => !knownIds.has(a.id)) : [];
+    const pick = fresh.find(a => a.eligible !== false);
+    if (pick) {
+      if (canEdit) setDraft({ ...form, assessment: pick.id });
+      setNewNote({ title: pick.title });
+      setKnownIds(null);
+    } else if (fresh.length) {
+      setNewNote({ title: fresh[0].title, reason: fresh[0].reason || "It can't be linked yet." });
+    }
+  }
+  const linkable = (assessments ?? []).filter(a => a.eligible !== false);
+  const notLinkable = (assessments ?? []).filter(a => a.eligible === false && a.id !== course.assessment?.id);
 
   function set<K extends keyof CourseForm>(k: K, v: CourseForm[K]) {
     setDraft({ ...form, [k]: v });
@@ -52,6 +81,7 @@ export default function CourseDetailsForm({ course, canEdit, onSaved, onContinue
     try {
       await clientApi.patch(API.training.course(course.id), courseFormPayload(form, canLink));
       setDraft(null);
+      setNewNote(null);
       showToast("Course saved.", "success");
       onSaved();
       if (next === "continue") onContinue?.();
@@ -171,23 +201,48 @@ export default function CourseDetailsForm({ course, canEdit, onSaved, onContinue
               <select className="field-input field-select" style={{ maxWidth: 420 }} value={form.assessment} disabled={!canEdit}
                       onChange={e => set("assessment", e.target.value)} aria-label="Linked assessment">
                 <option value="">— No assessment —</option>
-                {course.assessment && !assessments?.some(a => a.id === course.assessment?.id) && (
+                {course.assessment && !linkable.some(a => a.id === course.assessment?.id) && (
                   <option value={course.assessment.id}>{course.assessment.title}</option>
                 )}
-                {(assessments ?? []).map(a => (
+                {linkable.map(a => (
                   <option key={a.id} value={a.id}>{a.title} ({a.questions} questions, pass {a.pass_percentage}%)</option>
                 ))}
+                {notLinkable.length > 0 && (
+                  <optgroup label="Not available yet">
+                    {notLinkable.map(a => (
+                      <option key={a.id} value={a.id} disabled>{a.title} — {a.reason || "can't be linked"}</option>
+                    ))}
+                  </optgroup>
+                )}
               </select>
               {canEdit && canCreateAssessment && (
                 <a className="btn btn-ghost btn-sm" href="/dashboard/assessments?create=1" target="_blank" rel="noopener"
+                   onClick={() => { setNewNote(null); setKnownIds(new Set((assessments ?? []).map(a => a.id))); }}
                    title="Create a new assessment in the Assessments module (opens in a new tab)">
                   <i className="ti ti-plus" /> New Assessment
                 </a>
               )}
+              <button type="button" className="btn btn-ghost btn-sm" onClick={refetchAssessments}
+                      title="Reload the list of assessments" aria-label="Reload assessments">
+                <i className="ti ti-refresh" />
+              </button>
             </div>
+            {newNote && (newNote.reason ? (
+              <div className="alert alert-warn mt-2" style={{ marginBottom: 0 }} role="status">
+                <i className="ti ti-info-circle" />
+                <span>&ldquo;{newNote.title}&rdquo; can&apos;t be linked yet: {newNote.reason} It is selected here
+                  automatically once it qualifies.</span>
+              </div>
+            ) : (
+              <div className="alert alert-success mt-2" style={{ marginBottom: 0 }} role="status">
+                <i className="ti ti-circle-check" />
+                <span>&ldquo;{newNote.title}&rdquo; is selected. Save the course to link it.</span>
+              </div>
+            ))}
             {canEdit && canCreateAssessment && (
               <div className="text-[12px] text-[var(--on-variant)] mt-1">
-                A new assessment appears in this list once it is active and has at least one question.
+                A new assessment can be linked once it is active and has at least one multiple-choice question.
+                The list reloads when you come back to this tab.
               </div>
             )}
           </>

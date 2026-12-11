@@ -166,6 +166,23 @@ describe("HR tables and pages", () => {
     html = renderToStaticMarkup(<CourseDetailsForm course={course()} canEdit onSaved={() => {}} />);
     expect(html).toContain("Safety quiz (5 questions, pass 70%)");
     expect(html).toContain("does not affect onboarding assessments");
+    // Ineligible assessments are listed (disabled) with the reason instead of being left out.
+    fetched["/training/assessments/"] = [
+      { id: "as1", title: "Safety quiz", questions: 5, pass_percentage: 70, eligible: true, reason: "" },
+      { id: "as2", title: "Python Practice 2", questions: 0, pass_percentage: 25, eligible: false,
+        reason: "No multiple-choice questions yet — add them under Sections in Assessments." },
+    ];
+    html = renderToStaticMarkup(<CourseDetailsForm course={course()} canEdit onSaved={() => {}} />).replace(/<!-- -->/g, "");
+    expect(html).toContain("Safety quiz (5 questions, pass 70%)");
+    expect(html).toContain('<optgroup label="Not available yet">');
+    expect(html).toMatch(/<option value="as2" disabled="">Python Practice 2 — No multiple-choice questions yet/);
+    expect(html).toContain('aria-label="Reload assessments"');
+    // The course's current assessment stays selectable even if it no longer qualifies.
+    html = renderToStaticMarkup(<CourseDetailsForm course={course({ assessment: { id: "as2", title: "Python Practice 2",
+      pass_percentage: 25 } })} canEdit onSaved={() => {}} />);
+    expect(html).toMatch(/<option value="as2"( selected="")?>Python Practice 2<\/option>/);
+    expect(html).not.toContain("Not available yet");
+    perms.delete("training.manage_assessments");
   });
 });
 

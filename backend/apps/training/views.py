@@ -707,11 +707,18 @@ class AssessmentOptionsView(APIView):
         if not has_perm(request.user, 'training.manage_assessments'):
             return _deny()
         from apps.assessments.models import Assessment
-        rows = (Assessment.objects.filter(is_active=True)
-                .annotate(questions=Count('items', filter=Q(items__item_type='quiz'))).filter(questions__gt=0)
+        # Every assessment, with whether it can be linked and why not — the same rule the course
+        # save enforces (active, at least one MCQ question). One query.
+        rows = (Assessment.objects.annotate(questions=Count('items', filter=Q(items__item_type='quiz')))
                 .order_by('title'))
-        return success('Assessments.', [{'id': str(a.id), 'title': a.title, 'questions': a.questions,
-                                         'pass_percentage': a.pass_percentage} for a in rows])
+        out = []
+        for a in rows:
+            reason = ('Inactive — activate it in Assessments.' if not a.is_active
+                      else 'No multiple-choice questions yet — add them under Sections in Assessments.'
+                      if not a.questions else '')
+            out.append({'id': str(a.id), 'title': a.title, 'questions': a.questions,
+                        'pass_percentage': a.pass_percentage, 'eligible': not reason, 'reason': reason})
+        return success('Assessments.', out)
 
 
 class EmployeePickerView(APIView):

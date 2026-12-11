@@ -8,6 +8,7 @@ import { usePermission, useAnyPermission } from "@/hooks/usePermission";
 import ItemsModal from "./_components/ItemsModal";
 import EmployeeMyAssessments from "./_components/EmployeeMyAssessments";
 import Modal from "@/components/Modal";
+import { useToast } from "@/components/ToastProvider";
 
 interface AssessmentSettings {
   default_pass_percentage: number;
@@ -150,6 +151,10 @@ export default function AssessmentsPage() {
   const [saving,    setSaving]    = useState(false);
   const [formErr,   setFormErr]   = useState("");
 
+  const { showToast } = useToast();
+  // Delete confirmation: the assessment, the request in progress, and the server's reason if refused.
+  const [deleting,    setDeleting]    = useState<Assessment | null>(null);
+  const [deleteBusy,  setDeleteBusy]  = useState(false);
   const [deleteErr,   setDeleteErr]   = useState("");
   const [itemsFor,    setItemsFor]    = useState<Assessment | null>(null);
   const [expandedId,  setExpandedId]  = useState<string | null>(null);
@@ -244,11 +249,24 @@ export default function AssessmentsPage() {
     finally { setSaving(false); }
   }
 
-  async function deleteAssessment(id: string) {
-    if (!confirm("Delete this assessment? This cannot be undone.")) return;
-    setDeleteErr("");
-    try { await clientApi.delete(API.assessments.detail(id)); refetch(); }
-    catch (e) { setDeleteErr(apiErr(e)); }
+  function askDelete(a: Assessment) { setDeleteErr(""); setDeleting(a); }
+
+  async function deleteAssessment() {
+    if (!deleting || deleteBusy) return;               // one request at a time
+    setDeleteBusy(true); setDeleteErr("");
+    try {
+      await clientApi.delete(API.assessments.detail(deleting.id));
+      showToast(`"${deleting.title}" deleted.`, "success");
+      setDeleting(null);
+      refetch();
+    } catch (e) {
+      // Refused (results, linked training course, default, active assignments…): keep the modal open with the reason.
+      const msg = apiErr(e);
+      setDeleteErr(msg);
+      showToast(msg, "error");
+    } finally {
+      setDeleteBusy(false);
+    }
   }
 
   // ── Assign ─────────────────────────────────────────────────────────────────
@@ -337,18 +355,6 @@ export default function AssessmentsPage() {
       )}
 
       {error && <div className="alert alert-error mb-16"><i className="ti ti-alert-circle" /><div>{error}</div></div>}
-      {deleteErr && (
-        <div className="alert alert-error mb-16" style={{ display: "flex", alignItems: "center", gap: 10 }}>
-          <i className="ti ti-alert-circle" style={{ flexShrink: 0 }} />
-          <div style={{ flex: 1 }}>{deleteErr}</div>
-          <button
-            onClick={() => setDeleteErr("")}
-            style={{ background: "none", border: "none", cursor: "pointer", padding: 4, color: "inherit" }}
-          >
-            <i className="ti ti-x" style={{ fontSize: 14 }} />
-          </button>
-        </div>
-      )}
 
       {loading ? (
         <div className="text-center py-20"><i className="ti ti-loader-2 spin" style={{ fontSize: 28 }} /></div>
@@ -400,7 +406,7 @@ export default function AssessmentsPage() {
                       </button>
                     )}
                     {canDelete && (
-                      <button className="btn btn-ghost btn-sm" style={{ color: "var(--error)" }} title="Delete assessment" onClick={() => deleteAssessment(a.id)}>
+                      <button className="btn btn-ghost btn-sm" style={{ color: "var(--error)" }} title="Delete assessment" onClick={() => askDelete(a)}>
                         <i className="ti ti-trash" />
                       </button>
                     )}
@@ -528,6 +534,29 @@ export default function AssessmentsPage() {
             </div>
           ))}
         </div>
+      )}
+
+      {/* ── Delete confirmation ── */}
+      {deleting && (
+        <Modal
+          title={<span style={{ color: "var(--error)" }}><i className="ti ti-trash" /> Delete Assessment</span>}
+          onClose={() => setDeleting(null)} closeDisabled={deleteBusy} maxWidth="min(460px, 94vw)"
+          footer={<>
+            <button className="btn btn-ghost" onClick={() => setDeleting(null)} disabled={deleteBusy}>Cancel</button>
+            <button className="btn btn-filled" style={{ background: "var(--error)" }} onClick={deleteAssessment}
+                    disabled={deleteBusy || !!deleteErr}>
+              {deleteBusy ? <><i className="ti ti-loader-2" style={{ animation: "spin 1s linear infinite" }} /> Deleting…</>
+                          : <><i className="ti ti-trash" /> Delete Assessment</>}
+            </button>
+          </>}>
+          {deleteErr && (
+            <div className="alert alert-error mb-16"><i className="ti ti-alert-circle" /><div>{deleteErr}</div></div>
+          )}
+          <p style={{ fontSize: 14, marginBottom: 8 }}><b>{deleting.title}</b></p>
+          <p style={{ fontSize: 13, color: "var(--on-variant)", margin: 0 }}>
+            Are you sure you want to delete this assessment? This action cannot be undone.
+          </p>
+        </Modal>
       )}
 
       {/* ── Assessment create / edit modal ── */}

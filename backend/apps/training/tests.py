@@ -147,7 +147,45 @@ class CourseTests(Base):
         self.course.refresh_from_db()
         self.assertEqual(self.course.assessment_id, a.pk)
         opts = self.api(self.hr).get(reverse('training-assessment-options')).data['data']
-        self.assertEqual([o['id'] for o in opts], [str(a.pk)])
+        self.assertEqual([o['id'] for o in opts if o['eligible']], [str(a.pk)])
+        # Ineligible ones are listed with the reason instead of being left out.
+        by_id = {o['id']: o for o in opts}
+        self.assertIn('No multiple-choice questions', by_id[str(empty.pk)]['reason'])
+        Assessment.objects.filter(pk=empty.pk).update(is_active=False)
+        opts = self.api(self.hr).get(reverse('training-assessment-options')).data['data']
+        self.assertIn('Inactive', {o['id']: o for o in opts}[str(empty.pk)]['reason'])
+        self.assertEqual(self.api(self.emp).get(reverse('training-assessment-options')).status_code, 403)
+
+    def test_assessment_delete_keeps_history_and_links(self):
+        admin = make_user('tr.asadmin@test.com', role=make_role('tr_asadmin', permission_codenames=[
+            'assessments.delete', 'assessments.view']), full_name='Assess Admin', onboarding_status='complete')
+        url = lambda x: reverse('assessment-detail', args=[x.pk])           # noqa: E731
+        # Linked to a training course → refused, nothing removed.
+        linked = self.assessment()
+        TrainingCourse.objects.filter(pk=self.course.pk).update(assessment=linked)
+        resp = self.api(admin).delete(url(linked))
+        self.assertEqual(resp.status_code, 409)
+        self.assertIn('Safety Basics', resp.data['message'])
+        self.assertTrue(Assessment.objects.filter(pk=linked.pk).exists())
+        # Completed result → refused, the result stays.
+        done = Assessment.objects.create(title='Done')
+        CandidateAssignment.objects.create(employee=self.emp, assessment=done, status=CandidateAssignment.STATUS_COMPLETE)
+        resp = self.api(admin).delete(url(done))
+        self.assertEqual(resp.status_code, 409)
+        self.assertIn('1 completed result', resp.data['message'])
+        self.assertEqual(CandidateAssignment.objects.filter(assessment=done).count(), 1)
+        # Default onboarding assessment → refused.
+        default = Assessment.objects.create(title='Default', is_default=True)
+        self.assertEqual(self.api(admin).delete(url(default)).status_code, 409)
+        # Still-active assignment → the existing refusal.
+        active = Assessment.objects.create(title='Active')
+        CandidateAssignment.objects.create(employee=self.emp, assessment=active)
+        self.assertIn('active candidate assignments', self.api(admin).delete(url(active)).data['message'])
+        # Unused → deleted; without the permission → 403.
+        unused = Assessment.objects.create(title='Unused')
+        self.assertEqual(self.api(self.emp).delete(url(unused)).status_code, 403)
+        self.assertEqual(self.api(admin).delete(url(unused)).status_code, 200)
+        self.assertFalse(Assessment.objects.filter(pk=unused.pk).exists())
 
 
 # ── Materials & files ─────────────────────────────────────────────────────────

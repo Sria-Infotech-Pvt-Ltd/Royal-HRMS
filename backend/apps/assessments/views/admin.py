@@ -149,9 +149,35 @@ class AssessmentDetailView(APIView):
                 'Cannot delete an assessment with active candidate assignments.',
                 http_status=status.HTTP_409_CONFLICT,
             )
+        blocker = _delete_blocker(assessment)
+        if blocker:
+            return error(blocker, http_status=status.HTTP_409_CONFLICT)
         assessment.delete()
         logger.info('Assessment "%s" deleted by %s', assessment.title, request.user.email)
         return success('Assessment deleted.')
+
+
+def _delete_blocker(assessment) -> str:
+    """Why deleting would lose history or silently change other records ('' = safe to delete).
+    Deleting cascades to its results and answers and unlinks training courses, so those block it —
+    deactivating keeps everything and hides it from new use."""
+    keep = ' Deactivate it instead (Edit → untick Active) to keep the history.'
+    done = assessment.assignments.filter(status=CandidateAssignment.STATUS_COMPLETE).count()
+    if done:
+        return f'Cannot delete: it has {done} completed result{"s" if done != 1 else ""}.{keep}'
+    from apps.training.models import TrainingAssessmentAttempt, TrainingCourse
+    titles = list(TrainingCourse.objects.filter(assessment=assessment).order_by('title')
+                  .values_list('title', flat=True)[:4])
+    if titles:
+        shown = ', '.join(f'"{t}"' for t in titles[:3]) + (' and others' if len(titles) > 3 else '')
+        return (f'Cannot delete: it is linked to training course{"s" if len(titles) > 1 else ""} {shown}. '
+                f'Remove it from the course first, or deactivate it.')
+    if TrainingAssessmentAttempt.objects.filter(assessment=assessment).exists():
+        return f'Cannot delete: training course attempts were recorded with it.{keep}'
+    if assessment.is_default and assessment.is_active:
+        return ('Cannot delete: it is a Default assessment, assigned automatically during onboarding. '
+                'Untick Default (Edit) first.')
+    return ''
 
 
 class AssessmentItemListCreateView(APIView):
