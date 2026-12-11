@@ -32,7 +32,16 @@ export interface UseFetchOptions {
   // Answer as the signed-in person even while an admin is viewing another employee's workspace — for the
   // page chrome (top bar photo), which must not switch to the viewed employee.
   asSignedInUser?: boolean;
+  // Keep a list that other people change (their approval of my request) current while the page stays open: fetch again, quietly
+  // (no loading state, the rows already on screen stay put, a failed fetch changes nothing), when the tab comes back into view,
+  // the window is focused, or the app announces REQUESTS_UPDATED_EVENT (a notification just arrived). Off by default.
+  refreshOnReturn?: boolean;
 }
+
+/** Fired on window when a notification arrives, so lists opted in with `refreshOnReturn` fetch again. */
+export const REQUESTS_UPDATED_EVENT = "requests:updated";
+// Tab-visible and window-focus fire together; one fetch is enough.
+const RETURN_REFRESH_MIN_GAP_MS = 3000;
 
 const DEFAULT_CACHE_TTL_MS = 5 * 60 * 1000;
 
@@ -62,6 +71,7 @@ export function useFetch<T>(url: string | null, options?: UseFetchOptions): Fetc
   const useCache = options?.cache ?? false;
   const cacheTtlMs = options?.cacheTtlMs ?? DEFAULT_CACHE_TTL_MS;
   const asSignedInUser = options?.asSignedInUser ?? false;
+  const refreshOnReturn = options?.refreshOnReturn ?? false;
 
   // Date.now() is impure, so this freshness check must run inside a
   // useState lazy initializer (evaluated once, at mount) rather than as a
@@ -79,7 +89,7 @@ export function useFetch<T>(url: string | null, options?: UseFetchOptions): Fetc
   const [status,  setStatus]  = useState<number | null>(null);
   const counter = useRef(0);
 
-  const run = useCallback((opts?: { bypassCache?: boolean }) => {
+  const run = useCallback((opts?: { bypassCache?: boolean; quiet?: boolean }) => {
     if (!url) { setData(null); setLoading(false); setError(null); setStatus(null); return; }
 
     if (useCache && !opts?.bypassCache) {
@@ -94,9 +104,11 @@ export function useFetch<T>(url: string | null, options?: UseFetchOptions): Fetc
     }
 
     const ticket = ++counter.current;
-    setLoading(true);
-    setError(null);
-    setStatus(null);
+    if (!opts?.quiet) {
+      setLoading(true);
+      setError(null);
+      setStatus(null);
+    }
     getShared(url, asSignedInUser, !opts?.bypassCache)
       .then(r => {
         if (ticket !== counter.current) return;
@@ -110,12 +122,13 @@ export function useFetch<T>(url: string | null, options?: UseFetchOptions): Fetc
         const resolved = hasEnvelope ? (body as { data: T }).data : (body as T);
         setData(resolved);
         setError(null);
+        setStatus(null);
         if (useCache) {
           responseCache.set(url, { data: resolved, expiresAt: Date.now() + cacheTtlMs });
         }
       })
       .catch((err: unknown) => {
-        if (ticket !== counter.current) return;
+        if (ticket !== counter.current || opts?.quiet) return;   // a quiet refresh that fails leaves what is on screen alone
         const msg =
           (err as { response?: { data?: { message?: string } } })
             ?.response?.data?.message ?? "Request failed.";
@@ -133,6 +146,24 @@ export function useFetch<T>(url: string | null, options?: UseFetchOptions): Fetc
   // explicitly asks to refetch means "get me the latest", not "give me back
   // what I already have cached".
   const refetch = useCallback(() => run({ bypassCache: true }), [run]);
+
+  useEffect(() => {
+    if (!refreshOnReturn || !url) return;
+    let lastAt = 0;
+    function refreshQuietly() {
+      if (document.visibilityState !== "visible" || Date.now() - lastAt < RETURN_REFRESH_MIN_GAP_MS) return;
+      lastAt = Date.now();
+      run({ bypassCache: true, quiet: true });
+    }
+    document.addEventListener("visibilitychange", refreshQuietly);
+    window.addEventListener("focus", refreshQuietly);
+    window.addEventListener(REQUESTS_UPDATED_EVENT, refreshQuietly);
+    return () => {
+      document.removeEventListener("visibilitychange", refreshQuietly);
+      window.removeEventListener("focus", refreshQuietly);
+      window.removeEventListener(REQUESTS_UPDATED_EVENT, refreshQuietly);
+    };
+  }, [refreshOnReturn, url, run]);
 
   return { data, loading, error, status, refetch };
 }

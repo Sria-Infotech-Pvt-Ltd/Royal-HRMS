@@ -3,6 +3,7 @@
 import { useState, useEffect, useCallback, useRef } from "react";
 import clientApi, { isSessionKnownExpired, onSessionExpired, refreshAccessTokenQuietly } from "@/lib/clientApi";
 import { pollWhileSessionLive } from "@/lib/pollWhileSessionLive";
+import { REQUESTS_UPDATED_EVENT } from "@/hooks/useFetch";
 import { useToast } from "@/components/ToastProvider";
 import { API } from "@/lib/api/endpoints";
 import { API_URL } from "@/lib/config";
@@ -177,6 +178,8 @@ export function useNotifications() {
           );
           setUnreadCount(prev => prev + 1);
           showToast(incoming.title, "info");
+          // A notification is often "your request was approved": lists that opted in re-read themselves.
+          window.dispatchEvent(new CustomEvent(REQUESTS_UPDATED_EVENT));
         } catch {
           // malformed frame — ignore, next message (or the poll) will catch up
         }

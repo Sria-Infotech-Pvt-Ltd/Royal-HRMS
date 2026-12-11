@@ -35,6 +35,9 @@ import EssFaceIdCard from "./EssFaceIdCard";
 import { currentFinancialYearStart } from "@/app/dashboard/my-payslip/_components/types";
 import { tr } from "@/lib/i18n/tr";
 
+// Other people approve these while the page is open: keep the lists current (see useFetch refreshOnReturn).
+const REFRESH = { refreshOnReturn: true } as const;
+
 interface ApiPayslip {
   cycle:       string;
   cycle_start: string;
@@ -81,10 +84,10 @@ export default function HomeTab({ onNavigate, status, isReadOnly = false }: Prop
   const { data: payslips }   = useFetch<PaginatedResponse<ApiPayslip>>(API.payroll.myPayslips);
   const { data: payrollSettings } = useFetch<PayrollSettings>(API.payroll.settings);
 
-  const { data: leaveRaw }      = useFetch<PaginatedResponse<LeaveRequest>>(`${API.leave.requests}?page_size=100`);
-  const { data: expenseRaw }    = useFetch<PaginatedResponse<Expense>>(`${API.expenses.list}?page_size=100`);
-  const { data: correctionRaw } = useFetch<PaginatedResponse<MyCorrectionRequest>>(`${API.attendance.myCorrections}?page_size=100`);
-  const { data: wfhRaw }        = useFetch<PaginatedResponse<WorkFromHomeRequest>>(`${API.workFromHome.requests}?page_size=100`);
+  const { data: leaveRaw }      = useFetch<PaginatedResponse<LeaveRequest>>(`${API.leave.requests}?page_size=100`, REFRESH);
+  const { data: expenseRaw }    = useFetch<PaginatedResponse<Expense>>(`${API.expenses.list}?page_size=100`, REFRESH);
+  const { data: correctionRaw } = useFetch<PaginatedResponse<MyCorrectionRequest>>(`${API.attendance.myCorrections}?page_size=100`, REFRESH);
+  const { data: wfhRaw }        = useFetch<PaginatedResponse<WorkFromHomeRequest>>(`${API.workFromHome.requests}?page_size=100`, REFRESH);
 
   const requestItems = useMemo(() => {
     const all = [

@@ -28,6 +28,9 @@ import {
 } from "../../my-requests/_data";
 import { useT } from "@/hooks/useI18n";
 
+// Other people approve these while the page is open: keep the lists current (see useFetch refreshOnReturn).
+const REFRESH = { refreshOnReturn: true } as const;
+
 const MAX_ROWS = 50;
 
 /** `isReadOnly`: an admin viewing someone else's workspace. "New request" then goes straight to the HR help dialog, as it
@@ -39,11 +42,11 @@ export default function EssRequestsTab({ isReadOnly = false }: { isReadOnly?: bo
   // "New request" first asks what kind (chooser), then opens that request's own dialog.
   const [newRequest, setNewRequest] = useState<"choose" | NewRequestKind | null>(null);
 
-  const leave = useFetch<PaginatedResponse<LeaveRequest>>(`${API.leave.requests}?page_size=100`);
-  const expenses = useFetch<PaginatedResponse<Expense>>(`${API.expenses.list}?page_size=100`);
-  const corrections = useFetch<PaginatedResponse<MyCorrectionRequest>>(`${API.attendance.myCorrections}?page_size=100`);
-  const wfh = useFetch<PaginatedResponse<WorkFromHomeRequest>>(`${API.workFromHome.requests}?page_size=100`);
-  const hrHelp = useFetch<PaginatedResponse<HrHelpRequest>>(`${API.hrHelp.list}?page_size=100&mine=1`);
+  const leave = useFetch<PaginatedResponse<LeaveRequest>>(`${API.leave.requests}?page_size=100`, REFRESH);
+  const expenses = useFetch<PaginatedResponse<Expense>>(`${API.expenses.list}?page_size=100`, REFRESH);
+  const corrections = useFetch<PaginatedResponse<MyCorrectionRequest>>(`${API.attendance.myCorrections}?page_size=100`, REFRESH);
+  const wfh = useFetch<PaginatedResponse<WorkFromHomeRequest>>(`${API.workFromHome.requests}?page_size=100`, REFRESH);
+  const hrHelp = useFetch<PaginatedResponse<HrHelpRequest>>(`${API.hrHelp.list}?page_size=100&mine=1`, REFRESH);
 
   const items = useMemo(() => [
     ...(leave.data?.results ?? []).map(leaveToMyItem),

@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { act, cleanup, renderHook, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { useFetch } from "./useFetch";
+import { REQUESTS_UPDATED_EVENT, useFetch } from "./useFetch";
 
 const get = vi.fn();
 vi.mock("@/lib/clientApi", () => ({ default: { get: (...args: unknown[]) => get(...args) } }));
@@ -65,5 +65,60 @@ describe("useFetch: identical requests in flight are shared", () => {
     expect(first.result.current.error).toBe("Server error");
     renderHook(() => useFetch<string>("/attendance/today/"));
     expect(get).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe("useFetch: refreshOnReturn keeps a list current while the page stays open", () => {
+  let visibility: "visible" | "hidden" = "visible";
+  beforeEach(() => {
+    visibility = "visible";
+    Object.defineProperty(document, "visibilityState", { configurable: true, get: () => visibility });
+  });
+
+  let counter = 0;   // a fresh URL per test: an unanswered request from the previous test must not be joined
+  async function loaded(options?: { refreshOnReturn: boolean }) {
+    pending = [];
+    const url = `/my/corrections-${counter += 1}/`;
+    const view = renderHook(() => useFetch<string>(url, options));
+    await act(async () => { respond(0, "pending"); });
+    await waitFor(() => expect(view.result.current.data).toBe("pending"));
+    return view;
+  }
+
+  it("fetches again, quietly, when the tab comes back, and shows the new status without a loading flash", async () => {
+    const view = await loaded({ refreshOnReturn: true });
+    await act(async () => { window.dispatchEvent(new Event("focus")); });
+    expect(get).toHaveBeenCalledTimes(2);
+    expect(view.result.current.loading).toBe(false);
+    expect(view.result.current.data).toBe("pending");          // old rows stay until the answer arrives
+    await act(async () => { respond(1, "approved"); });
+    await waitFor(() => expect(view.result.current.data).toBe("approved"));
+  });
+
+  it("fetches again when a notification announces a change", async () => {
+    await loaded({ refreshOnReturn: true });
+    await act(async () => { window.dispatchEvent(new CustomEvent(REQUESTS_UPDATED_EVENT)); });
+    expect(get).toHaveBeenCalledTimes(2);
+  });
+
+  it("a failed quiet refresh leaves the rows and shows no error", async () => {
+    const view = await loaded({ refreshOnReturn: true });
+    await act(async () => { window.dispatchEvent(new Event("focus")); });
+    await act(async () => { pending[1].reject({ response: { data: { message: "boom" } } }); });
+    expect(view.result.current.data).toBe("pending");
+    expect(view.result.current.error).toBeNull();
+  });
+
+  it("does nothing while the tab is hidden, and does nothing unless asked", async () => {
+    await loaded({ refreshOnReturn: true });
+    visibility = "hidden";
+    await act(async () => { window.dispatchEvent(new Event("focus")); });
+    expect(get).toHaveBeenCalledTimes(1);
+    cleanup();
+    get.mockClear();
+    visibility = "visible";
+    await loaded();
+    await act(async () => { window.dispatchEvent(new Event("focus")); window.dispatchEvent(new CustomEvent(REQUESTS_UPDATED_EVENT)); });
+    expect(get).toHaveBeenCalledTimes(1);
   });
 });

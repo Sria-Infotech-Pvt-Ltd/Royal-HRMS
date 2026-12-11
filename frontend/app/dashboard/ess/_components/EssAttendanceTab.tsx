@@ -27,6 +27,9 @@ import EssAttendanceCalendar from "./EssAttendanceCalendar";
 import { MONTH_LONG, buildAttendanceRequestRows } from "./attendanceRequestRows";
 import { tr } from "@/lib/i18n/tr";
 
+// Other people approve these while the page is open: keep the lists current (see useFetch refreshOnReturn).
+const REFRESH = { refreshOnReturn: true } as const;
+
 const RECENT_PUNCHES = 3;
 const RECENT_REQUESTS = 5;
 
@@ -77,8 +80,8 @@ export default function EssAttendanceTab({ isReadOnly = false, onViewAllRequests
   // calendar dashboard's generic `history` list — that one has no location/
   // source fields at all, which is why this card was always missing them.
   const recentPunches = useFetch<RecentPunchRow[]>(`${API.attendance.recentPunches}?limit=${RECENT_PUNCHES}`);
-  const corrections = useFetch<PaginatedResponse<MyCorrectionRequest>>(`${API.attendance.myCorrections}?page_size=100`);
-  const wfh = useFetch<PaginatedResponse<WorkFromHomeRequest>>(`${API.workFromHome.requests}?page_size=100`);
+  const corrections = useFetch<PaginatedResponse<MyCorrectionRequest>>(`${API.attendance.myCorrections}?page_size=100`, REFRESH);
+  const wfh = useFetch<PaginatedResponse<WorkFromHomeRequest>>(`${API.workFromHome.requests}?page_size=100`, REFRESH);
   const [showRegularize, setShowRegularize] = useState(false);
   const [showWfh, setShowWfh] = useState(false);
   const [detail, setDetail] = useState<MyCorrectionRequest | null>(null);
