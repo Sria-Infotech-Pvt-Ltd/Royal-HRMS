@@ -7,6 +7,13 @@ export const SALARY_DAYS_BASIS_LABELS: Record<SalaryDaysBasis, string> = {
   fixed_30: "Fixed 30 days",
 };
 
+export type AutoCycleMode = "" | "company" | "branch";
+export const AUTO_CYCLE_MODE_LABELS: Record<AutoCycleMode, string> = {
+  "": "Off",
+  company: "Company-wide cycle",
+  branch: "One cycle per branch",
+};
+
 export interface PayrollSettings {
   id: string;
   cycle_start_day: number;
@@ -16,6 +23,8 @@ export interface PayrollSettings {
   employee_query_window_hours: number;
   enable_reimbursements: boolean;
   enable_bonuses: boolean;
+  /** Automatic payroll cycles: "" = off; created the day after each period ends (no auto publish / pay). */
+  auto_cycle_mode: AutoCycleMode;
   /** Cycles starting on/after this date use leave LOP and joining / last-day proration (null = off). */
   lop_rules_from: string | null;
   eps_rate: string;

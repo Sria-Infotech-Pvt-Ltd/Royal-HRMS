@@ -4,6 +4,7 @@ import { useState } from "react";
 import clientApi from "@/lib/clientApi";
 import { useFetch } from "@/hooks/useFetch";
 import { API } from "@/lib/api/endpoints";
+import { downloadPayslipPdf } from "@/lib/downloadFile";
 import Modal from "@/components/Modal";
 import PayslipDocument, { fmtDate, fmtMonth, type PayslipCompany } from "@/components/payroll/PayslipDocument";
 import PayslipPrintCopy from "@/components/payroll/PayslipPrint";
@@ -125,6 +126,7 @@ export default function MyPayslipPage() {
   const [queryText, setQueryText] = useState("");
   const [queryError, setQueryError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const [downloading, setDownloading] = useState(false);
 
   const { data: slipPage, loading: slipsLoading, error: slipsError, refetch } =
     useFetch<PagedResponse<ApiPayslip>>(API.payroll.myPayslips);
@@ -156,6 +158,17 @@ export default function MyPayslipPage() {
       setAckMsg("Failed to acknowledge. Please try again.");
     } finally {
       setAcknowledging(false);
+    }
+  }
+
+  async function downloadPdf() {
+    if (!slip || downloading) return;
+    setDownloading(true);
+    const res = await downloadPayslipPdf(slip);
+    setDownloading(false);
+    if (!res.success) {
+      setAckMsg("Could not download the PDF. Please try again.");
+      setTimeout(() => setAckMsg(null), 4000);
     }
   }
 
@@ -265,14 +278,9 @@ export default function MyPayslipPage() {
             <i className="ti ti-printer text-sm" /> Print / Save PDF
           </button>
           {slip?.payslip_pdf ? (
-            <a
-              href={slip.payslip_pdf}
-              target="_blank"
-              rel="noreferrer"
-              className="btn btn-filled"
-            >
-              <i className="ti ti-download text-sm" /> Download PDF
-            </a>
+            <button onClick={downloadPdf} disabled={downloading} className="btn btn-filled disabled:opacity-50">
+              <i className="ti ti-download text-sm" /> {downloading ? "Downloading…" : "Download PDF"}
+            </button>
           ) : (
             <button
               disabled

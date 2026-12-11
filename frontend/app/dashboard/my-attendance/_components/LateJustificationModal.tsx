@@ -25,7 +25,7 @@ function fmtDate(iso: string) {
 export default function LateJustificationModal(props: Props) {
   const existing = props.mode === "resubmit" ? props.request : null;
   const date = existing ? existing.date : (props as { date: string }).date;
-  const [reason, setReason] = useState<LateReason>(existing?.reason ?? "medical");
+  const [reason, setReason] = useState<LateReason | "">(existing?.reason ?? "");
   const [explanation, setExplanation] = useState(existing?.explanation ?? "");
   const [file, setFile] = useState<File | null>(null);
   const [errors, setErrors] = useState<LateFormErrors>({});
@@ -85,6 +85,7 @@ export default function LateJustificationModal(props: Props) {
           )}
           <div style={{ fontSize: 12, color: "var(--on-variant)", marginTop: 2 }}>
             Your punch times stay as recorded. If approved, the day shows as Late (Excused) and doesn&apos;t count as a late mark.
+            {" "}If the late clock-in was already sent for approval, this is added to that request.
           </div>
         </div>
 
@@ -96,15 +97,16 @@ export default function LateJustificationModal(props: Props) {
         )}
 
         <div className="field-group">
-          {label("Reason", true)}
-          <select className="field-input" value={reason} onChange={e => { setReason(e.target.value as LateReason); setErrors({}); }}>
+          {label("Reason (optional)")}
+          <select className="field-input" value={reason} onChange={e => { setReason(e.target.value as LateReason | ""); setErrors({}); }}>
+            <option value="">Not specified</option>
             {LATE_REASONS.map(r => <option key={r.value} value={r.value}>{r.label}</option>)}
           </select>
           {fieldErr(errors.reason)}
         </div>
 
         <div className="field-group">
-          {label("Explanation", true)}
+          {label("Explanation (optional)")}
           <textarea className="field-input" style={{ minHeight: 84 }} maxLength={EXPLANATION_MAX} value={explanation}
             placeholder="What happened? e.g. visited the doctor before work"
             onChange={e => { setExplanation(e.target.value); setErrors(x => ({ ...x, explanation: undefined })); }} />

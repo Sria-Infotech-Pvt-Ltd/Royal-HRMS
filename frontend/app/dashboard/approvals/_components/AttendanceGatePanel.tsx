@@ -10,6 +10,9 @@ export interface AttendanceGateInfo {
   employees: number;
   missing_days: number;
   incomplete_days: number;
+  /** Correction requests / late-arrival justifications in the period still awaiting a decision. */
+  pending_corrections?: number;
+  pending?: { employee_uuid: string; employee_id: string; full_name: string; pending_count: number; dates: string[] }[];
   has_gaps: boolean;
   /** Final approval and payroll processing are refused until corrected or overridden. */
   blocked: boolean;
@@ -21,6 +24,7 @@ export interface AttendanceGateInfo {
     employees?: number;
     missing_days?: number;
     incomplete_days?: number;
+    pending_corrections?: number;
   } | null;
   last_invalidated_at: string | null;
 }
@@ -33,6 +37,25 @@ const fmtWhen = (iso: string) =>
 /** "1 employee: 2 working days without attendance, 0 incomplete" */
 export function gapSummary(employees: number, missing: number, incomplete: number): string {
   return `${employees} employee${employees === 1 ? "" : "s"}: ${missing} working day${missing === 1 ? "" : "s"} without attendance, ${incomplete} incomplete`;
+}
+
+/** "3 attendance requests awaiting a decision" (empty when none). */
+export function pendingSummary(count?: number | null): string {
+  if (!count) return "";
+  return `${count} attendance correction / late-arrival request${count === 1 ? "" : "s"} awaiting a decision`;
+}
+
+/** What blocks the cycle: attendance gaps, pending requests, or both. */
+export function blockSummary(g: {
+  employees?: number; missing_days?: number; incomplete_days?: number; pending_corrections?: number;
+}): string {
+  const parts: string[] = [];
+  if (g.missing_days || g.incomplete_days) {
+    parts.push(gapSummary(g.employees ?? 0, g.missing_days ?? 0, g.incomplete_days ?? 0));
+  }
+  const pending = pendingSummary(g.pending_corrections);
+  if (pending) parts.push(pending);
+  return parts.join("; ");
 }
 
 /** Blocked notice with the Override action, the active override's details, and a
@@ -62,9 +85,19 @@ export default function AttendanceGatePanel({ cycleId, gate, cycleStatus, onChan
           <i className="ti ti-lock" />
           <div style={{ flex: 1 }}>
             <strong>Final approval and payroll processing are blocked</strong> —{" "}
-            {gapSummary(gate.employees, gate.missing_days, gate.incomplete_days)}. Correct the attendance (details
-            above), or an authorised HR / System Admin user can override with a reason. Nothing is marked absent and no
-            LOP is applied automatically.
+            {blockSummary(gate)}. Correct the attendance (details above) and decide the pending requests in
+            Attendance, or an authorised HR / System Admin user can override with a reason. Nothing is marked absent
+            and no LOP is applied automatically.
+            {!!gate.pending?.length && (
+              <ul style={{ margin: "6px 0 0", paddingLeft: 18, fontSize: 12 }}>
+                {gate.pending.map(p => (
+                  <li key={p.employee_uuid}>
+                    {p.full_name}{p.employee_id ? ` (${p.employee_id})` : ""}: {p.pending_count} pending —{" "}
+                    {p.dates.map(d => new Date(d).toLocaleDateString("en-IN", { day: "2-digit", month: "short" })).join(", ")}
+                  </li>
+                ))}
+              </ul>
+            )}
             {gate.can_override && (
               <div style={{ marginTop: 8 }}>
                 <button type="button" className="btn btn-sm btn-ghost" onClick={() => setOpen(true)}>
@@ -80,9 +113,7 @@ export default function AttendanceGatePanel({ cycleId, gate, cycleStatus, onChan
           <i className="ti ti-shield-check" />
           <div>
             <strong>Attendance override</strong> by {gate.override.by ?? "—"} on {fmtWhen(gate.override.at)}
-            {gate.override.employees != null && (
-              <> ({gapSummary(gate.override.employees, gate.override.missing_days ?? 0, gate.override.incomplete_days ?? 0)})</>
-            )}
+            {gate.override.employees != null && blockSummary(gate.override) && <> ({blockSummary(gate.override)})</>}
             <div style={{ marginTop: 4 }}>Reason: {gate.override.reason}</div>
           </div>
         </div>
@@ -123,8 +154,8 @@ function OverrideModal({ cycleId, gate, onClose, onDone }: {
       </>}>
       {err && <div className="alert alert-error mb-16"><i className="ti ti-alert-circle" /> {err}</div>}
       <p style={{ fontSize: 13, marginTop: 0 }}>
-        Proceed although {gapSummary(gate.employees, gate.missing_days, gate.incomplete_days)}. These days are paid as
-        they are — nothing is marked absent and no LOP is applied.
+        Proceed although {blockSummary(gate)}. Attendance is paid as it stands now — nothing is marked absent, no LOP
+        is applied, and requests decided later are not included in this payroll.
       </p>
       <div className="field-group">
         <label className="field-label" htmlFor="att-override-reason">Reason *</label>

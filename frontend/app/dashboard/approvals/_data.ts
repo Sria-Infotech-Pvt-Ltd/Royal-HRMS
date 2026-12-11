@@ -46,6 +46,9 @@ export interface CorrectionRequest {
   kind?:            "punch" | "late_justification";
   reason_label?:    string;
   has_document?:    boolean;
+  /** Late request closed by the system (day no longer late) — stored as rejected, never shown as one. */
+  closed_automatically?: boolean;
+  auto_raised?:     boolean;
   l1_approver_name: string | null;
   // "resubmit" only occurs on late justifications, which open their own review modal.
   l1_status:        "approved" | "rejected" | null;
@@ -267,9 +270,12 @@ export function correctionToItem(r: CorrectionRequest): ApprovalItem {
     department:     r.department,
     branch:         r.branch,
     status:         r.status,
-    displayStatus:  toDisplayStatus(r.status),
+    displayStatus:  r.closed_automatically ? "cancelled" : toDisplayStatus(r.status),
     submittedAt:    r.created_at,
-    detailPrimary:  r.kind === "late_justification" ? "Late Arrival Justification" : PUNCH_LABEL[r.punch_type] ?? "Attendance Correction",
+    detailPrimary:  r.kind === "late_justification"
+      ? (r.closed_automatically ? "Late Clock-in — Closed (no longer late)"
+        : r.auto_raised ? "Late Clock-in Approval" : "Late Arrival Justification")
+      : PUNCH_LABEL[r.punch_type] ?? "Attendance Correction",
     detailSecondary: r.kind === "late_justification"
       ? `${r.reason_label ?? r.reason}${r.has_document ? " · proof attached" : ""} · clocked in ${fmtTime12h(r.original_in)}`
       : arrows.join("  ·  "),

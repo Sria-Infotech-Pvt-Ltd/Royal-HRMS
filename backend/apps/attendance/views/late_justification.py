@@ -32,14 +32,15 @@ logger = logging.getLogger(__name__)
 
 class _SubmitSerializer(serializers.Serializer):
     date        = serializers.DateField()
-    reason      = serializers.ChoiceField(choices=AttendanceCorrection.LATE_REASONS)
-    explanation = serializers.CharField(allow_blank=True, max_length=late.EXPLANATION_MAX)
+    reason      = serializers.ChoiceField(choices=AttendanceCorrection.LATE_REASONS, required=False, allow_blank=True,
+                                          default='')
+    explanation = serializers.CharField(allow_blank=True, required=False, default='', max_length=late.EXPLANATION_MAX)
     document    = serializers.FileField(required=False, allow_null=True)
 
 
 class _ResubmitSerializer(serializers.Serializer):
     reason      = serializers.ChoiceField(choices=AttendanceCorrection.LATE_REASONS, required=False)
-    explanation = serializers.CharField(allow_blank=True, max_length=late.EXPLANATION_MAX)
+    explanation = serializers.CharField(allow_blank=True, required=False, default='', max_length=late.EXPLANATION_MAX)
     document    = serializers.FileField(required=False, allow_null=True)
 
 
@@ -64,6 +65,9 @@ class LateJustificationSubmitView(APIView):
                                      explanation=d['explanation'], document=d.get('document'))
         except late.LateJustificationError as exc:
             return _late_error(exc)
+        if correction.created_by_id is None:      # explanation added to the automatic request
+            return success('Your explanation was added to the late clock-in request. You will be notified '
+                           'once it is reviewed.', _build_row(correction, viewer=request.user))
         return success('Late arrival justification submitted. You will be notified once it is reviewed.',
                        _build_row(correction, viewer=request.user), http_status=status.HTTP_201_CREATED)
 

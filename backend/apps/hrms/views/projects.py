@@ -33,7 +33,7 @@ import uuid
 from decimal import Decimal, InvalidOperation
 
 from django.db import IntegrityError, transaction
-from django.db.models import Count, Q, Sum
+from django.db.models import Count, ProtectedError, Q, Sum
 from django.db.models.functions import Upper
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
@@ -310,9 +310,13 @@ def project_out(p: Project, *, detail=False) -> dict:
         approved = TimesheetEntry.objects.filter(project=p, timesheet__status=Timesheet.STATUS_APPROVED) \
             .aggregate(m=Sum('minutes'))['m']
         out['approved_hours'] = _hours(approved)
+        # Any hours in any timesheet status — such a project can only be archived, never deleted.
+        out['has_recorded_hours'] = TimesheetEntry.objects.filter(project=p).exists()
         not_ended = p.members.filter(Q(end_date__isnull=True) | Q(end_date__gte=today))
         out['active_members'] = not_ended.filter(start_date__lte=today).count()
         out['members'] = not_ended.count()
+        out['assignments_total'] = p.members.count()          # incl. ended ones (all go with a delete)
+        out['can_assign'] = p.status == Project.STATUS_ACTIVE
     return out
 
 
@@ -474,6 +478,48 @@ class ProjectDetailView(APIView):
             _audit(request, 'project_updated', p.pk, changes)
         return success('Project saved.', project_out(p, detail=True))
 
+    def delete(self, request, pk):
+        """Delete a project that was never used: no hours in any timesheet (draft,
+        submitted, returned, approved or rejected). Its assignments, which hold no
+        hours, go with it. A project with hours can only be archived.
+
+        Checked under a row lock on the project, so hours saved while the delete
+        waits are seen; the database foreign keys (PROTECT) are the final guard —
+        if hours still slip in, nothing is deleted."""
+        if not can_manage_projects(request.user):
+            return _deny()
+        try:
+            with transaction.atomic():
+                p = Project.objects.select_for_update(of=('self',)).select_related('created_by').filter(pk=pk).first()
+                if p is None:
+                    return error('Project not found. It may already have been deleted.',
+                                 http_status=status.HTTP_404_NOT_FOUND)
+                days = TimesheetEntry.objects.filter(project=p).values('timesheet').distinct().count()
+                if days:
+                    return error(f'Hours were recorded against {p.project_code} on {days} timesheet day(s), so it '
+                                 'cannot be deleted. Archive it instead to keep the timesheet history.',
+                                 http_status=status.HTTP_409_CONFLICT)
+                members = list(ProjectMember.objects.filter(project=p).select_related('employee'))
+                details = {
+                    'project_code': p.project_code, 'name': p.name, 'status': p.status,
+                    'description': (p.description or '')[:500],
+                    'start_date': p.start_date.isoformat() if p.start_date else None,
+                    'end_date': p.end_date.isoformat() if p.end_date else None,
+                    'created_by': (p.created_by.full_name or p.created_by.email) if p.created_by else None,
+                    'created_at': p.created_at.isoformat(),
+                    'assignments_removed': len(members),
+                    'assigned_employees': sorted({m.employee.employee_id or m.employee.email for m in members}),
+                    'deleted_by': request.user.full_name or request.user.email,
+                    'deleted_at': timezone.now().isoformat(),
+                }
+                ProjectMember.objects.filter(project=p).delete()
+                p.delete()
+                _audit(request, 'project_deleted', pk, details)
+        except (ProtectedError, IntegrityError):
+            return error('This project is in use (hours were just recorded) and was not deleted. '
+                         'Archive it instead.', http_status=status.HTTP_409_CONFLICT)
+        return success(f'Project {details["project_code"]} — {details["name"]} was deleted.')
+
 
 # ── Assignments ───────────────────────────────────────────────────────────────
 
@@ -503,9 +549,15 @@ def _check_within_project(project, start, end):
                            'end_date')
 
 
+def not_assignable_message(project: Project) -> str:
+    label = dict(Project.STATUS_CHOICES).get(project.status, project.status)
+    return (f'Employees can be assigned only to an Active project. {project.project_code} is {label}; '
+            'make it Active to assign employees. Existing assignments are kept.')
+
+
 def assign_members(project: Project, data, *, user) -> list[ProjectMember]:
-    if project.status not in (Project.STATUS_ACTIVE, Project.STATUS_ON_HOLD):
-        raise ProjectError('Employees can be assigned only to an active or on-hold project.')
+    if project.status != Project.STATUS_ACTIVE:
+        raise ProjectError(not_assignable_message(project))
     ids = data.get('employee_ids')
     if not isinstance(ids, list) or not ids:
         raise ProjectError('Choose at least one employee.', 'employee_ids')
@@ -596,6 +648,9 @@ class ProjectMemberDetailView(APIView):
                 raise ProjectError('The end date must be on or after the start date.', 'end_date')
             if m.project.end_date and (end is None or end > m.project.end_date):
                 raise ProjectError(f'The project ends on {m.project.end_date:%d %b %Y}.', 'end_date')
+            extends = m.end_date is not None and (end is None or end > m.end_date)
+            if extends and m.project.status != Project.STATUS_ACTIVE:
+                raise ProjectError(not_assignable_message(m.project), 'end_date')
             with transaction.atomic():
                 Project.objects.select_for_update().get(pk=m.project_id)
                 if _overlaps(m.project, m.employee, m.start_date, end, exclude_id=m.pk):

@@ -134,6 +134,7 @@ class HRInvalidPunchConvertView(APIView):
                 target_punch_type=ser.validated_data['target_punch_type'],
                 target_time_str=ser.validated_data['target_time'].strftime('%H:%M'),
                 performed_by=request.user,
+                override_reason=(request.data.get('override_reason') or '').strip(),
             )
         except ValueError as exc:
             return error(str(exc))

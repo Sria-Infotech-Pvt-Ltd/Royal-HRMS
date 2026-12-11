@@ -19,6 +19,7 @@ export default function ConvertPunchModal({ punch, onClose, onConverted }: Props
   const [targetTime, setTargetTime] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [error, setError]           = useState<string | null>(null);
+  const [overrideReason, setOverrideReason] = useState("");
 
   async function handleSubmit() {
     if (!targetTime) { setError("Please select the target time."); return; }
@@ -28,6 +29,7 @@ export default function ConvertPunchModal({ punch, onClose, onConverted }: Props
       await clientApi.post(API.attendance.invalidPunchConvert(punch.id), {
         target_punch_type: punchType,
         target_time:       targetTime,
+        override_reason:   overrideReason.trim(),
       });
       showToast("Invalid punch converted. Attendance record recalculated.", "success");
       onConverted();
@@ -85,6 +87,16 @@ export default function ConvertPunchModal({ punch, onClose, onConverted }: Props
               />
             </div>
           </div>
+          {punchType === "IN" && (
+            <div className="field-group">
+              <label className="field-label">Override reason</label>
+              <textarea className="field-input" rows={2} maxLength={500} value={overrideReason}
+                        onChange={e => setOverrideReason(e.target.value)} />
+              <div style={{ fontSize: 11, color: "var(--on-variant)", marginTop: 4 }}>
+                Required only if the employee&apos;s clock-in was blocked that day because mandatory training was overdue.
+              </div>
+            </div>
+          )}
     </Modal>
   );
 }

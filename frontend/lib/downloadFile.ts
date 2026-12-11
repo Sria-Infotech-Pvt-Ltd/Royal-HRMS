@@ -1,6 +1,7 @@
 "use client";
 
 import clientApi from "@/lib/clientApi";
+import { API } from "@/lib/api/endpoints";
 
 export interface DownloadFileResult {
   success:  boolean;
@@ -29,4 +30,12 @@ export async function downloadBlobFile(
     const message = (err as { message?: string })?.message ?? "Failed to download file.";
     return { success: false, message };
   }
+}
+
+/** Payslip PDF (private storage, served only through the authenticated API). */
+export function downloadPayslipPdf(
+  payslip: { id: string; employee_id_code?: string | null; cycle_start: string },
+): Promise<DownloadFileResult> {
+  const name = `Payslip_${payslip.employee_id_code || "employee"}_${payslip.cycle_start.slice(0, 7)}.pdf`;
+  return downloadBlobFile(API.payroll.payslipPdf(payslip.id), {}, name);
 }

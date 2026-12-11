@@ -59,6 +59,16 @@ class PayrollSettings(models.Model):
     # employment-period rules (approved unpaid leave as LOP, joining /
     # last-working-day proration, final-month pay for separated employees).
     # Empty = off: every cycle is calculated exactly as before.
+    # Automatic payroll cycles (off by default). 'company' = one company-wide cycle,
+    # 'branch' = one cycle per active branch with payroll employees. Created the day
+    # after the configured period ends (catch-up until the pay date); approvals,
+    # processing and Dispatch stay manual. Paid cycles close when the query window
+    # has passed and no query is open.
+    AUTO_CYCLES_OFF, AUTO_CYCLES_COMPANY, AUTO_CYCLES_BRANCH = '', 'company', 'branch'
+    AUTO_CYCLES_CHOICES = [(AUTO_CYCLES_OFF, 'Off'), (AUTO_CYCLES_COMPANY, 'Company-wide cycle'),
+                           (AUTO_CYCLES_BRANCH, 'One cycle per branch')]
+    auto_cycle_mode = models.CharField(max_length=10, choices=AUTO_CYCLES_CHOICES, blank=True,
+                                       default=AUTO_CYCLES_OFF)
     lop_rules_from = models.DateField(
         null=True, blank=True,
         help_text='Cycles starting on/after this date use leave LOP and joining / last-day proration.',
@@ -717,7 +727,10 @@ class EmployeePayslip(models.Model):
     identity_snapshot = models.JSONField(default=dict, blank=True)
 
     status = models.CharField(max_length=20, choices=STATUS_CHOICES, default=STATUS_DRAFT)
-    payslip_pdf = models.FileField(upload_to='payslips/', null=True, blank=True)
+    # Generated on Dispatch (or on first download); private storage, served only through
+    # the access-checked payslip PDF endpoint.
+    payslip_pdf = models.FileField(upload_to=payslip_upload_path, storage=AuthenticatedRawMediaCloudinaryStorage(),
+                                   null=True, blank=True)
     sent_at = models.DateTimeField(null=True, blank=True)
     query_deadline = models.DateTimeField(null=True, blank=True)
     paid_at = models.DateTimeField(null=True, blank=True)

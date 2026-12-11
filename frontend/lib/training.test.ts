@@ -2,7 +2,8 @@ import { describe, expect, it } from "vitest";
 import {
   canConfirm, courseFormPayload, courseToForm, embedUrl, fileUrl, formatBytes, formatDuration, materialHint,
   materialKindLabel, parseVideoLink, secondsUntilConfirm, uploadError, validateCourse, type Material,
-  formatDate, needsVideoLength, parseVideoLength, todayIso, videoLengthSeconds,
+  formatDate, needsVideoLength, parseVideoLength, todayIso, videoLengthSeconds, MAX_VIDEO_REFRESHES,
+  resumePosition, sessionRefreshMessage, shouldRefreshVideo, uploadFailureMessage, videoExtensions, videoFormatsLabel,
 } from "./training";
 
 const mat = (over: Partial<Material> = {}): Material => ({
@@ -124,5 +125,51 @@ describe("audit fixes", () => {
     expect(formatDate("2026-12-05")).toBe("05 Dec 2026");
     expect(formatDate(null)).toBe("");
     expect(todayIso(new Date(2026, 0, 7))).toBe("2026-01-07");
+  });
+});
+
+describe("MinIO video uploads and signed links", () => {
+  const f = (name: string, size: number) => ({ name, size }) as File;
+
+  it("uses the server's formats and size limit", () => {
+    expect(videoExtensions(["mp4"])).toEqual([".mp4", ".m4v"]);
+    expect(videoExtensions()).toEqual([".mp4", ".webm", ".m4v"]);
+    expect(videoFormatsLabel(["mp4"])).toBe("MP4");
+    expect(videoFormatsLabel(["mp4", "webm"])).toBe("MP4, WebM");
+    expect(uploadError(f("v.webm", 10), "video", 500, ["mp4"])).toMatch(/MP4 video \(H\.264/);
+    expect(uploadError(f("v.webm", 10), "video", 9)).toBe("");                      // Cloudinary: as before
+    expect(uploadError(f("v.mp4", 400 * 1024 * 1024), "video", 500, ["mp4"])).toBe("");
+    expect(uploadError(f("v.mp4", 501 * 1024 * 1024), "video", 500, ["mp4"])).toMatch(/500 MB/);
+  });
+
+  it("explains upload failures", () => {
+    expect(uploadFailureMessage({ response: { status: 400, data: { message: "Not streamable" } } }, 500))
+      .toBe("Not streamable");
+    expect(uploadFailureMessage({ response: { status: 413 } }, 500)).toMatch(/max 500 MB/);
+    expect(uploadFailureMessage({ response: { status: 504 } }, 500)).toMatch(/too long/);
+    expect(uploadFailureMessage(new Error("Network Error"), 500)).toMatch(/interrupted/);
+    expect(uploadFailureMessage({ response: { status: 401, data: { message: "x" } } }, 500)).toMatch(/sign-in expired/);
+  });
+
+  it("explains a failed sign-in renewal before an upload", () => {
+    expect(sessionRefreshMessage({ response: { status: 401 } })).toMatch(/sign in again/);
+    expect(sessionRefreshMessage(new Error("Your session has expired. Please sign in again."))).toMatch(/sign in again/);
+    expect(sessionRefreshMessage(new Error("Network Error"))).toMatch(/connection/);
+  });
+
+  it("refreshes only MinIO links, a limited number of times in a row", () => {
+    expect(shouldRefreshVideo(0, "minio")).toBe(true);
+    expect(shouldRefreshVideo(MAX_VIDEO_REFRESHES - 1, "minio")).toBe(true);
+    expect(shouldRefreshVideo(MAX_VIDEO_REFRESHES, "minio")).toBe(false);          // no endless loop
+    expect(shouldRefreshVideo(0, "cloudinary")).toBe(false);                       // unchanged behaviour
+    expect(shouldRefreshVideo(0, undefined)).toBe(false);
+  });
+
+  it("resumes from the last position", () => {
+    expect(resumePosition(754.2, 1800)).toBe(754.2);
+    expect(resumePosition(754.2, null)).toBe(754.2);                               // length not known yet
+    expect(resumePosition(0, 1800)).toBe(0);
+    expect(resumePosition(Number.NaN, 1800)).toBe(0);
+    expect(resumePosition(1799.8, 1800)).toBe(0);                                   // finished: start again
   });
 });

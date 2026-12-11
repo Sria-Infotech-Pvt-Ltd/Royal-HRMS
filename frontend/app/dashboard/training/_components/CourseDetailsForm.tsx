@@ -143,6 +143,21 @@ export default function CourseDetailsForm({ course, canEdit, onSaved, onContinue
           Active
         </label>
       </div>
+      {form.is_mandatory && (
+        <div style={{ marginTop: 10 }}>
+          <label style={{ display: "flex", gap: 8, alignItems: "center", fontSize: 13 }}>
+            <input type="checkbox" checked={form.block_clock_in} disabled={!canEdit}
+                   onChange={e => set("block_clock_in", e.target.checked)} />
+            <strong>Block Clock-in Until Completion</strong>
+          </label>
+          <div className="text-[12px] text-[var(--on-variant)] mt-1">
+            From the day after an employee&apos;s due date, they cannot clock in (web, mobile or voice; any work mode)
+            until they complete this course{form.assessment ? " and pass its assessment" : ""}. Clock-out is never blocked.
+            Assignments without a due date never block — set a deadline here or a due date when assigning.
+          </div>
+          {errors.block_clock_in && <div className="text-[12px] text-red-600 mt-1">{errors.block_clock_in}</div>}
+        </div>
+      )}
 
       <div style={{ borderTop: "1px solid var(--outline-v)", marginTop: 18, paddingTop: 14 }}>
         <div style={{ fontWeight: 600, fontSize: 14 }}>Assessment</div>

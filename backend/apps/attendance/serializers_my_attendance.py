@@ -261,7 +261,7 @@ class CorrectionReadSerializer(serializers.Serializer):
 class MyCorrectionsFilterSerializer(serializers.Serializer):
     """Query params for GET /api/attendance/corrections/my/."""
     status    = serializers.ChoiceField(
-        choices=['', 'pending', 'l2_pending', 'approved', 'rejected', 'resubmit'],
+        choices=['', 'pending', 'l2_pending', 'approved', 'rejected', 'resubmit', 'closed'],
         required=False, allow_blank=True, default='',
     )
     kind      = serializers.ChoiceField(choices=['', 'punch', 'late_justification'],

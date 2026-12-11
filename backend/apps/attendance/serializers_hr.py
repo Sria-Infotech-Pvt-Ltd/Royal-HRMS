@@ -248,7 +248,7 @@ class CorrectionListFilterSerializer(serializers.Serializer):
     branch     = serializers.CharField(required=False, allow_blank=True, default='')
     department = serializers.CharField(required=False, allow_blank=True, default='')
     status     = serializers.ChoiceField(
-        choices=['', 'pending', 'l2_pending', 'approved', 'rejected', 'resubmit'],
+        choices=['', 'pending', 'l2_pending', 'approved', 'rejected', 'resubmit', 'closed'],
         required=False, allow_blank=True, default='',
     )
     kind          = serializers.ChoiceField(choices=['', 'punch', 'late_justification'],

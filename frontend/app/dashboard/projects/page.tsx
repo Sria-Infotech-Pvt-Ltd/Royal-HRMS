@@ -217,6 +217,8 @@ function ProjectModal({ id, canManage, onClose, onChanged }: {
   const [saving, setSaving] = useState(false);
   const [assigning, setAssigning] = useState(false);
   const [membersTick, setMembersTick] = useState(0);
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const [deleteErr, setDeleteErr] = useState<string | null>(null);
 
   async function save() {
     if (!edit) return;
@@ -234,12 +236,41 @@ function ProjectModal({ id, canManage, onClose, onChanged }: {
     }
   }
 
+  async function remove() {
+    if (!p) return;
+    setSaving(true);
+    setDeleteErr(null);
+    try {
+      const res = await clientApi.delete(API.projects.detail(id));
+      showToast(res.data?.message || "Project deleted.", "success");
+      setConfirmDelete(false);
+      onChanged();
+      onClose();
+    } catch (e) {
+      // Shown in the dialog with the server's reason (e.g. hours recorded) — never as a success.
+      setDeleteErr(apiError(e, "The project could not be deleted. Please try again."));
+      refetch();
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  const assignmentsTotal = p?.assignments_total ?? p?.members ?? 0;
+
   const v = { ...p, ...edit } as Project;
+  const deleteBtn = canManage && p ? (p.has_recorded_hours
+    ? <span className="text-[12px]" style={{ marginRight: "auto", opacity: 0.75 }}>
+        Hours were recorded on this project, so it can only be archived, not deleted.
+      </span>
+    : <button className="btn btn-ghost" style={{ marginRight: "auto", color: "var(--danger, #c62828)" }}
+              onClick={() => { setDeleteErr(null); setConfirmDelete(true); }} disabled={saving}>
+        <i className="ti ti-trash" /> Delete project</button>)
+    : null;
   return (
     <Modal title={p ? `${p.project_code} — ${p.name}` : "Project"} onClose={onClose} size="xl" closeDisabled={saving}
            footer={edit ? <><button className="btn btn-ghost" onClick={() => setEdit(null)}>Discard changes</button>
              <button className="btn btn-filled" onClick={save} disabled={saving}>{saving ? "Saving…" : "Save"}</button></>
-             : <button className="btn btn-ghost" onClick={onClose}>Close</button>}>
+             : <>{deleteBtn}<button className="btn btn-ghost" onClick={onClose}>Close</button></>}>
       {!p ? <div className="text-[13px]">Loading…</div> : (
         <>
           <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))", gap: 12 }}>
@@ -282,21 +313,52 @@ function ProjectModal({ id, canManage, onClose, onChanged }: {
 
           <div style={{ display: "flex", alignItems: "center", marginTop: 16, marginBottom: 6 }}>
             <div style={{ fontWeight: 600, flex: 1 }}>Assigned employees</div>
-            {canAssign && (p.status === "active" || p.status === "on_hold") && (
+            {canAssign && p.status === "active" && (
               <button className="btn btn-filled btn-sm" onClick={() => setAssigning(true)}><i className="ti ti-user-plus" /> Assign</button>
             )}
+            {canAssign && p.status !== "active" && (
+              <span className="text-[12px] text-[var(--on-variant)]">
+                Employees can be assigned only when the project is Active. Existing assignments are kept.
+              </span>
+            )}
           </div>
-          <MembersTable projectId={id} canAssign={canAssign} refreshKey={membersTick} onChanged={() => { refetch(); onChanged(); }} />
+          <MembersTable projectId={id} canAssign={canAssign} projectActive={p.status === "active"} refreshKey={membersTick}
+                        onChanged={() => { refetch(); onChanged(); }} />
           {assigning && <AssignModal project={p} onClose={() => setAssigning(false)}
                                      onSaved={() => { setAssigning(false); setMembersTick(x => x + 1); refetch(); onChanged(); }} />}
         </>
+      )}
+      {confirmDelete && p && (
+        <Modal
+          title={<span style={{ color: "var(--error)" }}><i className="ti ti-trash" /> Delete Project</span>}
+          onClose={() => setConfirmDelete(false)} closeDisabled={saving} maxWidth="min(460px, 94vw)" zIndex={1010}
+          footer={<>
+            <button className="btn btn-ghost" onClick={() => setConfirmDelete(false)} disabled={saving}>Cancel</button>
+            <button className="btn btn-filled" style={{ background: "var(--error)" }} onClick={remove} disabled={saving || !!deleteErr}>
+              {saving ? <><i className="ti ti-loader-2" style={{ animation: "spin 1s linear infinite" }} /> Deleting…</>
+                      : <><i className="ti ti-trash" /> Delete</>}
+            </button>
+          </>}>
+          {deleteErr && (
+            <div className="alert alert-error mb-16"><i className="ti ti-alert-circle" /><div>{deleteErr}</div></div>
+          )}
+          <p style={{ fontSize: 14, marginBottom: 8 }}>
+            Delete project <b>{p.project_code} — {p.name}</b>?
+          </p>
+          <p style={{ fontSize: 13, color: "var(--on-variant)" }}>
+            {assignmentsTotal
+              ? <>Its <b>{assignmentsTotal} employee assignment{assignmentsTotal === 1 ? "" : "s"}</b> will also be removed. </>
+              : null}
+            This cannot be undone. Projects with recorded timesheet hours cannot be deleted — archive them instead.
+          </p>
+        </Modal>
       )}
     </Modal>
   );
 }
 
-function MembersTable({ projectId, canAssign, refreshKey, onChanged }: {
-  projectId: string; canAssign: boolean; refreshKey: number; onChanged: () => void;
+function MembersTable({ projectId, canAssign, projectActive, refreshKey, onChanged }: {
+  projectId: string; canAssign: boolean; projectActive: boolean; refreshKey: number; onChanged: () => void;
 }) {
   const { showToast } = useToast();
   const [state, setState] = useState("current");
@@ -363,7 +425,7 @@ function MembersTable({ projectId, canAssign, refreshKey, onChanged }: {
                 ) : (
                   <>
                     {!m.end_date && <button className="btn btn-ghost btn-sm" onClick={() => setEnding({ m, date: todayIso() })}>End</button>}
-                    {m.end_date && <button className="btn btn-ghost btn-sm" onClick={() => setEnd(m, null)}>Reopen</button>}
+                    {m.end_date && projectActive && <button className="btn btn-ghost btn-sm" onClick={() => setEnd(m, null)}>Reopen</button>}
                     <button className="btn btn-ghost btn-sm" onClick={() => remove(m)} aria-label="Delete assignment"><i className="ti ti-trash" /></button>
                   </>
                 )}

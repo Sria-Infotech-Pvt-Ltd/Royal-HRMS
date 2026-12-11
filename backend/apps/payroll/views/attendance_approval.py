@@ -352,8 +352,8 @@ class AttendanceOverrideView(APIView):
         gate.refresh(cycle, request, snap)
         if cycle.status not in gate.OVERRIDE_STATUSES:
             return error('Attendance can no longer be overridden for this cycle.')
-        if not snap['gaps']:
-            return error('There is no missing or incomplete attendance to override.')
+        if not (snap['gaps'] or snap.get('pending')):
+            return error('There is no missing or incomplete attendance, or pending correction request, to override.')
         if gate.current_override(cycle, snap['fingerprint'], snap['totals']) is not None:
             return error('An override is already recorded for the current attendance.')
         gate.record_override(cycle, request.user, reason, snap, request)

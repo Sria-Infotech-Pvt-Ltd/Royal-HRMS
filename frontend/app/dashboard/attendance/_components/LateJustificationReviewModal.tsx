@@ -11,7 +11,7 @@ import DocPreviewModal from "@/components/DocPreviewModal";
 import clientApi from "@/lib/clientApi";
 import { API } from "@/lib/api/endpoints";
 import { API_BASE } from "@/lib/config";
-import { LATE_STATUS, reviewTrail } from "@/lib/lateJustification";
+import { lateStatusBadge, reviewTrail } from "@/lib/lateJustification";
 import type { LateJustificationRow } from "@/types/lateJustification";
 
 type Action = "approve" | "reject" | "resubmit";
@@ -80,16 +80,21 @@ export default function LateJustificationReviewModal({ request, onClose, onDone 
           <div>
             {row("Employee", <><strong>{r.name}</strong> <span style={{ color: "var(--on-variant)" }}>{r.employee_id} · {r.branch || "—"}</span></>)}
             {row("Date", fmtDate(r.date))}
+            {r.auto_raised && row("Raised", "Automatically on the late clock-in")}
+            {r.late_details && row("Shift", <span className="font-mono">{r.late_details.shift_start} – {r.late_details.shift_end} <span style={{ color: "var(--on-variant)" }}>({r.late_details.grace_minutes}-min grace)</span></span>)}
+            {r.late_details && row("Clock-in", <><span className="font-mono">{r.late_details.clock_in}</span> — <strong>{r.late_details.late_by_label} late</strong> <span style={{ color: "var(--on-variant)" }}>({r.late_details.beyond_grace_label} beyond grace)</span></>)}
             {row("Recorded punches", <span className="font-mono">{r.original_in ?? "—"} → {r.original_out ?? "—"}</span>)}
             {row("Attendance", r.attendance_status ?? "—")}
             {row("Reason", <strong>{r.reason_label}</strong>)}
-            {row("Explanation", <span style={{ whiteSpace: "pre-wrap" }}>{r.explanation}</span>)}
+            {row("Explanation", r.explanation
+              ? <span style={{ whiteSpace: "pre-wrap" }}>{r.explanation}</span>
+              : <span style={{ color: "var(--on-variant)" }}>Not provided</span>)}
             {row("Proof", r.has_document
               ? (r.can_view_document
                 ? <button className="btn btn-ghost btn-sm" onClick={() => setPreview(true)}><i className="ti ti-file" /> View {r.document_name || "proof"}</button>
                 : <span style={{ color: "var(--on-variant)" }}><i className="ti ti-lock" /> Attached — visible to authorised HR only</span>)
               : <span style={{ color: r.proof_required ? "var(--error)" : "var(--on-variant)" }}>{r.proof_required ? "Missing (required for medical)" : "None"}</span>)}
-            {row("Status", <span className={LATE_STATUS[r.status].cls}>{r.status === "approved" ? "Approved — Late (Excused)" : LATE_STATUS[r.status].label}</span>)}
+            {row("Status", <span className={lateStatusBadge(r).cls}>{r.status === "approved" ? "Approved — Late (Excused)" : lateStatusBadge(r).label}</span>)}
             {r.resubmission_count > 0 && row("Resubmissions", r.resubmission_count)}
             {trail.length > 0 && row("Decisions", <>{trail.map(t => <div key={t}>{t}</div>)}</>)}
           </div>

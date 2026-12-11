@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { useFetch } from "@/hooks/useFetch";
 import clientApi from "@/lib/clientApi";
 import { API } from "@/lib/api/endpoints";
-import type { PayrollSettings } from "@/types/payroll";
+import { AUTO_CYCLE_MODE_LABELS, type AutoCycleMode, type PayrollSettings } from "@/types/payroll";
 import SalaryStructuresTab from "./_components/SalaryStructuresTab";
 import StatutoryConfigTab from "./_components/StatutoryConfigTab";
 import BranchConfigTab from "./_components/BranchConfigTab";
@@ -163,6 +163,31 @@ export default function PayrollConfigPage() {
                       className="w-full rounded-lg border border-[var(--outline-v)] text-sm px-3 py-2 text-[var(--on-bg)] focus:outline-none focus:ring-2 focus:ring-[var(--primary-c)]"
                     />
                   </div>
+                </div>
+              </div>
+
+              {/* Automatic payroll cycles */}
+              <div className="px-5 py-5 border-b border-[var(--outline-v)]">
+                <div className="text-[12px] font-bold uppercase tracking-wider mb-1" style={{ color: "var(--on-variant)" }}>Automatic Payroll Cycles</div>
+                <div className="text-[11px] mb-3" style={{ color: "var(--outline)" }}>
+                  When on, the payroll cycle for the period above is created automatically the day after the period ends
+                  (catch-up until the pay day), and paid cycles are closed once the query window ends with no open queries.
+                  Branch-wise cycles are created by the branch&apos;s Branch Admin (or the System Admin, with HR notified, when a
+                  branch has none). Attendance approval, payroll processing, payslip dispatch and Mark Paid stay manual.
+                  A cycle cancelled by HR is never recreated.
+                </div>
+                <div style={{ maxWidth: 260 }}>
+                  <label className="block text-[12px] font-semibold mb-1" style={{ color: "var(--on-bg)" }} htmlFor="auto-cycle-mode">Create cycles</label>
+                  <select
+                    id="auto-cycle-mode"
+                    value={draft.auto_cycle_mode ?? ""}
+                    onChange={e => set("auto_cycle_mode", e.target.value as AutoCycleMode)}
+                    className="w-full rounded-lg border border-[var(--outline-v)] text-sm px-3 py-2 text-[var(--on-bg)] bg-transparent focus:outline-none focus:ring-2 focus:ring-[var(--primary-c)]"
+                  >
+                    {(Object.keys(AUTO_CYCLE_MODE_LABELS) as AutoCycleMode[]).map(m => (
+                      <option key={m || "off"} value={m}>{AUTO_CYCLE_MODE_LABELS[m]}</option>
+                    ))}
+                  </select>
                 </div>
               </div>
 

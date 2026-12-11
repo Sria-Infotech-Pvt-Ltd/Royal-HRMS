@@ -3,13 +3,16 @@ from __future__ import annotations
 
 import datetime
 import io
+import re
 import zipfile
 from unittest import mock
 
 from django.core.cache import cache
 from django.core.files.storage import InMemoryStorage
 from django.core.files.uploadedfile import SimpleUploadedFile
-from django.test import TestCase
+from django.conf import settings
+from django.db import connection
+from django.test import TestCase, override_settings
 from django.urls import reverse
 from django.utils import timezone
 from rest_framework.test import APIClient
@@ -20,7 +23,7 @@ from apps.accounts.tests import _login
 from apps.assessments.models import Assessment, AssessmentItem, AssessmentSection, CandidateAssignment
 from apps.assessments.scoring import score_answers, section_weighted_score
 from apps.notifications.models import Notification
-from apps.training import services, validation
+from apps.training import services, storage as tstorage, validation
 from apps.training.models import (
     TrainingAssessmentAttempt, TrainingAssignment, TrainingCourse, TrainingMaterial, TrainingMaterialProgress,
 )
@@ -74,7 +77,7 @@ class Base(TestCase):
         self.course = TrainingCourse.objects.create(title='Safety Basics', created_by=self.hr)
 
     def api(self, user):
-        cl = APIClient()
+        cl = APIClient(HTTP_ORIGIN=settings.FRONTEND_URL)       # requests come from the app's own pages
         _login(cl, user.email)
         return cl
 
@@ -793,3 +796,811 @@ class AuditFixTests(Base):
         self.video()
         a = self.my_assignment()
         self.assertFalse(services.assessment_state(a)['unlocked'])
+
+
+
+# ── MinIO storage for newly uploaded training videos ──────────────────────────
+
+def _box(kind: bytes, payload: bytes = b'') -> bytes:
+    return (8 + len(payload)).to_bytes(4, 'big') + kind + payload
+
+
+MDAT_PAYLOAD = bytes(range(256)) * 2                # recognisable media bytes: chunk n starts at n * 128
+CHUNKS = 4
+
+
+def mp4(*, faststart=True, video=b'avc1', audio=b'mp4a', moov=True, table=b'stco', tail=b'') -> bytes:
+    """A minimal MP4: ftyp, moov (one track per codec, each with a chunk offset table pointing
+    into mdat) and mdat — index first, or at the end like most screen recorders."""
+    ftyp = _box(b'ftyp', b'isom\x00\x00\x02\x00isomiso2avc1mp41')
+    mdat = _box(b'mdat', MDAT_PAYLOAD)
+
+    def index(media_start):
+        def trak(fmt):
+            stsd = _box(b'stsd', b'\x00' * 4 + (1).to_bytes(4, 'big') + _box(fmt, b'\x00' * 16))
+            width = 4 if table == b'stco' else 8
+            offsets = b''.join((media_start + n * 128).to_bytes(width, 'big') for n in range(CHUNKS))
+            chunk_table = _box(table, b'\x00' * 4 + CHUNKS.to_bytes(4, 'big') + offsets) if table else b''
+            return _box(b'trak', _box(b'mdia', _box(b'minf', _box(b'stbl', stsd + chunk_table))))
+        return _box(b'moov', _box(b'mvhd', b'\x00' * 100) + trak(video) + (trak(audio) if audio else b''))
+
+    if not moov:
+        return ftyp + mdat + tail
+    size = len(index(0))
+    if faststart:
+        return ftyp + index(len(ftyp) + size + 8) + mdat + tail
+    return ftyp + mdat + index(len(ftyp) + 8) + tail
+
+
+def chunk_bytes(data: bytes) -> list[bytes]:
+    """The 16 bytes each chunk offset of the file points at (every table, every track)."""
+    found = []
+    moov = next((o, n) for k, o, n in validation._mp4_top_boxes(SimpleUploadedFile('x.mp4', data)) if k == b'moov')
+    validation._shift_chunk_offsets(data[moov[0]:moov[0] + moov[1]], lambda o: (found.append(o), o)[1])
+    return [data[o:o + 16] for o in found]
+
+
+MINIO_SETTINGS = dict(
+    TRAINING_VIDEO_STORAGE='minio', TRAINING_MINIO_VIDEO_MAX_MB=500, MINIO_ENDPOINT_URL='http://127.0.0.1:9000',
+    MINIO_PUBLIC_URL='https://storage.test', MINIO_TRAINING_BUCKET='royalhrms-training',
+    MINIO_ACCESS_KEY='test-access', MINIO_SECRET_KEY='test-secret', MINIO_REGION='us-east-1',
+    MINIO_SIGNED_URL_TTL_SECONDS=1800,
+)
+
+
+@override_settings(**MINIO_SETTINGS)
+class MinioVideoTests(Base):
+    """Internal client mocked (upload / delete); the public client is a real boto3 client, which signs
+    locally without any network request — so the signed URL itself is checked."""
+
+    def setUp(self):
+        super().setUp()
+        self.s3 = mock.MagicMock(name='internal-s3')
+        real = tstorage._make_client
+
+        def make(endpoint, access, secret, region):
+            return self.s3 if endpoint == MINIO_SETTINGS['MINIO_ENDPOINT_URL'] else real(endpoint, access, secret,
+                                                                                         region)
+        p = mock.patch.object(tstorage, '_make_client', side_effect=make)
+        p.start()
+        self.addCleanup(p.stop)
+        self.prefix = f'{connection.schema_name}/training/videos/'
+
+    def upload(self, data=None, name='intro.mp4', user=None, client=None):
+        return (client or self.api(user or self.hr)).post(
+            reverse('training-materials', args=[self.course.pk]),
+            {'material_type': 'video', 'title': 'Induction', 'duration_seconds': 120,
+             'file': SimpleUploadedFile(name, mp4() if data is None else data)}, format='multipart')
+
+    def minio_video(self, **kw):
+        kw.setdefault('duration_seconds', 100)
+        return TrainingMaterial.objects.create(course=self.course, title='Induction', order=3, material_type='video',
+                                               file_format='mp4', video_object_key=f'{self.prefix}{"a" * 32}.mp4', **kw)
+
+    def source(self, m, user):
+        return self.api(user).get(reverse('training-material-video', args=[m.pk]))
+
+    # Upload ──
+
+    def test_upload_goes_to_minio_under_the_company_prefix(self):
+        resp = self.upload()
+        self.assertEqual(resp.status_code, 201, resp.data)
+        self.assertEqual(resp.data['data']['video_storage'], 'minio')
+        m = TrainingMaterial.objects.get(pk=resp.data['data']['id'])
+        self.assertRegex(m.video_object_key, '^' + re.escape(self.prefix) + r'[0-9a-f]{32}\.mp4$')
+        self.assertFalse(m.video_file)                                          # nothing on Cloudinary
+        self.assertEqual((m.file_format, m.original_name), ('mp4', 'intro.mp4'))
+        self.assertNotIn(m.video_object_key, str(resp.data))                    # the key is never exposed
+        self.s3.upload_fileobj.assert_called_once()
+        args, kwargs = self.s3.upload_fileobj.call_args
+        self.assertEqual(args[1:], ('royalhrms-training', m.video_object_key))
+        self.assertEqual(kwargs['ExtraArgs']['ContentType'], 'video/mp4')
+        self.assertEqual(kwargs['ExtraArgs']['ContentDisposition'], 'inline')
+        cfg = kwargs['Config']                                                  # bounded-memory multipart
+        self.assertEqual((cfg.multipart_chunksize, cfg.max_concurrency), (16 * 1024 * 1024, 2))
+        self.assertFalse(hasattr(args[0], 'decode'))                            # a file object, not bytes
+        detail = self.api(self.hr).get(reverse('training-course-detail', args=[self.course.pk])).data['data']
+        self.assertEqual(detail['video_upload'], {'max_mb': 500, 'formats': ['mp4']})
+
+    def test_each_upload_gets_its_own_key(self):
+        keys = {TrainingMaterial.objects.get(pk=self.upload().data['data']['id']).video_object_key for _ in range(2)}
+        self.assertEqual(len(keys), 2)
+
+    def test_size_limit_is_configurable(self):
+        with override_settings(TRAINING_MINIO_VIDEO_MAX_MB=1):
+            resp = self.upload(mp4() + b'\x00' * (1024 * 1024))
+            self.assertEqual(resp.status_code, 400)
+            self.assertIn('1 MB or smaller', resp.data['message'])
+            detail = self.api(self.hr).get(reverse('training-course-detail', args=[self.course.pk])).data['data']
+            self.assertEqual(detail['video_upload']['max_mb'], 1)
+        self.s3.upload_fileobj.assert_not_called()
+
+    def test_invalid_content_and_formats(self):
+        cases = [
+            ('clip.webm', b'\x1a\x45\xdf\xa3' + b'\x00' * 64, 'Upload an MP4'),
+            ('clip.mov', mp4(), 'Upload an MP4'),
+            ('fake.mp4', b'MZ\x90\x00 not a video at all', 'not a valid MP4'),
+            ('fragmented.mp4', mp4(faststart=False, tail=_box(b'moof', b'\x00' * 8)), 'Fast start'),
+            ('no-table.mp4', mp4(faststart=False, table=b''), 'Fast start'),
+            ('no-index.mp4', mp4(moov=False), 'damaged'),
+            ('hevc.mp4', mp4(video=b'hvc1'), 'H.264'),
+            ('silent.mp4', mp4(video=b'mp4v'), 'H.264'),
+            ('ac3.mp4', mp4(audio=b'ac-3'), 'AAC'),
+            ('broken.mp4', mp4(moov=False)[:-200], 'damaged'),
+            ('empty.mp4', b'', 'empty'),
+        ]
+        for name, data, msg in cases:
+            with self.subTest(name=name):
+                resp = self.upload(data, name=name)
+                self.assertEqual(resp.status_code, 400, resp.data)
+                self.assertIn(msg, resp.data['message'])
+        self.s3.upload_fileobj.assert_not_called()
+        self.assertFalse(TrainingMaterial.objects.exists())
+
+    def stored_bytes(self):
+        """Capture what is sent to MinIO (the mocked upload reads the file object it is given)."""
+        sent = {}
+
+        def capture(fileobj, bucket, key, **kw):
+            sent['data'] = fileobj.read()
+            sent['closed_after'] = fileobj
+        self.s3.upload_fileobj.side_effect = capture
+        return sent
+
+    def test_index_at_the_end_is_moved_to_the_front(self):
+        for table in (b'stco', b'co64'):
+            with self.subTest(table=table):
+                original = mp4(faststart=False, table=table)
+                sent = self.stored_bytes()
+                resp = self.upload(original)
+                self.assertEqual(resp.status_code, 201, resp.data)
+                stored = sent['data']
+                self.assertEqual(len(stored), len(original))                       # nothing re-encoded or lost
+                kinds = [k for k, _o, _n in validation._mp4_top_boxes(SimpleUploadedFile('s.mp4', stored))]
+                self.assertEqual(kinds, [b'ftyp', b'moov', b'mdat'])
+                self.assertEqual(chunk_bytes(stored), chunk_bytes(original))        # every chunk still found
+                self.assertIn(MDAT_PAYLOAD, stored)                                 # media bytes unchanged
+                self.assertTrue(validation.validate_minio_video(SimpleUploadedFile('s.mp4', stored)).faststart)
+                self.assertTrue(sent['closed_after'].closed)                       # temporary file removed
+                m = TrainingMaterial.objects.get(pk=resp.data['data']['id'])
+                self.assertEqual(m.file_size, len(original))
+                log = AuditLog.objects.filter(action='training_material_added').latest('created_at')
+                self.assertTrue(log.changes['optimized_for_streaming'])
+
+    def test_already_streamable_video_is_stored_as_is(self):
+        original = mp4()
+        sent = self.stored_bytes()
+        self.assertEqual(self.upload(original).status_code, 201)
+        self.assertEqual(sent['data'], original)
+        log = AuditLog.objects.filter(action='training_material_added').latest('created_at')
+        self.assertFalse(log.changes['optimized_for_streaming'])
+
+    def test_data_after_the_index_keeps_its_place(self):
+        original = mp4(faststart=False, tail=_box(b'free', b'\x07' * 32))
+        sent = self.stored_bytes()
+        self.assertEqual(self.upload(original).status_code, 201)
+        self.assertEqual(sent['data'][-40:], original[-40:])
+        self.assertEqual(chunk_bytes(sent['data']), chunk_bytes(original))
+
+    def test_temporary_file_removed_when_storage_fails(self):
+        made = []
+        real = validation.tempfile.TemporaryFile
+
+        def track(*a, **kw):
+            made.append(real(*a, **kw))
+            return made[-1]
+        self.s3.upload_fileobj.side_effect = RuntimeError('storage down')
+        with mock.patch.object(validation.tempfile, 'TemporaryFile', side_effect=track):
+            resp = self.upload(mp4(faststart=False))
+        self.assertEqual(resp.status_code, 502)
+        self.assertEqual(len(made), 1)
+        self.assertTrue(made[0].closed)
+        self.assertFalse(TrainingMaterial.objects.exists())
+
+    def test_disk_error_while_preparing_is_reported(self):
+        with mock.patch.object(validation.tempfile, 'TemporaryFile', side_effect=OSError('No space left on device')):
+            resp = self.upload(mp4(faststart=False))
+        self.assertEqual(resp.status_code, 503)
+        self.assertIn('prepared for streaming', resp.data['message'])
+        self.s3.upload_fileobj.assert_not_called()
+        self.assertFalse(TrainingMaterial.objects.exists())
+
+    def test_relocation_copies_in_bounded_chunks(self):
+        reads = []
+        inner = SimpleUploadedFile('big.mp4', mp4(faststart=False))
+
+        class Tracked:                                     # records every read size
+            name, size = inner.name, inner.size
+
+            def seek(self, n):
+                return inner.seek(n)
+
+            def read(self, n=-1):
+                reads.append(n)
+                return inner.read(n)
+        upload = Tracked()
+        with mock.patch.object(validation, '_COPY_CHUNK', 64):
+            layout = validation.validate_minio_video(upload)
+            reads.clear()
+            with validation.faststart_file(upload, layout) as out:
+                out.read()
+        self.assertTrue(reads)
+        self.assertTrue(all(0 < n <= 64 for n in reads), reads)                # never the whole file at once
+
+    def test_video_without_audio_is_accepted(self):
+        self.assertEqual(self.upload(mp4(audio=None)).status_code, 201)
+
+    def test_public_schema_is_refused(self):
+        with mock.patch.object(tstorage, '_tenant_schema', return_value='public'):
+            resp = self.upload()
+            with self.assertRaises(tstorage.MinioVideoError):
+                tstorage.new_video_key()
+        self.assertEqual(resp.status_code, 400)
+        self.assertIn('company account', resp.data['message'])
+        self.s3.upload_fileobj.assert_not_called()
+
+    def test_failed_upload_does_not_fall_back_to_cloudinary(self):
+        self.s3.upload_fileobj.side_effect = RuntimeError('connection reset')
+        resp = self.upload()
+        self.assertEqual(resp.status_code, 502)
+        self.assertIn('could not be uploaded', resp.data['message'])
+        self.assertFalse(TrainingMaterial.objects.exists())
+        self.assertEqual(self.storage.listdir('')[1], [])                     # nothing sent to Cloudinary
+        key = self.s3.upload_fileobj.call_args.args[2]
+        self.s3.delete_object.assert_called_once_with(Bucket='royalhrms-training', Key=key)   # leftovers removed
+
+    def test_database_failure_removes_the_uploaded_object(self):
+        cl = self.api(self.hr)
+        cl.raise_request_exception = False
+        with mock.patch('apps.training.views._audit', side_effect=RuntimeError('db down')):
+            resp = self.upload(client=cl)
+        self.assertEqual(resp.status_code, 500)
+        self.assertFalse(TrainingMaterial.objects.exists())                    # rolled back
+        key = self.s3.upload_fileobj.call_args.args[2]
+        self.s3.delete_object.assert_called_once_with(Bucket='royalhrms-training', Key=key)
+
+    # Playback ──
+
+    def test_signed_url_only_for_allowed_users(self):
+        m = self.minio_video()
+        self.assign()
+        resp = self.source(m, self.emp)
+        self.assertEqual(resp.status_code, 200, resp.data)
+        url = resp.data['data']['url']
+        self.assertTrue(url.startswith(f'https://storage.test/royalhrms-training/{m.video_object_key}?'), url)
+        self.assertIn('X-Amz-Expires=1800', url)
+        self.assertIn('X-Amz-Signature=', url)
+        self.assertEqual((resp.data['data']['expires_in'], resp.data['data']['content_type']), (1800, 'video/mp4'))
+        self.assertEqual(resp['Cache-Control'], 'private, no-store')
+        self.assertEqual(self.source(m, self.hr).status_code, 200)              # course manager
+        for outsider in (self.emp2, self.mgr):                                  # not assigned / view-only
+            with self.subTest(user=outsider.email):
+                self.assertEqual(self.source(m, outsider).status_code, 404)
+        m.refresh_from_db()
+        self.assertNotIn('X-Amz', m.video_object_key)                           # links are never stored
+        self.s3.get_object.assert_not_called()
+
+    def test_signed_url_lifetime_is_configurable(self):
+        m = self.minio_video()
+        with override_settings(MINIO_SIGNED_URL_TTL_SECONDS=600):
+            resp = self.source(m, self.hr)
+        self.assertIn('X-Amz-Expires=600', resp.data['data']['url'])
+        self.assertEqual(resp.data['data']['expires_in'], 600)
+        first, second = (self.source(m, self.hr).data['data']['url'] for _ in range(2))
+        self.assertTrue(first and second)                                       # a fresh link on every request
+
+    def test_minio_video_is_never_streamed_through_the_server(self):
+        m = self.minio_video()
+        self.assign()
+        resp = self.api(self.emp).get(reverse('training-material-file', args=[m.pk]), HTTP_RANGE='bytes=0-9')
+        self.assertEqual(resp.status_code, 409)
+        self.s3.get_object.assert_not_called()
+        self.s3.download_fileobj.assert_not_called()
+
+    def test_archived_material_or_course(self):
+        m = self.minio_video()
+        self.assign()
+        m.is_archived = True
+        m.save()
+        self.assertEqual(self.source(m, self.emp).status_code, 404)
+        m.is_archived = False
+        m.save()
+        self.course.archived_at = timezone.now()
+        self.course.save()
+        self.assertEqual(self.source(m, self.emp).status_code, 404)
+
+    def test_other_company_keys_are_never_signed_or_deleted(self):
+        m = self.minio_video()
+        for key in (f'tenant_other/training/videos/{"b" * 32}.mp4', f'{self.prefix}../../tenant_other/x.mp4',
+                    f'{self.prefix}{"b" * 32}.mp4/../../other.mp4', f'{self.prefix}notes.txt'):
+            with self.subTest(key=key):
+                TrainingMaterial.objects.filter(pk=m.pk).update(video_object_key=key)
+                self.assertEqual(self.source(m, self.hr).status_code, 404)
+                self.assertFalse(tstorage.delete_video(key))
+        with self.captureOnCommitCallbacks(execute=True):
+            self.assertEqual(self.api(self.hr).delete(reverse('training-material-detail', args=[m.pk])).status_code,
+                             200)
+        self.s3.delete_object.assert_not_called()
+
+    def test_induction_new_joiner_can_watch(self):
+        m = self.minio_video()
+        TrainingAssignment.objects.create(course=self.course, employee=self.emp2, source='onboarding')
+        self.assertEqual(self.source(m, self.emp2).status_code, 200)
+
+    def test_existing_cloudinary_video_still_plays_when_minio_is_on(self):
+        old = self.video()                                     # uploaded before MinIO (Cloudinary field)
+        self.assign()
+        out = self.api(self.emp).get(reverse('training-my-detail', args=[
+            TrainingAssignment.objects.get(employee=self.emp).pk])).data['data']
+        self.assertEqual({x['id']: x['video_storage'] for x in out['materials']}[str(old.pk)], 'cloudinary')
+        resp = self.source(old, self.emp)
+        self.assertEqual((resp.status_code, resp.data['data']['url']), (200, None))   # legacy path (no signer here)
+        streamed = self.api(self.emp).get(reverse('training-material-file', args=[old.pk]), HTTP_RANGE='bytes=0-9')
+        self.assertEqual(streamed.status_code, 206)
+        self.s3.upload_fileobj.assert_not_called()
+
+    # Delete ──
+
+    def test_material_object_deleted_only_after_commit(self):
+        m = self.minio_video()
+        key = m.video_object_key
+        with self.captureOnCommitCallbacks(execute=False) as callbacks:
+            resp = self.api(self.hr).delete(reverse('training-material-detail', args=[m.pk]))
+        self.assertEqual(resp.status_code, 200)
+        self.assertFalse(TrainingMaterial.objects.filter(pk=m.pk).exists())
+        self.s3.delete_object.assert_not_called()                              # not before commit
+        self.assertEqual(len(callbacks), 1)
+        callbacks[0]()
+        self.s3.delete_object.assert_called_once_with(Bucket='royalhrms-training', Key=key)
+
+    def test_failed_database_delete_keeps_the_object(self):
+        m = self.minio_video()
+        cl = self.api(self.hr)
+        cl.raise_request_exception = False
+        with self.captureOnCommitCallbacks(execute=True), \
+                mock.patch.object(TrainingMaterial, 'delete', side_effect=RuntimeError('db down')):
+            resp = cl.delete(reverse('training-material-detail', args=[m.pk]))
+        self.assertEqual(resp.status_code, 500)
+        self.assertTrue(TrainingMaterial.objects.filter(pk=m.pk).exists())
+        self.s3.delete_object.assert_not_called()
+
+    def test_material_with_progress_is_archived_and_object_kept(self):
+        m = self.minio_video()
+        self.assign()
+        a = TrainingAssignment.objects.get(employee=self.emp)
+        TrainingMaterialProgress.objects.create(assignment=a, material=m, opened_at=timezone.now())
+        with self.captureOnCommitCallbacks(execute=True):
+            self.api(self.hr).delete(reverse('training-material-detail', args=[m.pk]))
+        m.refresh_from_db()
+        self.assertTrue(m.is_archived)
+        self.s3.delete_object.assert_not_called()
+
+    def test_course_delete_removes_minio_and_cloudinary_files(self):
+        old, new = self.video(), self.minio_video()
+        old_name = old.video_file.name
+        self.assertTrue(self.storage.exists(old_name))
+        with self.captureOnCommitCallbacks(execute=True):
+            resp = self.api(self.hr).delete(reverse('training-course-detail', args=[self.course.pk]))
+        self.assertEqual(resp.data['data'], {'archived': False})
+        self.assertFalse(self.storage.exists(old_name))                        # Cloudinary file, as before
+        self.s3.delete_object.assert_called_once_with(Bucket='royalhrms-training', Key=new.video_object_key)
+
+    def test_course_with_history_is_archived_and_objects_kept(self):
+        self.minio_video()
+        self.assign()
+        with self.captureOnCommitCallbacks(execute=True):
+            resp = self.api(self.hr).delete(reverse('training-course-detail', args=[self.course.pk]))
+        self.assertEqual(resp.data['data'], {'archived': True})
+        self.s3.delete_object.assert_not_called()
+
+    def test_failed_storage_delete_after_commit_is_logged_not_raised(self):
+        m = self.minio_video()
+        self.s3.delete_object.side_effect = RuntimeError('storage down')
+        with self.assertLogs('apps.training.storage', level='ERROR') as logs, \
+                self.captureOnCommitCallbacks(execute=True):
+            resp = self.api(self.hr).delete(reverse('training-material-detail', args=[m.pk]))
+        self.assertEqual(resp.status_code, 200)
+        self.assertIn('manual cleanup', '\n'.join(logs.output))
+
+    def test_unconfigured_storage_fails_clearly(self):
+        with override_settings(MINIO_SECRET_KEY=''):
+            resp = self.upload()
+        self.assertEqual(resp.status_code, 400)
+        self.assertIn('not configured', resp.data['message'])
+        self.assertFalse(TrainingMaterial.objects.exists())
+
+
+class UploadOriginTests(Base):
+    """CSRF guard on material uploads (cookie-only requests must come from the app's own origin)."""
+
+    def post(self, cl, **headers):
+        return cl.post(reverse('training-materials', args=[self.course.pk]),
+                       {'material_type': 'document', 'title': 'Policy', 'file': SimpleUploadedFile('p.pdf', PDF)},
+                       format='multipart', **headers)
+
+    def bare(self, user=None):
+        """Logged in (cookie), but no default Origin header."""
+        cl = APIClient()
+        _login(cl, (user or self.hr).email)
+        return cl
+
+    @override_settings(FRONTEND_URL='https://royalhrms.test', CSRF_TRUSTED_ORIGINS=['https://*.partner.test'],
+                       CORS_ALLOWED_ORIGINS=['https://admin.royalhrms.test'])
+    def test_cookie_uploads_need_a_trusted_origin(self):
+        cl = self.bare()
+        allowed = [{'HTTP_ORIGIN': 'https://royalhrms.test'}, {'HTTP_ORIGIN': 'https://ROYALHRMS.test/'},
+                   {'HTTP_ORIGIN': 'https://admin.royalhrms.test'}, {'HTTP_ORIGIN': 'https://hr.partner.test'},
+                   {'HTTP_REFERER': 'https://royalhrms.test/dashboard/training/1'}]
+        for headers in allowed:
+            with self.subTest(**headers):
+                self.assertEqual(self.post(cl, **headers).status_code, 201)
+        refused = [{'HTTP_ORIGIN': 'https://evil.example'}, {'HTTP_ORIGIN': 'https://storage.royalhrms.test'},
+                   {'HTTP_ORIGIN': 'http://royalhrms.test'}, {'HTTP_ORIGIN': 'https://royalhrms.test.evil.example'},
+                   {'HTTP_ORIGIN': 'https://partner.test'}, {'HTTP_ORIGIN': 'null'},
+                   {'HTTP_REFERER': 'https://evil.example/page'}, {}]
+        before = TrainingMaterial.objects.count()
+        for headers in refused:
+            with self.subTest(**headers):
+                resp = self.post(cl, **headers)
+                self.assertEqual(resp.status_code, 403)
+                self.assertIn('Royal HRMS website', resp.data['message'])
+        self.assertEqual(TrainingMaterial.objects.count(), before)              # nothing stored
+
+    def test_bearer_requests_are_not_affected(self):
+        cl = self.bare()
+        token = cl.cookies['royal_access_token'].value
+        # Mobile app / Next.js proxy: Authorization header (plus the cookie), no Origin header.
+        self.assertEqual(self.post(cl, HTTP_AUTHORIZATION=f'Bearer {token}').status_code, 201)
+
+    def test_permission_check_still_applies(self):
+        self.assertEqual(self.post(self.api(self.emp)).status_code, 403)
+        resp = self.post(self.api(self.emp))
+        self.assertNotIn('Royal HRMS website', resp.data['message'])            # refused for permission
+
+
+class CloudinaryDefaultVideoTests(Base):
+    """Without TRAINING_VIDEO_STORAGE=minio, uploads behave exactly as before."""
+
+    def test_default_flag_keeps_cloudinary_uploads(self):
+        self.assertFalse(tstorage.minio_enabled())
+        resp = self.api(self.hr).post(reverse('training-materials', args=[self.course.pk]), {
+            'material_type': 'video', 'title': 'Old way', 'duration_seconds': 60,
+            'file': SimpleUploadedFile('v.webm', b'\x1a\x45\xdf\xa3' + b'\x00' * 64)}, format='multipart')
+        self.assertEqual(resp.status_code, 201, resp.data)
+        m = TrainingMaterial.objects.get(pk=resp.data['data']['id'])
+        self.assertTrue(m.video_file)
+        self.assertEqual((m.video_object_key, resp.data['data']['video_storage']), ('', 'cloudinary'))
+        detail = self.api(self.hr).get(reverse('training-course-detail', args=[self.course.pk])).data['data']
+        self.assertEqual(detail['video_upload'], {'max_mb': 9, 'formats': ['mp4', 'webm']})
+
+
+
+# ── "Block Clock-in Until Completion" ─────────────────────────────────────────
+
+class TrainingClockInBlockTests(Base):
+    """A mandatory course with block_clock_in blocks clock-in from the day after the
+    assignment's due date until the course is completed (assessment passed), the due
+    date is extended, or the course is deactivated / archived / unassigned. Clock-out
+    always works. Corrections can't get round it; HR overrides need a reason and are
+    audited. Past blocked dates stay blocked after the block lifts."""
+
+    def setUp(self):
+        super().setUp()
+        from apps.hrms.models import REQ_APPROVED, WorkFromHomeRequest
+        p = mock.patch('apps.tenants.models.Client.has_module', side_effect=lambda key: True)
+        p.start()
+        self.addCleanup(p.stop)
+        self.today = timezone.localdate()
+        self.course.is_mandatory = True
+        self.course.block_clock_in = True
+        self.course.assessment = self.assessment(max_attempts=2)
+        self.course.save()
+        self.d = self.doc()
+        self.assign(due_date=self.today)
+        self.a = TrainingAssignment.objects.get(employee=self.emp)
+        for u in (self.emp, self.emp2):          # approved WFH today: a punch needs no office geofence
+            WorkFromHomeRequest.objects.create(employee=u, start_date=self.today, end_date=self.today,
+                                               latitude=17.385044, longitude=78.486671, status=REQ_APPROVED)
+        self.att_hr = make_user('tr.atthr@test.com', employee_id='TAH', full_name='Att HR', branch='North',
+                                onboarding_status='complete',
+                                role=make_role('tr_att_hr', permission_codenames=[
+                                    'attendance.create', 'attendance.edit', 'attendance.view', 'settings.edit']))
+
+    # helpers
+    def overdue(self, days=1):
+        TrainingAssignment.objects.filter(pk=self.a.pk).update(due_date=self.today - datetime.timedelta(days=days))
+        self.a.refresh_from_db()
+
+    def punch(self, user=None, kind='IN', mode='wfh'):
+        return self.api(user or self.emp).post(reverse('attendance-punch'), {
+            'punch_type': kind, 'attendance_mode': mode, 'latitude': 17.385044, 'longitude': 78.486671},
+            format='json')
+
+    def block(self, user=None):
+        return self.api(user or self.emp).get(reverse('attendance-today')).data['data']['training_block']
+
+    def windows(self):
+        return list(AuditLog.objects.filter(action=services.BLOCK_WINDOW_ACTION, object_id=str(self.emp.pk))
+                    .values_list('changes', flat=True))
+
+    def finish_materials(self):
+        services.record_open(self.a, self.d)
+        services.confirm_material(self.a, self.d)
+
+    def answers(self, right):
+        return {str(q.id): ('a' if n < right else 'b') for n, q in enumerate(self.q)}
+
+    def attempt(self, right):
+        cl = self.api(self.emp)
+        cl.post(reverse('training-my-assessment', args=[self.a.pk, 'start']), format='json')
+        return cl.post(reverse('training-my-assessment', args=[self.a.pk, 'submit']),
+                       {'answers': self.answers(right)}, format='json')
+
+    # due date
+    def test_not_blocked_until_the_due_date_has_passed(self):
+        self.assertEqual(self.block(), [])
+        self.assertEqual(self.punch().status_code, 200)                       # due today: allowed
+
+    def test_blocked_after_due_date_in_every_mode_with_popup_details(self):
+        self.overdue()
+        info = self.block()
+        self.assertEqual([(b['course_title'], b['reason']) for b in info], [('Safety Basics', 'Not started.')])
+        for mode in ('wfh', 'office', 'field', 'client_location'):
+            r = self.punch(mode=mode)
+            self.assertEqual(r.status_code, 403, (mode, r.data))
+            self.assertTrue(r.data['data']['training_blocked'])
+            self.assertEqual(r.data['data']['courses'][0]['course_title'], 'Safety Basics')
+            self.assertIn('Clock-in is blocked', r.data['message'])
+        self.assertEqual(self.api(self.emp).get(reverse('training-my')).status_code, 200)   # still reachable
+        self.assertEqual(self.punch(self.emp2).status_code, 200)               # not assigned: unaffected
+
+    def test_no_due_date_optional_course_and_unticked_box_never_block(self):
+        TrainingAssignment.objects.filter(pk=self.a.pk).update(due_date=None)
+        self.assertEqual(self.block(), [])
+        self.overdue()
+        TrainingCourse.objects.filter(pk=self.course.pk).update(block_clock_in=False)
+        self.assertEqual(self.block(), [])                                     # default for existing courses
+        TrainingCourse.objects.filter(pk=self.course.pk).update(block_clock_in=True, is_mandatory=False)
+        self.assertEqual(self.block(), [])
+
+    def test_checkbox_rules_and_permissions(self):
+        url = reverse('training-course-detail', args=[self.course.pk])
+        new = self.api(self.hr).post(reverse('training-courses'), {'title': 'Optional', 'block_clock_in': True},
+                                     format='json')
+        self.assertEqual(new.status_code, 400)
+        self.assertIn('Only a mandatory course', new.data['message'])
+        ok = self.api(self.hr).post(reverse('training-courses'),
+                                    {'title': 'Fire drill', 'is_mandatory': True, 'block_clock_in': True}, format='json')
+        self.assertEqual((ok.status_code, ok.data['data']['block_clock_in']), (201, True))
+        plain = self.api(self.hr).post(reverse('training-courses'), {'title': 'Plain', 'is_mandatory': True},
+                                       format='json')
+        self.assertFalse(plain.data['data']['block_clock_in'])                 # off unless ticked
+        self.assertEqual(self.api(self.emp).patch(url, {'block_clock_in': False}, format='json').status_code, 403)
+        self.overdue()
+        r = self.api(self.hr).patch(url, {'is_mandatory': False}, format='json')  # made optional: stops blocking
+        self.assertEqual((r.status_code, r.data['data']['block_clock_in']), (200, False))
+        self.assertEqual(self.block(), [])
+        self.assertEqual(self.windows()[0]['reason'], 'blocking_turned_off')
+
+    # assessment
+    def test_assessment_pending_failed_reset_and_pass(self):
+        self.overdue(days=3)
+        self.finish_materials()
+        self.assertIn('Assessment pending', self.block()[0]['reason'])
+        self.attempt(1)
+        self.assertIn('not passed yet', self.block()[0]['reason'])
+        self.attempt(0)                                                        # attempts used up
+        self.a.refresh_from_db()
+        self.assertEqual(self.a.status, 'failed')
+        self.assertIn('contact HR', self.block()[0]['reason'])
+        self.api(self.hr).post(reverse('training-assignment-reset', args=[self.a.pk]))
+        self.assertEqual(len(self.block()), 1)                                 # reset alone does not lift it
+        self.assertEqual(self.punch().status_code, 403)
+        self.attempt(3)                                                        # passed → completed
+        self.assertEqual(self.block(), [])
+        self.assertEqual(self.punch().status_code, 200)
+        w = self.windows()
+        self.assertEqual(len(w), 1)
+        self.assertEqual((w[0]['from'], w[0]['to'], w[0]['reason']),
+                         ((self.today - datetime.timedelta(days=2)).isoformat(), self.today.isoformat(), 'completed'))
+
+    def test_multiple_blocking_courses_all_must_be_completed(self):
+        other = TrainingCourse.objects.create(title='Data Privacy', is_mandatory=True, block_clock_in=True,
+                                              created_by=self.hr)
+        self.doc(course=other)
+        services.assign_course(other, [self.emp], assigned_by=self.hr, due_date=self.today)
+        TrainingAssignment.objects.filter(employee=self.emp).update(due_date=self.today - datetime.timedelta(days=1))
+        self.assertEqual({b['course_title'] for b in self.block()}, {'Safety Basics', 'Data Privacy'})
+        self.course.block_clock_in = False                                     # one course stops blocking
+        self.api(self.hr).patch(reverse('training-course-detail', args=[self.course.pk]),
+                                {'block_clock_in': False}, format='json')
+        self.assertEqual([b['course_title'] for b in self.block()], ['Data Privacy'])
+
+    def test_already_clocked_in_can_clock_out(self):
+        self.assertEqual(self.punch().status_code, 200)                       # not blocked yet
+        self.overdue()
+        self.assertEqual(self.punch(kind='OUT').status_code, 200)
+
+    # lifting
+    def test_extend_due_date_deactivate_archive_and_unassign_lift_the_block(self):
+        self.overdue(days=2)
+        url = reverse('training-assignment-extend', args=[self.a.pk])
+        new_due = (self.today + datetime.timedelta(days=7)).isoformat()
+        self.assertEqual(self.api(self.emp).post(url, {'due_date': new_due, 'reason': 'x'}, format='json').status_code,
+                         403)
+        self.assertEqual(self.api(self.hr).post(url, {'due_date': new_due}, format='json').status_code, 400)
+        past = (self.today - datetime.timedelta(days=1)).isoformat()
+        self.assertEqual(self.api(self.hr).post(url, {'due_date': past, 'reason': 'x'}, format='json').status_code, 400)
+        r = self.api(self.hr).post(url, {'due_date': new_due, 'reason': 'On leave last week'}, format='json')
+        self.assertEqual(r.status_code, 200, r.data)
+        self.assertEqual(self.block(), [])
+        self.assertEqual(self.windows()[0]['reason'], 'due_date_extended')
+        self.assertTrue(AuditLog.objects.filter(action='training_due_date_extended').exists())
+        # Deactivate / reactivate / archive, checked on another employee (emp's dates through
+        # today are already recorded by the extension, so nothing new is written for emp today).
+        services.assign_course(self.course, [self.emp2], assigned_by=self.hr, due_date=self.today)
+        TrainingAssignment.objects.filter(employee=self.emp2).update(due_date=self.today - datetime.timedelta(days=2))
+        detail = reverse('training-course-detail', args=[self.course.pk])
+        self.assertEqual(len(self.block(self.emp2)), 1)
+        self.api(self.hr).patch(detail, {'is_active': False}, format='json')
+        self.assertEqual(self.block(self.emp2), [])
+        self.api(self.hr).patch(detail, {'is_active': True}, format='json')
+        self.assertEqual(len(self.block(self.emp2)), 1)                       # blocks again
+        archive = TrainingCourse.objects.create(title='Code of Conduct', is_mandatory=True, block_clock_in=True,
+                                                created_by=self.hr)
+        services.assign_course(archive, [self.south], assigned_by=self.hr, due_date=self.today)
+        TrainingAssignment.objects.filter(employee=self.south).update(due_date=self.today - datetime.timedelta(days=1))
+        self.assertEqual(len(services.clock_in_block(self.south)), 1)
+        self.assertEqual(self.api(self.hr).delete(reverse('training-course-detail', args=[archive.pk]))
+                         .data['data']['archived'], True)
+        self.assertEqual(services.clock_in_block(self.south), [])
+        reasons = {(w.object_id, w.changes['reason']) for w in AuditLog.objects.filter(
+            action=services.BLOCK_WINDOW_ACTION)}
+        self.assertEqual(reasons, {(str(self.emp.pk), 'due_date_extended'), (str(self.emp2.pk), 'course_deactivated'),
+                                   (str(self.south.pk), 'course_archived')})
+        # Blocked dates recorded by the extension stay blocked for corrections.
+        self.assertEqual(services.blocked_courses_on(self.emp, self.today - datetime.timedelta(days=1)),
+                         ['Safety Basics'])
+
+    def test_unassign_lifts_and_keeps_history(self):
+        self.overdue()
+        r = self.api(self.hr).delete(reverse('training-assignment-delete', args=[self.a.pk]))
+        self.assertEqual(r.status_code, 200, r.data)
+        self.assertEqual(self.block(), [])
+        self.assertEqual(services.blocked_courses_on(self.emp, self.today), ['Safety Basics'])
+
+    # corrections and HR overrides
+    def correction(self, day, kind='IN'):
+        body = {'date': day.isoformat(), 'punch_type': kind, 'reason': 'forgot_to_punch'}
+        if kind in ('IN', 'BOTH'):
+            body['correct_in_time'] = '09:30'
+        if kind in ('OUT', 'BOTH'):
+            body['correct_out_time'] = '18:00'
+        return self.api(self.emp).post(reverse('attendance-correction'), body, format='json')
+
+    def test_correction_requests_cannot_bypass_even_after_completion(self):
+        self.overdue(days=3)                                                   # blocked from today-2
+        blocked_day, before = self.today - datetime.timedelta(days=2), self.today - datetime.timedelta(days=4)
+        for kind in ('IN', 'BOTH'):
+            r = self.correction(blocked_day, kind)
+            self.assertEqual(r.status_code, 409, r.data)
+            self.assertIn("clock-in was blocked", r.data['message'])
+        self.assertNotEqual(self.correction(blocked_day, 'OUT').status_code, 409)   # clock-out only: allowed
+        self.assertEqual(self.correction(before, 'IN').status_code, 201)            # before the block
+        self.finish_materials()
+        self.attempt(3)                                                              # completed
+        self.assertEqual(self.correction(self.today - datetime.timedelta(days=1), 'IN').status_code, 409)
+
+    def test_correction_approval_is_an_hr_override_with_remarks(self):
+        from apps.attendance.models import AttendanceCorrection, AttendancePunch
+        self.overdue(days=3)
+        day = self.today - datetime.timedelta(days=1)
+        # An approver who can review corrections but may not record attendance manually.
+        reviewer = make_user('tr.reviewer@test.com', employee_id='TRV', full_name='Reviewer', branch='North',
+                             onboarding_status='complete',
+                             role=make_role('tr_reviewer', permission_codenames=['attendance.create']))
+        by_reviewer = AttendanceCorrection.objects.create(
+            employee=self.emp, date=day, punch_type='IN', requested_in_time=datetime.time(9, 30),
+            reason='forgot_to_punch', status=AttendanceCorrection.STATUS_PENDING, created_by=self.emp,
+            l1_approver=reviewer, l2_approver=None)
+        r = self.api(reviewer).patch(reverse('hr-correction-review', args=[by_reviewer.pk]),
+                                     {'action': 'approve', 'remarks': 'ok'}, format='json')
+        self.assertEqual(r.status_code, 409, r.data)
+        self.assertIn('Only HR can approve', r.data['message'])
+        self.assertFalse(AttendancePunch.objects.filter(employee=self.emp).exists())
+        by_hr = AttendanceCorrection.objects.create(
+            employee=self.emp, date=day - datetime.timedelta(days=1), punch_type='IN',
+            requested_in_time=datetime.time(9, 30), reason='forgot_to_punch',
+            status=AttendanceCorrection.STATUS_L2_PENDING, created_by=self.emp, l2_approver=self.att_hr)
+        url = reverse('hr-correction-review', args=[by_hr.pk])
+        r = self.api(self.att_hr).patch(url, {'action': 'approve'}, format='json')
+        self.assertEqual(r.status_code, 409, r.data)
+        self.assertIn('Enter remarks', r.data['message'])
+        r = self.api(self.att_hr).patch(url, {'action': 'approve', 'remarks': 'Was at the client site'}, format='json')
+        self.assertEqual(r.status_code, 200, r.data)
+        self.assertTrue(AttendancePunch.objects.filter(employee=self.emp, punch_type='IN').exists())
+        log = AuditLog.objects.get(action=services.BLOCK_OVERRIDE_ACTION)
+        self.assertEqual((log.changes['source'], log.changes['reason']), ('correction_approval', 'Was at the client site'))
+
+    def test_hr_manual_entry_is_audited_as_override(self):
+        from apps.attendance.models import AttendanceAuditLog
+        self.overdue(days=3)
+        day = self.today - datetime.timedelta(days=1)
+        body = {'employee_id': str(self.emp.pk), 'date': day.isoformat(), 'status': 'present',
+                'clock_in': '09:30', 'clock_out': '18:00', 'reason': 'Trained offline, records late'}
+        r = self.api(self.att_hr).post(reverse('hr-attendance-create'), body, format='json')
+        self.assertEqual(r.status_code, 201, r.data)
+        self.assertEqual(AuditLog.objects.get(action=services.BLOCK_OVERRIDE_ACTION).changes['source'],
+                         'hr_manual_create')
+        self.assertIn('HR override', AttendanceAuditLog.objects.filter(employee=self.emp).latest('created_at').action)
+        absent = {**body, 'date': (day - datetime.timedelta(days=1)).isoformat(), 'status': 'absent',
+                  'clock_in': None, 'clock_out': None, 'reason': 'No show'}
+        self.assertEqual(self.api(self.att_hr).post(reverse('hr-attendance-create'), absent, format='json')
+                         .status_code, 201)
+        self.assertEqual(AuditLog.objects.filter(action=services.BLOCK_OVERRIDE_ACTION).count(), 1)  # absent: no override
+        r = self.api(self.att_hr).post(reverse('hr-attendance-create'),
+                                       {**body, 'date': self.today.isoformat(), 'reason': '   '}, format='json')
+        self.assertIn(r.status_code, (400, 409))                                # a blank reason never passes
+
+    def test_import_rows_on_blocked_dates_need_an_override_reason(self):
+        from django.core.files.uploadedfile import SimpleUploadedFile
+        self.overdue(days=3)
+        day = (self.today - datetime.timedelta(days=1)).isoformat()
+
+        def upload(**extra):
+            f = SimpleUploadedFile('a.csv', f'employee_id,date,punch_in,punch_out\nTE1,{day},09:00,18:00\n'.encode(),
+                                   content_type='text/csv')
+            return self.api(self.att_hr).post(reverse('hr-attendance-import'), {'file': f, **extra}, format='multipart')
+
+        preview = upload(dry_run='true')
+        self.assertEqual((preview.data['data']['failed'], preview.data['data']['training_override_rows']), (1, 0))
+        self.assertIn('Clock-in was blocked', preview.data['data']['errors'][0]['reason'])
+        self.assertEqual(upload().status_code, 400)                             # nothing imported
+        preview = upload(dry_run='true', override_reason='Device outage, verified')
+        self.assertEqual((preview.data['data']['failed'], preview.data['data']['training_override_rows']), (0, 1))
+        r = upload(override_reason='Device outage, verified')
+        self.assertEqual(r.status_code, 200, r.data)
+        log = AuditLog.objects.get(action=services.BLOCK_OVERRIDE_ACTION)
+        self.assertEqual((log.changes['source'], log.changes['date']), ('import', day))
+
+    def test_invalid_punch_convert_to_clock_in_needs_reason(self):
+        from apps.attendance.models import AttendancePunch
+        from apps.attendance.services_invalid_punch import convert_invalid_punch
+        self.overdue(days=3)
+        day = self.today - datetime.timedelta(days=1)
+        stray = AttendancePunch.objects.create(
+            employee=self.emp, punch_type='OUT', source='manual',
+            punched_at=timezone.make_aware(datetime.datetime.combine(day, datetime.time(18, 0))))
+        with self.assertRaisesRegex(ValueError, 'Enter a reason'):
+            convert_invalid_punch(str(stray.pk), 'IN', '09:30', self.att_hr)
+        convert_invalid_punch(str(stray.pk), 'IN', '09:30', self.att_hr, override_reason='Verified with manager')
+        self.assertEqual(AuditLog.objects.get(action=services.BLOCK_OVERRIDE_ACTION).changes['source'],
+                         'invalid_punch_convert')
+
+    # other channels / company settings
+    def test_voice_clock_in_is_refused_with_the_training_message(self):
+        from django.test import RequestFactory
+        from apps.attendance.models import AttendancePunch
+        from apps.voice_commands.executor_attendance import execute_clock_in
+        self.overdue()
+        request = RequestFactory().post('/')
+        request.user = self.emp
+        out = execute_clock_in(request, 'wfh', latitude=17.385044, longitude=78.486671)
+        self.assertFalse(out.success)
+        self.assertIn('Clock-in is blocked', out.message)
+        self.assertFalse(AttendancePunch.objects.filter(employee=self.emp).exists())
+
+    def test_company_without_the_training_module_is_never_blocked(self):
+        self.overdue()
+        with mock.patch('apps.tenants.models.Client.has_module', side_effect=lambda key: key != 'training'):
+            self.assertEqual(services.clock_in_block(self.emp), [])
+            self.assertEqual(self.punch().status_code, 200)
+
+    def test_absence_alert_mentions_the_training_block(self):
+        from apps.attendance.services_absence import _fire_alert
+        self.overdue()
+        _fire_alert(self.emp, 3, 'manager_only', self.today - datetime.timedelta(days=3))
+        to_mgr = Notification.objects.get(user=self.mgr, title='Absence Alert')
+        self.assertIn('clock-in is blocked because mandatory training is overdue (Safety Basics)', to_mgr.message)
+        self.assertIn('complete your overdue mandatory training',
+                      Notification.objects.get(user=self.emp, title='You Were Marked Absent').message)

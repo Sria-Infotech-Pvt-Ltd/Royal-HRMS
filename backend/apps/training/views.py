@@ -30,6 +30,9 @@ import io
 import logging
 import os
 
+from urllib.parse import urlsplit
+
+from django.conf import settings
 from django.db import transaction
 from django.db.models import Count, Q
 from django.http import HttpResponse
@@ -45,9 +48,13 @@ from core.responses import error, get_client_ip, success
 
 from apps.training import services
 from apps.training.models import TrainingAssignment, TrainingCourse, TrainingMaterial, TrainingMaterialProgress
+from apps.training.storage import (
+    MinioVideoError, delete_video, delete_video_after_commit, minio_enabled, minio_video_max_mb, new_video_key,
+    ensure_minio_ready, signed_url_ttl_seconds, signed_video_url, upload_video,
+)
 from apps.training.validation import (
-    CONTENT_TYPES, TrainingValidationError, parse_external_video, validate_document, validate_thumbnail,
-    validate_video,
+    CONTENT_TYPES, VIDEO_MAX_BYTES, MB, TrainingValidationError, faststart_file, parse_external_video,
+    validate_document, validate_minio_video, validate_thumbnail, validate_video,
 )
 
 logger = logging.getLogger(__name__)
@@ -98,6 +105,7 @@ def material_out(m: TrainingMaterial, progress: TrainingMaterialProgress | None 
         'external_url': m.external_url, 'duration_seconds': m.duration_seconds,
         'min_view_seconds': m.min_view_seconds, 'allow_manual_completion': m.allow_manual_completion,
         'is_tracked': m.is_tracked, 'is_archived': m.is_archived,
+        'video_storage': ('minio' if m.video_object_key else 'cloudinary' if m.video_file else ''),
     }
     if progress is not None:
         out['progress'] = {
@@ -120,7 +128,7 @@ def course_out(c: TrainingCourse, *, counts=None, detail=False) -> dict:
         'deadline': c.deadline.isoformat() if c.deadline else None,
         'assessment': ({'id': str(c.assessment.id), 'title': c.assessment.title,
                         'pass_percentage': c.assessment.pass_percentage} if c.assessment_id else None),
-        'videos_optional': c.videos_optional,
+        'videos_optional': c.videos_optional, 'block_clock_in': c.block_clock_in,
         'auto_assign_new_joiners': c.auto_assign_new_joiners,
         'new_joiner_deadline_days': c.new_joiner_deadline_days,
         'new_joiner_branches': c.new_joiner_branches, 'new_joiner_departments': c.new_joiner_departments,
@@ -130,7 +138,15 @@ def course_out(c: TrainingCourse, *, counts=None, detail=False) -> dict:
         out.update(counts)
     if detail:
         out['materials'] = [material_out(m) for m in c.materials.filter(is_archived=False).order_by('order', 'created_at')]
+        out['video_upload'] = video_upload_limits()
     return out
+
+
+def video_upload_limits() -> dict:
+    """What the upload form allows — the same values the server enforces."""
+    if minio_enabled():
+        return {'max_mb': minio_video_max_mb(), 'formats': ['mp4']}
+    return {'max_mb': VIDEO_MAX_BYTES // MB, 'formats': ['mp4', 'webm']}
 
 
 def assignment_row(a: TrainingAssignment) -> dict:
@@ -141,7 +157,7 @@ def assignment_row(a: TrainingAssignment) -> dict:
         'started_at': a.started_at.isoformat() if a.started_at else None,
         'completed_at': a.completed_at.isoformat() if a.completed_at else None,
         'attempts_used': a.attempts_used, 'best_score_percent': a.best_score_percent,
-        'assessment_passed': a.assessment_passed,
+        'assessment_passed': a.assessment_passed, 'blocks_clock_in': a.course.block_clock_in,
     }
 
 
@@ -156,7 +172,8 @@ def _progress_percent(a: TrainingAssignment, required_ids: set) -> int:
 
 _COURSE_FIELDS = ('title', 'description', 'category', 'trainer_name', 'duration_minutes', 'is_mandatory', 'is_active',
                   'start_date', 'deadline', 'owner', 'assessment', 'auto_assign_new_joiners',
-                  'new_joiner_deadline_days', 'new_joiner_branches', 'new_joiner_departments', 'videos_optional')
+                  'new_joiner_deadline_days', 'new_joiner_branches', 'new_joiner_departments', 'videos_optional',
+                  'block_clock_in')
 
 
 def _apply_course(c: TrainingCourse, data, user, *, creating: bool):
@@ -220,6 +237,13 @@ def _apply_course(c: TrainingCourse, data, user, *, creating: bool):
         raise TrainingValidationError(
             'Link an assessment to make video watching optional — employees complete the course by passing it.',
             'videos_optional')
+    # "Block Clock-in Until Completion": mandatory courses only, off unless ticked.
+    if 'block_clock_in' in data:
+        c.block_clock_in = _bool(data.get('block_clock_in'))
+        if c.block_clock_in and not c.is_mandatory:
+            raise TrainingValidationError('Only a mandatory course can block clock-in.', 'block_clock_in')
+    if c.block_clock_in and not c.is_mandatory:
+        c.block_clock_in = False                     # made optional: it no longer blocks
 
 
 # ── HR: courses ───────────────────────────────────────────────────────────────
@@ -276,10 +300,15 @@ class CourseDetailView(APIView):
         if not has_perm(request.user, 'training.edit'):
             return _deny()
         c = get_object_or_404(TrainingCourse, pk=pk)
+        was_blocking = c.block_clock_in and c.is_mandatory and c.is_active and c.archived_at is None
         try:
             _apply_course(c, request.data, request.user, creating=False)
         except TrainingValidationError as exc:
             return _bad(exc)
+        if was_blocking and not (c.block_clock_in and c.is_mandatory and c.is_active):
+            # Saved state is still the old one here: the periods blocked until now are recorded.
+            services.end_blocks_for_course(c, 'course_deactivated' if not c.is_active else 'blocking_turned_off',
+                                           user=request.user)
         c.save()
         _audit(request, 'training_course_updated', c.pk, {k: str(request.data.get(k)) for k in request.data
                                                            if k in _COURSE_FIELDS})
@@ -290,27 +319,33 @@ class CourseDetailView(APIView):
             return _deny()
         c = get_object_or_404(TrainingCourse, pk=pk)
         if c.assignments.exists():
+            services.end_blocks_for_course(c, 'course_archived', user=request.user)
             c.archived_at, c.is_active, c.auto_assign_new_joiners = timezone.now(), False, False
             c.save(update_fields=['archived_at', 'is_active', 'auto_assign_new_joiners', 'updated_at'])
             _audit(request, 'training_course_archived', c.pk, {'title': c.title})
             return success('The course has training history, so it was archived instead of deleted.',
                            {'archived': True})
         _audit(request, 'training_course_deleted', c.pk, {'title': c.title})
-        for m in c.materials.all():
-            _delete_files(m)
-        if c.thumbnail:
-            c.thumbnail.delete(save=False)
-        c.delete()
+        with transaction.atomic():
+            for m in c.materials.all():
+                _delete_files(m)
+            if c.thumbnail:
+                c.thumbnail.delete(save=False)
+            c.delete()
         return success('Course deleted.', {'archived': False})
 
 
 def _delete_files(m: TrainingMaterial):
+    """Cloudinary files are deleted as before. A MinIO video is deleted only after the surrounding
+    transaction commits (call inside transaction.atomic()), and only if it is this company's object."""
     for f in (m.document_file, m.video_file):
         if f:
             try:
                 f.delete(save=False)
             except Exception:
                 logger.warning('Could not delete training file %s', f.name)
+    if m.video_object_key:
+        delete_video_after_commit(m.video_object_key)
 
 
 class CourseThumbnailView(APIView):
@@ -350,6 +385,10 @@ class MaterialListCreateView(APIView):
         return success('Materials.', [material_out(m) for m in services.active_materials(c)])
 
     def post(self, request, pk):
+        if upload_from_untrusted_origin(request):
+            logger.warning('Training material upload refused: untrusted origin %r',
+                           request.META.get('HTTP_ORIGIN') or _origin_of(request.META.get('HTTP_REFERER', '')))
+            return error('Uploads must be made from the Royal HRMS website.', http_status=status.HTTP_403_FORBIDDEN)
         if not has_perm(request.user, 'training.edit'):
             return _deny()
         c = get_object_or_404(TrainingCourse, pk=pk)
@@ -365,9 +404,15 @@ class MaterialListCreateView(APIView):
                                  description=(d.get('description') or '').strip())
             _apply_material_options(m, d)
             upload = request.FILES.get('file')
+            to_minio = kind == TrainingMaterial.TYPE_VIDEO and minio_enabled()
+            mp4_layout = None
             if kind == TrainingMaterial.TYPE_DOCUMENT:
                 m.file_format = validate_document(upload)
                 m.document_file = upload
+            elif to_minio:
+                ensure_minio_ready()                        # company schema + configuration first
+                mp4_layout = validate_minio_video(upload)
+                m.file_format = 'mp4'
             elif kind == TrainingMaterial.TYPE_VIDEO:
                 m.file_format = validate_video(upload)
                 m.video_file = upload
@@ -379,11 +424,75 @@ class MaterialListCreateView(APIView):
             _require_video_length(m)
         except TrainingValidationError as exc:
             return _bad(exc)
+        except MinioVideoError as exc:
+            return error(str(exc), data={'file': [str(exc)]})
         last = c.materials.order_by('-order').values_list('order', flat=True).first()
         m.order = (last or 0) + 1
-        m.save()
-        _audit(request, 'training_material_added', c.pk, {'material': m.title, 'type': kind})
+        if to_minio:
+            # No silent fallback to Cloudinary: a failed MinIO upload fails the request.
+            try:
+                key = new_video_key()
+                # Index moved to the front first when needed (temporary file, removed afterwards).
+                with faststart_file(upload, mp4_layout) as source:
+                    upload_video(source, key)
+            except MinioVideoError as exc:
+                return error(str(exc), data={'file': [str(exc)]}, http_status=status.HTTP_502_BAD_GATEWAY)
+            except OSError:
+                logger.exception('Preparing training video for streaming failed (course %s)', c.pk)
+                msg = 'The video could not be prepared for streaming. Please try again.'
+                return error(msg, data={'file': [msg]}, http_status=status.HTTP_503_SERVICE_UNAVAILABLE)
+            m.video_object_key = key
+            try:
+                with transaction.atomic():
+                    m.save()
+                    _audit(request, 'training_material_added', c.pk,
+                           {'material': m.title, 'type': kind, 'storage': 'minio',
+                            'optimized_for_streaming': not mp4_layout.faststart})
+            except Exception:
+                delete_video(key)                           # the row was not saved: remove the object
+                raise
+        else:
+            m.save()
+            _audit(request, 'training_material_added', c.pk, {'material': m.title, 'type': kind})
         return success('Material added.', material_out(m), http_status=status.HTTP_201_CREATED)
+
+
+def _origin_of(url: str) -> str:
+    parts = urlsplit(url or '')
+    return f'{parts.scheme}://{parts.netloc}'.lower() if parts.scheme and parts.netloc else ''
+
+
+def _trusted_origin(origin: str) -> bool:
+    if not origin:
+        return False
+    entries = [getattr(settings, 'FRONTEND_URL', ''), *getattr(settings, 'CSRF_TRUSTED_ORIGINS', []),
+               *getattr(settings, 'CORS_ALLOWED_ORIGINS', [])]
+    for entry in (e.strip().rstrip('/').lower() for e in entries if e):
+        if '://*.' in entry:                              # CSRF_TRUSTED_ORIGINS wildcard: https://*.example.com
+            scheme, host = entry.split('://*.', 1)
+            if origin.startswith(f'{scheme}://') and origin.split('://', 1)[1].endswith(f'.{host}'):
+                return True
+        elif origin == entry:
+            return True
+    return False
+
+
+def upload_from_untrusted_origin(request) -> bool:
+    """CSRF guard for material uploads. In production, browser uploads reach Django directly
+    (Nginx route, not through Next.js) carrying only the royal_access_token cookie — and SameSite=Lax
+    does not withhold that cookie from other *.royalhrms.com sites. So a cookie-only upload must come
+    from one of the app's own origins (Origin header, else Referer).
+    Requests with an Authorization: Bearer header are not affected: the mobile app sends one, and
+    so does the Next.js /api proxy (proxy.ts) — a browser can't add that header to a cross-site
+    request without passing the CORS preflight (CORS_ALLOWED_ORIGINS)."""
+    if 'royal_access_token' not in request.COOKIES:
+        return False
+    if request.META.get('HTTP_AUTHORIZATION', '').startswith('Bearer '):
+        return False
+    origin = (request.META.get('HTTP_ORIGIN') or '').strip().rstrip('/').lower()
+    if not origin or origin == 'null':
+        origin = _origin_of(request.META.get('HTTP_REFERER', ''))
+    return not _trusted_origin(origin)
 
 
 def _require_video_length(m: TrainingMaterial):
@@ -444,8 +553,9 @@ class MaterialDetailView(APIView):
             m.is_archived = True
             m.save(update_fields=['is_archived', 'updated_at'])
         else:
-            _delete_files(m)
-            m.delete()
+            with transaction.atomic():
+                _delete_files(m)
+                m.delete()
         _audit(request, 'training_material_removed', m.course_id, {'material': m.title})
         return success('Material removed.')
 
@@ -540,8 +650,36 @@ class AssignmentDeleteView(APIView):
             return error('This employee has already started the training — it can no longer be removed.',
                          http_status=409)
         _audit(request, 'training_unassigned', a.course_id, {'employee': a.employee.full_name})
+        services.end_block(a, 'unassigned', user=request.user)
         a.delete()
         return success('Assignment removed.')
+
+
+class ExtendDueDateView(APIView):
+    """POST assignments/<id>/extend-due-date/ {due_date, reason} — lifts a clock-in block for
+    one employee until the new date (the blocked period so far stays in the history)."""
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request, pk):
+        if not has_perm(request.user, 'training.assign'):
+            return _deny()
+        scope = services.assignment_scope_q(request.user)
+        a = (TrainingAssignment.objects.filter(scope, pk=pk).select_related('course', 'employee').first()
+             if scope is not None else None)
+        if a is None:
+            return error('Assignment not found.', http_status=404)
+        old = a.due_date
+        try:
+            due = _date(request.data.get('due_date'), 'due_date')
+            if due is None:
+                raise TrainingValidationError('Choose the new due date.', 'due_date')
+            services.extend_due_date(a, due, request.data.get('reason'), user=request.user)
+        except (TrainingValidationError, services.TrainingError) as exc:
+            return _bad(exc)
+        _audit(request, 'training_due_date_extended', a.course_id, {
+            'employee': a.employee.full_name, 'from': str(old), 'to': str(due),
+            'reason': (request.data.get('reason') or '').strip()})
+        return success('Due date extended.', assignment_row(a))
 
 
 class ResetAssessmentView(APIView):
@@ -895,6 +1033,9 @@ class MaterialFileView(APIView):
         m = get_object_or_404(TrainingMaterial, pk=pk)
         if not _can_open_material(request.user, m):
             return error('Not found.', http_status=404)
+        if m.material_type == TrainingMaterial.TYPE_VIDEO and m.video_object_key:
+            # Played from a signed storage link (video-source); never loaded into the server's memory.
+            return error('Reload the page to play this video.', http_status=status.HTTP_409_CONFLICT)
         field = m.document_file if m.material_type == TrainingMaterial.TYPE_DOCUMENT else m.video_file
         if not field:
             return error('This material has no file.', http_status=404)
@@ -917,8 +1058,10 @@ class MaterialVideoSourceView(APIView):
 
     def get(self, request, pk):
         m = get_object_or_404(TrainingMaterial, pk=pk, material_type=TrainingMaterial.TYPE_VIDEO)
-        if not _can_open_material(request.user, m) or not m.video_file:
+        if not _can_open_material(request.user, m) or not (m.video_file or m.video_object_key):
             return error('Not found.', http_status=404)
+        if m.video_object_key:
+            return self._minio(m)
         signer = getattr(m.video_file.storage, 'signed_playback_url', None)
         url = None
         if signer:
@@ -927,6 +1070,23 @@ class MaterialVideoSourceView(APIView):
             except Exception:
                 logger.exception('Signed URL failed for training video %s', m.pk)
         resp = success('Video source.', {'url': url, 'content_type': CONTENT_TYPES.get(m.file_format, 'video/mp4')})
+        resp['Cache-Control'] = 'private, no-store'
+        return resp
+
+    @staticmethod
+    def _minio(m: TrainingMaterial):
+        """A fresh signed link per request (the player asks again when one expires). Never stored or logged."""
+        try:
+            url = signed_video_url(m.video_object_key)
+        except MinioVideoError:
+            logger.warning('Training video %s has a storage key outside this company; refused', m.pk)
+            return error('Not found.', http_status=404)
+        except Exception:
+            logger.exception('Signed URL failed for training video %s', m.pk)
+            return error('The video is temporarily unavailable. Please try again.',
+                         http_status=status.HTTP_502_BAD_GATEWAY)
+        resp = success('Video source.', {'url': url, 'content_type': 'video/mp4',
+                                         'expires_in': signed_url_ttl_seconds()})
         resp['Cache-Control'] = 'private, no-store'
         return resp
 

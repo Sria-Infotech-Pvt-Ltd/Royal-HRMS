@@ -2,16 +2,18 @@
 
 import { useState } from "react";
 import { API } from "@/lib/api/endpoints";
-import clientApi from "@/lib/clientApi";
+import clientApi, { NO_AUTH_RETRY, refreshSession } from "@/lib/clientApi";
 import { useToast } from "@/components/ToastProvider";
 import {
   MATERIAL_ICON, apiError, formatBytes, formatDuration, materialKindLabel, needsVideoLength, parseVideoLength,
-  parseVideoLink, uploadError, videoLengthSeconds, type Course, type Material, type MaterialType,
+  parseVideoLink, sessionRefreshMessage, uploadError, uploadFailureMessage, videoExtensions, videoFormatsLabel, videoLengthSeconds, type Course, type Material,
+  type MaterialType, type VideoUploadLimits,
 } from "@/lib/training";
 import MaterialPreview from "./MaterialPreview";
 
-// Client-side pre-checks only; the server enforces its own configurable limits
-// (uploads pass through the /api proxy, which forwards at most 10 MB).
+// Client-side pre-checks only; the server enforces its own configurable limits. Documents pass
+// through the /api proxy (at most 10 MB); the video limit and formats come from the server
+// (course.video_upload) — 9 MB when it is missing.
 const MAX_DOC_MB = 9;
 const MAX_VIDEO_MB = 9;
 
@@ -145,7 +147,7 @@ export default function MaterialsEditor({ course, canEdit, onChanged, onContinue
       ))}
       {canEdit && <AddMaterial courseId={course.id} onAdded={onChanged} open={addOpen}
                                onToggle={() => setAddOpen(o => !o)} hasAssessment={!!course.assessment}
-                               videosOptional={!!course.videos_optional} />}
+                               videosOptional={!!course.videos_optional} videoUpload={course.video_upload} />}
 
       {(onClose || onContinue) && (
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10, flexWrap: "wrap",
@@ -182,10 +184,12 @@ function requiredHint(kind: MaterialType, hasAssessment: boolean): string {
     hasAssessment ? " and still take the assessment" : ""}.`;
 }
 
-function AddMaterial({ courseId, onAdded, open, onToggle, hasAssessment, videosOptional }: {
+function AddMaterial({ courseId, onAdded, open, onToggle, hasAssessment, videosOptional, videoUpload }: {
   courseId: string; onAdded: () => void; open: boolean; onToggle: () => void;
-  hasAssessment: boolean; videosOptional: boolean;
+  hasAssessment: boolean; videosOptional: boolean; videoUpload?: VideoUploadLimits;
 }) {
+  const maxVideoMb = videoUpload?.max_mb ?? MAX_VIDEO_MB;
+  const videoFormats = videoUpload?.formats;
   const [kind, setKind] = useState<MaterialType>("document");
   const [title, setTitle] = useState("");
   const [file, setFile] = useState<File | null>(null);
@@ -204,7 +208,8 @@ function AddMaterial({ courseId, onAdded, open, onToggle, hasAssessment, videosO
   const titleError = title.trim() ? "" : "Give the material a title.";
   const sourceError = kind === "external_video"
     ? (parsed && "error" in parsed ? parsed.error : link.trim() ? "" : "Paste the video link.")
-    : uploadError(file, kind === "video" ? "video" : "document", kind === "video" ? MAX_VIDEO_MB : MAX_DOC_MB);
+    : uploadError(file, kind === "video" ? "video" : "document", kind === "video" ? maxVideoMb : MAX_DOC_MB,
+                  videoFormats);
   const lengthSeconds = videoLengthSeconds(durMin, durSec);
   const lengthRequired = needsVideoLength(kind, parsed && !("error" in parsed) ? parsed.provider : null);
   const lengthError = kind === "document" ? ""
@@ -230,24 +235,39 @@ function AddMaterial({ courseId, onAdded, open, onToggle, hasAssessment, videosO
         fd.append("is_required", String(required));
         if (kind === "document" && minView) fd.append("min_view_seconds", String(Number(minView) * 60));
         if (kind === "video" && lengthSeconds) fd.append("duration_seconds", String(lengthSeconds));
-        await clientApi.post(API.training.materials(courseId), fd, {
+        // Videos can take many minutes to send: renew the sign-in first, and never resend the file
+        // automatically on a 401 (it would upload twice) — the user is asked to try again instead.
+        if (kind === "video") {
+          try {
+            await refreshSession();
+          } catch (e) {
+            showToast(sessionRefreshMessage(e), "error");
+            return;
+          }
+        }
+        const config = {
           timeout: 0,
-          onUploadProgress: ev => setPct(ev.total ? Math.round((ev.loaded / ev.total) * 100) : 0),
-        });
+          onUploadProgress: (ev: { loaded: number; total?: number }) =>
+            setPct(ev.total ? Math.round((ev.loaded / ev.total) * 100) : 0),
+          ...(kind === "video" ? NO_AUTH_RETRY : {}),
+        };
+        await clientApi.post(API.training.materials(courseId), fd, config);
       }
       showToast(`"${title.trim()}" added.`, "success");
       setTitle(""); setFile(null); setLink(""); setMinView(""); setDurMin(""); setDurSec(""); setRequired(true);
       setAllowConfirm(false); setTried(false);
       onAdded();
     } catch (e) {
-      showToast(apiError(e, "Failed to add the material."), "error");
+      showToast(kind === "external_video" ? apiError(e, "Failed to add the material.")
+                                          : uploadFailureMessage(e, kind === "video" ? maxVideoMb : MAX_DOC_MB), "error");
     } finally {
       setBusy(false);
     }
   }
 
   const untrackedLink = parsed && !("error" in parsed) && parsed.provider === "vimeo";
-  const maxMb = kind === "video" ? MAX_VIDEO_MB : MAX_DOC_MB;
+  const maxMb = kind === "video" ? maxVideoMb : MAX_DOC_MB;
+  const mp4Only = !videoExtensions(videoFormats).includes(".webm");
   const CONTROL_HEIGHT = 44;
   const hint = (text: string, error?: string) => (
     <div style={{ minHeight: 18, marginTop: 6, fontSize: 12, lineHeight: "18px" }}
@@ -271,7 +291,7 @@ function AddMaterial({ courseId, onAdded, open, onToggle, hasAssessment, videosO
 
       <div role="radiogroup" aria-label="Material type" style={{ display: "flex", gap: 8, flexWrap: "wrap", marginBottom: 16 }}>
         {([["document", "ti-file-text", "Document", "PDF, PPTX, DOCX"],
-           ["video", "ti-video", "Upload video", "MP4, WebM"],
+           ["video", "ti-video", "Upload video", videoFormatsLabel(videoFormats)],
            ["external_video", "ti-link", "Video link", "YouTube, Vimeo, .mp4"]] as [MaterialType, string, string, string][])
           .map(([k, icon, label, sub]) => {
             const on = kind === k;
@@ -310,7 +330,8 @@ function AddMaterial({ courseId, onAdded, open, onToggle, hasAssessment, videosO
             <label className="field-label" htmlFor="am-file">File *</label>
             {/* Own key per type: the file chosen for the other type is cleared. */}
             <input key={`file-${kind}`} id="am-file" type="file" hidden
-                   accept={kind === "video" ? ".mp4,.webm,.m4v,video/mp4,video/webm" : ".pdf,.pptx,.docx"}
+                   accept={kind === "video" ? (mp4Only ? ".mp4,.m4v,video/mp4" : ".mp4,.webm,.m4v,video/mp4,video/webm")
+                                            : ".pdf,.pptx,.docx"}
                    onChange={e => setFile(e.target.files?.[0] ?? null)} />
             <label htmlFor="am-file" className="field-input"
                    style={{ height: CONTROL_HEIGHT, display: "flex", alignItems: "center", gap: 10, cursor: "pointer",
@@ -323,7 +344,9 @@ function AddMaterial({ courseId, onAdded, open, onToggle, hasAssessment, videosO
                 {file ? file.name : "No file chosen"}
               </span>
             </label>
-            {hint(kind === "video" ? `Max ${maxMb} MB · longer videos: use a Video link` : `Max ${maxMb} MB`,
+            {hint(kind === "video"
+                    ? (mp4Only ? `Max ${maxMb} MB · MP4 (H.264 video, AAC audio)` : `Max ${maxMb} MB · longer videos: use a Video link`)
+                    : `Max ${maxMb} MB`,
                   tried ? sourceError : "")}
           </div>
         )}
@@ -375,7 +398,9 @@ function AddMaterial({ courseId, onAdded, open, onToggle, hasAssessment, videosO
       <div style={{ display: "flex", justifyContent: "flex-end", alignItems: "center", gap: 12, marginTop: 14,
                     paddingTop: 14, borderTop: "1px solid var(--outline-v)" }}>
         {busy && kind !== "external_video" && (
-          <span className="text-[12px] text-[var(--on-variant)]">Uploading… {pct}%</span>
+          <span className="text-[12px] text-[var(--on-variant)]" role="status">
+            {pct >= 100 ? "Upload complete — saving to secure storage…" : `Uploading… ${pct}%`}
+          </span>
         )}
         <button className="btn btn-filled" onClick={add} disabled={busy}>
           <i className="ti ti-plus" /> {busy ? "Saving…" : "Add Material"}

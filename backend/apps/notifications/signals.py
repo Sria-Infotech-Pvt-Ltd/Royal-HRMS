@@ -538,30 +538,104 @@ def _late_approver(instance):
     return instance.l2_approver or getattr(instance.employee, 'hr', None)
 
 
+# Approver-facing late-arrival notifications use the 'regularization' module:
+# the bell opens Approvals → Team Approvals with the request's review (Approve /
+# Reject) instead of the approver's own My Attendance page.
+_LATE_APPROVER_MODULE = 'regularization'
+
+
+def _late_hr_approvers(instance) -> list:
+    """Late-arrival HR stage: the assigned L2 approver; with none configured, the
+    Branch Admin(s) of the employee's branch; only when the branch has no
+    Branch Admin, the existing attendance HR fallback."""
+    if instance.l2_approver:
+        return [instance.l2_approver]
+    employee = instance.employee
+    branch = (getattr(employee, 'branch', '') or '').strip()
+    if branch:
+        from django.contrib.auth import get_user_model
+        from .recipients import MAX_RECIPIENTS
+        admins = list(get_user_model().objects
+                      .filter(is_active=True, branch__iexact=branch, role__can_manage_branch=True)
+                      .exclude(pk=employee.pk).select_related('role')[:MAX_RECIPIENTS])
+        if admins:
+            return admins
+    return _attendance_hr_approvers(instance)
+
+
+def _late_approvers(instance) -> list:
+    """Who acts next: the L1 approver while pending, else the HR stage."""
+    if instance.status == 'pending':
+        return [instance.l1_approver] if instance.l1_approver else []
+    return _late_hr_approvers(instance)
+
+
+def _late_clock_in_summary(instance) -> str:
+    """'clocked in at 07:25 (shift 07:00–17:00) — 25 min late, 15 min beyond the 10-min grace'."""
+    from apps.attendance.services_late_justification import late_details
+    record = instance.attendance_record
+    if record is None:
+        from apps.attendance.models import AttendanceRecord
+        record = AttendanceRecord.objects.filter(employee=instance.employee, date=instance.date).first()
+    d = late_details(instance.employee, record)
+    if not d:
+        return 'clocked in late'
+    return (f'clocked in at {d["clock_in"]} (shift {d["shift_start"]}–{d["shift_end"]}) — '
+            f'{d["late_by_label"]} late, {d["beyond_grace_label"]} beyond the {d["grace_minutes"]}-min grace')
+
+
+def notify_late_explanation_added(instance) -> None:
+    """The employee added an explanation to an automatic late clock-in request."""
+    employee = instance.employee
+    day = instance.date.strftime('%d %b %Y')
+    from apps.approvals.services import with_delegates
+    for approver in with_delegates(_late_approvers(instance), 'attendance'):
+        _notify(approver, 'Late Clock-in — Explanation Added',
+                f'{employee.full_name} ({employee.employee_id or "—"}) added an explanation for the late '
+                f'clock-in on {day} ({instance.get_reason_display()}) — awaiting your review.',
+                'regularization', _LATE_APPROVER_MODULE, str(instance.id), category='approval')
+
+
 def _on_late_justification_save(instance, created):
     """Late-arrival justification lifecycle (AttendanceCorrection, kind=late_justification).
     Medical proof is never attached to any notification or email."""
+    from apps.attendance.services_late_justification import closed_automatically, is_auto_raised
     employee = instance.employee
     ref_id = str(instance.id)
     employee_name = employee.full_name or employee.email
     day = instance.date.strftime('%d %b %Y')
-    reason = instance.get_reason_display()
+    reason = instance.get_reason_display() or 'Not provided'
     old_status = None if created else getattr(instance, '_old_status', None)
     if not created and old_status == instance.status:
         return
+    auto = is_auto_raised(instance)
 
     def notify_approver():
-        approvers = ([instance.l1_approver] if instance.l1_approver else []) if instance.status == 'pending' \
-            else _attendance_hr_approvers(instance)
         from apps.approvals.services import with_delegates
-        for approver in with_delegates(approvers, 'attendance'):
+        for approver in with_delegates(_late_approvers(instance), 'attendance'):
+            if auto and not instance.reason:
+                # Raised on the late Clock In itself — no explanation yet.
+                _notify(approver, 'Late Clock-in Approval Required',
+                        f'{employee.full_name} ({employee.employee_id or "—"}, {employee.branch or "—"}) '
+                        f'{_late_clock_in_summary(instance)} on {day}. Approve or reject the late mark.',
+                        'regularization', _LATE_APPROVER_MODULE, ref_id, category='approval')
+                continue
             _notify(approver, 'Late Arrival Justification Pending',
-                    f'{employee.full_name} explained a late arrival on {day} ({reason}) — awaiting your review.',
-                    'regularization', 'attendance', ref_id, category='approval')
+                    f'{employee.full_name} ({employee.employee_id or "—"}) explained a late arrival on {day} '
+                    f'({reason}) — awaiting your review.',
+                    'regularization', _LATE_APPROVER_MODULE, ref_id, category='approval')
             _send_lifecycle_email(approver, 'late_justification_pending_approval', {
                 'approver_name': approver.full_name or approver.email, 'employee_name': employee_name,
                 'date': day, 'reason': reason,
             })
+
+    if created and auto:
+        _notify(employee, 'Late Clock-in Sent for Approval',
+                f'You {_late_clock_in_summary(instance)} on {day}. It has been sent for approval — you can add '
+                f'an explanation from My Attendance. The day stays a late mark unless it is approved.',
+                'regularization', 'attendance', ref_id)
+        notify_approver()
+        return
 
     if created or old_status == 'resubmit' and instance.status in ('pending', 'l2_pending'):
         again = not created
@@ -584,6 +658,10 @@ def _on_late_justification_save(instance, created):
         _notify(employee, 'Late Arrival Excused',
                 f'Your late arrival on {day} has been excused.', 'regularization', 'attendance', ref_id)
         _send_lifecycle_email(employee, 'late_justification_approved', {'employee_name': employee_name, 'date': day})
+    elif instance.status == 'rejected' and closed_automatically(instance):
+        _notify(employee, 'Late Clock-in Request Closed',
+                f'Your late clock-in request for {day} was closed: the day is no longer marked late.',
+                'regularization', 'attendance', ref_id)
     elif instance.status == 'rejected':
         _notify(employee, 'Late Arrival Justification Rejected',
                 f'Your late arrival justification for {day} was rejected: {remarks}',

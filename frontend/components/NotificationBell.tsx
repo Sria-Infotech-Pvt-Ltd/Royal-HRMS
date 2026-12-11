@@ -15,6 +15,15 @@ const MODULE_ROUTES: Record<NotificationModule, string> = {
   promotion:      "/dashboard/profile",
 };
 
+/** Where a notification opens. Approver-facing late-arrival notifications (module
+ *  "regularization") open that request's review in Approvals → Team Approvals. */
+export function notificationRoute(n: Pick<Notification, "module" | "reference_id">): string {
+  if (n.module === "regularization" && n.reference_id) {
+    return `/dashboard/approvals?late=${encodeURIComponent(n.reference_id)}`;
+  }
+  return MODULE_ROUTES[n.module] ?? "/dashboard";
+}
+
 function relativeTime(iso: string): string {
   const diffSec = Math.max(0, Math.floor((Date.now() - new Date(iso).getTime()) / 1000));
   if (diffSec < 60) return "Just now";
@@ -54,7 +63,7 @@ export function NotificationBell() {
   async function handleRowClick(n: Notification) {
     setOpen(false);
     if (!n.is_read) await markRead(n.id);
-    router.push(MODULE_ROUTES[n.module] ?? "/dashboard");
+    router.push(notificationRoute(n));
   }
 
   return (

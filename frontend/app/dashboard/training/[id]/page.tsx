@@ -14,6 +14,7 @@ import { ProgressTable } from "../_components/TrainingTables";
 import CourseDetailsForm from "../_components/CourseDetailsForm";
 import MaterialsEditor from "../_components/MaterialsEditor";
 import AssignPanel from "../_components/AssignPanel";
+import Modal from "@/components/Modal";
 
 type Tab = "details" | "materials" | "assign" | "progress";
 
@@ -25,6 +26,8 @@ export default function CourseEditorPage({ params }: { params: Promise<{ id: str
   const canAssign = usePermission("training.assign");
   const canReset = usePermission("training.manage_assessments");
   const [tab, setTab] = useState<Tab>("details");
+  // Extend one employee's due date (lifts a clock-in block until the new date).
+  const [extending, setExtending] = useState<{ row: AssignmentRow; due: string; reason: string; saving: boolean } | null>(null);
   const { showToast } = useToast();
 
   const { data: course, loading, error, refetch } = useFetch<Course>(API.training.course(id));
@@ -54,6 +57,21 @@ export default function CourseEditorPage({ params }: { params: Promise<{ id: str
       refetchProgress();
     } catch (e) {
       showToast(apiError(e, "Action failed."), "error");
+    }
+  }
+
+  async function saveExtension() {
+    if (!extending) return;
+    setExtending({ ...extending, saving: true });
+    try {
+      await clientApi.post(API.training.extendDueDate(extending.row.id),
+                           { due_date: extending.due, reason: extending.reason.trim() });
+      showToast(`Due date extended for ${extending.row.employee.name}.`, "success");
+      setExtending(null);
+      refetchProgress();
+    } catch (e) {
+      showToast(apiError(e, "Could not extend the due date."), "error");
+      setExtending(x => x ? { ...x, saving: false } : x);
     }
   }
 
@@ -125,10 +143,40 @@ export default function CourseEditorPage({ params }: { params: Promise<{ id: str
                   <button className="btn btn-ghost" style={{ padding: "3px 8px", fontSize: 12 }}
                           onClick={() => rowAction(r, "remove")}>Remove</button>
                 )}
+                {canAssign && r.status !== "completed" && (
+                  <button className="btn btn-ghost" style={{ padding: "3px 8px", fontSize: 12 }}
+                          onClick={() => setExtending({ row: r, due: "", reason: "", saving: false })}>Extend due date</button>
+                )}
               </div>
             )} />
           )}
         </div>
+      )}
+      {extending && (
+        <Modal title={`Extend due date — ${extending.row.employee.name}`} onClose={() => setExtending(null)}
+               closeDisabled={extending.saving} maxWidth="min(440px, 94vw)"
+               footer={<>
+                 <button className="btn btn-ghost" onClick={() => setExtending(null)} disabled={extending.saving}>Cancel</button>
+                 <button className="btn btn-filled" onClick={saveExtension}
+                         disabled={extending.saving || !extending.due || !extending.reason.trim()}>
+                   {extending.saving ? "Saving…" : "Extend"}
+                 </button>
+               </>}>
+          <p style={{ fontSize: 13, marginBottom: 10 }}>
+            Current due date: <b>{extending.row.due_date ?? "none"}</b>.
+            {extending.row.blocks_clock_in && " This course blocks clock-in after the due date: a later date lifts the block now. Days already blocked stay recorded."}
+          </p>
+          <div className="field-group">
+            <label className="field-label" htmlFor="ext-due">New due date *</label>
+            <input id="ext-due" type="date" className="field-input" value={extending.due}
+                   onChange={e => setExtending({ ...extending, due: e.target.value })} />
+          </div>
+          <div className="field-group" style={{ marginTop: 10 }}>
+            <label className="field-label" htmlFor="ext-reason">Reason *</label>
+            <textarea id="ext-reason" className="field-input" rows={2} maxLength={500} value={extending.reason}
+                      onChange={e => setExtending({ ...extending, reason: e.target.value })} />
+          </div>
+        </Modal>
       )}
     </div>
   );

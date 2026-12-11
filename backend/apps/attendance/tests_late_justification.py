@@ -407,3 +407,276 @@ class PayrollLateExcusedTests(SalaryFixtureMixin, TestCase):
             approve_correction(str(self.justification(rec, 'l2_pending').pk), self.admin)
         self.assertEqual(self.payslip(cycle, self.emp_a).lop_days, Decimal('1.0'))   # stored payslip untouched
         self.assertEqual(self.lop(cycle), Decimal('0'))                               # reprocessing applies it
+
+
+class AutoLateClockInTests(LateBase):
+    """Late clock-in approval raised automatically on the employee's own late
+    Clock In (shift 07:00–17:00, 10-min grace — the client's example): routing
+    through the Approval Rules with the Branch Admin as fallback, one request
+    and one notification per day, optional explanation, approve / reject /
+    pending, obsolete requests closed, morning half-day leave, payroll lock."""
+
+    def setUp(self):
+        super().setUp()
+        from apps.attendance.models import AttendanceWorkingHours
+        settings_row = AttendanceSettings.objects.create(is_active=True)
+        AttendanceWorkingHours.objects.create(
+            settings=settings_row, shift_start=time(7, 0), shift_end=time(17, 0),
+            grace_period_minutes=10, missing_punch_grace_minutes=10, break_duration_minutes=0)
+        cache.clear()
+        admin_role = make_role('lj_branch_admin',
+                               permission_codenames=['attendance.view', 'attendance.create', 'attendance.edit',
+                                                     'leave.approve'])
+        admin_role.can_manage_branch = True
+        admin_role.save(update_fields=['can_manage_branch'])
+        self.branch_admin = make_user('lj.ba@test.com', role=admin_role, full_name='North Admin', branch='North',
+                                      employee_id='LJBA')
+        self.south_admin = make_user('lj.ba2@test.com', role=admin_role, full_name='South Admin', branch='South',
+                                     employee_id='LJBA2')
+
+    def clock(self, user, kind, hh, mm):
+        at = timezone.make_aware(timezone.datetime.combine(self.today, time(hh, mm)))
+        with mock.patch('django.utils.timezone.now', return_value=at):
+            return self.client_for(user).post(reverse('attendance-punch'),
+                                              {'punch_type': kind, 'attendance_mode': 'field'}, format='json')
+
+    def auto_request(self, employee=None):
+        return AttendanceCorrection.objects.get(employee=employee or self.emp, date=self.today,
+                                                kind=AttendanceCorrection.KIND_LATE)
+
+    # ── Raising and notifying ────────────────────────────────────────────────
+
+    def test_late_clock_in_raises_request_and_notifies_assigned_approver(self):
+        resp = self.clock(self.emp, 'IN', 7, 25)
+        self.assertEqual(resp.status_code, 200, resp.data)
+        record = AttendanceRecord.objects.get(employee=self.emp, date=self.today)
+        self.assertTrue(record.is_late)
+        req = self.auto_request()
+        self.assertIsNone(req.created_by)                       # raised by the system
+        self.assertEqual((req.reason, req.notes), ('', ''))
+        self.assertEqual(req.status, AttendanceCorrection.STATUS_PENDING)
+        self.assertEqual((req.l1_approver, req.l2_approver), (self.manager, self.hr))   # Approval Rules (override)
+        note = Notification.objects.get(user=self.manager, title='Late Clock-in Approval Required')
+        for part in ('Late Emp', 'LJE', 'North', '07:25', '07:00–17:00', '25 min late', '15 min beyond the 10-min grace'):
+            self.assertIn(part, note.message)
+        self.assertEqual((note.module, note.reference_id), ('regularization', str(req.pk)))   # opens the review
+        self.assertTrue(Notification.objects.filter(user=self.emp, title='Late Clock-in Sent for Approval').exists())
+        # Nobody else is asked: not HR yet (L2 comes after the manager), not other managers or admins.
+        for other in (self.hr, self.other_manager, self.branch_admin, self.south_admin, self.hr_south):
+            self.assertFalse(Notification.objects.filter(user=other, title='Late Clock-in Approval Required').exists())
+        self.assertTrue(AttendanceAuditLog.objects.filter(
+            employee=self.emp, date=self.today, event=AttendanceAuditLog.EVENT_LATE_SUBMITTED,
+            action__icontains='raised automatically').exists())
+
+    def test_within_grace_raises_nothing(self):
+        self.assertEqual(self.clock(self.emp, 'IN', 7, 10).status_code, 200)
+        self.assertFalse(AttendanceRecord.objects.get(employee=self.emp, date=self.today).is_late)
+        self.assertFalse(AttendanceCorrection.objects.filter(employee=self.emp, date=self.today).exists())
+        self.assertFalse(Notification.objects.filter(title='Late Clock-in Approval Required').exists())
+
+    def test_assigned_shift_and_its_grace_are_used(self):
+        from apps.attendance.models import EmployeeShiftAssignment, WorkingHoursPolicy
+        policy = WorkingHoursPolicy.objects.create(
+            name='LJ Late Shift', policy_code='WH-LJ-LATE', start_time=time(9, 0), end_time=time(18, 0),
+            break_duration=0, grace_period=30, minimum_working_hours='4.00', maximum_working_hours='9.00')
+        EmployeeShiftAssignment.objects.create(employee=self.emp, policy=policy, effective_from=self.today)
+        cache.clear()
+        self.clock(self.emp, 'IN', 9, 25)                       # within this shift's 30-min grace
+        self.assertFalse(AttendanceCorrection.objects.filter(employee=self.emp, date=self.today).exists())
+        self.clock(self.peer, 'IN', 9, 25)                      # default shift 07:00 → late
+        self.assertTrue(AttendanceCorrection.objects.filter(employee=self.peer, date=self.today).exists())
+
+    def test_one_request_and_one_notification_per_day(self):
+        from apps.attendance.services_late_justification import raise_for_late_clock_in
+        self.clock(self.emp, 'IN', 7, 25)
+        record = AttendanceRecord.objects.get(employee=self.emp, date=self.today)
+        self.assertIsNone(raise_for_late_clock_in(self.emp, record))          # repeated processing
+        self.assertEqual(AttendanceCorrection.objects.filter(employee=self.emp, date=self.today).count(), 1)
+        self.assertEqual(Notification.objects.filter(user=self.manager, title='Late Clock-in Approval Required').count(), 1)
+        reject_correction(str(self.auto_request().pk), self.manager, remarks='No reason given.')
+        self.assertIsNone(raise_for_late_clock_in(self.emp, record))          # not raised again after a decision
+        self.assertEqual(AttendanceCorrection.objects.filter(employee=self.emp, date=self.today).count(), 1)
+
+    def test_no_approver_configured_falls_back_to_branch_admin_only(self):
+        EmployeeApprovalOverride.objects.filter(employee=self.emp).delete()
+        ApprovalWorkflowRule.objects.filter(workflow_type=ApprovalWorkflowRule.WORKFLOW_ATTENDANCE_CORRECTION).delete()
+        cache.clear()
+        self.clock(self.emp, 'IN', 7, 25)
+        req = self.auto_request()
+        self.assertEqual(req.status, AttendanceCorrection.STATUS_L2_PENDING)
+        self.assertEqual((req.l1_approver, req.l2_approver), (None, None))
+        recipients = set(Notification.objects.filter(title='Late Clock-in Approval Required')
+                         .values_list('user__email', flat=True))
+        self.assertEqual(recipients, {self.branch_admin.email})             # not HR staff, other branches or managers
+        # The other branch's admin cannot act; the employee's Branch Admin can.
+        self.assertEqual(self.review(self.south_admin, req, 'approve').status_code, 403)
+        resp = self.review(self.branch_admin, req, 'approve')
+        self.assertEqual(resp.status_code, 200, resp.data)
+        self.assertTrue(AttendanceRecord.objects.get(employee=self.emp, date=self.today).late_excused)
+
+    # ── Employee explanation (optional) ──────────────────────────────────────
+
+    def test_explanation_is_optional_and_is_added_to_the_automatic_request(self):
+        self.clock(self.emp, 'IN', 7, 25)
+        req = self.auto_request()
+        rows = self.client_for(self.emp).get(reverse('attendance-corrections-my') + '?kind=late_justification').data
+        row = (rows.get('data', rows) if isinstance(rows, dict) else rows)
+        row = (row.get('results', row) if isinstance(row, dict) else row)[0]
+        self.assertTrue(row['auto_raised'] and row['awaiting_explanation'] and row['can_add_explanation'])
+        self.assertEqual(row['reason_label'], 'Not provided')
+        self.assertEqual(row['late_details']['late_by_minutes'], 25)
+        self.assertEqual(row['late_details']['beyond_grace_minutes'], 15)
+
+        resp = self.submit(day=self.today, reason='transport', explanation='')
+        self.assertEqual(resp.status_code, 200, resp.data)                    # added, not a second request
+        req.refresh_from_db()
+        self.assertEqual((req.reason, req.notes, req.status), ('transport', '', AttendanceCorrection.STATUS_PENDING))
+        self.assertEqual(AttendanceCorrection.objects.filter(employee=self.emp, date=self.today).count(), 1)
+        self.assertTrue(Notification.objects.filter(user=self.manager, title='Late Clock-in — Explanation Added').exists())
+        again = self.submit(day=self.today, reason='other', explanation='More detail.')
+        self.assertEqual(again.status_code, 400)
+        self.assertIn('already have an open', again.data['message'])
+
+    def test_reason_is_optional_too(self):
+        self.clock(self.emp, 'IN', 7, 25)
+        req = self.auto_request()
+        self.assertEqual(self.submit(day=self.today, reason='', explanation='').status_code, 400)   # nothing to add
+        resp = self.submit(day=self.today, reason='', explanation='Bus was late.')
+        self.assertEqual(resp.status_code, 200, resp.data)
+        req.refresh_from_db()
+        self.assertEqual((req.reason, req.notes), ('', 'Bus was late.'))
+        self.assertEqual(self.review(self.manager, req, 'approve').status_code, 200)    # reviewable as it is
+
+    def test_chosen_medical_reason_still_needs_proof(self):
+        self.clock(self.emp, 'IN', 7, 25)
+        resp = self.submit(day=self.today, reason='medical', explanation='', document=None)
+        self.assertEqual(resp.status_code, 400)
+        self.assertIn('Medical reasons need proof', resp.data['message'])
+
+    def test_manual_submission_reason_and_explanation_are_optional(self):
+        resp = self.submit(reason='', explanation='')
+        self.assertEqual(resp.status_code, 201, resp.data)
+        self.assertEqual(resp.data['data']['reason_label'], 'Not provided')
+
+    def test_calendar_offers_explain_for_an_unexplained_automatic_request(self):
+        from apps.attendance.services_attendance import AttendanceDashboardService
+        self.clock(self.emp, 'IN', 7, 25)
+        rows = AttendanceDashboardService.get_history(self.emp, self.today.year, self.today.month)
+        today_row = next(r for r in rows if r.get('isoDate') == self.today.isoformat())
+        self.assertTrue(today_row['canExplainLate'])
+        self.submit(day=self.today, reason='transport', explanation='Bus breakdown.')
+        rows = AttendanceDashboardService.get_history(self.emp, self.today.year, self.today.month)
+        today_row = next(r for r in rows if r.get('isoDate') == self.today.isoformat())
+        self.assertFalse(today_row['canExplainLate'])
+
+    # ── Decisions ────────────────────────────────────────────────────────────
+
+    def test_approval_without_explanation_excuses_and_keeps_clock_in(self):
+        self.clock(self.emp, 'IN', 7, 25)
+        req = self.auto_request()
+        self.assertEqual(self.review(self.manager, req, 'approve').status_code, 200)
+        req.refresh_from_db()
+        self.assertEqual(req.status, AttendanceCorrection.STATUS_L2_PENDING)
+        record = AttendanceRecord.objects.get(employee=self.emp, date=self.today)
+        self.assertFalse(record.late_excused)                                 # pending → still a late mark
+        self.assertEqual(self.review(self.hr, req, 'approve').status_code, 200)
+        record.refresh_from_db()
+        self.assertTrue(record.late_excused)
+        self.assertEqual(record.status, AttendanceRecord.STATUS_LATE)
+        self.assertEqual(record.first_punch_in, time(7, 25))                  # actual clock-in unchanged
+        self.assertTrue(Notification.objects.filter(user=self.emp, title='Late Arrival Excused').exists())
+
+    def test_rejection_keeps_late_mark_and_resolved_request_cannot_be_actioned_again(self):
+        self.clock(self.emp, 'IN', 7, 25)
+        req = self.auto_request()
+        self.assertEqual(self.review(self.manager, req, 'reject').status_code, 400)   # reason required
+        self.assertEqual(self.review(self.manager, req, 'reject', 'Repeated late arrival.').status_code, 200)
+        record = AttendanceRecord.objects.get(employee=self.emp, date=self.today)
+        self.assertFalse(record.late_excused)
+        self.assertEqual(record.status, AttendanceRecord.STATUS_LATE)
+        self.assertTrue(Notification.objects.filter(user=self.emp, title='Late Arrival Justification Rejected').exists())
+        for actor in (self.hr, self.manager):
+            self.assertNotEqual(self.review(actor, req, 'approve').status_code, 200)
+        self.assertFalse(AttendanceRecord.objects.get(employee=self.emp, date=self.today).late_excused)
+
+    def test_unrelated_manager_and_other_branch_hr_cannot_act(self):
+        self.clock(self.emp, 'IN', 7, 25)
+        req = self.auto_request()
+        for outsider in (self.other_manager, self.hr_south, self.south_admin):
+            self.assertNotEqual(self.review(outsider, req, 'approve').status_code, 200)
+        req.refresh_from_db()
+        self.assertEqual(req.status, AttendanceCorrection.STATUS_PENDING)
+
+    # ── Obsolete requests and edge cases ─────────────────────────────────────
+
+    def test_corrected_punch_time_closes_the_open_request(self):
+        from apps.attendance.services_attendance import AttendanceProcessorService
+        self.clock(self.emp, 'IN', 7, 25)
+        req = self.auto_request()
+        AttendancePunch.objects.filter(employee=self.emp, punched_at__date=self.today).update(
+            punched_at=timezone.make_aware(timezone.datetime.combine(self.today, time(6, 55))))
+        AttendanceProcessorService.process_day(self.emp, self.today)
+        req.refresh_from_db()
+        self.assertEqual(req.status, AttendanceCorrection.STATUS_REJECTED)
+        self.assertIsNone(req.reviewed_by)
+        self.assertTrue(Notification.objects.filter(user=self.emp, title='Late Clock-in Request Closed').exists())
+        self.assertFalse(Notification.objects.filter(user=self.emp, title='Late Arrival Justification Rejected').exists())
+        from apps.attendance.services_hr_corrections import _build_row
+        row = _build_row(req, viewer=self.emp)
+        self.assertTrue(row['closed_automatically'])
+        self.assertEqual(row['status_label'], 'Closed — no longer late')
+        # Kept apart from real rejections: audit event, list filters and the calendar.
+        self.assertTrue(AttendanceAuditLog.objects.filter(
+            employee=self.emp, date=self.today, event=AttendanceAuditLog.EVENT_RECALCULATED,
+            action__icontains='closed automatically (not rejected)').exists())
+        self.assertFalse(AttendanceAuditLog.objects.filter(
+            employee=self.emp, date=self.today, event=AttendanceAuditLog.EVENT_LATE_REJECTED).exists())
+        url = reverse('hr-corrections-list') + '?kind=late_justification&status='
+        ids = lambda status: [r['id'] for r in self.client_for(self.hr).get(url + status).data['data']['results']]
+        self.assertEqual(ids('closed'), [str(req.pk)])
+        self.assertEqual(ids('rejected'), [])
+        from apps.attendance.services_attendance import AttendanceDashboardService
+        self.assertEqual(AttendanceDashboardService._late_justification_status(
+            self.emp, self.today.year, self.today.month)[self.today], 'closed')
+
+    def test_hr_status_change_closes_the_open_request(self):
+        from apps.attendance.services_late_justification import close_obsolete
+        self.clock(self.emp, 'IN', 7, 25)
+        record = AttendanceRecord.objects.get(employee=self.emp, date=self.today)
+        record.status = AttendanceRecord.STATUS_PRESENT
+        record.save()
+        self.assertEqual(close_obsolete(self.emp, self.today, record), 1)
+        self.assertEqual(self.auto_request().status, AttendanceCorrection.STATUS_REJECTED)
+
+    def _morning_leave(self):
+        from apps.hrms.models import DURATION_MORNING, REQ_APPROVED, LeaveRequest
+        return LeaveRequest.objects.create(
+            employee=self.emp, leave_type='casual', duration=DURATION_MORNING, start_date=self.today,
+            end_date=self.today, total_days=Decimal('0.5'), reason='Doctor visit', status=REQ_APPROVED)
+
+    def test_morning_half_day_leave_is_still_measured_from_shift_start(self):
+        # Limitation (reported): no afternoon reporting time can be derived from the
+        # shift / break settings, so the day is still late and the approver decides.
+        self._morning_leave()
+        self.clock(self.emp, 'IN', 13, 0)
+        self.assertTrue(AttendanceRecord.objects.get(employee=self.emp, date=self.today).is_late)
+        self.assertEqual(self.auto_request().status, AttendanceCorrection.STATUS_PENDING)
+
+    def test_morning_leave_approved_after_the_clock_in_closes_the_request(self):
+        from apps.hrms.views.leave import _sync_leave_attendance
+        self.clock(self.emp, 'IN', 13, 0)
+        req = self.auto_request()
+        _sync_leave_attendance(self._morning_leave())
+        req.refresh_from_db()
+        self.assertEqual(req.status, AttendanceCorrection.STATUS_REJECTED)
+
+    def test_not_raised_for_a_payroll_locked_date(self):
+        with mock.patch('apps.attendance.services_payroll_lock.locking_cycle', return_value=object()):
+            self.assertEqual(self.clock(self.emp, 'IN', 7, 25).status_code, 200)
+        self.assertFalse(AttendanceCorrection.objects.filter(employee=self.emp, date=self.today).exists())
+
+    def test_a_failure_raising_the_request_never_blocks_the_punch(self):
+        with mock.patch('apps.attendance.services_late_justification.raise_for_late_clock_in',
+                        side_effect=RuntimeError('boom')):
+            self.assertEqual(self.clock(self.emp, 'IN', 7, 25).status_code, 200)
+        self.assertTrue(AttendancePunch.objects.filter(employee=self.emp, punched_at__date=self.today).exists())

@@ -102,6 +102,15 @@ describe("HR tables and pages", () => {
     expect(rw).toContain("Required — must be read to complete the course");
   });
 
+  it("upload form follows the server's video formats", () => {
+    const cloud = renderToStaticMarkup(<MaterialsEditor course={course({ materials: [] })} canEdit onChanged={() => {}} />);
+    expect(cloud).toContain("MP4, WebM");
+    const minio = renderToStaticMarkup(<MaterialsEditor course={course({ materials: [], video_upload: { max_mb: 500,
+                                                       formats: ["mp4"] } })} canEdit onChanged={() => {}} />);
+    expect(minio).toContain("Upload video");
+    expect(minio).not.toContain("MP4, WebM");
+  });
+
   it("relabels Required, flags missing video length and honours optional videos", () => {
     const vid = material({ id: "m3", title: "Clip", material_type: "video", is_tracked: true, duration_seconds: null });
     const withQuiz = course({ materials: [material(), vid], assessment: { id: "q", title: "Quiz", pass_percentage: 60 } });

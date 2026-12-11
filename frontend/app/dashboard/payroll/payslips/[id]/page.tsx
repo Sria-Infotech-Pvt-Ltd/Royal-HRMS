@@ -5,10 +5,12 @@
 // an employee only their own). Amounts are the saved payslip values — nothing
 // is recalculated. Print uses the browser's print dialog ("Save as PDF").
 
-import { use } from "react";
+import { use, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useFetch } from "@/hooks/useFetch";
 import { API } from "@/lib/api/endpoints";
+import { downloadPayslipPdf } from "@/lib/downloadFile";
+import { useToast } from "@/components/ToastProvider";
 import PayslipDocument, { fmtDate, type PayslipCompany } from "@/components/payroll/PayslipDocument";
 import WageSlipDocument from "@/components/payroll/WageSlipDocument";
 import PrintCopy from "@/components/payroll/PayslipPrint";
@@ -21,6 +23,8 @@ const STATUS_LABEL: Record<string, string> = {
 export default function PayslipViewPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = use(params);
   const router = useRouter();
+  const { showToast } = useToast();
+  const [downloading, setDownloading] = useState(false);
   const { data: slip, loading, error } = useFetch<EmployeePayslip>(API.payroll.payslip(id));
   const { data: company } = useFetch<PayslipCompany>(API.settings.company);
 
@@ -82,9 +86,14 @@ export default function PayslipViewPage({ params }: { params: Promise<{ id: stri
             <i className="ti ti-arrow-left" /> Payroll run
           </button>
           {slip.payslip_pdf && (
-            <a className="btn btn-ghost" href={slip.payslip_pdf} target="_blank" rel="noreferrer">
-              <i className="ti ti-download" /> Download PDF
-            </a>
+            <button className="btn btn-ghost" disabled={downloading} onClick={async () => {
+              setDownloading(true);
+              const res = await downloadPayslipPdf(slip);
+              setDownloading(false);
+              if (!res.success) showToast("Could not download the PDF. Please try again.", "error");
+            }}>
+              <i className="ti ti-download" /> {downloading ? "Downloading…" : "Download PDF"}
+            </button>
           )}
           <button className="btn btn-filled" onClick={() => window.print()} title="Print, or choose “Save as PDF” in the print dialog">
             <i className="ti ti-printer" /> Print / Save PDF

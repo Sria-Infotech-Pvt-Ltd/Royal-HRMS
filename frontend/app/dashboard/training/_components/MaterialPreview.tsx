@@ -3,26 +3,19 @@
 // HR preview of a course material (no progress is recorded — that only
 // happens in My Learning for assigned employees).
 
-import { useEffect, useState } from "react";
-import { API } from "@/lib/api/endpoints";
-import clientApi from "@/lib/clientApi";
 import { embedUrl, fileUrl, type Material } from "@/lib/training";
-import { PdfFrame } from "@/app/dashboard/my-learning/_components/MaterialViewer";
+import { PdfFrame, VideoLoadError, useVideoSource } from "@/app/dashboard/my-learning/_components/MaterialViewer";
 
 const FRAME: React.CSSProperties = { position: "absolute", inset: 0, width: "100%", height: "100%", border: 0, borderRadius: 8 };
 
 function UploadedVideo({ material }: { material: Material }) {
-  const [src, setSrc] = useState<string | null>(null);
-  useEffect(() => {
-    let alive = true;
-    clientApi.get<{ data: { url: string | null } }>(API.training.videoSource(material.id))
-      .then(r => { if (alive) setSrc(r.data.data.url || fileUrl(material.id)); })
-      .catch(() => { if (alive) setSrc(fileUrl(material.id)); });
-    return () => { alive = false; };
-  }, [material.id]);
+  // Same source as the employee player; an expired link is refreshed on the next error.
+  const { src, error, recover, played, retry } = useVideoSource(material);
+  if (error) return <VideoLoadError message={error} onRetry={retry} />;
   if (!src) return <div className="text-[13px] text-[var(--on-variant)] py-4">Loading video…</div>;
   return (
-    <video src={src} controls preload="metadata" playsInline
+    <video src={src} controls preload="metadata" playsInline onPlaying={played}
+           onError={() => { recover(); }}
            style={{ width: "100%", maxHeight: "60vh", borderRadius: 8, background: "#000" }} />
   );
 }

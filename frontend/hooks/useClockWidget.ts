@@ -7,7 +7,7 @@ import { useToast } from "@/components/ToastProvider";
 import { API } from "@/lib/api/endpoints";
 import { useFaceVerificationStatus } from "@/hooks/useFaceVerificationStatus";
 import { scheduleFaceModelPreload } from "@/lib/faceApi/preload";
-import type { TodaySession, AttendanceMode, PunchLocation } from "@/types/attendance";
+import type { TodaySession, AttendanceMode, PunchLocation, TrainingBlockCourse } from "@/types/attendance";
 import type { FaceRegistrationRequest } from "@/types/faceRegistration";
 
 // A recent-enough, reasonably precise fix is good enough for the geofence
@@ -44,7 +44,10 @@ const _REGISTRATION_MESSAGES: Record<string, string> = {
 const _REGISTRATION_MISSING_MESSAGE =
   "Face ID registration is mandatory. Please register your face ID from your Profile page before clocking in.";
 
-type NormalisedError = { message?: string; data?: { blocked?: boolean; retry_after_seconds?: number } };
+type NormalisedError = {
+  message?: string;
+  data?: { blocked?: boolean; retry_after_seconds?: number; training_blocked?: boolean; courses?: TrainingBlockCourse[] };
+};
 
 function formatCountdown(seconds: number): string {
   const m = Math.floor(seconds / 60);
@@ -102,6 +105,8 @@ export function useClockWidget() {
   // ordinary mismatch.
   const [lockoutUntil, setLockoutUntil] = useState<number | null>(null);
   const [lockoutSecondsRemaining, setLockoutSecondsRemaining] = useState(0);
+  // Overdue mandatory training blocking clock-in: the popup's courses (null = closed).
+  const [trainingBlock, setTrainingBlock] = useState<TrainingBlockCourse[] | null>(null);
 
   useEffect(() => {
     if (!lockoutUntil) return;
@@ -141,6 +146,15 @@ export function useClockWidget() {
   }, [faceVerificationRequired]);
 
   const isClockedIn = session?.is_clocked_in ?? false;
+
+  // Called before any location / camera step: true (and the popup opens) when today's
+  // clock-in is blocked by overdue training. The punch API enforces it regardless.
+  const checkTrainingBlock = useCallback((): boolean => {
+    const courses = todayData?.training_block ?? [];
+    if (isClockedIn || !courses.length) return false;
+    setTrainingBlock(courses);
+    return true;
+  }, [todayData, isClockedIn]);
 
   useEffect(() => {
     if (!isClockedIn) return;
@@ -259,6 +273,11 @@ export function useClockWidget() {
         return true;
       } catch (err: unknown) {
         const e = err as NormalisedError;
+        if (e?.data?.training_blocked) {
+          setTrainingBlock(e.data.courses ?? []);
+          refetch();
+          return false;
+        }
         if (e?.data?.blocked && typeof e.data.retry_after_seconds === "number") {
           setLockoutUntil(Date.now() + e.data.retry_after_seconds * 1000);
         }
@@ -268,12 +287,13 @@ export function useClockWidget() {
         setIsPunching(false);
       }
     },
-    [showToast, faceRegistrationMissing, faceStatus, lockoutUntil, lockoutSecondsRemaining]
+    [showToast, faceRegistrationMissing, faceStatus, lockoutUntil, lockoutSecondsRemaining, refetch]
   );
 
   return {
     session, isLoading: fetchLoading && !session, isPunching, isLocating,
     faceVerificationRequired, faceRegistrationMissing, prepareLocation, punch,
     isLockedOut: lockoutUntil !== null, lockoutSecondsRemaining,
+    trainingBlock, checkTrainingBlock, closeTrainingBlock: () => setTrainingBlock(null),
   };
 }

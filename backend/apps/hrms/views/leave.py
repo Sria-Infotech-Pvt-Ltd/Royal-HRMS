@@ -1433,6 +1433,10 @@ def _sync_leave_attendance(leave_request: LeaveRequest) -> None:
                 'total_working_minutes': 0,
             },
         )
+        # A late clock-in request for a day now on leave (e.g. an approved
+        # morning half-day) is no longer needed — closed automatically.
+        from apps.attendance.services_late_justification import close_obsolete
+        close_obsolete(employee, current)
         current += timedelta(days=1)
     logger.info(
         'Synced %d on_leave attendance record(s) for employee %s (leave %s)',

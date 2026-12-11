@@ -972,6 +972,82 @@ def _resolve_user_branch(user):
     return Branch.objects.filter(branch_name=user.branch, status=Branch.STATUS_ACTIVE).first()
 
 
+def create_payroll_cycle(*, user, cycle_start, cycle_end, pay_date, branch_obj, notes='', ip_address=None,
+                         audit_extra=None):
+    """Create a payroll cycle: (cycle, None), or (None, message) when it would overlap
+    another cycle. One code path for HR / Branch Admins (PayrollCycleListView) and the
+    automatic month-end job (apps.payroll.tasks): approvers from the approval rule (else one
+    row per manager), audit entry, L1 notified. audit_extra is added to the audit entry
+    (e.g. source=automatic and how the creator was chosen)."""
+    # One active cycle per employee and period: a branch cycle can't overlap
+    # another cycle of that branch or a company-wide cycle, and a
+    # company-wide cycle can't overlap any cycle.
+    overlap_qs = overlapping_cycles(cycle_start, cycle_end)
+    if branch_obj is not None:
+        overlap_qs = overlap_qs.filter(Q(branch=branch_obj) | Q(branch__isnull=True))
+    clash = overlap_qs.select_related('branch').first()
+    if clash is not None:
+        branch_label = f' in {clash.branch.branch_name}' if clash.branch else ' (company-wide cycle)'
+        return None, (f'A payroll cycle already exists for this period{branch_label}.'
+                      ' Cancel the existing cycle first.')
+
+    with transaction.atomic():
+        cycle = PayrollCycle.objects.create(
+            cycle_start=cycle_start,
+            cycle_end=cycle_end,
+            pay_date=pay_date,
+            branch=branch_obj,
+            status=PayrollCycle.STATUS_ATTENDANCE_PENDING,
+            created_by=user,
+            notes=notes,
+        )
+        # Approvers from the Payroll Attendance approval rule, if one applies.
+        configured = seed_configured_approvals(cycle)
+    logger.info(
+        'PayrollCycle %s created by %s (branch: %s)',
+        cycle.id, user.email,
+        branch_obj.branch_name if branch_obj else 'global',
+    )
+    AuditLog.objects.create(
+        user=user, action='payroll_cycle_created', module='payroll',
+        object_id=str(cycle.id),
+        changes={
+            'cycle_start': str(cycle_start), 'cycle_end': str(cycle_end),
+            'branch': branch_obj.branch_name if branch_obj else 'global',
+            'approval_rule': cycle.approval_config,
+            **(audit_extra or {}),
+        },
+        branch=branch_obj.branch_name if branch_obj else '',
+        ip_address=ip_address,
+    )
+
+    # Seed one approval row per active manager in this branch (or all if global)
+    try:
+        if not configured:
+            manager_qs = User.objects.filter(
+                is_active=True, role__can_manage_team=True,
+            ).exclude(pk=user.pk).select_related('role')
+
+            if branch_obj is not None:
+                manager_qs = manager_qs.filter(branch=branch_obj.branch_name)
+
+            managers = list(manager_qs)
+
+            ManagerAttendanceApproval.objects.bulk_create([
+                ManagerAttendanceApproval(cycle=cycle, manager=m)
+                for m in managers
+            ])
+
+        from apps.payroll.notifications import notify_l1_approval_required
+        notify_l1_approval_required(cycle)
+    except Exception:
+        logger.exception(
+            'Failed to seed manager approvals or send notifications for cycle %s', cycle.id,
+        )
+
+    return cycle, None
+
+
 class PayrollCycleListView(APIView):
     """List all payroll cycles / create a new one."""
 
@@ -1040,72 +1116,12 @@ class PayrollCycleListView(APIView):
                     http_status=400,
                 )
 
-        # One active cycle per employee and period: a branch cycle can't overlap
-        # another cycle of that branch or a company-wide cycle, and a
-        # company-wide cycle can't overlap any cycle.
-        overlap_qs = overlapping_cycles(cycle_start, cycle_end)
-        if branch_obj is not None:
-            overlap_qs = overlap_qs.filter(Q(branch=branch_obj) | Q(branch__isnull=True))
-        clash = overlap_qs.select_related('branch').first()
-        if clash is not None:
-            branch_label = f' in {clash.branch.branch_name}' if clash.branch else ' (company-wide cycle)'
-            return error(
-                f'A payroll cycle already exists for this period{branch_label}.'
-                ' Cancel the existing cycle first.',
-            )
-
-        with transaction.atomic():
-            cycle = PayrollCycle.objects.create(
-                cycle_start=cycle_start,
-                cycle_end=cycle_end,
-                pay_date=pay_date,
-                branch=branch_obj,
-                status=PayrollCycle.STATUS_ATTENDANCE_PENDING,
-                created_by=request.user,
-                notes=request.data.get('notes', ''),
-            )
-            # Approvers from the Payroll Attendance approval rule, if one applies.
-            configured = seed_configured_approvals(cycle)
-        logger.info(
-            'PayrollCycle %s created by %s (branch: %s)',
-            cycle.id, request.user.email,
-            branch_obj.branch_name if branch_obj else 'global',
+        cycle, clash = create_payroll_cycle(
+            user=request.user, cycle_start=cycle_start, cycle_end=cycle_end, pay_date=pay_date,
+            branch_obj=branch_obj, notes=request.data.get('notes', ''), ip_address=get_client_ip(request),
         )
-        AuditLog.objects.create(
-            user=request.user, action='payroll_cycle_created', module='payroll',
-            object_id=str(cycle.id),
-            changes={
-                'cycle_start': str(cycle_start), 'cycle_end': str(cycle_end),
-                'branch': branch_obj.branch_name if branch_obj else 'global',
-                'approval_rule': cycle.approval_config,
-            },
-            branch=branch_obj.branch_name if branch_obj else '',
-            ip_address=get_client_ip(request),
-        )
-
-        # Seed one approval row per active manager in this branch (or all if global)
-        try:
-            if not configured:
-                manager_qs = User.objects.filter(
-                    is_active=True, role__can_manage_team=True,
-                ).exclude(pk=request.user.pk).select_related('role')
-
-                if branch_obj is not None:
-                    manager_qs = manager_qs.filter(branch=branch_obj.branch_name)
-
-                managers = list(manager_qs)
-
-                ManagerAttendanceApproval.objects.bulk_create([
-                    ManagerAttendanceApproval(cycle=cycle, manager=m)
-                    for m in managers
-                ])
-
-            from apps.payroll.notifications import notify_l1_approval_required
-            notify_l1_approval_required(cycle)
-        except Exception:
-            logger.exception(
-                'Failed to seed manager approvals or send notifications for cycle %s', cycle.id,
-            )
+        if clash:
+            return error(clash)
 
         return success('Payroll cycle created.', PayrollCycleSerializer(cycle).data, http_status=201)
 

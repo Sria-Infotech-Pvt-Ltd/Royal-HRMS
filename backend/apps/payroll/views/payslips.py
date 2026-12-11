@@ -403,6 +403,19 @@ class DispatchPayslipsView(APIView):
         cycle.query_window_closes_at = deadline
         cycle.save(update_fields=['status', 'query_window_closes_at', 'updated_at'])
 
+        # Store each payslip's PDF in the background (private storage). If the task
+        # can't be queued, the PDF is built the first time it is downloaded.
+        from django.db import connection
+        schema, cycle_id = connection.schema_name, str(cycle.pk)
+
+        def _queue_pdfs():
+            try:
+                from apps.payroll.tasks import generate_payslip_pdfs
+                generate_payslip_pdfs.apply_async(args=[schema, cycle_id], retry=False, ignore_result=True)
+            except Exception:
+                logger.warning('Payslip PDF task not queued for cycle %s; PDFs will be built on download.', cycle_id)
+        transaction.on_commit(_queue_pdfs)
+
         from apps.notifications.signals import _notify, _send_lifecycle_email
         for payslip in dispatched_payslips:
             employee = payslip.employee

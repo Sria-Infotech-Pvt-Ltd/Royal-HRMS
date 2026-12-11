@@ -1614,7 +1614,7 @@ class AttendanceGateTests(SalaryFixtureMixin, TestCase):
         log = AuditLog.objects.get(object_id=str(self.cycle.pk), action='payroll_attendance_override')
         self.assertEqual((log.user, log.changes['reason'], log.changes['attendance_gaps']),
                          (self.hr, 'Attendance kept outside HRMS; verified by branch',
-                          {'employees': 1, 'missing_days': 1, 'incomplete_days': 0}))
+                          {'employees': 1, 'missing_days': 1, 'incomplete_days': 0, 'pending_corrections': 0}))
         self.assertEqual(log.changes['employees'], [{'employee_id': 'SCA', 'missing_days': 1, 'incomplete_days': 0}])
         gate = self.summary()['attendance_gate']
         self.assertEqual((gate['blocked'], gate['override']['by'], gate['override']['missing_days']),
@@ -1746,6 +1746,16 @@ class AttendanceGateTests(SalaryFixtureMixin, TestCase):
         Holiday.objects.create(name='Gate Day', date=datetime.date(2026, 1, 20))   # company-wide
         self.assertEqual(self._status_now(), PayrollCycle.STATUS_ATTENDANCE_PENDING)
 
+    def test_late_mark_excused_after_approval_resets_approvals(self):
+        # Approving a late clock-in request (late_excused) after the attendance
+        # approval changes late-mark LOP, so the cycle must be approved again.
+        from apps.attendance.models import AttendanceRecord
+        AttendanceRecord.objects.filter(employee=self.emp_b, date=datetime.date(2026, 1, 8)).update(
+            status=AttendanceRecord.STATUS_LATE, is_late=True)
+        self._approved_without_gaps()
+        AttendanceRecord.objects.filter(employee=self.emp_b, date=datetime.date(2026, 1, 8)).update(late_excused=True)
+        self.assertEqual(self._status_now(), PayrollCycle.STATUS_ATTENDANCE_PENDING)
+
     def test_weekly_off_change_resets_approvals(self):
         from apps.attendance.models import WeeklyDayPolicy
         self._approved_without_gaps()
@@ -1785,3 +1795,164 @@ class AttendanceGateTests(SalaryFixtureMixin, TestCase):
         self.assertIsNone(ManagerAttendanceApproval.objects.get(cycle=self.cycle, manager=mgr).approved_at)
         self.override()
         self.assertEqual(self.approve(api=api).status_code, 200)
+
+
+
+class PayslipPdfTests(SalaryFixtureMixin, TestCase):
+    """Payslip PDF stored on Dispatch (private storage), in the payslip's layout; employees
+    download only their own dispatched payslip, HR within payroll scope."""
+
+    def setUp(self):
+        from django.core.files.storage import InMemoryStorage
+        from unittest import mock
+        self.make_fixtures()
+        make_role('salcomp_emp', permission_codenames=['payroll.view_own'])
+        cache.clear()
+        storage = InMemoryStorage()
+        p = mock.patch.object(EmployeePayslip._meta.get_field('payslip_pdf'), 'storage', storage)
+        p.start()
+        self.addCleanup(p.stop)
+        self.assign(self.emp_a)
+        self.assign(self.emp_b)
+        self.jan = self.cycle(1)
+        process_payroll_cycle(self.jan)
+        self.jan.refresh_from_db()
+
+    def dispatch(self):
+        from unittest import mock
+        from apps.payroll.tasks import store_payslip_pdfs
+        with mock.patch('apps.payroll.tasks.generate_payslip_pdfs.apply_async',
+                        side_effect=lambda args, **kw: store_payslip_pdfs(args[1])):
+            r = self.run_dispatch()
+        self.assertEqual(r.status_code, 200, r.data)
+
+    def run_dispatch(self):
+        # Only the PDF callback runs here: Dispatch's emails go through a thread helper
+        # that closes its own DB connection, which would close the test's connection.
+        with self.captureOnCommitCallbacks(execute=False) as callbacks:
+            r = self.api.post(reverse('payslip-dispatch', args=[self.jan.pk]), format='json')
+        for cb in callbacks:
+            if getattr(cb, '__name__', '') == '_queue_pdfs':
+                cb()
+        return r
+
+    def client_for(self, user):
+        c = APIClient()
+        _login(c, user.email)
+        return c
+
+    def test_pdf_stored_on_dispatch_and_access_is_checked(self):
+        a = self.payslip(self.jan, self.emp_a)
+        url = reverse('payslip-pdf', args=[a.pk])
+        self.assertEqual(self.client_for(self.emp_a).get(url).status_code, 404)        # draft: not the employee's yet
+        self.assertIsNone(self.client_for(self.emp_a).get(reverse('payslip-detail', args=[a.pk])).data.get('data', {})
+                          .get('payslip_pdf'))
+        self.dispatch()
+        a.refresh_from_db()
+        self.assertTrue(a.payslip_pdf.name.endswith(f'payslip_{a.pk}.pdf'))
+        own = self.client_for(self.emp_a).get(url)
+        self.assertEqual((own.status_code, own['Content-Type']), (200, 'application/pdf'))
+        self.assertTrue(own.content.startswith(b'%PDF'))
+        self.assertIn('attachment; filename="Payslip_SCA_Jan2026.pdf"', own['Content-Disposition'])
+        self.assertEqual(self.client_for(self.emp_b).get(url).status_code, 404)        # someone else's
+        self.assertEqual(self.api.get(url).status_code, 200)                           # HR
+        detail = self.client_for(self.emp_a).get(reverse('payslip-detail', args=[a.pk])).data['data']
+        self.assertEqual(detail['payslip_pdf'], f'/payroll/payslips/{a.pk}/pdf/')    # never the file's own link
+
+    def test_wage_slip_layout_and_special_characters(self):
+        from apps.accounts.models import Company
+        from apps.payroll.models import PayrollSettings
+        from apps.payroll.views.ecr import build_payslip_pdf
+        Company.objects.update_or_create(defaults={'company_name': 'R & D <Staffing>', 'address': 'A', 'city': 'B',
+                                                   'state': 'C', 'pin_code': '400001'})
+        PayrollSettings.objects.update(payslip_template='wage_slip', fixed_deduction_rows=['TDS'])
+        slip = self.payslip(self.jan, self.emp_a)
+        EmployeePayslip.objects.filter(pk=slip.pk).update(template='wage_slip')
+        slip.refresh_from_db()
+        self.assertTrue(build_payslip_pdf(slip).startswith(b'%PDF'))
+        EmployeePayslip.objects.filter(pk=slip.pk).update(template='standard')
+        slip.refresh_from_db()
+        self.assertTrue(build_payslip_pdf(slip).startswith(b'%PDF'))
+
+    def test_pdf_built_on_first_download_when_the_task_could_not_run(self):
+        from unittest import mock
+        with mock.patch('apps.payroll.tasks.generate_payslip_pdfs.apply_async', side_effect=RuntimeError('broker')):
+            self.assertEqual(self.run_dispatch().status_code, 200)
+        a = self.payslip(self.jan, self.emp_a)
+        self.assertFalse(a.payslip_pdf)
+        self.assertEqual(self.client_for(self.emp_a).get(reverse('payslip-pdf', args=[a.pk])).status_code, 200)
+        a.refresh_from_db()
+        self.assertTrue(a.payslip_pdf)
+
+    def test_wage_slip_lop_split_matches_the_screen(self):
+        from apps.payroll.views.ecr import _split_lop, _wage_slip_title
+        self.assertEqual(_split_lop([20000, 10000, 5000], 1346.15), [19231, 9615, 4808])
+        self.assertEqual(sum(_split_lop([20000, 10000, 5000], 1346.15)), 33654)
+        self.assertEqual(_wage_slip_title('2026-09-01', '2026-09-30'), 'WAGES SLIP FOR THE MONTH OF SEPTEMBER-2026')
+        self.assertEqual(_wage_slip_title('2026-08-24', '2026-09-22'), 'WAGES SLIP FOR THE PERIOD 24 AUG-26 TO 22 SEP-26')
+
+
+class PendingCorrectionGateTests(SalaryFixtureMixin, TestCase):
+    """Final attendance approval and payroll processing wait for correction requests and
+    late-arrival justifications of the period (awaiting L1 / L2 or sent back for
+    resubmission); the existing HR override with a reason applies."""
+    JAN = (datetime.date(2026, 1, 1), datetime.date(2026, 1, 31))
+    period = SalaryDaysBasisTests.period
+    attendance = LopAndProrationRulesTests.attendance
+
+    def setUp(self):
+        from apps.attendance.models import WeeklyDayPolicy
+        from apps.payroll.models import PayrollSettings
+        self.make_fixtures()
+        self.assign(self.emp_a)
+        self.assign(self.emp_b)
+        WeeklyDayPolicy.objects.update(is_default=False)
+        WeeklyDayPolicy.objects.create(name='Sunday off', policy_code='SUNOFF3', saturday='working', is_default=True)
+        s = PayrollSettings.objects.first() or PayrollSettings.objects.create()
+        s.approval_levels = PayrollSettings.APPROVAL_L1
+        s.save(update_fields=['approval_levels'])
+        cache.clear()
+        self.attendance(self.emp_a, *self.JAN)                                  # complete attendance
+        self.attendance(self.emp_b, *self.JAN)
+        self.cycle = self.period(*self.JAN, status=PayrollCycle.STATUS_ATTENDANCE_PENDING)
+
+    def request(self, status, day=datetime.date(2026, 1, 12), kind='punch', employee=None):
+        from apps.attendance.models import AttendanceCorrection
+        return AttendanceCorrection.objects.create(
+            employee=employee or self.emp_a, date=day, punch_type='IN', requested_in_time=datetime.time(9, 30),
+            reason='forgot_to_punch', status=status, created_by=employee or self.emp_a, kind=kind)
+
+    def approve(self):
+        return self.api.post(reverse('payroll-approve-attendance', args=[self.cycle.pk]),
+                             {'level': 'L1', 'comment': 'ok'}, format='json')
+
+    def test_pending_requests_block_until_decided_or_overridden(self):
+        from apps.accounts.models import AuditLog
+        from apps.attendance.models import AttendanceCorrection
+        req = self.request(AttendanceCorrection.STATUS_PENDING)
+        r = self.approve()
+        self.assertEqual(r.status_code, 409, r.data)
+        self.assertIn('1 attendance correction / late-arrival request(s) for this period are still awaiting a decision',
+                      r.data['message'])
+        self.assertEqual(r.data['data']['pending_corrections'][0]['dates'], ['2026-01-12'])
+        gate = self.api.get(reverse('payroll-attendance-summary', args=[self.cycle.pk])).data['data']['attendance_gate']
+        self.assertEqual((gate['blocked'], gate['pending_corrections'], gate['can_override']), (True, 1, True))
+        # Decided: no longer pending.
+        AttendanceCorrection.objects.filter(pk=req.pk).update(status=AttendanceCorrection.STATUS_REJECTED)
+        self.assertEqual(self.approve().status_code, 200)
+        # Processing re-checks: a new request sent back for resubmission blocks it; override lets it through.
+        self.request(AttendanceCorrection.STATUS_RESUBMIT, kind='late_justification')
+        r = self.api.post(reverse('payroll-process', args=[self.cycle.pk]), {}, format='json')
+        self.assertEqual(r.status_code, 409, r.data)
+        o = self.api.post(reverse('payroll-attendance-override', args=[self.cycle.pk]),
+                          {'reason': 'Late slips reviewed offline with the branch'}, format='json')
+        self.assertEqual(o.status_code, 200, o.data)
+        log = AuditLog.objects.get(action='payroll_attendance_override', object_id=str(self.cycle.pk))
+        self.assertEqual(log.changes['pending_corrections'], [{'employee_id': 'SCA', 'dates': ['2026-01-12']}])
+        self.assertEqual(self.api.post(reverse('payroll-process', args=[self.cycle.pk]), {}, format='json').status_code, 200)
+
+    def test_requests_outside_the_period_or_population_do_not_block(self):
+        from apps.attendance.models import AttendanceCorrection
+        self.request(AttendanceCorrection.STATUS_L2_PENDING, day=datetime.date(2026, 2, 3))     # next period
+        self.request(AttendanceCorrection.STATUS_APPROVED)                                      # decided
+        self.assertEqual(self.approve().status_code, 200)

@@ -335,6 +335,7 @@ export const API = {
     videoSource:      (id: string) => `/training/materials/${id}/video-source/`,
     assignment:       (id: string) => `/training/assignments/${id}/`,
     resetAssessment:  (id: string) => `/training/assignments/${id}/reset-assessment/`,
+    extendDueDate:    (id: string) => `/training/assignments/${id}/extend-due-date/`,
     assessments:      "/training/assessments/",
     employees:        "/training/employees/",
     dashboard:        "/training/dashboard/",
@@ -579,6 +580,8 @@ export const API = {
     referralBonusSummary: (cycleId: string) => `/payroll/cycles/${cycleId}/referral-bonus-summary/`,
     payslip: (id: string) => `/payroll/payslips/${id}/`,
     payslipReimbBonus: (id: string) => `/payroll/payslips/${id}/reimb-bonus/`,
+    /** The payslip PDF (authenticated; employee: own dispatched payslip; HR: in scope). */
+    payslipPdf: (id: string) => `/payroll/payslips/${id}/pdf/`,
 
     // Employee self-service
     myPayslips: "/payroll/my-payslips/",

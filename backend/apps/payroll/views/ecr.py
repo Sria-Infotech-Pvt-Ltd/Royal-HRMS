@@ -714,3 +714,497 @@ class CyclePayrollRegisterDownloadView(APIView):
 
 
 _DAYS_BASIS_LABELS = dict(BranchPayrollConfig.SALARY_DAYS_BASIS_CHOICES)
+
+
+
+# ── Payslip PDF (stored on Dispatch; Standard and Wage slip layouts) ─────────
+# Server-side rendering of the two on-screen layouts (components/payroll/
+# PayslipDocument.tsx and WageSlipDocument.tsx, lib/payslipLayout.ts), from the
+# SAVED payslip as EmployeePayslipSerializer returns it — nothing is recalculated.
+# Bank details are not printed (the stored PDF is a document employees keep).
+
+_PS_PRIMARY, _PS_PRIMARY_C = '#1e4e8c', '#5b86c9'
+_PS_SUCCESS, _PS_SUCCESS_C = '#1b8a6b', '#d8f3dc'
+_PS_ERROR, _PS_ERROR_C = '#c0392b', '#ffdad6'
+_PS_INFO, _PS_INFO_C = '#0e7c86', '#e6f1fb'
+_PS_OUTLINE, _PS_OUTLINE_V, _PS_VARIANT, _PS_BG_LOW = '#7c8aa3', '#d3dae8', '#4f5d75', '#eff2f8'
+_PS_FONT = None
+
+
+def _ps_fonts() -> tuple:
+    """(regular, bold, rupee prefix). A TTF with the ₹ sign when the server has one."""
+    global _PS_FONT
+    if _PS_FONT is None:
+        import os
+        from reportlab.pdfbase import pdfmetrics
+        from reportlab.pdfbase.ttfonts import TTFont
+        candidates = [
+            ('/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf', '/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf'),
+            ('C:/Windows/Fonts/segoeui.ttf', 'C:/Windows/Fonts/segoeuib.ttf'),
+            ('C:/Windows/Fonts/arial.ttf', 'C:/Windows/Fonts/arialbd.ttf'),
+        ]
+        _PS_FONT = ('Helvetica', 'Helvetica-Bold', 'Rs. ')
+        for reg, bold in candidates:
+            if os.path.exists(reg) and os.path.exists(bold):
+                try:
+                    pdfmetrics.registerFont(TTFont('PayslipSans', reg))
+                    pdfmetrics.registerFont(TTFont('PayslipSans-Bold', bold))
+                    _PS_FONT = ('PayslipSans', 'PayslipSans-Bold', '\u20b9')
+                    break
+                except Exception:
+                    continue
+    return _PS_FONT
+
+
+def _num(v) -> float:
+    try:
+        n = float(v if v not in (None, '') else 0)
+    except (TypeError, ValueError):
+        return 0.0
+    return n if n == n else 0.0
+
+
+def _round(x: float) -> int:                       # JavaScript Math.round
+    import math
+    return int(math.floor(x + 0.5))
+
+
+def _indian(n: float, decimals: int = 0) -> str:
+    neg = n < 0
+    n = abs(n)
+    if decimals:
+        whole = int(n)
+        frac = round(n - whole, decimals)
+        if frac >= 1:
+            whole, frac = whole + 1, 0
+        frac_s = (f'{frac:.{decimals}f}'[1:]).rstrip('0').rstrip('.')
+    else:
+        whole, frac_s = _round(n), ''
+    s = str(whole)
+    if len(s) > 3:
+        head, tail = s[:-3], s[-3:]
+        parts = []
+        while len(head) > 2:
+            parts.insert(0, head[-2:])
+            head = head[:-2]
+        if head:
+            parts.insert(0, head)
+        s = ','.join(parts + [tail])
+    return ('-' if neg else '') + s + frac_s
+
+
+def _inr(n) -> str:
+    return _ps_fonts()[2] + _indian(_num(n))
+
+
+def _component_rows(slip) -> list:
+    rows = [('Basic', _num(slip.get('basic'))), ('HRA', _num(slip.get('hra'))),
+            ('Special Allowance', _num(slip.get('special_allowance')))]
+    rows += [(k, _num(v)) for k, v in (slip.get('other_earnings') or {}).items()]
+    return [r for i, r in enumerate(rows) if i == 0 or r[1] != 0]
+
+
+def _split_lop(actuals: list, lop: float) -> list:
+    total = sum(actuals)
+    if total <= 0:
+        return [0 for _ in actuals]
+    target = max(0, _round(total - max(0, lop)))
+    factor = target / total
+    earned = [_round(a * factor) for a in actuals]
+    diff = target - sum(earned)
+    if diff:
+        largest = max(range(len(actuals)), key=lambda i: (actuals[i], -i))
+        earned[largest] += diff
+    return earned
+
+
+def _adjustment_rows(slip, kind: str) -> list:
+    items = [i for i in (slip.get('adjustment_items') or [])
+             if (i.get('type') == 'deduction') == (kind == 'deduction')]
+    if items:
+        return [(i.get('label', ''), _num(i.get('amount'))) for i in items]
+    total = _num(slip.get('adjustments_deduction' if kind == 'deduction' else 'adjustments_earning'))
+    return [('Other deductions' if kind == 'deduction' else 'Additions', total)] if total else []
+
+
+def _additions_outside_gross(slip) -> bool:
+    additions = _num(slip.get('adjustments_earning'))
+    if not additions:
+        return False
+    inside = (sum(a for _, a in _component_rows(slip)) + _num(slip.get('bonus')) + _num(slip.get('reimbursements'))
+              + additions)
+    return abs(_num(slip.get('gross_earnings')) - inside) > 0.5
+
+
+def _wage_slip_model(slip) -> dict:
+    components = _component_rows(slip)
+    earned = _split_lop([a for _, a in components], _num(slip.get('lop_deduction')))
+    earnings = [(label, _round(a), earned[i]) for i, (label, a) in enumerate(components)]
+    if _num(slip.get('bonus')):
+        earnings.append(('Bonus', None, _num(slip.get('bonus'))))
+    if _num(slip.get('reimbursements')):
+        earnings.append(('Reimbursement', None, _num(slip.get('reimbursements'))))
+    earnings += [(label, None, amount) for label, amount in _adjustment_rows(slip, 'earning')]
+    deductions = [('PF', _num(slip.get('pf_employee'))), ('PT', _num(slip.get('pt_deduction'))),
+                  ('ESIC', _num(slip.get('esi_employee'))), ('LWF', _num(slip.get('lwf_employee')))]
+    deductions += [(k, _num(v)) for k, v in (slip.get('other_deductions') or {}).items()]
+    deductions += _adjustment_rows(slip, 'deduction')
+    present = {d[0].lower() for d in deductions}
+    for label in slip.get('fixed_deduction_rows') or []:
+        if label.lower() not in present:
+            deductions.append((label, 0.0))
+            present.add(label.lower())
+    return {'earnings': earnings, 'deductions': deductions, 'totals': {
+        'actual': _round(sum(a for _, a in components)), 'earned': sum(e[2] for e in earnings),
+        'deductions': _num(slip.get('total_deductions')) - _num(slip.get('lop_deduction')),
+        'net': _num(slip.get('net_pay'))}}
+
+
+def _wage_slip_title(cycle_start: str, cycle_end: str) -> str:
+    import calendar
+    import datetime
+    s, e = datetime.date.fromisoformat(cycle_start), datetime.date.fromisoformat(cycle_end)
+    if s.day == 1 and (s.year, s.month) == (e.year, e.month) and e.day == calendar.monthrange(e.year, e.month)[1]:
+        return f'WAGES SLIP FOR THE MONTH OF {s:%B}-{s.year}'.upper()
+    fmt = lambda d: f'{d.day} {d:%b}-{d:%y}'.upper()
+    return f'WAGES SLIP FOR THE PERIOD {fmt(s)} TO {fmt(e)}'
+
+
+def _fmt_date(iso) -> str:
+    import datetime
+    if not iso:
+        return ''
+    return datetime.date.fromisoformat(str(iso)[:10]).strftime('%d %b %Y')
+
+
+def _fmt_month(iso) -> str:
+    import datetime
+    return datetime.date.fromisoformat(str(iso)[:10]).strftime('%B %Y')
+
+
+def _file_bytes(field_file):
+    """Bytes of a stored image (logo / stamp), or None — never fails the PDF."""
+    if not field_file:
+        return None
+    try:
+        with field_file.storage.open(field_file.name, 'rb') as fh:
+            return fh.read()
+    except Exception:
+        logger.warning('Payslip PDF: could not read %s', getattr(field_file, 'name', ''))
+        return None
+
+
+def _image(data: bytes, max_w: float, max_h: float):
+    from reportlab.lib.utils import ImageReader
+    from reportlab.platypus import Image
+    try:
+        reader = ImageReader(io.BytesIO(data))
+        w, h = reader.getSize()
+        scale = min(max_w / w, max_h / h, 1)
+        return Image(io.BytesIO(data), width=w * scale, height=h * scale)
+    except Exception:
+        return None
+
+
+def _standard_story(slip, header, company):
+    from reportlab.lib import colors
+    from reportlab.lib.styles import ParagraphStyle
+    from reportlab.lib.units import mm
+    from reportlab.platypus import Paragraph, Spacer, Table, TableStyle
+    reg, bold, _ = _ps_fonts()
+    C = colors.HexColor
+
+    def P(text, size=9, color='#1b1f2a', font=None, align=0, leading=None):
+        from xml.sax.saxutils import escape
+        return Paragraph(escape(str(text)), ParagraphStyle('p', fontName=font or reg, fontSize=size, textColor=C(color),
+                                                           alignment=align, leading=leading or size * 1.3))
+
+    W = 182 * mm
+    story = []
+    address = ', '.join(x for x in [header.get('address'), header.get('city'), header.get('state'),
+                                    header.get('pin_code')] if x)
+    left = []
+    logo = _image(_file_bytes(getattr(company, 'logo', None)), 45 * mm, 14 * mm) if company else None
+    if logo:
+        left.append(logo)
+    left += [P(header.get('company_name') or '—', 13, '#ffffff', bold), P(address, 8, '#dbe4f3')]
+    if header.get('cin'):
+        left.append(P(f"CIN: {header['cin']}", 7.5, '#c7d4ea'))
+    right = [P('PAYSLIP', 18, '#ffffff', bold, 2), P(_fmt_month(slip['cycle_start']), 9, '#dbe4f3', align=2),
+             P(f"Salary Date: {_fmt_date(slip.get('pay_date'))}", 8, '#c7d4ea', align=2)]
+    head = Table([[left, right]], colWidths=[W * 0.62, W * 0.38])
+    head.setStyle(TableStyle([('BACKGROUND', (0, 0), (-1, -1), C(_PS_PRIMARY)), ('VALIGN', (0, 0), (-1, -1), 'TOP'),
+                              ('LEFTPADDING', (0, 0), (-1, -1), 14), ('RIGHTPADDING', (0, 0), (-1, -1), 14),
+                              ('TOPPADDING', (0, 0), (-1, -1), 12), ('BOTTOMPADDING', (0, 0), (-1, -1), 12)]))
+    story.append(head)
+
+    strip = [('Employee', slip.get('employee_name') or '—'), ('Employee ID', slip.get('employee_id_code') or '—'),
+             ('Department', slip.get('department') or '—'), ('Branch', slip.get('branch') or '—')]
+    if slip.get('designation'):
+        strip.append(('Designation', slip['designation']))
+    if slip.get('uan_display'):
+        strip.append(('UAN', slip['uan_display']))
+    if slip.get('esic_display'):
+        strip.append(('ESIC No.', slip['esic_display']))
+    cells = [[P(label.upper(), 6.5, _PS_OUTLINE), P(value, 8.5, '#1b1f2a', bold)] for label, value in strip]
+    rows = [cells[i:i + 4] + [''] * (4 - len(cells[i:i + 4])) for i in range(0, len(cells), 4)]
+    st = Table(rows, colWidths=[W / 4] * 4)
+    st.setStyle(TableStyle([('BACKGROUND', (0, 0), (-1, -1), C(_PS_BG_LOW)), ('VALIGN', (0, 0), (-1, -1), 'TOP'),
+                            ('LINEAFTER', (0, 0), (-2, -1), 0.5, C(_PS_OUTLINE_V)),
+                            ('LINEBELOW', (0, -1), (-1, -1), 0.5, C(_PS_OUTLINE_V)),
+                            ('TOPPADDING', (0, 0), (-1, -1), 6), ('BOTTOMPADDING', (0, 0), (-1, -1), 6)]))
+    story += [st, Spacer(1, 5 * mm)]
+
+    lop_days = _num(slip.get('lop_days'))
+    lop_amt = _num(slip.get('lop_deduction'))
+    basis = slip.get('salary_days_basis')
+    lop_basis = (f"{slip.get('salary_days')} calendar days" if basis == 'calendar_days'
+                 else '30 days' if basis == 'fixed_30' else '')
+    if lop_days > 0:
+        lop_sub = ('recorded, not deducted' if slip.get('lop_deduction_enabled') is False
+                   else f'{_inr(lop_amt)} deducted' + (f' · per day = monthly salary ÷ {lop_basis}' if lop_basis else ''))
+    else:
+        lop_sub = 'no LOP'
+    working = _num(slip.get('total_working_days'))
+    fmt_days = lambda d: _indian(d, 1) if d % 1 else str(int(d))
+    att = [(fmt_days(working), 'Working Days', _fmt_month(slip['cycle_start']), '#1b1f2a'),
+           (fmt_days(working - lop_days), 'Paid Days', 'days credited', _PS_SUCCESS),
+           (fmt_days(lop_days if lop_days > 0 else 0), 'Loss of Pay', lop_sub,
+            _PS_ERROR if lop_days > 0 else _PS_OUTLINE)]
+    at = Table([[[P(v, 15, c, bold, 1), P(l, 7.5, _PS_VARIANT, align=1), P(s, 6.5, _PS_OUTLINE, align=1)]
+                 for v, l, s, c in att]], colWidths=[W / 3] * 3)
+    at.setStyle(TableStyle([('BOX', (0, 0), (-1, -1), 0.5, C(_PS_OUTLINE_V)),
+                            ('LINEAFTER', (0, 0), (-2, -1), 0.5, C(_PS_OUTLINE_V)),
+                            ('TOPPADDING', (0, 0), (-1, -1), 6), ('BOTTOMPADDING', (0, 0), (-1, -1), 6)]))
+    story += [at, Spacer(1, 5 * mm)]
+
+    additions = _adjustment_rows(slip, 'earning')
+    separate = _additions_outside_gross(slip)
+    earn = [('Basic Salary', slip.get('basic')), ('House Rent Allowance (HRA)', slip.get('hra')),
+            ('Special Allowance', slip.get('special_allowance')), ('Bonus', slip.get('bonus'))]
+    earn += list((slip.get('other_earnings') or {}).items())
+    if not separate:
+        earn += additions
+    ded = [('Provident Fund (PF)', slip.get('pf_employee')), ('ESI', slip.get('esi_employee')),
+           ('Professional Tax (PT)', slip.get('pt_deduction')), ('Labour Welfare Fund', slip.get('lwf_employee'))]
+    ded += list((slip.get('other_deductions') or {}).items())
+    ded += _adjustment_rows(slip, 'deduction')
+    ded.append(('Loss of Pay (LOP)', slip.get('lop_deduction')))
+    earn = [(l, _num(v)) for l, v in earn if _num(v) != 0]
+    ded = [(l, _num(v)) for l, v in ded if _num(v) != 0]
+    n = max(len(earn), len(ded), 1)
+    half = W / 2
+    data = [[P('EARNINGS', 7.5, _PS_SUCCESS, bold), '', P('DEDUCTIONS', 7.5, _PS_ERROR, bold), '']]
+    for i in range(n):
+        e = earn[i] if i < len(earn) else None
+        d = ded[i] if i < len(ded) else None
+        data.append([P(e[0], 8.5, _PS_VARIANT) if e else '', P(_inr(e[1]), 8.5, '#1b1f2a', bold, 2) if e else '',
+                     P(d[0], 8.5, _PS_VARIANT) if d else '', P(_inr(d[1]), 8.5, _PS_ERROR, bold, 2) if d else ''])
+    data.append([P('Gross Earnings', 9, _PS_SUCCESS, bold), P(_inr(slip.get('gross_earnings')), 10, _PS_SUCCESS, bold, 2),
+                 P('Total Deductions', 9, _PS_ERROR, bold), P(_inr(slip.get('total_deductions')), 10, _PS_ERROR, bold, 2)])
+    ed = Table(data, colWidths=[half * 0.62, half * 0.38, half * 0.62, half * 0.38])
+    last = len(data) - 1
+    ed.setStyle(TableStyle([
+        ('BACKGROUND', (0, 0), (1, 0), C(_PS_SUCCESS_C)), ('BACKGROUND', (2, 0), (3, 0), C(_PS_ERROR_C)),
+        ('BACKGROUND', (0, last), (1, last), C(_PS_SUCCESS_C)), ('BACKGROUND', (2, last), (3, last), C(_PS_ERROR_C)),
+        ('LINEBELOW', (0, 1), (-1, last - 1), 0.4, C(_PS_OUTLINE_V)), ('BOX', (0, 0), (-1, -1), 0.5, C(_PS_OUTLINE_V)),
+        ('LINEAFTER', (1, 0), (1, -1), 0.5, C(_PS_OUTLINE_V)), ('VALIGN', (0, 0), (-1, -1), 'MIDDLE'),
+        ('TOPPADDING', (0, 0), (-1, -1), 5), ('BOTTOMPADDING', (0, 0), (-1, -1), 5)]))
+    story += [ed, Spacer(1, 5 * mm)]
+
+    add_total = sum(a for _, a in additions)
+    if separate and add_total > 0:
+        rows = [[P('ADDITIONS', 7.5, _PS_SUCCESS, bold), P(_inr(add_total), 9, _PS_SUCCESS, bold, 2)]]
+        rows += [[P(l, 8.5, _PS_VARIANT), P(_inr(a), 8.5, '#1b1f2a', bold, 2)] for l, a in additions if a]
+        t = Table(rows, colWidths=[W * 0.7, W * 0.3])
+        t.setStyle(TableStyle([('BACKGROUND', (0, 0), (-1, 0), C(_PS_SUCCESS_C)),
+                               ('BOX', (0, 0), (-1, -1), 0.5, C(_PS_SUCCESS_C))]))
+        story += [t, Spacer(1, 5 * mm)]
+    reimb = _num(slip.get('reimbursements'))
+    if reimb > 0:
+        t = Table([[P('REIMBURSEMENTS', 7.5, _PS_INFO, bold), P(_inr(reimb), 9, _PS_INFO, bold, 2)]],
+                  colWidths=[W * 0.7, W * 0.3])
+        t.setStyle(TableStyle([('BACKGROUND', (0, 0), (-1, -1), C(_PS_INFO_C))]))
+        story += [t, Spacer(1, 5 * mm)]
+
+    paid = slip.get('status') == 'paid' and slip.get('paid_at')
+    formula = f"Gross {_inr(slip.get('gross_earnings'))} − Ded. {_inr(slip.get('total_deductions'))}"
+    if separate and add_total > 0:
+        formula += f' + Add. {_inr(add_total)}'
+    if reimb > 0:
+        formula += f' + Reimb. {_inr(reimb)}'
+    sub = f"Paid on {_fmt_date(slip.get('paid_at'))}" if paid else f"Salary date {_fmt_date(slip.get('pay_date'))}"
+    net = Table([[[P('Net Salary Paid' if paid else 'Net Salary', 9.5, '#e6f4ef', bold), P(sub, 7.5, '#d7efe6'),
+                   P(formula, 7.5, '#d7efe6')],
+                  [P(_inr(slip.get('net_pay')), 20, '#ffffff', bold, 2), P('In Hand', 7.5, '#d7efe6', align=2)]]],
+                colWidths=[W * 0.6, W * 0.4])
+    net.setStyle(TableStyle([('BACKGROUND', (0, 0), (-1, -1), C(_PS_SUCCESS)), ('VALIGN', (0, 0), (-1, -1), 'MIDDLE'),
+                             ('LEFTPADDING', (0, 0), (-1, -1), 14), ('RIGHTPADDING', (0, 0), (-1, -1), 14),
+                             ('TOPPADDING', (0, 0), (-1, -1), 10), ('BOTTOMPADDING', (0, 0), (-1, -1), 10)]))
+    story += [net, Spacer(1, 5 * mm)]
+    foot = 'This is a computer-generated payslip and does not require a signature.'
+    phone = getattr(company, 'official_phone', '') if company else ''
+    if phone:
+        foot += f' For queries contact HR at {phone}.'
+    story.append(P(foot, 7.5, _PS_OUTLINE, align=1))
+    return story
+
+
+def _wage_slip_story(slip, header, stamp_bytes):
+    from reportlab.lib import colors
+    from reportlab.lib.styles import ParagraphStyle
+    from reportlab.lib.units import mm
+    from reportlab.platypus import Paragraph, Spacer, Table, TableStyle
+    reg, bold, _ = _ps_fonts()
+    C = colors.HexColor
+
+    def P(text, size=8.5, font=None, align=0, color='#111111', markup=False):
+        from xml.sax.saxutils import escape
+        return Paragraph(str(text) if markup else escape(str(text)),
+                         ParagraphStyle('w', fontName=font or reg, fontSize=size, alignment=align,
+                                        textColor=C(color), leading=size * 1.3))
+
+    W = 182 * mm
+    amt = lambda n: _indian(_num(n), 2)
+    story = []
+    address = ', '.join(x for x in [header.get('address'), header.get('city'), header.get('state'),
+                                    header.get('pin_code')] if x)
+    head = []
+    if slip.get('principal_employer_name'):
+        head.append(P(slip['principal_employer_name'], 7.5, bold, 2))
+    from xml.sax.saxutils import escape
+    head.append(P(f"<u>{escape(header.get('company_name') or '—')}</u>", 14, bold, 1, '#c00000', markup=True))
+    if address:
+        head.append(P(address, 8, align=1))
+    head.append(P(_wage_slip_title(slip['cycle_start'], slip['cycle_end']), 9, bold, 1))
+    ht = Table([[head]], colWidths=[W])
+    ht.setStyle(TableStyle([('BOX', (0, 0), (-1, -1), 0.8, C('#222222'))]))
+    story.append(ht)
+
+    lop_days = _num(slip.get('lop_days'))
+    working = _num(slip.get('total_working_days'))
+    fmt_days = lambda d: _indian(d, 1) if d % 1 else str(int(d))
+    left = [('EMPLOYEE CODE', slip.get('employee_id_code') or '—'), ('EMPLOYEE NAME', slip.get('employee_name') or '—'),
+            ('DEPARTMENT', slip.get('department') or '—'), ('DESIGNATION', slip.get('designation') or '—')]
+    right = []
+    if slip.get('uan_display') is not None:
+        right.append(('PF / UAN', slip.get('uan_display') or '—'))
+    if slip.get('esic_display') is not None:
+        right.append(('ESIC NO.', slip.get('esic_display') or '—'))
+    right += [('MONTH DAYS', fmt_days(working)), ('PRESENT', fmt_days(working - lop_days)),
+              ('LOP DAYS', fmt_days(lop_days))]
+    rows = []
+    for i in range(max(len(left), len(right))):
+        l = left[i] if i < len(left) else ('', '')
+        r = right[i] if i < len(right) else ('', '')
+        rows.append([P(l[0], 8, bold), P(l[1]), P(r[0], 8, bold), P(r[1], align=2)])
+    it = Table(rows, colWidths=[W * 0.22, W * 0.33, W * 0.22, W * 0.23])
+    it.setStyle(TableStyle([('GRID', (0, 0), (-1, -1), 0.6, C('#222222')),
+                            ('BACKGROUND', (0, 0), (0, -1), C('#fafafa')), ('BACKGROUND', (2, 0), (2, -1), C('#fafafa'))]))
+    story.append(it)
+
+    model = _wage_slip_model(slip)
+    n = max(len(model['earnings']), len(model['deductions']))
+    grid = [[P('SALARY HEAD', 8, bold, 1), P('ACTUAL', 8, bold, 1), P('EARNING', 8, bold, 1),
+             P('DEDUCTION', 8, bold, 1), '']]
+    for i in range(n):
+        e = model['earnings'][i] if i < len(model['earnings']) else None
+        d = model['deductions'][i] if i < len(model['deductions']) else None
+        grid.append([P(e[0]) if e else '', P(amt(e[1]), align=2) if e and e[1] is not None else '',
+                     P(amt(e[2]), align=2) if e else '', P(d[0]) if d else '', P(amt(d[1]), align=2) if d else ''])
+    t = model['totals']
+    grid.append([P('TOTAL GROSS', 8.5, bold), P(amt(t['actual']), 8.5, bold, 2), P(amt(t['earned']), 8.5, bold, 2),
+                 P('TOTAL DEDUCTION', 8.5, bold), P(amt(t['deductions']), 8.5, bold, 2)])
+    grid.append([P('NET SALARY PAY', 8.5, bold), P(amt(t['net']), 8.5, bold, 2), '', '', ''])
+    gt = Table(grid, colWidths=[W * 0.25, W * 0.17, W * 0.17, W * 0.24, W * 0.17])
+    last = len(grid) - 1
+    gt.setStyle(TableStyle([('GRID', (0, 0), (-1, -1), 0.6, C('#222222')), ('BACKGROUND', (0, 0), (-1, 0), C('#b4c6e7')),
+                            ('SPAN', (3, 0), (4, 0)), ('SPAN', (1, last), (2, last)), ('SPAN', (3, last), (4, last))]))
+    story += [gt, Spacer(1, 8 * mm)]
+
+    stamp = _image(stamp_bytes, 40 * mm, 24 * mm) if stamp_bytes else None
+    right_cell = ([stamp] if stamp else []) + [P('Authorized Signature', 8.5, align=2)]
+    sign = Table([[P('Employee Signature', 8.5), right_cell]], colWidths=[W / 2, W / 2])
+    sign.setStyle(TableStyle([('VALIGN', (0, 0), (-1, -1), 'BOTTOM'), ('ALIGN', (1, 0), (1, 0), 'RIGHT'),
+                              ('TOPPADDING', (0, 0), (-1, -1), 18)]))
+    story.append(sign)
+    return story
+
+
+def build_payslip_pdf(payslip) -> bytes:
+    """PDF bytes of a saved payslip in its layout (Standard / Wage slip)."""
+    from reportlab.lib.pagesizes import A4
+    from reportlab.lib.units import mm
+    from reportlab.platypus import SimpleDocTemplate
+    from apps.accounts.models import Company
+    from apps.payroll.serializers import EmployeePayslipSerializer
+    slip = EmployeePayslipSerializer(payslip).data
+    company = Company.objects.first()
+    header = slip.get('company_header') or {
+        'company_name': getattr(company, 'company_name', ''), 'address': getattr(company, 'address', ''),
+        'city': getattr(company, 'city', ''), 'state': getattr(company, 'state', ''),
+        'pin_code': getattr(company, 'pin_code', ''), 'cin': getattr(company, 'cin', '')}
+    buf = io.BytesIO()
+    doc = SimpleDocTemplate(buf, pagesize=A4, leftMargin=14 * mm, rightMargin=14 * mm, topMargin=12 * mm,
+                            bottomMargin=12 * mm, title=f"Payslip {slip.get('employee_id_code') or ''} "
+                                                         f"{_fmt_month(slip['cycle_start'])}",
+                            author=header.get('company_name') or '')
+    if slip.get('payslip_template') == 'wage_slip':
+        settings_obj = PayrollSettings.objects.first()
+        story = _wage_slip_story(slip, header, _file_bytes(getattr(settings_obj, 'payslip_stamp', None)))
+    else:
+        story = _standard_story(slip, header, company)
+    doc.build(story)
+    return buf.getvalue()
+
+
+def payslip_pdf_filename(payslip) -> str:
+    import re
+    code = re.sub(r'[^A-Za-z0-9]+', '_', payslip.employee.employee_id or 'employee').strip('_') or 'employee'
+    return f'Payslip_{code}_{payslip.cycle.cycle_start:%b%Y}.pdf'
+
+
+def ensure_payslip_pdf(payslip) -> bytes:
+    """The stored PDF, created (and stored in private storage) when missing."""
+    from django.core.files.base import ContentFile
+    if payslip.payslip_pdf:
+        try:
+            with payslip.payslip_pdf.storage.open(payslip.payslip_pdf.name, 'rb') as fh:
+                return fh.read()
+        except Exception:
+            logger.warning('Stored payslip PDF unreadable for %s; rebuilding', payslip.pk)
+    data = build_payslip_pdf(payslip)
+    payslip.payslip_pdf.save(f'payslip_{payslip.pk}.pdf', ContentFile(data), save=False)
+    EmployeePayslip.objects.filter(pk=payslip.pk).update(payslip_pdf=payslip.payslip_pdf.name)
+    return data
+
+
+class PayslipPdfView(APIView):
+    """GET /payroll/payslips/<id>/pdf/ — the payslip PDF. The employee: their own, once
+    dispatched (payroll.view_own). HR / Branch Admin: payslips of cycles in their payroll
+    scope (payroll.view). Same access rules as the payslip detail."""
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request, pk):
+        from apps.payroll.services_payroll_approval import cycle_in_scope
+        payslip = (EmployeePayslip.objects.select_related('employee', 'cycle', 'cycle__branch')
+                   .filter(pk=pk).first())
+        if payslip is None:
+            return error('Payslip not found.', http_status=404)
+        is_own = payslip.employee_id == request.user.id
+        if not _has_perm(request.user, 'payroll.view'):
+            if not is_own or not _has_perm(request.user, 'payroll.view_own') \
+                    or payslip.status == EmployeePayslip.STATUS_DRAFT:
+                return error('Payslip not found.', http_status=404)
+        if not is_own and not cycle_in_scope(request.user, payslip.cycle):
+            return error('Payslip not found.', http_status=404)
+        try:
+            data = ensure_payslip_pdf(payslip) if payslip.status != EmployeePayslip.STATUS_DRAFT \
+                else build_payslip_pdf(payslip)              # a draft is previewed, never stored
+        except Exception:
+            logger.exception('Payslip PDF failed for %s', payslip.pk)
+            return error('The payslip PDF could not be generated. Please try again later.', http_status=500)
+        resp = HttpResponse(data, content_type='application/pdf')
+        resp['Content-Disposition'] = f'attachment; filename="{payslip_pdf_filename(payslip)}"'
+        resp['Cache-Control'] = 'private, no-store'
+        return resp

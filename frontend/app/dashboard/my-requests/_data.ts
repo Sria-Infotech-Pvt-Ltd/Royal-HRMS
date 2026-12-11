@@ -22,6 +22,9 @@ export interface MyCorrectionRequest {
   kind?:            "punch" | "late_justification";
   reason_label?:    string;
   rejection_reason?: string;
+  /** Late request closed by the system (day no longer late) — stored as rejected, never shown as one. */
+  closed_automatically?: boolean;
+  auto_raised?:     boolean;
   l1_approver_name: string | null;
   l1_status:        "approved" | "rejected" | "resubmit" | null;
   l1_remarks:       string;
@@ -217,11 +220,13 @@ export function correctionToMyItem(r: MyCorrectionRequest): MyRequestItem {
       kind:            "attendance_correction",
       id:              r.id,
       requestCode:     `LJ-${r.id.slice(0, 6).toUpperCase()}`,
-      title:           r.status === "resubmit" ? "Late Arrival Justification — Resubmission Required" : "Late Arrival Justification",
+      title:           r.closed_automatically ? "Late Clock-in — Closed (no longer late)"
+        : r.status === "resubmit" ? "Late Arrival Justification — Resubmission Required"
+        : r.auto_raised ? "Late Clock-in Approval" : "Late Arrival Justification",
       detailSecondary: `${fmtDateOnly(r.date)} · ${r.reason_label ?? r.reason}`,
       submittedAt:     r.created_at,
       status:          r.status,
-      displayStatus:   toDisplayStatus(r.status),
+      displayStatus:   r.closed_automatically ? "cancelled" : toDisplayStatus(r.status),
       approver:        r.l2_approver_name || r.l1_approver_name || "—",
       lastUpdated:     r.reviewed_at || r.created_at,
       canCancel:       false,

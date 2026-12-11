@@ -175,7 +175,8 @@ def importable_employees(user):
     return qs.filter(branch=branch) if branch else qs
 
 
-def import_attendance_csv(file, imported_by, *, employee_code=None, date_from=None, date_to=None, dry_run=False) -> dict:
+def import_attendance_csv(file, imported_by, *, employee_code=None, date_from=None, date_to=None, dry_run=False,
+                          override_reason='') -> dict:
     """
     Dispatcher for bulk CSV import.
 
@@ -203,7 +204,8 @@ def import_attendance_csv(file, imported_by, *, employee_code=None, date_from=No
     content = file.read().decode('utf-8-sig')
     rows    = list(csv.DictReader(io.StringIO(content)))
     total   = len(rows)
-    options = {'employee_code': employee_code, 'date_from': date_from, 'date_to': date_to}
+    options = {'employee_code': employee_code, 'date_from': date_from, 'date_to': date_to,
+               'override_reason': override_reason}
 
     if dry_run:
         return _preview_import(rows, imported_by, **options)
@@ -232,6 +234,7 @@ def import_attendance_csv(file, imported_by, *, employee_code=None, date_from=No
                 'employee_code': employee_code,
                 'date_from': date_from.isoformat() if date_from else None,
                 'date_to': date_to.isoformat() if date_to else None,
+                'override_reason': override_reason,
             },
             retry=False, ignore_result=True,
         )
@@ -259,7 +262,8 @@ def import_attendance_csv(file, imported_by, *, employee_code=None, date_from=No
     return _run_import_bulk(import_log, rows, imported_by, start_ts, **options)
 
 
-def _plan_import(rows: list, imported_by, *, employee_code=None, date_from=None, date_to=None) -> dict:
+def _plan_import(rows: list, imported_by, *, employee_code=None, date_from=None, date_to=None,
+                 override_reason='') -> dict:
     """
     Validation + planning shared by preview and the real import (phases 1-6).
     Writes nothing. Employees outside the importer's scope are treated as not found.
@@ -352,6 +356,30 @@ def _plan_import(rows: list, imported_by, *, employee_code=None, date_from=None,
                 ))
             else:
                 kept.append((row_num, v, emp_obj))
+        valid_rows = kept
+
+    # ── Phase 3c: Dates the employee's clock-in was blocked by overdue mandatory ─
+    # training. Rows with punches there are an HR override: they need the import's
+    # override reason (else they fail) and each one is audit-logged. Two queries.
+    training_overrides: list[tuple] = []
+    if valid_rows:
+        from apps.training.services import block_periods, blocked_courses_on
+        periods = block_periods({emp_obj for _, _, emp_obj in valid_rows})
+        kept = []
+        for row_num, v, emp_obj in valid_rows:
+            titles = (blocked_courses_on(emp_obj, v['date'], periods)
+                      if (v.get('punch_in') or v.get('punch_out')) else [])
+            if titles and not (override_reason or '').strip():
+                failed_count += 1
+                errors.append(_make_error_entry(
+                    row_num, emp_obj.employee_id, emp_obj.full_name or '', str(v['date']),
+                    f"Clock-in was blocked on this date because mandatory training was overdue ({', '.join(titles)}).",
+                    'Enter an override reason to import this row as an HR override, or remove it.',
+                ))
+                continue
+            if titles:
+                training_overrides.append((emp_obj, v['date'], titles))
+            kept.append((row_num, v, emp_obj))
         valid_rows = kept
 
     # ── Phase 4: Intra-CSV deduplication (last row wins) ──────────────────────
@@ -461,6 +489,7 @@ def _plan_import(rows: list, imported_by, *, employee_code=None, date_from=None,
         'errors': errors, 'failed_count': failed_count, 'skipped_count': skipped_count,
         'deduped': deduped, 'records_to_create': records_to_create,
         'records_to_update': records_to_update, 'preview': preview,
+        'training_overrides': training_overrides,
     }
 
 
@@ -477,8 +506,10 @@ def _preview_entry(row_num, emp_obj, v, action: str) -> dict:
     }
 
 
-def _preview_import(rows: list, imported_by, *, employee_code=None, date_from=None, date_to=None) -> dict:
-    plan = _plan_import(rows, imported_by, employee_code=employee_code, date_from=date_from, date_to=date_to)
+def _preview_import(rows: list, imported_by, *, employee_code=None, date_from=None, date_to=None,
+                    override_reason='') -> dict:
+    plan = _plan_import(rows, imported_by, employee_code=employee_code, date_from=date_from, date_to=date_to,
+                        override_reason=override_reason)
     to_create = len(plan['records_to_create'])
     to_update = len(plan['records_to_update'])
     errors = plan['errors']
@@ -493,6 +524,8 @@ def _preview_import(rows: list, imported_by, *, employee_code=None, date_from=No
         'errors':        errors[:50],
         'rows':          plan['preview'][:_PREVIEW_ROW_LIMIT],
         'rows_truncated': len(plan['preview']) > _PREVIEW_ROW_LIMIT,
+        # Rows on training-blocked dates (imported as HR overrides with the given reason).
+        'training_override_rows': len(plan['training_overrides']),
     }
     if errors:
         result['error_report_csv'] = _build_error_report_csv(errors)
@@ -500,7 +533,7 @@ def _preview_import(rows: list, imported_by, *, employee_code=None, date_from=No
 
 
 def _run_import_bulk(import_log, rows: list, imported_by, start_ts=None, *,
-                     employee_code=None, date_from=None, date_to=None) -> dict:
+                     employee_code=None, date_from=None, date_to=None, override_reason='') -> dict:
     """
     Bulk import engine — used by both the sync path and the Celery worker.
 
@@ -521,7 +554,8 @@ def _run_import_bulk(import_log, rows: list, imported_by, start_ts=None, *,
     file_name      = import_log.file_name
     importer_email = getattr(imported_by, 'email', str(imported_by))
 
-    plan = _plan_import(rows, imported_by, employee_code=employee_code, date_from=date_from, date_to=date_to)
+    plan = _plan_import(rows, imported_by, employee_code=employee_code, date_from=date_from, date_to=date_to,
+                        override_reason=override_reason)
     errors            = plan['errors']
     failed_count      = plan['failed_count']
     skipped_count     = plan['skipped_count']
@@ -602,6 +636,20 @@ def _run_import_bulk(import_log, rows: list, imported_by, start_ts=None, *,
             AttendanceAuditLog.objects.bulk_create(batch, batch_size=_BATCH_SIZE)
         except Exception as exc:
             logger.warning('Audit log bulk_create failed: %s', exc)
+
+    # ── Phase 9b: HR overrides of training clock-in blocks — one audit row each ─
+    if plan['training_overrides']:
+        from apps.accounts.models import AuditLog
+        from apps.training.services import BLOCK_OVERRIDE_ACTION
+        try:
+            AuditLog.objects.bulk_create([AuditLog(
+                user=imported_by, action=BLOCK_OVERRIDE_ACTION, module='attendance', object_id=str(emp_obj.pk),
+                changes={'date': day.isoformat(), 'employee_id': emp_obj.employee_id, 'courses': titles,
+                         'reason': override_reason.strip(), 'source': 'import', 'file': file_name},
+                branch=getattr(emp_obj, 'branch', '') or '',
+            ) for emp_obj, day, titles in plan['training_overrides']], batch_size=_BATCH_SIZE)
+        except Exception as exc:
+            logger.warning('Training override audit bulk_create failed: %s', exc)
 
     # ── Phase 10: Final status and import log update ───────────────────────────
     if failed_count == 0:

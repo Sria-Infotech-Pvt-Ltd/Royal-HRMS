@@ -166,6 +166,22 @@ export default function TeamApprovalsSection() {
   const [lateReview, setLateReview] = useState<LateJustificationRow | null>(null);
   const isLate = (item: ApprovalItem) =>
     item.kind === "attendance_correction" && (item.raw as { kind?: string }).kind === "late_justification";
+
+  // A late clock-in notification links here as ?late=<request id>: open that
+  // request's review (Approve / Reject) once the queue has loaded.
+  const [deepLinkDone, setDeepLinkDone] = useState(false);
+  useEffect(() => {
+    if (deepLinkDone || correctionLoading || !correctionRaw) return;
+    const id = new URLSearchParams(window.location.search).get("late");
+    setDeepLinkDone(true);
+    if (!id) return;
+    const row = (correctionRaw.results ?? []).find(r => String(r.id) === id);
+    if (row && (row as { kind?: string }).kind === "late_justification") {
+      setLateReview(row as unknown as LateJustificationRow);
+    } else {
+      showToast("This late clock-in request was already handled or is not in your approval queue.", "info");
+    }
+  }, [deepLinkDone, correctionLoading, correctionRaw, showToast]);
   function handleView(item: ApprovalItem) {
     if (item.kind === "separation") { router.push(`/dashboard/separation/${item.id}`); return; }
     if (isLate(item)) { setLateReview(item.raw as unknown as LateJustificationRow); return; }

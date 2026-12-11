@@ -2,6 +2,8 @@
 
 import { useFetch } from "@/hooks/useFetch";
 import { API } from "@/lib/api/endpoints";
+import { downloadPayslipPdf } from "@/lib/downloadFile";
+import { useToast } from "@/components/ToastProvider";
 import type { EmployeePayslip } from "@/types/payroll";
 
 interface PagedResponse<T> { results: T[]; count: number }
@@ -36,6 +38,7 @@ const STATUS_LABEL: Record<EmployeePayslip["status"], string> = {
 };
 
 export default function PayrollTab({ employeeId }: Props) {
+  const { showToast } = useToast();
   const { data, loading, error } = useFetch<PagedResponse<EmployeePayslip>>(
     employeeId ? API.payroll.employeePayslipHistory(employeeId) : null
   );
@@ -84,9 +87,12 @@ export default function PayrollTab({ employeeId }: Props) {
                   <td><span className={STATUS_BADGE[p.status]}>{STATUS_LABEL[p.status]}</span></td>
                   <td>
                     {p.payslip_pdf ? (
-                      <a href={p.payslip_pdf} target="_blank" rel="noreferrer" className="btn btn-ghost btn-sm">
+                      <button type="button" className="btn btn-ghost btn-sm" onClick={async () => {
+                        const res = await downloadPayslipPdf(p);
+                        if (!res.success) showToast("Could not download the PDF. Please try again.", "error");
+                      }}>
                         <i className="ti ti-download" /> Download
-                      </a>
+                      </button>
                     ) : (
                       <span style={{ color: "var(--on-variant)", fontSize: 12 }}>Not available</span>
                     )}

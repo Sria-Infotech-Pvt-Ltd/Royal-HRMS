@@ -97,6 +97,8 @@ export default function ImportModal({ onClose, onImported }: Props) {
   const [preview,   setPreview]   = useState<ImportPreview | null>(null);
   const [result,    setResult]    = useState<ImportResult | null>(null);
   const [sampleBusy, setSampleBusy] = useState(false);
+  // Rows on dates an employee's clock-in was blocked by overdue training need an HR override reason.
+  const [overrideReason, setOverrideReason] = useState("");
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   function resetToForm() {
@@ -128,6 +130,7 @@ export default function ImportModal({ onClose, onImported }: Props) {
     if (mode === "single" && dateFrom) form.append("date_from", dateFrom);
     if (mode === "single" && dateTo) form.append("date_to", dateTo);
     if (dryRun) form.append("dry_run", "true");
+    if (overrideReason.trim()) form.append("override_reason", overrideReason.trim());
     return form;
   }
 
@@ -307,6 +310,20 @@ export default function ImportModal({ onClose, onImported }: Props) {
             </div>
           )}
           <ErrorTable errors={preview.errors} total={preview.failed} reportCsv={preview.error_report_csv} />
+          {(preview.errors.some(e => e.reason.includes("mandatory training")) || (preview.training_override_rows ?? 0) > 0) && (
+            <div className="alert alert-warn mb-16" style={{ alignItems: "flex-start", textAlign: "left" }}>
+              <i className="ti ti-school" />
+              <div style={{ flex: 1 }}>
+                <div style={{ marginBottom: 6 }}>
+                  Some rows are on dates when the employee could not clock in because mandatory training was overdue.
+                  Importing them is an HR override: enter a reason (saved in the audit history) and preview again.
+                  {(preview.training_override_rows ?? 0) > 0 && <> <strong>{preview.training_override_rows}</strong> row(s) will be imported as overrides.</>}
+                </div>
+                <textarea className="field-input" rows={2} maxLength={500} placeholder="Override reason"
+                          value={overrideReason} onChange={e => setOverrideReason(e.target.value)} />
+              </div>
+            </div>
+          )}
           {preview.rows.length > 0 && (
             <>
               <div style={{ fontSize: 13, fontWeight: 600, marginBottom: 8 }}>

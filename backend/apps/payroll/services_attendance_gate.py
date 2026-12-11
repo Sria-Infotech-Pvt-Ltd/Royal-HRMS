@@ -117,12 +117,41 @@ def attendance_fingerprint(cycle) -> str:
     return h.hexdigest()
 
 
+def pending_corrections(cycle, employees) -> list:
+    """Attendance correction requests and late-arrival justifications of the cycle's payroll
+    employees, dated in the cycle and not yet decided (awaiting L1 / L2, or sent back for
+    resubmission) — payroll would change once they are decided. One query."""
+    from apps.attendance.models import AttendanceCorrection
+    if not employees:
+        return []
+    by_emp: dict = {}
+    for r in (AttendanceCorrection.objects
+              .filter(employee_id__in=[e.id for e in employees], date__range=(cycle.cycle_start, cycle.cycle_end),
+                      status__in=(AttendanceCorrection.STATUS_PENDING, AttendanceCorrection.STATUS_L2_PENDING,
+                                  AttendanceCorrection.STATUS_RESUBMIT))
+              .order_by('date').values('employee_id', 'employee__employee_id', 'employee__full_name', 'date', 'kind')):
+        row = by_emp.setdefault(r['employee_id'], {
+            'employee_uuid': str(r['employee_id']), 'employee_id': r['employee__employee_id'] or '',
+            'full_name': r['employee__full_name'] or '', 'pending_count': 0, 'dates': []})
+        row['pending_count'] += 1
+        row['dates'].append(r['date'].isoformat())
+    return sorted(by_emp.values(), key=lambda g: g['full_name'])
+
+
 def snapshot(cycle) -> dict:
-    """Gaps, totals and fingerprint for the cycle as it is now (one population load)."""
+    """Gaps, pending correction requests, totals and fingerprint for the cycle as it is now
+    (one population load)."""
     employees = payroll_population(cycle)
     gaps = cycle_gaps(cycle, employees)
-    return {'gaps': gaps, 'totals': gap_totals(gaps), 'fingerprint': attendance_fingerprint(cycle),
+    pending = pending_corrections(cycle, employees)
+    totals = {**gap_totals(gaps), 'pending_corrections': sum(p['pending_count'] for p in pending)}
+    return {'gaps': gaps, 'pending': pending, 'totals': totals, 'fingerprint': attendance_fingerprint(cycle),
             'employee_ids': [e.id for e in employees]}
+
+
+def _blocking(snap: dict) -> bool:
+    """Missing / incomplete attendance, or undecided correction requests."""
+    return bool(snap['gaps'] or snap.get('pending'))
 
 
 def audit_payload(snap: dict) -> dict:
@@ -220,7 +249,8 @@ def current_override(cycle, fingerprint: str | None = None, totals: dict | None 
     if fingerprint and changes.get('attendance_fingerprint') != fingerprint:
         return None
     covered = changes.get('attendance_gaps') or {}
-    if totals and any(totals.get(k, 0) > covered.get(k, 0) for k in ('employees', 'missing_days', 'incomplete_days')):
+    if totals and any(totals.get(k, 0) > covered.get(k, 0)
+                      for k in ('employees', 'missing_days', 'incomplete_days', 'pending_corrections')):
         return None
     return log
 
@@ -240,13 +270,14 @@ def gate_status(cycle, snap: dict, user=None) -> dict:
     is blocked, the active override and the last invalidation."""
     override = current_override(cycle, snap['fingerprint'], snap['totals'])
     inval = last_invalidation(cycle)
-    has_gaps = bool(snap['gaps'])
+    has_gaps = _blocking(snap)
     return {
         **snap['totals'],
         'has_gaps': has_gaps,
         'blocked': has_gaps and override is None,
         'can_override': bool(user and has_gaps and override is None and cycle.status in OVERRIDE_STATUSES
                              and can_override(user, cycle)),
+        'pending': snap.get('pending', []),
         'override': None if override is None else {
             'by': (override.user.full_name or override.user.email) if override.user else None,
             'at': override.created_at.isoformat(),
@@ -258,18 +289,23 @@ def gate_status(cycle, snap: dict, user=None) -> dict:
 
 
 def blocked_message(totals: dict, action: str) -> str:
-    return (
-        f"{action} is blocked: {totals['employees']} employee(s) have {totals['missing_days']} working day(s) "
-        f"without attendance and {totals['incomplete_days']} incomplete record(s). Correct them in Attendance, "
-        'or an authorised HR / System Admin user can override with a reason.'
-    )
+    parts = []
+    if totals.get('missing_days') or totals.get('incomplete_days'):
+        parts.append(f"{totals['employees']} employee(s) have {totals['missing_days']} working day(s) without "
+                     f"attendance and {totals['incomplete_days']} incomplete record(s)")
+    if totals.get('pending_corrections'):
+        parts.append(f"{totals['pending_corrections']} attendance correction / late-arrival request(s) for this "
+                     'period are still awaiting a decision')
+    return (f"{action} is blocked: {'; '.join(parts)}. Correct or decide them in Attendance, or an authorised "
+            'HR / System Admin user can override with a reason.')
 
 
 def check_gate(cycle, snap: dict, action: str) -> None:
     """Raise AttendanceGateBlocked when gaps exist and no valid override is recorded."""
-    if snap['gaps'] and current_override(cycle, snap['fingerprint'], snap['totals']) is None:
+    if _blocking(snap) and current_override(cycle, snap['fingerprint'], snap['totals']) is None:
         raise AttendanceGateBlocked(blocked_message(snap['totals'], action),
-                                    {**snap['totals'], 'attendance_gaps': snap['gaps']})
+                                    {**snap['totals'], 'attendance_gaps': snap['gaps'],
+                                     'pending_corrections': snap.get('pending', [])})
 
 
 def record_override(cycle, user, reason: str, snap: dict, request=None) -> AuditLog:
@@ -280,6 +316,8 @@ def record_override(cycle, user, reason: str, snap: dict, request=None) -> Audit
             'reason': reason, **audit_payload(snap),
             'employees': [{'employee_id': g['employee_id'], 'missing_days': g['missing_count'],
                            'incomplete_days': g['incomplete_count']} for g in snap['gaps']],
+            'pending_corrections': [{'employee_id': p['employee_id'], 'dates': p['dates']}
+                                    for p in snap.get('pending', [])],
         },
         branch=cycle.branch.branch_name if cycle.branch else '',
         ip_address=get_client_ip(request) if request else None,

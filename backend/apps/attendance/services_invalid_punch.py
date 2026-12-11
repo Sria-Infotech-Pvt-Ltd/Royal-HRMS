@@ -79,9 +79,12 @@ def convert_invalid_punch(
     target_punch_type: str,
     target_time_str: str,
     performed_by,
+    override_reason: str = '',
 ) -> dict:
     """
     Convert an invalid punch by creating a valid attendance punch and reprocessing.
+    A clock-in on a date blocked by overdue mandatory training is an HR override:
+    override_reason is required and it is audit-logged.
 
     target_punch_type: 'IN' or 'OUT'
     target_time_str:   'HH:MM' — the correct time for the new punch
@@ -98,6 +101,12 @@ def convert_invalid_punch(
         punch       = invalid.punch
         from apps.attendance.services_payroll_lock import assert_unlocked
         assert_unlocked(punch.employee, punch.punch_date)   # ValueError → 400, like the checks above
+        block_titles = []
+        if target_punch_type == AttendancePunch.PUNCH_IN:
+            from apps.training.services import override_problem
+            problem, block_titles = override_problem(punch.employee, punch.punch_date, override_reason)
+            if problem:
+                raise ValueError(problem)
         target_time = _parse_time(target_time_str)
         new_punched_at = datetime.datetime.combine(punch.punch_date, target_time).replace(tzinfo=_IST)
 
@@ -120,6 +129,10 @@ def convert_invalid_punch(
         invalid.save(update_fields=['status', 'converted_punch', 'resolved_at', 'updated_at'])
 
         _write_convert_audit(invalid, punch, target_punch_type, target_time_str, record, performed_by)
+        if block_titles:
+            from apps.training.services import log_override
+            log_override(performed_by, punch.employee, punch.punch_date, override_reason, block_titles,
+                         'invalid_punch_convert')
 
     logger.info('InvalidPunch %s converted to %s @ %s by %s', punch_id, target_punch_type, target_time_str, performed_by.pk)
     return _build_row(invalid)

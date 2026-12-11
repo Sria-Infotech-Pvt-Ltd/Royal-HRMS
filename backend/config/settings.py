@@ -216,6 +216,23 @@ CLOUDINARY_STORAGE = {
     'DELETE_CLOUDINARY_MEDIA': True,  # delete from Cloudinary when model instance is deleted
 }
 
+# ─── MinIO (uploaded Training & Learning videos only) ────────────────────────
+# Everything else — photos, documents, thumbnails, attachments and the training
+# videos uploaded before MinIO — stays on Cloudinary. 'cloudinary' (default)
+# keeps new training video uploads on Cloudinary too; 'minio' sends them to
+# MINIO_TRAINING_BUCKET under '<tenant schema>/training/videos/'. Uploads and
+# deletes use the internal endpoint; MINIO_PUBLIC_URL is only used to sign
+# short-lived playback links. The secret key lives in the server .env only.
+TRAINING_VIDEO_STORAGE = env('TRAINING_VIDEO_STORAGE', default='cloudinary').strip().lower()
+TRAINING_MINIO_VIDEO_MAX_MB = env.int('TRAINING_MINIO_VIDEO_MAX_MB', default=500)
+MINIO_ENDPOINT_URL = env('MINIO_ENDPOINT_URL', default='')
+MINIO_PUBLIC_URL = env('MINIO_PUBLIC_URL', default='')
+MINIO_TRAINING_BUCKET = env('MINIO_TRAINING_BUCKET', default='')
+MINIO_ACCESS_KEY = env('MINIO_ACCESS_KEY', default='')
+MINIO_SECRET_KEY = env('MINIO_SECRET_KEY', default='')
+MINIO_REGION = env('MINIO_REGION', default='us-east-1')
+MINIO_SIGNED_URL_TTL_SECONDS = env.int('MINIO_SIGNED_URL_TTL_SECONDS', default=1800)
+
 # ─── Sarvam AI (voice_commands LLM fallback + Hindi STT) ─────────────────────
 # Server-side only — never exposed to the frontend, never a NEXT_PUBLIC_ var.
 # Empty by default so a missing key fails soft (see apps.voice_commands.
@@ -454,6 +471,17 @@ CELERY_BEAT_SCHEDULE = {
     'send-payroll-approval-reminders': {
         'task':     'apps.payroll.tasks.send_payroll_approval_reminders',
         'schedule': crontab(hour=10, minute=0),
+    },
+    # Daily 00:45 IST — automatic payroll cycles (companies with Payroll Settings →
+    # automatic cycles on): creates the period that has just ended, catch-up until pay date.
+    'create-scheduled-payroll-cycles': {
+        'task':     'apps.payroll.tasks.create_scheduled_payroll_cycles',
+        'schedule': crontab(hour=0, minute=45),
+    },
+    # Hourly — closes Paid cycles whose payslip query window has passed (no open query).
+    'close-scheduled-payroll-cycles': {
+        'task':     'apps.payroll.tasks.close_scheduled_payroll_cycles',
+        'schedule': crontab(minute=20),
     },
     # Runs daily at 08:00 IST — one-time reminder email for an assessment
     # assignment whose deadline is within the next 24 hours and hasn't

@@ -170,6 +170,20 @@ def _approval_scope_filter(user) -> Q:
     return (scope | extra) if scope is not None else extra
 
 
+def _filter_status(qs, status_filter: str):
+    """'closed' = late requests closed by the system (stored as rejected, no
+    reviewer); 'rejected' leaves those out so they never count as rejections."""
+    if not status_filter:
+        return qs
+    from apps.attendance.services_late_justification import CLOSED, closed_q
+    if status_filter == CLOSED:
+        return qs.filter(closed_q())
+    qs = qs.filter(status=status_filter)
+    if status_filter == AttendanceCorrection.STATUS_REJECTED:
+        qs = qs.exclude(closed_q())
+    return qs
+
+
 # ── Public API ─────────────────────────────────────────────────────────────────
 
 def submit_correction(
@@ -247,8 +261,7 @@ def list_corrections(
         .select_related('employee', 'reviewed_by', 'l1_approver', 'l2_approver')
         .order_by('-created_at')
     )
-    if status_filter:
-        qs = qs.filter(status=status_filter)
+    qs = _filter_status(qs, status_filter)
     if kind:
         qs = qs.filter(kind=kind)
     if missing_proof:
@@ -278,8 +291,7 @@ def list_my_corrections(
         .select_related('employee', 'reviewed_by', 'l1_approver', 'l2_approver')
         .order_by('-created_at')
     )
-    if status_filter:
-        qs = qs.filter(status=status_filter)
+    qs = _filter_status(qs, status_filter)
     if date_from:
         qs = qs.filter(date__gte=date_from)
     if date_to:
@@ -335,7 +347,7 @@ def _act_on_correction(correction_id: str, actioning_user, *, approve: bool, rem
             )
         if approve:
             # Approving would change attendance (punches / late excused) — not
-            # inside Paid / Closed payroll. Rejecting stays possible.
+            # once payroll is Published, Paid or Closed. Rejecting stays possible.
             from apps.attendance.services_payroll_lock import assert_unlocked
             assert_unlocked(correction.employee, correction.date)
 
@@ -379,6 +391,7 @@ def _act_on_correction(correction_id: str, actioning_user, *, approve: bool, rem
                 late.mark_excused(correction, actioning_user)      # no punches created or changed
             elif approve:
                 if correction.punch_type in (AttendanceCorrection.PUNCH_IN, AttendanceCorrection.PUNCH_BOTH):
+                    _training_block_override(correction, actioning_user, remarks)
                     _create_punch(
                         correction.employee, correction.date,
                         correction.requested_in_time, AttendancePunch.PUNCH_IN,
@@ -404,9 +417,33 @@ def _act_on_correction(correction_id: str, actioning_user, *, approve: bool, rem
     return _build_row(correction, actioning_user)
 
 
+class TrainingBlockOverrideError(ValueError):
+    """Approval refused: the date was blocked by overdue training (HR override needed)."""
+
+
+def _training_block_override(correction: AttendanceCorrection, actioning_user, remarks: str) -> None:
+    """A clock-in correction for a date the employee's clock-in was blocked by overdue
+    mandatory training: only HR may approve it, with remarks, as an audited override."""
+    from apps.attendance.access import can_manage_attendance
+    from apps.training.services import blocked_courses_on, log_override
+    titles = blocked_courses_on(correction.employee, correction.date)
+    if not titles:
+        return
+    blocked = (f"Clock-in was blocked on {correction.date:%d %b %Y} because mandatory training was overdue "
+               f"({', '.join(titles)}).")
+    if not can_manage_attendance(actioning_user):
+        raise TrainingBlockOverrideError(f'{blocked} Only HR can approve this correction, as an override with remarks.')
+    if not remarks:
+        raise TrainingBlockOverrideError(f'{blocked} Enter remarks to approve this correction as an HR override.')
+    log_override(actioning_user, correction.employee, correction.date, remarks, titles, 'correction_approval')
+
+
 def _get_actionable(correction_id: str) -> AttendanceCorrection:
+    # Row lock (callers are inside transaction.atomic): a second approver acting
+    # at the same moment waits, then finds the request already decided.
     try:
-        return AttendanceCorrection.objects.select_related('employee', 'l1_approver', 'l2_approver').get(
+        return AttendanceCorrection.objects.select_for_update(of=('self',)).select_related(
+            'employee', 'l1_approver', 'l2_approver').get(
             id=correction_id,
             status__in=[AttendanceCorrection.STATUS_PENDING, AttendanceCorrection.STATUS_L2_PENDING],
         )
@@ -484,7 +521,7 @@ def _build_row(c: AttendanceCorrection, user=None, viewer=None) -> dict:
     # Original (as-punched) times for that date, for context alongside what was requested.
     from apps.attendance.models import AttendanceRecord
     record = AttendanceRecord.objects.filter(employee=employee, date=c.date).only(
-        'first_punch_in', 'last_punch_out', 'is_late', 'late_excused', 'status',
+        'date', 'first_punch_in', 'last_punch_out', 'is_late', 'late_excused', 'status',
     ).first()
     original_in  = record.first_punch_in.strftime('%H:%M') if record and record.first_punch_in else None
     original_out = record.last_punch_out.strftime('%H:%M') if record and record.last_punch_out else None
@@ -532,7 +569,20 @@ def _late_fields(c: AttendanceCorrection, record, user) -> dict:
     can_view = bool(user) and late.can_view_document(user, c)
     decision_remarks = c.l2_remarks if c.l2_status else c.l1_remarks
     asked = timezone.localtime(c.resubmission_requested_at).date() if c.resubmission_requested_at else None
+    auto_closed = late.closed_automatically(c)
+    awaiting = late.awaiting_explanation(c)
+    if not c.reason:
+        out['reason_label'] = 'Not provided'
+    if auto_closed:
+        out['status_label'] = 'Closed — no longer late'
+        decision_remarks = late.AUTO_CLOSED_MESSAGE
     out.update({
+        'auto_raised':          late.is_auto_raised(c),
+        'awaiting_explanation': awaiting,
+        'can_add_explanation':  bool(user) and user.id == c.employee_id and awaiting
+                                and c.date <= timezone.localdate() <= late.deadline_for(c.date),
+        'closed_automatically': auto_closed,
+        'late_details':         late.late_details(c.employee, record),
         'explanation':          c.notes or '',
         'has_document':         has_doc,
         'can_view_document':    can_view,

@@ -822,3 +822,154 @@ class CrossBranchApproverTests(_BranchPayrollFixture):
             self.admin, branch_id=str(self.hyd.pk), cycle_start='2026-03-01', cycle_end='2026-03-31',
             pay_date='2026-04-01').data['data']['id'])
         self.assertEqual(list(cycle2.manager_approvals.values_list('manager_id', flat=True)), [self.checker.pk])
+
+
+
+class AutomaticPayrollCycleTests(_BranchPayrollFixture):
+    """Payroll Settings → automatic cycles (off by default): the cycle is created the day
+    after the configured period ends (catch-up until the pay date), by the branch's Branch
+    Admin (else the System Admin, with HR told), never twice and never after HR cancelled
+    it. Approvals, processing, Dispatch and Mark Paid stay manual. Paid cycles close when
+    the query window has passed and no query is open."""
+
+    def setUp(self):
+        super().setUp()
+        from apps.accounts.models import Role
+        from apps.payroll.models import EmployeeSalaryConfig
+        sa_role, _ = Role.objects.get_or_create(name='system_admin', defaults={'display_name': 'System Admin'})
+        self.sysadmin = make_user('pa.sys@test.com', role=sa_role, full_name='Sys Admin')
+        # Settings: 25th → 24th, paid on the 30th (the model defaults).
+        PayrollSettings.objects.update(cycle_start_day=25, cycle_end_day=24, pay_day=30, auto_cycle_mode='branch')
+        for emp in (self.emp_s1, self.emp_h1):
+            EmployeeSalaryConfig.objects.create(employee=emp, annual_ctc=Decimal('360000'),
+                                                effective_from=datetime.date(2025, 1, 1))
+
+    def run_job(self, day):
+        from apps.payroll.tasks import create_due_cycles
+        return create_due_cycles(today=day)
+
+    def auto_cycles(self):
+        return PayrollCycle.objects.filter(cycle_start=datetime.date(2025, 12, 25), cycle_end=datetime.date(2026, 1, 24))
+
+    def test_period_follows_the_configured_days(self):
+        from apps.payroll.tasks import payroll_period
+        s = PayrollSettings.objects.first()
+        self.assertEqual(payroll_period(s, 2026, 1),
+                         (datetime.date(2025, 12, 25), datetime.date(2026, 1, 24), datetime.date(2026, 1, 30)))
+        s.cycle_start_day, s.cycle_end_day, s.pay_day = 1, 31, 31
+        self.assertEqual(payroll_period(s, 2028, 2),                           # leap February, capped days
+                         (datetime.date(2028, 2, 1), datetime.date(2028, 2, 29), datetime.date(2028, 2, 29)))
+        self.assertEqual(payroll_period(s, 2026, 4)[1], datetime.date(2026, 4, 30))
+
+    def test_off_by_default_creates_nothing(self):
+        PayrollSettings.objects.update(auto_cycle_mode='')
+        self.assertEqual(self.run_job(datetime.date(2026, 1, 25)), {'mode': 'off'})
+        self.assertFalse(PayrollCycle.objects.exists())
+
+    def test_branch_cycles_created_by_each_branch_admin_once(self):
+        from apps.accounts.models import AuditLog
+        out = self.run_job(datetime.date(2026, 1, 25))                        # the day after the period ends
+        self.assertEqual(sorted(out['created']), ['PA Hyderabad', 'PA Surat'])
+        cycles = {c.branch.branch_name: c for c in self.auto_cycles().select_related('branch')}
+        self.assertEqual((cycles['PA Surat'].created_by, cycles['PA Hyderabad'].created_by),
+                         (self.surat_admin, self.hyd_admin))
+        surat = cycles['PA Surat']
+        self.assertEqual((surat.status, surat.pay_date), (PayrollCycle.STATUS_ATTENDANCE_PENDING, datetime.date(2026, 1, 30)))
+        log = AuditLog.objects.get(action='payroll_cycle_created', object_id=str(surat.pk))
+        self.assertEqual((log.changes['source'], log.changes['creator_rule'], log.user), ('automatic', 'branch_admin',
+                                                                                         self.surat_admin))
+        self.assertTrue(surat.manager_approvals.filter(manager=self.mgr_s).exists())    # approvers seeded
+        self.assertTrue(Notification.objects.filter(user=self.mgr_s, module='payroll').exists())
+        again = self.run_job(datetime.date(2026, 1, 26))                      # retry / next day
+        self.assertEqual(sorted(again['existing']), ['PA Hyderabad', 'PA Surat'])
+        self.assertEqual(self.auto_cycles().count(), 2)
+        # HR cancels Surat's: it is never recreated.
+        r = self.api(self.admin).post(reverse('payroll-cancel-cycle', args=[surat.pk]), {'reason': 'Run manually'},
+                                      format='json')
+        self.assertEqual(r.status_code, 200, r.data)
+        self.assertIn('PA Surat', self.run_job(datetime.date(2026, 1, 27))['existing'])
+        self.assertEqual(self.auto_cycles().filter(branch=self.surat).count(), 1)
+        # Branches without payroll employees get no cycle.
+        self.assertFalse(PayrollCycle.objects.exclude(branch__in=[self.surat, self.hyd]).exists())
+
+    def test_catch_up_until_the_pay_date_then_stops(self):
+        # Jan 24: the period ending today is not over; the previous one is past its pay date.
+        self.assertEqual(self.run_job(datetime.date(2026, 1, 24))['skipped'], 'past pay date')
+        self.assertFalse(self.auto_cycles().exists())
+        self.assertEqual(len(self.run_job(datetime.date(2026, 1, 30))['created']), 2)  # missed days, still in time
+        PayrollCycle.objects.all().delete()
+        self.assertEqual(self.run_job(datetime.date(2026, 1, 31))['skipped'], 'past pay date')
+        self.assertFalse(PayrollCycle.objects.exists())
+
+    def test_fallback_to_system_admin_tells_hr(self):
+        self.hyd_admin.is_active = False
+        self.hyd_admin.save(update_fields=['is_active'])
+        self.run_job(datetime.date(2026, 1, 25))
+        hyd = self.auto_cycles().get(branch=self.hyd)
+        self.assertEqual(hyd.created_by, self.sysadmin)
+        from apps.accounts.models import AuditLog
+        self.assertEqual(AuditLog.objects.get(action='payroll_cycle_created', object_id=str(hyd.pk))
+                         .changes['creator_rule'], 'system_admin_fallback')
+        self.assertTrue(Notification.objects.filter(user=self.admin, title='Payroll Cycle Created Without a Branch Admin')
+                        .exists())
+
+    def test_company_wide_mode_and_overlap_with_manual_cycles(self):
+        PayrollSettings.objects.update(auto_cycle_mode='company')
+        self.cycle(self.surat, start=(datetime.date(2025, 12, 25), datetime.date(2026, 1, 24), datetime.date(2026, 1, 30)))
+        out = self.run_job(datetime.date(2026, 1, 25))
+        self.assertEqual(out['overlap'], ['company-wide'])                    # a branch cycle exists: none created
+        PayrollCycle.objects.all().delete()
+        out = self.run_job(datetime.date(2026, 1, 25))
+        cycle = self.auto_cycles().get()
+        self.assertEqual((out['created'], cycle.branch, cycle.created_by), (['company-wide'], None, self.sysadmin))
+
+    def test_no_system_admin_reports_failure_and_creates_nothing(self):
+        self.sysadmin.delete()
+        self.surat_admin.is_active = self.hyd_admin.is_active = False
+        self.surat_admin.save(update_fields=['is_active'])
+        self.hyd_admin.save(update_fields=['is_active'])
+        out = self.run_job(datetime.date(2026, 1, 25))
+        self.assertEqual(sorted(out['failed']), ['PA Hyderabad', 'PA Surat'])
+        self.assertFalse(PayrollCycle.objects.exists())
+        self.assertTrue(Notification.objects.filter(user=self.admin, title='Automatic Payroll Cycle Failed').exists())
+
+    def test_branch_admin_stays_in_their_branch(self):
+        self.run_job(datetime.date(2026, 1, 25))
+        hyd = self.auto_cycles().get(branch=self.hyd)
+        self.assertEqual(self.api(self.surat_admin).post(reverse('payroll-process', args=[hyd.pk])).status_code, 403)
+        self.assertEqual(self.api(self.surat_admin).get(reverse('payroll-cycle-detail', args=[hyd.pk])).status_code, 403)
+        self.assertEqual(self.approve(self.surat_admin, hyd, 'L2').status_code, 403)
+
+    def test_paid_cycles_close_after_the_query_window_unless_a_query_is_open(self):
+        from django.utils import timezone
+        from apps.accounts.models import AuditLog
+        from apps.payroll.models import PayslipQuery
+        from apps.payroll.tasks import close_paid_cycles
+        now = timezone.now()
+        past = now - datetime.timedelta(hours=1)
+        paid = self.cycle(self.surat, status=PayrollCycle.STATUS_PAID)
+        open_q = self.cycle(self.hyd, status=PayrollCycle.STATUS_PAID)
+        window = self.cycle(self.surat, status=PayrollCycle.STATUS_QUERY_WINDOW_OPEN,
+                            start=(datetime.date(2026, 2, 1), datetime.date(2026, 2, 28), datetime.date(2026, 3, 1)))
+        PayrollCycle.objects.filter(pk__in=[paid.pk, open_q.pk, window.pk]).update(query_window_closes_at=past)
+        slip = EmployeePayslip.objects.create(cycle=open_q, employee=self.emp_h1, status=EmployeePayslip.STATUS_SENT,
+                                              annual_ctc=Decimal('360000'), monthly_ctc=Decimal('30000'))
+        PayslipQuery.objects.create(payslip=slip, raised_by=self.emp_h1, description='Basic looks wrong')
+        self.assertEqual(close_paid_cycles(now=now)['closed'], [str(paid.pk)])
+        statuses = dict(PayrollCycle.objects.values_list('pk', 'status'))
+        self.assertEqual((statuses[paid.pk], statuses[open_q.pk], statuses[window.pk]),
+                         ('closed', 'paid', 'query_window_open'))             # not paid yet: never closed
+        self.assertEqual(AuditLog.objects.get(action='payroll_cycle_closed').changes['source'], 'automatic')
+        r = self.api(self.admin).post(reverse('payroll-mark-paid', args=[paid.pk]))
+        self.assertEqual(r.status_code, 400)                                   # Mark Paid refuses a closed cycle
+        PayslipQuery.objects.update(status=PayslipQuery.STATUS_RESOLVED)
+        self.assertEqual(close_paid_cycles(now=now)['closed'], [str(open_q.pk)])
+        PayrollSettings.objects.update(auto_cycle_mode='')
+        PayrollCycle.objects.filter(pk=paid.pk).update(status=PayrollCycle.STATUS_PAID)
+        self.assertEqual(close_paid_cycles(now=now), {'mode': 'off'})          # off: never closes
+
+    def test_setting_is_editable_and_validated(self):
+        url = reverse('payroll-settings')
+        r = self.api(self.admin).put(url, {'auto_cycle_mode': 'company'}, format='json')
+        self.assertEqual((r.status_code, r.data['data']['auto_cycle_mode']), (200, 'company'), r.data)
+        self.assertEqual(self.api(self.admin).put(url, {'auto_cycle_mode': 'weekly'}, format='json').status_code, 400)

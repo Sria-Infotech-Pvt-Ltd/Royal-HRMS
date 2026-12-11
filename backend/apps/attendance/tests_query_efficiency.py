@@ -139,6 +139,8 @@ class ProcessDayWfhRequestMemoizationTests(SimpleTestCase):
                 'apps.attendance.services_attendance.AttendanceRecord.objects.update_or_create',
                 return_value=(MagicMock(), True),
             ),
+            # Closing an obsolete late clock-in request is DB work too.
+            patch('apps.attendance.services_late_justification.close_obsolete', return_value=0),
         ]
 
     @patch('apps.hrms.models.WorkFromHomeRequest.approved_for')

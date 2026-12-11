@@ -809,3 +809,212 @@ class AttendanceValidationTests(Base):
         r = self.api(self.hr).patch(url, {'backdate_limit_days': None}, format='json')
         self.assertIsNone(r.data['data']['backdate_limit_days'])
         self.assertEqual(self.api(self.emp).patch(url, {'backdate_limit_days': 5}, format='json').status_code, 403)
+
+
+class ProjectDeletionTests(Base):
+    """Only unused projects (no recorded hours) can be deleted; used ones must be archived."""
+
+    def url(self, p):
+        return reverse('project-detail', args=[p.pk])
+
+    def delete(self, p, user=None):
+        return self.api(user or self.hr).delete(self.url(p))
+
+    def logged(self, p, user=None, status='draft'):
+        user = user or self.emp
+        self.assign(p, user)
+        r = self.save_day(user, WED, [(p, '8')])
+        self.assertEqual(r.status_code, 200, r.data)
+        Timesheet.objects.filter(pk=r.data['data']['id']).update(status=status)
+
+    def test_unused_project_is_deleted_with_assignments_and_audited(self):
+        p = self.project('Career Buddy', description='Pilot')
+        self.assign(p, self.emp, self.emp2)
+        detail = self.api(self.hr).get(self.url(p)).data['data']
+        self.assertFalse(detail['has_recorded_hours'])
+        r = self.delete(p)
+        self.assertEqual(r.status_code, 200, r.data)
+        self.assertIn(p.project_code, r.data['message'])
+        self.assertFalse(Project.objects.filter(pk=p.pk).exists())
+        self.assertFalse(ProjectMember.objects.filter(project_id=p.pk).exists())
+        log = AuditLog.objects.get(action='project_deleted', object_id=str(p.pk))
+        self.assertEqual(log.user, self.hr)
+        c = log.changes
+        self.assertEqual((c['project_code'], c['name'], c['status'], c['description']),
+                         (p.project_code, 'Career Buddy', 'active', 'Pilot'))
+        self.assertEqual(c['assignments_removed'], 2)
+        self.assertEqual(len(c['assigned_employees']), 2)
+        self.assertEqual(c['deleted_by'], 'HR')
+        self.assertTrue(c['deleted_at'])
+        listed = self.api(self.hr).get(reverse('project-list')).data['data']['results']
+        self.assertNotIn(str(p.pk), {x['id'] for x in listed})
+
+    def test_archived_unused_project_can_be_deleted(self):
+        p = self.project()
+        self.assertEqual(self.api(self.hr).patch(self.url(p), {'status': 'archived'}, format='json').status_code, 200)
+        self.assertEqual(self.delete(p).status_code, 200)
+        self.assertFalse(Project.objects.filter(pk=p.pk).exists())
+
+    def test_project_with_hours_in_any_timesheet_status_is_not_deleted(self):
+        for st in ('draft', 'submitted', 'approved', 'rejected', 'returned'):
+            with self.subTest(status=st):
+                p = self.project(f'Used {st}')
+                self.logged(p, status=st)
+                self.assertTrue(self.api(self.hr).get(self.url(p)).data['data']['has_recorded_hours'])
+                r = self.delete(p)
+                self.assertEqual(r.status_code, 409, r.data)
+                self.assertIn('Archive it instead', r.data['message'])
+                self.assertTrue(Project.objects.filter(pk=p.pk).exists())
+                self.assertTrue(ProjectMember.objects.filter(project=p).exists())
+                self.assertTrue(pv.TimesheetEntry.objects.filter(project=p).exists())
+                self.assertFalse(AuditLog.objects.filter(action='project_deleted', object_id=str(p.pk)).exists())
+                Timesheet.objects.filter(employee=self.emp, work_date=WED).delete()   # free the day for the next one
+
+    def test_archived_project_with_hours_is_not_deleted(self):
+        p = self.project()
+        self.logged(p, status='approved')
+        Project.objects.filter(pk=p.pk).update(status='archived')
+        self.assertEqual(self.delete(p).status_code, 409)
+        self.assertTrue(Project.objects.filter(pk=p.pk).exists())
+
+    def test_permissions(self):
+        p = self.project()
+        view_assign = make_role('pj_view_assign', permission_codenames=['projects.view', 'projects.assign'])
+        va = make_user('pj.va@test.com', role=view_assign, full_name='VA', branch='North', employee_id='JVA')
+        for user in (self.badmin, va, self.mgr, self.emp, self.outsider):   # branch-limited, no manage, employees
+            with self.subTest(user=user.email):
+                self.assertEqual(self.delete(p, user).status_code, 403)
+        self.assertTrue(Project.objects.filter(pk=p.pk).exists())
+        admin_role = make_role('pj_settings', permission_codenames=['settings.edit'])
+        admin = make_user('pj.admin@test.com', role=admin_role, full_name='Admin', employee_id='JAD')
+        self.assertEqual(self.delete(p, admin).status_code, 200)                              # System Admin
+        q = self.project('Second')
+        su = make_user('pj.su@test.com', full_name='Super', employee_id='JSU', is_superuser=True, is_staff=True)
+        self.assertEqual(self.delete(q, su).status_code, 200)
+
+    def test_already_deleted_and_unknown_project(self):
+        p = self.project()
+        self.assertEqual(self.delete(p).status_code, 200)
+        r = self.delete(p)
+        self.assertEqual(r.status_code, 404)
+        self.assertIn('already have been deleted', r.data['message'])
+
+    def test_hours_recorded_while_waiting_for_the_lock(self):
+        """Hours committed by another request before the lock is granted are seen by the re-check."""
+        p, other = self.project('Target'), self.project('Other')
+        self.assign(p, self.emp)
+        self.logged(other)
+        entry = pv.TimesheetEntry.objects.get(project=other)
+        real = Project.objects.select_for_update
+
+        def lock(*a, **kw):
+            pv.TimesheetEntry.objects.filter(pk=entry.pk).update(project=p)   # the "concurrent" save lands first
+            return real(*a, **kw)
+
+        with mock.patch.object(Project.objects, 'select_for_update', side_effect=lock):
+            r = self.delete(p)
+        self.assertEqual(r.status_code, 409, r.data)
+        self.assertTrue(Project.objects.filter(pk=p.pk).exists())
+        self.assertTrue(ProjectMember.objects.filter(project=p).exists())
+
+    def test_hours_recorded_after_the_check_are_protected_by_the_database(self):
+        """If hours slip in after the check, the PROTECT foreign key stops the delete and nothing is removed."""
+        p = self.project()
+        self.logged(p)
+        fake = mock.MagicMock()
+        fake.objects.filter.return_value.values.return_value.distinct.return_value.count.return_value = 0
+        with mock.patch.object(pv, 'TimesheetEntry', fake):
+            r = self.delete(p)
+        self.assertEqual(r.status_code, 409, r.data)
+        self.assertIn('was not deleted', r.data['message'])
+        self.assertTrue(Project.objects.filter(pk=p.pk).exists())
+        self.assertTrue(ProjectMember.objects.filter(project=p).exists())             # rolled back
+        self.assertFalse(AuditLog.objects.filter(action='project_deleted').exists())
+
+
+class ProjectAssignmentStatusTests(Base):
+    """New assignments only to Active projects (single and bulk, and reopening an
+    ended one); existing assignments survive status changes; deletion messages."""
+
+    def status(self, p, st):
+        r = self.api(self.hr).patch(reverse('project-detail', args=[p.pk]), {'status': st}, format='json')
+        self.assertEqual(r.status_code, 200, r.data)
+        return r.data['data']
+
+    def detail(self, p):
+        return self.api(self.hr).get(reverse('project-detail', args=[p.pk])).data['data']
+
+    def test_only_active_projects_take_new_assignments_single_and_bulk(self):
+        for st, label in (('on_hold', 'Inactive'), ('completed', 'Completed'), ('archived', 'Archived')):
+            with self.subTest(status=st):
+                p = self.project(f'Status {st}')
+                self.status(p, st)
+                self.assertFalse(self.detail(p)['can_assign'])
+                for users in ((self.emp,), (self.emp, self.emp2)):              # single and bulk
+                    r = self.assign(p, *users)
+                    self.assertEqual(r.status_code, 400, r.data)
+                    self.assertIn(f'is {label}', r.data['message'])
+                    self.assertIn('only to an Active project', r.data['message'])
+                self.assertFalse(ProjectMember.objects.filter(project=p).exists())
+        p = self.project('Live')
+        self.assertTrue(self.detail(p)['can_assign'])
+        self.assertEqual(self.assign(p, self.emp, self.emp2).status_code, 201)
+        self.assertEqual(ProjectMember.objects.filter(project=p).count(), 2)
+
+    def test_assignments_are_kept_when_inactive_and_new_ones_allowed_when_active_again(self):
+        p = self.project()
+        self.assertEqual(self.assign(p, self.emp, self.emp2).status_code, 201)
+        before = list(ProjectMember.objects.filter(project=p).values_list('pk', 'start_date', 'end_date'))
+        self.status(p, 'on_hold')
+        after = list(ProjectMember.objects.filter(project=p).values_list('pk', 'start_date', 'end_date'))
+        self.assertEqual(after, before)                                           # untouched
+        self.assertEqual(self.detail(p)['members'], 2)
+        self.assertEqual(self.assign(p, self.outsider).status_code, 400)
+        self.status(p, 'active')
+        self.assertEqual(self.assign(p, self.outsider).status_code, 201)
+        self.assertEqual(ProjectMember.objects.filter(project=p).count(), 3)
+
+    def test_reopening_an_ended_assignment_needs_an_active_project_ending_does_not(self):
+        p = self.project()
+        self.assign(p, self.emp)
+        m = ProjectMember.objects.get(project=p)
+        url = reverse('project-member-detail', args=[m.pk])
+        self.assertEqual(self.api(self.hr).patch(url, {'end_date': FRI.isoformat()}, format='json').status_code, 200)
+        self.status(p, 'on_hold')
+        for end in (None, (FRI + datetime.timedelta(days=7)).isoformat()):     # reopen / extend
+            r = self.api(self.hr).patch(url, {'end_date': end}, format='json')
+            self.assertEqual(r.status_code, 400, r.data)
+            self.assertIn('only to an Active project', r.data['message'])
+        r = self.api(self.hr).patch(url, {'end_date': WED.isoformat()}, format='json')   # shorten: allowed
+        self.assertEqual(r.status_code, 200, r.data)
+        self.status(p, 'active')
+        self.assertEqual(self.api(self.hr).patch(url, {'end_date': None}, format='json').status_code, 200)
+
+    def test_permissions_unchanged(self):
+        p = self.project()
+        self.assertEqual(self.assign(p, self.emp2, by=self.emp).status_code, 403)          # employee
+        self.assertEqual(self.assign(p, self.emp, by=self.badmin).status_code, 403)        # other branch
+        self.assertEqual(self.assign(p, self.south, by=self.badmin).status_code, 201)
+        self.status(p, 'on_hold')
+        self.assertEqual(self.assign(p, self.emp2, by=self.emp).status_code, 403)          # still 403, not 400
+
+    def test_delete_reports_every_assignment_and_a_clear_reason_when_refused(self):
+        p = self.project('With people')
+        self.assign(p, self.emp, self.emp2)
+        m = ProjectMember.objects.get(project=p, employee=self.emp)
+        self.api(self.hr).patch(reverse('project-member-detail', args=[m.pk]), {'end_date': MONDAY.isoformat()},
+                                format='json')
+        d = self.detail(p)
+        self.assertEqual((d['assignments_total'], d['has_recorded_hours']), (2, False))   # ended one included
+        r = self.api(self.hr).delete(reverse('project-detail', args=[p.pk]))
+        self.assertEqual(r.status_code, 200, r.data)
+        self.assertEqual(r.data['message'], f'Project {p.project_code} \u2014 With people was deleted.')
+        self.assertFalse(ProjectMember.objects.filter(project_id=p.pk).exists())
+        used = self.project('Used')
+        self.assign(used, self.emp2)
+        self.assertEqual(self.save_day(self.emp2, WED, [(used, '4')]).status_code, 200)
+        self.status(used, 'on_hold')
+        r = self.api(self.hr).delete(reverse('project-detail', args=[used.pk]))
+        self.assertEqual(r.status_code, 409)
+        self.assertIn(f'Hours were recorded against {used.project_code} on 1 timesheet day(s)', r.data['message'])
+        self.assertEqual(ProjectMember.objects.filter(project=used).count(), 1)          # nothing removed

@@ -46,6 +46,10 @@ class TrainingCourse(models.Model):
     # Videos don't block the assessment: employees may go straight to it and complete the
     # course by passing it (requires a linked assessment). Documents marked required still count.
     videos_optional = models.BooleanField(default=False)
+    # Mandatory courses only: once an assignment's due date has passed and it is not
+    # completed (assessment passed, when one is linked), the employee cannot clock in.
+    # Off by default, so existing courses never start blocking attendance on their own.
+    block_clock_in = models.BooleanField(default=False)
 
     # Automatic assignment to employees whose onboarding completes from now on.
     auto_assign_new_joiners  = models.BooleanField(default=False)
@@ -90,6 +94,9 @@ class TrainingMaterial(models.Model):
                                      storage=AuthenticatedRawMediaCloudinaryStorage(), null=True, blank=True)
     video_file    = models.FileField(upload_to=training_video_upload_path, max_length=255,
                                      storage=AuthenticatedVideoCloudinaryStorage(), null=True, blank=True)
+    # Set for videos uploaded to MinIO ('<schema>/training/videos/<uuid>.mp4'); empty = the video, if
+    # any, is the Cloudinary video_file above. Never a URL — playback links are signed per request.
+    video_object_key = models.CharField(max_length=255, blank=True, default='')
     file_format   = models.CharField(max_length=10, blank=True, default='')    # pdf, pptx, docx, mp4, webm
     file_size     = models.PositiveBigIntegerField(default=0)
     original_name = models.CharField(max_length=255, blank=True, default='')

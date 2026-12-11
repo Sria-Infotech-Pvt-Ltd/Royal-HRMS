@@ -7,7 +7,7 @@
 import { useState } from "react";
 import { useFetch } from "@/hooks/useFetch";
 import { API } from "@/lib/api/endpoints";
-import { LATE_STATUS } from "@/lib/lateJustification";
+import { lateStatusBadge } from "@/lib/lateJustification";
 import type { LateJustificationRow } from "@/types/lateJustification";
 import LateJustificationReviewModal from "./LateJustificationReviewModal";
 
@@ -17,6 +17,7 @@ const FILTERS = [
   { key: "approved",  label: "Approved" },
   { key: "rejected",  label: "Rejected" },
   { key: "resubmit",  label: "Resubmission Required" },
+  { key: "closed",    label: "Closed (no longer late)" },
   { key: "missing",   label: "Missing Proof" },
 ] as const;
 
@@ -63,14 +64,17 @@ export default function LateJustificationsTab() {
                 <tr key={r.id} onClick={() => { setNotice(null); setOpen(r); }} style={{ cursor: "pointer" }}>
                   <td><strong>{r.name}</strong><div style={{ fontSize: 11, color: "var(--on-variant)" }}>{r.employee_id} · {r.branch || "—"}</div></td>
                   <td>{fmtDate(r.date)}</td>
-                  <td className="font-mono text-xs">{r.original_in ?? "—"}</td>
+                  <td className="font-mono text-xs">
+                    {r.original_in ?? "—"}
+                    {r.late_details && <div style={{ fontSize: 11, color: "var(--on-variant)" }}>{r.late_details.late_by_label} late</div>}
+                  </td>
                   <td>{r.reason_label}<div style={{ fontSize: 11, color: "var(--on-variant)", maxWidth: 240, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{r.explanation}</div></td>
                   <td>
                     {r.has_document
                       ? <span className="badge badge-neutral"><i className={`ti ${r.can_view_document ? "ti-file" : "ti-lock"}`} /> Attached</span>
                       : <span className={r.proof_required ? "badge badge-error" : "badge badge-neutral"}>{r.proof_required ? "Missing" : "None"}</span>}
                   </td>
-                  <td><span className={LATE_STATUS[r.status].cls}>{LATE_STATUS[r.status].label}</span></td>
+                  <td><span className={lateStatusBadge(r).cls}>{lateStatusBadge(r).label}</span></td>
                   <td style={{ textAlign: "right" }}>
                     <button className={`btn btn-sm ${r.can_action ? "btn-filled" : "btn-ghost"}`}>{r.can_action ? "Review" : "View"}</button>
                   </td>

@@ -15,7 +15,7 @@ from rest_framework.parsers import MultiPartParser
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.views import APIView
 
-from core.responses import error, first_error, success
+from core.responses import error, first_error, get_client_ip, success
 
 from apps.attendance.services_payroll_lock import AttendanceLockedError
 from apps.attendance.serializers_hr import (
@@ -321,6 +321,15 @@ class HRAttendanceDetailView(APIView):
             f"{record.status} | "
             f"{record.first_punch_in or '—'} → {record.last_punch_out or '—'}"
         )
+        # Recording attendance on a date the employee's clock-in was blocked by overdue
+        # training is an HR override: reason required, audit-logged.
+        block_titles = []
+        if {'status', 'clock_in', 'clock_out'} & set(data) and _is_worked(
+                data.get('status', record.status), data.get('clock_in', record.first_punch_in)):
+            from apps.training.services import override_problem
+            problem, block_titles = override_problem(record.employee, record.date, data.get('reason'))
+            if problem:
+                return error(problem, data={'training_blocked': True}, http_status=409)
 
         if 'status' in data:
             record.status = data['status']
@@ -342,6 +351,10 @@ class HRAttendanceDetailView(APIView):
             record.total_working_minutes = 0
 
         record.save()
+        # HR changed the day so it no longer carries a late mark → its open
+        # late clock-in request is closed (services_late_justification).
+        from apps.attendance.services_late_justification import close_obsolete
+        close_obsolete(record.employee, record.date, record)
 
         new_val = (
             f"{record.status} | "
@@ -355,10 +368,23 @@ class HRAttendanceDetailView(APIView):
             record=record,
             old_value=old_val,
             new_value=new_val,
-            action='HR manually edited attendance record.',
+            action='HR manually edited attendance record.' + (_OVERRIDE_NOTE if block_titles else ''),
             remarks=data.get('reason', ''),
         )
+        if block_titles:
+            from apps.training.services import log_override
+            log_override(request.user, record.employee, record.date, data.get('reason'), block_titles,
+                         'hr_manual_edit', get_client_ip(request))
         return success('Attendance record updated.', {'record_id': str(record.id)})
+
+
+_OVERRIDE_NOTE = ' HR override: clock-in was blocked by overdue mandatory training.'
+_NOT_WORKED = {'absent', 'on_leave', 'weekly_off', 'holiday'}
+
+
+def _is_worked(status_value, clock_in) -> bool:
+    """The write records the employee as working that day (not absent / leave / off)."""
+    return bool(clock_in) or (status_value or '') not in _NOT_WORKED
 
 
 # ── HR Attendance Manual Create ───────────────────────────────────────────────
@@ -412,6 +438,13 @@ class HRAttendanceCreateView(APIView):
                 http_status=409,
             )
 
+        block_titles = []
+        if _is_worked(data['status'], data.get('clock_in')):
+            from apps.training.services import override_problem
+            problem, block_titles = override_problem(employee, target_date, data.get('reason'))
+            if problem:
+                return error(problem, data={'training_blocked': True}, http_status=409)
+
         clock_in  = data.get('clock_in')
         clock_out = data.get('clock_out')
         total_minutes = 0
@@ -445,9 +478,13 @@ class HRAttendanceCreateView(APIView):
                 f"{record.status} | "
                 f"{record.first_punch_in or '—'} → {record.last_punch_out or '—'}"
             ),
-            action='HR manually created attendance record.',
+            action='HR manually created attendance record.' + (_OVERRIDE_NOTE if block_titles else ''),
             remarks=data.get('reason', ''),
         )
+        if block_titles:
+            from apps.training.services import log_override
+            log_override(request.user, employee, target_date, data.get('reason'), block_titles,
+                         'hr_manual_create', get_client_ip(request))
 
         return success('Attendance record created.', {'record_id': str(record.id)}, http_status=201)
 
@@ -611,6 +648,7 @@ class HRAttendanceImportView(APIView):
         result = import_attendance_csv(
             file, imported_by=request.user,
             employee_code=employee_code or None, dry_run=dry_run, **date_range,
+            override_reason=(request.data.get('override_reason') or '').strip(),
         )
         if selected is not None:
             result['employee'] = {'employee_id': selected.employee_id, 'full_name': selected.full_name}
@@ -860,7 +898,7 @@ class HRCorrectionReviewView(APIView):
         remarks = ser.validated_data.get('remarks', '')
 
         from apps.attendance.services_hr_corrections import (
-            approve_correction, reject_correction, request_resubmission,
+            TrainingBlockOverrideError, approve_correction, reject_correction, request_resubmission,
         )
         from apps.attendance.services_late_justification import LateJustificationError
         action = ser.validated_data['action']
@@ -884,6 +922,8 @@ class HRCorrectionReviewView(APIView):
             return error(str(exc), http_status=403)
         except AttendanceLockedError as exc:
             return error(str(exc), http_status=409)
+        except TrainingBlockOverrideError as exc:
+            return error(str(exc), data={'training_blocked': True}, http_status=409)
         except ValueError as exc:
             return error(str(exc), http_status=404)
 

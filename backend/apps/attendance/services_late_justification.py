@@ -16,6 +16,15 @@ payroll does not count it as a late mark (apps.payroll.views.cycles).
 Medical proof is visible only to the employee who uploaded it and to users
 holding attendance.medical_proof_view (or settings.edit) who can reach the
 request — never to a reviewer just because they are its manager.
+
+Late clock-in requests are also raised automatically: an employee's own
+Clock In that is late beyond the shift's grace period creates the same
+request (created_by empty = raised by the system, no reason or explanation
+yet) and notifies the approver at once — the employee does not have to do
+anything. They may still add a reason / explanation / proof to it. Only one
+request is ever raised per attendance day; a request whose day is no longer
+late (punch time corrected, morning half-day leave approved, HR changed the
+status) is closed automatically.
 """
 from __future__ import annotations
 
@@ -33,7 +42,15 @@ from apps.attendance.models import AttendanceAuditLog, AttendanceCorrection, Att
 LATE_JUSTIFICATION_WINDOW_DAYS = 3
 PROOF_MAX_BYTES = 5 * 1024 * 1024
 MEDICAL_PROOF_PERMISSION = 'attendance.medical_proof_view'
-EXPLANATION_MIN, EXPLANATION_MAX = 10, 1000
+EXPLANATION_MAX = 1000          # the explanation itself is optional
+
+# Days on which a late Clock In still carries a late mark; any other status
+# (on leave, present after an HR edit, holiday, absent …) makes an open
+# request obsolete.
+LATE_MARK_STATUSES = (AttendanceRecord.STATUS_LATE, AttendanceRecord.STATUS_HALF_DAY,
+                      AttendanceRecord.STATUS_INCOMPLETE)
+AUTO_CLOSED_MESSAGE = 'Closed automatically — the day is no longer marked late.'
+CLOSED = 'closed'      # list filter / calendar value for requests closed by the system (stored as rejected)
 
 _PROOF_TYPES = {
     # extension → (format, content type)
@@ -122,7 +139,7 @@ def open_or_approved(employee, day: datetime.date):
             .order_by('-created_at').first())
 
 
-def check_eligible(employee, day: datetime.date) -> AttendanceRecord:
+def _check_window(day: datetime.date) -> None:
     today = _today()
     if day > today:
         raise LateJustificationError('The date cannot be in the future.', 'date')
@@ -130,31 +147,137 @@ def check_eligible(employee, day: datetime.date) -> AttendanceRecord:
         raise LateJustificationError(
             f'Late arrivals can be explained within {LATE_JUSTIFICATION_WINDOW_DAYS} calendar days '
             f'(by {deadline_for(day):%d %b %Y}).', 'date')
+
+
+def _reject_existing(existing) -> None:
+    if existing.status == AttendanceCorrection.STATUS_APPROVED:
+        raise LateJustificationError('This late arrival is already excused.', 'date')
+    raise LateJustificationError('You already have an open justification for this date.', 'date')
+
+
+def check_eligible(employee, day: datetime.date) -> AttendanceRecord:
+    _check_window(day)
     record = late_record(employee, day)
     existing = open_or_approved(employee, day)
     if existing is not None:
-        if existing.status == AttendanceCorrection.STATUS_APPROVED:
-            raise LateJustificationError('This late arrival is already excused.', 'date')
-        raise LateJustificationError('You already have an open justification for this date.', 'date')
+        _reject_existing(existing)
     return record
 
 
+def is_auto_raised(correction) -> bool:
+    """Raised by the system on a late Clock In (not submitted by the employee)."""
+    return correction.kind == AttendanceCorrection.KIND_LATE and correction.created_by_id is None
+
+
+def awaiting_explanation(correction) -> bool:
+    """An automatic request still open for review to which the employee has added
+    nothing yet (no reason, explanation or proof)."""
+    return (is_auto_raised(correction) and not correction.reason and not correction.notes
+            and not correction.supporting_document
+            and correction.status in (AttendanceCorrection.STATUS_PENDING, AttendanceCorrection.STATUS_L2_PENDING))
+
+
+def closed_q():
+    """Late requests closed by the system (status rejected, but no reviewer) — never a real rejection."""
+    from django.db.models import Q
+    return Q(kind=AttendanceCorrection.KIND_LATE, status=AttendanceCorrection.STATUS_REJECTED,
+             reviewed_at__isnull=False, reviewed_by__isnull=True)
+
+
+def closed_automatically(correction) -> bool:
+    """Closed by the system because its day is no longer late — no reviewer acted on it."""
+    return (correction.kind == AttendanceCorrection.KIND_LATE
+            and correction.status == AttendanceCorrection.STATUS_REJECTED
+            and correction.reviewed_at is not None and correction.reviewed_by_id is None)
+
+
 def can_explain(employee, record: AttendanceRecord, open_dates: set) -> bool:
-    """For the calendar / history: a late day still inside the window without an open or approved request."""
+    """For the calendar / history: a late day still inside the window without an
+    open or approved request (an automatic request awaiting an explanation does
+    not count as one — callers leave those dates out of open_dates)."""
     return (record.is_late and not record.late_excused and record.date not in open_dates
             and record.date <= _today() <= deadline_for(record.date))
 
 
+def blocking_dates(employee, dates_status: dict, year: int, month: int) -> set:
+    """Dates of `dates_status` ({date: latest status}) the employee can no longer
+    explain: an open or approved request, except automatic requests still awaiting
+    an explanation (one query, only when there is an open request in the month)."""
+    blocking = {d for d, st in dates_status.items() if st not in (AttendanceCorrection.STATUS_REJECTED, CLOSED)}
+    if not blocking:
+        return blocking
+    from django.db.models import Q
+    awaiting = set(
+        AttendanceCorrection.objects.filter(
+            employee=employee, kind=AttendanceCorrection.KIND_LATE, date__year=year, date__month=month,
+            created_by__isnull=True, reason='', notes='',
+            status__in=(AttendanceCorrection.STATUS_PENDING, AttendanceCorrection.STATUS_L2_PENDING),
+        ).filter(Q(supporting_document='') | Q(supporting_document__isnull=True)).values_list('date', flat=True)
+    )
+    return blocking - awaiting
+
+
 def _clean(reason: str, explanation: str) -> str:
-    if reason not in AttendanceCorrection.LATE_REASONS:
+    if reason and reason not in AttendanceCorrection.LATE_REASONS:       # optional
         raise LateJustificationError('Choose Medical, Transport, Personal or Other.', 'reason')
-    explanation = (explanation or '').strip()
-    if len(explanation) < EXPLANATION_MIN:
-        raise LateJustificationError(f'Explain what happened (at least {EXPLANATION_MIN} characters).',
-                                     'explanation')
+    explanation = (explanation or '').strip()          # optional
     if len(explanation) > EXPLANATION_MAX:
         raise LateJustificationError(f'Keep the explanation under {EXPLANATION_MAX} characters.', 'explanation')
     return explanation
+
+
+# ── Routing ───────────────────────────────────────────────────────────────────
+
+def route(employee) -> tuple:
+    """(status, l1, l2) for a new request — the Approval Rules for attendance
+    corrections (employee override, else the company rule): the L1 approver
+    first, unless the employee manages a team or no L1 is configured, then L2.
+    With neither configured, the request waits at the HR stage with no named
+    approver — the Branch Admin of the employee's branch is notified and may
+    act on it (apps.notifications.signals._late_hr_approvers)."""
+    from apps.attendance.services_hr_corrections import _resolve_approval_chain
+    l1, l2 = _resolve_approval_chain(employee)
+    skip_l1 = bool(employee.role and employee.role.can_manage_team) or l1 is None
+    status = AttendanceCorrection.STATUS_L2_PENDING if skip_l1 else AttendanceCorrection.STATUS_PENDING
+    return status, None if skip_l1 else l1, l2
+
+
+# ── Late duration ─────────────────────────────────────────────────────────────
+
+def fmt_minutes(minutes: int) -> str:
+    hours, mins = divmod(max(0, int(minutes)), 60)
+    if not hours:
+        return f'{mins} min'
+    return f'{hours}h {mins:02d}m'
+
+
+def late_details(employee, record) -> dict | None:
+    """Shift, actual Clock In and how late it was — computed from the recorded
+    first punch and the employee's effective shift for that day (nothing stored)."""
+    if record is None or not record.first_punch_in:
+        return None
+    from core.cache_service import ShiftCacheService
+    shift = ShiftCacheService.get_effective(employee, record.date)
+    if shift is None:
+        return None
+    start = datetime.datetime.combine(record.date, shift.start_time)
+    actual = datetime.datetime.combine(record.date, record.first_punch_in)
+    late_by = max(0, int((actual - start).total_seconds() // 60))
+    grace = int(shift.grace_period_minutes or 0)
+    return {
+        'shift_start':          shift.start_time.strftime('%H:%M'),
+        'shift_end':            shift.end_time.strftime('%H:%M'),
+        'grace_minutes':        grace,
+        'clock_in':             record.first_punch_in.strftime('%H:%M'),
+        'late_by_minutes':      late_by,
+        'beyond_grace_minutes': max(0, late_by - grace),
+        'late_by_label':        fmt_minutes(late_by),
+        'beyond_grace_label':   fmt_minutes(max(0, late_by - grace)),
+    }
+
+
+def still_late(record) -> bool:
+    return bool(record is not None and record.is_late and record.status in LATE_MARK_STATUSES)
 
 
 # ── Submit / resubmit ─────────────────────────────────────────────────────────
@@ -178,39 +301,66 @@ def _safe_name(upload) -> str:
     return os.path.basename(upload.name or 'proof')[:255]
 
 
+def _lock_record(record) -> None:
+    """Serialises everything that creates or fills the day's late request
+    (the automatic raise on Clock In, the employee's own submission)."""
+    list(AttendanceRecord.objects.select_for_update().filter(pk=record.pk).values_list('pk', flat=True))
+
+
+def _explain(correction, employee, reason: str, explanation: str, document) -> AttendanceCorrection:
+    """The employee adds a reason / explanation / proof to the automatic request.
+    Its approvers and status stay as they are."""
+    if not (reason or explanation or document is not None):
+        raise LateJustificationError('Add a reason, an explanation or proof — or leave the request as it is; '
+                                     'it can be reviewed without one.')
+    correction.reason, correction.notes = reason, explanation
+    if document is not None:
+        correction.document_name = _safe_name(document)
+        correction.supporting_document = document
+    correction.save()
+    _audit(correction, AttendanceAuditLog.EVENT_LATE_SUBMITTED, employee,
+           f'Explanation added to the late clock-in request ({correction.get_reason_display() or "no reason"})',
+           _proof_note(document))
+    try:
+        from apps.notifications.signals import notify_late_explanation_added
+        notify_late_explanation_added(correction)
+    except Exception:                                  # a notification never fails the request
+        import logging
+        logging.getLogger(__name__).exception('Late explanation notification failed for %s', correction.pk)
+    return correction
+
+
 def submit(*, employee, day: datetime.date, reason: str, explanation: str, document=None) -> AttendanceCorrection:
-    from apps.attendance.services_hr_corrections import _resolve_approval_chain
     explanation = _clean(reason, explanation)
     if reason == AttendanceCorrection.REASON_MEDICAL and document is None:
         raise LateJustificationError('Medical reasons need proof — upload a PDF, JPG or PNG.', 'document')
     validate_proof(document)
     with transaction.atomic():
-        record = check_eligible(employee, day)
-        # Lock the employee's rows for the date so two submissions cannot both pass.
-        list(AttendanceCorrection.objects.select_for_update()
-             .filter(employee=employee, date=day, kind=AttendanceCorrection.KIND_LATE))
-        if open_or_approved(employee, day) is not None:
-            raise LateJustificationError('You already have an open justification for this date.', 'date')
-        l1, l2 = _resolve_approval_chain(employee)
-        skip_l1 = bool(employee.role and employee.role.can_manage_team) or l1 is None
+        _check_window(day)
+        record = late_record(employee, day)
+        _lock_record(record)            # so two submissions (or a submission and the automatic raise) cannot both pass
+        existing = open_or_approved(employee, day)
+        if existing is not None:
+            if awaiting_explanation(existing):
+                return _explain(existing, employee, reason, explanation, document)
+            _reject_existing(existing)
+        status, l1, l2 = route(employee)
         correction = AttendanceCorrection(
             employee=employee, kind=AttendanceCorrection.KIND_LATE, date=day, punch_type='',
             reason=reason, notes=explanation, attendance_record=record, created_by=employee,
-            status=AttendanceCorrection.STATUS_L2_PENDING if skip_l1 else AttendanceCorrection.STATUS_PENDING,
-            l1_approver=None if skip_l1 else l1, l2_approver=l2,
+            status=status, l1_approver=l1, l2_approver=l2,
         )
         if document is not None:
             correction.document_name = _safe_name(document)
             correction.supporting_document = document
         correction.save()
         _audit(correction, AttendanceAuditLog.EVENT_LATE_SUBMITTED, employee,
-               f'Late arrival justification submitted ({correction.get_reason_display()})', _proof_note(document))
+               f'Late arrival justification submitted ({correction.get_reason_display() or "no reason"})', _proof_note(document))
     return correction
 
 
 def resubmit(*, employee, correction_id, explanation: str, reason: str | None = None,
              document=None) -> AttendanceCorrection:
-    from apps.attendance.services_hr_corrections import _resolve_approval_chain
     with transaction.atomic():
         correction = (AttendanceCorrection.objects.select_for_update()
                       .filter(pk=correction_id, employee=employee, kind=AttendanceCorrection.KIND_LATE).first())
@@ -230,14 +380,13 @@ def resubmit(*, employee, correction_id, explanation: str, reason: str | None = 
         if reason == AttendanceCorrection.REASON_MEDICAL and document is None and not correction.supporting_document:
             raise LateJustificationError('Medical reasons need proof — upload a PDF, JPG or PNG.', 'document')
 
-        l1, l2 = _resolve_approval_chain(employee)
-        skip_l1 = bool(employee.role and employee.role.can_manage_team) or l1 is None
+        status, l1, l2 = route(employee)
         correction.reason, correction.notes = reason, explanation
         if document is not None:
             correction.document_name = _safe_name(document)
             correction.supporting_document = document       # the previous file stays in storage
-        correction.status = AttendanceCorrection.STATUS_L2_PENDING if skip_l1 else AttendanceCorrection.STATUS_PENDING
-        correction.l1_approver = None if skip_l1 else l1
+        correction.status = status
+        correction.l1_approver = l1
         correction.l2_approver = l2
         # The previous decision and its reason stay in the audit log.
         correction.l1_status = correction.l2_status = None
@@ -249,10 +398,71 @@ def resubmit(*, employee, correction_id, explanation: str, reason: str | None = 
         correction.save()
         _audit(correction, AttendanceAuditLog.EVENT_LATE_RESUBMITTED, employee,
                f'Late arrival justification resubmitted (#{correction.resubmission_count}, '
-               f'{correction.get_reason_display()})',
+               f'{correction.get_reason_display() or "no reason"})',
                _proof_note(document) if document is not None else 'previous proof kept'
                if correction.supporting_document else 'no proof attached')
     return correction
+
+
+# ── Automatic request on a late Clock In ──────────────────────────────────────
+
+def raise_for_late_clock_in(employee, record) -> AttendanceCorrection | None:
+    """Called after the employee's own Clock In is processed. Creates the day's
+    late clock-in request when the day is late beyond the grace period and no
+    request exists for it yet (whatever its status — at most one per day, so
+    no repeated requests or notifications). Not raised for a payroll-locked date.
+    The post_save signal notifies the approver and the employee."""
+    if not still_late(record) or record.late_excused:
+        return None
+    from apps.attendance.services_payroll_lock import locking_cycle
+    if locking_cycle(employee, record.date):
+        return None
+    with transaction.atomic():
+        _lock_record(record)
+        if AttendanceCorrection.objects.filter(employee=employee, date=record.date,
+                                               kind=AttendanceCorrection.KIND_LATE).exists():
+            return None
+        status, l1, l2 = route(employee)
+        correction = AttendanceCorrection.objects.create(
+            employee=employee, kind=AttendanceCorrection.KIND_LATE, date=record.date, punch_type='',
+            reason='', notes='', attendance_record=record, created_by=None,
+            status=status, l1_approver=l1, l2_approver=l2,
+        )
+        details = late_details(employee, record)
+        summary = (f'clock-in {details["clock_in"]}, {details["late_by_label"]} late, '
+                   f'{details["beyond_grace_label"]} beyond grace') if details else 'late clock-in'
+        _audit(correction, AttendanceAuditLog.EVENT_LATE_SUBMITTED, None,
+               f'Late clock-in approval request raised automatically ({summary})')
+    return correction
+
+
+def close_obsolete(employee, day: datetime.date, record=None) -> int:
+    """Close the day's open late requests when the day is no longer late — a
+    corrected punch time, an approved morning half-day leave, or an HR status
+    change. Recorded as closed by the system (no reviewer); the employee is
+    told why. Nothing else changes."""
+    open_qs = AttendanceCorrection.objects.filter(
+        employee=employee, date=day, kind=AttendanceCorrection.KIND_LATE,
+        status__in=AttendanceCorrection.OPEN_STATUSES)
+    if not open_qs.exists():
+        return 0
+    if record is None:
+        record = AttendanceRecord.objects.filter(employee=employee, date=day).first()
+    if still_late(record):
+        return 0
+    closed = 0
+    now = timezone.now()
+    with transaction.atomic():
+        for correction in open_qs.select_for_update():
+            correction.status = AttendanceCorrection.STATUS_REJECTED
+            correction.reviewed_by, correction.reviewed_at = None, now
+            correction.save()
+            # A system event, not a rejection: nobody reviewed it.
+            _audit(correction, AttendanceAuditLog.EVENT_RECALCULATED, None,
+                   'Late clock-in request closed automatically (not rejected) — the day is no longer marked late',
+                   remarks=AUTO_CLOSED_MESSAGE)
+            closed += 1
+    return closed
 
 
 # ── Review side effects (called from services_hr_corrections) ────────────────

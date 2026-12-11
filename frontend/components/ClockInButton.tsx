@@ -4,6 +4,7 @@ import { useRef, useState } from "react";
 import { useClockWidget } from "@/hooks/useClockWidget";
 import CorrectionModal from "@/app/dashboard/my-attendance/_components/CorrectionModal";
 import FaceVerificationModal from "@/components/FaceVerificationModal";
+import TrainingBlockedModal from "@/components/TrainingBlockedModal";
 import type { AttendanceMode, PunchLocation } from "@/types/attendance";
 
 const MODE: AttendanceMode = "office";
@@ -28,7 +29,7 @@ interface Props {
 export default function ClockInButton({ onPunchSuccess }: Props) {
   const {
     session, isLoading, isPunching, isLocating, faceVerificationRequired, prepareLocation, punch,
-    isLockedOut, lockoutSecondsRemaining,
+    isLockedOut, lockoutSecondsRemaining, trainingBlock, checkTrainingBlock, closeTrainingBlock,
   } = useClockWidget();
   const [showModal, setShowModal] = useState(false);
   const [showFaceModal, setShowFaceModal] = useState(false);
@@ -51,6 +52,7 @@ export default function ClockInButton({ onPunchSuccess }: Props) {
 
   async function handlePunch() {
     if (isLockedOut || dayCompleted) return;
+    if (checkTrainingBlock()) return;           // overdue mandatory training: popup, no camera / GPS
     if (faceVerificationRequired) {
       // Open the face check (and its camera permission prompt) immediately; GPS + the geofence
       // check run alongside it instead of in front of it. The punch is still impossible until the
@@ -161,6 +163,8 @@ export default function ClockInButton({ onPunchSuccess }: Props) {
         onClose={() => setShowModal(false)}
         onSuccess={() => setShowModal(false)}
       />
+
+      <TrainingBlockedModal courses={trainingBlock} onClose={closeTrainingBlock} />
 
       <FaceVerificationModal
         isOpen={showFaceModal}

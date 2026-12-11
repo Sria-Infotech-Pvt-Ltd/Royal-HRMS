@@ -128,10 +128,14 @@ class AttendancePunchView(APIView):
         # a submitted embedding — see that service's own precondition check.
         punch_data['is_secure']  = request.is_secure()
 
+        from apps.training.services import ClockInBlocked
         try:
             PunchService.record_punch(request.user, punch_data)
         except ValueError as exc:
             return error(str(exc), http_status=status.HTTP_400_BAD_REQUEST)
+        except ClockInBlocked as exc:
+            return error(str(exc), data={'training_blocked': True, 'courses': exc.courses},
+                         http_status=status.HTTP_403_FORBIDDEN)
         except FaceVerificationBlockedError as exc:
             # A terminal block (attempt cap, replay, low-confidence), not an
             # ordinary retryable mismatch — carries retry_after_seconds so the
@@ -181,10 +185,12 @@ class TodayAttendanceView(APIView):
 
     def get(self, request: Request) -> Response:
         session = PunchService.get_today_session(request.user)
-        return success(
-            "Today's attendance retrieved successfully.",
-            TodayAttendanceSerializer(session).data,
-        )
+        data = TodayAttendanceSerializer(session).data
+        # Overdue "Block Clock-in Until Completion" training — the widget shows why
+        # before asking for camera / location. The punch API re-checks regardless.
+        from apps.training.services import clock_in_block
+        data['training_block'] = clock_in_block(request.user)
+        return success("Today's attendance retrieved successfully.", data)
 
 
 # ── Stat Cards ────────────────────────────────────────────────────────────────
@@ -320,6 +326,20 @@ class AttendanceCorrectionView(APIView):
             assert_unlocked(employee, data['date'])
         except AttendanceLockedError as exc:
             return error(str(exc), http_status=status.HTTP_409_CONFLICT)
+
+        # A clock-in correction can't get round a training clock-in block (also past
+        # blocked dates, after the training is completed). Clock-out only stays allowed.
+        if data['punch_type'] in (AttendanceCorrection.PUNCH_IN, AttendanceCorrection.PUNCH_BOTH):
+            from apps.training.services import blocked_courses_on
+            titles = blocked_courses_on(employee, data['date'])
+            if titles:
+                return error(
+                    f"A clock-in correction can't be requested for {data['date']:%d %b %Y}: clock-in was blocked "
+                    f"that day because mandatory training was overdue ({', '.join(titles)}). "
+                    'HR can record attendance for this day if needed.',
+                    data={'training_blocked': True, 'courses': titles},
+                    http_status=status.HTTP_409_CONFLICT,
+                )
 
         with transaction.atomic():
             # select_for_update prevents a race where two concurrent submissions

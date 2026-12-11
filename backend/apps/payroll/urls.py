@@ -78,6 +78,7 @@ from apps.payroll.views.adjustments import (
 )
 from apps.payroll.views.ecr import (
     CycleECRDownloadView, CycleECRPdfDownloadView, CycleECRTextDownloadView, CyclePayrollRegisterDownloadView,
+    PayslipPdfView,
 )
 from apps.payroll.views.esic import CycleESICDownloadView
 from apps.payroll.views.salary_transfer import (
@@ -169,6 +170,7 @@ urlpatterns = [
     path('cycles/<uuid:cycle_pk>/expense-summary/', ExpenseSummaryForCycleView.as_view(), name='cycle-expense-summary'),
     path('cycles/<uuid:cycle_pk>/referral-bonus-summary/', ReferralBonusSummaryForCycleView.as_view(), name='cycle-referral-bonus-summary'),
     path('payslips/<uuid:pk>/', PayslipDetailView.as_view(), name='payslip-detail'),
+    path('payslips/<uuid:pk>/pdf/', PayslipPdfView.as_view(), name='payslip-pdf'),
     path('payslips/<uuid:pk>/reimb-bonus/', UpdatePayslipReimbBonusView.as_view(), name='payslip-reimb-bonus'),
     path('employees/<str:employee_pk>/payslips/', EmployeePayslipHistoryView.as_view(), name='employee-payslip-history'),
 

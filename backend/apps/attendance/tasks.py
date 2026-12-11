@@ -46,7 +46,7 @@ def check_missing_clockouts(self):
 
 @shared_task(bind=True, max_retries=0, default_retry_delay=0)
 def process_attendance_import(self, schema_name: str, import_log_id: str, imported_by_pk: str, csv_content: str,
-                              employee_code=None, date_from=None, date_to=None):
+                              employee_code=None, date_from=None, date_to=None, override_reason=''):
     """
     Async worker for large CSV imports (> SYNC_THRESHOLD rows).
 
@@ -77,6 +77,7 @@ def process_attendance_import(self, schema_name: str, import_log_id: str, import
             employee_code=employee_code,
             date_from=_dt.date.fromisoformat(date_from) if date_from else None,
             date_to=_dt.date.fromisoformat(date_to) if date_to else None,
+            override_reason=override_reason or '',
         )
         logger.info('process_attendance_import finished | import_id=%s', import_log_id)
 

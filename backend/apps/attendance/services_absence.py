@@ -199,6 +199,12 @@ def _fire_alert(employee, consecutive_days: int, notify_whom: str, first_day: da
         f'{employee.full_name} has been absent for {consecutive_days} consecutive '
         'working day(s) without an approved leave.'
     )
+    # Clock-in currently blocked by overdue mandatory training: say so (the alert itself is unchanged).
+    from apps.training.services import clock_in_block
+    blocked = clock_in_block(employee)
+    if blocked:
+        message += (' Note: clock-in is blocked because mandatory training is overdue ('
+                    + ', '.join(c['course_title'] for c in blocked) + ').')
     recipients = []
     if notify_whom in ('manager_only', 'manager_and_hr'):
         manager = getattr(employee, 'reporting_manager', None)
@@ -216,7 +222,8 @@ def _fire_alert(employee, consecutive_days: int, notify_whom: str, first_day: da
     since = f' since {first_day:%d %b %Y}' if first_day else ''
     _notify(employee, 'You Were Marked Absent',
             f'You have been absent for {consecutive_days} working day(s){since} without an approved leave. '
-            'Apply for leave or request an attendance correction if this is wrong.',
+            + ('Your clock-in is blocked until you complete your overdue mandatory training in My Learning.'
+               if blocked else 'Apply for leave or request an attendance correction if this is wrong.'),
             'attendance', 'attendance', reference)
     logger.info(
         'Absence alert fired: employee=%s consecutive_days=%d recipients=%d',

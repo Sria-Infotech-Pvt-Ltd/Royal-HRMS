@@ -19,7 +19,7 @@ import EscalationSettingsCard from "@/app/dashboard/settings/approval-rules/_com
 import DelegationsSection from "./DelegationsSection";
 import LeaveCancellationsSection from "./LeaveCancellationsSection";
 import LeaveCancellationPanel from "@/app/dashboard/leave/_components/LeaveCancellationPanel";
-import AttendanceGatePanel, { gapSummary, type AttendanceGateInfo } from "./AttendanceGatePanel";
+import AttendanceGatePanel, { blockSummary, gapSummary, type AttendanceGateInfo } from "./AttendanceGatePanel";
 
 const person = (id: string, name: string) => ({ id, name, employee_id: id.toUpperCase(), branch: "North" });
 
@@ -157,6 +157,20 @@ describe("AttendanceGatePanel (payroll attendance gate)", () => {
     expect(out).toContain("23 employees: 90 working days without attendance, 10 incomplete");
     expect(out).toContain("Nothing is marked absent and no LOP is applied automatically.");
     expect(out).toContain("Override with reason");
+  });
+
+  it("shows pending correction requests as a block, with or without gaps", () => {
+    const out = html(gate({
+      missing_days: 0, incomplete_days: 0, pending_corrections: 2,
+      pending: [{ employee_uuid: "u1", employee_id: "E001", full_name: "Asha Rao", pending_count: 2,
+                  dates: ["2026-01-05", "2026-01-06"] }],
+    })).replace(/<!-- -->/g, "");
+    expect(out).toContain("Final approval and payroll processing are blocked");
+    expect(out).toContain("2 attendance correction / late-arrival requests awaiting a decision");
+    expect(out).not.toContain("working days without attendance");
+    expect(out).toContain("Asha Rao (E001): 2 pending");
+    expect(blockSummary({ employees: 1, missing_days: 1, incomplete_days: 0, pending_corrections: 1 })).toBe(
+      "1 employee: 1 working day without attendance, 0 incomplete; 1 attendance correction / late-arrival request awaiting a decision");
   });
 
   it("hides the override action from users who may not override", () => {

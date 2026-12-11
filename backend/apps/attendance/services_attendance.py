@@ -133,6 +133,16 @@ class PunchService:
         # the punch is persisted, below.
         cls._validate_daily_punch_limit(employee, today, punch_type)
 
+        # ── Mandatory training past its due date (Training & Learning) ──────────
+        # "Block Clock-in Until Completion" courses only. Clock-in only: clock-out
+        # always works, so an employee clocked in before the block is never stuck.
+        # Every source and work mode passes through here.
+        if punch_type == AttendancePunch.PUNCH_IN:
+            from apps.training.services import ClockInBlocked, clock_in_block, clock_in_block_message
+            blocks = clock_in_block(employee, today)
+            if blocks:
+                raise ClockInBlocked(clock_in_block_message(blocks), blocks)
+
         # ── Geofence validation ───────────────────────────────────────────────
         # Runs BEFORE face verification (matches apps/voice_commands
         # /conversation_clock_in_face.py's already-reasoned ordering — see
@@ -240,6 +250,16 @@ class PunchService:
 
         record = AttendanceProcessorService.process_day(employee, today, **process_day_kwargs)
         _write_punch_audit(punch, record, employee, today)
+        if punch_type == AttendancePunch.PUNCH_IN and record.is_late:
+            # Late beyond the shift's grace period → the day's late clock-in
+            # approval request (raised once per day; the approver is notified).
+            # Never allowed to fail the punch itself.
+            try:
+                from apps.attendance.services_late_justification import raise_for_late_clock_in
+                raise_for_late_clock_in(employee, record)
+            except Exception:
+                logger.exception('Could not raise the late clock-in request for employee=%s date=%s',
+                                 employee.pk, today)
         logger.info(
             'Punch %s: employee=%s mode=%s geofence=%s distance=%sm',
             punch_type, employee.pk, mode,
@@ -487,6 +507,10 @@ class AttendanceProcessorService:
         # use up the allowance for later days of the same month.
         if allowance_on and recheck_month and previously_applied != record_data['early_leave_allowance_applied']:
             cls._recheck_early_leave_later_in_month(employee, for_date)
+        # A late request whose day is no longer late (e.g. a corrected punch
+        # time) is closed — one cheap existence query when there is none.
+        from apps.attendance.services_late_justification import close_obsolete
+        close_obsolete(employee, for_date, record)
         return record
 
     @classmethod
@@ -877,12 +901,14 @@ class AttendanceDashboardService:
         off_dates     = cls._weekly_off_dates(employee, month_start, month_end)
         pending_dates = cls._pending_correction_dates(employee, year, month)
         late_requests = cls._late_justification_status(employee, year, month)
+        from apps.attendance.services_late_justification import blocking_dates
+        late_blocking = blocking_dates(employee, late_requests, year, month)
 
         days: dict[int, dict] = {}
         for day_num in range(1, days_in_month + 1):
             entry = cls._build_day(
                 day_num, year, month, records, leave_dates, off_dates,
-                pending_dates, today, holiday_dates, holiday_names, late_requests,
+                pending_dates, today, holiday_dates, holiday_names, late_requests, late_blocking,
             )
             if entry is not None:
                 days[day_num] = entry
@@ -894,12 +920,13 @@ class AttendanceDashboardService:
         Returns the AttendanceHistory table rows for the given month,
         newest first.
         """
-        from apps.attendance.services_late_justification import can_explain
+        from apps.attendance.services_late_justification import blocking_dates, can_explain
         records = (
             cls._month_records(employee, year, month)
         )
         late_requests = cls._late_justification_status(employee, year, month)
-        open_late = {d for d, st in late_requests.items() if st != 'rejected'}
+        # An automatic request still awaiting the employee's explanation does not block "Explain".
+        open_late = blocking_dates(employee, late_requests, year, month)
         rows = []
         for r in sorted(records, key=lambda x: x.date, reverse=True):
             can_regularize = r.status in (
@@ -924,14 +951,17 @@ class AttendanceDashboardService:
 
     @staticmethod
     def _late_justification_status(employee, year: int, month: int) -> dict:
-        """date → status of the latest late-arrival justification in the month."""
+        """date → status of the latest late-arrival justification in the month
+        ('closed' for a request the system closed — never shown as rejected)."""
         from apps.attendance.models import AttendanceCorrection
+        from apps.attendance.services_late_justification import CLOSED
         out: dict = {}
-        for d, st in (AttendanceCorrection.objects
+        for d, st, reviewed_at, reviewer in (AttendanceCorrection.objects
                       .filter(employee=employee, kind=AttendanceCorrection.KIND_LATE,
                               date__year=year, date__month=month)
-                      .order_by('created_at').values_list('date', 'status')):
-            out[d] = st
+                      .order_by('created_at').values_list('date', 'status', 'reviewed_at', 'reviewed_by')):
+            closed = st == AttendanceCorrection.STATUS_REJECTED and reviewed_at is not None and reviewer is None
+            out[d] = CLOSED if closed else st
         return out
 
     # ── Private ───────────────────────────────────────────────────────────────
@@ -1020,6 +1050,7 @@ class AttendanceDashboardService:
         holiday_dates: set = None,
         holiday_names: dict = None,
         late_requests: dict = None,
+        late_blocking: set = None,
     ) -> dict | None:
         """Builds the response dict for one calendar day; returns None for blank future days."""
         cur           = date(year, month, day_num)
@@ -1054,8 +1085,9 @@ class AttendanceDashboardService:
         late_requests = late_requests or {}
         late_status = late_requests.get(cur)
         from apps.attendance.services_late_justification import can_explain
-        can_explain_late = bool(rec) and key == rec.status and can_explain(
-            None, rec, {d for d, st in late_requests.items() if st != "rejected"})
+        if late_blocking is None:
+            late_blocking = {d for d, st in late_requests.items() if st not in ("rejected", "closed")}
+        can_explain_late = bool(rec) and key == rec.status and can_explain(None, rec, late_blocking)
         holiday_name = None
         if key == AttendanceRecord.STATUS_HOLIDAY:
             holiday_name = holiday_names.get(cur) or (rec.note if rec and rec.note else 'Holiday')

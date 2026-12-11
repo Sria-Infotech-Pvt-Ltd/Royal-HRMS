@@ -5,6 +5,7 @@ import { useClockWidget } from "@/hooks/useClockWidget";
 import { useFetch } from "@/hooks/useFetch";
 import { API } from "@/lib/api/endpoints";
 import FaceVerificationModal from "@/components/FaceVerificationModal";
+import TrainingBlockedModal from "@/components/TrainingBlockedModal";
 import type { PunchLocation } from "@/types/attendance";
 import type { WorkFromHomeRequest } from "@/types/workFromHome";
 
@@ -43,7 +44,10 @@ function geofenceDot(isInside: boolean | null) {
 }
 
 export default function ClockWidget() {
-  const { session, isLoading, isPunching, isLocating, faceVerificationRequired, prepareLocation, punch } = useClockWidget();
+  const {
+    session, isLoading, isPunching, isLocating, faceVerificationRequired, prepareLocation, punch,
+    trainingBlock, checkTrainingBlock, closeTrainingBlock,
+  } = useClockWidget();
   const [showFaceModal, setShowFaceModal] = useState(false);
   const [pendingLocation, setPendingLocation] = useState<PunchLocation | null>(null);
   // In-flight GPS + geofence check started alongside the face check (see handlePunch).
@@ -68,6 +72,7 @@ export default function ClockWidget() {
 
   async function handlePunch() {
     if (dayCompleted) return;
+    if (checkTrainingBlock()) return;           // overdue mandatory training: popup, no camera / GPS
     if (faceVerificationRequired) {
       // Open the face check (and its camera permission prompt) immediately; GPS + the geofence
       // check run alongside it instead of in front of it. The punch is still impossible until the
@@ -195,6 +200,8 @@ export default function ClockWidget() {
           </div>
         )}
       </div>
+
+      <TrainingBlockedModal courses={trainingBlock} onClose={closeTrainingBlock} />
 
       <FaceVerificationModal
         isOpen={showFaceModal}

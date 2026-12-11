@@ -12,6 +12,12 @@ export interface Project {
   id: string; project_code: string; name: string; description: string; start_date: string | null;
   end_date: string | null; status: ProjectStatus; allow_entries_when_inactive: boolean; code_mode: "auto" | "manual";
   created_by: Person | null; created_at: string; active_members?: number; members?: number; approved_hours?: string;
+  /** Detail only: hours exist on any timesheet, so the project can only be archived, not deleted. */
+  has_recorded_hours?: boolean;
+  /** Detail only: every assignment (ended ones too) — all are removed if the project is deleted. */
+  assignments_total?: number;
+  /** Detail only: new assignments are allowed (Active projects only). */
+  can_assign?: boolean;
 }
 export interface Member {
   id: string; project: string; project_code: string; project_name: string; employee: Person; start_date: string;

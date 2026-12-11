@@ -228,7 +228,8 @@ class AttendanceImportTests(TestCase):
             resp = self._import(_csv(*rows), employee_id='IMPA001', date_from=str(D1))
         self.assertEqual(resp.status_code, 202, resp.data)
         kwargs = mock_async.call_args.kwargs['kwargs']
-        self.assertEqual(kwargs, {'employee_code': 'IMPA001', 'date_from': str(D1), 'date_to': None})
+        self.assertEqual(kwargs, {'employee_code': 'IMPA001', 'date_from': str(D1), 'date_to': None,
+                                  'override_reason': ''})
 
     def test_background_task_enforces_single_employee_and_scope(self):
         from apps.attendance.tasks import process_attendance_import

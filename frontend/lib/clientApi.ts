@@ -126,6 +126,37 @@ clientApi.interceptors.response.use(
   }
 );
 
+// ── Renew the access token on demand (e.g. right before a long upload) ────────
+// Same refresh call, mutex and queue as the 401 handler above, so it never runs
+// twice at once. The access token lives 15 min and is checked only when the
+// server starts handling a request — after a large upload has fully arrived —
+// so renewing first gives the upload the token's full lifetime. A refused
+// refresh ends the session like the 401 handler does; a network failure doesn't.
+export async function refreshSession(): Promise<void> {
+  if (_sessionKnownExpired) throw new Error("Your session has expired. Please sign in again.");
+  if (isRefreshing) {
+    return new Promise<void>((resolve, reject) => { refreshQueue.push({ resolve, reject }); });
+  }
+  isRefreshing = true;
+  try {
+    await axios.post(
+      `${API_BASE}/token/refresh/`,
+      {},
+      { withCredentials: true, headers: { "Content-Type": "application/json" } }
+    );
+    flushQueue(null, true);
+  } catch (err) {
+    flushQueue(err, false);
+    if ((err as AxiosError).response) dispatchSessionExpired();
+    throw normaliseError(err);
+  } finally {
+    isRefreshing = false;
+  }
+}
+
+/** Request option: on 401, don't renew-and-resend (a large upload is never sent twice). */
+export const NO_AUTH_RETRY = { _retry: true } as const;
+
 // ── Module switched off (plan change) → refresh the session's module list ─────
 // The API blocks a module the moment the company's plan drops it, but menus /
 // widgets read the module list from the access token (renewed every 15 min).

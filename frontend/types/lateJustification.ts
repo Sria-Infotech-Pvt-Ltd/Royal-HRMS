@@ -16,7 +16,7 @@ export interface LateJustificationRow {
   date:               string;            // YYYY-MM-DD
   original_in:        string | null;     // the real punch-in, never changed
   original_out:       string | null;
-  reason:             LateReason;
+  reason:             LateReason | "";   // "" — raised automatically, not explained yet
   reason_label:       string;
   explanation:        string;
   status:             LateJustificationStatus;
@@ -43,4 +43,25 @@ export interface LateJustificationRow {
   can_resubmit:       boolean;
   late_excused:       boolean;
   attendance_status:  string | null;
+  /** Raised by the system on the late Clock In (not submitted by the employee). */
+  auto_raised:          boolean;
+  /** Automatic request still open that the employee has not explained yet. */
+  awaiting_explanation: boolean;
+  /** The employee (viewer) may still add an explanation to it. */
+  can_add_explanation:  boolean;
+  /** Closed by the system — the day is no longer late. Shown instead of "Rejected". */
+  closed_automatically: boolean;
+  late_details:         LateDetails | null;
+}
+
+/** Shift and actual Clock In of the day, and how late it was (computed, nothing stored). */
+export interface LateDetails {
+  shift_start:          string;   // HH:MM
+  shift_end:            string;
+  grace_minutes:        number;
+  clock_in:             string;
+  late_by_minutes:      number;
+  beyond_grace_minutes: number;
+  late_by_label:        string;   // "25 min", "1h 05m"
+  beyond_grace_label:   string;
 }

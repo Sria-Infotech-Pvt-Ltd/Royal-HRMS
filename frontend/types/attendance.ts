@@ -7,6 +7,18 @@ export interface PunchEntry {
   calculated_distance: number | null;
 }
 
+/** Overdue "Block Clock-in Until Completion" training (Training & Learning). */
+export interface TrainingBlockCourse {
+  assignment_id: string;
+  course_id: string;
+  course_title: string;
+  due_date: string;
+  status: "assigned" | "in_progress" | "failed" | string;
+  assessment_required: boolean;
+  assessment_passed: boolean | null;
+  reason: string;
+}
+
 export interface TodaySession {
   is_clocked_in:   boolean;
   day_completed:   boolean;
@@ -14,6 +26,8 @@ export interface TodaySession {
   total_seconds:   number;
   session_seconds: number;
   date_display:    string;
+  /** Today's API only: courses blocking clock-in (empty = allowed). */
+  training_block?: TrainingBlockCourse[];
 }
 
 export interface AttendanceStats {
@@ -324,6 +338,8 @@ export interface ImportPreview {
     punch_in: string; punch_out: string; action: ImportRowAction;
   }[];
   rows_truncated:  boolean;
+  /** Rows on dates blocked by overdue mandatory training, imported as HR overrides. */
+  training_override_rows?: number;
   employee?:       { employee_id: string; full_name: string };
 }
 

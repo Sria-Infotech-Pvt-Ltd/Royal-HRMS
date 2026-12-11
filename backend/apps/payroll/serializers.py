@@ -55,6 +55,7 @@ class PayrollSettingsSerializer(serializers.ModelSerializer):
             'enable_reimbursements',
             'enable_bonuses',
             'lop_rules_from',
+            'auto_cycle_mode',
             'eps_rate',
             'edli_rate',
             'edli_wage_ceiling',
@@ -423,6 +424,8 @@ class EmployeePayslipSerializer(serializers.ModelSerializer):
     salary_days_basis = serializers.SerializerMethodField()
     salary_days = serializers.SerializerMethodField()
     lop_deduction_enabled = serializers.SerializerMethodField()
+    # The access-checked download path (never the private file's own link); None for drafts.
+    payslip_pdf = serializers.SerializerMethodField()
     # Masked / hidden per PayrollSettings, server-side.
     uan_display = serializers.SerializerMethodField()
     esic_display = serializers.SerializerMethodField()
@@ -548,6 +551,9 @@ class EmployeePayslipSerializer(serializers.ModelSerializer):
     def get_salary_days(self, obj):
         from apps.payroll.views.cycles import payslip_salary_days
         return payslip_salary_days(obj)[1]
+
+    def get_payslip_pdf(self, obj):
+        return None if obj.status == EmployeePayslip.STATUS_DRAFT else f'/payroll/payslips/{obj.pk}/pdf/'
 
     def get_lop_deduction_enabled(self, obj):
         from apps.payroll.views.cycles import payslip_lop_deducted

@@ -36,8 +36,13 @@ export interface Material {
   allow_manual_completion: boolean;
   is_tracked: boolean;
   is_archived: boolean;
+  /** Uploaded videos: "minio" (signed links that expire) or "cloudinary"; "" for other materials. */
+  video_storage?: "minio" | "cloudinary" | "";
   progress?: MaterialProgress | null;
 }
+
+/** Upload limits for videos — the same values the server enforces (course detail). */
+export interface VideoUploadLimits { max_mb: number; formats: string[] }
 
 export interface Course {
   id: string;
@@ -55,6 +60,8 @@ export interface Course {
   assessment: { id: string; title: string; pass_percentage: number } | null;
   /** Videos don't block the assessment; passing the assessment completes the course. */
   videos_optional?: boolean;
+  /** Mandatory only: clock-in is blocked once an assignment is past its due date and not completed. */
+  block_clock_in?: boolean;
   auto_assign_new_joiners: boolean;
   new_joiner_deadline_days: number;
   new_joiner_branches: string[];
@@ -65,6 +72,7 @@ export interface Course {
   completed_count?: number;
   material_count?: number;
   materials?: Material[];
+  video_upload?: VideoUploadLimits;
 }
 
 export interface AssignmentRow {
@@ -82,6 +90,8 @@ export interface AssignmentRow {
   best_score_percent: number | null;
   assessment_passed: boolean | null;
   progress_percent?: number;
+  /** The course blocks clock-in after the due date. */
+  blocks_clock_in?: boolean;
 }
 
 export interface AssessmentState {
@@ -230,12 +240,26 @@ export function fileUrl(materialId: string): string {
 export const DOC_EXTENSIONS = [".pdf", ".pptx", ".docx"];
 export const VIDEO_EXTENSIONS = [".mp4", ".webm", ".m4v"];
 
-export function uploadError(file: File | null, kind: "document" | "video", maxMb: number): string {
+/** File extensions for the allowed video formats ("mp4" also covers .m4v). */
+export function videoExtensions(formats?: string[]): string[] {
+  if (!formats?.length) return VIDEO_EXTENSIONS;
+  return VIDEO_EXTENSIONS.filter(ext => formats.includes(ext === ".webm" ? "webm" : "mp4"));
+}
+
+/** "MP4" / "MP4, WebM" */
+export function videoFormatsLabel(formats?: string[]): string {
+  return videoExtensions(formats).includes(".webm") ? "MP4, WebM" : "MP4";
+}
+
+export function uploadError(file: File | null, kind: "document" | "video", maxMb: number,
+                            videoFormats?: string[]): string {
   if (!file) return kind === "video" ? "Choose a video." : "Choose a file.";
   const ext = file.name.slice(file.name.lastIndexOf(".")).toLowerCase();
-  const allowed = kind === "video" ? VIDEO_EXTENSIONS : DOC_EXTENSIONS;
+  const allowed = kind === "video" ? videoExtensions(videoFormats) : DOC_EXTENSIONS;
   if (!allowed.includes(ext))
-    return kind === "video" ? "Upload an MP4 or WebM video." : "Upload a PDF, PowerPoint (.pptx) or Word (.docx) file.";
+    return kind === "video"
+      ? (allowed.includes(".webm") ? "Upload an MP4 or WebM video." : "Upload an MP4 video (H.264 video with AAC audio).")
+      : "Upload a PDF, PowerPoint (.pptx) or Word (.docx) file.";
   if (file.size === 0) return "The file is empty.";
   if (file.size > maxMb * 1024 * 1024) return `The file must be ${maxMb} MB or smaller.`;
   return "";
@@ -282,6 +306,7 @@ export interface CourseForm {
   title: string; description: string; category: string; trainer_name: string;
   duration_minutes: string; is_mandatory: boolean; is_active: boolean;
   start_date: string; deadline: string; assessment: string; videos_optional: boolean;
+  block_clock_in: boolean;
   auto_assign_new_joiners: boolean; new_joiner_deadline_days: string;
   new_joiner_branches: string[]; new_joiner_departments: string[];
 }
@@ -293,6 +318,7 @@ export function courseToForm(c?: Course | null): CourseForm {
     is_mandatory: c?.is_mandatory ?? false, is_active: c?.is_active ?? true,
     start_date: c?.start_date ?? "", deadline: c?.deadline ?? "", assessment: c?.assessment?.id ?? "",
     videos_optional: c?.videos_optional ?? false,
+    block_clock_in: c?.block_clock_in ?? false,
     auto_assign_new_joiners: c?.auto_assign_new_joiners ?? false,
     new_joiner_deadline_days: String(c?.new_joiner_deadline_days ?? 30),
     new_joiner_branches: c?.new_joiner_branches ?? [], new_joiner_departments: c?.new_joiner_departments ?? [],
@@ -309,6 +335,8 @@ export function validateCourse(f: CourseForm): Record<string, string> {
     e.new_joiner_deadline_days = "Enter 0–365 days.";
   if (f.videos_optional && !f.assessment)
     e.videos_optional = "Link an assessment — employees complete the course by passing it.";
+  if (f.block_clock_in && !f.is_mandatory)
+    e.block_clock_in = "Only a mandatory course can block clock-in.";
   return e;
 }
 
@@ -318,6 +346,7 @@ export function courseFormPayload(f: CourseForm, canLinkAssessment: boolean): Re
     duration_minutes: f.duration_minutes || null, is_mandatory: f.is_mandatory, is_active: f.is_active,
     start_date: f.start_date || null, deadline: f.deadline || null,
     videos_optional: f.videos_optional,
+    block_clock_in: f.is_mandatory && f.block_clock_in,
     auto_assign_new_joiners: f.auto_assign_new_joiners,
     new_joiner_deadline_days: Number(f.new_joiner_deadline_days) || 0,
     new_joiner_branches: f.new_joiner_branches, new_joiner_departments: f.new_joiner_departments,
@@ -326,6 +355,43 @@ export function courseFormPayload(f: CourseForm, canLinkAssessment: boolean): Re
   return out;
 }
 
+// ── Signed video links (MinIO) ──
+// A signed link expires (30 min by default); when playback then fails the player asks for a
+// new link and continues where it was. Limited to a few attempts in a row without playback in
+// between, so a broken video can never loop.
+export const MAX_VIDEO_REFRESHES = 3;
+
+export function shouldRefreshVideo(failuresInARow: number, storage: Material["video_storage"]): boolean {
+  return storage === "minio" && failuresInARow < MAX_VIDEO_REFRESHES;
+}
+
+/** Where to continue after a new link loads: the last position, unless it is at (or past) the end. */
+export function resumePosition(last: number, duration: number | null): number {
+  if (!Number.isFinite(last) || last <= 0) return 0;
+  if (duration && Number.isFinite(duration) && last >= duration - 0.5) return 0;
+  return last;
+}
+
+/** The sign-in could not be renewed before an upload (session ended, or no connection). */
+export function sessionRefreshMessage(err: unknown): string {
+  const res = (err as { response?: unknown })?.response;
+  const known = err instanceof Error && /session has expired/i.test(err.message);
+  return res || known ? "Your session has expired. Please sign in again, then upload the video."
+                      : "Couldn't reach the server. Check your connection and try again.";
+}
+
 export function apiError(err: unknown, fallback: string): string {
   return (err as { response?: { data?: { message?: string } } })?.response?.data?.message || fallback;
+}
+
+/** A clear reason when a file upload fails before the server could answer with its own message. */
+export function uploadFailureMessage(err: unknown, maxMb: number): string {
+  const res = (err as { response?: { status?: number; data?: { message?: string } } })?.response;
+  if (res?.status === 401) return "Your sign-in expired while the file was uploading. Please try again.";
+  if (res?.data?.message) return res.data.message;
+  if (!res) return "The upload was interrupted. Check your connection and try again.";
+  if (res.status === 413) return `The file is larger than the server accepts (max ${maxMb} MB).`;
+  if (res.status === 502 || res.status === 503 || res.status === 504)
+    return "The server took too long to save the file. Please try again.";
+  return "Failed to add the material.";
 }

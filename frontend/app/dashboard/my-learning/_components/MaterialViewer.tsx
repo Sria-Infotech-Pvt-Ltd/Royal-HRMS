@@ -12,7 +12,8 @@ import { API } from "@/lib/api/endpoints";
 import clientApi from "@/lib/clientApi";
 import { useToast } from "@/components/ToastProvider";
 import {
-  apiError, canConfirm, embedUrl, fileUrl, formatDuration, materialHint, secondsUntilConfirm, type Material,
+  apiError, canConfirm, embedUrl, fileUrl, formatDuration, materialHint, resumePosition, secondsUntilConfirm,
+  shouldRefreshVideo, type Material,
 } from "@/lib/training";
 
 const HEARTBEAT_MS = 10_000;
@@ -193,33 +194,112 @@ function useHeartbeat(onBeat: (position: number, duration: number | null) => Pro
   }, []);
 }
 
-function TrackedVideo({ src, onBeat }: { src: string; onBeat: (p: number, d: number | null) => Promise<unknown> }) {
+/** On a playback error: ask for a new link (true = a new src is coming), or give up (false). */
+type VideoRecover = () => Promise<boolean>;
+
+function TrackedVideo({ src, onBeat, onRecover, onPlaying }: {
+  src: string; onBeat: (p: number, d: number | null) => Promise<unknown>;
+  onRecover?: VideoRecover; onPlaying?: () => void;
+}) {
   const beat = useHeartbeat(onBeat);
   const [failed, setFailed] = useState(false);
+  // While a new link loads, progress is not reported (the element briefly reads position 0),
+  // then playback continues from the last good position.
+  const recovering = useRef(false);
+  const lastGood = useRef({ time: 0, playing: false });
+  const report = (v: HTMLVideoElement, force = false) => {
+    if (recovering.current) return;
+    lastGood.current = { time: v.currentTime, playing: !v.paused };
+    beat(v.currentTime, v.duration, force);
+  };
   if (failed) return <div className="alert alert-error">This video could not be played.</div>;
   return (
     <video src={src} controls controlsList="nodownload" preload="metadata" playsInline
            style={{ width: "100%", maxHeight: "70vh", borderRadius: 8, background: "#000" }}
-           onPlay={e => beat(e.currentTarget.currentTime, e.currentTarget.duration, true)}
-           onTimeUpdate={e => beat(e.currentTarget.currentTime, e.currentTarget.duration)}
-           onPause={e => beat(e.currentTarget.currentTime, e.currentTarget.duration, true)}
-           onEnded={e => beat(e.currentTarget.currentTime, e.currentTarget.duration, true)}
-           onError={() => setFailed(true)}
+           onPlay={e => report(e.currentTarget, true)}
+           onPlaying={() => { if (!recovering.current) onPlaying?.(); }}
+           onTimeUpdate={e => report(e.currentTarget)}
+           onPause={e => report(e.currentTarget, true)}
+           onEnded={e => report(e.currentTarget, true)}
+           onLoadedMetadata={e => {
+             if (!recovering.current) return;
+             const v = e.currentTarget;
+             const { time, playing } = lastGood.current;
+             v.currentTime = resumePosition(time, Number.isFinite(v.duration) ? v.duration : null);
+             recovering.current = false;
+             if (playing) v.play().catch(() => undefined);
+           }}
+           onError={async () => {
+             if (onRecover && !recovering.current) {
+               recovering.current = true;
+               if (await onRecover()) return;          // a new link is on its way
+               recovering.current = false;
+             }
+             setFailed(true);
+           }}
            onContextMenu={e => e.preventDefault()} />
   );
 }
 
-function UploadedVideo({ material, onBeat }: { material: Material; onBeat: (p: number, d: number | null) => Promise<unknown> }) {
-  const [src, setSrc] = useState<string | null>(null);
+/**
+ * The playback source of an uploaded video. MinIO links are signed and expire, so `recover`
+ * fetches a fresh one — at most MAX_VIDEO_REFRESHES times in a row without playback in between.
+ * Cloudinary videos behave as before (stream through the API if no signed link is available).
+ */
+export function useVideoSource(material: Material) {
+  const [state, setState] = useState<{ src: string | null; error: string }>({ src: null, error: "" });
+  const failures = useRef(0);
+  const alive = useRef(true);
+  const minio = material.video_storage === "minio";
+
+  const load = useCallback(async () => {
+    try {
+      const r = await clientApi.get<{ data: { url: string | null } }>(API.training.videoSource(material.id));
+      if (alive.current) setState({ src: r.data.data.url || fileUrl(material.id), error: "" });
+    } catch (e) {
+      if (!alive.current) return;
+      setState(minio ? { src: null, error: apiError(e, "The video could not be loaded. Please try again.") }
+                     : { src: fileUrl(material.id), error: "" });
+    }
+  }, [material.id, minio]);
+
   useEffect(() => {
-    let alive = true;
-    clientApi.get<{ data: { url: string | null } }>(API.training.videoSource(material.id))
-      .then(r => { if (alive) setSrc(r.data.data.url || fileUrl(material.id)); })
-      .catch(() => { if (alive) setSrc(fileUrl(material.id)); });
-    return () => { alive = false; };
-  }, [material.id]);
+    alive.current = true;
+    load();
+    return () => { alive.current = false; };
+  }, [load]);
+
+  const recover = useCallback<VideoRecover>(async () => {
+    if (!shouldRefreshVideo(failures.current, material.video_storage)) return false;
+    failures.current += 1;
+    await load();
+    return true;
+  }, [load, material.video_storage]);
+
+  const played = useCallback(() => { failures.current = 0; }, []);
+  const retry = useCallback(() => {
+    failures.current = 0;
+    setState({ src: null, error: "" });
+    load();
+  }, [load]);
+
+  return { ...state, recover, played, retry };
+}
+
+export function VideoLoadError({ message, onRetry }: { message: string; onRetry: () => void }) {
+  return (
+    <div className="alert alert-error" style={{ display: "flex", alignItems: "center", gap: 12 }}>
+      <span style={{ flex: 1 }}>{message}</span>
+      <button type="button" className="btn btn-outline btn-sm" onClick={onRetry}>Try again</button>
+    </div>
+  );
+}
+
+function UploadedVideo({ material, onBeat }: { material: Material; onBeat: (p: number, d: number | null) => Promise<unknown> }) {
+  const { src, error, recover, played, retry } = useVideoSource(material);
+  if (error) return <VideoLoadError message={error} onRetry={retry} />;
   if (!src) return <div className="text-[13px] text-[var(--on-variant)] py-6">Loading video…</div>;
-  return <TrackedVideo src={src} onBeat={onBeat} />;
+  return <TrackedVideo src={src} onBeat={onBeat} onRecover={recover} onPlaying={played} />;
 }
 
 function YouTubeVideo({ material, onBeat }: { material: Material; onBeat: (p: number, d: number | null) => Promise<unknown> }) {

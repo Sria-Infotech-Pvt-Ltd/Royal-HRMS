@@ -300,6 +300,7 @@ def refresh_status(assignment) -> str:
         return assignment.status
     if course.assessment_id and not assignment.assessment_passed:
         return assignment.status
+    end_block(assignment, 'completed', user=assignment.employee)
     assignment.status = TrainingAssignment.STATUS_COMPLETED
     assignment.completed_at = timezone.now()
     assignment.started_at = assignment.started_at or assignment.completed_at
@@ -451,3 +452,187 @@ def reset_assessment(assignment) -> None:
     if assignment.status == TrainingAssignment.STATUS_FAILED:
         assignment.status = TrainingAssignment.STATUS_IN_PROGRESS
     assignment.save(update_fields=['attempts_used', 'assessment_passed', 'status', 'updated_at'])
+
+
+# ── Clock-in block ("Block Clock-in Until Completion") ────────────────────────
+# A mandatory course with block_clock_in blocks an employee's clock-in once their
+# assignment's due date has passed and it is not completed (completion includes
+# passing the linked assessment). No due date = never blocks. The block lifts when
+# the course is completed, the due date is extended, or the course is deactivated,
+# archived, made non-blocking or validly unassigned. Every period a block was in
+# force is written to the audit log (BLOCK_WINDOW_ACTION), so blocked dates stay
+# blocked for corrections and HR overrides after the block lifts.
+
+BLOCK_WINDOW_ACTION = 'training_clock_in_block_window'
+BLOCK_OVERRIDE_ACTION = 'attendance_training_block_override'
+
+
+class ClockInBlocked(PermissionError):
+    """Raised by PunchService.record_punch for a blocked clock-in; .courses feeds the popup."""
+
+    def __init__(self, message: str, courses: list):
+        super().__init__(message)
+        self.courses = courses
+
+
+def _training_module_on() -> bool:
+    from django.db import connection
+    has_module = getattr(getattr(connection, 'tenant', None), 'has_module', None)
+    return True if has_module is None else has_module('training')
+
+
+def _blocking_assignments(employee_ids, today):
+    return (TrainingAssignment.objects
+            .filter(employee_id__in=employee_ids, course__block_clock_in=True, course__is_mandatory=True,
+                    course__is_active=True, course__archived_at__isnull=True,
+                    due_date__isnull=False, due_date__lt=today)
+            .exclude(status=TrainingAssignment.STATUS_COMPLETED)
+            .select_related('course'))
+
+
+def _block_reason(a: TrainingAssignment) -> str:
+    if a.status == TrainingAssignment.STATUS_FAILED:
+        return 'Assessment failed and all attempts are used \u2014 contact HR to reset your attempts.'
+    if a.course.assessment_id and materials_complete(a):
+        if a.assessment_passed is False:
+            return 'Assessment not passed yet \u2014 retake it to complete the course.'
+        return 'Assessment pending \u2014 pass the assessment to complete the course.'
+    if a.status == TrainingAssignment.STATUS_ASSIGNED:
+        return 'Not started.'
+    return 'In progress \u2014 finish the training.'
+
+
+def clock_in_block(employee, today=None) -> list:
+    """Overdue blocking courses for this employee today (empty = clock-in allowed)."""
+    if not _training_module_on():
+        return []
+    today = today or timezone.localdate()
+    return [{
+        'assignment_id': str(a.id), 'course_id': str(a.course_id), 'course_title': a.course.title,
+        'due_date': a.due_date.isoformat(), 'status': a.status,
+        'assessment_required': bool(a.course.assessment_id), 'assessment_passed': a.assessment_passed,
+        'reason': _block_reason(a),
+    } for a in _blocking_assignments([employee.pk], today).order_by('due_date', 'course__title')]
+
+
+def clock_in_block_message(courses: list) -> str:
+    names = ', '.join(f'"{c["course_title"]}"' for c in courses)
+    return (f'Clock-in is blocked: your mandatory training {names} is past its due date and not completed. '
+            'Open My Learning to complete it. Clock-in is allowed again as soon as it is completed.')
+
+
+def _windows_by_employee(employee_ids) -> dict:
+    from apps.accounts.models import AuditLog
+    out = {}
+    for obj_id, changes in (AuditLog.objects.filter(action=BLOCK_WINDOW_ACTION,
+                                                    object_id__in=[str(i) for i in employee_ids])
+                            .values_list('object_id', 'changes')):
+        out.setdefault(obj_id, []).append(changes or {})
+    return out
+
+
+def _open_start(a: TrainingAssignment, windows: list) -> datetime.date:
+    start = a.due_date + datetime.timedelta(days=1)
+    for w in windows:
+        if w.get('assignment') == str(a.id) and w.get('to'):
+            start = max(start, datetime.date.fromisoformat(w['to']) + datetime.timedelta(days=1))
+    return start
+
+
+def block_periods(employees, today=None) -> dict:
+    """{employee_id (str): [(from, to or None, course title)]} — past blocks from the audit
+    history plus the blocks in force now (open-ended). Two queries for any number of employees."""
+    today = today or timezone.localdate()
+    ids = [e.pk for e in employees]
+    windows = _windows_by_employee(ids)
+    out = {str(i): [] for i in ids}
+    for emp_id, rows in windows.items():
+        for w in rows:
+            try:
+                out.setdefault(emp_id, []).append((datetime.date.fromisoformat(w['from']),
+                                                   datetime.date.fromisoformat(w['to']), w.get('course', '')))
+            except (KeyError, TypeError, ValueError):
+                continue
+    if _training_module_on():
+        for a in _blocking_assignments(ids, today):
+            emp = str(a.employee_id)
+            out.setdefault(emp, []).append((_open_start(a, windows.get(emp, [])), None, a.course.title))
+    return out
+
+
+def blocked_courses_on(employee, day, periods=None) -> list:
+    """Course titles that blocked (or block) this employee's clock-in on `day`."""
+    periods = periods if periods is not None else block_periods([employee])
+    return sorted({t for f, to, t in periods.get(str(employee.pk), [])
+                   if f <= day and (to is None or day <= to)})
+
+
+def end_block(assignment: TrainingAssignment, reason: str, *, user=None, today=None) -> None:
+    """Call BEFORE the change that lifts a block: records the blocked period (from the
+    day after the due date, or after the last recorded period, through today)."""
+    from apps.accounts.models import AuditLog
+    today = today or timezone.localdate()
+    if not _training_module_on() or not _blocking_assignments([assignment.employee_id], today) \
+            .filter(pk=assignment.pk).exists():
+        return
+    start = _open_start(assignment, _windows_by_employee([assignment.employee_id]).get(str(assignment.employee_id), []))
+    if start > today:
+        return
+    AuditLog.objects.create(
+        user=user, action=BLOCK_WINDOW_ACTION, module='training', object_id=str(assignment.employee_id),
+        changes={'assignment': str(assignment.id), 'course_id': str(assignment.course_id),
+                 'course': assignment.course.title, 'from': start.isoformat(), 'to': today.isoformat(),
+                 'reason': reason},
+        branch=getattr(assignment.employee, 'branch', '') or '',
+    )
+
+
+def end_blocks_for_course(course: TrainingCourse, reason: str, *, user=None) -> int:
+    """The course stops blocking (deactivated, archived or made non-blocking)."""
+    today = timezone.localdate()
+    if not _training_module_on():
+        return 0
+    rows = list(_blocking_assignments(course.assignments.values('employee_id'), today).filter(course=course))
+    for a in rows:
+        end_block(a, reason, user=user, today=today)
+    return len(rows)
+
+
+def override_problem(employee, day, reason, periods=None):
+    """(error or None, blocked course titles) for an HR attendance write on a blocked date."""
+    titles = blocked_courses_on(employee, day, periods)
+    if titles and not (reason or '').strip():
+        return (f'{employee.full_name or employee.email} could not clock in on {day:%d %b %Y} because of '
+                f'overdue mandatory training ({", ".join(titles)}). Enter a reason to record attendance '
+                'for this day as an HR override.'), titles
+    return None, titles
+
+
+def log_override(user, employee, day, reason, titles, source: str, ip_address=None) -> None:
+    from apps.accounts.models import AuditLog
+    AuditLog.objects.create(
+        user=user, action=BLOCK_OVERRIDE_ACTION, module='attendance', object_id=str(employee.pk),
+        changes={'date': day.isoformat(), 'employee_id': employee.employee_id, 'courses': titles,
+                 'reason': (reason or '').strip(), 'source': source},
+        branch=getattr(employee, 'branch', '') or '', ip_address=ip_address,
+    )
+
+
+def extend_due_date(assignment: TrainingAssignment, new_due: datetime.date, reason: str, *, user) -> None:
+    today = timezone.localdate()
+    if assignment.status == TrainingAssignment.STATUS_COMPLETED:
+        raise TrainingError('This training is already completed.', status=409)
+    if not (reason or '').strip():
+        raise TrainingError('Enter a reason for extending the due date.', 'reason')
+    if new_due < today:
+        raise TrainingError('The new due date cannot be in the past.', 'due_date')
+    if assignment.due_date and new_due <= assignment.due_date:
+        raise TrainingError('The new due date must be later than the current one.', 'due_date')
+    end_block(assignment, 'due_date_extended', user=user, today=today)
+    assignment.due_date = new_due
+    assignment.deadline_reminder_sent_at = None
+    assignment.overdue_notified_at = None
+    assignment.save(update_fields=['due_date', 'deadline_reminder_sent_at', 'overdue_notified_at', 'updated_at'])
+    _notify(assignment.employee, 'Training Due Date Extended',
+            f'The due date for "{assignment.course.title}" is now {new_due:%d %b %Y}.',
+            'training_due_date_extended', str(assignment.pk), user)
