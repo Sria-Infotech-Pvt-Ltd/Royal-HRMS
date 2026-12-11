@@ -16,6 +16,8 @@ urlpatterns = [
     path('api/announcements/', include('apps.announcements.urls')),
     path('api/recruitment/',   include('apps.recruitment.urls')),
     path('api/',               include('apps.hrms.urls')),
+    # Must come before api/attendance/ so the more specific prefix is matched first.
+    path('api/attendance/auto/', include('apps.auto_attendance.urls')),
     path('api/attendance/',    include('apps.attendance.urls')),
     path('api/assessments/',   include('apps.assessments.urls')),
     path('api/notifications/', include('apps.notifications.urls')),

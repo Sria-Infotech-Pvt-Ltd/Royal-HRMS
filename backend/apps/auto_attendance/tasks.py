@@ -1,0 +1,26 @@
+"""Celery tasks for Smart Geo Attendance."""
+from celery import shared_task
+
+
+@shared_task
+def drain_aggregation_work():
+    """Process due aggregation work. Also nudged after every committed event; the reconcile task is the safety net."""
+    from apps.auto_attendance.services.aggregation import drain
+
+    return drain()
+
+
+@shared_task
+def reconcile_aggregation():
+    """Periodic recovery: re-queues days that may be stale and drains the queue (covers lost messages and crashed workers)."""
+    from apps.auto_attendance.services.aggregation import reconcile
+
+    return reconcile()
+
+
+@shared_task
+def escalate_pending_verifications():
+    """Notify approvers once per employee-day about an unverified arrival (no-op while the feature is disabled)."""
+    from apps.auto_attendance.services.reminders import escalate_pending_verifications as run
+
+    return run()

@@ -57,6 +57,11 @@ def end_sessions_now(user_ids) -> int:
     ended = force_relogin(ids)
     now = int(time.time())
     cache.set_many({_SESSION_CUTOFF_KEY.format(user_id): now for user_id in ids}, timeout=_SESSION_CUTOFF_TTL_SECONDS)
+    # Smart Geo Attendance keeps its own DURABLE authorization record (the cache cutoff above expires), so a session-ending
+    # security event must suspend it too. A no-op for everyone without an active registered device; never raises.
+    from apps.auto_attendance.services.device_lifecycle import suspend_for_session_end
+
+    suspend_for_session_end(ids)
     return ended
 
 

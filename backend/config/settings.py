@@ -62,6 +62,7 @@ INSTALLED_APPS = [
     'apps.recruitment',
     'apps.hrms',
     'apps.attendance',
+    'apps.auto_attendance',
     'apps.assessments',
     'apps.notifications',
     'apps.dashboard',
@@ -342,6 +343,14 @@ PROJECT_BUDGET_API_KEY      = env('PROJECT_BUDGET_API_KEY', default='')
 # starts. Skipped for assignments that carry an allocation %. Turn off if the business wants concurrent open-ended work.
 PROJECT_ASSIGNMENT_AUTO_CLOSE_OPEN_ENDED = env.bool('PROJECT_ASSIGNMENT_AUTO_CLOSE_OPEN_ENDED', default=True)
 
+# Smart Geo Attendance. These three identifiers are bound into every device-signed event and challenge, so they must
+# match the Flutter app build exactly. They are deliberately EMPTY by default: until all three are configured the
+# feature refuses to enrol devices or ingest events (see apps/auto_attendance/services/config.py). Never reuse the
+# prototype's Firebase identifiers.
+AUTO_ATTENDANCE_PROJECT_ID = env('AUTO_ATTENDANCE_PROJECT_ID', default='')
+AUTO_ATTENDANCE_ENVIRONMENT = env('AUTO_ATTENDANCE_ENVIRONMENT', default='')   # 'production' | 'emulator'
+AUTO_ATTENDANCE_APP_ID = env('AUTO_ATTENDANCE_APP_ID', default='')
+
 CELERY_BEAT_SCHEDULE = {
     # Fridays 15:00 IST - reminds employees whose timesheet for this week is still not submitted (once per person per week).
     'timesheet-employee-reminder': {
@@ -387,6 +396,16 @@ CELERY_BEAT_SCHEDULE = {
     'finalize-daily-attendance': {
         'task':     'apps.attendance.tasks.finalize_daily_attendance',
         'schedule': crontab(hour=0, minute=30),
+    },
+    # Smart Geo Attendance (isolated SHADOW feature; no-ops while it is disabled / has no data). The reconcile job is the
+    # safety net that recovers aggregation work after a crashed worker or a lost message.
+    'auto-attendance-reconcile': {
+        'task':     'apps.auto_attendance.tasks.reconcile_aggregation',
+        'schedule': crontab(minute='*/5'),
+    },
+    'auto-attendance-escalate-pending': {
+        'task':     'apps.auto_attendance.tasks.escalate_pending_verifications',
+        'schedule': crontab(minute='*/5'),
     },
     # Runs daily at 00:05 IST — sends birthday wishes (email + in-app
     # notifications) to employees. Offset 5 min past midnight rather than

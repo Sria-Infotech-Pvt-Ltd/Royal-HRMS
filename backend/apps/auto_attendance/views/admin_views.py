@@ -1,0 +1,143 @@
+"""Administrator endpoints. Permission AND scope are enforced here on the server, never only in the UI."""
+from rest_framework.permissions import IsAuthenticated
+from rest_framework.views import APIView
+
+from apps.accounts.models import User
+from apps.auto_attendance import serializers
+from apps.auto_attendance.models import AutoCorrection, AutoDailySummary, EmployeeAutoEligibility
+from apps.auto_attendance.services import admin_ops, corrections, device_lifecycle
+from apps.auto_attendance.services.errors import AutoApiError
+from apps.auto_attendance.services.scope import can_manage, can_view_evidence, covers_employee, scope_branch_id
+from apps.auto_attendance.views.base import mapped, validated
+from apps.auto_attendance.views.employee_views import _date_param
+from apps.branch.models import Branch
+from core.pagination import paginate, paginated_data
+from core.responses import get_client_ip, success
+from django.utils import timezone
+
+
+class AdminAPIView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def employee_in_scope(self, request, employee_id) -> User:
+        employee = User.objects.filter(pk=employee_id).first()
+        if not can_manage(request.user) or employee is None or not covers_employee(request.user, employee):
+            raise AutoApiError('NOT_FOUND', 'Employee not found.', 404)  # same answer for missing and out-of-scope
+        return employee
+
+    def require_manage(self, request):
+        if not can_manage(request.user):
+            raise AutoApiError('NOT_AUTHORIZED', 'You do not have permission for this.', 403)
+
+
+class AdminSettingsView(AdminAPIView):
+    @mapped
+    def get(self, request):
+        self.require_manage(request)
+        from apps.auto_attendance.models import AutoAttendanceSettings
+        return success('Settings.', admin_ops.settings_view(AutoAttendanceSettings.load()))
+
+    @mapped
+    def put(self, request):
+        self.require_manage(request)
+        data = dict(validated(serializers.AdminSettingsSerializer, request.data))
+        if 'isEnabled' in data:
+            data['is_enabled'] = data.pop('isEnabled')
+        return success('Settings updated.', admin_ops.update_settings(request.user, data, get_client_ip(request)))
+
+
+class AdminPendingView(AdminAPIView):
+    @mapped
+    def get(self, request):
+        self.require_manage(request)
+        queryset = admin_ops.pending_queryset(request.user, timezone.localdate()).order_by('first_observed_at')
+        page, paginator = paginate(queryset, request)
+        return success('Pending verification.', paginated_data(paginator, page, [admin_ops.pending_row(s) for s in page]))
+
+
+class AdminEmployeesView(AdminAPIView):
+    @mapped
+    def get(self, request):
+        self.require_manage(request)
+        queryset = EmployeeAutoEligibility.objects.filter(effective_to__isnull=True).select_related('employee').order_by('employee__full_name')
+        branch_id = scope_branch_id(request.user)
+        if branch_id is not None:
+            queryset = queryset.filter(monitoring_branch_id=branch_id)
+        page, paginator = paginate(queryset, request)
+        rows = [{'employeeId': str(r.employee_id), 'name': r.employee.full_name, 'isEnabled': r.is_enabled, 'mode': r.mode,
+                 'branchId': r.monitoring_branch_id, 'since': r.effective_from} for r in page]
+        return success('Eligible employees.', paginated_data(paginator, page, rows))
+
+
+class AdminEligibilityView(AdminAPIView):
+    @mapped
+    def put(self, request, employee_id):
+        employee = self.employee_in_scope(request, employee_id)
+        data = validated(serializers.EligibilitySerializer, request.data)
+        branch = Branch.objects.filter(pk=data['branchId']).first()
+        if branch is None:
+            raise AutoApiError('NOT_FOUND', 'Branch not found.', 404)
+        row = admin_ops.set_employee(request.user, employee, is_enabled=data['isEnabled'], branch=branch, reason=data['reason'], ip_address=get_client_ip(request))
+        return success('Eligibility updated.', {'employeeId': str(employee.pk), 'isEnabled': row.is_enabled, 'branchId': row.monitoring_branch_id, 'mode': row.mode})
+
+
+class AdminDeviceView(AdminAPIView):
+    @mapped
+    def get(self, request, employee_id):
+        employee = self.employee_in_scope(request, employee_id)
+        registry = device_lifecycle.get_registry(employee)
+        periods = [{'fingerprint': d.fingerprint[:12], 'registeredAt': d.registered_at, 'revokedAt': d.revoked_at, 'reason': d.revoke_reason}
+                   for d in registry.devices.order_by('-registered_at')[:50]]
+        return success('Device.', {**device_lifecycle.status_view(registry), 'history': periods})
+
+
+class AdminOpenEnrollmentView(AdminAPIView):
+    @mapped
+    def post(self, request, employee_id):
+        employee = self.employee_in_scope(request, employee_id)
+        data = validated(serializers.OpenEnrollmentSerializer, request.data)
+        result = device_lifecycle.open_enrollment(employee, request.user, window_hours=data['windowHours'], reason=data.get('reason', ''), ip_address=get_client_ip(request))
+        return success('Enrollment opened. Share the code with the employee out of band; it is shown once.', result)
+
+
+class AdminRevokeView(AdminAPIView):
+    @mapped
+    def post(self, request, employee_id):
+        employee = self.employee_in_scope(request, employee_id)
+        data = validated(serializers.ReasonSerializer, request.data)
+        return success('Device revoked.', device_lifecycle.revoke(employee, request.user, reason=data['reason'], ip_address=get_client_ip(request)))
+
+
+class AdminSummariesView(AdminAPIView):
+    @mapped
+    def get(self, request, employee_id):
+        employee = self.employee_in_scope(request, employee_id)
+        from apps.auto_attendance.views.employee_views import employee_state
+        page, paginator = paginate(AutoDailySummary.objects.filter(employee=employee).order_by('-working_date'), request)
+        rows = [{'workingDate': s.working_date.isoformat(), **employee_state._summary_brief(s)} for s in page]
+        return success('Summaries.', paginated_data(paginator, page, rows))
+
+
+class AdminEvidenceView(AdminAPIView):
+    """GET employees/<id>/evidence/?date= - RAW evidence with precise locations: needs auto_attendance.view_evidence."""
+
+    @mapped
+    def get(self, request, employee_id):
+        employee = self.employee_in_scope(request, employee_id)
+        if not can_view_evidence(request.user):
+            raise AutoApiError('NOT_AUTHORIZED', 'You do not have permission to view raw evidence.', 403)
+        day = _date_param(request)
+        return success('Evidence.', {'workingDate': day.isoformat(), 'events': admin_ops.evidence_rows(employee, day),
+                                     'revision': corrections.current_revision(employee.pk, day)})
+
+
+class AdminReverseCorrectionView(AdminAPIView):
+    @mapped
+    def post(self, request, correction_id):
+        self.require_manage(request)
+        original = AutoCorrection.objects.select_related('employee').filter(pk=correction_id).first()
+        if original is None or not covers_employee(request.user, original.employee):
+            raise AutoApiError('NOT_FOUND', 'Correction not found.', 404)
+        data = validated(serializers.ReverseSerializer, request.data)
+        row = corrections.reverse_correction(correction_id, by=request.user, reason=data['reason'], ip_address=get_client_ip(request))
+        return success('Correction reversed.', {'id': str(row.pk), 'reverses': str(original.pk)})

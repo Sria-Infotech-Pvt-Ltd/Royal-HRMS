@@ -91,6 +91,17 @@ CODE_DEFINED_PERMISSIONS = [
         'allow viewing other payslips, or editing, running or paying payroll (that is payroll.edit).',
         True,
     ),
+    (
+        'auto_attendance.manage', 'auto_attendance', 'manage',
+        'Smart Geo Attendance: turn the feature on or off, enable employees, manage their devices and reminder settings, '
+        'and review recovery requests. Does not change official attendance or payroll.',
+        True,
+    ),
+    (
+        'auto_attendance.view_evidence', 'auto_attendance', 'view_evidence',
+        "Smart Geo Attendance: see employees' raw detected arrival/exit evidence including precise locations, within your scope.",
+        True,
+    ),
 ]
 
 

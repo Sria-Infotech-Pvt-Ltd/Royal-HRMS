@@ -267,6 +267,9 @@ class LogoutView(APIView):
             ip_address=get_client_ip(request),
         )
         logger.info('User %s logged out', request.user.pk)
+        # Smart Geo Attendance: signing out ends the durable device authorization too (no-op for anyone without a device).
+        from apps.auto_attendance.services.device_lifecycle import suspend_for_session_end
+        suspend_for_session_end([request.user.pk])
         resp = success('Logged out successfully.')
         delete_auth_cookies(request, resp)
         return resp
