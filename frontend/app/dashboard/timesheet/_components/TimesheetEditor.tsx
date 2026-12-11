@@ -9,13 +9,14 @@ import { useT } from "@/hooks/useI18n";
 import { useMemo, useState } from "react";
 import TimesheetGrid from "@/components/timesheet/TimesheetGrid";
 import TimesheetProgress from "@/components/timesheet/TimesheetProgress";
+import TimesheetDayLog from "@/components/timesheet/TimesheetDayLog";
 import TimesheetToolbar from "@/components/timesheet/TimesheetToolbar";
 import { useCopyLastWeek } from "@/hooks/useCopyLastWeek";
 import { useTimesheetAutosave } from "@/hooks/useTimesheetAutosave";
 import { clearHours, copyLastWeek, fillWorkingDays, fillFromPunches } from "@/lib/timesheetTools";
 import TimesheetHistory from "@/components/timesheet/TimesheetHistory";
 import TimesheetIssuesPanel from "@/components/timesheet/TimesheetIssuesPanel";
-import { billableTotal, formatHours, hasInvalidCells, toGridLines, toSavePayload, weekTotal } from "@/lib/timesheet";
+import { billableTotal, cellHours, formatHours, hasInvalidCells, toGridLines, toSavePayload, weekTotal } from "@/lib/timesheet";
 import type { GridLine, TimesheetSavePayload, TimesheetWeekView } from "@/types/timesheet";
 
 interface Props {
@@ -59,6 +60,7 @@ export default function TimesheetEditor({ view, isReadOnly: isViewOnly = false, 
     const isFreshDraft = !isViewOnly && view.is_editable && weekTotal(savedLines, dates) === 0;
     return isFreshDraft && internal ? fillFromPunches(savedLines, view.days, internal.key) : savedLines;
   });
+  const [mode, setMode] = useState<"week" | "day">("week");
   const isReadOnly = isViewOnly || !view.is_editable;
   const isBusy = isSaving || isSubmitting;
   const hasTypo = hasInvalidCells(lines);
@@ -92,15 +94,27 @@ export default function TimesheetEditor({ view, isReadOnly: isViewOnly = false, 
     <div>
       <StatusBanner view={view} />
       <TimesheetProgress status={view.status} total={total} target={Number(view.limits.weekly_target_hours)} billable={billable} saveState={saveState} isReadOnly={isReadOnly} />
-      {!isReadOnly && <TimesheetToolbar isCopying={isCopying} message={message} onCopyLastWeek={requestCopy} onClear={() => setLines(clearHours)} />}
-      <TimesheetGrid
+      <div className="ts-switch" role="group" aria-label={t("Timesheet view")}>
+        <button type="button" aria-pressed={mode === "week"} onClick={() => setMode("week")}>{t("Week grid")}</button>
+        <button type="button" aria-pressed={mode === "day"} onClick={() => setMode("day")}>{t("Daily log")}</button>
+      </div>
+      {mode === "day" && (
+        <TimesheetDayLog
+          days={view.days} lines={lines} isReadOnly={isReadOnly} maxNoteLength={view.limits.max_note_length}
+          onHoursChange={(key, date, hours) => update(key, line => ({ ...line, cells: { ...line.cells, [date]: { note: line.cells[date]?.note ?? "", hours } } }))}
+          onNoteChange={(key, date, note) => update(key, line => ({ ...line, cells: { ...line.cells, [date]: { hours: line.cells[date]?.hours ?? "", note } } }))}
+          onFillRest={(key, date, hours) => update(key, line => ({ ...line, cells: { ...line.cells, [date]: { note: line.cells[date]?.note ?? "", hours: formatHours(cellHours(line.cells[date]?.hours ?? "") + hours) } } }))}
+        />
+      )}
+      {mode === "week" && !isReadOnly && <TimesheetToolbar isCopying={isCopying} message={message} onCopyLastWeek={requestCopy} onClear={() => setLines(clearHours)} />}
+      {mode === "week" && <TimesheetGrid
         days={view.days} lines={lines} limits={view.limits} isReadOnly={isReadOnly}
         onHoursChange={(key, date, hours) => update(key, line => ({ ...line, cells: { ...line.cells, [date]: { note: line.cells[date]?.note ?? "", hours } } }))}
         onNoteChange={(key, date, note) => update(key, line => ({ ...line, cells: { ...line.cells, [date]: { hours: line.cells[date]?.hours ?? "", note } } }))}
         onBillableChange={(key, isBillable) => update(key, line => ({ ...line, is_billable: isBillable }))}
         onUsePunches={key => setLines(current => fillFromPunches(current, view.days, key))}
         onFillWeekdays={key => setLines(current => fillWorkingDays(current, view.days, key, 8))}
-      />
+      />}
       {hasTypo && <p role="alert" style={{ color: "var(--crit)", fontSize: 12.5, margin: "0 2px 8px" }}>{t("Some hours are not valid. Use whole or quarter hours from 0 to 24 (for example 7.5).")}</p>}
       <TimesheetIssuesPanel errors={problems.length > 0 ? problems : view.issues?.errors ?? []} warnings={view.issues?.warnings ?? []} />
       {!isReadOnly && (

@@ -46,18 +46,36 @@ def employment_window(employee) -> tuple:
     return joined, latest_last_working_day(joined, approved_last_working_days(employee))
 
 
-def worked_minutes(record, day: datetime.date, now: datetime.date) -> int:
+def break_minutes() -> int:
+    """The company's configured daily break (lunch), in minutes. Attendance deducts it from a finished day."""
+    from apps.attendance.services_attendance import break_minutes_from
+    from core.cache_service import AttendanceSettingsCacheService
+
+    return break_minutes_from(AttendanceSettingsCacheService.get())
+
+
+def is_clocked_in(record, day: datetime.date, now: datetime.date) -> bool:
+    return bool(record and day == now and record.first_punch_in and not record.last_punch_out)
+
+
+def worked_minutes(record, day: datetime.date, now: datetime.date, lunch: int = 0) -> int:
     """Minutes attendance recorded for the day. While someone is still clocked in today the total is not final (it is only
-    written at punch-out), so the time since the first punch-in is shown instead; it is replaced by the real total later."""
+    written at punch-out), so the time since the first punch-in less the company break is shown instead; the real total
+    replaces it at punch-out."""
     if record is None:
         return 0
-    if record.total_working_minutes or day != now or not record.first_punch_in or record.last_punch_out:
+    if record.total_working_minutes or not is_clocked_in(record, day, now):
         return record.total_working_minutes
     from django.utils import timezone
 
     current = timezone.localtime().time()
     start = record.first_punch_in
-    return max(0, (current.hour * 60 + current.minute) - (start.hour * 60 + start.minute))
+    elapsed = (current.hour * 60 + current.minute) - (start.hour * 60 + start.minute)
+    return max(0, elapsed - lunch)
+
+
+def _clock(value) -> str:
+    return value.strftime('%H:%M') if value else ''
 
 
 def day_context(employee, week_start: datetime.date) -> list[dict]:
@@ -71,6 +89,7 @@ def day_context(employee, week_start: datetime.date) -> list[dict]:
     off_dates = Attendance._weekly_off_dates(employee, week_start, week_end)
     joined, last_day = employment_window(employee)
     now = today()
+    lunch = break_minutes()
     days = []
     for day in week_days(week_start):
         record = records.get(day)
@@ -79,7 +98,9 @@ def day_context(employee, week_start: datetime.date) -> list[dict]:
             'date': day.isoformat(), 'weekday': day.strftime('%a'), 'status': status, 'status_label': DAY_LABELS.get(status, status),
             'holiday_name': holiday_names.get(day, ''), 'is_future': day > now,
             'is_employed': status != AttendanceRecord.STATUS_NOT_EMPLOYED,
-            'attendance_minutes': worked_minutes(record, day, now),
+            'attendance_minutes': worked_minutes(record, day, now, lunch),
+            'first_in': _clock(record.first_punch_in) if record else '', 'last_out': _clock(record.last_punch_out) if record else '',
+            'is_clocked_in': is_clocked_in(record, day, now), 'break_minutes': lunch,
         })
     return days
 

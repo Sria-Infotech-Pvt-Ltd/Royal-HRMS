@@ -21,6 +21,11 @@ export interface TimesheetDay {
   is_future: boolean;
   is_employed: boolean;
   attendance_minutes: number;
+  /** Clock-in and clock-out times as HH:MM (empty when there is none), whether the person is still clocked in today, and the company's lunch/break minutes. */
+  first_in: string;
+  last_out: string;
+  is_clocked_in: boolean;
+  break_minutes: number;
 }
 
 export interface TimesheetCell {

@@ -96,7 +96,7 @@ describe("wording", () => {
   );
   it("chips only the non-working days", () => {
     const day = (status: TimesheetDay["status"], holiday_name = ""): TimesheetDay =>
-      ({ date: "2026-11-09", weekday: "Mon", status, status_label: "", holiday_name, is_future: false, is_employed: true, attendance_minutes: 0 });
+      ({ date: "2026-11-09", weekday: "Mon", status, status_label: "", holiday_name, is_future: false, is_employed: true, attendance_minutes: 0, first_in: "", last_out: "", is_clocked_in: false, break_minutes: 0 });
     expect(dayChipLabel(day("holiday", "Diwali"))).toBe("Diwali");
     expect(dayChipLabel(day("holiday"))).toBe("Holiday");
     expect([dayChipLabel(day("weekly_off")), dayChipLabel(day("on_leave")), dayChipLabel(day("not_employed")), dayChipLabel(day("present"))])

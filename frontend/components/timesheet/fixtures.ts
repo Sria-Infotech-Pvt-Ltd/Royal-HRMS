@@ -10,7 +10,7 @@ export function day(index: number, over: Partial<TimesheetDay> = {}): TimesheetD
   const status: TimesheetDayStatus = index >= 5 ? "weekly_off" : "present";
   return {
     date: DATES[index], weekday: WEEKDAYS[index], status, status_label: status, holiday_name: "", is_future: false,
-    is_employed: true, attendance_minutes: 0, ...over,
+    is_employed: true, attendance_minutes: 0, first_in: "", last_out: "", is_clocked_in: false, break_minutes: 60, ...over,
   };
 }
 

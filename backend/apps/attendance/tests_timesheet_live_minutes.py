@@ -21,6 +21,10 @@ class WorkedMinutesTests(SimpleTestCase):
         with self._at(9, 53):
             self.assertEqual(worked_minutes(record(first=datetime.time(7, 53)), DAY, DAY), 120)
 
+    def test_the_company_break_comes_off_the_running_figure(self):
+        with self._at(9, 53):
+            self.assertEqual(worked_minutes(record(first=datetime.time(7, 53)), DAY, DAY, lunch=60), 60)
+
     def test_final_total_wins_once_recorded(self):
         with self._at(18, 0):
             self.assertEqual(worked_minutes(record(total=480, first=datetime.time(9, 0)), DAY, DAY), 480)
