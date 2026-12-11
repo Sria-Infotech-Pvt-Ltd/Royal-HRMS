@@ -96,7 +96,7 @@ describe("wording", () => {
   );
   it("chips only the non-working days", () => {
     const day = (status: TimesheetDay["status"], holiday_name = ""): TimesheetDay =>
-      ({ date: "2026-11-09", weekday: "Mon", status, status_label: "", holiday_name, is_future: false, is_employed: true, attendance_minutes: 0 });
+      ({ date: "2026-11-09", weekday: "Mon", status, status_label: "", holiday_name, is_future: false, is_employed: true, attendance_minutes: 0, first_in: "", last_out: "", is_clocked_in: false, break_minutes: 0 });
     expect(dayChipLabel(day("holiday", "Diwali"))).toBe("Diwali");
     expect(dayChipLabel(day("holiday"))).toBe("Holiday");
     expect([dayChipLabel(day("weekly_off")), dayChipLabel(day("on_leave")), dayChipLabel(day("not_employed")), dayChipLabel(day("present"))])
@@ -134,5 +134,15 @@ describe("problemsFromError", () => {
     expect(problemsFromError(apiError({ message: "Not found", data: {} }), "x")).toEqual(["Not found"]);
     expect(problemsFromError(new Error("network"), "Could not save.")).toEqual(["Could not save."]);
     expect(problemsFromError(null, "Could not save.")).toEqual(["Could not save."]);
+  });
+});
+
+describe("tasks in the save payload", () => {
+  it("sends a day's tasks (empty ones left out) and reads them back from the server", () => {
+    const [line] = toGridLines([{ id: "L", assignment_id: null, project_id: null, project_code: "", project_name: "Internal", is_internal: true, is_billable: false,
+      entries: { "2026-11-09": { hours: "5.00", note: "", tasks: [{ hours: "3.00", description: "Interviews" }, { hours: "2.00", description: "Offers" }] } } }]);
+    expect(line.cells["2026-11-09"].tasks).toEqual([{ hours: "3", description: "Interviews" }, { hours: "2", description: "Offers" }]);
+    line.cells["2026-11-09"].tasks?.push({ hours: "", description: "" });
+    expect(toSavePayload([line]).lines[0].entries[0].tasks).toEqual([{ hours: "3.00", description: "Interviews" }, { hours: "2.00", description: "Offers" }]);
   });
 });

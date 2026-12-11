@@ -4,7 +4,7 @@
 import { tr } from "@/lib/i18n/tr";
 import type { StatusPillTone } from "@/components/employees/StatusPill";
 import type {
-  GridLine, TimesheetDay, TimesheetLine, TimesheetSavePayload, TimesheetStatus, WeeklyTimesheetSummary,
+  GridLine, TimesheetCell, TimesheetDay, TimesheetLine, TimesheetSavePayload, TimesheetStatus, TimesheetTaskItem, WeeklyTimesheetSummary,
 } from "@/types/timesheet";
 
 export const HOUR_STEP = 0.25;
@@ -48,9 +48,19 @@ export function toGridLines(lines: TimesheetLine[]): GridLine[] {
     is_internal: line.is_internal,
     is_billable: line.is_billable,
     cells: Object.fromEntries(
-      Object.entries(line.entries).map(([date, cell]) => [date, { hours: cell.hours === "0.00" ? "" : formatHours(Number(cell.hours)), note: cell.note }]),
+      Object.entries(line.entries).map(([date, cell]) => [date, {
+        hours: cell.hours === "0.00" ? "" : formatHours(Number(cell.hours)), note: cell.note,
+        ...((cell.tasks ?? []).length > 0 ? { tasks: (cell.tasks ?? []).map(task => ({ hours: formatHours(Number(task.hours)), description: task.description })) } : {}),
+      }]),
     ),
   }));
+}
+
+/** A day's tasks as sent to the server (empty rows left out); nothing at all when the day has none. */
+function taskPayload(cell: TimesheetCell): { tasks?: TimesheetTaskItem[] } {
+  const tasks = (cell.tasks ?? []).filter(task => cellHours(task.hours) > 0 || task.description.trim() !== "")
+    .map(task => ({ hours: cellHours(task.hours).toFixed(2), description: task.description.trim() }));
+  return tasks.length > 0 ? { tasks } : {};
 }
 
 export function toSavePayload(lines: GridLine[]): TimesheetSavePayload {
@@ -60,15 +70,15 @@ export function toSavePayload(lines: GridLine[]): TimesheetSavePayload {
       is_internal: line.is_internal,
       is_billable: line.is_billable,
       entries: Object.entries(line.cells)
-        .filter(([, cell]) => cellHours(cell.hours) > 0 || cell.note.trim() !== "")
-        .map(([date, cell]) => ({ date, hours: cellHours(cell.hours).toFixed(2), note: cell.note.trim() }))
+        .filter(([, cell]) => cellHours(cell.hours) > 0 || cell.note.trim() !== "" || (cell.tasks ?? []).length > 0)
+        .map(([date, cell]) => ({ date, hours: cellHours(cell.hours).toFixed(2), note: cell.note.trim(), ...taskPayload(cell) }))
         .sort((first, second) => first.date.localeCompare(second.date)),
     })),
   };
 }
 
 export function hasInvalidCells(lines: GridLine[]): boolean {
-  return lines.some(line => Object.values(line.cells).some(cell => !isValidHoursText(cell.hours)));
+  return lines.some(line => Object.values(line.cells).some(cell => !isValidHoursText(cell.hours) || (cell.tasks ?? []).some(task => !isValidHoursText(task.hours))));
 }
 
 /** True when the grid differs from what is saved (compared as the request that would be sent). */

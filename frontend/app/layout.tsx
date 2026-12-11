@@ -8,6 +8,7 @@ import "./login-hero.css";
 import "./login-forgot.css";
 import "./login-parts.css";
 import "./ess-theme.css";
+import "./timesheet.css";
 import "./directory-theme.css";
 import "./new-ui-bridge.css";
 import "./themes.css";

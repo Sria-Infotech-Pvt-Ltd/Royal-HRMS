@@ -48,7 +48,17 @@ export function useTimesheetWeek(week: string) {
     }
   }, [week, showToast]);
 
-  const save = useCallback(async (payload: TimesheetSavePayload): Promise<boolean> => {
+  // An autosave (`isQuiet`) writes the draft and nothing else: no toast, the sheet on screen is not replaced (the person may be
+  // typing in it) and a failure shows no list of problems.
+  const save = useCallback(async (payload: TimesheetSavePayload, isQuiet = false): Promise<boolean> => {
+    if (isQuiet) {
+      try {
+        await clientApi.put<Envelope>(API.attendance.timesheets.myWeek(week), payload);
+        return true;
+      } catch {
+        return false;
+      }
+    }
     setIsSaving(true);
     try {
       return await run(() => clientApi.put<Envelope>(API.attendance.timesheets.myWeek(week), payload), tr("Could not save the timesheet."), tr("Timesheet saved."));

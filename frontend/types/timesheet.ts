@@ -21,11 +21,23 @@ export interface TimesheetDay {
   is_future: boolean;
   is_employed: boolean;
   attendance_minutes: number;
+  /** Clock-in and clock-out times as HH:MM (empty when there is none), whether the person is still clocked in today, and the company's lunch/break minutes. */
+  first_in: string;
+  last_out: string;
+  is_clocked_in: boolean;
+  break_minutes: number;
+}
+
+/** One task within a day of one row; when a day has tasks, its hours are the sum of theirs. */
+export interface TimesheetTaskItem {
+  hours: string;
+  description: string;
 }
 
 export interface TimesheetCell {
   hours: string;
   note: string;
+  tasks?: TimesheetTaskItem[];
 }
 
 export interface TimesheetLine {
@@ -157,6 +169,23 @@ export interface TimesheetSavePayload {
     assignment_id: number | null;
     is_internal: boolean;
     is_billable: boolean;
-    entries: { date: string; hours: string; note: string }[];
+    entries: { date: string; hours: string; note: string; tasks?: TimesheetTaskItem[] }[];
   }[];
+}
+
+/** One person who has not handed in a week's timesheet (the manager's "Not submitted" list). */
+export interface TimesheetMissingRow {
+  employee: TimesheetPerson;
+  branch: string;
+  state: "not_started" | "draft" | "returned";
+  is_overdue: boolean;
+}
+
+export interface TimesheetMissingPage {
+  count: number;
+  page: number;
+  page_size: number;
+  total_pages: number;
+  week_start: string;
+  results: TimesheetMissingRow[];
 }

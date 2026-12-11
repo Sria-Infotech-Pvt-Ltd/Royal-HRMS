@@ -14,7 +14,7 @@ from apps.accounts.models import User
 from apps.attendance.models import AttendanceRecord
 from apps.attendance.models_timesheet import (
     EDITABLE_STATUSES, EVENT_RESUBMITTED, EVENT_SUBMITTED, STATUS_DRAFT, STATUS_RETURNED, STATUS_SUBMITTED,
-    Timesheet, TimesheetEntry, TimesheetLine,
+    Timesheet, TimesheetEntry, TimesheetLine, TimesheetTask,
 )
 from apps.attendance.services_timesheet_validation import (
     LineInput, business_issues, lines_from_sheet, normalise_payload,
@@ -59,7 +59,11 @@ def _replace_lines(sheet: Timesheet, lines: list[LineInput]) -> None:
             project_code=assignment.project_code if assignment else '',
             project_name=assignment.project_name if assignment else '',
         )
-        TimesheetEntry.objects.bulk_create([TimesheetEntry(line=line, entry_date=d, hours=h, note=n) for d, h, n in item.entries])
+        entries = TimesheetEntry.objects.bulk_create([TimesheetEntry(line=line, entry_date=d, hours=h, note=n) for d, h, n in item.entries])
+        TimesheetTask.objects.bulk_create([
+            TimesheetTask(entry=entry, position=position, hours=hours, description=description)
+            for entry in entries for position, (hours, description) in enumerate(item.tasks.get(entry.entry_date, []))
+        ])
         hours = sum((h for _, h, _ in item.entries), Decimal('0'))
         total += hours
         billable += hours if item.is_billable else Decimal('0')

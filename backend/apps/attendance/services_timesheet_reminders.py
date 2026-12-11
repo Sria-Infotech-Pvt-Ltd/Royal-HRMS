@@ -26,6 +26,10 @@ def employee_key(week_start: datetime.date) -> str:
     return f'employee-week:{week_start.isoformat()}'
 
 
+def overdue_key(week_start: datetime.date) -> str:
+    return f'employee-overdue:{week_start.isoformat()}'
+
+
 def approver_key(day: datetime.date) -> str:
     return f'approver-day:{day.isoformat()}'
 
@@ -97,4 +101,29 @@ def send_approver_reminders(as_of: datetime.date | None = None) -> dict:
         sent += 1
     result = {'date': day.isoformat(), 'approvers': len(waiting), 'already_reminded': len(skip), 'attempted': sent}
     logger.info('Timesheet approver reminders: %s', result)
+    return result
+
+
+def send_overdue_reminders(as_of: datetime.date | None = None) -> dict:
+    """Monday: tell each employee whose timesheet for LAST week was never handed in that it is now overdue. Once per person per week,
+    recorded by the reminder's own Notification row like the others, so a rerun or two workers never repeat it."""
+    from apps.notifications.signals import _notify
+
+    day = as_of or today()
+    week = monday_of(day) - datetime.timedelta(days=7)
+    key = overdue_key(week)
+    people = list(employees_to_remind(week, day))
+    skip = _already_reminded([person.pk for person in people], key)
+    sent = 0
+    for person in people:
+        if person.pk in skip:
+            continue
+        _notify(
+            person, 'Timesheet overdue', f'Your timesheet for {week_label(week)} was due {due_date(week).strftime("%a %d %b")} and is still not '
+            'submitted. Everyone fills a timesheet every week, even without projects (use the Internal row). Open Attendance and submit it now.',
+            TYPE_REMINDER, MODULE, key, None, category=CATEGORY_EMPLOYEE,
+        )
+        sent += 1
+    result = {'week': week.isoformat(), 'eligible': len(people), 'already_reminded': len(skip), 'attempted': sent}
+    logger.info('Timesheet overdue reminders: %s', result)
     return result

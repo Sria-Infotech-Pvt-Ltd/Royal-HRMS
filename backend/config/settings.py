@@ -357,6 +357,11 @@ CELERY_BEAT_SCHEDULE = {
         'task':     'apps.attendance.tasks.send_timesheet_employee_reminders',
         'schedule': crontab(day_of_week='fri', hour=15, minute=0),
     },
+    # Mondays 10:00 IST - tells each employee whose timesheet for LAST week was never submitted that it is overdue (once per person per week).
+    'timesheet-overdue-reminder': {
+        'task':     'apps.attendance.tasks.send_timesheet_overdue_reminders',
+        'schedule': crontab(day_of_week='mon', hour=10, minute=0),
+    },
     # Mondays 09:30 IST - tells each approver how many submitted timesheets are waiting for them (once per approver per day).
     'timesheet-approver-reminder': {
         'task':     'apps.attendance.tasks.send_timesheet_approver_reminders',
