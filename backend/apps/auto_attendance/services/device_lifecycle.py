@@ -165,6 +165,8 @@ def enroll(employee, *, challenge_id: str, public_key_b64: str, signature: str, 
         raise AutoApiError(exc.code, 'The public key is not acceptable.', 400)
     _take_challenge(challenge_id, PURPOSE_ENROLL, employee.pk, '')
     record = guard_cache(lambda: peek_challenge(challenge_id))
+    if record is None:
+        raise AutoApiError('CHALLENGE_INVALID', 'The challenge is invalid or has expired.', 400)
     payload = challenge_payload(str(employee.pk), challenge_id, record['nonce'], parsed.fingerprint, identity.app_id)
     if not verify_signature(parsed.key, payload, signature):
         raise AutoApiError('SIGNATURE_INVALID', 'The signature could not be verified.', 401)
@@ -184,6 +186,8 @@ def _enroll_locked(employee, parsed, metadata: dict, enrollment_code: str, ip_ad
         return {'state': 'restricted', 'reason': 'ENROLLMENT_CODE_REQUIRED'}
     if not _code_is_valid(registry, enrollment_code):
         return {'state': 'restricted', 'reason': 'ENROLLMENT_CODE_INVALID'}
+    if AutoDevice.objects.filter(fingerprint=parsed.fingerprint, revoked_at__isnull=True).exists():
+        return {'state': 'restricted', 'reason': 'ENROLLMENT_CODE_INVALID'}  # one key, one employee (no shared handsets)
     now = timezone.now()
     registry.auth_version += 1
     registry.registration_generation += 1
@@ -256,9 +260,10 @@ def suspend_for_session_end(user_ids) -> int:
     logout/password flow; a failure is logged and the live is_active/eligibility checks still apply.
     """
     try:
-        return AutoDeviceRegistry.objects.filter(employee_id__in=list(user_ids), state=AutoDeviceRegistry.STATE_ACTIVE).update(
-            state=AutoDeviceRegistry.STATE_SUSPENDED, authorization_epoch=F('authorization_epoch') + 1, updated_at=timezone.now(),
-        )
+        with transaction.atomic():  # a savepoint: a failure here must not poison a caller's transaction
+            return AutoDeviceRegistry.objects.filter(employee_id__in=list(user_ids), state=AutoDeviceRegistry.STATE_ACTIVE).update(
+                state=AutoDeviceRegistry.STATE_SUSPENDED, authorization_epoch=F('authorization_epoch') + 1, updated_at=timezone.now(),
+            )
     except Exception:  # noqa: BLE001 - must never break logout; logged for investigation
         logger.exception('Could not suspend Smart Geo Attendance authorization at session end')
         return 0

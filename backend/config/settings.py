@@ -350,6 +350,8 @@ PROJECT_ASSIGNMENT_AUTO_CLOSE_OPEN_ENDED = env.bool('PROJECT_ASSIGNMENT_AUTO_CLO
 AUTO_ATTENDANCE_PROJECT_ID = env('AUTO_ATTENDANCE_PROJECT_ID', default='')
 AUTO_ATTENDANCE_ENVIRONMENT = env('AUTO_ATTENDANCE_ENVIRONMENT', default='')   # 'production' | 'emulator'
 AUTO_ATTENDANCE_APP_ID = env('AUTO_ATTENDANCE_APP_ID', default='')
+# The device-token endpoint returns a token in the JSON body (a CLAUDE.md exception). Off until security approves it.
+AUTO_ATTENDANCE_DEVICE_TOKEN_ENABLED = env.bool('AUTO_ATTENDANCE_DEVICE_TOKEN_ENABLED', default=False)
 
 CELERY_BEAT_SCHEDULE = {
     # Fridays 15:00 IST - reminds employees whose timesheet for this week is still not submitted (once per person per week).

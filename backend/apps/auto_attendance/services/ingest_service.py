@@ -28,6 +28,7 @@ from apps.auto_attendance.services.ingest_policy import (
 )
 from apps.auto_attendance.services.ingest_validation import ParsedEvent, canonical_hash, parse_event, safe_event_id
 from apps.auto_attendance.services.location_check import check_location
+from apps.auto_attendance.services.rejections import record_rejection
 
 logger = logging.getLogger(__name__)
 
@@ -102,21 +103,30 @@ class _BatchContext:
         event_id = safe_event_id(raw)
         parsed, code = parse_event(raw)
         if parsed is None:
-            return _result(index, event_id, 'rejected', code)
+            return self._refused(_result(index, event_id, 'rejected', code), event_id)
         if parsed.employee_uid != str(self.employee.pk):
-            return _result(index, event_id, 'rejected', 'EMPLOYEE_MISMATCH')
+            return self._refused(_result(index, event_id, 'rejected', 'EMPLOYEE_MISMATCH'), event_id, parsed)
         if parsed.project_id != self.identity.project_id or parsed.environment != self.identity.environment:
-            return _result(index, event_id, 'rejected', 'ENVIRONMENT_MISMATCH')
+            return self._refused(_result(index, event_id, 'rejected', 'ENVIRONMENT_MISMATCH'), event_id, parsed)
         digest = canonical_hash(parsed)
         earlier = self.seen.get(parsed.id)
         if earlier is not None:
             return self._mirror(index, earlier, digest, event_id)
         try:
             result = self._judge(index, parsed, digest)
-        except DatabaseError:
-            logger.exception('Smart Geo event could not be stored')
+        except DatabaseError as exc:
+            logger.error('Smart Geo event could not be stored (%s)', type(exc).__name__)  # no exc text: it can echo row values
             result = _result(index, event_id, 'retryable', 'BACKEND_UNAVAILABLE')
         self.seen[parsed.id] = (digest, result)
+        return self._refused(result, event_id, parsed, digest)
+
+    def _refused(self, result: dict, event_id, parsed=None, digest: str = '') -> dict:
+        """Leave a server-side trace of a terminal rejection (retryable and accepted results are not traces)."""
+        if result['outcome'] == 'rejected':
+            record_rejection(
+                self.employee, self.device, event_id=event_id, code=result['code'],
+                detected_at_ms=parsed.detected_at_ms if parsed else None, content_hash=digest or (canonical_hash(parsed) if parsed else ''),
+            )
         return result
 
     def _mirror(self, index, earlier, digest, event_id) -> dict:
@@ -151,6 +161,8 @@ class _BatchContext:
         rejection = self._timestamp_policy(parsed, now_ms, flags)
         if rejection:
             return _result(index, parsed.id, 'rejected', rejection)
+        if parsed.detected_at_ms < _ms(self.device.registered_at) - CLOCK_SKEW_TOLERANCE_MS:
+            return _result(index, parsed.id, 'rejected', 'BEFORE_DEVICE_REGISTRATION')  # this key did not exist yet
         rejection = self._eligibility_policy(parsed, flags)
         if rejection:
             return _result(index, parsed.id, 'rejected', rejection)

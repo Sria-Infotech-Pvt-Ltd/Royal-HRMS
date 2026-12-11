@@ -27,16 +27,20 @@ def current_revision(employee_id, working_date) -> str:
     return hashlib.sha256(f'{digest}|{AutoCorrection.objects.filter(employee_id=employee_id, working_date=working_date).count()}'.encode()).hexdigest()[:32]
 
 
+def _is_ms(value) -> bool:
+    return isinstance(value, int) and not isinstance(value, bool) and value > 0
+
+
 def _validate_payload(kind: str, payload: dict) -> dict:
     bad = AutoApiError('INVALID_CORRECTION', 'The correction is not valid.', 400)
     if kind not in KINDS or not isinstance(payload, dict):
         raise bad
     if kind == 'ADD_EVENT':
-        if payload.get('type') not in ('CHECK_IN', 'CHECK_OUT') or not isinstance(payload.get('detectedAtMs'), int) or payload['detectedAtMs'] <= 0:
+        if payload.get('type') not in ('CHECK_IN', 'CHECK_OUT') or not _is_ms(payload.get('detectedAtMs')):
             raise bad
         return {'type': payload['type'], 'detectedAtMs': payload['detectedAtMs']}
     if kind == 'CORRECT_TIME':
-        if not isinstance(payload.get('eventId'), str) or not isinstance(payload.get('detectedAtMs'), int) or payload['detectedAtMs'] <= 0:
+        if not isinstance(payload.get('eventId'), str) or not _is_ms(payload.get('detectedAtMs')):
             raise bad
         return {'eventId': payload['eventId'], 'detectedAtMs': payload['detectedAtMs']}
     if kind == 'EXCLUDE_EVENT':
@@ -46,6 +50,16 @@ def _validate_payload(kind: str, payload: dict) -> dict:
     return {}
 
 
+def _check_time_in_day(clean: dict, working_date) -> None:
+    """A corrected or added time must fall within a day either side of the working date (also keeps the engine's input sane)."""
+    moment = clean.get('detectedAtMs')
+    if moment is None:
+        return
+    midnight_ms = int(datetime(working_date.year, working_date.month, working_date.day, tzinfo=dt_timezone.utc).timestamp() * 1000)
+    if abs(moment - midnight_ms) > 2 * 24 * 3600 * 1000:
+        raise AutoApiError('INVALID_CORRECTION', 'The correction is not valid.', 400)
+
+
 @transaction.atomic
 def append_correction(*, employee, working_date, kind, payload, reason, basis_revision, created_by, request=None, ip_address=None) -> AutoCorrection:
     """Append one correction (idempotency comes from the revision check: a replay carries a stale revision)."""
@@ -53,6 +67,7 @@ def append_correction(*, employee, working_date, kind, payload, reason, basis_re
     if not MIN_REASON <= len(reason) <= MAX_REASON:
         raise AutoApiError('INVALID_REASON', 'A reason of 3 to 300 characters is required.', 400)
     clean = _validate_payload(kind, payload)
+    _check_time_in_day(clean, working_date)
     if current_revision(employee.pk, working_date) != basis_revision:
         raise AutoApiError('REVISION_CONFLICT', 'The attendance for this day changed. Review it again.', 409)
     row = AutoCorrection.objects.create(
@@ -69,6 +84,8 @@ def reverse_correction(correction_id, *, by, reason: str, ip_address=None) -> Au
     original = AutoCorrection.objects.select_for_update().filter(pk=correction_id).first()
     if original is None or original.kind == 'REVERSE':
         raise AutoApiError('NOT_FOUND', 'Correction not found.', 404)
+    if original.employee_id == by.pk:
+        raise AutoApiError('SELF_CORRECTION_NOT_ALLOWED', 'You cannot reverse a correction on your own attendance.', 403)
     if hasattr(original, 'reversed_by'):
         raise AutoApiError('ALREADY_REVERSED', 'This correction was already reversed.', 409)
     row = AutoCorrection.objects.create(

@@ -66,3 +66,38 @@ class AutoDailyAuthorization(models.Model):
 
     def __str__(self) -> str:
         return f'Daily authorization {self.employee_id} {self.working_date}'
+
+
+class AutoRejectedEvent(models.Model):
+    """Server-side trace of an event the server refused for good (never stored as evidence, never used by the calculation).
+
+    It exists so support can answer "why did my event not count?" without keeping the rejected payload. It holds NO
+    coordinates and no raw payload: only the client event id, the rejection code, the device detection time and a content
+    hash. A retry of the same event with the same code updates `attempts` instead of adding rows. Retryable failures
+    (for example the database being unavailable) are deliberately not recorded here.
+    """
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    employee = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name='+')
+    device = models.ForeignKey('auto_attendance.AutoDevice', null=True, on_delete=models.PROTECT, related_name='+')
+    event_id = models.UUIDField(null=True, blank=True)  # null when the client sent no valid event id
+    code = models.CharField(max_length=48)
+    detected_at_ms = models.BigIntegerField(null=True, blank=True)
+    content_hash = models.CharField(max_length=64, blank=True, default='')
+    attempts = models.PositiveIntegerField(default=1)
+    first_seen_at = models.DateTimeField(auto_now_add=True)
+    last_seen_at = models.DateTimeField()
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        db_table = 'auto_attendance_rejected_event'
+        constraints = [
+            models.UniqueConstraint(
+                fields=['employee', 'event_id', 'code'], condition=models.Q(event_id__isnull=False), name='auto_rejected_unique_event_code',
+            ),
+        ]
+        indexes = [models.Index(fields=['employee', '-last_seen_at'], name='auto_rejected_emp_seen_idx')]
+
+    def __str__(self) -> str:
+        return f'Rejected {self.code} {self.event_id}'

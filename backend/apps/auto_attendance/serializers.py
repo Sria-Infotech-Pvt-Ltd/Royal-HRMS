@@ -69,7 +69,7 @@ class ActivateSerializer(StrictSerializer):
     latitude = serializers.FloatField(required=False, allow_null=True, default=None)
     longitude = serializers.FloatField(required=False, allow_null=True, default=None)
     accuracy = serializers.FloatField(required=False, allow_null=True, default=None)
-    face_embedding = serializers.ListField(child=serializers.FloatField(), required=False, allow_null=True, default=None)
+    face_embedding = serializers.ListField(child=serializers.FloatField(), max_length=2048, required=False, allow_null=True, default=None)
     liveness_passed = serializers.BooleanField(required=False, allow_null=True, default=None)
     liveness_score = serializers.FloatField(required=False, allow_null=True, default=None)
     capture_session_id = serializers.CharField(required=False, allow_blank=True, default='', max_length=64)
@@ -110,3 +110,11 @@ class EligibilitySerializer(StrictSerializer):
 
 class ReverseSerializer(StrictSerializer):
     reason = serializers.CharField(min_length=3, max_length=300)
+
+
+class DirectCorrectionSerializer(StrictSerializer):
+    workingDate = serializers.DateField()
+    kind = serializers.ChoiceField(choices=['ADD_EVENT', 'CORRECT_TIME', 'EXCLUDE_EVENT', 'ACKNOWLEDGE'])
+    payload = serializers.DictField(required=False, default=dict)
+    reason = serializers.CharField(min_length=3, max_length=300)
+    basisRevision = serializers.RegexField(r'^[0-9a-f]{32}$')

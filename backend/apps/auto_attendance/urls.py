@@ -32,5 +32,7 @@ urlpatterns = [
     path('admin/employees/<uuid:employee_id>/device/revoke/', admin.AdminRevokeView.as_view(), name='auto-admin-revoke'),
     path('admin/employees/<uuid:employee_id>/summaries/', admin.AdminSummariesView.as_view(), name='auto-admin-summaries'),
     path('admin/employees/<uuid:employee_id>/evidence/', admin.AdminEvidenceView.as_view(), name='auto-admin-evidence'),
+    path('admin/employees/<uuid:employee_id>/corrections/', admin.AdminDirectCorrectionView.as_view(), name='auto-admin-direct-correction'),
+    path('admin/employees/<uuid:employee_id>/rejections/', admin.AdminRejectionsView.as_view(), name='auto-admin-rejections'),
     path('admin/corrections/<uuid:correction_id>/reverse/', admin.AdminReverseCorrectionView.as_view(), name='auto-admin-correction-reverse'),
 ]

@@ -9,7 +9,7 @@ from django.test import TestCase
 from django.utils import timezone
 from rest_framework.test import APIClient
 
-from apps.auto_attendance.models import AutoAttendanceEvent, AutoDeviceRegistry
+from apps.auto_attendance.models import AutoAttendanceEvent, AutoDevice, AutoDeviceRegistry
 from apps.auto_attendance.services import device_lifecycle
 from apps.auto_attendance.tests_support import (
     CONFIGURED, SyntheticDevice, current_geofence, enable_feature, event_dict, make_employee, reset_cache, signed_batch,
@@ -236,7 +236,11 @@ class IngestTests(DeviceFlowBase):
         rows = self.results(self.ingest([event, dict(event)]))
         self.assertEqual([r['code'] for r in rows], ['ACCEPTED', 'DUPLICATE_IN_REQUEST'])
 
+    def backdate_device(self, days=60):
+        AutoDevice.objects.filter(registry__employee=self.user).update(registered_at=timezone.now() - timedelta(days=days))
+
     def test_original_detection_time_is_preserved_for_delayed_events(self):
+        self.backdate_device()
         detected = int(time.time() * 1000) - 3 * 24 * 3600 * 1000
         row = self.results(self.ingest([self.ev(detected_ms=detected)]))[0]
         self.assertEqual((row['code'], row['flags']), ('ACCEPTED', ['LATE_DELIVERY']))  # late delivery is informational only
@@ -263,6 +267,7 @@ class IngestTests(DeviceFlowBase):
         self.assertEqual([r['code'] for r in rows], ['UNKNOWN_OFFICE_VERSION', 'UNKNOWN_OFFICE'])
 
     def test_event_before_eligibility_history_is_accepted_but_flagged(self):
+        self.backdate_device()
         early = int(time.time() * 1000) - 45 * 24 * 3600 * 1000
         row = self.results(self.ingest([self.ev(detected_ms=early)]))[0]
         self.assertEqual(row['code'], 'ACCEPTED_FLAGGED')
@@ -321,3 +326,53 @@ class IngestTests(DeviceFlowBase):
         self.results(self.ingest([self.ev()]))
         with connection.cursor() as cursor, self.assertRaises(Exception):
             cursor.execute('UPDATE auto_attendance_event SET event_type = %s', ['CHECK_OUT'])
+
+
+class ReviewHardeningTests(IngestTests):
+    """Fixes from the independent security review."""
+
+    def test_event_older_than_the_device_registration_is_rejected(self):
+        old = int(time.time() * 1000) - 3 * 24 * 3600 * 1000
+        row = self.results(self.ingest([self.ev(detected_ms=old)]))[0]
+        self.assertEqual(row['code'], 'BEFORE_DEVICE_REGISTRATION')
+        self.assertEqual(AutoAttendanceEvent.objects.count(), 0)
+
+    def test_the_same_key_cannot_be_active_for_two_employees(self):
+        other, _ = make_employee('second@example.com', branch=self.branch)
+        client = APIClient()
+        client.force_authenticate(other)
+        code = device_lifecycle.open_enrollment(other, other, window_hours=1, reason='t')['enrollmentCode']
+        challenge = client.post(BASE + 'device/challenge/', {'purpose': 'enroll'}, format='json').json()['data']
+        body = {'challengeId': challenge['challengeId'], 'publicKey': self.phone.public_key_b64,
+                'signature': self.phone.sign_challenge(str(other.pk), challenge), 'enrollmentCode': code,
+                'metadata': {'manufacturer': 'X', 'model': 'Y', 'androidVersion': '14', 'appVersion': '1.0'}}
+        self.assertEqual(client.post(BASE + 'device/enroll/', body, format='json').json()['data']['state'], 'restricted')
+        self.assertEqual(AutoDevice.objects.filter(fingerprint=self.phone.fingerprint, revoked_at__isnull=True).count(), 1)
+
+    def test_token_endpoint_is_off_unless_explicitly_enabled(self):
+        from django.test import override_settings
+        with override_settings(AUTO_ATTENDANCE_DEVICE_TOKEN_ENABLED=False):
+            challenge = self.native.post(BASE + 'device/token/challenge/', {'fingerprint': self.phone.fingerprint}, format='json').json()['data']
+            body = {'challengeId': challenge['challengeId'], 'fingerprint': self.phone.fingerprint,
+                    'signature': self.phone.sign_challenge(str(self.user.pk), challenge)}
+            response = self.native.post(BASE + 'device/token/', body, format='json')
+        self.assertEqual((response.status_code, response.json()['data']['code']), (503, 'DEVICE_TOKEN_DISABLED'))
+
+    def test_token_response_is_not_cacheable(self):
+        self.assertEqual(self.mint()['Cache-Control'], 'no-store')
+
+    def test_switching_the_feature_off_stops_uploads_from_a_live_token(self):
+        token = self.token()
+        enable_feature(False)
+        self.assertEqual(self.ingest([self.ev()], token=token).status_code, 403)
+
+    def test_cache_outage_hidden_as_none_is_still_retryable_503(self):
+        with mock.patch('apps.auto_attendance.services.challenges.cache') as fake:
+            fake.add.return_value = False
+            fake.incr.return_value = None
+            response = self.session.post(BASE + 'device/challenge/', {'purpose': 'enroll'}, format='json')
+        self.assertEqual(response.status_code, 503)
+
+    def test_lone_surrogate_in_an_id_cannot_crash_canonicalization(self):
+        from apps.auto_attendance.services.device_crypto import canonical_events
+        canonical_events([dict(self.ev(), id=chr(0xD800)), self.ev()])  # must return or refuse, never raise

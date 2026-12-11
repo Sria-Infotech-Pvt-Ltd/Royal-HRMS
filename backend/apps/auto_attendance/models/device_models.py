@@ -72,6 +72,9 @@ class AutoDevice(models.Model):
             models.UniqueConstraint(
                 fields=['registry'], condition=models.Q(revoked_at__isnull=True), name='auto_device_one_active',
             ),
+            models.UniqueConstraint(
+                fields=['fingerprint'], condition=models.Q(revoked_at__isnull=True), name='auto_device_key_one_employee',
+            ),
         ]
 
     def __str__(self) -> str:

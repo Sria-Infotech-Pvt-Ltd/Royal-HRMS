@@ -7237,3 +7237,25 @@ duplicate before committing.
 **Open items:** `/api/work-status/me/` returns 404 for accounts without an employee ID (decide: empty result instead?); source of the
 `/api/dashboard/hr/status/` 404 callers not found; `deploy.sh` `npm ci` failure deleting node_modules; payroll Phase 5 review pending,
 Phases 6-7 not started. Do not push to New-AI without an explicit yes (it deploys production).
+
+## Profile photo: manual crop, remove confirmation, camera preview fix (2026-12-11, commit c0dc0011 on feature/payroll-engine, not pushed)
+
+Asked for: manual cropping on top of the automatic crop, an "advanced" cropper, the same cropper on onboarding and the hire wizard, a nicer
+"Remove Current Photo" button, and a check of "Capture Photo" (it showed a black screen).
+
+- **Why faces were cut badly:** "auto crop" was only CSS `object-cover` centre-cropping a non-square photo on avatars and ID cards. The backend never crops.
+- **Cropper:** `components/PhotoCropper.tsx` + `hooks/usePhotoCropper.ts` + pure maths in `lib/photoCrop.ts` (tested in `photoCrop.test.ts`). Starts at the
+  automatic centred position; drag, slider / +/- / wheel zoom (1x-4x), rotate 90 degrees, circle/square guide, rule-of-thirds grid, live previews,
+  "Reset to automatic". Exports a 512x512 JPEG (white background so a transparent PNG does not turn black).
+- **Where it is used:** `ProfilePhotoModal` (upload and camera), `OnboardingPhotoUpload` and the hire wizard's `EmployeePhotoUpload` via
+  `components/PhotoCropDialog.tsx` (portal dialog). Only the cropped square is uploaded.
+- **Remove photo:** `components/RemovePhotoButton.tsx` - same `btn btn-sm` size as the neighbouring buttons, soft red, bin icon, one-step "Keep photo / Yes, remove" confirmation.
+- **Camera bug:** `useProfilePhotoCapture.start()` attached the stream to `videoRef` before the `<video>` was mounted (it only mounts once phase is "live"),
+  so the preview stayed black. Now an effect attaches the stream and plays once the video exists; a play() failure shows the camera error.
+- **i18n:** 21 new texts in all 12 languages (`translate.test` / `needsReview.test` pass). The language files and `needsReview.ts` also hold another
+  session's uncommitted texts (org-unit deactivate, team calendar); the commit took only the photo lines.
+- **Checks:** `tsc` and eslint clean, vitest `lib/i18n` + `photoCrop` 17/17, `npm run build` passes. Browser-tested with Chrome's fake camera
+  (live preview, capture, rotate, square, zoom, Crop and Use -> preview). NOT browser-tested: final "Use This Photo" upload, onboarding and hire dialogs, the remove confirmation.
+- **Test setup:** `hrms_e2e` had been dropped; it was recreated (migrate + `e2e_payroll_data load`). Servers on :8012 / :3100 may still be running.
+- **Gotchas:** the shared index had ~36 files staged by another session, so the commit was built from a temporary index; the language files use LF in git
+  but CRLF in the working tree. `ProfilePhotoModal.tsx` is still ~290 lines (over the 200-line component guideline) and could be split.

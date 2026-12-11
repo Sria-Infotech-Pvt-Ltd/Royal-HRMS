@@ -104,4 +104,6 @@ class DeviceTokenView(APIView):
             challenge_id=data['challengeId'], fingerprint=data['fingerprint'], signature=data['signature'],
             client_ip=get_client_ip(request),
         )
-        return success('Device token issued.', token)
+        response = success('Device token issued.', token)
+        response['Cache-Control'] = 'no-store'
+        return response

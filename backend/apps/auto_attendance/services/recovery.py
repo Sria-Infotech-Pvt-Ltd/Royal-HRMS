@@ -101,11 +101,13 @@ def decide(request_id, actor, *, approve: bool, remarks: str = '', basis_revisio
             raise AutoApiError('ALREADY_DECIDED', 'This request was already decided.', 409)
         if row.employee_id == actor.pk or not _can_approve_at_stage(actor, row, stage):
             raise AutoApiError('NOT_AUTHORIZED', 'You are not authorised to act on this request at this stage.', 403)
+        if stage == 'l2' and row.l1_approver_id == actor.pk:
+            raise AutoApiError('NOT_AUTHORIZED', 'The second approval must come from a different person.', 403)
         _apply_stage(row, actor, stage, approve, remarks[:300])
         if row.status == AutoCorrectionRequest.STATUS_APPROVED:
             corrections.append_correction(
                 employee=row.employee, working_date=row.working_date, kind=row.kind, payload=row.payload, reason=row.reason,
-                basis_revision=basis_revision or corrections.current_revision(row.employee_id, row.working_date),
+                basis_revision=basis_revision or row.basis_revision,  # default to what the request was raised against
                 created_by=actor, request=row, ip_address=ip_address,
             )
         row.save()

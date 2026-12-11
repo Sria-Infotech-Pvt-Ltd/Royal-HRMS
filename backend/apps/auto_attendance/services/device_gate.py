@@ -4,6 +4,7 @@ The registry is re-read from the database each time; a still-valid token never a
 """
 import uuid
 
+from django.conf import settings
 from django.utils import timezone
 
 from apps.auto_attendance.models import AutoDevice, AutoDeviceRegistry
@@ -46,6 +47,8 @@ def issue_device_token(*, challenge_id: str, fingerprint: str, signature: str, c
         identity = runtime_identity()
     except FeatureUnavailable as exc:
         raise translate_feature_error(exc)
+    if not getattr(settings, 'AUTO_ATTENDANCE_DEVICE_TOKEN_ENABLED', False):  # CLAUDE.md exception not yet approved
+        raise AutoApiError('DEVICE_TOKEN_DISABLED', 'Automatic attendance upload is not available yet.', 503)
     guard_cache(lambda: hit_rate_limit('token-fp', fingerprint, limit=20, window_seconds=300))
     guard_cache(lambda: hit_rate_limit('token-ip', client_ip, limit=60, window_seconds=300))
     record = guard_cache(lambda: peek_challenge(challenge_id))
@@ -78,6 +81,10 @@ def issue_device_token(*, challenge_id: str, fingerprint: str, signature: str, c
 
 def authorize_claims(claims) -> tuple[AutoDeviceRegistry, AutoDevice, object]:
     """The per-ingest live check: claims must match the CURRENT registry (version, epoch, fingerprint)."""
+    try:
+        require_feature_enabled()  # switching the feature off also stops uploads from tokens minted a moment earlier
+    except FeatureUnavailable as exc:
+        raise translate_feature_error(exc)
     registry = AutoDeviceRegistry.objects.select_related('employee').filter(employee_id=claims.employee_id).first()
     if registry is None or not registry.employee.is_active:
         raise _denied()

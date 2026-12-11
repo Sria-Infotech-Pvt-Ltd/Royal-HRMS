@@ -102,6 +102,12 @@ CODE_DEFINED_PERMISSIONS = [
         "Smart Geo Attendance: see employees' raw detected arrival/exit evidence including precise locations, within your scope.",
         True,
     ),
+    (
+        'auto_attendance.manage_all_branches', 'auto_attendance', 'manage_all_branches',
+        'Smart Geo Attendance: act on every branch. Without it (and without being a superuser) a manager is limited to their own branch, '
+        'and a manager with no branch can act on nobody.',
+        True,
+    ),
 ]
 
 

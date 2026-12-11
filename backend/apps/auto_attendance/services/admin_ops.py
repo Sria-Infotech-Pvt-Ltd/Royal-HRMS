@@ -1,10 +1,15 @@
 """Administrator operations: global switch, reminder settings, employee eligibility, pending dashboard, evidence."""
+from datetime import timedelta
+
 from django.db import transaction
+from django.utils import timezone
 
 from apps.auto_attendance.models import (
-    AutoAttendanceEvent, AutoAttendanceSettings, AutoDailyAuthorization, AutoDailySummary, EmployeeAutoEligibility,
+    AutoAttendanceEvent, AutoRejectedEvent, AutoAttendanceSettings, AutoDailyAuthorization, AutoDailySummary, EmployeeAutoEligibility,
 )
-from apps.auto_attendance.services import audit, eligibility, geofence
+from apps.auto_attendance.services import audit, corrections, eligibility, geofence
+from apps.auto_attendance.services.config import FeatureUnavailable, require_feature_enabled
+from apps.auto_attendance.services.device_lifecycle import translate_feature_error
 from apps.auto_attendance.services.errors import AutoApiError
 from apps.auto_attendance.services.scope import covers_employee, scope_branch_id
 
@@ -78,4 +83,58 @@ def evidence_rows(employee, working_date) -> list[dict]:
             'latitude': e.latitude, 'longitude': e.longitude, 'accuracyMeters': e.accuracy_meters, 'geofenceVersion': e.geofence_version_id,
         }
         for e in AutoAttendanceEvent.objects.filter(employee=employee, working_date=working_date).order_by('detected_at')
+    ]
+
+
+DIRECT_LOOKBACK_DAYS = 31
+
+
+def direct_correction(admin, employee, *, working_date, kind, payload, reason, basis_revision, ip_address=None):
+    """HR corrects one day directly, without an employee request. Still append-only and reversible, still audited.
+
+    Controls: needs auto_attendance.manage inside the admin's scope; never on the admin's own record (segregation of
+    duties: use the approval chain for that); limited to the recent window; the correction must target real evidence of
+    that employee-day; and it is refused if the day changed since the admin reviewed it (basis revision). It only appends
+    an overlay for the Smart Geo summary: official attendance and payroll are never touched.
+    """
+    try:
+        require_feature_enabled()
+    except FeatureUnavailable as exc:
+        raise translate_feature_error(exc)
+    if not covers_employee(admin, employee):
+        raise AutoApiError('NOT_FOUND', 'Employee not found.', 404)
+    if admin.pk == employee.pk:
+        raise AutoApiError('SELF_CORRECTION_NOT_ALLOWED', 'You cannot correct your own attendance directly. Use a recovery request.', 403)
+    if not EmployeeAutoEligibility.objects.filter(employee=employee).exists():
+        raise AutoApiError('INVALID_REQUEST', 'This employee has no Smart Geo attendance.', 400)
+    today = timezone.localdate()
+    if working_date > today or working_date < today - timedelta(days=DIRECT_LOOKBACK_DAYS):
+        raise AutoApiError('INVALID_DATE', f'Corrections can cover the last {DIRECT_LOOKBACK_DAYS} days only.', 400)
+    clean = corrections._validate_payload(kind, payload)
+    event_id = clean.get('eventId')
+    if event_id is not None and not AutoAttendanceEvent.objects.filter(pk=_as_uuid(event_id), employee=employee, working_date=working_date).exists():
+        raise AutoApiError('INVALID_CORRECTION', 'The correction is not valid.', 400)
+    row = corrections.append_correction(
+        employee=employee, working_date=working_date, kind=kind, payload=clean, reason=reason, basis_revision=basis_revision,
+        created_by=admin, ip_address=ip_address,
+    )
+    audit.record(admin, 'auto_attendance_direct_correction', object_id=row.pk,
+                 changes={'employee_id': str(employee.pk), 'kind': kind, 'working_date': str(working_date)}, ip_address=ip_address)
+    return row
+
+
+def _as_uuid(value: str):
+    import uuid
+    try:
+        return uuid.UUID(value)
+    except ValueError:
+        raise AutoApiError('INVALID_CORRECTION', 'The correction is not valid.', 400)
+
+
+def rejection_rows(queryset) -> list[dict]:
+    """Rejected-event traces for support (no coordinates are held)."""
+    return [
+        {'id': str(r.pk), 'eventId': str(r.event_id) if r.event_id else None, 'code': r.code, 'detectedAtMs': r.detected_at_ms,
+         'attempts': r.attempts, 'firstSeenAt': r.first_seen_at, 'lastSeenAt': r.last_seen_at}
+        for r in queryset
     ]

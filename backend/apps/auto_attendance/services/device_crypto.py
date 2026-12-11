@@ -131,7 +131,7 @@ def canonical_events(events: list):
         if line is None:
             return None
         rows.append((event['id'], line))
-    rows.sort(key=lambda row: row[0].encode('utf-16-be'))
+    rows.sort(key=lambda row: row[0].encode('utf-16-be', 'surrogatepass'))
     return '\n'.join(line for _, line in rows)
 
 

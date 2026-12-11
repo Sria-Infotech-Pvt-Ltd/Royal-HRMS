@@ -4,8 +4,8 @@ from rest_framework.views import APIView
 
 from apps.accounts.models import User
 from apps.auto_attendance import serializers
-from apps.auto_attendance.models import AutoCorrection, AutoDailySummary, EmployeeAutoEligibility
-from apps.auto_attendance.services import admin_ops, corrections, device_lifecycle
+from apps.auto_attendance.models import AutoCorrection, AutoDailySummary, AutoRejectedEvent, EmployeeAutoEligibility
+from apps.auto_attendance.services import admin_ops, audit, corrections, device_lifecycle
 from apps.auto_attendance.services.errors import AutoApiError
 from apps.auto_attendance.services.scope import can_manage, can_view_evidence, covers_employee, scope_branch_id
 from apps.auto_attendance.views.base import mapped, validated
@@ -40,6 +40,8 @@ class AdminSettingsView(AdminAPIView):
     @mapped
     def put(self, request):
         self.require_manage(request)
+        if scope_branch_id(request.user) is not None:  # installation-wide switch and policy: not for a branch-limited manager
+            raise AutoApiError('NOT_AUTHORIZED', 'Only an all-branches manager can change these settings.', 403)
         data = dict(validated(serializers.AdminSettingsSerializer, request.data))
         if 'isEnabled' in data:
             data['is_enabled'] = data.pop('isEnabled')
@@ -97,7 +99,9 @@ class AdminOpenEnrollmentView(AdminAPIView):
         employee = self.employee_in_scope(request, employee_id)
         data = validated(serializers.OpenEnrollmentSerializer, request.data)
         result = device_lifecycle.open_enrollment(employee, request.user, window_hours=data['windowHours'], reason=data.get('reason', ''), ip_address=get_client_ip(request))
-        return success('Enrollment opened. Share the code with the employee out of band; it is shown once.', result)
+        response = success('Enrollment opened. Share the code with the employee out of band; it is shown once.', result)
+        response['Cache-Control'] = 'no-store'
+        return response
 
 
 class AdminRevokeView(AdminAPIView):
@@ -127,6 +131,8 @@ class AdminEvidenceView(AdminAPIView):
         if not can_view_evidence(request.user):
             raise AutoApiError('NOT_AUTHORIZED', 'You do not have permission to view raw evidence.', 403)
         day = _date_param(request)
+        audit.record(request.user, 'auto_attendance_evidence_viewed', object_id=employee.pk,
+                     changes={'working_date': day.isoformat()}, ip_address=get_client_ip(request))
         return success('Evidence.', {'workingDate': day.isoformat(), 'events': admin_ops.evidence_rows(employee, day),
                                      'revision': corrections.current_revision(employee.pk, day)})
 
@@ -141,3 +147,25 @@ class AdminReverseCorrectionView(AdminAPIView):
         data = validated(serializers.ReverseSerializer, request.data)
         row = corrections.reverse_correction(correction_id, by=request.user, reason=data['reason'], ip_address=get_client_ip(request))
         return success('Correction reversed.', {'id': str(row.pk), 'reverses': str(original.pk)})
+
+
+class AdminDirectCorrectionView(AdminAPIView):
+    @mapped
+    def post(self, request, employee_id):
+        employee = self.employee_in_scope(request, employee_id)
+        data = validated(serializers.DirectCorrectionSerializer, request.data)
+        row = admin_ops.direct_correction(
+            request.user, employee, working_date=data['workingDate'], kind=data['kind'], payload=data['payload'], reason=data['reason'],
+            basis_revision=data['basisRevision'], ip_address=get_client_ip(request),
+        )
+        return success('Correction recorded.', {'id': str(row.pk), 'revision': corrections.current_revision(employee.pk, data['workingDate'])})
+
+
+class AdminRejectionsView(AdminAPIView):
+    """GET employees/<id>/rejections/ - why a device's events were refused (codes only, no locations)."""
+
+    @mapped
+    def get(self, request, employee_id):
+        employee = self.employee_in_scope(request, employee_id)
+        page, paginator = paginate(AutoRejectedEvent.objects.filter(employee=employee).order_by('-last_seen_at'), request)
+        return success('Rejected events.', paginated_data(paginator, page, admin_ops.rejection_rows(page)))

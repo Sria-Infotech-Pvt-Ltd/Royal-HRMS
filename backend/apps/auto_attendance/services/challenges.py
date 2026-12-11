@@ -58,6 +58,8 @@ def hit_rate_limit(name: str, subject: str, *, limit: int, window_seconds: int, 
             count = cost
         else:
             count = cache.incr(key, cost)
+        if not isinstance(count, int):  # django-redis IGNORE_EXCEPTIONS hides an outage as None: still fail closed, retryable
+            raise CacheUnavailable()
     except ValueError:  # the key expired between add() and incr(): start a new window
         cache.set(key, cost, timeout=window_seconds)
         return
