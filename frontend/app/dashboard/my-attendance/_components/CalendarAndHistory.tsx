@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useUrlTab } from "@/hooks/useUrlTab";
 import AttendanceCalendar from "./AttendanceCalendar";
 import AttendanceHistoryTable from "./AttendanceHistoryTable";
 import type { DayRecord, HistoryRow } from "@/types/attendance";
@@ -33,9 +33,10 @@ const LEGEND = [
 ];
 
 type Tab = "calendar" | "history";
+const ATTENDANCE_VIEW_TABS: readonly Tab[] = ["calendar", "history"];
 
 export default function CalendarAndHistory({ month, year, calendar, history, isLoading, onPrev, onNext, onRegularize, readOnly = false, hideControls = false }: Props) {
-  const [tab, setTab] = useState<Tab>("calendar");
+  const [tab, setTab] = useUrlTab<Tab>(ATTENDANCE_VIEW_TABS, "calendar");
   const effectiveTab = hideControls ? "calendar" : tab;
 
   return (

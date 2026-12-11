@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { useFetch } from "@/hooks/useFetch";
+import { useUrlTab } from "@/hooks/useUrlTab";
 import { API } from "@/lib/api/endpoints";
 import clientApi from "@/lib/clientApi";
 import { useToast } from "@/components/ToastProvider";
@@ -38,14 +39,13 @@ function StatusChip({ status }: { status: DisplayStatus }) {
   return <span className={STATUS_BADGE_CLASS[status]}>{tr(STATUS_LABEL[status])}</span>;
 }
 
-interface Props {
-  initialTab: "all" | MyRequestKind;
-}
+// The selected tab lives in the address (?tab=leave) so a refresh stays on it; "all" is the default and keeps the address clean.
+const REQUEST_TAB_KEYS: readonly ("all" | MyRequestKind)[] = ["all", "leave", "expense", "attendance_correction", "wfh", "hr_help"];
 
-export default function MyRequestsClient({ initialTab }: Props) {
+export default function MyRequestsClient() {
   const { showToast } = useToast();
 
-  const [activeTab, setActiveTab] = useState<"all" | MyRequestKind>(initialTab);
+  const [activeTab, setActiveTab] = useUrlTab<"all" | MyRequestKind>(REQUEST_TAB_KEYS, "all");
   const [search,       setSearch]       = useState("");
   const [statusFilter, setStatusFilter] = useState<"all" | DisplayStatus>("all");
   const [dateFrom,     setDateFrom]     = useState("");

@@ -93,7 +93,7 @@ export default function LeavePageClient({ onBack, initialTab = "dashboard" }: Pr
       )}
 
       {showCalendar && (
-        <Modal title={tr("Team calendar")} onClose={() => setShowCalendar(false)} size="lg">
+        <Modal title={tr("Team calendar")} onClose={() => setShowCalendar(false)} size="lg" maxWidth={1080} bodyStyle={{ padding: 0 }}>
           <TeamCalendar />
         </Modal>
       )}

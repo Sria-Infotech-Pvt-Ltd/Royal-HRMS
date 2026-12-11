@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
+import { useUrlTab } from "@/hooks/useUrlTab";
 import clientApi from "@/lib/clientApi";
 import { API } from "@/lib/api/endpoints";
 import { useAnyPermission, usePermission } from "@/hooks/usePermission";
@@ -40,6 +41,7 @@ export interface BranchOption {
 }
 
 export type OrgView = "tree" | "chart" | "reporting";
+const ORG_VIEWS: readonly OrgView[] = ["tree", "chart", "reporting"];
 
 const VIEW_OPTIONS: { mode: OrgView; label: string; icon: string }[] = [
   { mode: "tree", label: "Tree view", icon: "ti-list-tree" },
@@ -83,7 +85,7 @@ export default function OrgStructureClient({ onBack, initialSelectedUnitId }: { 
   const [search,   setSearch]   = useState("");
   const [branchFilter, setBranchFilter] = useState("");
   // Opens on the unit chart: the whole organisation, every unit with its chief, fitted to the screen.
-  const [view, setView] = useState<OrgView>("chart");
+  const [view, setView] = useUrlTab<OrgView>(ORG_VIEWS, "chart", "view");
   const [seatFilter, setSeatFilter] = useState<SeatFilter>("all");
   const [treeCommand, setTreeCommand] = useState<TreeCommand | null>(null);
 
@@ -390,11 +392,15 @@ export default function OrgStructureClient({ onBack, initialSelectedUnitId }: { 
           )}
           {saveStatus && (
             <div
-              role="status"
+              role={saveStatus.state === "error" ? "alert" : "status"}
               style={{
-                position: "absolute", top: 14, right: isDrawer ? 52 : 16, zIndex: 5,
-                display: "flex", alignItems: "center", gap: 6,
-                fontSize: 12, fontWeight: 600, padding: "5px 11px", borderRadius: 20,
+                // Saving / Saved are small pills floating in the corner. A failure is a sentence (often a long one), so it is a
+                // wrapping banner in the normal flow above the details instead of text running across the unit's name.
+                ...(saveStatus.state === "error"
+                  ? { margin: isDrawer ? "52px 16px 0" : "14px 20px 0", alignItems: "flex-start", lineHeight: 1.45, borderRadius: 10, padding: "9px 12px" }
+                  : { position: "absolute", top: 14, right: isDrawer ? 52 : 16, zIndex: 5, alignItems: "center", borderRadius: 20, padding: "5px 11px" }),
+                display: "flex", gap: 6,
+                fontSize: 12, fontWeight: 600,
                 ...(saveStatus.state === "saving"
                   ? { background: "var(--bg-low)", color: "var(--on-variant)", border: "1px solid var(--outline-v)" }
                   : saveStatus.state === "saved"
@@ -409,7 +415,7 @@ export default function OrgStructureClient({ onBack, initialSelectedUnitId }: { 
                   <i className="ti ti-alert-circle" /> {saveStatus.message}
                   <button
                     onClick={() => setSaveStatus(null)}
-                    style={{ background: "none", border: "none", color: "inherit", cursor: "pointer", padding: 0, marginLeft: 4, display: "flex" }}
+                    style={{ background: "none", border: "none", color: "inherit", cursor: "pointer", padding: 0, marginLeft: "auto", display: "flex" }}
                     title={t("Dismiss")}
                    aria-label={t("Dismiss")}>
                     <i className="ti ti-x" style={{ fontSize: 12 }} />
@@ -438,6 +444,26 @@ export default function OrgStructureClient({ onBack, initialSelectedUnitId }: { 
                 try {
                   await clientApi.delete(API.orgStructure.units.detail(unitId));
                   setSelected(null);
+                  await load();
+                  fieldSaveSucceeded();
+                } catch (err) {
+                  fieldSaveFailed(err);
+                }
+              }}
+              onDeactivateUnit={async unitId => {
+                beginFieldSave();
+                try {
+                  await clientApi.post(API.orgStructure.units.deactivate(unitId));
+                  await load();
+                  fieldSaveSucceeded();
+                } catch (err) {
+                  fieldSaveFailed(err);
+                }
+              }}
+              onReactivateUnit={async unitId => {
+                beginFieldSave();
+                try {
+                  await clientApi.post(API.orgStructure.units.activate(unitId));
                   await load();
                   fieldSaveSucceeded();
                 } catch (err) {

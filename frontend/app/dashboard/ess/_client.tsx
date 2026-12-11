@@ -31,6 +31,7 @@ import EssAnnouncementsTab from "./_components/EssAnnouncementsTab";
 import EssTimesheetTab from "./_components/EssTimesheetTab";
 import { currentMonday, isIsoDate, mondayOf } from "@/lib/timesheet";
 import { tr } from "@/lib/i18n/tr";
+import { useUrlTab, withTabParam } from "@/hooks/useUrlTab";
 
 type TabId = "home" | "profile" | "attendance" | "leave" | "payslips" | "tax" | "expenses" | "documents" | "growth" | "appraisals" | "assets" | "employment" | "requests" | "announcements" | "hrHelp" | "timesheet";
 
@@ -54,10 +55,23 @@ const TABS: { id: TabId; label: string }[] = [
 ];
 
 // "timesheet" is a view inside the Attendance tab (no tab button of its own), but it can still be opened by a link (?tab=timesheet&week=...).
-const TAB_IDS = new Set<string>([...TABS.map(t => t.id), "timesheet"]);
+const TAB_ID_LIST: readonly TabId[] = [...TABS.map(t => t.id), "timesheet"];
+
+// Tab-specific parameters that must not outlive their tab, or a later visit to that tab would reopen a stale week / pop-up.
+function dropTabExtras(nextTab: TabId) {
+  let search = window.location.search;
+  if (nextTab !== "timesheet") search = withTabParam(search, "week", null);
+  if (nextTab !== "announcements") search = withTabParam(search, "announcement", null);
+  window.history.replaceState(null, "", `${window.location.pathname}${search}${window.location.hash}`);
+}
 
 export default function EssShellClient({ session: _session, viewAsEmployee }: { session: SessionPayload; viewAsEmployee?: string }) {
-  const [tab, setTab] = useState<TabId>("home");
+  // The tab lives in the address (?tab=attendance) so a refresh stays on it; Home is the default and keeps the address clean.
+  const [tab, setUrlTab] = useUrlTab<TabId>(TAB_ID_LIST, "home");
+  function setTab(next: TabId) {
+    setUrlTab(next);
+    dropTabExtras(next);
+  }
   // Set while rendering, before any child fetches: effects run children-first, so an effect here would be too late.
   // Only in the browser — module state on the server would be shared between requests.
   if (typeof window !== "undefined") setViewAsEmployee(viewAsEmployee ?? null);
@@ -80,13 +94,18 @@ export default function EssShellClient({ session: _session, viewAsEmployee }: { 
   const requestedAnnouncement = Number(searchParams.get("announcement"));
   const linkedAnnouncementId = Number.isInteger(requestedAnnouncement) && requestedAnnouncement > 0 ? requestedAnnouncement : null;
   useEffect(() => {
-    if (requestedTab && TAB_IDS.has(requestedTab)) setTab(requestedTab as TabId);
     if (requestedTab === "timesheet" && isIsoDate(requestedWeek)) setTimesheetWeek(mondayOf(requestedWeek));
-  }, [requestedTab, linkedAnnouncementId, requestedWeek]);
+  }, [requestedTab, requestedWeek]);
 
   function openTimesheet(week: string) {
-    setTimesheetWeek(week);
+    goToWeek(week);
     setTab("timesheet");
+  }
+  // The week is kept in the address too, so a refresh on the timesheet shows the same week.
+  function goToWeek(week: string) {
+    setTimesheetWeek(week);
+    const search = withTabParam(window.location.search, "week", week);
+    window.history.replaceState(null, "", `${window.location.pathname}${search}${window.location.hash}`);
   }
 
   return (
@@ -113,7 +132,7 @@ export default function EssShellClient({ session: _session, viewAsEmployee }: { 
       {tab === "home"       && <HomeTab onNavigate={setTab} status={status} isReadOnly={!!viewAsEmployee} />}
       {tab === "profile"    && <ProfileSummaryTab />}
       {tab === "attendance" && <EssAttendanceTab isReadOnly={!!viewAsEmployee} onViewAllRequests={() => setTab("requests")} onOpenTimesheet={openTimesheet} />}
-      {tab === "timesheet"  && <EssTimesheetTab week={timesheetWeek} isReadOnly={!!viewAsEmployee} onGoToWeek={setTimesheetWeek} onBack={() => setTab("attendance")} />}
+      {tab === "timesheet"  && <EssTimesheetTab week={timesheetWeek} isReadOnly={!!viewAsEmployee} onGoToWeek={goToWeek} onBack={() => setTab("attendance")} />}
       {tab === "leave"      && <LeavePageClient />}
       {tab === "payslips"   && <EssPayslipsTab onNavigateToTax={() => setTab("tax")} />}
       {tab === "tax"        && <TaxTab onNavigateToDocuments={() => setTab("documents")} />}

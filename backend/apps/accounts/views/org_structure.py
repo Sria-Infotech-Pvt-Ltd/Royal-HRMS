@@ -367,6 +367,27 @@ class OrgUnitDeactivateView(APIView):
         return success(f'"{unit.name}" deactivated.', data=OrgUnitSerializer(unit).data)
 
 
+class OrgUnitActivateView(APIView):
+    """Reverses OrgUnitDeactivateView. Deactivating keeps all history, so it needs an undo path like positions have."""
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request, pk):
+        if not _has_perm(request.user, 'org_structure.edit'):
+            return error('You do not have permission to edit org units.', http_status=status.HTTP_403_FORBIDDEN)
+        try:
+            unit = OrgUnit.objects.get(pk=pk)
+        except OrgUnit.DoesNotExist:
+            return error('Org unit not found.', http_status=status.HTTP_404_NOT_FOUND)
+        unit.is_active = True
+        unit.save(update_fields=['is_active', 'updated_at'])
+        AuditLog.objects.create(
+            user=request.user, action='update', module='org_structure',
+            object_id=str(unit.pk), changes={'name': unit.name, 'is_active': True},
+            ip_address=get_client_ip(request),
+        )
+        return success(f'"{unit.name}" reactivated.', data=OrgUnitSerializer(unit).data)
+
+
 class OrgOverviewView(APIView):
     """Read-only summary for the Organization landing page — KPI counts, a
     per-unit overview table, and location list. Every number here is a real

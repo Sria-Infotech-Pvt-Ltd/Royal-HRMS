@@ -15,7 +15,8 @@ import PersonnelActionsTab from "./_components/PersonnelActionsTab";
 import TimesheetApprovalsTab from "./_components/TimesheetApprovalsTab";
 import MyApprovalsOverview from "./_components/MyApprovalsOverview";
 import { isUnrestrictedUser } from "@/lib/auth";
-import { approvalSectionsFor, sectionFromLink, type ApprovalSectionKey } from "@/lib/approvalSections";
+import { APPROVAL_SECTION_KEYS, approvalSectionsFor, sectionFromLink, type ApprovalSectionKey } from "@/lib/approvalSections";
+import { useUrlTab } from "@/hooks/useUrlTab";
 import { parseApprovalsLink, type ApprovalLinkFilters } from "@/lib/approvalLink";
 import { useT } from "@/hooks/useI18n";
 
@@ -24,7 +25,8 @@ type Section = ApprovalSectionKey;
 export default function ApprovalsPage() {
   const t = useT();
   const user = useCurrentUser();
-  const [section, setSection] = useState<Section>("overview");
+  // The open tab lives in the address (?section=timesheets), so a refresh stays on it; the overview is the default.
+  const [section, setSection] = useUrlTab<Section>(APPROVAL_SECTION_KEYS, "overview", "section");
   // A My Approvals row for one request type (Leave, Work from home, …) opens Team Approvals already on that type's tab.
   // The tab bar opens a tab as it always did (null: a link's filters, else All Requests).
   const [openedFilters, setOpenedFilters] = useState<ApprovalLinkFilters | null>(null);
@@ -81,7 +83,7 @@ export default function ApprovalsPage() {
     if (sections.length > 0 && !sections.some(s => s.key === section)) {
       setSection(sections[0].key);
     }
-  }, [section, sections]);
+  }, [section, sections, setSection]);
 
   // A link such as a timesheet bell notice opens a named tab (?section=timesheets), once this person's tabs are known.
   const linkParams = useSearchParams();
@@ -90,12 +92,12 @@ export default function ApprovalsPage() {
   useEffect(() => {
     const wanted = sectionFromLink(linkedSection, sections);
     if (wanted) setSection(wanted);
-  }, [linkedSection, sections]);
+  }, [linkedSection, sections, setSection]);
   // ?section=hr_requests (the bell notice, the dashboard row) opens the overview with the HR requests queue already showing.
   const opensHrRequests = linkedSection === "hr_requests" && canRespondHrHelp;
   useEffect(() => {
     if (opensHrRequests) setSection("overview");
-  }, [opensHrRequests]);
+  }, [opensHrRequests, setSection]);
 
   return (
     <div>

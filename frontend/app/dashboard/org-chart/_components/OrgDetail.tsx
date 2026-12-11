@@ -21,6 +21,8 @@ interface Props {
   onSelect: (s: Selected) => void;
   onAddSubUnit: (parentUnitId: string) => void;
   onDeleteUnit: (unitId: string) => void;
+  onDeactivateUnit: (unitId: string) => void;
+  onReactivateUnit: (unitId: string) => void;
   onAddPosition: (unitId: string) => void;
   onAssign: (positionId: string) => void;
   onVacate: (positionId: string) => void;
@@ -122,7 +124,7 @@ function PositionRow({ p, onSelect, onAssign }: { p: Position; onSelect: () => v
 
 export default function OrgDetail({
   selected, units, positions, jobs, branches, canEdit, placementHistory, placementHistoryLoading, onSelect,
-  onAddSubUnit, onDeleteUnit, onAddPosition, onAssign, onVacate, onDeactivate, canManagePermissions, onPermissions, onReactivate, canDelete, onDelete, onCancelScheduled, onUnitField, onPositionField, onToggleChief, onMoveEmployees,
+  onAddSubUnit, onDeleteUnit, onDeactivateUnit, onReactivateUnit, onAddPosition, onAssign, onVacate, onDeactivate, canManagePermissions, onPermissions, onReactivate, canDelete, onDelete, onCancelScheduled, onUnitField, onPositionField, onToggleChief, onMoveEmployees,
 }: Props) {
   const t = useT();
   if (!selected) {
@@ -153,6 +155,7 @@ export default function OrgDetail({
             <div style={{ fontSize: 11, fontWeight: 650, letterSpacing: "0.04em", textTransform: "uppercase", color: "var(--on-variant)", marginTop: 3, display: "flex", alignItems: "center", gap: 8 }}>
               {t("Org unit")}
               {unit.code && <span style={{ fontFamily: "monospace", color: "var(--primary)", background: "color-mix(in srgb, var(--brand) 8%, transparent)", borderRadius: 5, padding: "1px 6px", fontSize: 11 }}>{unit.code}</span>}
+              {!unit.is_active && <span className="badge" style={{ background: "var(--bg-low)", color: "var(--on-variant)", fontSize: 10.5, fontWeight: 650, padding: "2px 8px", borderRadius: 5 }}>{t("Inactive")}</span>}
             </div>
           </div>
           <div style={{ display: "flex", gap: 8, flexShrink: 0 }}>
@@ -161,6 +164,20 @@ export default function OrgDetail({
                 <i className="ti ti-plus" /> {t("Sub-unit")}
               </button>
             )}
+            {canEdit && (unit.is_active ? (
+              <button className="btn btn-ghost btn-sm" title={t("Keeps the unit and all its history, but marks it Inactive and hides it from the org charts. Use this instead of deleting once people have held its positions.")}
+                onClick={async () => {
+                  if (await confirmDialog(t("Deactivate \"{name}\"? It stays in the structure with all its history, is marked Inactive and disappears from the org charts. You can reactivate it any time.", { name: unit.name }))) {
+                    onDeactivateUnit(unit.id);
+                  }
+                }}>
+                <i className="ti ti-player-pause" /> {t("Deactivate unit")}
+              </button>
+            ) : (
+              <button className="btn btn-ghost btn-sm" onClick={() => onReactivateUnit(unit.id)}>
+                <i className="ti ti-player-play" /> {t("Reactivate unit")}
+              </button>
+            ))}
             {canDelete && (
               <button
                 className="btn btn-ghost"

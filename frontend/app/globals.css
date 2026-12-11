@@ -2674,7 +2674,8 @@ html[data-theme="dark"] {
    Scoped under .ta-root so this page's distinct palette never
    leaks into the rest of the app's navy design system.
    ============================================================ */
-.ta-root {
+/* .ta-scope carries only the palette, for drawers and dialogs that sit outside the page wrapper (Timesheets). */
+.ta-root, .ta-scope {
   --ta-bg: #F8FAFC;
   --ta-surface: #ffffff;
   --ta-primary: var(--primary);
@@ -2696,6 +2697,8 @@ html[data-theme="dark"] {
   --ta-radius-sm: 8px;
   --ta-shadow: 0 1px 2px rgba(15, 23, 42, 0.04), 0 1px 3px rgba(15, 23, 42, 0.06);
   --ta-shadow-md: 0 8px 24px rgba(15, 23, 42, 0.10);
+}
+.ta-root {
   background: var(--ta-bg);
   border-radius: var(--ta-radius);
   padding: 20px;

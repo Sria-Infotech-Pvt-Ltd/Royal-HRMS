@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { useUrlTab } from "@/hooks/useUrlTab";
 import { useT } from "@/hooks/useI18n";
 import { useRouter } from "next/navigation";
 import { useFetch } from "@/hooks/useFetch";
@@ -16,6 +17,8 @@ import AllowanceCatalogueTab from "./_components/AllowanceCatalogueTab";
 import CommitteeApprovalSettings from "./_components/CommitteeApprovalSettings";
 
 type TabId = "run" | "structures" | "allowances" | "statutory" | "branch";
+
+const CONFIG_TAB_IDS: readonly TabId[] = ["run", "structures", "allowances", "statutory", "branch"];
 
 const TABS: { id: TabId; icon: string; label: string }[] = [
   { id: "run",       icon: "ti-settings",     label: "Payroll Run Settings"  },
@@ -36,7 +39,7 @@ const REQUIRED_RATE_FIELDS: { key: "eps_rate" | "edli_rate" | "edli_wage_ceiling
 export default function PayrollConfigPage() {
   const t = useT();
   const router  = useRouter();
-  const [tab,   setTab]   = useState<TabId>("run");
+  const [tab,   setTab]   = useUrlTab<TabId>(CONFIG_TAB_IDS, "run");
   const [saving, setSaving] = useState(false);
   const [saveMsg, setSaveMsg] = useState<{ text: string; isError: boolean } | null>(null);
   const canEditPayroll = usePermission("payroll.edit");

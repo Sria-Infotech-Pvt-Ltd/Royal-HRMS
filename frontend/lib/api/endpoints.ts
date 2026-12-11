@@ -41,6 +41,7 @@ export const API = {
       list: "/org-structure/units/",
       detail: (id: string) => `/org-structure/units/${id}/`,
       deactivate: (id: string) => `/org-structure/units/${id}/deactivate/`,
+      activate: (id: string) => `/org-structure/units/${id}/activate/`,
     },
     positions: {
       list: "/org-structure/positions/",

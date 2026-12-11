@@ -7,6 +7,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
+import { useUrlTab } from "@/hooks/useUrlTab";
 import clientApi from "@/lib/clientApi";
 import { API } from "@/lib/api/endpoints";
 import { useFetch } from "@/hooks/useFetch";
@@ -26,6 +27,8 @@ interface Baseline { codenames: string[] }
 // Granting this to everyone would give every employee the keys to Settings, so it stays seat-only.
 const LOCKED_CODENAMES = ["settings.edit"] as const;
 
+const ACCESS_TABS = ["everyone", "person", "templates"] as const;
+
 export default function AccessSettingsPage() {
   const router = useRouter();
   const t = useT();
@@ -33,7 +36,7 @@ export default function AccessSettingsPage() {
   const catalogue = useFetch<Catalogue>(`${API.permissions.list}?page_size=500`);
   const baseline = useFetch<Baseline>(API.access.baselinePermissions);
   const [granted, setGranted] = useState<Set<string>>(new Set());
-  const [tab, setTab] = useState<"everyone" | "person" | "templates">("everyone");
+  const [tab, setTab] = useUrlTab(ACCESS_TABS, "everyone");
   const [isSaving, setIsSaving] = useState(false);
   const [isReviewing, setIsReviewing] = useState(false);
   const [message, setMessage] = useState<{ text: string; isError: boolean } | null>(null);

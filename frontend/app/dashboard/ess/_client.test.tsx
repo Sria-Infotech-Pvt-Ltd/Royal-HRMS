@@ -125,3 +125,39 @@ describe("My Workspace shell: the timesheet view", () => {
     expect(screen.getByTestId("timesheet").getAttribute("data-readonly")).toBe("false");
   });
 });
+
+describe("My Workspace shell: a refresh stays on the same tab", () => {
+  beforeEach(() => window.history.replaceState(null, "", "/dashboard/ess"));
+
+  it("picking a tab puts it in the address, so reloading the page lands on it again", () => {
+    mount();
+    fireEvent.click(tab("Attendance"));
+    expect(screen.getByText("attendance-content")).toBeTruthy();
+    expect(window.location.search).toBe("?tab=attendance");
+  });
+
+  it("opens straight on the tab named in the address (what a refresh does)", () => {
+    query = "tab=attendance";
+    mount();
+    expect(screen.getByText("attendance-content")).toBeTruthy();
+    expect(screen.queryByText("home-content")).toBeNull();
+    expect(tab("Attendance").className).toContain("on");
+  });
+
+  it("going back to Home keeps the address clean", () => {
+    window.history.replaceState(null, "", "/dashboard/ess?tab=leave");
+    query = "tab=leave";
+    mount();
+    fireEvent.click(tab("Home"));
+    expect(window.location.search).toBe("");
+  });
+
+  it("the timesheet week is kept in the address, and dropped when leaving the timesheet", () => {
+    mount();
+    fireEvent.click(tab("Attendance"));
+    fireEvent.click(screen.getByText("stub-open-timesheet"));
+    expect(window.location.search).toBe("?tab=timesheet&week=2026-11-02");
+    fireEvent.click(screen.getByText("stub-back"));
+    expect(window.location.search).toBe("?tab=attendance");
+  });
+});

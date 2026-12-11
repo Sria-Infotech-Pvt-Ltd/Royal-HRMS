@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { useUrlTab } from "@/hooks/useUrlTab";
 import { useRouter } from "next/navigation";
 import { useT } from "@/hooks/useI18n";
 import { usePermission } from "@/hooks/usePermission";
@@ -13,13 +14,14 @@ import OpeningBalanceImportModal from "./_components/OpeningBalanceImportModal";
 import AttendancePageTabs from "@/app/dashboard/attendance/_components/AttendancePageTabs";
 
 type Tab = "types" | "policies" | "credit" | "carryForward";
+const POLICY_TABS: readonly Tab[] = ["types", "policies", "credit", "carryForward"];
 
 
 export default function LeavePolicyPage() {
   const t = useT();
   const router = useRouter();
   const { showToast } = useToast();
-  const [tab, setTab] = useState<Tab>("types");
+  const [tab, setTab] = useUrlTab<Tab>(POLICY_TABS, "types");
   const [showImportModal, setShowImportModal] = useState(false);
 
   const isLeaveAdmin = usePermission("leave.edit");

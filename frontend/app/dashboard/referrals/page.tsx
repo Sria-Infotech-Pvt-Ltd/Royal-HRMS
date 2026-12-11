@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { useUrlTab } from "@/hooks/useUrlTab";
 import { useFetch } from "@/hooks/useFetch";
 import clientApi from "@/lib/clientApi";
 import { API } from "@/lib/api/endpoints";
@@ -15,12 +16,14 @@ import { useT } from "@/hooks/useI18n";
 
 // ── Page ──────────────────────────────────────────────────────────────────────
 
+const REFERRAL_TABS = ["mine", "all", "rules"] as const;
+
 export default function ReferralsPage() {
   const t                = useT();
   const currentUser      = useCurrentUser();
   const isAdmin          = usePermission("recruitment.view");
   const [myBranch,       setMyBranch]       = useState("");
-  const [tab,            setTab]            = useState<"mine" | "all" | "rules">("mine");
+  const [tab,            setTab]            = useUrlTab(REFERRAL_TABS, "mine");
   const [showModal,      setShowModal]      = useState(false);
   const [form,           setForm]           = useState(EMPTY_FORM);
   const [saving,         setSaving]         = useState(false);

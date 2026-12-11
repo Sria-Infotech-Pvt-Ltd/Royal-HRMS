@@ -3,6 +3,24 @@
 // not yet confirmed to be RIGHT. needsReview.test.ts keeps every listed text present in all 12 languages.
 
 export const NEEDS_REVIEW: Record<string, { drafted: string; texts: string[] }> = {
+  "org-unit-deactivate": {
+    drafted: "2026-12-11",
+    texts: [
+    "Deactivate unit",
+    "Reactivate unit",
+    "Keeps the unit and all its history, but marks it Inactive and hides it from the org charts. Use this instead of deleting once people have held its positions.",
+    "Deactivate \"{name}\"? It stays in the structure with all its history, is marked Inactive and disappears from the org charts. You can reactivate it any time.",
+    ],
+  },
+  "team-calendar": {
+    drafted: "2026-12-11",
+    texts: [
+    "Busiest day",
+    "Nobody is away on {date}.",
+    "People away",
+    "{count} on leave",
+    ],
+  },
   "payroll-setup": {
     drafted: "2026-11-30",
     texts: [

@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useState } from "react";
+import { useUrlTab } from "@/hooks/useUrlTab";
 import { usePermission } from "@/hooks/usePermission";
 import { useCurrentUser } from "@/hooks/useCurrentUser";
 import { useT } from "@/hooks/useI18n";
@@ -14,6 +15,7 @@ import SalarySetupTab     from "./SalarySetupTab";
 import PayrollAdjustments from "./PayrollAdjustments";
 
 type TabId = "dashboard" | "salary_setup" | "adjustments" | "reports" | "analytics";
+const PAYROLL_TAB_IDS: readonly TabId[] = ["dashboard", "salary_setup", "adjustments", "reports", "analytics"];
 
 const TABS: { id: TabId; label: string; icon: string }[] = [
   { id: "dashboard",    label: "Dashboard",    icon: "ti-layout-dashboard" },
@@ -34,7 +36,7 @@ export default function PayrollDetailClient({ initialTab, onBack }: { initialTab
   const isAdmin = user?.is_superuser === true;
   const userBranch = user?.branch ?? "";
 
-  const [active,    setActive]    = useState<TabId>(initialTab ?? "dashboard");
+  const [active,    setActive]    = useUrlTab<TabId>(PAYROLL_TAB_IDS, initialTab ?? "dashboard");
   const [runWizard, setRunWizard] = useState(false);
   const [resume,    setResume]    = useState<ResumeState | null>(null);
   const [branchWizard, setBranchWizard] = useState<BranchWizardState>({});

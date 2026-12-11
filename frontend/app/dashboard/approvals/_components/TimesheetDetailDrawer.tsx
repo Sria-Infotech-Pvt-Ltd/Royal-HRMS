@@ -61,7 +61,7 @@ export default function TimesheetDetailDrawer({ timesheetId, onClose, onChanged 
   return (
     <>
       <div className={`drawer-overlay ${timesheetId ? "open" : ""}`} onClick={onClose} />
-      <div className={`drawer emp-drawer ${timesheetId ? "open" : ""}`} role="dialog" aria-label={t("Timesheet details")}>
+      <div className={`drawer emp-drawer ta-scope ${timesheetId ? "open" : ""}`} role="dialog" aria-label={t("Timesheet details")}>
         {timesheetId && (
           <>
             <div className="drawer-header">

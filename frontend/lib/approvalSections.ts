@@ -5,6 +5,11 @@ export type ApprovalSectionKey =
   | "overview" | "approvals" | "attendance" | "payroll_committee" | "payslip_queries" | "timesheets" | "personnel"
   | "face_registration";
 
+/** Every tab key the page can show; the address (?section=...) names one, and a key a person lacks never opens (see the page). */
+export const APPROVAL_SECTION_KEYS: readonly ApprovalSectionKey[] = [
+  "overview", "approvals", "attendance", "payroll_committee", "payslip_queries", "timesheets", "personnel", "face_registration",
+];
+
 export interface ApprovalAccess {
   /** leave / expense / WFH / separation / regularization approvals (Team Approvals). */
   canApprove: boolean;

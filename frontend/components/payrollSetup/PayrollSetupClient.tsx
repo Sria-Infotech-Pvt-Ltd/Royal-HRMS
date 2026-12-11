@@ -4,7 +4,7 @@
 // Anyone with payroll.view can look; payroll.edit can change. The current payroll runs are untouched by this screen.
 
 import Link from "next/link";
-import { useState } from "react";
+import { useUrlTab } from "@/hooks/useUrlTab";
 import { usePermission } from "@/hooks/usePermission";
 import { useT } from "@/hooks/useI18n";
 import AccountingTab from "./AccountingTab";
@@ -43,11 +43,13 @@ const TABS = [
   { key: "settings", label: "Settings" },
 ] as const;
 type TabKey = (typeof TABS)[number]["key"];
+const TAB_KEYS: readonly TabKey[] = TABS.map(item => item.key);
 
 export default function PayrollSetupClient() {
   const t = useT();
   const canEdit = usePermission("payroll.edit");
-  const [tab, setTab] = useState<TabKey>("components");
+  // The open tab lives in the address (?tab=slips) so a refresh stays on it.
+  const [tab, setTab] = useUrlTab<TabKey>(TAB_KEYS, "components");
 
   return (
     <div className="page">

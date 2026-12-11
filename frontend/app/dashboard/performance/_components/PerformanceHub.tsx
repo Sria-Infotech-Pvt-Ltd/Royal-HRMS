@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import { useUrlTab } from "@/hooks/useUrlTab";
 import { useRouter } from "next/navigation";
 import { confirmDialog } from "@/components/DialogProvider";
 import { useT } from "@/hooks/useI18n";
@@ -14,12 +15,14 @@ import CyclesTab from "./CyclesTab";
 import CreateCycleModal from "./CreateCycleModal";
 import ReviewActionModal from "./ReviewActionModal";
 
+const HUB_TABS: readonly HubTab[] = ["overview", "queue", "cycles"];
+
 /** Performance, as HR runs it: an overview, the review queue, and the cycles. */
 export default function PerformanceHub() {
   const t = useT();
   const router = useRouter();
   const hub = usePerformanceHub();
-  const [tab, setTab] = useState<HubTab>("overview");
+  const [tab, setTab] = useUrlTab<HubTab>(HUB_TABS, "overview");
   const [search, setSearch] = useState("");
   const [stage, setStage] = useState<StageFilter>("");
   const [showCreate, setShowCreate] = useState(false);
