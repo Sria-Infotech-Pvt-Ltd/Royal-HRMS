@@ -7203,4 +7203,37 @@ department is blank (the demo unit has no department above it). The older demo l
 **Before committing:** the command grants access rights, so it needs security-architect then auditor review (CLAUDE.md house
 rule 2). This section contains the demo password: committing it puts `N@123` in git history (user decision, 2026-12-03).
 
+## Refresh keeps the tab, Team calendar redesign, timesheet Approve fix, org-unit deactivate (2026-12-11, commit 95230169, not pushed)
 
+**Refresh keeps the open tab.** New hook `frontend/hooks/useUrlTab.ts` stores the active tab in the URL (`?tab=`, default tab = no param,
+written with `history.replaceState`). Adopted by: ESS (Attendance/Leave/etc, plus `week`), my-attendance, performance, referrals,
+settings/access, settings/leave-policy, settings/payroll-config, work-from-home, org-chart (`view`), my-requests, payroll detail,
+payroll setup, approvals (`section`). Tests: `useUrlTab.test.tsx`, 4 refresh tests in `ess/_client.test.tsx`.
+**Gotcha:** never `git stash` while the user's dev server runs (Tailwind cache then points at a vanished file -> ENOENT 500; fix = stop
+server, delete `frontend/.next/dev`, restart).
+
+**Leave > Team calendar redesign:** `leave/_components/TeamCalendar*.tsx`, `teamCalendarModel.ts` (+tests), `teamCalendarStyles.tsx`.
+Heat-map grid, people-away side panel, busiest day, month list; light/dark/mobile checked by screenshot.
+
+**Timesheet Approve button invisible:** `--ta-*` variables only existed under `.ta-root`; `globals.css` now defines them for `.ta-scope` too,
+and `TimesheetDetailDrawer` uses it.
+
+**Org units:** `OrgUnitActivateView` (`POST /api/org-structure/units/<id>/activate/`, audit-logged, needs `org_structure.edit`) next to the
+existing deactivate; Deactivate/Reactivate buttons + Inactive badge in `OrgDetail.tsx`; the delete error is now an in-flow banner
+(no longer overlaps the unit title). Tests: `tests_org_unit_activation.py` (4), `OrgDetailUnitActions.test.tsx` (4).
+Run backend tests with `manage.py test ... --noinput`. 8 new strings translated in all 12 languages; `needsReview.ts` has
+"org-unit-deactivate" and "team-calendar".
+
+**Local demo data (DB only):** a submitted timesheet for employee 10000001, week starting 2026-11-30, so an admin can approve it.
+
+**Smart Geo Attendance backend** (`backend/apps/auto_attendance/`, committed separately by this session on the user's instruction; it was
+written by another Claude session, shadow feature, no-ops while disabled): own permissions (`auto_attendance.manage`, `.view_evidence`),
+Celery beats (reconcile, escalate-pending, every 5 min), route `api/attendance/auto/`, device authorization suspended on sign-out and
+session-ending security events. `manage.py check` clean; its tests were NOT run by this session.
+NOT committed (left on disk on purpose): `geo_reference/` and `aira_django_geo_reference/` at the repo root - two identical 2.7 MB reference
+copies (Firebase functions, Android Kotlin, docs). They break the "no new files in repo root" rule; move one into `docs/` or delete the
+duplicate before committing.
+
+**Open items:** `/api/work-status/me/` returns 404 for accounts without an employee ID (decide: empty result instead?); source of the
+`/api/dashboard/hr/status/` 404 callers not found; `deploy.sh` `npm ci` failure deleting node_modules; payroll Phase 5 review pending,
+Phases 6-7 not started. Do not push to New-AI without an explicit yes (it deploys production).
