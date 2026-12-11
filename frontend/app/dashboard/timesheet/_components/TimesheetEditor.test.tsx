@@ -1,11 +1,11 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { DATES, internalLine, line, weekView } from "@/components/timesheet/fixtures";
 import type { TimesheetWeekView } from "@/types/timesheet";
 import TimesheetEditor from "./TimesheetEditor";
 
-afterEach(() => cleanup());
+afterEach(() => { cleanup(); vi.useRealTimers(); });
 
 function mount(view: TimesheetWeekView, over: { problems?: string[]; onSave?: () => Promise<boolean>; onSubmit?: () => Promise<boolean> } = {}) {
   const onSave = vi.fn(over.onSave ?? (async () => true));
@@ -14,10 +14,10 @@ function mount(view: TimesheetWeekView, over: { problems?: string[]; onSave?: ()
   return { onSave, onSubmit };
 }
 
-// Project cards start closed: open the one a field belongs to (if it is not open yet), then type into the field.
+// Hours cells are always on screen; a note field appears once the row's Notes button is pressed.
 const openFor = (label: string) => {
-  const project = label.split(/ (?:hours|note) on /)[0];
-  if (!screen.queryByLabelText(label)) fireEvent.click(screen.getByRole("button", { name: `Edit hours for ${project}` }));
+  if (!/ note on /.test(label) || screen.queryByLabelText(label)) return;
+  fireEvent.click(screen.getByRole("button", { name: `Notes for ${label.split(" note on ")[0]}` }));
 };
 const type = (label: string, value: string) => { openFor(label); fireEvent.change(screen.getByLabelText(label), { target: { value } }); };
 const alpha = (index: number) => `Alpha hours on ${DATES[index]}`;
@@ -120,8 +120,7 @@ describe("TimesheetEditor: other states", () => {
     expect(screen.getByText(banner)).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Save draft" })).toBeNull();
     expect(screen.queryByRole("button", { name: /Submit|Resubmit/ })).toBeNull();
-    expect(screen.queryByRole("button", { name: /Edit hours/ })).toBeNull();                  // only "View days" is offered
-    fireEvent.click(screen.getByRole("button", { name: "View days for Alpha" }));
+    expect(screen.queryByRole("button", { name: /Use punch hours|Fill 8h|Copy last week|Clear week/ })).toBeNull();   // no editing tools
     for (const input of screen.getAllByRole("textbox")) expect((input as HTMLInputElement).disabled).toBe(true);
   });
 
@@ -134,5 +133,68 @@ describe("TimesheetEditor: other states", () => {
     expect(history.textContent).toContain("Submitted by Asha Rao");
     expect(history.textContent).toContain("Sent back by Priya Nair");
     expect(history.textContent).toContain("Wrong project");
+  });
+});
+
+describe("TimesheetEditor: the advanced grid", () => {
+  const punched = () => weekView({ days: DATES.map((_, index) => ({ ...weekView().days[index], attendance_minutes: index < 5 ? 480 : 0 })) });
+
+  it("fills Internal work from the punch hours with one click", () => {
+    mount(punched());
+    fireEvent.click(screen.getAllByRole("button", { name: "Use punch hours" })[1]);
+    expect((screen.getByLabelText(`Internal / Non-project work hours on ${DATES[0]}`) as HTMLInputElement).value).toBe("8");
+    expect(screen.getByTestId("week-total").textContent).toBe("40");
+  });
+
+  it("fills Monday to Friday with 8 hours, and Clear week empties it again", () => {
+    mount(weekView());
+    fireEvent.click(screen.getAllByRole("button", { name: "Fill 8h weekdays" })[0]);
+    expect(screen.getByTestId("week-total").textContent).toBe("40");
+    fireEvent.click(screen.getByRole("button", { name: "Clear week" }));
+    expect(screen.getByTestId("week-total").textContent).toBe("0");
+  });
+
+  it("moves between cells with the arrow keys and Enter", () => {
+    mount(weekView());
+    const first = screen.getByLabelText(alpha(0));
+    first.focus();
+    fireEvent.keyDown(first, { key: "ArrowRight" });
+    expect(document.activeElement).toBe(screen.getByLabelText(alpha(1)));
+    fireEvent.keyDown(document.activeElement as Element, { key: "Enter" });
+    expect(document.activeElement).toBe(screen.getByLabelText(`Internal / Non-project work hours on ${DATES[1]}`));
+  });
+
+  it("colours a short day, a full day and an over-long day, and shows progress against the target", () => {
+    mount(weekView());
+    type(alpha(0), "4"); type(alpha(1), "8"); type(alpha(2), "13");
+    expect(screen.getByTestId(`day-total-${DATES[0]}`).getAttribute("data-state")).toBe("under");
+    expect(screen.getByTestId(`day-total-${DATES[1]}`).getAttribute("data-state")).toBe("ok");
+    expect(screen.getByTestId(`day-total-${DATES[2]}`).getAttribute("data-state")).toBe("over");
+    expect(screen.getByRole("progressbar").getAttribute("aria-valuenow")).toBe("63");   // 25 of 40
+  });
+});
+
+describe("TimesheetEditor: autosave", () => {
+  it("saves the draft by itself shortly after typing stops, quietly, and says so", async () => {
+    vi.useFakeTimers();
+    const { onSave } = mount(weekView());
+    type(alpha(0), "6");
+    expect(onSave).not.toHaveBeenCalled();
+    await act(async () => { await vi.advanceTimersByTimeAsync(2600); });
+    expect(onSave).toHaveBeenCalledTimes(1);
+    expect((onSave.mock.calls[0] as unknown[])[1]).toBe(true);                         // quiet
+    expect(screen.getByText("Draft saved")).toBeTruthy();
+    await act(async () => { await vi.advanceTimersByTimeAsync(10000); });
+    expect(onSave).toHaveBeenCalledTimes(1);                            // nothing new to save
+    vi.useRealTimers();
+  });
+
+  it("never autosaves a grid with an invalid hour", async () => {
+    vi.useFakeTimers();
+    const { onSave } = mount(weekView());
+    type(alpha(0), "7.3");
+    await act(async () => { await vi.advanceTimersByTimeAsync(5000); });
+    expect(onSave).not.toHaveBeenCalled();
+    vi.useRealTimers();
   });
 });

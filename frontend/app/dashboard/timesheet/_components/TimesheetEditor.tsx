@@ -7,10 +7,15 @@
 
 import { useT } from "@/hooks/useI18n";
 import { useMemo, useState } from "react";
-import TimesheetProjects from "@/components/timesheet/TimesheetProjects";
+import TimesheetGrid from "@/components/timesheet/TimesheetGrid";
+import TimesheetProgress from "@/components/timesheet/TimesheetProgress";
+import TimesheetToolbar from "@/components/timesheet/TimesheetToolbar";
+import { useCopyLastWeek } from "@/hooks/useCopyLastWeek";
+import { useTimesheetAutosave } from "@/hooks/useTimesheetAutosave";
+import { clearHours, copyLastWeek, fillWorkingDays, fillFromPunches } from "@/lib/timesheetTools";
 import TimesheetHistory from "@/components/timesheet/TimesheetHistory";
 import TimesheetIssuesPanel from "@/components/timesheet/TimesheetIssuesPanel";
-import { billableTotal, formatHours, hasInvalidCells, isDirty, toGridLines, toSavePayload, weekTotal } from "@/lib/timesheet";
+import { billableTotal, formatHours, hasInvalidCells, toGridLines, toSavePayload, weekTotal } from "@/lib/timesheet";
 import type { GridLine, TimesheetSavePayload, TimesheetWeekView } from "@/types/timesheet";
 
 interface Props {
@@ -20,7 +25,8 @@ interface Props {
   isSaving: boolean;
   isSubmitting: boolean;
   problems: string[];
-  onSave: (payload: TimesheetSavePayload) => Promise<boolean>;
+  /** `isQuiet` is an autosave: write the draft, nothing else. */
+  onSave: (payload: TimesheetSavePayload, isQuiet?: boolean) => Promise<boolean>;
   onSubmit: () => Promise<boolean>;
 }
 
@@ -50,7 +56,19 @@ export default function TimesheetEditor({ view, isReadOnly: isViewOnly = false, 
   const isReadOnly = isViewOnly || !view.is_editable;
   const isBusy = isSaving || isSubmitting;
   const hasTypo = hasInvalidCells(lines);
-  const isChanged = isDirty(lines, savedLines);
+  // What the server holds: what the sheet was opened with, moved forward by every autosave since.
+  const [savedSnapshot, setSavedSnapshot] = useState(() => JSON.stringify(toSavePayload(savedLines)));
+  const snapshot = JSON.stringify(toSavePayload(lines));
+  const isChanged = snapshot !== savedSnapshot;
+  const saveState = useTimesheetAutosave({
+    snapshot, savedSnapshot, isEnabled: !isReadOnly && !isBusy && !hasTypo, onSaved: setSavedSnapshot,
+    save: () => onSave(toSavePayload(lines), true),
+  });
+  const { isCopying, message, copyLastWeek: requestCopy } = useCopyLastWeek(view.week_start, previous => {
+    const result = copyLastWeek(lines, view.days, previous);
+    setLines(result.lines);
+    return result.filled;
+  });
   const total = weekTotal(lines, dates);
   const billable = billableTotal(lines, dates);
 
@@ -60,17 +78,22 @@ export default function TimesheetEditor({ view, isReadOnly: isViewOnly = false, 
 
   async function handleSubmit() {
     if (isChanged && !(await onSave(toSavePayload(lines)))) return;
+    setSavedSnapshot(snapshot);
     await onSubmit();
   }
 
   return (
     <div>
       <StatusBanner view={view} />
-      <TimesheetProjects
+      <TimesheetProgress status={view.status} total={total} target={Number(view.limits.weekly_target_hours)} saveState={saveState} isReadOnly={isReadOnly} />
+      {!isReadOnly && <TimesheetToolbar isCopying={isCopying} message={message} onCopyLastWeek={requestCopy} onClear={() => setLines(clearHours)} />}
+      <TimesheetGrid
         days={view.days} lines={lines} limits={view.limits} isReadOnly={isReadOnly}
         onHoursChange={(key, date, hours) => update(key, line => ({ ...line, cells: { ...line.cells, [date]: { note: line.cells[date]?.note ?? "", hours } } }))}
         onNoteChange={(key, date, note) => update(key, line => ({ ...line, cells: { ...line.cells, [date]: { hours: line.cells[date]?.hours ?? "", note } } }))}
         onBillableChange={(key, isBillable) => update(key, line => ({ ...line, is_billable: isBillable }))}
+        onUsePunches={key => setLines(current => fillFromPunches(current, view.days, key))}
+        onFillWeekdays={key => setLines(current => fillWorkingDays(current, view.days, key, 8))}
       />
       <p style={{ fontSize: 12.5, color: "var(--muted)", margin: "10px 2px" }}>
         {t("Week total")} <b style={{ color: "var(--ink)" }}>{formatHours(total)}</b> {t("of {hours} target hours (a guide, not a limit)", { hours: formatHours(Number(view.limits.weekly_target_hours)) })}

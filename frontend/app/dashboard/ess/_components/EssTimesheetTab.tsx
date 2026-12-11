@@ -7,6 +7,7 @@ import { useTimesheetWeek } from "@/hooks/useTimesheetWeek";
 import { useT } from "@/hooks/useI18n";
 import TimesheetEditor from "../../timesheet/_components/TimesheetEditor";
 import TimesheetHeader from "../../timesheet/_components/TimesheetHeader";
+import TimesheetWeekStrip from "@/components/timesheet/TimesheetWeekStrip";
 
 interface Props {
   /** The Monday of the week being shown (YYYY-MM-DD). */
@@ -36,6 +37,7 @@ export default function EssTimesheetTab({ week, isReadOnly, onGoToWeek, onBack }
       {view && (
         <>
           <TimesheetHeader view={view} onGoToWeek={onGoToWeek} />
+          <TimesheetWeekStrip current={view.week_start} onGoToWeek={onGoToWeek} />
           <TimesheetEditor
             key={`${view.week_start}|${view.status}|${view.totals.week}|${view.events.length}|${view.lines.length}`}
             view={view} isReadOnly={isReadOnly} isSaving={isSaving} isSubmitting={isSubmitting} problems={problems}

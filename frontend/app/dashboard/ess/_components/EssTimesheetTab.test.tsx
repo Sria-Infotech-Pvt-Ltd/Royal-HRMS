@@ -38,7 +38,8 @@ describe("My Workspace > Weekly timesheet", () => {
     expect(requestedWeeks[0]).toBe("2026-11-09");
     expect(screen.getByText("9 – 15 Nov 2026")).toBeTruthy();
     expect(screen.getAllByText("Draft").length).toBeGreaterThan(0);
-    expect(screen.getByRole("region", { name: "Alpha" })).toBeTruthy();
+    expect(screen.getByRole("group", { name: "Hours by project and day" })).toBeTruthy();
+    expect(screen.getByText("Alpha")).toBeTruthy();
     expect(screen.getByRole("button", { name: "Submit for approval" })).toBeTruthy();
   });
 
@@ -69,8 +70,8 @@ describe("My Workspace > Weekly timesheet", () => {
   it("is view-only while an admin looks at someone else's workspace", () => {
     mount({ isReadOnly: true });
     expect(screen.queryByRole("button", { name: /Save draft|Submit/ })).toBeNull();
-    expect(screen.queryByRole("button", { name: /Edit hours/ })).toBeNull();
-    expect(screen.getAllByRole("button", { name: /View days for/ }).length).toBeGreaterThan(0);
+    expect(screen.queryByRole("button", { name: /Use punch hours|Copy last week/ })).toBeNull();
+    for (const input of screen.getAllByRole("textbox")) expect((input as HTMLInputElement).disabled).toBe(true);
   });
 
   it("shows loading, then a retry when the sheet cannot be loaded", () => {
