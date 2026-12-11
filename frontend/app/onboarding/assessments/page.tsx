@@ -227,6 +227,20 @@ export default function AssessmentsPage() {
 
   useEffect(() => { if (allComplete) setAssessmentStatus("complete"); }, [allComplete]);
 
+  // The route guard (proxy.ts) reads assessment_status from the signed access
+  // token, not from the user cookie — the token issued before the last test was
+  // finished still says "pending" and would send the employee straight back
+  // here. Refresh it first (the backend has already marked the employee
+  // complete), then do a full navigation so no cached redirect is reused.
+  const [leaving, setLeaving] = useState(false);
+  async function goToDashboard() {
+    if (leaving) return;
+    setLeaving(true);
+    setAssessmentStatus("complete");
+    try { await clientApi.post("/token/refresh/", {}); } catch { /* the guard re-checks on arrival */ }
+    window.location.assign("/dashboard");
+  }
+
   const [loggingOut, setLoggingOut] = useState(false);
   async function handleLogout() {
     setLoggingOut(true);
@@ -353,7 +367,7 @@ export default function AssessmentsPage() {
         </div>
         <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
           {allComplete && (
-            <button suppressHydrationWarning onClick={() => router.push("/dashboard")}
+            <button suppressHydrationWarning onClick={goToDashboard} disabled={leaving}
               style={{ padding: "8px 18px", borderRadius: 9, background: "#1e4e8c", color: "#fff", fontWeight: 600, fontSize: 13, border: "none", cursor: "pointer", display: "flex", alignItems: "center", gap: 7 }}>
               Go to Dashboard <i className="ti ti-arrow-right" />
             </button>
@@ -659,7 +673,7 @@ export default function AssessmentsPage() {
                       : "Click on any question or video in the sidebar on the left to start your assessment."}
                   </p>
                   {allComplete && (
-                    <button suppressHydrationWarning onClick={() => router.push("/dashboard")}
+                    <button suppressHydrationWarning onClick={goToDashboard} disabled={leaving}
                       style={{ marginTop: 24, padding: "11px 28px", borderRadius: 10, background: "#16a34a", color: "#fff", fontWeight: 700, fontSize: 14, border: "none", cursor: "pointer", display: "inline-flex", alignItems: "center", gap: 8 }}>
                       All Done — Go to Dashboard <i className="ti ti-arrow-right" />
                     </button>
@@ -861,15 +875,10 @@ export default function AssessmentsPage() {
           onRetake={() => handleRetake(completionModal.assignmentId)}
           onContinue={() => setCompletionModal(null)}
           onDashboard={() => {
-            // Set explicitly rather than waiting on the allComplete effect —
-            // that depends on the refetch() from handleComplete resolving
-            // first, which can lose the race against this click. The proxy
-            // gate reads assessment_status straight from this cookie, so an
-            // immediate navigation right after refetch fires needs it to
-            // already be correct, not eventually-correct.
-            setAssessmentStatus("complete");
+            // Don't wait on the allComplete effect (it depends on the refetch
+            // from handleComplete); goToDashboard refreshes the token itself.
             setCompletionModal(null);
-            router.push("/dashboard");
+            goToDashboard();
           }}
         />
       )}

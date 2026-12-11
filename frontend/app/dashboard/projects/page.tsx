@@ -366,6 +366,8 @@ function MembersTable({ projectId, canAssign, projectActive, refreshKey, onChang
   const [tick, setTick] = useState(0);
   const [data, setData] = useState<Page<Member> | null>(null);
   const [ending, setEnding] = useState<{ m: Member; date: string } | null>(null);
+  const [deleting, setDeleting] = useState<Member | null>(null);
+  const [deleteBusy, setDeleteBusy] = useState(false);
 
   useEffect(() => {
     clientApi.get(API.projects.members(projectId), { params: { state: state || undefined, page, page_size: 20 } })
@@ -385,14 +387,17 @@ function MembersTable({ projectId, canAssign, projectActive, refreshKey, onChang
   }
 
   async function remove(m: Member) {
-    if (!window.confirm(`Delete the assignment of ${m.employee.name}? This is possible only when no hours were logged.`)) return;
+    setDeleteBusy(true);
     try {
       await clientApi.delete(API.projects.member(m.id));
       showToast("Assignment deleted.", "success");
+      setDeleting(null);
       setTick(x => x + 1);
       onChanged();
     } catch (e) {
       showToast(apiError(e, "Could not delete the assignment."), "error");
+    } finally {
+      setDeleteBusy(false);
     }
   }
 
@@ -426,7 +431,7 @@ function MembersTable({ projectId, canAssign, projectActive, refreshKey, onChang
                   <>
                     {!m.end_date && <button className="btn btn-ghost btn-sm" onClick={() => setEnding({ m, date: todayIso() })}>End</button>}
                     {m.end_date && projectActive && <button className="btn btn-ghost btn-sm" onClick={() => setEnd(m, null)}>Reopen</button>}
-                    <button className="btn btn-ghost btn-sm" onClick={() => remove(m)} aria-label="Delete assignment"><i className="ti ti-trash" /></button>
+                    <button className="btn btn-ghost btn-sm" onClick={() => setDeleting(m)} aria-label="Delete assignment"><i className="ti ti-trash" /></button>
                   </>
                 )}
               </Td>
@@ -435,6 +440,25 @@ function MembersTable({ projectId, canAssign, projectActive, refreshKey, onChang
         ))}
       </Table>
       {data && <Pager page={data.page} count={data.count} size={data.page_size} onPage={setPage} />}
+      {deleting && (
+        <Modal
+          title={<span style={{ color: "var(--error)" }}><i className="ti ti-trash" /> Delete Assignment</span>}
+          onClose={() => setDeleting(null)} closeDisabled={deleteBusy} maxWidth="min(460px, 94vw)" zIndex={1010}
+          footer={<>
+            <button className="btn btn-ghost" onClick={() => setDeleting(null)} disabled={deleteBusy}>Cancel</button>
+            <button className="btn btn-filled" style={{ background: "var(--error)" }} onClick={() => remove(deleting)} disabled={deleteBusy}>
+              {deleteBusy ? <><i className="ti ti-loader-2" style={{ animation: "spin 1s linear infinite" }} /> Deleting…</>
+                          : <><i className="ti ti-trash" /> Delete</>}
+            </button>
+          </>}>
+          <p style={{ fontSize: 14, marginBottom: 8 }}>
+            Delete the assignment of <b>{deleting.employee.name}</b>?
+          </p>
+          <p style={{ fontSize: 13, color: "var(--on-variant)" }}>
+            This is possible only when no hours were logged on it. To keep the history, use End instead.
+          </p>
+        </Modal>
+      )}
     </>
   );
 }

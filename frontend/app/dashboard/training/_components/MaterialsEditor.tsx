@@ -1,13 +1,14 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState, type MutableRefObject } from "react";
 import { API } from "@/lib/api/endpoints";
 import clientApi, { NO_AUTH_RETRY, refreshSession } from "@/lib/clientApi";
 import { useToast } from "@/components/ToastProvider";
+import Modal from "@/components/Modal";
 import {
   MATERIAL_ICON, apiError, formatBytes, formatDuration, materialKindLabel, needsVideoLength, parseVideoLength,
-  parseVideoLink, sessionRefreshMessage, uploadError, uploadFailureMessage, videoExtensions, videoFormatsLabel, videoLengthSeconds, type Course, type Material,
-  type MaterialType, type VideoUploadLimits,
+  materialsLeavePrompt, parseVideoLink, sessionRefreshMessage, uploadError, uploadFailureMessage, videoExtensions, videoFormatsLabel, videoLengthSeconds, type Course, type Material,
+  type MaterialType, type MaterialsLeaveAction, type MaterialsLeavePrompt, type PendingMaterialForm, type VideoUploadLimits,
 } from "@/lib/training";
 import MaterialPreview from "./MaterialPreview";
 
@@ -30,6 +31,33 @@ export default function MaterialsEditor({ course, canEdit, onChanged, onContinue
   const [openId, setOpenId] = useState<string | null>(null);
   // The add form starts open only while the course has no materials.
   const [addOpen, setAddOpen] = useState(materials.length === 0);
+  // The add form's unsaved input / upload, so Continue and Done & Close can ask first.
+  const pending = useRef<PendingMaterialForm | null>(null);
+  const [leave, setLeave] = useState<{ action: MaterialsLeaveAction; prompt: Exclude<MaterialsLeavePrompt, null>; title: string } | null>(null);
+  const [leaveBusy, setLeaveBusy] = useState(false);
+
+  function go(action: MaterialsLeaveAction) {
+    setLeave(null);
+    if (action === "continue") onContinue?.(); else onClose?.();
+  }
+
+  function requestLeave(action: MaterialsLeaveAction) {
+    // Only editors are asked — users who can't add materials (or an archived course) just move on.
+    const prompt = canEdit ? materialsLeavePrompt(action, pending.current, materials.length) : null;
+    if (prompt) setLeave({ action, prompt, title: pending.current?.title ?? "" }); else go(action);
+  }
+
+  async function addThenLeave(action: MaterialsLeaveAction) {
+    const form = pending.current;
+    if (!form) return go(action);
+    setLeaveBusy(true);
+    const saved = await form.submit();
+    setLeaveBusy(false);
+    if (saved) { go(action); return; }
+    // Not added (form errors or a failed upload): stay, with the form open to fix it.
+    setLeave(null);
+    setAddOpen(true);
+  }
 
   async function move(index: number, delta: number) {
     const ids = materials.map(m => m.id);
@@ -145,7 +173,7 @@ export default function MaterialsEditor({ course, canEdit, onChanged, onContinue
         )}
         </div>
       ))}
-      {canEdit && <AddMaterial courseId={course.id} onAdded={onChanged} open={addOpen}
+      {canEdit && <AddMaterial courseId={course.id} onAdded={onChanged} open={addOpen} pendingRef={pending}
                                onToggle={() => setAddOpen(o => !o)} hasAssessment={!!course.assessment}
                                videosOptional={!!course.videos_optional} videoUpload={course.video_upload} />}
 
@@ -157,20 +185,76 @@ export default function MaterialsEditor({ course, canEdit, onChanged, onContinue
           </span>
           <div style={{ display: "flex", gap: 10 }}>
             {onClose && (
-              <button className="btn btn-outline" onClick={onClose}>
+              <button className="btn btn-outline" onClick={() => requestLeave("close")}>
                 <i className="ti ti-check" /> Done &amp; Close
               </button>
             )}
             {onContinue && (
-              <button className="btn btn-filled" onClick={onContinue} disabled={materials.length === 0}
-                      title={materials.length === 0 ? "Add at least one material first" : undefined}>
+              <button className="btn btn-filled" onClick={() => requestLeave("continue")}>
                 {continueLabel ?? "Continue"} <i className="ti ti-arrow-right" />
               </button>
             )}
           </div>
         </div>
       )}
+
+      {leave && (
+        <LeaveModal prompt={leave.prompt} action={leave.action} busy={leaveBusy}
+                    title={leave.title} continueLabel={continueLabel ?? "Continue"}
+                    onCancel={() => { if (leave.prompt === "empty") setAddOpen(true); setLeave(null); }}
+                    onLeave={() => go(leave.action)}
+                    onAddThenLeave={() => addThenLeave(leave.action)} />
+      )}
     </div>
+  );
+}
+
+/** Confirmation before leaving the Materials step: an upload in progress (wait for it), a material entered but not
+ *  added, or (Continue only) a course with no materials yet — which may still be assigned. */
+function LeaveModal({ prompt, action, busy, title, continueLabel, onCancel, onLeave, onAddThenLeave }: {
+  prompt: Exclude<MaterialsLeavePrompt, null>; action: MaterialsLeaveAction; busy: boolean; title: string;
+  continueLabel: string; onCancel: () => void; onLeave: () => void; onAddThenLeave: () => void;
+}) {
+  const leaveLabel = action === "continue" ? continueLabel : "Close";
+  const heading = prompt === "uploading" ? "Upload in progress"
+    : prompt === "unsaved" ? "Material not added yet" : "No learning materials yet";
+  return (
+    <Modal title={<span><i className={`ti ${prompt === "empty" ? "ti-info-circle" : "ti-alert-triangle"}`} /> {heading}</span>}
+           onClose={onCancel} closeDisabled={busy} maxWidth="min(480px, 94vw)" zIndex={1010}
+           footer={<>
+             {prompt !== "uploading" && (
+               <button className="btn btn-ghost" onClick={onCancel} disabled={busy}>
+                 {prompt === "empty" ? "Add a material" : "Stay here"}
+               </button>
+             )}
+             {prompt === "unsaved" && (
+               <button className="btn btn-outline" onClick={onLeave} disabled={busy}>Discard &amp; {leaveLabel}</button>
+             )}
+             {prompt === "unsaved" ? (
+               <button className="btn btn-filled" onClick={onAddThenLeave} disabled={busy}>
+                 {busy ? <><i className="ti ti-loader-2" style={{ animation: "spin 1s linear infinite" }} /> Adding…</>
+                       : <><i className="ti ti-plus" /> Add &amp; {leaveLabel}</>}
+               </button>
+             ) : prompt === "uploading" ? (
+               <button className="btn btn-filled" onClick={onCancel}>OK, I&apos;ll wait</button>
+             ) : (
+               <button className="btn btn-filled" onClick={onLeave}>{leaveLabel} anyway</button>
+             )}
+           </>}>
+      <p style={{ fontSize: 14, margin: 0 }}>
+        {prompt === "uploading" && "A material is still uploading. Please wait until it has been added, then continue."}
+        {prompt === "unsaved" && (<>
+          {title.trim() ? <>&ldquo;<b>{title.trim()}</b>&rdquo; has</> : "The Add learning material form has"} details that
+          haven&apos;t been added to the course. Add it now, or discard it?
+        </>)}
+        {prompt === "empty" && "This course has no learning materials. You can still continue and add materials later."}
+      </p>
+      {prompt === "unsaved" && busy && (
+        <p className="text-[12px] text-[var(--on-variant)]" style={{ marginTop: 8, marginBottom: 0 }}>
+          Keep this page open until the upload finishes.
+        </p>
+      )}
+    </Modal>
   );
 }
 
@@ -184,8 +268,9 @@ function requiredHint(kind: MaterialType, hasAssessment: boolean): string {
     hasAssessment ? " and still take the assessment" : ""}.`;
 }
 
-function AddMaterial({ courseId, onAdded, open, onToggle, hasAssessment, videosOptional, videoUpload }: {
+function AddMaterial({ courseId, onAdded, open, onToggle, hasAssessment, videosOptional, videoUpload, pendingRef }: {
   courseId: string; onAdded: () => void; open: boolean; onToggle: () => void;
+  pendingRef?: MutableRefObject<PendingMaterialForm | null>;
   hasAssessment: boolean; videosOptional: boolean; videoUpload?: VideoUploadLimits;
 }) {
   const maxVideoMb = videoUpload?.max_mb ?? MAX_VIDEO_MB;
@@ -216,9 +301,9 @@ function AddMaterial({ courseId, onAdded, open, onToggle, hasAssessment, videosO
     : Number(durSec || 0) > 59 ? "Seconds must be 0–59."
     : lengthRequired && !lengthSeconds ? "Enter the video length." : "";
 
-  async function add() {
+  async function add(): Promise<boolean> {
     setTried(true);
-    if (titleError || sourceError || lengthError) return;
+    if (titleError || sourceError || lengthError) return false;
     setBusy(true);
     setPct(0);
     try {
@@ -242,7 +327,7 @@ function AddMaterial({ courseId, onAdded, open, onToggle, hasAssessment, videosO
             await refreshSession();
           } catch (e) {
             showToast(sessionRefreshMessage(e), "error");
-            return;
+            return false;
           }
         }
         const config = {
@@ -257,13 +342,23 @@ function AddMaterial({ courseId, onAdded, open, onToggle, hasAssessment, videosO
       setTitle(""); setFile(null); setLink(""); setMinView(""); setDurMin(""); setDurSec(""); setRequired(true);
       setAllowConfirm(false); setTried(false);
       onAdded();
+      return true;
     } catch (e) {
       showToast(kind === "external_video" ? apiError(e, "Failed to add the material.")
                                           : uploadFailureMessage(e, kind === "video" ? maxVideoMb : MAX_DOC_MB), "error");
+      return false;
     } finally {
       setBusy(false);
     }
   }
+
+  // Reported to the Materials step (Continue / Done & Close ask before discarding it).
+  const dirty = !!(title.trim() || file || link.trim() || minView || durMin || durSec);
+  useEffect(() => {
+    if (!pendingRef) return;
+    pendingRef.current = { dirty, busy, title, submit: add };
+  });
+  useEffect(() => () => { if (pendingRef) pendingRef.current = null; }, [pendingRef]);
 
   const untrackedLink = parsed && !("error" in parsed) && parsed.provider === "vimeo";
   const maxMb = kind === "video" ? maxVideoMb : MAX_DOC_MB;
@@ -402,7 +497,7 @@ function AddMaterial({ courseId, onAdded, open, onToggle, hasAssessment, videosO
             {pct >= 100 ? "Upload complete — saving to secure storage…" : `Uploading… ${pct}%`}
           </span>
         )}
-        <button className="btn btn-filled" onClick={add} disabled={busy}>
+        <button className="btn btn-filled" onClick={() => { void add(); }} disabled={busy}>
           <i className="ti ti-plus" /> {busy ? "Saving…" : "Add Material"}
         </button>
       </div>

@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import type { AssignmentRow, Course, Material, MyTraining } from "@/lib/training";
+import { materialsLeavePrompt } from "@/lib/training";
 
 const fetched: Record<string, unknown> = {};
 vi.mock("@/hooks/useFetch", () => ({
@@ -109,6 +110,27 @@ describe("HR tables and pages", () => {
                                                        formats: ["mp4"] } })} canEdit onChanged={() => {}} />);
     expect(minio).toContain("Upload video");
     expect(minio).not.toContain("MP4, WebM");
+  });
+
+  it("Continue and Done & Close are never silently disabled; leaving asks only when needed", () => {
+    const empty = renderToStaticMarkup(<MaterialsEditor course={course({ materials: [] })} canEdit onChanged={() => {}}
+                                                        onContinue={() => {}} continueLabel="Continue to Assign" onClose={() => {}} />);
+    const btn = empty.match(/<button[^>]*>Continue to Assign/)?.[0] ?? "";
+    expect(btn).not.toBe("");
+    expect(btn).not.toContain("disabled");
+    // Read-only: no add form, and the button is not disabled either.
+    const ro = renderToStaticMarkup(<MaterialsEditor course={course({ materials: [] })} canEdit={false} onChanged={() => {}}
+                                                     onContinue={() => {}} continueLabel="View Progress" />);
+    expect(ro).not.toContain("Add learning material");
+    expect(ro.match(/<button[^>]*>View Progress/)?.[0] ?? "x").not.toContain("disabled");
+    // Upload in progress → wait; entered but not added → add / discard; no materials → ask (still allowed).
+    expect(materialsLeavePrompt("continue", { dirty: true, busy: true }, 0)).toBe("uploading");
+    expect(materialsLeavePrompt("close", { dirty: true, busy: false }, 3)).toBe("unsaved");
+    expect(materialsLeavePrompt("continue", { dirty: false, busy: false }, 0)).toBe("empty");
+    expect(materialsLeavePrompt("continue", null, 0)).toBe("empty");
+    // Nothing pending: leave straight away; closing never requires a material.
+    expect(materialsLeavePrompt("continue", { dirty: false, busy: false }, 1)).toBeNull();
+    expect(materialsLeavePrompt("close", { dirty: false, busy: false }, 0)).toBeNull();
   });
 
   it("relabels Required, flags missing video length and honours optional videos", () => {

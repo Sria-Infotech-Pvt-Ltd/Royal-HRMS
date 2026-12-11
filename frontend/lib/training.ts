@@ -385,6 +385,33 @@ export function apiError(err: unknown, fallback: string): string {
 }
 
 /** A clear reason when a file upload fails before the server could answer with its own message. */
+/** The add-material form as the Materials step's buttons see it. */
+export interface PendingMaterialForm {
+  /** Something was entered that hasn't been added to the course yet. */
+  dirty: boolean;
+  /** An Add Material request (upload) is in progress. */
+  busy: boolean;
+  title: string;
+  /** Adds the form's material; true when it was saved. */
+  submit: () => Promise<boolean>;
+}
+
+export type MaterialsLeaveAction = "continue" | "close";
+export type MaterialsLeavePrompt = "uploading" | "unsaved" | "empty" | null;
+
+/** Which confirmation leaving the Materials step needs (null = none). Materials stay optional —
+ *  a course without any only asks before Continue, it is never blocked. */
+export function materialsLeavePrompt(
+  action: MaterialsLeaveAction,
+  form: Pick<PendingMaterialForm, "dirty" | "busy"> | null | undefined,
+  materialCount: number,
+): MaterialsLeavePrompt {
+  if (form?.busy) return "uploading";
+  if (form?.dirty) return "unsaved";
+  if (action === "continue" && materialCount === 0) return "empty";
+  return null;
+}
+
 export function uploadFailureMessage(err: unknown, maxMb: number): string {
   const res = (err as { response?: { status?: number; data?: { message?: string } } })?.response;
   if (res?.status === 401) return "Your sign-in expired while the file was uploading. Please try again.";
