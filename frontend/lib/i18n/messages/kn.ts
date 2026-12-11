@@ -8243,4 +8243,9 @@ export const KANNADA: Readonly<Record<string, string>> = {
   "Weekly sheet": "ವಾರದ ಶೀಟ್",
   "What did you work on?": "ನೀವು ಏನು ಕೆಲಸ ಮಾಡಿದಿರಿ?",
   "{minutes} min deducted": "{minutes} ನಿಮಿಷ ಕಡಿತಗೊಳಿಸಲಾಗಿದೆ",
+  "Add task": "ಕೆಲಸ ಸೇರಿಸಿ",
+  "Describe the task {number}": "ಕೆಲಸ {number} ವಿವರಿಸಿ",
+  "Remove task {number}": "ಕೆಲಸ {number} ತೆಗೆದುಹಾಕಿ",
+  "Task {number} hours": "ಕೆಲಸ {number} ಗಂಟೆಗಳು",
+  "{count} tasks: edit them in the Daily log": "{count} ಕೆಲಸಗಳು: ದೈನಂದಿನ ಲಾಗ್‌ನಲ್ಲಿ ಸಂಪಾದಿಸಿ",
 };

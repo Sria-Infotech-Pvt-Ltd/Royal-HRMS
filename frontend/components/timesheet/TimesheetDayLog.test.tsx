@@ -10,7 +10,7 @@ afterEach(cleanup);
 const days = [day(0, { first_in: "09:00", last_out: "18:00", attendance_minutes: 480, break_minutes: 60 }), ...[1, 2, 3, 4, 5, 6].map(index => day(index))];
 
 function mount(over: { isReadOnly?: boolean } = {}) {
-  const handlers = { onHoursChange: vi.fn(), onNoteChange: vi.fn(), onFillRest: vi.fn() };
+  const handlers = { onHoursChange: vi.fn(), onNoteChange: vi.fn(), onFillRest: vi.fn(), onTasksChange: vi.fn() };
   render(<TimesheetDayLog days={days} lines={toGridLines([internalLine()])} isReadOnly={over.isReadOnly ?? false} maxNoteLength={500} {...handlers} />);
   return handlers;
 }
@@ -32,6 +32,25 @@ describe("TimesheetDayLog", () => {
     expect(onFillRest).toHaveBeenCalledWith(expect.any(String), DATES[0], 8);
     fireEvent.change(screen.getByLabelText(`Internal / Non-project work note on ${DATES[0]}`), { target: { value: "Reviewed offers" } });
     expect(onNoteChange).toHaveBeenCalledWith(expect.any(String), DATES[0], "Reviewed offers");
+  });
+
+  it("adds a task (carrying over plain hours and a note) and lists several tasks with their own hours", () => {
+    const { onTasksChange } = mount();
+    fireEvent.click(screen.getByRole("button", { name: /Mon/ }));
+    fireEvent.click(screen.getByRole("button", { name: /Add task/ }));
+    expect(onTasksChange).toHaveBeenCalledWith(expect.any(String), DATES[0], [{ hours: "", description: "" }]);
+  });
+
+  it("edits and removes tasks of a day that already has them", () => {
+    const handlers = { onHoursChange: vi.fn(), onNoteChange: vi.fn(), onFillRest: vi.fn(), onTasksChange: vi.fn() };
+    const line = toGridLines([internalLine()])[0];
+    line.cells[DATES[0]] = { hours: "5", note: "", tasks: [{ hours: "3", description: "Interviews" }, { hours: "2", description: "Offers" }] };
+    render(<TimesheetDayLog days={days} lines={[line]} isReadOnly={false} maxNoteLength={500} {...handlers} />);
+    fireEvent.click(screen.getByRole("button", { name: /Mon/ }));
+    fireEvent.change(screen.getByLabelText("Task 2 hours"), { target: { value: "2.5" } });
+    expect(handlers.onTasksChange).toHaveBeenLastCalledWith(line.key, DATES[0], [{ hours: "3", description: "Interviews" }, { hours: "2.5", description: "Offers" }]);
+    fireEvent.click(screen.getByRole("button", { name: "Remove task 1" }));
+    expect(handlers.onTasksChange).toHaveBeenLastCalledWith(line.key, DATES[0], [{ hours: "2", description: "Offers" }]);
   });
 
   it("is read only for someone else's workspace and says so when there were no punches", () => {

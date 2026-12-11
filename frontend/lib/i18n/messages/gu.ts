@@ -8243,4 +8243,9 @@ export const GUJARATI: Readonly<Record<string, string>> = {
   "Weekly sheet": "સાપ્તાહિક શીટ",
   "What did you work on?": "તમે શેના પર કામ કર્યું?",
   "{minutes} min deducted": "{minutes} મિનિટ કાપ્યા",
+  "Add task": "કાર્ય ઉમેરો",
+  "Describe the task {number}": "કાર્ય {number} વર્ણવો",
+  "Remove task {number}": "કાર્ય {number} દૂર કરો",
+  "Task {number} hours": "કાર્ય {number} કલાક",
+  "{count} tasks: edit them in the Daily log": "{count} કાર્યો: દૈનિક લૉગમાં સંપાદિત કરો",
 };

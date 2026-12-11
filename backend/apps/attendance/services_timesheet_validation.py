@@ -11,7 +11,7 @@ from dataclasses import dataclass, field
 from decimal import Decimal
 
 from apps.accounts.services_lifecycle_status import ATTENDANCE_DATE_PROBLEMS, approved_last_working_days, attendance_date_problem_code
-from apps.attendance.models_timesheet import MAX_DAILY_HOURS, Timesheet
+from apps.attendance.models_timesheet import MAX_DAILY_HOURS, MAX_TASK_DESCRIPTION, MAX_TASKS_PER_DAY, Timesheet
 from apps.attendance.services_timesheet_common import (
     DAILY_WARNING_HOURS, INTERNAL_LABEL, MAX_NOTE_LENGTH, TimesheetError, hours_text, monday_of, parse_hours, today, week_days,
 )
@@ -27,6 +27,7 @@ class LineInput:
     is_internal: bool
     is_billable: bool
     entries: list[Cell] = field(default_factory=list)
+    tasks: dict = field(default_factory=dict)     # date -> [(hours Decimal, description str)]; when present they sum to that day's hours
 
     @property
     def label(self) -> str:
@@ -70,6 +71,30 @@ def _parse_entry(raw, week: set, label: str, errors: list) -> Cell | None:
     return day, hours, note.strip()
 
 
+def _parse_tasks(raw, day, label: str, errors: list) -> list:
+    """The tasks of one day of one row: each a quarter-hour amount and a short description."""
+    if not isinstance(raw, list):
+        errors.append(f'{label}, {_day_text(day)}: tasks must be a list.')
+        return []
+    if len(raw) > MAX_TASKS_PER_DAY:
+        errors.append(f'{label}, {_day_text(day)}: at most {MAX_TASKS_PER_DAY} tasks in a day.')
+        return []
+    tasks = []
+    for item in raw:
+        description = item.get('description') if isinstance(item, dict) else None
+        if not isinstance(item, dict) or not isinstance(description or '', str) or len(description or '') > MAX_TASK_DESCRIPTION:
+            errors.append(f'{label}, {_day_text(day)}: a task description can be at most {MAX_TASK_DESCRIPTION} characters.')
+            continue
+        try:
+            hours = parse_hours(item.get('hours', 0))
+        except TimesheetError as exc:
+            errors.append(f'{label}, {_day_text(day)}: {exc.message}')
+            continue
+        if hours > 0 or (description or '').strip():
+            tasks.append((hours, (description or '').strip()))
+    return tasks
+
+
 def _parse_line(raw, week: set, allowed: dict, errors: list) -> LineInput | None:
     if not isinstance(raw, dict) or not isinstance(raw.get('entries', []), list):
         errors.append('Each row needs a project (or Internal work) and a list of days.')
@@ -87,9 +112,13 @@ def _parse_line(raw, week: set, allowed: dict, errors: list) -> LineInput | None
         cell = _parse_entry(item, week, line.label, errors)
         if cell is None:
             continue
+        tasks = _parse_tasks(item.get('tasks'), cell[0], line.label, errors) if item.get('tasks') else []
+        if tasks:                                       # with tasks, the day's hours are what the tasks add up to
+            cell = (cell[0], sum((hours for hours, _ in tasks), Decimal('0')), cell[2])
+            line.tasks[cell[0]] = tasks
         if cell[0] in seen:
             errors.append(f'{line.label}: {_day_text(cell[0])} appears twice.')
-        elif cell[1] > 0 or cell[2]:
+        elif cell[1] > 0 or cell[2] or tasks:
             seen.add(cell[0])
             line.entries.append(cell)
     return line
@@ -123,6 +152,7 @@ def lines_from_sheet(sheet: Timesheet) -> list[LineInput]:
     for line in sheet.lines.all():
         item = LineInput(found.get(line.assignment_id), line.is_internal, line.is_billable)
         item.entries = [(e.entry_date, e.hours, e.note) for e in line.entries.all()]
+        item.tasks = {e.entry_date: [(t.hours, t.description) for t in e.tasks.all()] for e in line.entries.all() if e.tasks.all()}
         if not line.is_internal and item.assignment is None:
             item.assignment = ProjectAssignment(project_name=line.project_name)   # the row is gone: no dates to check against
         result.append(item)

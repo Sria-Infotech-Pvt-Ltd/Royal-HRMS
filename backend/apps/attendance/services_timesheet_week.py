@@ -105,12 +105,17 @@ def day_context(employee, week_start: datetime.date) -> list[dict]:
     return days
 
 
+def _entry_dict(entry) -> dict:
+    tasks = [{'hours': hours_text(task.hours), 'description': task.description} for task in entry.tasks.all()]
+    return {'hours': hours_text(entry.hours), 'note': entry.note, 'tasks': tasks}
+
+
 def _line_dict(line) -> dict:
     return {
         'id': str(line.pk), 'assignment_id': line.assignment_id, 'project_id': line.project_id, 'project_code': line.project_code,
         'project_name': INTERNAL_LABEL if line.is_internal else line.project_name, 'is_internal': line.is_internal,
         'is_billable': line.is_billable,
-        'entries': {e.entry_date.isoformat(): {'hours': hours_text(e.hours), 'note': e.note} for e in line.entries.all()},
+        'entries': {e.entry_date.isoformat(): _entry_dict(e) for e in line.entries.all()},
     }
 
 
@@ -163,7 +168,7 @@ def _event_dict(event) -> dict:
 def load_sheet(employee, week_start: datetime.date) -> Timesheet | None:
     return (
         Timesheet.objects.select_related('employee', 'approver', 'decided_by')
-        .prefetch_related('lines__entries', 'events__actor')
+        .prefetch_related('lines__entries__tasks', 'events__actor')
         .filter(employee=employee, week_start=week_start).first()
     )
 

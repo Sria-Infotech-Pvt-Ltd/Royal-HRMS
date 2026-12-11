@@ -154,6 +154,28 @@ class TimesheetEntry(models.Model):
         return f'{self.line_id} {self.entry_date}: {self.hours}h'
 
 
+MAX_TASK_DESCRIPTION = 300
+MAX_TASKS_PER_DAY = 20
+
+
+class TimesheetTask(models.Model):
+    """One task done within a day's entry (several per project per day). When an entry has tasks, its hours are the sum of theirs."""
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    entry = models.ForeignKey(TimesheetEntry, on_delete=models.CASCADE, related_name='tasks')
+    position = models.PositiveSmallIntegerField(default=0)
+    hours = models.DecimalField(max_digits=4, decimal_places=2, validators=[MinValueValidator(Decimal('0')), MaxValueValidator(MAX_DAILY_HOURS)])
+    description = models.CharField(max_length=MAX_TASK_DESCRIPTION, blank=True, default='')
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        db_table = 'attendance_timesheet_tasks'
+        ordering = ['position', 'created_at']
+
+    def __str__(self) -> str:
+        return f'{self.entry_id} #{self.position}: {self.hours}h {self.description[:30]}'
+
+
 class TimesheetEvent(models.Model):
     """Append-only. A row is written once and never changed or deleted by the application."""
 

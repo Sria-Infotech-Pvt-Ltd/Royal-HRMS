@@ -8243,4 +8243,9 @@ export const BENGALI: Readonly<Record<string, string>> = {
   "Weekly sheet": "সাপ্তাহিক শিট",
   "What did you work on?": "আপনি কী নিয়ে কাজ করেছেন?",
   "{minutes} min deducted": "{minutes} মিনিট বাদ দেওয়া হয়েছে",
+  "Add task": "কাজ যোগ করুন",
+  "Describe the task {number}": "কাজ {number} বর্ণনা করুন",
+  "Remove task {number}": "কাজ {number} সরান",
+  "Task {number} hours": "কাজ {number} ঘণ্টা",
+  "{count} tasks: edit them in the Daily log": "{count}টি কাজ: দৈনিক লগে সম্পাদনা করুন",
 };

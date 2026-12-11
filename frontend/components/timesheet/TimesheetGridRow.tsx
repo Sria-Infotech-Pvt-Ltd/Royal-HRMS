@@ -43,7 +43,7 @@ export default function TimesheetGridRow({ line, row, days, isReadOnly, maxNoteL
         return (
           <div key={day.date} className="ts-cell" data-off={!isOpenDay(day)}>
             <input
-              className="ts-input" data-cell={`${row}:${column}`} value={entry.hours} inputMode="decimal" placeholder="0" disabled={isReadOnly || !isOpenDay(day)} aria-invalid={isInvalid}
+              className="ts-input" data-cell={`${row}:${column}`} value={entry.hours} inputMode="decimal" placeholder="0" disabled={isReadOnly || !isOpenDay(day) || (entry.tasks ?? []).length > 0} title={(entry.tasks ?? []).length > 0 ? t("{count} tasks: edit them in the Daily log", { count: entry.tasks?.length ?? 0 }) : undefined} aria-invalid={isInvalid}
               aria-label={t("{project} hours on {date}", { project: line.project_name, date: day.date })} onChange={event => onHoursChange(line.key, day.date, event.target.value)}
               onKeyDown={event => onKeyDown(event, row, column)} onFocus={event => event.target.select()}
             />

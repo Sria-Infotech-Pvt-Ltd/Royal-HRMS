@@ -93,7 +93,8 @@ def sheet_snapshot(sheet: Timesheet) -> dict:
             'assignment_id': line.assignment_id, 'project_id': line.project_id, 'project_code': line.project_code,
             'project_name': line.project_name, 'is_internal': line.is_internal, 'is_billable': line.is_billable,
             'entries': [
-                {'date': entry.entry_date.isoformat(), 'hours': hours_text(entry.hours), 'note': entry.note}
+                {'date': entry.entry_date.isoformat(), 'hours': hours_text(entry.hours), 'note': entry.note,
+                 'tasks': [{'hours': hours_text(t.hours), 'description': t.description} for t in entry.tasks.all()]}
                 for entry in line.entries.all().order_by('entry_date')
             ],
         })

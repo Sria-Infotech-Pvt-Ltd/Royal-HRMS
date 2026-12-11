@@ -136,3 +136,13 @@ describe("problemsFromError", () => {
     expect(problemsFromError(null, "Could not save.")).toEqual(["Could not save."]);
   });
 });
+
+describe("tasks in the save payload", () => {
+  it("sends a day's tasks (empty ones left out) and reads them back from the server", () => {
+    const [line] = toGridLines([{ id: "L", assignment_id: null, project_id: null, project_code: "", project_name: "Internal", is_internal: true, is_billable: false,
+      entries: { "2026-11-09": { hours: "5.00", note: "", tasks: [{ hours: "3.00", description: "Interviews" }, { hours: "2.00", description: "Offers" }] } } }]);
+    expect(line.cells["2026-11-09"].tasks).toEqual([{ hours: "3", description: "Interviews" }, { hours: "2", description: "Offers" }]);
+    line.cells["2026-11-09"].tasks?.push({ hours: "", description: "" });
+    expect(toSavePayload([line]).lines[0].entries[0].tasks).toEqual([{ hours: "3.00", description: "Interviews" }, { hours: "2.00", description: "Offers" }]);
+  });
+});

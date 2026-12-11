@@ -8243,4 +8243,9 @@ export const ASSAMESE: Readonly<Record<string, string>> = {
   "Weekly sheet": "সাপ্তাহিক শ্বীট",
   "What did you work on?": "আপুনি কিহৰ ওপৰত কাম কৰিলে?",
   "{minutes} min deducted": "{minutes} মিনিট কটা হৈছে",
+  "Add task": "কাম যোগ কৰক",
+  "Describe the task {number}": "কাম {number}ৰ বিৱৰণ দিয়ক",
+  "Remove task {number}": "কাম {number} আঁতৰাওক",
+  "Task {number} hours": "কাম {number}ৰ ঘণ্টা",
+  "{count} tasks: edit them in the Daily log": "{count}টা কাম: দৈনিক লগত সম্পাদনা কৰক",
 };

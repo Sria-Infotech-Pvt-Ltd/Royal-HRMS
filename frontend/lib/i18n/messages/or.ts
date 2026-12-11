@@ -8243,4 +8243,9 @@ export const ODIA: Readonly<Record<string, string>> = {
   "Weekly sheet": "ସାପ୍ତାହିକ ସିଟ୍",
   "What did you work on?": "ଆପଣ କ'ଣ ଉପରେ କାମ କଲେ?",
   "{minutes} min deducted": "{minutes} ମିନିଟ୍ କଟାଯାଇଛି",
+  "Add task": "କାମ ଯୋଗ କରନ୍ତୁ",
+  "Describe the task {number}": "କାମ {number} ବର୍ଣ୍ଣନା କରନ୍ତୁ",
+  "Remove task {number}": "କାମ {number} ହଟାନ୍ତୁ",
+  "Task {number} hours": "କାମ {number} ଘଣ୍ଟା",
+  "{count} tasks: edit them in the Daily log": "{count} କାମ: ଦୈନିକ ଲଗ୍‌ରେ ସମ୍ପାଦନା କରନ୍ତୁ",
 };

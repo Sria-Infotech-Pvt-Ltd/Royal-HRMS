@@ -8243,4 +8243,9 @@ export const MALAYALAM: Readonly<Record<string, string>> = {
   "Weekly sheet": "പ്രതിവാര ഷീറ്റ്",
   "What did you work on?": "നിങ്ങൾ എന്തിലാണ് പ്രവർത്തിച്ചത്?",
   "{minutes} min deducted": "{minutes} മിനിറ്റ് കുറച്ചു",
+  "Add task": "ജോലി ചേർക്കുക",
+  "Describe the task {number}": "ജോലി {number} വിവരിക്കുക",
+  "Remove task {number}": "ജോലി {number} നീക്കം ചെയ്യുക",
+  "Task {number} hours": "ജോലി {number} മണിക്കൂർ",
+  "{count} tasks: edit them in the Daily log": "{count} ജോലികൾ: ദൈനംദിന ലോഗിൽ എഡിറ്റ് ചെയ്യുക",
 };

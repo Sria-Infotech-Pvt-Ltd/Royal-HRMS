@@ -8243,4 +8243,9 @@ export const URDU: Readonly<Record<string, string>> = {
   "Weekly sheet": "ہفتہ وار شیٹ",
   "What did you work on?": "آپ نے کس پر کام کیا؟",
   "{minutes} min deducted": "{minutes} منٹ کاٹے گئے",
+  "Add task": "کام شامل کریں",
+  "Describe the task {number}": "کام {number} کی تفصیل لکھیں",
+  "Remove task {number}": "کام {number} ہٹائیں",
+  "Task {number} hours": "کام {number} کے گھنٹے",
+  "{count} tasks: edit them in the Daily log": "{count} کام: انہیں روزانہ لاگ میں ترمیم کریں",
 };

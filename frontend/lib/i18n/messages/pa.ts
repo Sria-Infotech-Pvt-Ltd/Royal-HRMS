@@ -8243,4 +8243,9 @@ export const PUNJABI: Readonly<Record<string, string>> = {
   "Weekly sheet": "ਹਫ਼ਤਾਵਾਰੀ ਸ਼ੀਟ",
   "What did you work on?": "ਤੁਸੀਂ ਕਿਸ ਉੱਤੇ ਕੰਮ ਕੀਤਾ?",
   "{minutes} min deducted": "{minutes} ਮਿੰਟ ਕੱਟੇ ਗਏ",
+  "Add task": "ਕੰਮ ਜੋੜੋ",
+  "Describe the task {number}": "ਕੰਮ {number} ਦਾ ਵੇਰਵਾ ਲਿਖੋ",
+  "Remove task {number}": "ਕੰਮ {number} ਹਟਾਓ",
+  "Task {number} hours": "ਕੰਮ {number} ਦੇ ਘੰਟੇ",
+  "{count} tasks: edit them in the Daily log": "{count} ਕੰਮ: ਇਨ੍ਹਾਂ ਨੂੰ ਰੋਜ਼ਾਨਾ ਲੌਗ ਵਿੱਚ ਸੰਪਾਦਿਤ ਕਰੋ",
 };

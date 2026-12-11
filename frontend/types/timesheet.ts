@@ -28,9 +28,16 @@ export interface TimesheetDay {
   break_minutes: number;
 }
 
+/** One task within a day of one row; when a day has tasks, its hours are the sum of theirs. */
+export interface TimesheetTaskItem {
+  hours: string;
+  description: string;
+}
+
 export interface TimesheetCell {
   hours: string;
   note: string;
+  tasks?: TimesheetTaskItem[];
 }
 
 export interface TimesheetLine {
@@ -162,7 +169,7 @@ export interface TimesheetSavePayload {
     assignment_id: number | null;
     is_internal: boolean;
     is_billable: boolean;
-    entries: { date: string; hours: string; note: string }[];
+    entries: { date: string; hours: string; note: string; tasks?: TimesheetTaskItem[] }[];
   }[];
 }
 

@@ -8243,4 +8243,9 @@ export const MARATHI: Readonly<Record<string, string>> = {
   "Weekly sheet": "साप्ताहिक शीट",
   "What did you work on?": "तुम्ही कशावर काम केले?",
   "{minutes} min deducted": "{minutes} मिनिटे वजा केली",
+  "Add task": "काम जोडा",
+  "Describe the task {number}": "काम {number} चे वर्णन करा",
+  "Remove task {number}": "काम {number} काढा",
+  "Task {number} hours": "काम {number} चे तास",
+  "{count} tasks: edit them in the Daily log": "{count} कामे: ती दैनिक लॉगमध्ये संपादित करा",
 };

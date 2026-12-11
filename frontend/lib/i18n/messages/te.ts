@@ -8243,4 +8243,9 @@ export const TELUGU: Readonly<Record<string, string>> = {
   "Weekly sheet": "వారపు షీట్",
   "What did you work on?": "మీరు ఏ పని చేశారు?",
   "{minutes} min deducted": "{minutes} నిమిషాలు తగ్గించబడ్డాయి",
+  "Add task": "పనిని జోడించండి",
+  "Describe the task {number}": "పని {number} ను వివరించండి",
+  "Remove task {number}": "పని {number} ను తొలగించండి",
+  "Task {number} hours": "పని {number} గంటలు",
+  "{count} tasks: edit them in the Daily log": "{count} పనులు: వాటిని రోజువారీ లాగ్‌లో సవరించండి",
 };

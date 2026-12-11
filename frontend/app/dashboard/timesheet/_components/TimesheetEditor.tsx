@@ -102,7 +102,9 @@ export default function TimesheetEditor({ view, isReadOnly: isViewOnly = false, 
         <TimesheetDayLog
           days={view.days} lines={lines} isReadOnly={isReadOnly} maxNoteLength={view.limits.max_note_length}
           onHoursChange={(key, date, hours) => update(key, line => ({ ...line, cells: { ...line.cells, [date]: { note: line.cells[date]?.note ?? "", hours } } }))}
-          onNoteChange={(key, date, note) => update(key, line => ({ ...line, cells: { ...line.cells, [date]: { hours: line.cells[date]?.hours ?? "", note } } }))}
+          onNoteChange={(key, date, note) => update(key, line => ({ ...line, cells: { ...line.cells, [date]: { ...line.cells[date], hours: line.cells[date]?.hours ?? "", note } } }))}
+          onTasksChange={(key, date, tasks) => update(key, line => ({ ...line, cells: { ...line.cells, [date]: {
+            note: line.cells[date]?.note ?? "", tasks, hours: tasks.length > 0 ? formatHours(tasks.reduce((sum, task) => sum + cellHours(task.hours), 0)) : "" } } }))}
           onFillRest={(key, date, hours) => update(key, line => ({ ...line, cells: { ...line.cells, [date]: { note: line.cells[date]?.note ?? "", hours: formatHours(cellHours(line.cells[date]?.hours ?? "") + hours) } } }))}
         />
       )}
