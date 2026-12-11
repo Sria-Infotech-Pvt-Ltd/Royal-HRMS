@@ -1,17 +1,16 @@
 "use client";
 
-import { useState } from "react";
+import { useCallback, useState } from "react";
 import { useFetch } from "@/hooks/useFetch";
+import { useDispatchPayslips } from "@/hooks/useDispatchPayslips";
 import { useRefetchWhileBusy } from "@/hooks/useRefetchWhileBusy";
 import { useResendPayslipEmails } from "@/hooks/useResendPayslipEmails";
 import { useT } from "@/hooks/useI18n";
-import clientApi from "@/lib/clientApi";
 import { API } from "@/lib/api/endpoints";
-import { formatDate } from "@/lib/formatDate";
 import ConfirmModal from "@/components/ConfirmModal";
 import type { EmployeePayslip, PayrollCycle, PayslipEmailSummary } from "@/types/payroll";
 import { formatPayAmount as fmt } from "@/lib/formatMoney";
-import { PayslipEmailBadge, PayslipEmailNotice } from "./PayslipEmails";
+import { PayslipDispatchNotice, PayslipEmailBadge, PayslipEmailNotice } from "./PayslipEmails";
 
 interface Props {
   cycleId: string;
@@ -19,8 +18,9 @@ interface Props {
   onBack: () => void;
 }
 
-// email_summary counts the whole cycle's dispatched payslips, not only this page.
-interface PagedResponse<T> { results: T[]; count: number; email_summary?: PayslipEmailSummary; }
+// email_summary counts the whole cycle's dispatched payslips, not only this page. payslip_emails_enabled: whether dispatch
+// emails the payslips right now (switched off on the server for now; an older server leaves it out, meaning on).
+interface PagedResponse<T> { results: T[]; count: number; email_summary?: PayslipEmailSummary; payslip_emails_enabled?: boolean; }
 
 type SlipStatus = EmployeePayslip["status"];
 
@@ -37,35 +37,22 @@ export default function PayslipsStep({ cycleId, onNext, onBack }: Props) {
   const t = useT();
   const { data: payslipPage, loading, refetch } =
     useFetch<PagedResponse<EmployeePayslip>>(API.payroll.cyclePayslips(cycleId));
-  const { data: cycle } = useFetch<PayrollCycle>(API.payroll.cycle(cycleId));
+  const { data: cycle, refetch: refetchCycle } = useFetch<PayrollCycle>(API.payroll.cycle(cycleId));
+  const reload = useCallback(() => { refetch(); refetchCycle(); }, [refetch, refetchCycle]);
 
-  const [dispatching, setDispatching] = useState(false);
-  const [err, setErr] = useState<string | null>(null);
   const [showConfirm, setShowConfirm] = useState(false);
   const emailSummary = payslipPage?.email_summary;
   useRefetchWhileBusy((emailSummary?.sending ?? 0) > 0, refetch);
   const { resend, isResending, resendError } = useResendPayslipEmails(cycleId, refetch);
+  const { dispatch, isDispatching, dispatchError } = useDispatchPayslips(cycleId, reload);
+  const emailsEnabled = payslipPage?.payslip_emails_enabled !== false;
+  // Dispatched while payslip emails were switched off: every payslip of the cycle is published, none emailed.
+  const isEmailSkipped = (emailSummary?.skipped ?? 0) > 0;
 
   const payslips  = payslipPage?.results ?? [];
   const totalNet  = payslips.reduce((s, p) => s + Number(p.net_pay), 0);
   const allSent   = payslips.length > 0 && payslips.every(p => p.status !== "draft");
   const cycleDispatched = cycle?.status === "query_window_open" || allSent;
-
-  async function dispatch() {
-    setShowConfirm(false);
-    setDispatching(true);
-    setErr(null);
-    try {
-      await clientApi.post(API.payroll.dispatchPayslips(cycleId));
-      refetch();
-    } catch (error: unknown) {
-      const msg = (error as { response?: { data?: { message?: string } } })?.response?.data?.message
-        ?? t("Failed to dispatch payslips.");
-      setErr(msg);
-    } finally {
-      setDispatching(false);
-    }
-  }
 
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 0 }}>
@@ -84,37 +71,31 @@ export default function PayslipsStep({ cycleId, onNext, onBack }: Props) {
           </div>
           <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
             {cycleDispatched ? (
-              <span className="badge badge-success"><i className="ti ti-check" /> {t("Dispatched")}</span>
+              <span className="badge badge-success"><i className="ti ti-check" /> {t(isEmailSkipped ? "Dispatch Completed" : "Dispatched")}</span>
             ) : (
               <button
                 className="btn btn-filled btn-sm"
                 onClick={() => setShowConfirm(true)}
-                disabled={dispatching || payslips.length === 0}
+                disabled={isDispatching || payslips.length === 0}
               >
-                {dispatching
+                {isDispatching
                   ? <><i className="ti ti-loader-2 animate-spin" /> {t("Dispatching…")}</>
                   : <><i className="ti ti-send" /> {t("Dispatch All")}</>}
               </button>
             )}
-            <button className="btn btn-ghost btn-sm" onClick={refetch} aria-label={t("Refresh")}><i className="ti ti-refresh" /></button>
+            <button className="btn btn-ghost btn-sm" onClick={reload} aria-label={t("Refresh")}><i className="ti ti-refresh" /></button>
           </div>
         </div>
 
-        {err && (
+        {dispatchError && (
           <div className="alert alert-error" style={{ margin: "0", borderRadius: 0 }}>
             <i className="ti ti-alert-circle" />
-            <span>{err}</span>
+            <span>{dispatchError}</span>
           </div>
         )}
 
-        {cycleDispatched && (
-          <div className="alert alert-success" style={{ margin: "0", borderRadius: 0 }}>
-            <i className="ti ti-circle-check" />
-            <span>{cycle?.query_window_closes_at ? t("All payslips dispatched. Employees have until {date} to raise queries.", { date: formatDate(cycle.query_window_closes_at) }) : t("All payslips dispatched. Employees have the configured window to raise queries.")}</span>
-          </div>
-        )}
-
-        <PayslipEmailNotice summary={emailSummary} isResending={isResending} resendError={resendError} onResend={resend} />
+        <PayslipDispatchNotice isDispatched={cycleDispatched} isEmailSkipped={isEmailSkipped} queryWindowClosesAt={cycle?.query_window_closes_at} />
+        <PayslipEmailNotice summary={emailSummary} canResend={emailsEnabled} isResending={isResending} resendError={resendError} onResend={resend} />
 
         {/* Only the first load shows the spinner: the list refetches while emails go out. */}
         {loading && !payslipPage ? (
@@ -138,6 +119,8 @@ export default function PayslipsStep({ cycleId, onNext, onBack }: Props) {
               <tbody>
                 {payslips.map(p => {
                   const style = STATUS_STYLE[p.status];
+                  // Its email was skipped (payslip emails switched off): published in the portal only, never emailed.
+                  const isSkipped = p.email_status === "skipped";
                   return (
                     <tr key={p.id}>
                       <td>
@@ -156,12 +139,12 @@ export default function PayslipsStep({ cycleId, onNext, onBack }: Props) {
                       <td style={{ textAlign: "right", fontWeight: 700, color: "var(--success)" }}>{fmt(p.net_pay)}</td>
                       <td>
                         <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-semibold ${style.bg} ${style.text}`}>
-                          {t(style.label)}
+                          {t(isSkipped && p.status === "sent" ? "Dispatched (Internal)" : style.label)}
                         </span>
                       </td>
                       <td><PayslipEmailBadge status={p.email_status} error={p.email_error} /></td>
                       <td style={{ fontSize: 11, color: "var(--on-variant)" }}>
-                        {p.sent_at
+                        {isSkipped ? t("Not sent") : p.sent_at
                           ? new Date(p.sent_at).toLocaleString("en-IN", { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" })
                           : "—"}
                       </td>
@@ -206,12 +189,14 @@ export default function PayslipsStep({ cycleId, onNext, onBack }: Props) {
       {showConfirm && (
         <ConfirmModal
           title={t("Dispatch payslips?")}
-          body={payslips.length === 1
+          body={!emailsEnabled
+            ? t("This will publish this cycle's payslips (total net pay {amount}) in the portal. Email notifications are temporarily disabled, so no email will be sent. Employees will be able to view and query them immediately. This cannot be undone.", { amount: fmt(totalNet) })
+            : payslips.length === 1
             ? t("This will email payslips to all {count} employee in this cycle (total net pay {amount}). Employees will be able to view and query them immediately. This cannot be undone.", { count: payslips.length, amount: fmt(totalNet) })
             : t("This will email payslips to all {count} employees in this cycle (total net pay {amount}). Employees will be able to view and query them immediately. This cannot be undone.", { count: payslips.length, amount: fmt(totalNet) })}
           confirmLabel={t("Dispatch All")}
-          saving={dispatching}
-          onConfirm={dispatch}
+          saving={isDispatching}
+          onConfirm={() => { setShowConfirm(false); dispatch(); }}
           onCancel={() => setShowConfirm(false)}
         />
       )}

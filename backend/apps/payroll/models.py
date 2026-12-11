@@ -716,6 +716,9 @@ class EmployeePayslip(models.Model):
     payslip_pdf = models.FileField(upload_to='payslips/', null=True, blank=True)
     sent_at = models.DateTimeField(null=True, blank=True)
     query_deadline = models.DateTimeField(null=True, blank=True)
+    # When dispatch skipped this payslip's email because payslip emails were switched off (settings.PAYSLIP_EMAIL_ENABLED): the
+    # email was never sent, so the Payslips step shows it as skipped, and it is never sent later (services_payslip_email).
+    email_skipped_at = models.DateTimeField(null=True, blank=True)
     paid_at = models.DateTimeField(null=True, blank=True)
 
     created_at = models.DateTimeField(auto_now_add=True)

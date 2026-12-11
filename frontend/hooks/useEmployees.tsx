@@ -44,6 +44,8 @@ export function useEmployees() {
   const [branch, setBranch] = useState("all");
   const [dept, setDept] = useState("all");
   const [status, setStatus] = useState<"all" | EmployeeStatusFilter>("all");
+  // "all", an employment type (Permanent, Contract...) or "unassigned": the API's ?employee_type=.
+  const [employmentType, setEmploymentType] = useState("all");
   const [exporting, setExporting] = useState(false);
   const [toggling, setToggling] = useState<string | null>(null);
   const [page, setPage] = useState(1);
@@ -59,7 +61,7 @@ export function useEmployees() {
 
   const fetchEmployees = useCallback(async (
     q = "", p = 1,
-    overrides?: { branch?: string; dept?: string; status?: "all" | EmployeeStatusFilter },
+    overrides?: { branch?: string; dept?: string; status?: "all" | EmployeeStatusFilter; employmentType?: string },
   ) => {
     const requestId = ++employeeRequestId.current;
     setLoading(true);
@@ -67,11 +69,13 @@ export function useEmployees() {
     const effBranch = overrides?.branch ?? branch;
     const effDept   = overrides?.dept   ?? dept;
     const effStatus = overrides?.status ?? status;
+    const effType   = overrides?.employmentType ?? employmentType;
     try {
       const params: Record<string, string | number> = { page: p };
       if (q)                  params.search     = q;
       if (effBranch !== "all") params.branch     = effBranch;
       if (effDept   !== "all") params.department = effDept;
+      if (effType   !== "all") params.employee_type = effType;
       Object.assign(params, filterQueryParams(effStatus));
       const { data } = await clientApi.get<{
         data: { results: ApiEmployee[]; count: number; page: number; total_pages: number };
@@ -89,25 +93,26 @@ export function useEmployees() {
     } finally {
       if (requestId === employeeRequestId.current) setLoading(false);
     }
-  }, [branch, dept, status]);
+  }, [branch, dept, status, employmentType]);
 
   // Runs on mount, and again whenever a filter changes (fetchEmployees'
-  // identity changes with branch/dept/status) — always resets to page 1,
-  // keeps the current search term.
+  // identity changes with branch/dept/status/employment type) — always resets
+  // to page 1, keeps the current search term.
   useEffect(() => {
     if (searchRef.current) clearTimeout(searchRef.current);
     fetchEmployees(search, 1);
   }, [fetchEmployees]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // Takes the SAME branch/dept/status filters the table itself uses (not
-  // just branch) so the KPI cards never show a count the filtered table
-  // contradicts — e.g. narrowing to a branch + org unit that has zero
+  // Takes the SAME branch/dept/status/employment-type filters the table itself
+  // uses (not just branch) so the KPI cards never show a count the filtered
+  // table contradicts — e.g. narrowing to a branch + org unit that has zero
   // matching employees now shows 0 on the cards too, not a stale count.
-  const fetchStats = useCallback(async (br: string, dp = "all", st: "all" | EmployeeStatusFilter = "all") => {
+  const fetchStats = useCallback(async (br: string, dp = "all", st: "all" | EmployeeStatusFilter = "all", et = "all") => {
     try {
       const params: Record<string, string> = {};
       if (br !== "all") params.branch = br;
       if (dp !== "all") params.department = dp;
+      if (et !== "all") params.employee_type = et;
       Object.assign(params, filterQueryParams(st, true));
       const { data } = await clientApi.get<{ data: EmployeeStats }>(
         API.employees.stats, { params },
@@ -118,7 +123,7 @@ export function useEmployees() {
     }
   }, []);
 
-  useEffect(() => { fetchStats(branch, dept, status); }, [branch, dept, status, fetchStats]);
+  useEffect(() => { fetchStats(branch, dept, status, employmentType); }, [branch, dept, status, employmentType, fetchStats]);
 
   useEffect(() => {
     const user = getStoredUser();
@@ -150,7 +155,7 @@ export function useEmployees() {
   }
 
   function clearFilters() {
-    setSearch(""); setBranch("all"); setDept("all"); setStatus("all");
+    setSearch(""); setBranch("all"); setDept("all"); setStatus("all"); setEmploymentType("all");
     // fetchEmployees's closure still holds the PRE-clear branch/dept/status
     // (setState above is async/batched, so this call runs before those
     // updates land) — most visibly after an AI Assist filter is applied,
@@ -158,9 +163,10 @@ export function useEmployees() {
     // showing the AI-Assist-filtered rows. Passing explicit overrides
     // (the same mechanism applyFilters already uses) makes this call
     // actually query with "all" instead of the stale values.
-    fetchEmployees("", 1, { branch: "all", dept: "all", status: "all" });
+    fetchEmployees("", 1, { branch: "all", dept: "all", status: "all", employmentType: "all" });
   }
 
+  // AI Assist's answer is a whole new set of filters: it has no employment type, so that resets to all too.
   function applyFilters(result: { status: "all" | EmployeeStatusFilter | null; branch: string | null; dept: string | null; search: string }) {
     const nextStatus = result.status ?? "all";
     const nextBranch = result.branch ?? "all";
@@ -168,8 +174,9 @@ export function useEmployees() {
     setStatus(nextStatus);
     setBranch(nextBranch);
     setDept(nextDept);
+    setEmploymentType("all");
     setSearch(result.search);
-    fetchEmployees(result.search, 1, { branch: nextBranch, dept: nextDept, status: nextStatus });
+    fetchEmployees(result.search, 1, { branch: nextBranch, dept: nextDept, status: nextStatus, employmentType: "all" });
   }
 
   // Downloads the full currently-filtered set (not just the loaded page) as
@@ -182,6 +189,7 @@ export function useEmployees() {
       if (search)          params.search     = search;
       if (branch !== "all") params.branch     = branch;
       if (dept   !== "all") params.department = dept;
+      if (employmentType !== "all") params.employee_type = employmentType;
       Object.assign(params, filterQueryParams(status));
       const { data } = await clientApi.get<{ data: { results: ApiEmployee[] } }>(API.employees.list, { params });
       const rows = data.data?.results ?? [];
@@ -203,7 +211,7 @@ export function useEmployees() {
       setEmployees(prev => prev.map(e =>
         e.id === employee.id ? { ...e, status: isCurrentlyActive ? "inactive" : "active" } : e,
       ));
-      fetchStats(branch, dept, status);
+      refreshStats();
     } catch {
       // silently ignore — employee list state unchanged
     } finally {
@@ -242,13 +250,18 @@ export function useEmployees() {
     },
   ], [empStats, activePct]);
 
+  // The KPI cards again, with every current filter.
+  function refreshStats() {
+    fetchStats(branch, dept, status, employmentType);
+  }
+
   // Refreshes both the table and the KPI cards together with the current
   // filters — used after any action that changes headcount (Hire, Bulk
   // Import, Delete/deactivate) so the cards never go stale until a manual
   // reload.
   function refetchAll() {
     fetchEmployees(search, page);
-    fetchStats(branch, dept, status);
+    refreshStats();
   }
 
   return {
@@ -260,10 +273,12 @@ export function useEmployees() {
     branch, setBranch: handleBranchChange,
     dept, setDept,
     status, setStatus,
+    employmentType, setEmploymentType,
+    hasActiveFilters: !!(search || branch !== "all" || dept !== "all" || status !== "all" || employmentType !== "all"),
     page, totalPages, totalCount,
     branchOptions, deptOptions, stats,
     exporting, toggling,
-    fetchEmployees, fetchStats, refetchAll,
+    fetchEmployees, refreshStats, refetchAll,
     handlePageChange, handleExport, toggleStatus, clearFilters, applyFilters,
   };
 }

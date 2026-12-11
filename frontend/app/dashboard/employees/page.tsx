@@ -139,9 +139,9 @@ function EmployeesPageInner() {
           branch={emp.branch} branchOptions={emp.branchOptions} onBranchChange={emp.setBranch}
           isAdmin={emp.isAdmin} userBranch={emp.userBranch}
           dept={emp.dept} deptOptions={emp.deptOptions} onDeptChange={emp.setDept}
+          employmentType={emp.employmentType} onEmploymentTypeChange={emp.setEmploymentType}
           status={emp.status} statusFilters={STATUS_FILTERS} onStatusChange={emp.setStatus}
-          hasActiveFilters={!!(emp.search || emp.branch !== "all" || emp.dept !== "all" || emp.status !== "all")}
-          onClearFilters={emp.clearFilters}
+          hasActiveFilters={emp.hasActiveFilters} onClearFilters={emp.clearFilters}
           canImport={canCreate} onBulkImport={() => setShowImport(true)}
         />
 
@@ -155,7 +155,8 @@ function EmployeesPageInner() {
           onOpen={open}
           onToggleStatus={emp.toggleStatus}
           onRetry={() => emp.fetchEmployees()}
-          onActionApplied={() => { emp.fetchEmployees(); emp.fetchStats(emp.branch, emp.dept, emp.status); }}
+          onActionApplied={() => { emp.fetchEmployees(); emp.refreshStats(); }}
+          hasActiveFilters={emp.hasActiveFilters} onClearFilters={emp.clearFilters}
         />
 
         <Pagination
@@ -170,7 +171,7 @@ function EmployeesPageInner() {
           onClose={() => { setShowModal(false); setResumeDraftId(null); }}
           onHired={() => {
             emp.fetchEmployees(emp.search, 1);
-            emp.fetchStats(emp.branch, emp.dept, emp.status);
+            emp.refreshStats();
             // The wizard modal closes itself right after this fires (see
             // HireEmployeeModal's own onHired wrapper) — nothing told the
             // user the hire actually succeeded. QA: "after successful
@@ -198,7 +199,7 @@ function EmployeesPageInner() {
       )}
 
       {showImport && (
-        <BulkImportModal onClose={() => setShowImport(false)} onSuccess={() => { emp.fetchEmployees(emp.search, 1); emp.fetchStats(emp.branch, emp.dept, emp.status); }} />
+        <BulkImportModal onClose={() => setShowImport(false)} onSuccess={() => { emp.fetchEmployees(emp.search, 1); emp.refreshStats(); }} />
       )}
 
       {drawerEmployee && (

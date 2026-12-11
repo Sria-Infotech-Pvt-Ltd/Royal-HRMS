@@ -7848,4 +7848,11 @@ export const BENGALI: Readonly<Record<string, string>> = {
   "The server asks for this check, but it is not released yet, so it stays off.": "সার্ভার এই যাচাই চায়, কিন্তু এটি এখনও চালু করা হয়নি, তাই বন্ধ থাকে।",
   "Fixed by the app build: always on.": "অ্যাপ বিল্ড দ্বারা নির্ধারিত: সবসময় চালু।",
   "Fixed by the app build: always off.": "অ্যাপ বিল্ড দ্বারা নির্ধারিত: সবসময় বন্ধ।",
+  "All Employee Types": "সব কর্মচারীর ধরন",
+  "Dispatched (Internal)": "পাঠানো হয়েছে (অভ্যন্তরীণ)",
+  "Dispatch Completed": "পাঠানো সম্পন্ন",
+  "Payslips processed successfully. Email notifications are temporarily disabled. You can continue to mark this payroll as paid.": "বেতন স্লিপ সফলভাবে প্রক্রিয়া করা হয়েছে। ইমেইল বিজ্ঞপ্তি সাময়িকভাবে বন্ধ আছে। আপনি এই বেতন প্রক্রিয়াটি পরিশোধিত চিহ্নিত করতে এগিয়ে যেতে পারেন।",
+  "Employees can view their payslips in the portal and raise queries until {date}.": "কর্মচারীরা পোর্টালে তাদের বেতন স্লিপ দেখতে এবং {date} পর্যন্ত প্রশ্ন জানাতে পারবেন।",
+  "This will publish this cycle's payslips (total net pay {amount}) in the portal. Email notifications are temporarily disabled, so no email will be sent. Employees will be able to view and query them immediately. This cannot be undone.": "এটি এই পর্বের বেতন স্লিপ (মোট নিট বেতন {amount}) পোর্টালে প্রকাশ করবে। ইমেইল বিজ্ঞপ্তি সাময়িকভাবে বন্ধ আছে, তাই কোনো ইমেইল পাঠানো হবে না। কর্মচারীরা তাৎক্ষণিকভাবে সেগুলো দেখতে ও প্রশ্ন জানাতে পারবেন। এটি পূর্বাবস্থায় ফেরানো যাবে না।",
+  "Email notifications are temporarily disabled, so payslip emails cannot be resent now.": "ইমেইল বিজ্ঞপ্তি সাময়িকভাবে বন্ধ আছে, তাই বেতন স্লিপের ইমেইল এখন আবার পাঠানো যাবে না।",
 };

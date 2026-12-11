@@ -7848,4 +7848,11 @@ export const MALAYALAM: Readonly<Record<string, string>> = {
   "The server asks for this check, but it is not released yet, so it stays off.": "സെർവർ ഈ പരിശോധന ആവശ്യപ്പെടുന്നു, പക്ഷേ ഇത് ഇതുവരെ പുറത്തിറക്കിയിട്ടില്ല, അതിനാൽ ഓഫായി തുടരും.",
   "Fixed by the app build: always on.": "ആപ്പ് ബിൽഡ് നിശ്ചയിച്ചത്: എപ്പോഴും ഓൺ.",
   "Fixed by the app build: always off.": "ആപ്പ് ബിൽഡ് നിശ്ചയിച്ചത്: എപ്പോഴും ഓഫ്.",
+  "All Employee Types": "എല്ലാ ജീവനക്കാരുടെ തരങ്ങളും",
+  "Dispatched (Internal)": "അയച്ചു (ആന്തരികം)",
+  "Dispatch Completed": "അയയ്ക്കൽ പൂർത്തിയായി",
+  "Payslips processed successfully. Email notifications are temporarily disabled. You can continue to mark this payroll as paid.": "ശമ്പള സ്ലിപ്പുകൾ വിജയകരമായി പ്രോസസ്സ് ചെയ്തു. ഇമെയിൽ അറിയിപ്പുകൾ താൽക്കാലികമായി പ്രവർത്തനരഹിതമാക്കിയിരിക്കുന്നു. ഈ പേറോൾ നൽകിയതായി അടയാളപ്പെടുത്താൻ നിങ്ങൾക്ക് തുടരാം.",
+  "Employees can view their payslips in the portal and raise queries until {date}.": "ജീവനക്കാർക്ക് പോർട്ടലിൽ അവരുടെ ശമ്പള സ്ലിപ്പുകൾ കാണാനും {date} വരെ സംശയങ്ങൾ ഉന്നയിക്കാനും കഴിയും.",
+  "This will publish this cycle's payslips (total net pay {amount}) in the portal. Email notifications are temporarily disabled, so no email will be sent. Employees will be able to view and query them immediately. This cannot be undone.": "ഇത് ഈ സൈക്കിളിലെ ശമ്പള സ്ലിപ്പുകൾ (ആകെ അറ്റ ശമ്പളം {amount}) പോർട്ടലിൽ പ്രസിദ്ധീകരിക്കും. ഇമെയിൽ അറിയിപ്പുകൾ താൽക്കാലികമായി പ്രവർത്തനരഹിതമാക്കിയിരിക്കുന്നതിനാൽ ഇമെയിലുകളൊന്നും അയയ്ക്കില്ല. ജീവനക്കാർക്ക് ഉടൻ തന്നെ അവ കാണാനും സംശയങ്ങൾ ഉന്നയിക്കാനും കഴിയും. ഇത് പഴയപടിയാക്കാൻ കഴിയില്ല.",
+  "Email notifications are temporarily disabled, so payslip emails cannot be resent now.": "ഇമെയിൽ അറിയിപ്പുകൾ താൽക്കാലികമായി പ്രവർത്തനരഹിതമാക്കിയിരിക്കുന്നതിനാൽ ശമ്പള സ്ലിപ്പ് ഇമെയിലുകൾ ഇപ്പോൾ വീണ്ടും അയയ്ക്കാൻ കഴിയില്ല.",
 };

@@ -1,11 +1,12 @@
 "use client";
 
-// The directory's filter bar, laid out as the reference's `.toolbar`: search, Department, Location, Status,
-// then "Clear filters" (and Bulk Import for those who can hire) on the right. Every control filters the
-// server-side list; scope is enforced by the API regardless of what is shown here.
+// The directory's filter bar, laid out as the reference's `.toolbar`: search, Department, Employee Type, Location,
+// Status, then "Clear filters" (and Bulk Import for those who can hire) on the right. Every control filters the
+// server-side list (all of them together); scope is enforced by the API regardless of what is shown here.
 
 import BranchFilterSelect from "@/components/BranchFilterSelect";
 import { useT } from "@/hooks/useI18n";
+import { EMPLOYMENT_TYPES, UNASSIGNED_EMPLOYMENT_TYPE } from "@/lib/employmentType";
 import type { EmployeeStatusFilter } from "../_data";
 
 interface StatusFilterOption { value: "all" | EmployeeStatusFilter; label: string }
@@ -23,6 +24,9 @@ interface Props {
   dept: string;
   deptOptions: string[];
   onDeptChange: (value: string) => void;
+  /** "all", one of EMPLOYMENT_TYPES, or UNASSIGNED_EMPLOYMENT_TYPE. */
+  employmentType: string;
+  onEmploymentTypeChange: (value: string) => void;
   status: "all" | EmployeeStatusFilter;
   statusFilters: StatusFilterOption[];
   onStatusChange: (value: "all" | EmployeeStatusFilter) => void;
@@ -34,7 +38,7 @@ interface Props {
 
 export default function EmployeeToolbar({
   search, onSearchChange, onSearchSubmit, searching, branch, branchOptions, onBranchChange, isAdmin, userBranch,
-  dept, deptOptions, onDeptChange, status, statusFilters, onStatusChange,
+  dept, deptOptions, onDeptChange, employmentType, onEmploymentTypeChange, status, statusFilters, onStatusChange,
   hasActiveFilters, onClearFilters, canImport, onBulkImport,
 }: Props) {
   const t = useT();
@@ -67,6 +71,13 @@ export default function EmployeeToolbar({
       <select className="sel" value={dept} onChange={event => onDeptChange(event.target.value)} aria-label={t("Department")} suppressHydrationWarning>
         <option value="all">{t("All Departments")}</option>
         {deptOptions.map(name => <option key={name} value={name}>{name}</option>)}
+      </select>
+
+      {/* Employment type, not status: an employee can be Contract and Active, or Permanent and on probation. */}
+      <select className="sel" value={employmentType} onChange={event => onEmploymentTypeChange(event.target.value)} aria-label={t("Employee Type")} suppressHydrationWarning>
+        <option value="all">{t("All Employee Types")}</option>
+        {EMPLOYMENT_TYPES.map(type => <option key={type} value={type}>{t(type)}</option>)}
+        <option value={UNASSIGNED_EMPLOYMENT_TYPE}>{t("Not assigned")}</option>
       </select>
 
       {/* Location — locked to the user's own branch for anyone but system_admin; the backend already

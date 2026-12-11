@@ -7848,4 +7848,11 @@ export const PUNJABI: Readonly<Record<string, string>> = {
   "The server asks for this check, but it is not released yet, so it stays off.": "ਸਰਵਰ ਇਹ ਜਾਂਚ ਮੰਗਦਾ ਹੈ, ਪਰ ਇਹ ਅਜੇ ਜਾਰੀ ਨਹੀਂ ਹੋਈ, ਇਸ ਲਈ ਬੰਦ ਰਹਿੰਦੀ ਹੈ।",
   "Fixed by the app build: always on.": "ਐਪ ਬਿਲਡ ਵੱਲੋਂ ਤੈਅ: ਹਮੇਸ਼ਾ ਚਾਲੂ।",
   "Fixed by the app build: always off.": "ਐਪ ਬਿਲਡ ਵੱਲੋਂ ਤੈਅ: ਹਮੇਸ਼ਾ ਬੰਦ।",
+  "All Employee Types": "ਸਾਰੀਆਂ ਕਰਮਚਾਰੀ ਕਿਸਮਾਂ",
+  "Dispatched (Internal)": "ਭੇਜ ਦਿੱਤੀਆਂ ਗਈਆਂ (ਅੰਦਰੂਨੀ)",
+  "Dispatch Completed": "ਭੇਜਣਾ ਪੂਰਾ ਹੋਇਆ",
+  "Payslips processed successfully. Email notifications are temporarily disabled. You can continue to mark this payroll as paid.": "ਤਨਖਾਹ ਪਰਚੀਆਂ ਸਫਲਤਾਪੂਰਵਕ ਪ੍ਰੋਸੈਸ ਹੋ ਗਈਆਂ। ਈਮੇਲ ਸੂਚਨਾਵਾਂ ਅਸਥਾਈ ਤੌਰ 'ਤੇ ਬੰਦ ਹਨ। ਤੁਸੀਂ ਇਸ ਪੇਰੋਲ ਨੂੰ ਭੁਗਤਾਨ ਹੋਇਆ ਦਰਜ ਕਰਨ ਲਈ ਜਾਰੀ ਰੱਖ ਸਕਦੇ ਹੋ।",
+  "Employees can view their payslips in the portal and raise queries until {date}.": "ਕਰਮਚਾਰੀ ਪੋਰਟਲ ਵਿੱਚ ਆਪਣੀਆਂ ਤਨਖਾਹ ਪਰਚੀਆਂ ਦੇਖ ਸਕਦੇ ਹਨ ਅਤੇ {date} ਤੱਕ ਸਵਾਲ ਉਠਾ ਸਕਦੇ ਹਨ।",
+  "This will publish this cycle's payslips (total net pay {amount}) in the portal. Email notifications are temporarily disabled, so no email will be sent. Employees will be able to view and query them immediately. This cannot be undone.": "ਇਹ ਇਸ ਚੱਕਰ ਦੀਆਂ ਤਨਖਾਹ ਪਰਚੀਆਂ (ਕੁੱਲ ਸ਼ੁੱਧ ਤਨਖਾਹ {amount}) ਪੋਰਟਲ ਵਿੱਚ ਪ੍ਰਕਾਸ਼ਿਤ ਕਰੇਗਾ। ਈਮੇਲ ਸੂਚਨਾਵਾਂ ਅਸਥਾਈ ਤੌਰ 'ਤੇ ਬੰਦ ਹਨ, ਇਸ ਲਈ ਕੋਈ ਈਮੇਲ ਨਹੀਂ ਭੇਜੀ ਜਾਵੇਗੀ। ਕਰਮਚਾਰੀ ਉਨ੍ਹਾਂ ਨੂੰ ਤੁਰੰਤ ਵੇਖ ਸਕਣਗੇ ਅਤੇ ਉਨ੍ਹਾਂ ਬਾਰੇ ਸਵਾਲ ਉਠਾ ਸਕਣਗੇ। ਇਸਨੂੰ ਵਾਪਸ ਨਹੀਂ ਕੀਤਾ ਜਾ ਸਕਦਾ।",
+  "Email notifications are temporarily disabled, so payslip emails cannot be resent now.": "ਈਮੇਲ ਸੂਚਨਾਵਾਂ ਅਸਥਾਈ ਤੌਰ 'ਤੇ ਬੰਦ ਹਨ, ਇਸ ਲਈ ਤਨਖਾਹ ਪਰਚੀਆਂ ਦੀਆਂ ਈਮੇਲਾਂ ਹੁਣ ਦੁਬਾਰਾ ਨਹੀਂ ਭੇਜੀਆਂ ਜਾ ਸਕਦੀਆਂ।",
 };

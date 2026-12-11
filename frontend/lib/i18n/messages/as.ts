@@ -7848,4 +7848,11 @@ export const ASSAMESE: Readonly<Record<string, string>> = {
   "The server asks for this check, but it is not released yet, so it stays off.": "চাৰ্ভাৰে এই পৰীক্ষা বিচাৰে, কিন্তু ই এতিয়াও মুকলি কৰা হোৱা নাই, সেয়ে বন্ধ হৈ থাকে।",
   "Fixed by the app build: always on.": "এপ বিল্ডে নিৰ্ধাৰণ কৰিছে: সদায় অন।",
   "Fixed by the app build: always off.": "এপ বিল্ডে নিৰ্ধাৰণ কৰিছে: সদায় বন্ধ।",
+  "All Employee Types": "সকলো কৰ্মচাৰীৰ প্ৰকাৰ",
+  "Dispatched (Internal)": "পঠোৱা হ’ল (আভ্যন্তৰীণ)",
+  "Dispatch Completed": "পঠোৱা সম্পূৰ্ণ",
+  "Payslips processed successfully. Email notifications are temporarily disabled. You can continue to mark this payroll as paid.": "দৰমহাৰ ছিপ সফলতাৰে প্ৰক্ৰিয়াকৰণ কৰা হ’ল। ইমেইল জাননী সাময়িকভাৱে বন্ধ আছে। আপুনি এই পে’ৰ’লক পৰিশোধ কৰা বুলি চিহ্নিত কৰিবলৈ আগবাঢ়িব পাৰে।",
+  "Employees can view their payslips in the portal and raise queries until {date}.": "কৰ্মচাৰীসকলে পৰ্টেলত তেওঁলোকৰ দৰমহাৰ ছিপ চাব পাৰে আৰু {date} লৈকে প্ৰশ্ন উত্থাপন কৰিব পাৰে।",
+  "This will publish this cycle's payslips (total net pay {amount}) in the portal. Email notifications are temporarily disabled, so no email will be sent. Employees will be able to view and query them immediately. This cannot be undone.": "ই এই চক্ৰৰ দৰমহাৰ ছিপ (মুঠ নিট দৰমহা {amount}) পৰ্টেলত প্ৰকাশ কৰিব। ইমেইল জাননী সাময়িকভাৱে বন্ধ আছে, সেয়েহে কোনো ইমেইল পঠোৱা নহ’ব। কৰ্মচাৰীসকলে তৎক্ষণাত সেইবোৰ চাব আৰু প্ৰশ্ন কৰিব পাৰিব। ইয়াক পূৰ্বাৱস্থালৈ ঘূৰাব নোৱাৰি।",
+  "Email notifications are temporarily disabled, so payslip emails cannot be resent now.": "ইমেইল জাননী সাময়িকভাৱে বন্ধ আছে, সেয়েহে দৰমহাৰ ছিপৰ ইমেইল এতিয়া পুনৰ পঠিয়াব নোৱাৰি।",
 };

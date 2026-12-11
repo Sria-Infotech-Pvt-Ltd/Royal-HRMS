@@ -7848,4 +7848,11 @@ export const KANNADA: Readonly<Record<string, string>> = {
   "The server asks for this check, but it is not released yet, so it stays off.": "ಸರ್ವರ್ ಈ ಪರಿಶೀಲನೆಯನ್ನು ಕೇಳುತ್ತದೆ, ಆದರೆ ಇದು ಇನ್ನೂ ಬಿಡುಗಡೆಯಾಗಿಲ್ಲ, ಆದ್ದರಿಂದ ಆಫ್ ಆಗಿಯೇ ಇರುತ್ತದೆ.",
   "Fixed by the app build: always on.": "ಆ್ಯಪ್ ಬಿಲ್ಡ್‌ನಿಂದ ನಿಗದಿ: ಯಾವಾಗಲೂ ಆನ್.",
   "Fixed by the app build: always off.": "ಆ್ಯಪ್ ಬಿಲ್ಡ್‌ನಿಂದ ನಿಗದಿ: ಯಾವಾಗಲೂ ಆಫ್.",
+  "All Employee Types": "ಎಲ್ಲಾ ಉದ್ಯೋಗಿ ಪ್ರಕಾರಗಳು",
+  "Dispatched (Internal)": "ರವಾನಿಸಲಾಗಿದೆ (ಆಂತರಿಕ)",
+  "Dispatch Completed": "ರವಾನೆ ಪೂರ್ಣಗೊಂಡಿದೆ",
+  "Payslips processed successfully. Email notifications are temporarily disabled. You can continue to mark this payroll as paid.": "ವೇತನ ಚೀಟಿಗಳನ್ನು ಯಶಸ್ವಿಯಾಗಿ ಸಂಸ್ಕರಿಸಲಾಗಿದೆ. ಇಮೇಲ್ ಅಧಿಸೂಚನೆಗಳನ್ನು ತಾತ್ಕಾಲಿಕವಾಗಿ ನಿಷ್ಕ್ರಿಯಗೊಳಿಸಲಾಗಿದೆ. ಈ ಪೇರೋಲ್ ಅನ್ನು ಪಾವತಿಸಲಾಗಿದೆ ಎಂದು ಗುರುತಿಸಲು ನೀವು ಮುಂದುವರಿಯಬಹುದು.",
+  "Employees can view their payslips in the portal and raise queries until {date}.": "ಉದ್ಯೋಗಿಗಳು ಪೋರ್ಟಲ್‌ನಲ್ಲಿ ತಮ್ಮ ವೇತನ ಚೀಟಿಗಳನ್ನು ನೋಡಬಹುದು ಮತ್ತು {date} ವರೆಗೆ ಪ್ರಶ್ನೆಗಳನ್ನು ಎತ್ತಬಹುದು.",
+  "This will publish this cycle's payslips (total net pay {amount}) in the portal. Email notifications are temporarily disabled, so no email will be sent. Employees will be able to view and query them immediately. This cannot be undone.": "ಇದು ಈ ಅವಧಿಯ ವೇತನ ಚೀಟಿಗಳನ್ನು (ಒಟ್ಟು ನಿವ್ವಳ ವೇತನ {amount}) ಪೋರ್ಟಲ್‌ನಲ್ಲಿ ಪ್ರಕಟಿಸುತ್ತದೆ. ಇಮೇಲ್ ಅಧಿಸೂಚನೆಗಳನ್ನು ತಾತ್ಕಾಲಿಕವಾಗಿ ನಿಷ್ಕ್ರಿಯಗೊಳಿಸಲಾಗಿದೆ, ಆದ್ದರಿಂದ ಯಾವುದೇ ಇಮೇಲ್ ಕಳುಹಿಸಲಾಗುವುದಿಲ್ಲ. ಉದ್ಯೋಗಿಗಳು ಅವುಗಳನ್ನು ತಕ್ಷಣ ವೀಕ್ಷಿಸಬಹುದು ಮತ್ತು ಪ್ರಶ್ನಿಸಬಹುದು. ಇದನ್ನು ಹಿಂತಿರುಗಿಸಲು ಸಾಧ್ಯವಿಲ್ಲ.",
+  "Email notifications are temporarily disabled, so payslip emails cannot be resent now.": "ಇಮೇಲ್ ಅಧಿಸೂಚನೆಗಳನ್ನು ತಾತ್ಕಾಲಿಕವಾಗಿ ನಿಷ್ಕ್ರಿಯಗೊಳಿಸಲಾಗಿದೆ, ಆದ್ದರಿಂದ ವೇತನ ಚೀಟಿ ಇಮೇಲ್‌ಗಳನ್ನು ಈಗ ಮರುಕಳುಹಿಸಲು ಸಾಧ್ಯವಿಲ್ಲ.",
 };

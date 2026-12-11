@@ -74,7 +74,9 @@ class EmailStatusTests(PayslipEmailTestBase):
         self.assertEqual(rows['PEC001']['email_status'], 'not_sent')
         self.assertEqual(rows['PED001']['email_status'], 'sending')
         self.assertIsNone(rows[draft.employee.employee_id]['email_status'])
-        self.assertEqual(summary, {'sent': 1, 'failed': 1, 'sending': 1, 'not_sent': 1, 'no_email': 0, 'latest_error': REFUSED})
+        self.assertEqual(summary, {
+            'sent': 1, 'failed': 1, 'sending': 1, 'not_sent': 1, 'no_email': 0, 'skipped': 0, 'latest_error': REFUSED,
+        })
 
     def test_an_email_for_another_pay_period_does_not_count(self):
         self._log(self.emp_c, EmailLog.STATUS_SENT, period='01-01-2026 – 31-01-2026')

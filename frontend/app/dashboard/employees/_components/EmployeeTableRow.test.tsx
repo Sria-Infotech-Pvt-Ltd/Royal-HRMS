@@ -159,3 +159,20 @@ describe("Employees list > the Resend invite button", () => {
     expect(screen.queryByRole("button", { name: /Resend invite/ })).toBeNull();
   });
 });
+
+describe("Employees list > the Employment Type column", () => {
+  // Employee | Position | Department | Employment Type | Location | Status | Joined | Reporting Manager | Action
+  const typeCell = () => document.querySelector(".tr")?.children[3];
+
+  it("shows the employment type after Department, apart from the status and probation", () => {
+    mount(person({ employeeType: "Contract", status: "active", awaitingActivation: false, employmentStatus: "probation" }));
+    expect(typeCell()?.textContent).toBe("Contract");
+    expect(screen.getByText("Active")).toBeTruthy();
+    expect(screen.getByText("On probation")).toBeTruthy();
+  });
+
+  it("says Not assigned when no employment type was chosen", () => {
+    mount(person({ employeeType: "", reportingManagerName: "Test Manager" }));
+    expect(typeCell()?.textContent).toBe("Not assigned");
+  });
+});

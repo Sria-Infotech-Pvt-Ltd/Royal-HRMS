@@ -7848,4 +7848,11 @@ export const URDU: Readonly<Record<string, string>> = {
   "The server asks for this check, but it is not released yet, so it stays off.": "سرور یہ جانچ مانگتا ہے، لیکن یہ ابھی جاری نہیں ہوئی، اس لیے بند رہتی ہے۔",
   "Fixed by the app build: always on.": "ایپ بلڈ کے ذریعے مقرر: ہمیشہ آن۔",
   "Fixed by the app build: always off.": "ایپ بلڈ کے ذریعے مقرر: ہمیشہ بند۔",
+  "All Employee Types": "ملازمین کی تمام اقسام",
+  "Dispatched (Internal)": "بھیج دی گئیں (اندرونی)",
+  "Dispatch Completed": "ترسیل مکمل",
+  "Payslips processed successfully. Email notifications are temporarily disabled. You can continue to mark this payroll as paid.": "تنخواہ کی پرچیاں کامیابی سے پروسیس ہو گئیں۔ ای میل اطلاعات عارضی طور پر بند ہیں۔ آپ اس پے رول کو ادا شدہ نشان زد کرنے کے لیے آگے بڑھ سکتے ہیں۔",
+  "Employees can view their payslips in the portal and raise queries until {date}.": "ملازمین پورٹل میں اپنی تنخواہ کی پرچیاں دیکھ سکتے ہیں اور {date} تک سوالات اٹھا سکتے ہیں۔",
+  "This will publish this cycle's payslips (total net pay {amount}) in the portal. Email notifications are temporarily disabled, so no email will be sent. Employees will be able to view and query them immediately. This cannot be undone.": "یہ اس سائیکل کی تنخواہ کی پرچیاں (کل خالص تنخواہ {amount}) پورٹل میں شائع کرے گا۔ ای میل اطلاعات عارضی طور پر بند ہیں، اس لیے کوئی ای میل نہیں بھیجی جائے گی۔ ملازمین انہیں فوراً دیکھ سکیں گے اور ان پر سوال اٹھا سکیں گے۔ اسے واپس نہیں کیا جا سکتا۔",
+  "Email notifications are temporarily disabled, so payslip emails cannot be resent now.": "ای میل اطلاعات عارضی طور پر بند ہیں، اس لیے تنخواہ کی پرچیوں کی ای میلز ابھی دوبارہ نہیں بھیجی جا سکتیں۔",
 };

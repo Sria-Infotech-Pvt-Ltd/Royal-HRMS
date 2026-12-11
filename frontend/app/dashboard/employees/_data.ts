@@ -64,6 +64,8 @@ export interface Employee {
   onboardingStage?: OnboardingStage;
   /** "probation" | "confirmed" — flipped exactly once by the Confirmation action. */
   employmentStatus: string;
+  /** Employment type (Permanent, Contract...; blank when none was chosen). Separate from `status` and `employmentStatus`. */
+  employeeType?: string;
   confirmationDate: string | null;
   /** Reporting manager's name, or null when there isn't one (see noManagerByDesign for why). */
   reportingManagerName?: string | null;
@@ -546,6 +548,7 @@ export interface ApiEmployee extends EmployeeLifecycle {
   department: string; designation: string; branch: string;
   date_of_joining: string; is_active: boolean; status: string;
   employment_status?: string;
+  employee_type?: string;
   confirmation_date?: string | null;
   reporting_manager?: { id: string | null; uuid: string | null; name: string | null } | null;
   last_working_day?: string | null;
@@ -582,6 +585,7 @@ export function apiToEmployee(u: ApiEmployee): Employee {
     accountLocked: u.account_locked === true,
     onboardingStage: u.onboarding_stage,
     employmentStatus: u.employment_status || "probation",
+    employeeType: u.employee_type ?? "",
     confirmationDate: u.confirmation_date ?? null,
     reportingManagerName: u.reporting_manager?.name ?? null,
     // Key absent (not just null) is the backend's "this is a manager, N/A" signal.

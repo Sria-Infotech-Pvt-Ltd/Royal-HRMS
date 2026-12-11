@@ -103,6 +103,10 @@ export default function EmployeeTableRow({ employee: e, canEditOnboarding, canEd
         <div className="text-[13.5px] font-semibold" style={{ color: "var(--ink)" }}>{e.orgUnitName || e.department || "—"}</div>
         {e.orgUnitParentName && <div className="u">{e.orgUnitParentName}</div>}
       </div>
+      {/* Employment type (Permanent, Contract...): kept apart from the Status column and from probation. */}
+      <div className="text-[13px] whitespace-nowrap" style={{ color: "var(--ink)" }}>
+        {e.employeeType ? t(e.employeeType) : <span style={{ color: "var(--faint)" }}>{t("Not assigned")}</span>}
+      </div>
       <div className="text-[13px] whitespace-nowrap" style={{ color: "var(--ink)" }}>
         {e.location || <span style={{ color: "var(--faint)" }}>—</span>}
       </div>

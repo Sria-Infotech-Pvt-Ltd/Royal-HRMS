@@ -7848,4 +7848,11 @@ export const ODIA: Readonly<Record<string, string>> = {
   "The server asks for this check, but it is not released yet, so it stays off.": "ସର୍ଭର ଏହି ଯାଞ୍ଚ ଚାହେଁ, କିନ୍ତୁ ଏହା ଏପର୍ଯ୍ୟନ୍ତ ଜାରି ହୋଇନାହିଁ, ତେଣୁ ବନ୍ଦ ରହେ।",
   "Fixed by the app build: always on.": "ଆପ୍ ବିଲ୍ଡ ଦ୍ୱାରା ସ୍ଥିର: ସର୍ବଦା ଚାଲୁ।",
   "Fixed by the app build: always off.": "ଆପ୍ ବିଲ୍ଡ ଦ୍ୱାରା ସ୍ଥିର: ସର୍ବଦା ବନ୍ଦ।",
+  "All Employee Types": "ସମସ୍ତ କର୍ମଚାରୀ ପ୍ରକାର",
+  "Dispatched (Internal)": "ପଠାଗଲା (ଆଭ୍ୟନ୍ତରୀଣ)",
+  "Dispatch Completed": "ପଠାଇବା ସମ୍ପୂର୍ଣ୍ଣ",
+  "Payslips processed successfully. Email notifications are temporarily disabled. You can continue to mark this payroll as paid.": "ଦରମା ସ୍ଲିପ୍ ସଫଳତାର ସହ ପ୍ରକ୍ରିୟାକରଣ ହେଲା। ଇମେଲ୍ ବିଜ୍ଞପ୍ତି ଅସ୍ଥାୟୀ ଭାବେ ବନ୍ଦ ଅଛି। ଆପଣ ଏହି ପେରୋଲକୁ ପ୍ରଦତ୍ତ ଚିହ୍ନିତ କରିବାକୁ ଜାରି ରଖିପାରିବେ।",
+  "Employees can view their payslips in the portal and raise queries until {date}.": "କର୍ମଚାରୀମାନେ ପୋର୍ଟାଲରେ ସେମାନଙ୍କ ଦରମା ସ୍ଲିପ୍ ଦେଖିପାରିବେ ଏବଂ {date} ପର୍ଯ୍ୟନ୍ତ ପ୍ରଶ୍ନ ଉଠାଇପାରିବେ।",
+  "This will publish this cycle's payslips (total net pay {amount}) in the portal. Email notifications are temporarily disabled, so no email will be sent. Employees will be able to view and query them immediately. This cannot be undone.": "ଏହା ଏହି ଚକ୍ରର ଦରମା ସ୍ଲିପ୍ (ମୋଟ ନିଟ୍ ଦରମା {amount}) ପୋର୍ଟାଲରେ ପ୍ରକାଶ କରିବ। ଇମେଲ୍ ବିଜ୍ଞପ୍ତି ଅସ୍ଥାୟୀ ଭାବେ ବନ୍ଦ ଅଛି, ତେଣୁ କୌଣସି ଇମେଲ୍ ପଠାଯିବ ନାହିଁ। କର୍ମଚାରୀମାନେ ତୁରନ୍ତ ସେଗୁଡ଼ିକ ଦେଖି ପ୍ରଶ୍ନ କରିପାରିବେ। ଏହାକୁ ପୂର୍ବବତ୍ କରାଯାଇପାରିବ ନାହିଁ।",
+  "Email notifications are temporarily disabled, so payslip emails cannot be resent now.": "ଇମେଲ୍ ବିଜ୍ଞପ୍ତି ଅସ୍ଥାୟୀ ଭାବେ ବନ୍ଦ ଅଛି, ତେଣୁ ଦରମା ସ୍ଲିପ୍ ଇମେଲ୍ ଏବେ ପୁଣି ପଠାଯାଇପାରିବ ନାହିଁ।",
 };

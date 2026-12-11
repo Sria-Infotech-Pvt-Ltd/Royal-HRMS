@@ -7848,4 +7848,11 @@ export const TELUGU: Readonly<Record<string, string>> = {
   "The server asks for this check, but it is not released yet, so it stays off.": "సర్వర్ ఈ తనిఖీని కోరుతోంది, కానీ ఇది ఇంకా విడుదల కాలేదు, కాబట్టి ఆఫ్‌లోనే ఉంటుంది.",
   "Fixed by the app build: always on.": "యాప్ బిల్డ్ ద్వారా స్థిరం: ఎల్లప్పుడూ ఆన్.",
   "Fixed by the app build: always off.": "యాప్ బిల్డ్ ద్వారా స్థిరం: ఎల్లప్పుడూ ఆఫ్.",
+  "All Employee Types": "అన్ని ఉద్యోగి రకాలు",
+  "Dispatched (Internal)": "పంపబడింది (అంతర్గతం)",
+  "Dispatch Completed": "పంపడం పూర్తయింది",
+  "Payslips processed successfully. Email notifications are temporarily disabled. You can continue to mark this payroll as paid.": "పేస్లిప్‌లు విజయవంతంగా ప్రాసెస్ చేయబడ్డాయి. ఈమెయిల్ నోటిఫికేషన్‌లు తాత్కాలికంగా నిలిపివేయబడ్డాయి. మీరు ఈ పేరోల్‌ను చెల్లించినట్లు గుర్తించడానికి కొనసాగవచ్చు.",
+  "Employees can view their payslips in the portal and raise queries until {date}.": "ఉద్యోగులు పోర్టల్‌లో తమ పేస్లిప్‌లను చూడవచ్చు మరియు {date} వరకు సందేహాలు లేవనెత్తవచ్చు.",
+  "This will publish this cycle's payslips (total net pay {amount}) in the portal. Email notifications are temporarily disabled, so no email will be sent. Employees will be able to view and query them immediately. This cannot be undone.": "ఇది ఈ సైకిల్ పేస్లిప్‌లను (మొత్తం నికర జీతం {amount}) పోర్టల్‌లో ప్రచురిస్తుంది. ఈమెయిల్ నోటిఫికేషన్‌లు తాత్కాలికంగా నిలిపివేయబడ్డాయి, కాబట్టి ఏ ఈమెయిల్ పంపబడదు. ఉద్యోగులు వెంటనే వాటిని చూడగలరు మరియు సందేహాలు లేవనెత్తగలరు. దీనిని రద్దు చేయలేరు.",
+  "Email notifications are temporarily disabled, so payslip emails cannot be resent now.": "ఈమెయిల్ నోటిఫికేషన్‌లు తాత్కాలికంగా నిలిపివేయబడ్డాయి, కాబట్టి పేస్లిప్ ఈమెయిల్‌లను ఇప్పుడు మళ్లీ పంపలేరు.",
 };

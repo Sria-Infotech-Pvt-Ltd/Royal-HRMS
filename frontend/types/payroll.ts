@@ -299,8 +299,9 @@ export interface EmployeePayslip {
 }
 
 /** Whether a dispatched payslip's email went out: sent, refused by the mail server, still going out, never tried
- *  (to be resent), or the employee has no email address. */
-export type PayslipEmailStatus = "sent" | "failed" | "sending" | "not_sent" | "no_email";
+ *  (to be resent), the employee has no email address, or skipped (dispatched while payslip emails were switched off:
+ *  never sent, and never sent later). */
+export type PayslipEmailStatus = "sent" | "failed" | "sending" | "not_sent" | "no_email" | "skipped";
 
 /** A cycle's dispatched payslips counted per email status, with the mail server's reason for the latest refusal. */
 export interface PayslipEmailSummary {
@@ -309,6 +310,7 @@ export interface PayslipEmailSummary {
   sending: number;
   not_sent: number;
   no_email: number;
+  skipped: number;
   latest_error: string;
 }
 

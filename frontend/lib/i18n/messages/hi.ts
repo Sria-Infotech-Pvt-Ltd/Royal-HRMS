@@ -7848,4 +7848,11 @@ export const HINDI: Readonly<Record<string, string>> = {
   "The server asks for this check, but it is not released yet, so it stays off.": "सर्वर यह जाँच माँगता है, लेकिन यह अभी जारी नहीं हुई है, इसलिए बंद रहती है।",
   "Fixed by the app build: always on.": "ऐप बिल्ड द्वारा तय: हमेशा चालू।",
   "Fixed by the app build: always off.": "ऐप बिल्ड द्वारा तय: हमेशा बंद।",
+  "All Employee Types": "सभी कर्मचारी प्रकार",
+  "Dispatched (Internal)": "भेजा गया (आंतरिक)",
+  "Dispatch Completed": "प्रेषण पूर्ण",
+  "Payslips processed successfully. Email notifications are temporarily disabled. You can continue to mark this payroll as paid.": "वेतन पर्चियाँ सफलतापूर्वक संसाधित हो गईं। ईमेल सूचनाएँ अस्थायी रूप से बंद हैं। आप इस पेरोल को भुगतान किया गया चिह्नित करने के लिए आगे बढ़ सकते हैं।",
+  "Employees can view their payslips in the portal and raise queries until {date}.": "कर्मचारी पोर्टल में अपनी वेतन पर्चियाँ देख सकते हैं और {date} तक प्रश्न उठा सकते हैं।",
+  "This will publish this cycle's payslips (total net pay {amount}) in the portal. Email notifications are temporarily disabled, so no email will be sent. Employees will be able to view and query them immediately. This cannot be undone.": "यह इस चक्र की वेतन पर्चियाँ (कुल निवल वेतन {amount}) पोर्टल में प्रकाशित करेगा। ईमेल सूचनाएँ अस्थायी रूप से बंद हैं, इसलिए कोई ईमेल नहीं भेजा जाएगा। कर्मचारी उन्हें तुरंत देख सकेंगे और उन पर प्रश्न उठा सकेंगे। इसे पूर्ववत नहीं किया जा सकता।",
+  "Email notifications are temporarily disabled, so payslip emails cannot be resent now.": "ईमेल सूचनाएँ अस्थायी रूप से बंद हैं, इसलिए वेतन पर्चियों के ईमेल अभी दोबारा नहीं भेजे जा सकते।",
 };

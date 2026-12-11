@@ -1,11 +1,8 @@
 import logging
 from collections import defaultdict
-from datetime import timedelta
 from decimal import Decimal, InvalidOperation
 
 from django.db import models as django_models
-from django.db import transaction
-from django.utils import timezone
 from django.shortcuts import get_object_or_404
 from django.http import HttpResponse
 from rest_framework.views import APIView
@@ -15,7 +12,6 @@ from core.permissions import HasCompletedOnboardingStatus
 from core.responses import success, error, get_client_ip
 from core.pagination import paginate, paginated_data
 from core.permissions import has_perm as _has_perm
-from apps.accounts.models import AuditLog
 from apps.branch.models import Branch
 from apps.payroll.models import (
     PayrollCycle,
@@ -23,9 +19,8 @@ from apps.payroll.models import (
     PayrollSettings,
 )
 from apps.payroll.serializers import EmployeePayslipSerializer
-from apps.payroll.notifications import notify_payslips_dispatched
-from apps.payroll.services_committee import dispatch_block_reason
-from apps.payroll.services_payslip_email import NOT_DISPATCHED, cycle_email_report
+from apps.payroll.services_payslip_dispatch import DispatchRefused, dispatch_payslips
+from apps.payroll.services_payslip_email import NOT_DISPATCHED, cycle_email_report, payslip_emails_enabled
 from apps.payroll.views.shared import _is_admin
 from apps.payroll.views.employee_salary import _resolve_employee
 
@@ -98,6 +93,9 @@ class CyclePayslipListView(APIView):
             row.update(email_statuses.get(payslip.pk, NOT_DISPATCHED))
         data = paginated_data(paginator, page_obj, rows)
         data['email_summary'] = email_summary
+        # Whether dispatch emails the payslips right now (PAYSLIP_EMAIL_ENABLED): the step words its confirmation and offers
+        # "Resend emails" accordingly.
+        data['payslip_emails_enabled'] = payslip_emails_enabled()
         return success('Payslips retrieved.', data)
 
 
@@ -350,7 +348,8 @@ class ReferralBonusSummaryForCycleView(APIView):
 
 
 class DispatchPayslipsView(APIView):
-    """Mark all draft payslips in a cycle as sent and open the query window."""
+    """Publish all draft payslips of a cycle to their employees and open the query window (services_payslip_dispatch). While
+    payslip emails are switched off (PAYSLIP_EMAIL_ENABLED) nobody is emailed and the answer says so."""
 
     permission_classes = [IsAuthenticated]
 
@@ -359,48 +358,21 @@ class DispatchPayslipsView(APIView):
             return error('Only HR admin can dispatch payslips.', http_status=403)
 
         cycle = get_object_or_404(PayrollCycle, pk=cycle_pk)
-        if cycle.status != PayrollCycle.STATUS_PAYSLIPS_GENERATED:
-            return error('Payslips must be generated before dispatching.')
-        # Payroll committee (L1) gate: the only way out of payslips_generated, so the salary transfer and "mark as paid" are
-        # gated by it too (services_committee.py).
-        committee_block = dispatch_block_reason(cycle)
-        if committee_block:
-            return error(committee_block, http_status=409)
-
-        settings_obj = PayrollSettings.objects.first()
-        window_hours = settings_obj.employee_query_window_hours if settings_obj else 24
-
-        now = timezone.now()
-        deadline = now + timedelta(hours=window_hours)
-
-        dispatched_ids = list(cycle.payslips.filter(status=EmployeePayslip.STATUS_DRAFT).values_list('id', flat=True))
-        with transaction.atomic():
-            EmployeePayslip.objects.filter(pk__in=dispatched_ids).update(
-                status=EmployeePayslip.STATUS_SENT,
-                sent_at=now,
-                query_deadline=deadline,
-            )
-            cycle.status = PayrollCycle.STATUS_QUERY_WINDOW_OPEN
-            cycle.query_window_closes_at = deadline
-            cycle.save(update_fields=['status', 'query_window_closes_at', 'updated_at'])
-            AuditLog.objects.create(
-                user=request.user, action='payslips_dispatched', module='payroll', object_id=str(cycle.id),
-                branch=cycle.branch.branch_name if cycle.branch else '',
-                changes={'payslip_count': len(dispatched_ids), 'query_deadline': deadline.isoformat(),
-                         'emailed_with_pdf_attached': True},
-                ip_address=get_client_ip(request),
-            )
-            # Each employee: a bell notice now, and an email with their payslip PDF attached once this commits.
-            notify_payslips_dispatched(dispatched_ids)
+        try:
+            result = dispatch_payslips(cycle.pk, request.user, get_client_ip(request))
+        except DispatchRefused as refused:
+            return error(str(refused), http_status=refused.http_status)
 
         logger.info(
-            'Payslips dispatched for cycle %s by %s. Query window closes %s',
-            cycle_pk, request.user.email, deadline,
+            'Payslips dispatched for cycle %s by user %s (emailed: %s). Query window closes %s',
+            cycle_pk, request.user.pk, result.is_emailed, result.query_deadline,
         )
-        return success(
-            f'Payslips dispatched. Employee query window closes at {deadline.strftime("%Y-%m-%d %H:%M UTC")}.',
-            {'query_deadline': deadline},
+        closes = f'Employee query window closes at {result.query_deadline.strftime("%Y-%m-%d %H:%M UTC")}.'
+        message = (
+            f'Payslips dispatched. {closes}' if result.is_emailed
+            else f'Payslips processed. Email notifications are temporarily disabled, so no email was sent. {closes}'
         )
+        return success(message, {'query_deadline': result.query_deadline, 'emails_sent': result.is_emailed})
 
 
 def _payslip_block(user):

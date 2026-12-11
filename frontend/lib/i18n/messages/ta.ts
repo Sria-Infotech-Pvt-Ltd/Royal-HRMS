@@ -7848,4 +7848,11 @@ export const TAMIL: Readonly<Record<string, string>> = {
   "The server asks for this check, but it is not released yet, so it stays off.": "சர்வர் இந்தச் சரிபார்ப்பைக் கேட்கிறது, ஆனால் இது இன்னும் வெளியிடப்படவில்லை, எனவே நிறுத்தப்பட்டே இருக்கும்.",
   "Fixed by the app build: always on.": "செயலி உருவாக்கத்தால் நிர்ணயிக்கப்பட்டது: எப்போதும் இயக்கத்தில்.",
   "Fixed by the app build: always off.": "செயலி உருவாக்கத்தால் நிர்ணயிக்கப்பட்டது: எப்போதும் நிறுத்தத்தில்.",
+  "All Employee Types": "அனைத்து ஊழியர் வகைகளும்",
+  "Dispatched (Internal)": "அனுப்பப்பட்டது (உள்ளக)",
+  "Dispatch Completed": "அனுப்புதல் முடிந்தது",
+  "Payslips processed successfully. Email notifications are temporarily disabled. You can continue to mark this payroll as paid.": "சம்பளச் சீட்டுகள் வெற்றிகரமாகச் செயலாக்கப்பட்டன. மின்னஞ்சல் அறிவிப்புகள் தற்காலிகமாக முடக்கப்பட்டுள்ளன. இந்தச் சம்பளப் பட்டியலை வழங்கப்பட்டதாகக் குறிக்க நீங்கள் தொடரலாம்.",
+  "Employees can view their payslips in the portal and raise queries until {date}.": "ஊழியர்கள் போர்ட்டலில் தங்கள் சம்பளச் சீட்டுகளைப் பார்க்கலாம், {date} வரை கேள்விகளை எழுப்பலாம்.",
+  "This will publish this cycle's payslips (total net pay {amount}) in the portal. Email notifications are temporarily disabled, so no email will be sent. Employees will be able to view and query them immediately. This cannot be undone.": "இது இந்தச் சுழற்சியின் சம்பளச் சீட்டுகளை (மொத்த நிகரச் சம்பளம் {amount}) போர்ட்டலில் வெளியிடும். மின்னஞ்சல் அறிவிப்புகள் தற்காலிகமாக முடக்கப்பட்டுள்ளதால் எந்த மின்னஞ்சலும் அனுப்பப்படாது. ஊழியர்கள் உடனடியாக அவற்றைப் பார்க்கவும் கேள்வி எழுப்பவும் முடியும். இதைத் திரும்பப் பெற முடியாது.",
+  "Email notifications are temporarily disabled, so payslip emails cannot be resent now.": "மின்னஞ்சல் அறிவிப்புகள் தற்காலிகமாக முடக்கப்பட்டுள்ளதால், சம்பளச் சீட்டு மின்னஞ்சல்களை இப்போது மீண்டும் அனுப்ப முடியாது.",
 };

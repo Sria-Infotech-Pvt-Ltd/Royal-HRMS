@@ -30,6 +30,11 @@
    pushing the grid out of line. */
 .tbl-wrap .tr>div,.tbl-wrap .tbl-h>div{min-width:0}
 .tbl-wrap .tr>div.whitespace-nowrap:not(.who){white-space:normal;overflow-wrap:anywhere}
+/* Nine columns with Employment Type after Department (aira-theme.css's .tbl-h/.tr grid has eight). Status keeps room for its
+   longest pill ("Awaiting activation"). Narrower screens scroll the table sideways inside .tbl-wrap, never the page. */
+.tbl-h.grid-cols-emp,.tr.grid-cols-emp{grid-template-columns:1.9fr 1.3fr 1.25fr .9fr .9fr 1.3fr .85fr 1.15fr 46px;min-width:1080px}
+/* Phones: the filters share each row evenly instead of keeping their natural width, so none runs past the screen edge. */
+@media (max-width:640px){.emp-fit .toolbar>.sel{flex:1 1 150px;min-width:0;max-width:100%}}
 
 /* Employee Directory "fit" layout (reference behaviour): the page header, KPI cards and appraisal banner stay
    put, the "All employees" panel takes the remaining height, and only the table body (.tbl-wrap, header row

@@ -7848,4 +7848,11 @@ export const MARATHI: Readonly<Record<string, string>> = {
   "The server asks for this check, but it is not released yet, so it stays off.": "सर्व्हर ही तपासणी मागतो, पण ती अजून जारी झालेली नाही, म्हणून बंद राहते.",
   "Fixed by the app build: always on.": "अ‍ॅप बिल्डने निश्चित: नेहमी चालू.",
   "Fixed by the app build: always off.": "अ‍ॅप बिल्डने निश्चित: नेहमी बंद.",
+  "All Employee Types": "सर्व कर्मचारी प्रकार",
+  "Dispatched (Internal)": "पाठवले (अंतर्गत)",
+  "Dispatch Completed": "पाठवणे पूर्ण",
+  "Payslips processed successfully. Email notifications are temporarily disabled. You can continue to mark this payroll as paid.": "पगारपावत्यांवर यशस्वीरीत्या प्रक्रिया झाली. ईमेल सूचना तात्पुरत्या बंद आहेत. तुम्ही हे पेरोल दिले म्हणून नोंदवण्यासाठी पुढे जाऊ शकता.",
+  "Employees can view their payslips in the portal and raise queries until {date}.": "कर्मचारी पोर्टलवर त्यांच्या पगारपावत्या पाहू शकतात आणि {date} पर्यंत शंका नोंदवू शकतात.",
+  "This will publish this cycle's payslips (total net pay {amount}) in the portal. Email notifications are temporarily disabled, so no email will be sent. Employees will be able to view and query them immediately. This cannot be undone.": "यामुळे या चक्रातील पगारपावत्या (एकूण निव्वळ पगार {amount}) पोर्टलवर प्रकाशित होतील. ईमेल सूचना तात्पुरत्या बंद आहेत, त्यामुळे कोणताही ईमेल पाठवला जाणार नाही. कर्मचारी त्या लगेच पाहू शकतील आणि शंका नोंदवू शकतील. हे पूर्ववत करता येत नाही.",
+  "Email notifications are temporarily disabled, so payslip emails cannot be resent now.": "ईमेल सूचना तात्पुरत्या बंद आहेत, त्यामुळे पगारपावत्यांचे ईमेल आता पुन्हा पाठवता येणार नाहीत.",
 };

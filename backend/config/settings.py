@@ -683,6 +683,13 @@ RUNNING_TESTS = len(sys.argv) > 1 and sys.argv[1] == 'test'
 # worker, the Beat sweep or the resend command, and every pending invitation stays exactly as it is. The test runner turns it on
 # (every test mocks the mail function) so the pipeline can be exercised; tests of the hold itself switch it off again.
 EMPLOYEE_IMPORT_INVITES_ENABLED = True if RUNNING_TESTS else env.bool('EMPLOYEE_IMPORT_INVITES_ENABLED', default=False)
+# Switch for payslip emails (each employee's payslip PDF emailed on dispatch, and the Payslips step's "Resend emails"). OFF unless
+# explicitly turned on with PAYSLIP_EMAIL_ENABLED=true: a TEMPORARY business decision, payslips are not emailed for now. While it is
+# off, dispatch still publishes the payslips in the portal, sends the in-app notice and opens the employee query window, but no
+# payslip email is sent, queued or replayed (Email Logs), and each payslip records that its email was skipped. Turning it back on
+# never sends those skipped emails. Every other email (OTP, onboarding, password reset, payslip queries...) is unaffected. The test
+# runner turns it on (every test mocks the mail function); the tests of the switch itself turn it off.
+PAYSLIP_EMAIL_ENABLED = True if RUNNING_TESTS else env.bool('PAYSLIP_EMAIL_ENABLED', default=False)
 # The test runner never talks to ImageKit: CI only has placeholder keys, so every real upload came back 403 and each test that stores a
 # file failed or answered 500. core.storage keeps uploaded files in memory instead (see _OfflineImageKit). Never on outside tests.
 IMAGEKIT_OFFLINE = RUNNING_TESTS

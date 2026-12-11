@@ -3,6 +3,8 @@ from __future__ import annotations
 
 import re
 
+from django.db.models import Q
+
 from apps.accounts.models import User
 
 # Alias (lower-case, letters only) -> canonical User.EMPLOYMENT_TYPE_* value.
@@ -30,3 +32,23 @@ def normalize_employment_type(raw: object) -> str | None:
 
 def invalid_employment_type_message() -> str:
     return f'Employment type must be one of: {", ".join(VALID_EMPLOYMENT_TYPES)}.'
+
+
+# The Employee Directory's Employee Type filter (?employee_type=): one employment type, or this value for the employees with none.
+UNASSIGNED_EMPLOYMENT_TYPE = 'unassigned'
+EMPLOYMENT_TYPE_FILTER_VALUES = [*VALID_EMPLOYMENT_TYPES, UNASSIGNED_EMPLOYMENT_TYPE]
+
+
+def employment_type_filter_q(value: str) -> Q | None:
+    """The employees of one employment type (an exact canonical value: every write path stores one), or for 'unassigned' those
+    whose type is blank or not a recognised one, so every employee is reachable through exactly one choice. None for any other
+    value, which the caller refuses."""
+    if value == UNASSIGNED_EMPLOYMENT_TYPE:
+        return ~Q(employee_type__in=VALID_EMPLOYMENT_TYPES)
+    if value in VALID_EMPLOYMENT_TYPES:
+        return Q(employee_type=value)
+    return None
+
+
+def invalid_employment_type_filter_message() -> str:
+    return f'employee_type must be one of: {", ".join(EMPLOYMENT_TYPE_FILTER_VALUES)}.'

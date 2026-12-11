@@ -7848,4 +7848,11 @@ export const GUJARATI: Readonly<Record<string, string>> = {
   "The server asks for this check, but it is not released yet, so it stays off.": "સર્વર આ તપાસ માંગે છે, પરંતુ તે હજી જારી થઈ નથી, તેથી બંધ રહે છે.",
   "Fixed by the app build: always on.": "ઍપ બિલ્ડ દ્વારા નક્કી: હંમેશાં ચાલુ.",
   "Fixed by the app build: always off.": "ઍપ બિલ્ડ દ્વારા નક્કી: હંમેશાં બંધ.",
+  "All Employee Types": "બધા કર્મચારી પ્રકારો",
+  "Dispatched (Internal)": "મોકલાઈ (આંતરિક)",
+  "Dispatch Completed": "મોકલવાનું પૂર્ણ",
+  "Payslips processed successfully. Email notifications are temporarily disabled. You can continue to mark this payroll as paid.": "પગાર સ્લિપ સફળતાપૂર્વક પ્રક્રિયા કરાઈ. ઇમેઇલ સૂચનાઓ હંગામી ધોરણે બંધ છે. તમે આ પેરોલને ચુકવેલ તરીકે ચિહ્નિત કરવા આગળ વધી શકો છો.",
+  "Employees can view their payslips in the portal and raise queries until {date}.": "કર્મચારીઓ પોર્ટલમાં પોતાની પગાર સ્લિપ જોઈ શકે છે અને {date} સુધી પ્રશ્નો ઉઠાવી શકે છે.",
+  "This will publish this cycle's payslips (total net pay {amount}) in the portal. Email notifications are temporarily disabled, so no email will be sent. Employees will be able to view and query them immediately. This cannot be undone.": "આ ચક્રની પગાર સ્લિપ (કુલ ચોખ્ખો પગાર {amount}) પોર્ટલમાં પ્રકાશિત કરવામાં આવશે. ઇમેઇલ સૂચનાઓ હંગામી ધોરણે બંધ છે, તેથી કોઈ ઇમેઇલ મોકલવામાં આવશે નહીં. કર્મચારીઓ તરત જ તે જોઈ શકશે અને પ્રશ્ન ઉઠાવી શકશે. આ પાછું ફેરવી શકાતું નથી.",
+  "Email notifications are temporarily disabled, so payslip emails cannot be resent now.": "ઇમેઇલ સૂચનાઓ હંગામી ધોરણે બંધ છે, તેથી પગાર સ્લિપના ઇમેઇલ હમણાં ફરી મોકલી શકાતા નથી.",
 };
