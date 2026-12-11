@@ -211,7 +211,7 @@ export default function MaterialsEditor({ course, canEdit, onChanged, onContinue
 
 /** Confirmation before leaving the Materials step: an upload in progress (wait for it), a material entered but not
  *  added, or (Continue only) a course with no materials yet — which may still be assigned. */
-function LeaveModal({ prompt, action, busy, title, continueLabel, onCancel, onLeave, onAddThenLeave }: {
+export function LeaveModal({ prompt, action, busy, title, continueLabel, onCancel, onLeave, onAddThenLeave }: {
   prompt: Exclude<MaterialsLeavePrompt, null>; action: MaterialsLeaveAction; busy: boolean; title: string;
   continueLabel: string; onCancel: () => void; onLeave: () => void; onAddThenLeave: () => void;
 }) {
@@ -244,8 +244,8 @@ function LeaveModal({ prompt, action, busy, title, continueLabel, onCancel, onLe
       <p style={{ fontSize: 14, margin: 0 }}>
         {prompt === "uploading" && "A material is still uploading. Please wait until it has been added, then continue."}
         {prompt === "unsaved" && (<>
-          {title.trim() ? <>&ldquo;<b>{title.trim()}</b>&rdquo; has</> : "The Add learning material form has"} details that
-          haven&apos;t been added to the course. Add it now, or discard it?
+          {title.trim() ? <>&ldquo;<b>{title.trim()}</b>&rdquo; has</> : "The Add learning material form has"}
+          {" details that haven't been added to the course. Add it now, or discard it?"}
         </>)}
         {prompt === "empty" && "This course has no learning materials. You can still continue and add materials later."}
       </p>

@@ -5,7 +5,52 @@ import { useRouter } from "next/navigation";
 import { API } from "@/lib/api/endpoints";
 import { API_BASE } from "@/lib/config";
 import { useFetch } from "@/hooks/useFetch";
-import { STATUS_BADGE, STATUS_LABEL, formatDate, type MyTraining, type TrainingStatus } from "@/lib/training";
+import { STATUS_BADGE, STATUS_LABEL, formatDate, type Course, type MyTraining, type TrainingStatus } from "@/lib/training";
+
+const COVER_HEIGHT = 120;
+// Royal HRMS brand blues, fixed (not theme variables) so the white title stays readable in dark mode too.
+const COVER_BG = "linear-gradient(135deg, #1e4e8c 0%, #2f64a8 55%, #5b86c9 100%)";
+
+/** The course thumbnail, or — when there is none or it fails to load — a brand banner with the title. */
+function CourseCover({ course }: { course: Pick<Course, "id" | "title" | "category" | "has_thumbnail"> }) {
+  const [broken, setBroken] = useState(false);
+  const showImage = course.has_thumbnail && !broken;
+  return (
+    <div style={{ position: "relative", height: COVER_HEIGHT, overflow: "hidden", background: COVER_BG, flexShrink: 0 }}
+         data-testid={showImage ? "course-thumbnail" : "course-banner"}>
+      {showImage ? (
+        // eslint-disable-next-line @next/next/no-img-element
+        <img src={`${API_BASE}${API.training.thumbnailFile(course.id)}`} alt="" loading="lazy"
+             onError={() => setBroken(true)}
+             style={{ width: "100%", height: "100%", objectFit: "cover", display: "block" }} />
+      ) : (<>
+        {/* Soft decorative circles */}
+        <span aria-hidden style={{ position: "absolute", right: -28, top: -36, width: 130, height: 130, borderRadius: "50%",
+                                   background: "rgba(255,255,255,0.08)" }} />
+        <span aria-hidden style={{ position: "absolute", right: 46, bottom: -54, width: 110, height: 110, borderRadius: "50%",
+                                   background: "rgba(173,149,207,0.22)" }} />
+        <div style={{ position: "relative", height: "100%", display: "flex", alignItems: "center", gap: 12, padding: "0 16px" }}>
+          <span aria-hidden style={{ flexShrink: 0, width: 44, height: 44, borderRadius: 12, display: "flex",
+                                     alignItems: "center", justifyContent: "center", background: "rgba(255,255,255,0.16)",
+                                     border: "1px solid rgba(255,255,255,0.25)" }}>
+            <i className="ti ti-book-2" style={{ fontSize: 24, color: "#fff" }} />
+          </span>
+          <div style={{ minWidth: 0 }}>
+            <div style={{ fontSize: 10, fontWeight: 600, letterSpacing: "0.08em", textTransform: "uppercase",
+                          color: "rgba(255,255,255,0.75)", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
+              {course.category || "Training"}
+            </div>
+            <div style={{ fontSize: 15, fontWeight: 700, lineHeight: 1.3, color: "#fff", marginTop: 2,
+                          display: "-webkit-box", WebkitLineClamp: 2, WebkitBoxOrient: "vertical", overflow: "hidden",
+                          wordBreak: "break-word" }}>
+              {course.title}
+            </div>
+          </div>
+        </div>
+      </>)}
+    </div>
+  );
+}
 
 const FILTERS: { key: "" | TrainingStatus; label: string }[] = [
   { key: "", label: "All" }, { key: "assigned", label: "Not started" }, { key: "in_progress", label: "In progress" },
@@ -42,13 +87,7 @@ export default function MyLearningPage() {
         {rows.map(r => (
           <button key={r.id} className="card card-body" onClick={() => router.push(`/dashboard/my-learning/${r.id}`)}
                   style={{ textAlign: "left", cursor: "pointer", padding: 0, overflow: "hidden" }}>
-            <div style={{ height: 110, background: "var(--bg-low)", display: "flex", alignItems: "center", justifyContent: "center" }}>
-              {r.course.has_thumbnail
-                // eslint-disable-next-line @next/next/no-img-element
-                ? <img src={`${API_BASE}${API.training.thumbnailFile(r.course.id)}`} alt=""
-                       style={{ width: "100%", height: "100%", objectFit: "cover" }} />
-                : <i className="ti ti-school" style={{ fontSize: 34, color: "var(--primary)" }} />}
-            </div>
+            <CourseCover course={r.course} />
             <div style={{ padding: 14 }}>
               <div style={{ display: "flex", justifyContent: "space-between", gap: 8 }}>
                 <div style={{ fontWeight: 600, fontSize: 14, color: "var(--on-bg)" }}>{r.course.title}</div>

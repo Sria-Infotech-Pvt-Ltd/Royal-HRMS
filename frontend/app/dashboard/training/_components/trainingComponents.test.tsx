@@ -22,7 +22,7 @@ vi.mock("@/lib/clientApi", () => ({ default: { get: vi.fn(), post: vi.fn(), patc
 
 import { CourseTable, ProgressTable } from "./TrainingTables";
 import TrainingPage from "../page";
-import MaterialsEditor from "./MaterialsEditor";
+import MaterialsEditor, { LeaveModal } from "./MaterialsEditor";
 import CourseDetailsForm from "./CourseDetailsForm";
 import MyLearningPage from "@/app/dashboard/my-learning/page";
 import MaterialViewer from "@/app/dashboard/my-learning/_components/MaterialViewer";
@@ -123,6 +123,10 @@ describe("HR tables and pages", () => {
                                                      onContinue={() => {}} continueLabel="View Progress" />);
     expect(ro).not.toContain("Add learning material");
     expect(ro.match(/<button[^>]*>View Progress/)?.[0] ?? "x").not.toContain("disabled");
+    const unsaved = renderToStaticMarkup(<LeaveModal prompt="unsaved" action="continue" busy={false} title="test"
+      continueLabel="Continue to Assign" onCancel={() => {}} onLeave={() => {}} onAddThenLeave={() => {}} />)
+      .replace(/<!-- -->/g, "").replace(/<\/?b>/g, "").replace(/&#x27;/g, "'");
+    expect(unsaved).toContain("“test” has details that haven't been added to the course.");
     // Upload in progress → wait; entered but not added → add / discard; no materials → ask (still allowed).
     expect(materialsLeavePrompt("continue", { dirty: true, busy: true }, 0)).toBe("uploading");
     expect(materialsLeavePrompt("close", { dirty: true, busy: false }, 3)).toBe("unsaved");
@@ -177,6 +181,24 @@ describe("employee learning", () => {
     expect(renderToStaticMarkup(<MyLearningPage />)).toContain("No training has been assigned to you yet.");
     fetched["/training/my/"] = [{ ...mine, starts_on: "2026-12-05" }];
     expect(renderToStaticMarkup(<MyLearningPage />)).toContain("Starts 05 Dec 2026");
+  });
+
+  it("shows the course thumbnail, or a brand banner with the title when there is none", () => {
+    const base: MyTraining = { ...row({ status: "assigned" }), progress_percent: 0, material_count: 1,
+                               course: course({ id: "c9", title: "Fire Drill", category: "Safety", has_thumbnail: false }) };
+    fetched["/training/my/"] = [base];
+    let html = renderToStaticMarkup(<MyLearningPage />);
+    expect(html).toContain('data-testid="course-banner"');
+    expect(html).not.toContain("<img");
+    expect(html.match(/Fire Drill/g)?.length).toBe(2);           // banner + card title
+    expect(html).toContain("Safety");
+    expect(html).toContain("0% of required materials");           // card details unchanged
+    fetched["/training/my/"] = [{ ...base, course: { ...base.course, category: "" } }];
+    expect(renderToStaticMarkup(<MyLearningPage />)).toContain("Training");   // no category → generic label
+    fetched["/training/my/"] = [{ ...base, course: { ...base.course, has_thumbnail: true } }];
+    html = renderToStaticMarkup(<MyLearningPage />);
+    expect(html).toContain('data-testid="course-thumbnail"');
+    expect(html).toContain("/training/courses/c9/thumbnail/file/");
   });
 
   it("loads PDFs through the access-checked API and offers a download for PowerPoint", () => {
