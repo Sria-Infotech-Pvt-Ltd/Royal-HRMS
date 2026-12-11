@@ -46,6 +46,20 @@ def employment_window(employee) -> tuple:
     return joined, latest_last_working_day(joined, approved_last_working_days(employee))
 
 
+def worked_minutes(record, day: datetime.date, now: datetime.date) -> int:
+    """Minutes attendance recorded for the day. While someone is still clocked in today the total is not final (it is only
+    written at punch-out), so the time since the first punch-in is shown instead; it is replaced by the real total later."""
+    if record is None:
+        return 0
+    if record.total_working_minutes or day != now or not record.first_punch_in or record.last_punch_out:
+        return record.total_working_minutes
+    from django.utils import timezone
+
+    current = timezone.localtime().time()
+    start = record.first_punch_in
+    return max(0, (current.hour * 60 + current.minute) - (start.hour * 60 + start.minute))
+
+
 def day_context(employee, week_start: datetime.date) -> list[dict]:
     """Seven dicts, Monday first: the day's status (holiday / weekly off / leave / not employed / attendance), its holiday
     name, and the hours attendance recorded (from punches, shown apart from the project hours)."""
@@ -65,7 +79,7 @@ def day_context(employee, week_start: datetime.date) -> list[dict]:
             'date': day.isoformat(), 'weekday': day.strftime('%a'), 'status': status, 'status_label': DAY_LABELS.get(status, status),
             'holiday_name': holiday_names.get(day, ''), 'is_future': day > now,
             'is_employed': status != AttendanceRecord.STATUS_NOT_EMPLOYED,
-            'attendance_minutes': record.total_working_minutes if record else 0,
+            'attendance_minutes': worked_minutes(record, day, now),
         })
     return days
 
