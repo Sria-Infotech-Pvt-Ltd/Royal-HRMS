@@ -5,6 +5,7 @@ import { API } from "@/lib/api/endpoints";
 import clientApi, { NO_AUTH_RETRY, refreshSession } from "@/lib/clientApi";
 import { useToast } from "@/components/ToastProvider";
 import Modal from "@/components/Modal";
+import { useConfirmDialog } from "@/components/ConfirmDialog";
 import {
   MATERIAL_ICON, apiError, formatBytes, formatDuration, materialKindLabel, needsVideoLength, parseVideoLength,
   materialsLeavePrompt, parseVideoLink, sessionRefreshMessage, uploadError, uploadFailureMessage, videoExtensions, videoFormatsLabel, videoLengthSeconds, type Course, type Material,
@@ -28,6 +29,7 @@ export default function MaterialsEditor({ course, canEdit, onChanged, onContinue
 }) {
   const materials = course.materials ?? [];
   const { showToast } = useToast();
+  const { confirm, dialog } = useConfirmDialog();
   const [openId, setOpenId] = useState<string | null>(null);
   // The add form starts open only while the course has no materials.
   const [addOpen, setAddOpen] = useState(materials.length === 0);
@@ -89,19 +91,25 @@ export default function MaterialsEditor({ course, canEdit, onChanged, onContinue
     await patch(m, { duration_seconds: seconds });
   }
 
-  async function remove(m: Material) {
-    if (!window.confirm(`Remove "${m.title}"? Employees' progress history is kept.`)) return;
-    try {
-      await clientApi.delete(API.training.material(m.id));
-      showToast(`"${m.title}" removed.`, "success");
-      onChanged();
-    } catch (e) {
-      showToast(apiError(e, "Failed to remove the material."), "error");
-    }
+  function remove(m: Material) {
+    confirm({
+      title: "Remove Material", confirmLabel: "Remove Material", danger: true,
+      message: <>Remove <b>{m.title}</b> from this course? Employees&apos; progress history is kept.</>,
+      action: async () => {
+        try {
+          await clientApi.delete(API.training.material(m.id));
+          showToast(`"${m.title}" removed.`, "success");
+          onChanged();
+        } catch (e) {
+          showToast(apiError(e, "Failed to remove the material."), "error");
+        }
+      },
+    });
   }
 
   return (
     <div className="card card-body" data-testid="materials-editor">
+      {dialog}
       {materials.length === 0 && (
         <div className="text-[13px] text-[var(--on-variant)] py-3">No learning materials yet.</div>
       )}

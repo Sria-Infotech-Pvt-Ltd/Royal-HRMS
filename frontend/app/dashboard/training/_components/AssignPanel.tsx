@@ -5,6 +5,7 @@ import { API } from "@/lib/api/endpoints";
 import { useFetch } from "@/hooks/useFetch";
 import clientApi from "@/lib/clientApi";
 import { useToast } from "@/components/ToastProvider";
+import { useConfirmDialog } from "@/components/ConfirmDialog";
 import { apiError, type Course, type PersonRef } from "@/lib/training";
 
 interface Picker { employees: PersonRef[]; departments: string[]; branches: string[] }
@@ -37,6 +38,7 @@ export default function AssignPanel({ course, onDone, onClose }: {
   const [due, setDue] = useState(course.deadline ?? "");
   const [busy, setBusy] = useState(false);
   const { showToast } = useToast();
+  const { confirm, dialog } = useConfirmDialog();
 
   const employees = useMemo(() => data?.employees ?? [], [data]);
   const pickedCount = Object.keys(picked).length;
@@ -70,9 +72,17 @@ export default function AssignPanel({ course, onDone, onClose }: {
     set(list.includes(v) ? list.filter(x => x !== v) : [...list, v]);
   }
 
-  async function assign(next: "progress" | "close") {
+  function assign(next: "progress" | "close") {
     if (!ready) return;
-    if (mode === "all" && !window.confirm(`Assign "${course.title}" to every eligible employee you manage?`)) return;
+    if (mode !== "all") { void doAssign(next); return; }
+    confirm({
+      title: "Assign to Everyone", confirmLabel: "Assign to Everyone",
+      message: <>Assign <b>{course.title}</b> to every eligible employee you manage?</>,
+      action: () => doAssign(next),
+    });
+  }
+
+  async function doAssign(next: "progress" | "close") {
     setBusy(true);
     try {
       const body = {
@@ -96,6 +106,7 @@ export default function AssignPanel({ course, onDone, onClose }: {
 
   return (
     <div className="card" data-testid="assign-panel">
+      {dialog}
       <div className="card-header">
         <div className="card-title"><i className="ti ti-user-plus" /> Assign this course</div>
         <span className="text-[12px] text-[var(--on-variant)]">Employees who already have it are skipped automatically</span>

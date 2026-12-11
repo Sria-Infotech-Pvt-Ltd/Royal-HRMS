@@ -7,6 +7,7 @@ import { useFetch } from "@/hooks/useFetch";
 import { usePermission } from "@/hooks/usePermission";
 import clientApi from "@/lib/clientApi";
 import { useToast } from "@/components/ToastProvider";
+import { useConfirmDialog } from "@/components/ConfirmDialog";
 import {
   apiError, type AssignmentRow, type Course,
 } from "@/lib/training";
@@ -29,35 +30,56 @@ export default function CourseEditorPage({ params }: { params: Promise<{ id: str
   // Extend one employee's due date (lifts a clock-in block until the new date).
   const [extending, setExtending] = useState<{ row: AssignmentRow; due: string; reason: string; saving: boolean } | null>(null);
   const { showToast } = useToast();
+  const { confirm, dialog } = useConfirmDialog();
 
   const { data: course, loading, error, refetch } = useFetch<Course>(API.training.course(id));
   const { data: progress, refetch: refetchProgress } = useFetch<AssignmentRow[]>(
     tab === "progress" ? API.training.progress(id) : null);
 
-  async function remove() {
-    if (!course || !window.confirm(`Delete "${course.title}"? Courses with training history are archived instead.`)) return;
-    try {
-      const res = await clientApi.delete<{ message: string }>(API.training.course(id));
-      showToast(res.data.message, "success");
-      router.push("/dashboard/training");
-    } catch (e) {
-      showToast(apiError(e, "Failed to delete the course."), "error");
-    }
+  function remove() {
+    if (!course) return;
+    confirm({
+      title: "Delete Course", confirmLabel: "Delete Course", danger: true,
+      message: <>
+        <p style={{ margin: "0 0 8px" }}>Delete <b>{course.title}</b>?</p>
+        <p style={{ margin: 0, fontSize: 13, color: "var(--on-variant)" }}>
+          If employees already have training history for this course, it is archived instead of deleted — their
+          progress, assessment results and history are kept. Otherwise this cannot be undone.
+        </p>
+      </>,
+      action: async () => {
+        try {
+          const res = await clientApi.delete<{ message: string }>(API.training.course(id));
+          showToast(res.data.message, "success");
+          router.push("/dashboard/training");
+        } catch (e) {
+          showToast(apiError(e, "Failed to delete the course."), "error");
+        }
+      },
+    });
   }
 
-  async function rowAction(r: AssignmentRow, action: "reset" | "remove") {
-    const q = action === "reset"
-      ? `Give ${r.employee.name} a fresh set of assessment attempts?`
-      : `Remove this course from ${r.employee.name}?`;
-    if (!window.confirm(q)) return;
-    try {
-      if (action === "reset") await clientApi.post(API.training.resetAssessment(r.id));
-      else await clientApi.delete(API.training.assignment(r.id));
-      showToast(action === "reset" ? "Assessment attempts reset." : "Assignment removed.", "success");
-      refetchProgress();
-    } catch (e) {
-      showToast(apiError(e, "Action failed."), "error");
-    }
+  function rowAction(r: AssignmentRow, action: "reset" | "remove") {
+    const reset = action === "reset";
+    confirm({
+      title: reset ? "Reset Assessment Attempts" : "Remove Assignment",
+      confirmLabel: reset ? "Reset Attempts" : "Remove Assignment", danger: !reset,
+      message: reset
+        ? <>Give <b>{r.employee.name}</b> a fresh set of assessment attempts for <b>{r.course_title}</b>? Earlier
+            attempts stay in the history.</>
+        : <>Remove <b>{r.course_title}</b> from <b>{r.employee.name}</b>? This is possible only before they have
+            started the training.</>,
+      action: async () => {
+        try {
+          if (reset) await clientApi.post(API.training.resetAssessment(r.id));
+          else await clientApi.delete(API.training.assignment(r.id));
+          showToast(reset ? "Assessment attempts reset." : "Assignment removed.", "success");
+          refetchProgress();
+        } catch (e) {
+          showToast(apiError(e, "Action failed."), "error");
+        }
+      },
+    });
   }
 
   async function saveExtension() {
@@ -87,6 +109,7 @@ export default function CourseEditorPage({ params }: { params: Promise<{ id: str
 
   return (
     <div>
+      {dialog}
       <div className="page-header">
         <div>
           <div className="page-title">{course.title}</div>

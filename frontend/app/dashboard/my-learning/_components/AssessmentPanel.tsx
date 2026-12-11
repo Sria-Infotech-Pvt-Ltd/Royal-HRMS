@@ -7,6 +7,7 @@ import { useState } from "react";
 import { API } from "@/lib/api/endpoints";
 import clientApi from "@/lib/clientApi";
 import { useToast } from "@/components/ToastProvider";
+import { useConfirmDialog } from "@/components/ConfirmDialog";
 import { apiError, type AssessmentState } from "@/lib/training";
 
 interface Question { id: string; question: string; section: string; options: { key: string; text: string }[] }
@@ -22,6 +23,7 @@ export default function AssessmentPanel({ assignmentId, state, onDone }: {
   // The attempt in progress / just submitted is a retake after passing.
   const [retake, setRetake] = useState(false);
   const { showToast } = useToast();
+  const { confirm, dialog } = useConfirmDialog();
 
   async function start() {
     setBusy(true);
@@ -38,10 +40,19 @@ export default function AssessmentPanel({ assignmentId, state, onDone }: {
     }
   }
 
-  async function submit() {
+  function submit() {
     if (!questions) return;
     const missing = questions.filter(q => !answers[q.id]).length;
-    if (missing && !window.confirm(`${missing} question(s) unanswered. Submit anyway?`)) return;
+    if (!missing) { void doSubmit(); return; }
+    confirm({
+      title: "Submit Assessment", confirmLabel: "Submit Anyway",
+      message: <>{missing} question{missing === 1 ? " is" : "s are"} still unanswered. Submit anyway?</>,
+      action: doSubmit,
+    });
+  }
+
+  async function doSubmit() {
+    if (!questions) return;
     setBusy(true);
     try {
       const res = await clientApi.post<{ data: Result }>(API.training.myAssessment(assignmentId, "submit"), { answers });
@@ -69,6 +80,7 @@ export default function AssessmentPanel({ assignmentId, state, onDone }: {
 
   return (
     <div className="card card-body" data-testid="assessment-panel">
+      {dialog}
       <div style={{ fontWeight: 600, fontSize: 15 }}>{state.title}</div>
       <div className="text-[12px] text-[var(--on-variant)] mt-1 mb-3">
         Pass mark {state.pass_percentage}% · {attemptsText}

@@ -1,7 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import type { AssignmentRow, Course, Material, MyTraining } from "@/lib/training";
-import { materialsLeavePrompt } from "@/lib/training";
+import { assessmentPickerOptions, materialsLeavePrompt } from "@/lib/training";
+import { filterSelectOptions } from "@/components/ScrollableSelect";
 
 const fetched: Record<string, unknown> = {};
 vi.mock("@/hooks/useFetch", () => ({
@@ -161,28 +162,49 @@ describe("HR tables and pages", () => {
   it("only offers assessments to users who may link them", () => {
     fetched["/training/assessments/"] = [{ id: "as1", title: "Safety quiz", questions: 5, pass_percentage: 70 }];
     let html = renderToStaticMarkup(<CourseDetailsForm course={course()} canEdit onSaved={() => {}} />);
-    expect(html).not.toContain("Safety quiz");
+    expect(html).not.toContain('aria-label="Linked assessment"');
     perms.add("training.manage_assessments");
     html = renderToStaticMarkup(<CourseDetailsForm course={course()} canEdit onSaved={() => {}} />);
-    expect(html).toContain("Safety quiz (5 questions, pass 70%)");
+    expect(html).toContain('aria-label="Linked assessment"');               // searchable picker, not a native select
+    expect(html).not.toContain("<select");
+    expect(html).toContain("— No assessment —");
+    expect(html).toContain('aria-label="Reload assessments"');
     expect(html).toContain("does not affect onboarding assessments");
-    // Ineligible assessments are listed (disabled) with the reason instead of being left out.
-    fetched["/training/assessments/"] = [
+    // The course's current assessment is shown as the picker's value.
+    html = renderToStaticMarkup(<CourseDetailsForm course={course({ assessment: { id: "as1", title: "Safety quiz",
+      pass_percentage: 70 } })} canEdit onSaved={() => {}} />);
+    expect(html).toContain("Safety quiz");
+    perms.delete("training.manage_assessments");
+  });
+
+  it("assessment picker lists every assessment, explains ineligible ones and searches by name", () => {
+    const opts = assessmentPickerOptions([
       { id: "as1", title: "Safety quiz", questions: 5, pass_percentage: 70, eligible: true, reason: "" },
       { id: "as2", title: "Python Practice 2", questions: 0, pass_percentage: 25, eligible: false,
         reason: "No multiple-choice questions yet — add them under Sections in Assessments." },
-    ];
-    html = renderToStaticMarkup(<CourseDetailsForm course={course()} canEdit onSaved={() => {}} />).replace(/<!-- -->/g, "");
-    expect(html).toContain("Safety quiz (5 questions, pass 70%)");
-    expect(html).toContain('<optgroup label="Not available yet">');
-    expect(html).toMatch(/<option value="as2" disabled="">Python Practice 2 — No multiple-choice questions yet/);
-    expect(html).toContain('aria-label="Reload assessments"');
+      { id: "as3", title: "Old quiz", questions: 1, pass_percentage: 60 },          // older server: no eligible flag
+    ], null);
+    expect(opts.map(o => o.value)).toEqual(["", "as1", "as3", "as2"]);
+    expect(opts[1]).toMatchObject({ label: "Safety quiz", sublabel: "5 questions · pass 70%" });
+    expect(opts[2].sublabel).toBe("1 question · pass 60%");
+    expect(opts[3]).toMatchObject({ disabled: true, group: "Not available yet" });
+    expect(opts[3].sublabel).toContain("No multiple-choice questions yet");
     // The course's current assessment stays selectable even if it no longer qualifies.
-    html = renderToStaticMarkup(<CourseDetailsForm course={course({ assessment: { id: "as2", title: "Python Practice 2",
-      pass_percentage: 25 } })} canEdit onSaved={() => {}} />);
-    expect(html).toMatch(/<option value="as2"( selected="")?>Python Practice 2<\/option>/);
-    expect(html).not.toContain("Not available yet");
-    perms.delete("training.manage_assessments");
+    const kept = assessmentPickerOptions([{ id: "as2", title: "Python Practice 2", questions: 0, pass_percentage: 25,
+                                            eligible: false, reason: "x" }], { id: "as2", title: "Python Practice 2" });
+    expect(kept.find(o => o.value === "as2")).toMatchObject({ sublabel: "Currently linked" });
+    expect(kept.find(o => o.value === "as2")?.disabled).toBeUndefined();
+    // No record limit: 60 assessments → 60 entries (+ "No assessment"); search by name.
+    const many = Array.from({ length: 60 }, (_, i) => ({ id: `a${i}`, title: `Assessment ${String(i).padStart(2, "0")}`,
+                                                       questions: 10, pass_percentage: 70, eligible: true, reason: "" }));
+    many.push({ id: "w", title: "Workplace Do’s and Don’ts – Knowledge Assessment", questions: 10, pass_percentage: 70,
+                eligible: true, reason: "" });
+    const big = assessmentPickerOptions(many, null);
+    expect(big).toHaveLength(62);
+    expect(filterSelectOptions(big, "workplace").map(o => o.value)).toEqual(["w"]);
+    expect(filterSelectOptions(big, "  ASSESSMENT 5")).toHaveLength(10);         // 50–59, case-insensitive
+    expect(filterSelectOptions(big, "")).toHaveLength(62);
+    expect(filterSelectOptions(big, "zzz")).toEqual([]);
   });
 });
 

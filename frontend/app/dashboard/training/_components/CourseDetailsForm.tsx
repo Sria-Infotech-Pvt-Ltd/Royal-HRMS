@@ -7,15 +7,11 @@ import { useFetch } from "@/hooks/useFetch";
 import { usePermission } from "@/hooks/usePermission";
 import clientApi from "@/lib/clientApi";
 import { useToast } from "@/components/ToastProvider";
+import ScrollableSelect from "@/components/ScrollableSelect";
 import {
-  apiError, courseFormPayload, courseToForm, todayIso, validateCourse, type Course, type CourseForm,
+  apiError, assessmentPickerOptions, courseFormPayload, courseToForm, todayIso, validateCourse,
+  type AssessmentOption, type Course, type CourseForm,
 } from "@/lib/training";
-
-interface AssessmentOption {
-  id: string; title: string; questions: number; pass_percentage: number;
-  /** Can be linked (active, at least one MCQ question); otherwise `reason` says why not. */
-  eligible?: boolean; reason?: string;
-}
 
 export default function CourseDetailsForm({ course, canEdit, onSaved, onContinue, onClose }: {
   course: Course; canEdit: boolean; onSaved: () => void;
@@ -27,7 +23,7 @@ export default function CourseDetailsForm({ course, canEdit, onSaved, onContinue
   const canLink = usePermission("training.manage_assessments");
   const canAssign = usePermission("training.assign");
   const canCreateAssessment = usePermission("assessments.create");
-  const { data: assessments, refetch: refetchAssessments } =
+  const { data: assessments, loading: assessmentsLoading, refetch: refetchAssessments } =
     useFetch<AssessmentOption[]>(canLink ? API.training.assessments : null);
   // "+ New Assessment" opens the Assessments module in a new tab (the course
   // form keeps its unsaved edits); reload the list when the user comes back.
@@ -68,8 +64,7 @@ export default function CourseDetailsForm({ course, canEdit, onSaved, onContinue
       setNewNote({ title: fresh[0].title, reason: fresh[0].reason || "It can't be linked yet." });
     }
   }
-  const linkable = (assessments ?? []).filter(a => a.eligible !== false);
-  const notLinkable = (assessments ?? []).filter(a => a.eligible === false && a.id !== course.assessment?.id);
+  const pickerOptions = assessmentPickerOptions(assessments, course.assessment);
 
   function set<K extends keyof CourseForm>(k: K, v: CourseForm[K]) {
     setDraft({ ...form, [k]: v });
@@ -198,23 +193,13 @@ export default function CourseDetailsForm({ course, canEdit, onSaved, onContinue
         {canLink ? (
           <>
             <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
-              <select className="field-input field-select" style={{ maxWidth: 420 }} value={form.assessment} disabled={!canEdit}
-                      onChange={e => set("assessment", e.target.value)} aria-label="Linked assessment">
-                <option value="">— No assessment —</option>
-                {course.assessment && !linkable.some(a => a.id === course.assessment?.id) && (
-                  <option value={course.assessment.id}>{course.assessment.title}</option>
-                )}
-                {linkable.map(a => (
-                  <option key={a.id} value={a.id}>{a.title} ({a.questions} questions, pass {a.pass_percentage}%)</option>
-                ))}
-                {notLinkable.length > 0 && (
-                  <optgroup label="Not available yet">
-                    {notLinkable.map(a => (
-                      <option key={a.id} value={a.id} disabled>{a.title} — {a.reason || "can't be linked"}</option>
-                    ))}
-                  </optgroup>
-                )}
-              </select>
+              <div style={{ flex: "1 1 280px", maxWidth: 420 }}>
+                <ScrollableSelect value={form.assessment} onChange={v => set("assessment", v)} disabled={!canEdit}
+                                  options={pickerOptions} placeholder="— No assessment —" ariaLabel="Linked assessment"
+                                  searchable searchPlaceholder="Search assessments by name"
+                                  loading={assessmentsLoading && !assessments} maxListHeight={320}
+                                  emptyText="No assessments yet — create one with + New Assessment." />
+              </div>
               {canEdit && canCreateAssessment && (
                 <a className="btn btn-ghost btn-sm" href="/dashboard/assessments?create=1" target="_blank" rel="noopener"
                    onClick={() => { setNewNote(null); setKnownIds(new Set((assessments ?? []).map(a => a.id))); }}

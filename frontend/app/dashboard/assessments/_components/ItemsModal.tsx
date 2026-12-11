@@ -5,6 +5,8 @@ import { useFetch } from "@/hooks/useFetch";
 import clientApi from "@/lib/clientApi";
 import { API } from "@/lib/api/endpoints";
 import Modal from "@/components/Modal";
+import { useToast } from "@/components/ToastProvider";
+import { useConfirmDialog } from "@/components/ConfirmDialog";
 import type { Assessment, AssessmentItem, AssessmentSection } from "../page";
 
 // ── Types ─────────────────────────────────────────────────────────────────────
@@ -70,6 +72,8 @@ function apiErr(e: unknown) {
 interface Props { assessment: Assessment; onClose: () => void; }
 
 export default function ItemsModal({ assessment, onClose }: Props) {
+  const { showToast } = useToast();
+  const { confirm, dialog } = useConfirmDialog();
   const { data: fetchedSections, loading: sectionsLoading, refetch: refetchSections } =
     useFetch<AssessmentSection[]>(API.assessments.sections(assessment.id));
   const { data: fetchedItems, loading: itemsLoading, refetch: refetchItems } =
@@ -114,11 +118,19 @@ export default function ItemsModal({ assessment, onClose }: Props) {
     } catch (e) { setFormErr(apiErr(e)); }
     finally { setSaving(false); }
   }
-  async function deleteSection(id: string) {
-    if (!confirm("Delete this section? Items will become unsectioned.")) return;
-    setFormErr("");
-    try { await clientApi.delete(API.assessments.sectionDetail(assessment.id, id)); refetchSections(); refetchItems(); }
-    catch (e) { setFormErr(apiErr(e)); }
+  function deleteSection(section: AssessmentSection) {
+    confirm({
+      title: "Delete Section", confirmLabel: "Delete Section", danger: true,
+      message: <>Delete the section <b>{section.title}</b>? Its questions are kept and become unsectioned.</>,
+      action: async () => {
+        setFormErr("");
+        try {
+          await clientApi.delete(API.assessments.sectionDetail(assessment.id, section.id));
+          showToast(`Section "${section.title}" deleted.`, "success");
+          refetchSections(); refetchItems();
+        } catch (e) { setFormErr(apiErr(e)); showToast(apiErr(e), "error"); }
+      },
+    });
   }
 
   // ── Item helpers ──
@@ -164,11 +176,19 @@ export default function ItemsModal({ assessment, onClose }: Props) {
     } catch (e) { setFormErr(apiErr(e)); }
     finally { setSaving(false); }
   }
-  async function deleteItem(id: string) {
-    if (!confirm("Remove this item?")) return;
-    setFormErr("");
-    try { await clientApi.delete(API.assessments.itemDetail(id)); refetchItems(); }
-    catch (e) { setFormErr(apiErr(e)); }
+  function deleteItem(item: AssessmentItem) {
+    confirm({
+      title: "Remove Question", confirmLabel: "Remove Question", danger: true,
+      message: <>Remove <b>{item.title || "this item"}</b> from <b>{assessment.title}</b>? This cannot be undone.</>,
+      action: async () => {
+        setFormErr("");
+        try {
+          await clientApi.delete(API.assessments.itemDetail(item.id));
+          showToast("Question removed.", "success");
+          refetchItems();
+        } catch (e) { setFormErr(apiErr(e)); showToast(apiErr(e), "error"); }
+      },
+    });
   }
 
   function sectionItems(sectionId: string) {
@@ -180,7 +200,8 @@ export default function ItemsModal({ assessment, onClose }: Props) {
 
   // ── Render ────────────────────────────────────────────────────────────────
 
-  return (
+  return (<>
+    {dialog}
     <Modal
       title={<><i className="ti ti-layout-list mr-6" /> Sections — {assessment.title}</>}
       onClose={onClose}
@@ -228,7 +249,7 @@ export default function ItemsModal({ assessment, onClose }: Props) {
                       </div>
                       <div style={{ display: "flex", gap: 4, flexShrink: 0 }}>
                         <button className="btn btn-ghost btn-sm" title="Edit section" onClick={() => openEditSection(section)}><i className="ti ti-edit" /></button>
-                        <button className="btn btn-ghost btn-sm" style={{ color: "var(--error)" }} title="Delete section" onClick={() => deleteSection(section.id)}><i className="ti ti-trash" /></button>
+                        <button className="btn btn-ghost btn-sm" style={{ color: "var(--error)" }} title="Delete section" onClick={() => deleteSection(section)}><i className="ti ti-trash" /></button>
                       </div>
                     </div>
 
@@ -249,7 +270,7 @@ export default function ItemsModal({ assessment, onClose }: Props) {
                         </div>
                         <div style={{ display: "flex", gap: 4, flexShrink: 0 }}>
                           <button className="btn btn-ghost btn-sm" title="Edit item" onClick={() => openEditItem(item)}><i className="ti ti-edit" /></button>
-                          <button className="btn btn-ghost btn-sm" style={{ color: "var(--error)" }} title="Delete item" onClick={() => deleteItem(item.id)}><i className="ti ti-trash" /></button>
+                          <button className="btn btn-ghost btn-sm" style={{ color: "var(--error)" }} title="Delete item" onClick={() => deleteItem(item)}><i className="ti ti-trash" /></button>
                         </div>
                       </div>
                     ))}
@@ -276,7 +297,7 @@ export default function ItemsModal({ assessment, onClose }: Props) {
                       <i className={`ti ${item.item_type === "video" ? "ti-player-play" : "ti-help-circle"}`} style={{ color: "var(--on-variant)", fontSize: 13, flexShrink: 0 }} />
                       <span style={{ flex: 1 }}>{item.title}</span>
                       <button className="btn btn-ghost btn-sm" title="Edit item" onClick={() => openEditItem(item)}><i className="ti ti-edit" /></button>
-                      <button className="btn btn-ghost btn-sm" style={{ color: "var(--error)" }} title="Delete item" onClick={() => deleteItem(item.id)}><i className="ti ti-trash" /></button>
+                      <button className="btn btn-ghost btn-sm" style={{ color: "var(--error)" }} title="Delete item" onClick={() => deleteItem(item)}><i className="ti ti-trash" /></button>
                     </div>
                   ))}
                   <button className="btn btn-ghost btn-sm mt-8" style={{ color: "var(--primary)", fontSize: ".8rem" }} onClick={() => openAddItem(null)}>
@@ -395,5 +416,5 @@ export default function ItemsModal({ assessment, onClose }: Props) {
             </div>
           )}
     </Modal>
-  );
+  </>);
 }

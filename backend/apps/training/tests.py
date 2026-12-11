@@ -155,6 +155,14 @@ class CourseTests(Base):
         opts = self.api(self.hr).get(reverse('training-assessment-options')).data['data']
         self.assertIn('Inactive', {o['id']: o for o in opts}[str(empty.pk)]['reason'])
         self.assertEqual(self.api(self.emp).get(reverse('training-assessment-options')).status_code, 403)
+        # No record limit: every assessment is returned (no paging), linkable ones included.
+        made = Assessment.objects.bulk_create([Assessment(title=f'Bulk {n:02d}') for n in range(55)])
+        AssessmentItem.objects.bulk_create([AssessmentItem(assessment=x, item_type='quiz', title='Q', question='Q?',
+                                                           option_a='A', option_b='B', correct_option='a', order=1)
+                                            for x in made])
+        opts = self.api(self.hr).get(reverse('training-assessment-options')).data['data']
+        self.assertEqual(len(opts), Assessment.objects.count())
+        self.assertEqual(sum(1 for o in opts if o['eligible']), 56)
 
     def test_assessment_delete_keeps_history_and_links(self):
         admin = make_user('tr.asadmin@test.com', role=make_role('tr_asadmin', permission_codenames=[

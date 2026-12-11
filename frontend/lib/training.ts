@@ -385,6 +385,33 @@ export function apiError(err: unknown, fallback: string): string {
 }
 
 /** A clear reason when a file upload fails before the server could answer with its own message. */
+/** One entry of GET /training/assessments/ (all of the company's assessments). */
+export interface AssessmentOption {
+  id: string; title: string; questions: number; pass_percentage: number;
+  /** Can be linked (active, at least one MCQ question); otherwise `reason` says why not. */
+  eligible?: boolean; reason?: string;
+}
+
+/** Picker entries for a course's assessment: none, the linkable ones, the course's current one if it no longer
+ *  qualifies (kept selectable), then the rest — listed, not selectable, with the reason. No count limit. */
+export function assessmentPickerOptions(
+  list: AssessmentOption[] | null | undefined,
+  current: { id: string; title: string } | null | undefined,
+): { value: string; label: string; sublabel?: string; disabled?: boolean; group?: string }[] {
+  const all = list ?? [];
+  const linkable = all.filter(a => a.eligible !== false);
+  const notLinkable = all.filter(a => a.eligible === false && a.id !== current?.id);
+  const qs = (a: AssessmentOption) => `${a.questions} question${a.questions === 1 ? "" : "s"} · pass ${a.pass_percentage}%`;
+  return [
+    { value: "", label: "— No assessment —" },
+    ...(current && !linkable.some(a => a.id === current.id)
+      ? [{ value: current.id, label: current.title, sublabel: "Currently linked" }] : []),
+    ...linkable.map(a => ({ value: a.id, label: a.title, sublabel: qs(a) })),
+    ...notLinkable.map(a => ({ value: a.id, label: a.title, sublabel: a.reason || "Can't be linked", disabled: true,
+                               group: "Not available yet" })),
+  ];
+}
+
 /** The add-material form as the Materials step's buttons see it. */
 export interface PendingMaterialForm {
   /** Something was entered that hasn't been added to the course yet. */
