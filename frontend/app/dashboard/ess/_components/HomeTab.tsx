@@ -28,7 +28,6 @@ import HomeQuickActions from "./HomeQuickActions";
 import HomeTodayPanel from "./HomeTodayPanel";
 import HomeWorkedTodayCard from "./HomeWorkedTodayCard";
 import HomeRequestsList from "./HomeRequestsList";
-import TimesheetDueBanner from "@/components/timesheet/TimesheetDueBanner";
 import HomePayslipsPanel from "./HomePayslipsPanel";
 import HomeProjectsPanel from "./HomeProjectsPanel";
 import ReportingApprovalsCard from "@/components/approvals/ReportingApprovalsCard";
@@ -169,7 +168,6 @@ export default function HomeTab({ onNavigate, status, isReadOnly = false }: Prop
 
   return (
     <div>
-      <TimesheetDueBanner />
       <HomeStatTiles tiles={tiles} />
 
       {!isReadOnly && <HomeWorkedTodayCard status={status} />}

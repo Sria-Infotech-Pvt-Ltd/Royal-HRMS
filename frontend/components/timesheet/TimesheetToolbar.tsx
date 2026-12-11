@@ -14,7 +14,7 @@ interface Props {
 export default function TimesheetToolbar({ isCopying, message, onCopyLastWeek, onClear }: Props) {
   const t = useT();
   return (
-    <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap", margin: "10px 0" }}>
+    <div className="ts-tools">
       <button type="button" className="rvbtn" disabled={isCopying} onClick={onCopyLastWeek}>
         <i className="ti ti-copy" aria-hidden="true" /> {isCopying ? t("Copying…") : t("Copy last week")}
       </button>

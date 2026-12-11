@@ -38,8 +38,8 @@ describe("TimesheetEditor: a draft", () => {
     const summary = screen.getByText(/Week total/).textContent ?? "";
     expect(summary).toContain("9.5");
     expect(summary).toContain("of 40 target hours");
-    expect(summary).toContain("Billable 8");
-    expect(summary).toContain("Non-billable 1.5");
+    expect(screen.getByText("Billable", { selector: ".ts-stat span" }).nextSibling?.textContent).toBe("8");
+    expect(screen.getByText("Non-billable", { selector: ".ts-stat span" }).nextSibling?.textContent).toBe("1.5");
   });
 
   it("saves exactly what was typed (quarter hours, notes, billable) and nothing for empty cells", async () => {

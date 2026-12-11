@@ -32,7 +32,7 @@ interface Props {
 
 function Banner({ tone, children }: { tone: "crit" | "warn" | "ok"; children: React.ReactNode }) {
   return (
-    <div role="status" style={{ border: `1px solid var(--${tone})`, borderRadius: 10, padding: "10px 14px", margin: "12px 0", fontSize: 12.5, color: "var(--ink)" }}>
+    <div role="status" className="ts-banner" data-tone={tone}>
       {children}
     </div>
   );
@@ -85,7 +85,7 @@ export default function TimesheetEditor({ view, isReadOnly: isViewOnly = false, 
   return (
     <div>
       <StatusBanner view={view} />
-      <TimesheetProgress status={view.status} total={total} target={Number(view.limits.weekly_target_hours)} saveState={saveState} isReadOnly={isReadOnly} />
+      <TimesheetProgress status={view.status} total={total} target={Number(view.limits.weekly_target_hours)} billable={billable} saveState={saveState} isReadOnly={isReadOnly} />
       {!isReadOnly && <TimesheetToolbar isCopying={isCopying} message={message} onCopyLastWeek={requestCopy} onClear={() => setLines(clearHours)} />}
       <TimesheetGrid
         days={view.days} lines={lines} limits={view.limits} isReadOnly={isReadOnly}
@@ -95,20 +95,21 @@ export default function TimesheetEditor({ view, isReadOnly: isViewOnly = false, 
         onUsePunches={key => setLines(current => fillFromPunches(current, view.days, key))}
         onFillWeekdays={key => setLines(current => fillWorkingDays(current, view.days, key, 8))}
       />
-      <p style={{ fontSize: 12.5, color: "var(--muted)", margin: "10px 2px" }}>
-        {t("Week total")} <b style={{ color: "var(--ink)" }}>{formatHours(total)}</b> {t("of {hours} target hours (a guide, not a limit)", { hours: formatHours(Number(view.limits.weekly_target_hours)) })}
-        {" · "}{t("Billable")} <b style={{ color: "var(--ink)" }}>{formatHours(billable)}</b> · {t("Non-billable")} <b style={{ color: "var(--ink)" }}>{formatHours(total - billable)}</b>
-      </p>
       {hasTypo && <p role="alert" style={{ color: "var(--crit)", fontSize: 12.5, margin: "0 2px 8px" }}>{t("Some hours are not valid. Use whole or quarter hours from 0 to 24 (for example 7.5).")}</p>}
       <TimesheetIssuesPanel errors={problems.length > 0 ? problems : view.issues?.errors ?? []} warnings={view.issues?.warnings ?? []} />
       {!isReadOnly && (
-        <div style={{ display: "flex", gap: 10, marginTop: 14 }}>
+        <div className="ts-actionbar">
+          <p>
+            {t("Week total")} <b>{formatHours(total)}</b> {t("of {hours} target hours (a guide, not a limit)", { hours: formatHours(Number(view.limits.weekly_target_hours)) })}
+          </p>
+          <div style={{ display: "flex", gap: 10 }}>
           <button type="button" className="rvbtn" disabled={isBusy || hasTypo || !isChanged} onClick={() => onSave(toSavePayload(lines))}>
             {isSaving ? t("Saving…") : t("Save draft")}
           </button>
           <button type="button" className="rvbtn pri" disabled={isBusy || hasTypo} onClick={handleSubmit}>
             {isSubmitting ? t("Submitting…") : view.status === "returned" ? t("Resubmit") : t("Submit for approval")}
           </button>
+          </div>
         </div>
       )}
       <h3 style={{ fontSize: 13, margin: "22px 0 8px" }}>{t("History")}</h3>

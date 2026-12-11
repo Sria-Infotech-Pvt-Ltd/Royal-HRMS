@@ -23,13 +23,13 @@ export default function TimesheetWeekStrip({ current, onGoToWeek }: Props) {
   const thisWeek = currentMonday();
   const weeks = Array.from({ length: WEEKS_SHOWN }, (_, index) => addDays(thisWeek, -7 * (WEEKS_SHOWN - 1 - index)));
   return (
-    <nav aria-label={t("Recent weeks")} style={{ display: "flex", gap: 6, flexWrap: "wrap", margin: "8px 0" }}>
+    <nav aria-label={t("Recent weeks")} className="ts-weeks">
       {weeks.map(week => {
         const status = byWeek.get(week) ?? "none";
         return (
-          <button key={week} type="button" className={`rvbtn${week === current ? " pri" : ""}`} aria-current={week === current ? "page" : undefined}
-            aria-label={`${weekRangeLabel(week, addDays(week, 6))}: ${t(WORD[status])}`} onClick={() => onGoToWeek(week)} style={{ fontSize: 11.5 }}>
-            <span aria-hidden="true" style={{ display: "inline-block", width: 8, height: 8, borderRadius: 999, background: DOT[status], marginRight: 6 }} />
+          <button key={week} type="button" className="ts-week" aria-current={week === current ? "page" : undefined}
+            aria-label={`${weekRangeLabel(week, addDays(week, 6))}: ${t(WORD[status])}`} onClick={() => onGoToWeek(week)}>
+            <span aria-hidden="true" className="ts-dot" style={{ background: DOT[status] }} />
             {dayNumber(week)}–{dayNumber(addDays(week, 6))} {new Date(`${week}T12:00:00`).toLocaleDateString("en-GB", { month: "short" })}
           </button>
         );
