@@ -9,14 +9,16 @@ import { useT } from "@/hooks/useI18n";
 import { useTimesheetQueue, type QueueFilter } from "@/hooks/useTimesheetQueue";
 import { weekRangeLabel } from "@/lib/timesheet";
 import TimesheetDetailDrawer from "./TimesheetDetailDrawer";
+import TimesheetMissingPanel from "./TimesheetMissingPanel";
 import { PersonAvatar, TabEmpty, TabHeader } from "./ApprovalTabChrome";
 import { ApprovalTabStyles } from "./approvalTabStyles";
 
-const FILTERS: { value: QueueFilter; label: string }[] = [
+const FILTERS: { value: QueueFilter | "missing"; label: string }[] = [
   { value: "submitted", label: "Waiting for me" },
   { value: "approved", label: "Approved" },
   { value: "returned", label: "Sent back" },
   { value: "all", label: "All" },
+  { value: "missing", label: "Not submitted" },
 ];
 
 /** Billable hours as a whole percentage of the week's project hours (0 when there are none). */
@@ -31,14 +33,14 @@ function submittedOn(iso: string | null): string {
 
 export default function TimesheetApprovalsTab() {
   const t = useT();
-  const [filter, setFilter] = useState<QueueFilter>("submitted");
+  const [filter, setFilter] = useState<QueueFilter | "missing">("submitted");
   const [pageNumber, setPageNumber] = useState(1);
   const [openId, setOpenId] = useState<string | null>(null);
-  const { page, loading, error, refetch } = useTimesheetQueue(filter, pageNumber);
+  const { page, loading, error, refetch } = useTimesheetQueue(filter === "missing" ? "submitted" : filter, pageNumber);
   const rows = page?.results ?? [];
   const lateCount = rows.filter(row => row.is_late).length;
 
-  function chooseFilter(next: QueueFilter) {
+  function chooseFilter(next: QueueFilter | "missing") {
     setFilter(next);
     setPageNumber(1);
   }
@@ -64,6 +66,7 @@ export default function TimesheetApprovalsTab() {
           </div>
         )}
       />
+      {filter === "missing" ? <TimesheetMissingPanel /> : (<>
       <div className="table-wrap">
         <table aria-label={t("Timesheets")} className="tb-table">
           <thead>
@@ -111,6 +114,7 @@ export default function TimesheetApprovalsTab() {
           <button className="btn btn-outline btn-sm" disabled={pageNumber >= page.total_pages} onClick={() => setPageNumber(pageNumber + 1)}>{t("Next")}</button>
         </div>
       )}
+      </>)}
       <TimesheetDetailDrawer timesheetId={openId} onClose={() => setOpenId(null)} onChanged={refetch} />
     </div>
   );

@@ -193,6 +193,18 @@ def send_timesheet_employee_reminders(self):
 
 
 @shared_task(bind=True, max_retries=3, default_retry_delay=300)
+def send_timesheet_overdue_reminders(self):
+    """Monday reminder to every employee whose timesheet for LAST week was never handed in. At most one per person per week."""
+    from apps.attendance.services_timesheet_reminders import send_overdue_reminders
+
+    try:
+        return send_overdue_reminders()
+    except Exception as exc:
+        logger.error('send_timesheet_overdue_reminders failed: %s', exc, exc_info=True)
+        raise self.retry(exc=exc)
+
+
+@shared_task(bind=True, max_retries=3, default_retry_delay=300)
 def send_timesheet_approver_reminders(self):
     """
     Monday reminder to every approver who has submitted timesheets waiting. At most one per approver per day.

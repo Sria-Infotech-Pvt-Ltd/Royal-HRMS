@@ -12,7 +12,7 @@ import type { TimesheetRow, TimesheetStatus } from "@/types/timesheet";
 
 const WEEKS_SHOWN = 6;
 const DOT: Record<TimesheetStatus | "none", string> = { none: "var(--muted)", draft: "var(--warn)", submitted: "var(--warn)", returned: "var(--crit)", approved: "var(--ok)" };
-const WORD: Record<TimesheetStatus | "none", string> = { none: "not started", draft: "draft", submitted: "submitted", returned: "sent back", approved: "approved" };
+const WORD: Record<TimesheetStatus | "none", string> = { none: "Not started", draft: "Draft", submitted: "Submitted", returned: "Sent back", approved: "Approved" };
 
 interface Props { current: string; onGoToWeek: (weekStart: string) => void }
 

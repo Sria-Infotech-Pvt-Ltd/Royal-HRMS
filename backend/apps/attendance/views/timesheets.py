@@ -6,6 +6,7 @@ response; every rule lives in the services.
   PUT  my/<week>/                 save a draft (the Monday of the week)
   POST my/<week>/submit/          submit or resubmit
   GET  team/?status=&week=        the approver's queue (paginated)
+  GET  team/missing/?week=        who in the actor's scope has not handed in the week's sheet (paginated)
   GET  <id>/                      one sheet, read-only, with its history
   POST <id>/approve/              approve (the assigned approver, or HR in scope)
   POST <id>/return/               send back; {"reason": ...} required
@@ -31,6 +32,7 @@ from apps.attendance.services_timesheet_access import team_queryset
 from apps.attendance.services_timesheet_common import (
     TimesheetConflict, TimesheetError, TimesheetForbidden, TimesheetNotFound, monday_of,
 )
+from apps.attendance.services_timesheet_missing import can_see_missing, missing_queryset, missing_rows
 from apps.attendance.services_timesheet_lists import my_history, pending_count, sheet_row, team_rows
 from core.pagination import paginate, paginated_data
 from core.permissions import HasCompletedOnboardingStatus
@@ -97,6 +99,20 @@ class TeamTimesheetListView(_TimesheetView):
         data = paginated_data(paginator, page, team_rows(list(page.object_list)))
         data['pending_count'] = pending_count(request.user)
         return success('Team timesheets retrieved.', data)
+
+
+class TeamMissingTimesheetsView(_TimesheetView):
+    def get(self, request: Request) -> Response:
+        query = WeekQuerySerializer(data=request.query_params)
+        if not query.is_valid():
+            return error(first_error(query.errors), data=query.errors, http_status=status.HTTP_422_UNPROCESSABLE_ENTITY)
+        if not can_see_missing(request.user):
+            return error('You do not have access to this list.', http_status=status.HTTP_403_FORBIDDEN)
+        week = monday_of(query.validated_data.get('week') or datetime.date.today())
+        page, paginator = paginate(missing_queryset(request.user, week), request, default_page_size=20)
+        data = paginated_data(paginator, page, missing_rows(list(page.object_list), week))
+        data['week_start'] = week.isoformat()
+        return success('Timesheets not yet submitted.', data)
 
 
 class TimesheetDetailView(_TimesheetView):

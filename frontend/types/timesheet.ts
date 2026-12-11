@@ -160,3 +160,20 @@ export interface TimesheetSavePayload {
     entries: { date: string; hours: string; note: string }[];
   }[];
 }
+
+/** One person who has not handed in a week's timesheet (the manager's "Not submitted" list). */
+export interface TimesheetMissingRow {
+  employee: TimesheetPerson;
+  branch: string;
+  state: "not_started" | "draft" | "returned";
+  is_overdue: boolean;
+}
+
+export interface TimesheetMissingPage {
+  count: number;
+  page: number;
+  page_size: number;
+  total_pages: number;
+  week_start: string;
+  results: TimesheetMissingRow[];
+}

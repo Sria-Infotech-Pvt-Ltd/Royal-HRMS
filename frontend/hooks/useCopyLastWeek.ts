@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { tr } from "@/lib/i18n/tr";
 import { useFetch } from "@/hooks/useFetch";
 import { API } from "@/lib/api/endpoints";
 import { addDays } from "@/lib/timesheet";
@@ -20,10 +21,10 @@ export function useCopyLastWeek(week: string, apply: (previous: TimesheetWeekVie
 
   useEffect(() => {
     if (!isWanted) return;
-    if (error) { setMessage("Last week could not be loaded."); setIsWanted(false); return; }
+    if (error) { setMessage(tr("Last week could not be loaded.")); setIsWanted(false); return; }
     if (data && data.week_start === previousWeek) {
       const filled = applyRef.current(data);
-      setMessage(filled > 0 ? `Copied ${filled} entries from last week.` : "Nothing to copy: last week has no hours for these projects, or this week's days are already filled.");
+      setMessage(filled > 0 ? tr("Copied {count} entries from last week.", { count: filled }) : tr("Nothing to copy: last week has no hours for these projects, or this week's days are already filled."));
       setIsWanted(false);
     }
   }, [isWanted, data, error, previousWeek]);

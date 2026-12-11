@@ -417,6 +417,7 @@ export const API = {
       myWeek:     (week: string) => `/attendance/timesheets/my/${week}/`,
       mySubmit:   (week: string) => `/attendance/timesheets/my/${week}/submit/`,
       team:       "/attendance/timesheets/team/",
+      teamMissing: (week: string, page: number) => `/attendance/timesheets/team/missing/?week=${week}&page=${page}`,
       detail:     (id: string) => `/attendance/timesheets/${id}/`,
       approve:    (id: string) => `/attendance/timesheets/${id}/approve/`,
       returnBack: (id: string) => `/attendance/timesheets/${id}/return/`,
