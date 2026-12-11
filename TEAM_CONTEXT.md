@@ -7259,3 +7259,33 @@ Asked for: manual cropping on top of the automatic crop, an "advanced" cropper, 
 - **Test setup:** `hrms_e2e` had been dropped; it was recreated (migrate + `e2e_payroll_data load`). Servers on :8012 / :3100 may still be running.
 - **Gotchas:** the shared index had ~36 files staged by another session, so the commit was built from a temporary index; the language files use LF in git
   but CRLF in the working tree. `ProfilePhotoModal.tsx` is still ~290 lines (over the 200-line component guideline) and could be split.
+
+## Timesheet: advanced screen, daily log, multiple tasks, all-timesheets list (2026-12-11, merged into feature/payroll-engine as 157f4716, not pushed)
+
+Asked for: keep the timesheet but make it advanced and premium; everyone fills it (strong nudge, not a block); punches shown; daily tasks from clock-in to
+clock-out with lunch visible; several tasks per day; a way to see approved timesheets; remove the due banner from Home. Built on `feature/timesheet-advanced`
+(worktree `C:/aira-ts-wt`), merged here; nothing is pushed.
+
+- **Enforcement (option A, no blocking):** Friday reminder (existing) + Monday 10:00 overdue reminder (`services_timesheet_reminders.send_overdue_reminders`, Celery beat
+  `timesheet-overdue-reminder` in `settings.py`, Notification rows are the once-per-week record); manager "Not submitted" filter on Approvals > Timesheets
+  (`GET /api/attendance/timesheets/team/missing/`, `services_timesheet_missing.py`, `TimesheetMissingPanel`). The Home "due this week" banner was removed on request.
+- **Week grid:** `components/timesheet/TimesheetGrid.tsx` (+ `TimesheetGridRow`), toolbar (Copy last week, Clear), progress ring + steps + autosave state, week pills
+  with status dots, sticky action bar. Styles are in `app/timesheet.css` (tokens only). An empty draft starts with the hours attendance already recorded (Internal row).
+- **Punch time:** `attendance_minutes` for today is live while clocked in (time since first punch-in less the company break), final total replaces it at punch-out
+  (`services_timesheet_week.worked_minutes`). Each day also returns `first_in`, `last_out`, `is_clocked_in`, `break_minutes`.
+- **Daily log** (`TimesheetDayLog` + `TimesheetDayTimeline`): pick a day, clock-in -> lunch -> clock-out bar. Lunch is the company break from attendance settings
+  (deducted from every finished day); it is NOT a punched interval (there is no lunch punch).
+- **Several tasks per day:** NEW table `attendance_timesheet_tasks` (`TimesheetTask`, migration `attendance/0061_timesheet_tasks`, additive). A day's entry hours are the
+  SUM of its tasks (server derives it); max 20 tasks/day, 300 chars, quarter hours. Tasks come back on the week view and in history snapshots. In the week grid a day with
+  tasks is read-only and points to the Daily log. Applied to local `hrms_dev` already; any other database needs `migrate`.
+- **All timesheets:** `TimesheetHistoryList` (tab beside "Weekly sheet" in the ESS Timesheet tab): every week, status, hours, approver, filters All/Approved/With approver/Sent back/Draft.
+- **i18n:** 39 + 17 + 5 new texts in all 12 languages (drafted by AI, listed in `needsReview.ts` groups "timesheet-advanced" and "timesheet-daily-log"; need native review).
+- **Checks:** tsc and eslint clean; vitest 2053 pass (run with `--exclude "e2e/**"`: the Playwright specs in `frontend/e2e` fail under vitest); backend `manage.py test apps.attendance -k timesheet`
+  155 OK (5 skipped). NOT browser-tested while signed in: the new screens were never viewed by Claude (no test account); the owner viewed an intermediate version and the layout was fixed after that.
+- **Merge note:** the 12 language files conflicted (both branches appended at the end); both sides were kept. `config/settings.py` had another session's uncommitted edit; it was stashed, the
+  merge fast-forwarded, the stash restored (both changes present).
+- **Gotchas:** (1) The new UI only appears from the folder/branch that holds it: a second `npm run dev` from the main folder on :3000 serves whatever that folder has. (2) Do not delete a running dev
+  server's `.next` while a page is open: the open tab loses its stylesheet (looked like an unstyled page). (3) Several branches in other worktrees are still unpushed: `fix/auth-401-root-cause`
+  (bd5f9cca, recurring-401 fixes + refresh-rejection reason log, notes in `docs/auth-401.md` there), `security/hardening-2026-12` (Part 1 uncommitted in `C:/aira-sec-wt`),
+  `fix/proxy-duplicate-auth-header`. (4) `geo_reference/` at the repo root is an untracked reference dump, deliberately not committed.
+- **Open:** multi-task daily entry has no copy-last-week for tasks; no "late since" counter for managers; native review of translations; browser check of dark theme and phones.
