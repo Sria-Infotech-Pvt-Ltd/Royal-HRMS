@@ -41,26 +41,29 @@ function serve(run: PayrollCycle) {
 }
 
 describe("Run Payroll wizard", () => {
-  it("keeps every stage and goes from Period Setup straight to Employees, with no attendance gate", () => {
+  it("has no Approval stage and goes from Period Setup straight to Employees, with no attendance gate", () => {
     serve(cycle({}));
     render(<RunPayrollWizard onCancel={vi.fn()} />);
-    for (const stage of ["Period Setup", "Approval", "Employees", "Earn. & Deduct.", "Calculation", "Validation", "Payslips", "Mark as Paid"]) {
+    for (const stage of ["Period Setup", "Employees", "Earn. & Deduct.", "Calculation", "Validation", "Payslips", "Mark as Paid"]) {
       expect(screen.getByText(stage)).toBeTruthy();
     }
+    expect(screen.queryByText("Approval")).toBeNull();
+    expect(screen.getByText("Step 1 of 7 — Period Setup")).toBeTruthy();
 
     fireEvent.click(screen.getByRole("button", { name: "create run" }));
     expect(screen.getByTestId("employees-step")).toBeTruthy();
+    expect(screen.getByText("Step 2 of 7 — Employees")).toBeTruthy();
     expect(screen.queryByText("Attendance Approval Gate")).toBeNull();
   });
 
-  it("shows the Approval stage as ready to calculate, never as an attendance sign-off", () => {
-    serve(cycle({}));
-    render(<RunPayrollWizard onCancel={vi.fn()} />);
-    fireEvent.click(screen.getByRole("button", { name: "create run" }));
-    fireEvent.click(screen.getByRole("button", { name: /Approval/ }));
-
-    expect(screen.getByText("Ready to Calculate")).toBeTruthy();
-    expect(screen.queryByText(/attendance/i)).toBeNull();
+  it("resumes a run created before this change, still waiting for attendance sign-off, at Employees", () => {
+    for (const status of ["draft", "attendance_pending"]) {
+      serve(cycle({ status, payroll_method: "attendance_based" }));
+      render(<RunPayrollWizard onCancel={vi.fn()} initialCycleId="cycle-1" initialStatus={status} />);
+      expect(screen.getByTestId("employees-step")).toBeTruthy();
+      expect(screen.queryByText("Approval")).toBeNull();
+      cleanup();
+    }
   });
 
   it("tells Earn. & Deduct. a new run has no loss of pay, and an open historical run still does", () => {

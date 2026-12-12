@@ -8,7 +8,6 @@ import { isAttendanceBasedRun } from "@/lib/payrollMethod";
 import type { PayrollCycle, PayrollEmployeeSelection, PayrollSettings } from "@/types/payroll";
 import { cyclePeriodLabel } from "./payrollDashboardShared";
 import PayrollPeriodStep      from "./PayrollPeriodStep";
-import PayrollReadyStep       from "./PayrollReadyStep";
 import PayrollEmployeesStep   from "./PayrollEmployeesStep";
 import EarningsDeductionsStep from "./EarningsDeductionsStep";
 import ReimbBonusesStep       from "./ReimbBonusesStep";
@@ -19,13 +18,14 @@ import PayslipsStep           from "./PayslipsStep";
 import BankTransferStep       from "./BankTransferStep";
 
 // Maps a cycle's backend status to the wizard step key to resume at.
-// attendance_approved (ready to calculate: pay does not depend on attendance, so every new run starts there) opens at the
-// employee list, to choose who is calculated.
+// Pay does not depend on attendance, so there is no approval stage before calculation: a run that is not yet calculated
+// (attendance_approved, ready to calculate, where every new run starts; draft and attendance_pending only on an old run)
+// opens at the employee list, to choose who is calculated.
 // payslips_generated opens at earnings (not validation) so the user can
 // review existing payslips and optionally recompute to include new employees.
 const STATUS_STEP_KEY: Record<string, string> = {
-  draft:               "approval",
-  attendance_pending:  "approval",
+  draft:               "employees",
+  attendance_pending:  "employees",
   attendance_approved: "employees",
   processing:          "calc",
   payslips_generated:  "earnings",
@@ -81,7 +81,6 @@ export default function RunPayrollWizard({
 
   const STEPS: StepDef[] = [
     { key: "period",     label: "Period Setup",    icon: "ti-calendar"      },
-    { key: "approval",   label: "Approval",        icon: "ti-user-check"    },
     { key: "employees",  label: "Employees",       icon: "ti-users"         },
     { key: "earnings",   label: "Earn. & Deduct.", icon: "ti-cash"          },
     ...(showReimb ? [{ key: "reimb", label: "Reimb. & Bonuses", icon: "ti-gift" }] : []),
@@ -117,8 +116,7 @@ export default function RunPayrollWizard({
   const next = () => goTo(step + 1);
   const back = () => goTo(step - 1);
 
-  // A new run is ready to calculate at once (no approval before calculation), so the wizard passes the Approval stage and
-  // opens the employee list; Approval stays reachable from the progress bar.
+  // A new run is ready to calculate at once (no approval before calculation): it opens the employee list.
   function handleCycleCreated(id: string) {
     setCycleId(id);
     goTo(STEPS.findIndex(s => s.key === "employees"));
@@ -208,9 +206,6 @@ export default function RunPayrollWizard({
           initialBranchId={initialBranchId}
           isAdmin={isAdmin}
         />
-      )}
-      {currentKey === "approval" && cycleId && (
-        <PayrollReadyStep onNext={next} onBack={back} />
       )}
       {currentKey === "employees" && cycleId && (
         <PayrollEmployeesStep
