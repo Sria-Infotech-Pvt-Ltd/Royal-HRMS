@@ -14,7 +14,7 @@ from apps.accounts.factories import make_role, make_user
 from apps.accounts.models import AuditLog, User
 from apps.notifications.models import Notification
 from apps.payroll.models import ManagerAttendanceApproval, PayrollCycle, PayrollSettings
-from apps.payroll.tests_attendance_approval_hr_bypass import _login, _make_branch
+from apps.payroll.tests_attendance_approval_hr_bypass import _create_legacy_waiting_cycle, _login, _make_branch
 
 PASSWORD = 'TestPass123!'
 
@@ -37,12 +37,8 @@ class SuperAdminL1OverrideTests(TestCase):
             make_user(f'report-{number}-ovr@test.com', role=make_role(f'employee_ovr_test_{number}'), password=PASSWORD,
                       branch=branch, employee_id=f'OVR00{number}', reporting_manager=manager,
                       onboarding_status=User.ONBOARDING_COMPLETE)
-        hr_client = APIClient()
-        _login(hr_client, self.hr.email)
-        resp = hr_client.post(reverse('payroll-cycle-list'),
-                              {'cycle_start': '2026-03-01', 'cycle_end': '2026-03-31', 'pay_date': '2026-04-01'}, format='json')
-        assert resp.status_code == 201, resp.data
-        self.cycle_id = resp.data['data']['id']
+        # A run waiting for attendance sign-off can only be one created before payroll stopped depending on attendance.
+        self.cycle_id = _create_legacy_waiting_cycle(self.hr, self.branch)
         self.admin_client = APIClient()
         _login(self.admin_client, self.admin.email)
 

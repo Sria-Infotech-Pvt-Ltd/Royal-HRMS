@@ -188,12 +188,19 @@ export interface PayrollEmployeeSelection {
   total: number;
 }
 
+/** How a payroll run's pay was calculated (PayrollCycle.payroll_method, set only by the server). Every new run is
+ *  "without_attendance": pay from Salary Setup, no loss of pay. "attendance_based" marks history: runs calculated with
+ *  attendance loss of pay before December 2026, shown as they were (lib/payrollMethod). */
+export type PayrollMethod = "attendance_based" | "without_attendance";
+
 export interface PayrollCycle {
   id: string;
   cycle_start: string;
   cycle_end: string;
   pay_date: string;
   status: string;
+  /** Set by the server; absent means attendance free. */
+  payroll_method?: PayrollMethod;
   branch: string | null;
   branch_name: string | null;
   created_by: string;
@@ -251,6 +258,8 @@ export interface PendingSignoffCycle {
 export interface EmployeePayslip {
   id: string;
   cycle: string;
+  /** How its run was calculated: attendance figures (LOP, paid days) apply only to a historical attendance-based run. */
+  payroll_method?: PayrollMethod;
   cycle_start: string;
   cycle_end: string;
   pay_date: string;

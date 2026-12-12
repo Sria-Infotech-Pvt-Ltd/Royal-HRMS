@@ -7855,4 +7855,10 @@ export const ASSAMESE: Readonly<Record<string, string>> = {
   "Employees can view their payslips in the portal and raise queries until {date}.": "কৰ্মচাৰীসকলে পৰ্টেলত তেওঁলোকৰ দৰমহাৰ ছিপ চাব পাৰে আৰু {date} লৈকে প্ৰশ্ন উত্থাপন কৰিব পাৰে।",
   "This will publish this cycle's payslips (total net pay {amount}) in the portal. Email notifications are temporarily disabled, so no email will be sent. Employees will be able to view and query them immediately. This cannot be undone.": "ই এই চক্ৰৰ দৰমহাৰ ছিপ (মুঠ নিট দৰমহা {amount}) পৰ্টেলত প্ৰকাশ কৰিব। ইমেইল জাননী সাময়িকভাৱে বন্ধ আছে, সেয়েহে কোনো ইমেইল পঠোৱা নহ’ব। কৰ্মচাৰীসকলে তৎক্ষণাত সেইবোৰ চাব আৰু প্ৰশ্ন কৰিব পাৰিব। ইয়াক পূৰ্বাৱস্থালৈ ঘূৰাব নোৱাৰি।",
   "Email notifications are temporarily disabled, so payslip emails cannot be resent now.": "ইমেইল জাননী সাময়িকভাৱে বন্ধ আছে, সেয়েহে দৰমহাৰ ছিপৰ ইমেইল এতিয়া পুনৰ পঠিয়াব নোৱাৰি।",
+  "Ready to Calculate": "গণনাৰ বাবে সাজু",
+  "No approval is needed before calculation. Salaries are calculated from each employee's approved Salary Setup.": "গণনাৰ আগতে কোনো অনুমোদনৰ প্ৰয়োজন নাই। প্ৰতিজন কৰ্মচাৰীৰ অনুমোদিত দৰমহা ছেটআপৰ পৰা দৰমহা গণনা কৰা হয়।",
+  "This payroll was calculated with attendance-based deductions under the previous payroll rules. Recompute to calculate it from Salary Setup.": "এই পে’ৰ’ল পূৰ্বৰ পে’ৰ’ল নিয়ম অনুসৰি উপস্থিতি-ভিত্তিক কৰ্তনৰ সৈতে গণনা কৰা হৈছিল। দৰমহা ছেটআপৰ পৰা গণনা কৰিবলৈ পুনৰ গণনা কৰক।",
+  "Previous Attendance-Based Calculation": "পূৰ্বৰ উপস্থিতি-ভিত্তিক গণনা",
+  "{count} employee(s) have negative net pay. Deductions exceed gross earnings — review deduction and advance recovery entries.": "{count} জন কৰ্মচাৰীৰ নিট দৰমহা ঋণাত্মক। কৰ্তন মুঠ উপাৰ্জনতকৈ অধিক — কৰ্তন আৰু অগ্ৰিম আদায়ৰ প্ৰৱিষ্টি পৰ্যালোচনা কৰক।",
+  "Failed to process payroll. Please try again.": "পে’ৰ’ল প্ৰক্ৰিয়া কৰিব পৰা নগ’ল। অনুগ্ৰহ কৰি পুনৰ চেষ্টা কৰক।",
 };

@@ -13,6 +13,11 @@ Covers both halves of the acceptance criteria: (a) no managers configured
 -> Admin/HR sees the cycle, can approve both L1 and L2, cycle unlocks;
 (b) managers ARE configured -> the existing per-manager approval flow is
 unchanged.
+
+Since December 2026 payroll does not depend on attendance: a run created now is
+ready to calculate at once (tests_attendance_independent_payroll). The sign-off
+endpoints still serve a run created before that, so these tests build one the
+way creating a run did then (_create_legacy_waiting_cycle).
 """
 from __future__ import annotations
 
@@ -34,6 +39,25 @@ def _login(client: APIClient, email: str, password: str = 'TestPass123!'):
     resp = client.post(reverse('login'), {'email': email, 'password': password}, format='json')
     assert resp.status_code == 200, resp.data
     return resp
+
+
+def _create_legacy_waiting_cycle(created_by, branch: Branch | None) -> str:
+    """A March 2026 run created before payroll stopped depending on attendance: attendance based and waiting for the
+    managers' attendance sign-off, with a sign-off row for each reporting manager of a payroll-eligible employee and the
+    sign-off notice sent, which is what creating a run did then. Returns its id as a string, as the create response gave it."""
+    from apps.payroll.notifications import notify_l1_approval_required
+    from apps.payroll.views.shared import _cycle_attendance_managers
+
+    cycle = PayrollCycle.objects.create(
+        cycle_start=datetime.date(2026, 3, 1), cycle_end=datetime.date(2026, 3, 31), pay_date=datetime.date(2026, 4, 1),
+        branch=branch, created_by=created_by,
+        status=PayrollCycle.STATUS_ATTENDANCE_PENDING, payroll_method=PayrollCycle.METHOD_ATTENDANCE_BASED,
+    )
+    ManagerAttendanceApproval.objects.bulk_create(
+        [ManagerAttendanceApproval(cycle=cycle, manager=manager) for manager in _cycle_attendance_managers(cycle)],
+    )
+    notify_l1_approval_required(cycle)
+    return str(cycle.pk)
 
 
 def _make_branch(code: str, name: str) -> Branch:
@@ -71,14 +95,7 @@ class NoManagersConfiguredHrBypassTests(TestCase):
             onboarding_status=User.ONBOARDING_COMPLETE,  # payroll only counts onboarded employees (User.onboarded_q())
         )
         _login(self.client, 'hr-nomgr@test.com')
-
-        resp = self.client.post(
-            reverse('payroll-cycle-list'),
-            {'cycle_start': '2026-03-01', 'cycle_end': '2026-03-31', 'pay_date': '2026-04-01'},
-            format='json',
-        )
-        assert resp.status_code == 201, resp.data
-        self.cycle_id = resp.data['data']['id']
+        self.cycle_id = _create_legacy_waiting_cycle(self.hr_user, self.branch)
 
     def test_cycle_has_zero_manager_rows(self):
         self.assertEqual(
@@ -177,13 +194,7 @@ class ManagersConfiguredExistingFlowTests(TestCase):
             onboarding_status=User.ONBOARDING_COMPLETE,  # payroll only counts onboarded employees (User.onboarded_q())
         )
         _login(self.client, 'hr-mgr@test.com')
-        resp = self.client.post(
-            reverse('payroll-cycle-list'),
-            {'cycle_start': '2026-03-01', 'cycle_end': '2026-03-31', 'pay_date': '2026-04-01'},
-            format='json',
-        )
-        assert resp.status_code == 201, resp.data
-        self.cycle_id = resp.data['data']['id']
+        self.cycle_id = _create_legacy_waiting_cycle(self.hr_user, self.branch)
 
     def test_cycle_has_a_manager_row(self):
         self.assertEqual(
@@ -262,15 +273,7 @@ class ReportingManagerWithoutTeamSeatTests(TestCase):
             'other-rmns@test.com', role=make_role('other_rmns_test'), password='TestPass123!',
             branch=self.branch.branch_name, employee_id='RMNS002', onboarding_status=User.ONBOARDING_COMPLETE,
         )
-        hr_client = APIClient()
-        _login(hr_client, hr.email)
-        resp = hr_client.post(
-            reverse('payroll-cycle-list'),
-            {'cycle_start': '2026-03-01', 'cycle_end': '2026-03-31', 'pay_date': '2026-04-01'},
-            format='json',
-        )
-        assert resp.status_code == 201, resp.data
-        self.cycle_id = resp.data['data']['id']
+        self.cycle_id = _create_legacy_waiting_cycle(hr, self.branch)
         self.client = APIClient()
         _login(self.client, self.manager.email)
 

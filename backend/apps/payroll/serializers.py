@@ -524,6 +524,7 @@ class PayrollCycleSerializer(serializers.ModelSerializer):
             'cycle_end',
             'pay_date',
             'status',
+            'payroll_method',
             'branch',
             'branch_name',
             'created_by',
@@ -551,7 +552,8 @@ class PayrollCycleSerializer(serializers.ModelSerializer):
             'updated_at',
         ]
         read_only_fields = [
-            'id', 'status', 'branch_name',
+            # payroll_method is set by the server only (services_payroll_method): attendance free for every new run.
+            'id', 'status', 'payroll_method', 'branch_name',
             'created_by', 'created_by_name',
             'attendance_approved_by_l1', 'l1_approver_name',
             'attendance_approved_by_l2', 'l2_approver_name',
@@ -603,12 +605,15 @@ class EmployeePayslipSerializer(serializers.ModelSerializer):
     pay_date = serializers.DateField(source='cycle.pay_date', read_only=True)
     structure_name = serializers.CharField(source='salary_structure.name', read_only=True, default=None)
     open_query_count = serializers.SerializerMethodField()
+    # How its run was calculated: attendance figures (LOP, paid days) apply only to a historical attendance-based run.
+    payroll_method = serializers.CharField(source='cycle.payroll_method', read_only=True)
 
     class Meta:
         model = EmployeePayslip
         fields = [
             'id',
             'cycle',
+            'payroll_method',
             'cycle_start',
             'cycle_end',
             'pay_date',

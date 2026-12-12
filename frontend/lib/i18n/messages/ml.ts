@@ -7855,4 +7855,10 @@ export const MALAYALAM: Readonly<Record<string, string>> = {
   "Employees can view their payslips in the portal and raise queries until {date}.": "ജീവനക്കാർക്ക് പോർട്ടലിൽ അവരുടെ ശമ്പള സ്ലിപ്പുകൾ കാണാനും {date} വരെ സംശയങ്ങൾ ഉന്നയിക്കാനും കഴിയും.",
   "This will publish this cycle's payslips (total net pay {amount}) in the portal. Email notifications are temporarily disabled, so no email will be sent. Employees will be able to view and query them immediately. This cannot be undone.": "ഇത് ഈ സൈക്കിളിലെ ശമ്പള സ്ലിപ്പുകൾ (ആകെ അറ്റ ശമ്പളം {amount}) പോർട്ടലിൽ പ്രസിദ്ധീകരിക്കും. ഇമെയിൽ അറിയിപ്പുകൾ താൽക്കാലികമായി പ്രവർത്തനരഹിതമാക്കിയിരിക്കുന്നതിനാൽ ഇമെയിലുകളൊന്നും അയയ്ക്കില്ല. ജീവനക്കാർക്ക് ഉടൻ തന്നെ അവ കാണാനും സംശയങ്ങൾ ഉന്നയിക്കാനും കഴിയും. ഇത് പഴയപടിയാക്കാൻ കഴിയില്ല.",
   "Email notifications are temporarily disabled, so payslip emails cannot be resent now.": "ഇമെയിൽ അറിയിപ്പുകൾ താൽക്കാലികമായി പ്രവർത്തനരഹിതമാക്കിയിരിക്കുന്നതിനാൽ ശമ്പള സ്ലിപ്പ് ഇമെയിലുകൾ ഇപ്പോൾ വീണ്ടും അയയ്ക്കാൻ കഴിയില്ല.",
+  "Ready to Calculate": "കണക്കാക്കാൻ തയ്യാർ",
+  "No approval is needed before calculation. Salaries are calculated from each employee's approved Salary Setup.": "കണക്കാക്കുന്നതിന് മുമ്പ് അംഗീകാരം ആവശ്യമില്ല. ഓരോ ജീവനക്കാരന്റെയും അംഗീകരിച്ച ശമ്പള സജ്ജീകരണത്തിൽ നിന്നാണ് ശമ്പളം കണക്കാക്കുന്നത്.",
+  "This payroll was calculated with attendance-based deductions under the previous payroll rules. Recompute to calculate it from Salary Setup.": "ഈ പേറോൾ മുൻ പേറോൾ നിയമങ്ങൾ പ്രകാരം ഹാജർ അടിസ്ഥാനമാക്കിയുള്ള കിഴിവുകളോടെയാണ് കണക്കാക്കിയത്. ശമ്പള സജ്ജീകരണത്തിൽ നിന്ന് കണക്കാക്കാൻ വീണ്ടും കണക്കാക്കുക.",
+  "Previous Attendance-Based Calculation": "മുമ്പത്തെ ഹാജർ അടിസ്ഥാന കണക്കുകൂട്ടൽ",
+  "{count} employee(s) have negative net pay. Deductions exceed gross earnings — review deduction and advance recovery entries.": "{count} ജീവനക്കാർക്ക് അറ്റ ശമ്പളം നെഗറ്റീവ് ആണ്. കിഴിവുകൾ ആകെ വരുമാനത്തേക്കാൾ കൂടുതലാണ് — കിഴിവ്, അഡ്വാൻസ് തിരിച്ചുപിടിക്കൽ എൻട്രികൾ പരിശോധിക്കുക.",
+  "Failed to process payroll. Please try again.": "പേറോൾ പ്രോസസ് ചെയ്യാനായില്ല. ദയവായി വീണ്ടും ശ്രമിക്കുക.",
 };

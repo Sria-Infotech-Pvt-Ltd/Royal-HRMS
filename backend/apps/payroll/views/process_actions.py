@@ -35,7 +35,6 @@ from apps.payroll.services_income_tax import estimate_monthly_tds
 from apps.payroll.services_committee import on_payroll_calculated
 from apps.payroll.services_payroll_readiness import split_by_ctc
 from apps.accounts.models import AuditLog, User
-from apps.attendance.models import AttendanceRecord, AttendanceSettings, AttendanceLateMarkRules
 from apps.branch.models import Branch
 
 logger = logging.getLogger(__name__)
@@ -54,6 +53,9 @@ class ProcessPayrollView(APIView):
 
     Statutory deductions (PF, ESI, PT, LWF) are applied per the employee's
     branch state using StatutoryConfig.
+
+    Pay does not depend on attendance (services_payroll_method): no attendance is read, verified or required here, and
+    missing, incomplete or unregularized attendance never blocks the run.
     """
 
     permission_classes = [IsAuthenticated]
@@ -77,19 +79,7 @@ class ProcessPayrollView(APIView):
             PayrollCycle.STATUS_ATTENDANCE_APPROVED,
             PayrollCycle.STATUS_PAYSLIPS_GENERATED,
         ):
-            return error('Attendance must be approved before processing payroll.')
-
-        incomplete_attendance_count = AttendanceRecord.objects.filter(
-            employee_id__in=_eligible_employees_qs(cycle).values('id'),
-            date__range=(cycle.cycle_start, cycle.cycle_end),
-            status=AttendanceRecord.STATUS_INCOMPLETE,
-        ).count()
-        if incomplete_attendance_count:
-            return error(
-                f'Payroll is blocked because {incomplete_attendance_count} attendance record(s) '
-                'still have an unresolved missing clock-out. Resolve or regularize them before processing.',
-                http_status=409,
-            )
+            return error('This payroll cannot be calculated in its current status.')
 
         # Optional employee selection — omitted/null preserves the original
         # behavior exactly (every eligible employee). An explicit empty list
@@ -139,7 +129,8 @@ class ProcessPayrollView(APIView):
             object_id=str(cycle.id),
             changes={
                 'is_reprocess': is_reprocess, 'payslip_count': result['created_count'],
-                'skipped_count': len(result['skipped']),
+                'skipped_count': len(result['skipped']), 'payroll_method': cycle.payroll_method,
+                'stale_payslips_removed': result['stale_payslips_removed'],
             },
             branch=cycle.branch.branch_name if cycle.branch else '',
             ip_address=get_client_ip(request),

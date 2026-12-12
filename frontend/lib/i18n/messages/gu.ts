@@ -7855,4 +7855,10 @@ export const GUJARATI: Readonly<Record<string, string>> = {
   "Employees can view their payslips in the portal and raise queries until {date}.": "કર્મચારીઓ પોર્ટલમાં પોતાની પગાર સ્લિપ જોઈ શકે છે અને {date} સુધી પ્રશ્નો ઉઠાવી શકે છે.",
   "This will publish this cycle's payslips (total net pay {amount}) in the portal. Email notifications are temporarily disabled, so no email will be sent. Employees will be able to view and query them immediately. This cannot be undone.": "આ ચક્રની પગાર સ્લિપ (કુલ ચોખ્ખો પગાર {amount}) પોર્ટલમાં પ્રકાશિત કરવામાં આવશે. ઇમેઇલ સૂચનાઓ હંગામી ધોરણે બંધ છે, તેથી કોઈ ઇમેઇલ મોકલવામાં આવશે નહીં. કર્મચારીઓ તરત જ તે જોઈ શકશે અને પ્રશ્ન ઉઠાવી શકશે. આ પાછું ફેરવી શકાતું નથી.",
   "Email notifications are temporarily disabled, so payslip emails cannot be resent now.": "ઇમેઇલ સૂચનાઓ હંગામી ધોરણે બંધ છે, તેથી પગાર સ્લિપના ઇમેઇલ હમણાં ફરી મોકલી શકાતા નથી.",
+  "Ready to Calculate": "ગણતરી માટે તૈયાર",
+  "No approval is needed before calculation. Salaries are calculated from each employee's approved Salary Setup.": "ગણતરી પહેલાં કોઈ મંજૂરીની જરૂર નથી. પગારની ગણતરી દરેક કર્મચારીના મંજૂર પગાર સેટઅપમાંથી થાય છે.",
+  "This payroll was calculated with attendance-based deductions under the previous payroll rules. Recompute to calculate it from Salary Setup.": "આ પેરોલની ગણતરી અગાઉના પેરોલ નિયમો હેઠળ હાજરી આધારિત કપાત સાથે થઈ હતી. પગાર સેટઅપમાંથી ગણતરી કરવા માટે ફરી ગણતરી કરો.",
+  "Previous Attendance-Based Calculation": "અગાઉની હાજરી આધારિત ગણતરી",
+  "{count} employee(s) have negative net pay. Deductions exceed gross earnings — review deduction and advance recovery entries.": "{count} કર્મચારીનો ચોખ્ખો પગાર નેગેટિવ છે. કપાત કુલ કમાણી કરતાં વધુ છે — કપાત અને એડવાન્સ વસૂલાતની એન્ટ્રીઓ તપાસો.",
+  "Failed to process payroll. Please try again.": "પેરોલ પ્રોસેસ થઈ શક્યો નહીં. કૃપા કરીને ફરી પ્રયાસ કરો.",
 };

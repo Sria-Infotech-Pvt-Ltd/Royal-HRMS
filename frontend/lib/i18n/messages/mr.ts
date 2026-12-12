@@ -7855,4 +7855,10 @@ export const MARATHI: Readonly<Record<string, string>> = {
   "Employees can view their payslips in the portal and raise queries until {date}.": "कर्मचारी पोर्टलवर त्यांच्या पगारपावत्या पाहू शकतात आणि {date} पर्यंत शंका नोंदवू शकतात.",
   "This will publish this cycle's payslips (total net pay {amount}) in the portal. Email notifications are temporarily disabled, so no email will be sent. Employees will be able to view and query them immediately. This cannot be undone.": "यामुळे या चक्रातील पगारपावत्या (एकूण निव्वळ पगार {amount}) पोर्टलवर प्रकाशित होतील. ईमेल सूचना तात्पुरत्या बंद आहेत, त्यामुळे कोणताही ईमेल पाठवला जाणार नाही. कर्मचारी त्या लगेच पाहू शकतील आणि शंका नोंदवू शकतील. हे पूर्ववत करता येत नाही.",
   "Email notifications are temporarily disabled, so payslip emails cannot be resent now.": "ईमेल सूचना तात्पुरत्या बंद आहेत, त्यामुळे पगारपावत्यांचे ईमेल आता पुन्हा पाठवता येणार नाहीत.",
+  "Ready to Calculate": "मोजणीसाठी तयार",
+  "No approval is needed before calculation. Salaries are calculated from each employee's approved Salary Setup.": "गणनेपूर्वी कोणत्याही मंजुरीची गरज नाही. प्रत्येक कर्मचाऱ्याच्या मंजूर पगार सेटअपमधून पगाराची गणना केली जाते.",
+  "This payroll was calculated with attendance-based deductions under the previous payroll rules. Recompute to calculate it from Salary Setup.": "या पेरोलची गणना मागील पेरोल नियमांनुसार उपस्थिती-आधारित कपातींसह केली होती. पगार सेटअपमधून गणना करण्यासाठी पुन्हा गणना करा.",
+  "Previous Attendance-Based Calculation": "मागील उपस्थिती-आधारित गणना",
+  "{count} employee(s) have negative net pay. Deductions exceed gross earnings — review deduction and advance recovery entries.": "{count} कर्मचाऱ्यांचा निव्वळ पगार ऋण आहे. कपाती एकूण कमाईपेक्षा जास्त आहेत — कपात आणि आगाऊ रक्कम वसुलीच्या नोंदी तपासा.",
+  "Failed to process payroll. Please try again.": "पेरोल प्रोसेस करता आला नाही. कृपया पुन्हा प्रयत्न करा.",
 };

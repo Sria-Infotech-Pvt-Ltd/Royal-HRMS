@@ -7855,4 +7855,10 @@ export const BENGALI: Readonly<Record<string, string>> = {
   "Employees can view their payslips in the portal and raise queries until {date}.": "কর্মচারীরা পোর্টালে তাদের বেতন স্লিপ দেখতে এবং {date} পর্যন্ত প্রশ্ন জানাতে পারবেন।",
   "This will publish this cycle's payslips (total net pay {amount}) in the portal. Email notifications are temporarily disabled, so no email will be sent. Employees will be able to view and query them immediately. This cannot be undone.": "এটি এই পর্বের বেতন স্লিপ (মোট নিট বেতন {amount}) পোর্টালে প্রকাশ করবে। ইমেইল বিজ্ঞপ্তি সাময়িকভাবে বন্ধ আছে, তাই কোনো ইমেইল পাঠানো হবে না। কর্মচারীরা তাৎক্ষণিকভাবে সেগুলো দেখতে ও প্রশ্ন জানাতে পারবেন। এটি পূর্বাবস্থায় ফেরানো যাবে না।",
   "Email notifications are temporarily disabled, so payslip emails cannot be resent now.": "ইমেইল বিজ্ঞপ্তি সাময়িকভাবে বন্ধ আছে, তাই বেতন স্লিপের ইমেইল এখন আবার পাঠানো যাবে না।",
+  "Ready to Calculate": "গণনার জন্য প্রস্তুত",
+  "No approval is needed before calculation. Salaries are calculated from each employee's approved Salary Setup.": "গণনার আগে কোনো অনুমোদনের প্রয়োজন নেই। প্রত্যেক কর্মচারীর অনুমোদিত বেতন সেটআপ থেকে বেতন গণনা করা হয়।",
+  "This payroll was calculated with attendance-based deductions under the previous payroll rules. Recompute to calculate it from Salary Setup.": "এই বেতন প্রক্রিয়াটি আগের বেতন নিয়ম অনুযায়ী উপস্থিতি-ভিত্তিক কর্তনসহ গণনা করা হয়েছিল। বেতন সেটআপ থেকে গণনা করতে পুনরায় গণনা করুন।",
+  "Previous Attendance-Based Calculation": "পূর্ববর্তী উপস্থিতি-ভিত্তিক গণনা",
+  "{count} employee(s) have negative net pay. Deductions exceed gross earnings — review deduction and advance recovery entries.": "{count} জন কর্মচারীর নিট বেতন ঋণাত্মক। কর্তন মোট আয়ের চেয়ে বেশি — কর্তন ও অগ্রিম আদায়ের এন্ট্রি পর্যালোচনা করুন।",
+  "Failed to process payroll. Please try again.": "বেতন প্রক্রিয়া করা যায়নি। অনুগ্রহ করে আবার চেষ্টা করুন।",
 };

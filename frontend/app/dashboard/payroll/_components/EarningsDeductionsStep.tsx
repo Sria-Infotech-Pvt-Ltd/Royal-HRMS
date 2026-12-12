@@ -13,13 +13,18 @@ interface Props {
   cycleId: string;
   /** Who the first calculation covers, chosen on the Employees step (only employees with a CTC). null: not chosen. */
   selection: PayrollEmployeeSelection | null;
+  /** True only for a historical run calculated with attendance: its loss of pay is shown until it is recomputed. A new run is
+   *  attendance free, with no loss of pay, so it has no LOP Days column. */
+  isAttendanceBased?: boolean;
+  /** After a calculation: the server now stores the run as attendance free, so the wizard reloads it. */
+  onCalculated?: () => void;
   onNext: () => void;
   onBack: () => void;
 }
 
 interface PagedResponse<T> { results: T[]; count: number; }
 
-export default function EarningsDeductionsStep({ cycleId, selection, onNext, onBack }: Props) {
+export default function EarningsDeductionsStep({ cycleId, selection, isAttendanceBased = false, onCalculated, onNext, onBack }: Props) {
   const t = useT();
   const [processing, setProcessing] = useState(false);
   const [processed, setProcessed]   = useState(false);
@@ -55,9 +60,10 @@ export default function EarningsDeductionsStep({ cycleId, selection, onNext, onB
       setSkipped(res.data.data.skipped ?? []);
       setProcessed(true);
       refetch();
+      onCalculated?.();
     } catch (error: unknown) {
       const msg = (error as { response?: { data?: { message?: string } } })?.response?.data?.message
-        ?? t("Failed to process payroll. Check that the cycle is approved.");
+        ?? t("Failed to process payroll. Please try again.");
       setProcessErr(msg);
     } finally {
       setProcessing(false);
@@ -124,6 +130,13 @@ export default function EarningsDeductionsStep({ cycleId, selection, onNext, onB
       {/* Results */}
       {showResults && (
         <>
+          {isAttendanceBased && (
+            <div className="alert alert-warn">
+              <i className="ti ti-alert-triangle" />
+              <span>{t("This payroll was calculated with attendance-based deductions under the previous payroll rules. Recompute to calculate it from Salary Setup.")}</span>
+            </div>
+          )}
+
           {skipped.length > 0 && (
             <div className="alert alert-warn" style={{ alignItems: "flex-start" }}>
               <i className="ti ti-alert-triangle" />
@@ -193,7 +206,7 @@ export default function EarningsDeductionsStep({ cycleId, selection, onNext, onB
                       <th style={{ textAlign: "right" }}>{t("Basic")}</th>
                       <th style={{ textAlign: "right" }}>{t("HRA")}</th>
                       <th style={{ textAlign: "right" }}>{t("Spl. Allow.")}</th>
-                      <th style={{ textAlign: "right" }}>{t("LOP Days")}</th>
+                      {isAttendanceBased && <th style={{ textAlign: "right" }}>{t("LOP Days")}</th>}
                       <th style={{ textAlign: "right", color: "var(--success)" }}>{t("Gross")}</th>
                       <th style={{ textAlign: "right", color: "var(--error)" }}>{t("Deductions")}</th>
                       <th style={{ textAlign: "right", color: "var(--success)" }}>{t("Net Pay")}</th>
@@ -225,9 +238,11 @@ export default function EarningsDeductionsStep({ cycleId, selection, onNext, onB
                             <td style={{ textAlign: "right", fontSize: 13 }}>{fmt(p.basic)}</td>
                             <td style={{ textAlign: "right", fontSize: 13 }}>{fmt(p.hra)}</td>
                             <td style={{ textAlign: "right", fontSize: 13 }}>{fmt(p.special_allowance)}</td>
-                            <td style={{ textAlign: "right", fontSize: 13, color: Number(p.lop_days) > 0 ? "var(--error)" : "var(--on-variant)" }}>
-                              {Number(p.lop_days) > 0 ? p.lop_days : "—"}
-                            </td>
+                            {isAttendanceBased && (
+                              <td style={{ textAlign: "right", fontSize: 13, color: Number(p.lop_days) > 0 ? "var(--error)" : "var(--on-variant)" }}>
+                                {Number(p.lop_days) > 0 ? p.lop_days : "—"}
+                              </td>
+                            )}
                             <td style={{ textAlign: "right", fontWeight: 700, color: "var(--success)" }}>{fmt(p.gross_earnings)}</td>
                             <td style={{ textAlign: "right", fontWeight: 600, color: "var(--error)" }}>{fmt(p.total_deductions)}</td>
                             <td style={{ textAlign: "right", fontWeight: 700, color: "var(--success)", fontSize: 14 }}>{fmt(p.net_pay)}</td>
@@ -237,7 +252,7 @@ export default function EarningsDeductionsStep({ cycleId, selection, onNext, onB
                           </tr>
                           {isOpen && (
                             <tr key={`${p.id}-detail`} style={{ background: "var(--bg-low)" }}>
-                              <td colSpan={9} style={{ padding: "0" }}>
+                              <td colSpan={isAttendanceBased ? 9 : 8} style={{ padding: "0" }}>
                                 <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 0, padding: "16px 20px" }}>
                                   {/* Deduction detail */}
                                   <div>

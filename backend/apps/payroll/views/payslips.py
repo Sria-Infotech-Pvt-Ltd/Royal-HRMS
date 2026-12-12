@@ -135,6 +135,17 @@ def _apply_expense_ids(payslip, expense_ids):
     return total
 
 
+def _sets_loss_of_pay(data) -> bool:
+    """A request to enter loss of pay. Payroll does not depend on attendance (services_payroll_method), so LOP is always zero;
+    0 is still accepted, which clears a loss of pay left on a draft payslip from before that change."""
+    if 'lop_days' not in data:
+        return False
+    try:
+        return Decimal(str(data['lop_days'])) != 0
+    except (InvalidOperation, TypeError, ValueError):
+        return False   # the view's own validation answers a malformed value
+
+
 class UpdatePayslipReimbBonusView(APIView):
     """HR updates reimbursements and/or bonus on a draft payslip."""
 
@@ -153,6 +164,8 @@ class UpdatePayslipReimbBonusView(APIView):
         payslip = get_object_or_404(EmployeePayslip, pk=pk)
         if payslip.status != EmployeePayslip.STATUS_DRAFT:
             return error('Only draft payslips can be updated.')
+        if _sets_loss_of_pay(request.data):
+            return error('Loss of pay is not applied in payroll. Record a deduction adjustment instead.')
 
         settings_obj = PayrollSettings.objects.first()
         updated_fields = ['updated_at']

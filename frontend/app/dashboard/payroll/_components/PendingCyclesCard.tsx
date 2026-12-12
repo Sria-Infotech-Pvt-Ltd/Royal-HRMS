@@ -27,7 +27,7 @@ export default function PendingCyclesCard({ pending, canResume, onResumeCycle, o
           <thead>
             <tr>
               <th>{t("Period")}</th><th>{t("Branch")}</th><th>{t("Pay Date")}</th><th>{t("Status")}</th>
-              <th>{t("L1 Approver")}</th><th>{t("Payslips")}</th><th />
+              <th>{t("Payslips")}</th><th />
             </tr>
           </thead>
           <tbody>
@@ -41,7 +41,6 @@ export default function PendingCyclesCard({ pending, canResume, onResumeCycle, o
                 </td>
                 <td>{formatDate(c.pay_date)}</td>
                 <td><span className={STATUS_BADGE[c.status] ?? "badge badge-neutral"}>{STATUS_LABEL[c.status] ? t(STATUS_LABEL[c.status]) : c.status}</span></td>
-                <td style={{ fontSize: 13, color: "var(--on-variant)" }}>{c.l1_approver_name ?? "—"}</td>
                 <td>{c.payslip_count}</td>
                 <td onClick={e => e.stopPropagation()}>
                   {!UNCANCELLABLE.includes(c.status) && (

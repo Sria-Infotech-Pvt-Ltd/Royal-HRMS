@@ -23,7 +23,6 @@ from apps.payroll.models import (
     SalaryComponent,
     StatutoryConfig,
     PayrollAdjustment,
-    ManagerAttendanceApproval,
     SalaryTransferBatch,
     BranchPayrollConfig,
     EmployeeTaxDeclaration,
@@ -34,7 +33,6 @@ from apps.payroll.serializers import (
 )
 from apps.payroll.services_income_tax import estimate_monthly_tds
 from apps.accounts.models import AuditLog
-from apps.attendance.models import AttendanceRecord, AttendanceSettings, AttendanceLateMarkRules
 from apps.branch.models import Branch
 
 logger = logging.getLogger(__name__)
@@ -100,10 +98,8 @@ class PayrollCycleListView(APIView):
 
         # parse_date() (not raw strings) — PayrollCycle.objects.create() below
         # doesn't run full_clean(), so an unparsed string would sit on the
-        # in-memory `cycle.cycle_start` as a plain str; notify_l1_approval_required()
-        # immediately after calls .strftime() on it and crashes (silently, since
-        # the seeding block below is wrapped in a broad except) — every real
-        # cycle created through this endpoint has failed to notify its manager.
+        # in-memory `cycle.cycle_start` as a plain str, and anything formatting
+        # it afterwards (the serializer, period labels) would get a str, not a date.
         cycle_start = parse_date(request.data.get('cycle_start') or '')
         cycle_end   = parse_date(request.data.get('cycle_end') or '')
         pay_date    = parse_date(request.data.get('pay_date') or '')
@@ -156,14 +152,17 @@ class PayrollCycleListView(APIView):
             cycle_end=cycle_end,
             pay_date=pay_date,
             branch=branch_obj,
-            status=PayrollCycle.STATUS_ATTENDANCE_PENDING,
+            # Pay does not depend on attendance (services_payroll_method): there is no attendance to sign off, so the run is
+            # ready to calculate at once. A payroll_method in the request is ignored; the server alone sets it.
+            status=PayrollCycle.STATUS_ATTENDANCE_APPROVED,
+            payroll_method=PayrollCycle.METHOD_WITHOUT_ATTENDANCE,
             created_by=request.user,
             notes=request.data.get('notes', ''),
         )
         logger.info(
-            'PayrollCycle %s created by %s (branch: %s)',
-            cycle.id, request.user.email,
-            branch_obj.branch_name if branch_obj else 'global',
+            'PayrollCycle %s created by %s (branch: %s, method: %s)',
+            cycle.id, request.user.pk,
+            branch_obj.branch_name if branch_obj else 'global', cycle.payroll_method,
         )
         AuditLog.objects.create(
             user=request.user, action='payroll_cycle_created', module='payroll',
@@ -171,28 +170,11 @@ class PayrollCycleListView(APIView):
             changes={
                 'cycle_start': str(cycle_start), 'cycle_end': str(cycle_end),
                 'branch': branch_obj.branch_name if branch_obj else 'global',
+                'payroll_method': cycle.payroll_method,
             },
             branch=branch_obj.branch_name if branch_obj else '',
             ip_address=get_client_ip(request),
         )
-
-        # Only managers who actually have payroll-eligible direct reports need
-        # to attest to this cycle's attendance.
-        try:
-            managers = list(_cycle_attendance_managers(cycle))
-
-            ManagerAttendanceApproval.objects.bulk_create([
-                ManagerAttendanceApproval(cycle=cycle, manager=m)
-                for m in managers
-            ])
-
-            from apps.payroll.notifications import notify_l1_approval_required
-            notify_l1_approval_required(cycle)
-        except Exception:
-            logger.exception(
-                'Failed to seed manager approvals or send notifications for cycle %s', cycle.id,
-            )
-
         return success('Payroll cycle created.', PayrollCycleSerializer(cycle).data, http_status=201)
 
 

@@ -511,11 +511,21 @@ class PayrollCycle(models.Model):
         STATUS_QUERY_WINDOW_OPEN,
     ]
 
+    # How the run's pay was calculated (services_payroll_method). Every run created now is attendance free: pay from Salary
+    # Setup, no attendance sign-off and no loss of pay. Attendance based marks history (runs calculated with attendance LOP before
+    # December 2026), kept as calculated for audit. Set only by the server, never by a request (no `choices=`:
+    # scripts/check_no_new_choices.py).
+    METHOD_ATTENDANCE_BASED = 'attendance_based'
+    METHOD_WITHOUT_ATTENDANCE = 'without_attendance'
+
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     cycle_start = models.DateField()
     cycle_end = models.DateField()
     pay_date = models.DateField()
     status = models.CharField(max_length=30, choices=STATUS_CHOICES, default=STATUS_DRAFT)
+    # Rows from before this field existed were calculated with attendance, and migration 0050 recorded that on them; every new
+    # run is attendance free (0051).
+    payroll_method = models.CharField(max_length=20, default=METHOD_WITHOUT_ATTENDANCE)
 
     created_by = models.ForeignKey(
         settings.AUTH_USER_MODEL,

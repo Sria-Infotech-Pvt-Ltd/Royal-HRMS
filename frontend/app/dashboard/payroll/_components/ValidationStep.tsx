@@ -7,7 +7,9 @@ import { tr } from "@/lib/i18n/tr";
 import { API } from "@/lib/api/endpoints";
 import type { EmployeePayslip } from "@/types/payroll";
 
-interface Props { cycleId: string; onNext: () => void; onBack: () => void; }
+// isAttendanceBased: a historical run calculated with attendance (lib/payrollMethod). Payroll does not depend on attendance,
+// so such a run's loss of pay is flagged until it is recomputed; a new run has none.
+interface Props { cycleId: string; isAttendanceBased?: boolean; onNext: () => void; onBack: () => void; }
 interface PagedResponse<T> { results: T[]; count: number; }
 
 type IssueSeverity = "error" | "warn" | "info";
@@ -28,7 +30,7 @@ const SEV_CONFIG: Record<IssueSeverity, { icon: string; badge: string; label: st
   info:  { icon: "ti-info-circle",    badge: "badge badge-info",  label: "Info",    borderColor: "#b3d1f5", iconColor: "var(--info)"  },
 };
 
-function deriveIssues(payslips: EmployeePayslip[]): Issue[] {
+export function deriveIssues(payslips: EmployeePayslip[], isAttendanceBased = false): Issue[] {
   const issues: Issue[] = [];
 
   if (payslips.length === 0) {
@@ -51,15 +53,19 @@ function deriveIssues(payslips: EmployeePayslip[]): Issue[] {
   if (negativeNet.length > 0) {
     issues.push({
       id: "negative-net", type: tr("Negative Net Pay"), employees: negativeNet.map(p => p.employee_name), severity: "error", status: "open",
-      message: tr("{count} employee(s) have negative net pay. Deductions exceed gross earnings — review LOP or advance recovery entries.", { count: negativeNet.length }),
+      message: tr("{count} employee(s) have negative net pay. Deductions exceed gross earnings — review deduction and advance recovery entries.", { count: negativeNet.length }),
     });
   }
 
-  const highLop = payslips.filter(p => Number(p.lop_days) > 15);
-  if (highLop.length > 0) {
+  // Only an open historical run can carry loss of pay: it was calculated with attendance before payroll stopped depending on it.
+  const withAttendanceDeduction = isAttendanceBased
+    ? payslips.filter(p => Number(p.lop_days) > 0 || Number(p.lop_deduction) > 0)
+    : [];
+  if (withAttendanceDeduction.length > 0) {
     issues.push({
-      id: "high-lop", type: tr("High Loss of Pay (>15 days)"), employees: highLop.map(p => p.employee_name), severity: "warn", status: "open",
-      message: tr("{count} employee(s) have more than 15 LOP days. Verify this is correct before proceeding.", { count: highLop.length }),
+      id: "attendance-based-calculation", type: tr("Previous Attendance-Based Calculation"),
+      employees: withAttendanceDeduction.map(p => p.employee_name), severity: "error", status: "open",
+      message: tr("This payroll was calculated with attendance-based deductions under the previous payroll rules. Recompute to calculate it from Salary Setup."),
     });
   }
 
@@ -74,7 +80,7 @@ function deriveIssues(payslips: EmployeePayslip[]): Issue[] {
   return issues;
 }
 
-export default function ValidationStep({ cycleId, onNext, onBack }: Props) {
+export default function ValidationStep({ cycleId, isAttendanceBased = false, onNext, onBack }: Props) {
   const t = useT();
   const [statuses, setStatuses] = useState<Record<string, IssueStatus>>({});
 
@@ -83,7 +89,7 @@ export default function ValidationStep({ cycleId, onNext, onBack }: Props) {
 
   const payslips = useMemo(() => payslipPage?.results ?? [], [payslipPage]);
 
-  const baseIssues = useMemo(() => deriveIssues(payslips), [payslips]);
+  const baseIssues = useMemo(() => deriveIssues(payslips, isAttendanceBased), [payslips, isAttendanceBased]);
   const issues = baseIssues.map(i => ({ ...i, status: statuses[i.id] ?? i.status }));
 
   function markReviewed(id: string) { setStatuses(p => ({ ...p, [id]: "reviewed" })); }

@@ -7855,4 +7855,10 @@ export const KANNADA: Readonly<Record<string, string>> = {
   "Employees can view their payslips in the portal and raise queries until {date}.": "ಉದ್ಯೋಗಿಗಳು ಪೋರ್ಟಲ್‌ನಲ್ಲಿ ತಮ್ಮ ವೇತನ ಚೀಟಿಗಳನ್ನು ನೋಡಬಹುದು ಮತ್ತು {date} ವರೆಗೆ ಪ್ರಶ್ನೆಗಳನ್ನು ಎತ್ತಬಹುದು.",
   "This will publish this cycle's payslips (total net pay {amount}) in the portal. Email notifications are temporarily disabled, so no email will be sent. Employees will be able to view and query them immediately. This cannot be undone.": "ಇದು ಈ ಅವಧಿಯ ವೇತನ ಚೀಟಿಗಳನ್ನು (ಒಟ್ಟು ನಿವ್ವಳ ವೇತನ {amount}) ಪೋರ್ಟಲ್‌ನಲ್ಲಿ ಪ್ರಕಟಿಸುತ್ತದೆ. ಇಮೇಲ್ ಅಧಿಸೂಚನೆಗಳನ್ನು ತಾತ್ಕಾಲಿಕವಾಗಿ ನಿಷ್ಕ್ರಿಯಗೊಳಿಸಲಾಗಿದೆ, ಆದ್ದರಿಂದ ಯಾವುದೇ ಇಮೇಲ್ ಕಳುಹಿಸಲಾಗುವುದಿಲ್ಲ. ಉದ್ಯೋಗಿಗಳು ಅವುಗಳನ್ನು ತಕ್ಷಣ ವೀಕ್ಷಿಸಬಹುದು ಮತ್ತು ಪ್ರಶ್ನಿಸಬಹುದು. ಇದನ್ನು ಹಿಂತಿರುಗಿಸಲು ಸಾಧ್ಯವಿಲ್ಲ.",
   "Email notifications are temporarily disabled, so payslip emails cannot be resent now.": "ಇಮೇಲ್ ಅಧಿಸೂಚನೆಗಳನ್ನು ತಾತ್ಕಾಲಿಕವಾಗಿ ನಿಷ್ಕ್ರಿಯಗೊಳಿಸಲಾಗಿದೆ, ಆದ್ದರಿಂದ ವೇತನ ಚೀಟಿ ಇಮೇಲ್‌ಗಳನ್ನು ಈಗ ಮರುಕಳುಹಿಸಲು ಸಾಧ್ಯವಿಲ್ಲ.",
+  "Ready to Calculate": "ಲೆಕ್ಕಹಾಕಲು ಸಿದ್ಧ",
+  "No approval is needed before calculation. Salaries are calculated from each employee's approved Salary Setup.": "ಲೆಕ್ಕಾಚಾರಕ್ಕೂ ಮೊದಲು ಯಾವುದೇ ಅನುಮೋದನೆ ಅಗತ್ಯವಿಲ್ಲ. ಪ್ರತಿ ಉದ್ಯೋಗಿಯ ಅನುಮೋದಿತ ವೇತನ ಸೆಟಪ್‌ನಿಂದ ವೇತನವನ್ನು ಲೆಕ್ಕಹಾಕಲಾಗುತ್ತದೆ.",
+  "This payroll was calculated with attendance-based deductions under the previous payroll rules. Recompute to calculate it from Salary Setup.": "ಈ ಪೇರೋಲ್ ಅನ್ನು ಹಿಂದಿನ ಪೇರೋಲ್ ನಿಯಮಗಳ ಅಡಿಯಲ್ಲಿ ಹಾಜರಾತಿ ಆಧಾರಿತ ಕಡಿತಗಳೊಂದಿಗೆ ಲೆಕ್ಕಹಾಕಲಾಗಿತ್ತು. ವೇತನ ಸೆಟಪ್‌ನಿಂದ ಲೆಕ್ಕಹಾಕಲು ಮರುಲೆಕ್ಕಾಚಾರ ಮಾಡಿ.",
+  "Previous Attendance-Based Calculation": "ಹಿಂದಿನ ಹಾಜರಾತಿ ಆಧಾರಿತ ಲೆಕ್ಕಾಚಾರ",
+  "{count} employee(s) have negative net pay. Deductions exceed gross earnings — review deduction and advance recovery entries.": "{count} ಉದ್ಯೋಗಿ(ಗಳಿಗೆ) ನಿವ್ವಳ ವೇತನ ಋಣಾತ್ಮಕವಾಗಿದೆ. ಕಡಿತಗಳು ಒಟ್ಟು ಗಳಿಕೆಯನ್ನು ಮೀರಿವೆ — ಕಡಿತ ಮತ್ತು ಮುಂಗಡ ವಸೂಲಿ ನಮೂದುಗಳನ್ನು ಪರಿಶೀಲಿಸಿ.",
+  "Failed to process payroll. Please try again.": "ಪೇರೋಲ್ ಪ್ರಕ್ರಿಯೆಗೊಳಿಸಲು ಸಾಧ್ಯವಾಗಲಿಲ್ಲ. ದಯವಿಟ್ಟು ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ.",
 };

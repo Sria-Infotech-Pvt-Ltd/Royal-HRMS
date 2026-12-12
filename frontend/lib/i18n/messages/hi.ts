@@ -7855,4 +7855,10 @@ export const HINDI: Readonly<Record<string, string>> = {
   "Employees can view their payslips in the portal and raise queries until {date}.": "कर्मचारी पोर्टल में अपनी वेतन पर्चियाँ देख सकते हैं और {date} तक प्रश्न उठा सकते हैं।",
   "This will publish this cycle's payslips (total net pay {amount}) in the portal. Email notifications are temporarily disabled, so no email will be sent. Employees will be able to view and query them immediately. This cannot be undone.": "यह इस चक्र की वेतन पर्चियाँ (कुल निवल वेतन {amount}) पोर्टल में प्रकाशित करेगा। ईमेल सूचनाएँ अस्थायी रूप से बंद हैं, इसलिए कोई ईमेल नहीं भेजा जाएगा। कर्मचारी उन्हें तुरंत देख सकेंगे और उन पर प्रश्न उठा सकेंगे। इसे पूर्ववत नहीं किया जा सकता।",
   "Email notifications are temporarily disabled, so payslip emails cannot be resent now.": "ईमेल सूचनाएँ अस्थायी रूप से बंद हैं, इसलिए वेतन पर्चियों के ईमेल अभी दोबारा नहीं भेजे जा सकते।",
+  "Ready to Calculate": "गणना के लिए तैयार",
+  "No approval is needed before calculation. Salaries are calculated from each employee's approved Salary Setup.": "गणना से पहले किसी स्वीकृति की आवश्यकता नहीं है। वेतन की गणना प्रत्येक कर्मचारी के स्वीकृत वेतन सेटअप से की जाती है।",
+  "This payroll was calculated with attendance-based deductions under the previous payroll rules. Recompute to calculate it from Salary Setup.": "इस पेरोल की गणना पिछले पेरोल नियमों के तहत उपस्थिति-आधारित कटौतियों के साथ की गई थी। इसे वेतन सेटअप से गणना करने के लिए दोबारा गणना करें।",
+  "Previous Attendance-Based Calculation": "पिछली उपस्थिति-आधारित गणना",
+  "{count} employee(s) have negative net pay. Deductions exceed gross earnings — review deduction and advance recovery entries.": "{count} कर्मचारियों का निवल वेतन ऋणात्मक है। कटौतियाँ कुल आय से अधिक हैं — कटौती और अग्रिम वसूली की प्रविष्टियाँ जाँचें।",
+  "Failed to process payroll. Please try again.": "पेरोल प्रोसेस नहीं हो सका। कृपया फिर से प्रयास करें।",
 };

@@ -9,12 +9,13 @@ import clientApi from "@/lib/clientApi";
 import { API } from "@/lib/api/endpoints";
 import type { PayrollCycle, EmployeePayslip } from "@/types/payroll";
 import { formatDate } from "@/lib/formatDate";
+import { isAttendanceBasedRun } from "@/lib/payrollMethod";
 import { cyclePeriodLabel } from "../../_components/payrollDashboardShared";
 
 const STATUS_LABEL: Record<string, string> = {
   draft:                "Draft",
-  attendance_pending:   "Attendance Pending",
-  attendance_approved:  "Attendance Approved",
+  attendance_pending:   "Awaiting Approval",
+  attendance_approved:  "Ready to Calculate",
   processing:           "Processing",
   payslips_generated:   "Payslips Generated",
   query_window_open:    "Query Window Open",
@@ -343,7 +344,8 @@ export default function PayrollRunDetailPage({ params }: { params: Promise<{ id:
             <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 13 }}>
               <thead>
                 <tr style={{ background: "var(--bg-mid)" }}>
-                  {[t("#"), t("Employee"), t("Dept"), t("Gross"), t("Deductions"), t("Net Pay"), t("PF"), t("LOP"), t("Status")].map(h => (
+                  {/* LOP only for a historical run calculated with attendance; a new run has no loss of pay (lib/payrollMethod). */}
+                  {[t("#"), t("Employee"), t("Dept"), t("Gross"), t("Deductions"), t("Net Pay"), t("PF"), ...(isAttendanceBasedRun(cycle) ? [t("LOP")] : []), t("Status")].map(h => (
                     <th key={h} style={{ padding: "8px 12px", textAlign: "left", fontWeight: 700, fontSize: 11, color: "var(--on-variant)", textTransform: "uppercase", letterSpacing: ".04em", whiteSpace: "nowrap" }}>{h}</th>
                   ))}
                 </tr>
@@ -361,7 +363,9 @@ export default function PayrollRunDetailPage({ params }: { params: Promise<{ id:
                     <td style={{ padding: "8px 12px", color: "#dc2626" }}>{fmt(ps.total_deductions)}</td>
                     <td style={{ padding: "8px 12px", fontWeight: 700, color: "var(--primary)" }}>{fmt(ps.net_pay)}</td>
                     <td style={{ padding: "8px 12px", color: "var(--on-variant)" }}>{fmt(ps.pf_employee)}</td>
-                    <td style={{ padding: "8px 12px", color: "var(--on-variant)", textAlign: "center" }}>{ps.lop_days}</td>
+                    {isAttendanceBasedRun(cycle) && (
+                      <td style={{ padding: "8px 12px", color: "var(--on-variant)", textAlign: "center" }}>{ps.lop_days}</td>
+                    )}
                     <td style={{ padding: "8px 12px" }}>
                       <span style={{ fontSize: 11, fontWeight: 700, padding: "2px 8px", borderRadius: 12, background: ps.status === "paid" ? "#dcfce7" : "#f3f4f6", color: ps.status === "paid" ? "#16a34a" : "var(--on-variant)" }}>
                         {ps.status}

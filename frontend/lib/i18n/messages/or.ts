@@ -7855,4 +7855,10 @@ export const ODIA: Readonly<Record<string, string>> = {
   "Employees can view their payslips in the portal and raise queries until {date}.": "କର୍ମଚାରୀମାନେ ପୋର୍ଟାଲରେ ସେମାନଙ୍କ ଦରମା ସ୍ଲିପ୍ ଦେଖିପାରିବେ ଏବଂ {date} ପର୍ଯ୍ୟନ୍ତ ପ୍ରଶ୍ନ ଉଠାଇପାରିବେ।",
   "This will publish this cycle's payslips (total net pay {amount}) in the portal. Email notifications are temporarily disabled, so no email will be sent. Employees will be able to view and query them immediately. This cannot be undone.": "ଏହା ଏହି ଚକ୍ରର ଦରମା ସ୍ଲିପ୍ (ମୋଟ ନିଟ୍ ଦରମା {amount}) ପୋର୍ଟାଲରେ ପ୍ରକାଶ କରିବ। ଇମେଲ୍ ବିଜ୍ଞପ୍ତି ଅସ୍ଥାୟୀ ଭାବେ ବନ୍ଦ ଅଛି, ତେଣୁ କୌଣସି ଇମେଲ୍ ପଠାଯିବ ନାହିଁ। କର୍ମଚାରୀମାନେ ତୁରନ୍ତ ସେଗୁଡ଼ିକ ଦେଖି ପ୍ରଶ୍ନ କରିପାରିବେ। ଏହାକୁ ପୂର୍ବବତ୍ କରାଯାଇପାରିବ ନାହିଁ।",
   "Email notifications are temporarily disabled, so payslip emails cannot be resent now.": "ଇମେଲ୍ ବିଜ୍ଞପ୍ତି ଅସ୍ଥାୟୀ ଭାବେ ବନ୍ଦ ଅଛି, ତେଣୁ ଦରମା ସ୍ଲିପ୍ ଇମେଲ୍ ଏବେ ପୁଣି ପଠାଯାଇପାରିବ ନାହିଁ।",
+  "Ready to Calculate": "ଗଣନା ପାଇଁ ପ୍ରସ୍ତୁତ",
+  "No approval is needed before calculation. Salaries are calculated from each employee's approved Salary Setup.": "ଗଣନା ପୂର୍ବରୁ କୌଣସି ଅନୁମୋଦନ ଆବଶ୍ୟକ ନାହିଁ। ପ୍ରତ୍ୟେକ କର୍ମଚାରୀଙ୍କ ଅନୁମୋଦିତ ଦରମା ସେଟଅପ୍‌ରୁ ଦରମା ଗଣନା କରାଯାଏ।",
+  "This payroll was calculated with attendance-based deductions under the previous payroll rules. Recompute to calculate it from Salary Setup.": "ଏହି ପେରୋଲ୍ ପୂର୍ବ ପେରୋଲ୍ ନିୟମ ଅନୁଯାୟୀ ଉପସ୍ଥିତି-ଆଧାରିତ କଟୌତି ସହିତ ଗଣନା କରାଯାଇଥିଲା। ଦରମା ସେଟଅପ୍‌ରୁ ଗଣନା କରିବାକୁ ପୁନଃ ଗଣନା କରନ୍ତୁ।",
+  "Previous Attendance-Based Calculation": "ପୂର୍ବ ଉପସ୍ଥିତି-ଆଧାରିତ ଗଣନା",
+  "{count} employee(s) have negative net pay. Deductions exceed gross earnings — review deduction and advance recovery entries.": "{count} କର୍ମଚାରୀଙ୍କର ନିଟ୍ ଦରମା ନକାରାତ୍ମକ। କଟୌତି ମୋଟ ଆୟଠାରୁ ଅଧିକ — କଟୌତି ଏବଂ ଅଗ୍ରିମ ଆଦାୟ ଏଣ୍ଟ୍ରି ସମୀକ୍ଷା କରନ୍ତୁ।",
+  "Failed to process payroll. Please try again.": "ପେରୋଲ୍ ପ୍ରକ୍ରିୟା ହେଲା ନାହିଁ। ଦୟାକରି ପୁଣି ଚେଷ୍ଟା କରନ୍ତୁ।",
 };
