@@ -16,6 +16,7 @@
     "canvas-confetti": "^1.9.4",
     "docx-preview": "^0.3.7",
     "face-api.js": "0.22.2",
+    "hls.js": "^1.7.5",
     "next": "16.2.9",
     "react": "19.2.4",
     "react-dom": "19.2.4",

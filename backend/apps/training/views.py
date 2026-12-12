@@ -21,6 +21,10 @@ Employee (own assignments only)
   POST  my/<assignment>/assessment/start|submit/
 Files (access-checked)
   GET   courses/<id>/thumbnail/file/   materials/<id>/file/   materials/<id>/video-source/
+  GET   materials/<id>/hls/master.m3u8   materials/<id>/hls/<quality>.m3u8   (HLS stream, signed segments)
+HLS streaming (MinIO videos)                             permission
+  POST        materials/<id>/hls-retry/                  edit (failed conversions only)
+  POST        materials/<id>/confirm-duration/           edit (use the length detected from the file)
 """
 from __future__ import annotations
 
@@ -46,11 +50,12 @@ from rest_framework.views import APIView
 from core.permissions import has_perm
 from core.responses import error, get_client_ip, success
 
-from apps.training import services
+from apps.training import hls, services
 from apps.training.models import TrainingAssignment, TrainingCourse, TrainingMaterial, TrainingMaterialProgress
 from apps.training.storage import (
     MinioVideoError, delete_video, delete_video_after_commit, minio_enabled, minio_video_max_mb, new_video_key,
     ensure_minio_ready, signed_url_ttl_seconds, signed_video_url, upload_video,
+    delete_material_hls_after_commit, read_hls_text, signed_hls_url,
 )
 from apps.training.validation import (
     CONTENT_TYPES, VIDEO_MAX_BYTES, MB, TrainingValidationError, faststart_file, parse_external_video,
@@ -106,17 +111,34 @@ def material_out(m: TrainingMaterial, progress: TrainingMaterialProgress | None 
         'min_view_seconds': m.min_view_seconds, 'allow_manual_completion': m.allow_manual_completion,
         'is_tracked': m.is_tracked, 'is_archived': m.is_archived,
         'video_storage': ('minio' if m.video_object_key else 'cloudinary' if m.video_file else ''),
+        'detected_duration_seconds': m.detected_duration_seconds,
+        'duration_mismatch': duration_mismatch(m),
+        'hls_status': m.hls_status if m.video_object_key else '',
+        'hls_error': m.hls_error if m.hls_status == TrainingMaterial.HLS_FAILED else '',
+        'hls_qualities': ([v.get('name') for v in m.hls_variants]
+                          if m.hls_status == TrainingMaterial.HLS_READY else []),
     }
     if progress is not None:
         out['progress'] = {
             'opened_at': progress.opened_at.isoformat() if progress.opened_at else None,
             'watched_seconds': round(progress.watched_seconds, 1),
             'last_position_seconds': round(progress.last_position_seconds, 1),
-            'duration_seconds': progress.duration_seconds or m.duration_seconds,
+            # The server measures watched time against the material's length only (services.record_heartbeat),
+            # so that is the length shown — a corrected length applies to the progress shown too.
+            'duration_seconds': m.duration_seconds or progress.duration_seconds,
             'completed_at': progress.completed_at.isoformat() if progress.completed_at else None,
             'completion_method': progress.completion_method,
         }
     return out
+
+
+DURATION_MISMATCH_SECONDS = 2
+
+
+def duration_mismatch(m: TrainingMaterial) -> bool:
+    """The length detected from the file differs from the length used for progress."""
+    return bool(m.detected_duration_seconds and m.duration_seconds
+                and abs(m.detected_duration_seconds - m.duration_seconds) >= DURATION_MISMATCH_SECONDS)
 
 
 def course_out(c: TrainingCourse, *, counts=None, detail=False) -> dict:
@@ -145,7 +167,8 @@ def course_out(c: TrainingCourse, *, counts=None, detail=False) -> dict:
 def video_upload_limits() -> dict:
     """What the upload form allows — the same values the server enforces."""
     if minio_enabled():
-        return {'max_mb': minio_video_max_mb(), 'formats': ['mp4']}
+        # detects_length: the server reads the length from the file (FFprobe), so HR need not enter it.
+        return {'max_mb': minio_video_max_mb(), 'formats': ['mp4'], 'detects_length': hls.probe_available()}
     return {'max_mb': VIDEO_MAX_BYTES // MB, 'formats': ['mp4', 'webm']}
 
 
@@ -346,6 +369,7 @@ def _delete_files(m: TrainingMaterial):
                 logger.warning('Could not delete training file %s', f.name)
     if m.video_object_key:
         delete_video_after_commit(m.video_object_key)
+        delete_material_hls_after_commit(m.pk)          # every HLS generation of the material
 
 
 class CourseThumbnailView(APIView):
@@ -421,6 +445,13 @@ class MaterialListCreateView(APIView):
                 m.external_url, m.provider, m.embed_id = link['url'], link['provider'], link['embed_id']
             if upload is not None and kind != TrainingMaterial.TYPE_EXTERNAL_VIDEO:
                 m.file_size, m.original_name = upload.size, os.path.basename(upload.name or '')[:255]
+            entered_length = m.duration_seconds
+            if to_minio:
+                # The length read from the file is what progress is measured against (HR's entry is
+                # only a fallback when it can't be read).
+                detected = hls.detect_upload_duration(upload)
+                if detected:
+                    m.duration_seconds = m.detected_duration_seconds = detected
             _require_video_length(m)
         except TrainingValidationError as exc:
             return _bad(exc)
@@ -447,10 +478,15 @@ class MaterialListCreateView(APIView):
                     m.save()
                     _audit(request, 'training_material_added', c.pk,
                            {'material': m.title, 'type': kind, 'storage': 'minio',
-                            'optimized_for_streaming': not mp4_layout.faststart})
+                            'optimized_for_streaming': not mp4_layout.faststart,
+                            'entered_length_seconds': entered_length,
+                            'detected_length_seconds': m.detected_duration_seconds})
+                    if hls.convert_enabled():
+                        hls.request_conversion(m.pk)         # queued once this transaction commits
             except Exception:
                 delete_video(key)                           # the row was not saved: remove the object
                 raise
+            m.refresh_from_db()
         else:
             m.save()
             _audit(request, 'training_material_added', c.pk, {'material': m.title, 'type': kind})
@@ -558,6 +594,53 @@ class MaterialDetailView(APIView):
                 m.delete()
         _audit(request, 'training_material_removed', m.course_id, {'material': m.title})
         return success('Material removed.')
+
+
+class MaterialHlsRetryView(APIView):
+    """HR: queue a failed HLS conversion again (the MP4 keeps playing meanwhile)."""
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request, pk):
+        if not has_perm(request.user, 'training.edit'):
+            return _deny()
+        m = get_object_or_404(TrainingMaterial, pk=pk, is_archived=False, material_type=TrainingMaterial.TYPE_VIDEO)
+        if not m.video_object_key:
+            return error('Only videos stored in the new video storage can be converted.', http_status=409)
+        if not hls.convert_enabled():
+            return error('Streaming conversion is switched off. The video still plays in standard quality.',
+                         http_status=409)
+        with transaction.atomic():
+            queued = hls.request_conversion(m.pk, allow_states=(TrainingMaterial.HLS_FAILED,))
+            if queued:
+                _audit(request, 'training_video_conversion_retried', m.course_id, {'material': m.title})
+        m.refresh_from_db()
+        if not queued:
+            msg = ('This video is already being prepared.' if m.hls_status in (
+                TrainingMaterial.HLS_PENDING, TrainingMaterial.HLS_PROCESSING) else 'There is nothing to retry.')
+            return error(msg, data={'material': material_out(m)}, http_status=409)
+        return success('Conversion queued.', material_out(m))
+
+
+class MaterialConfirmDurationView(APIView):
+    """HR: use the length detected from the file for progress. Completed materials stay completed;
+    watched time already recorded is kept and measured against the new length from now on."""
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request, pk):
+        if not has_perm(request.user, 'training.edit'):
+            return _deny()
+        with transaction.atomic():
+            m = get_object_or_404(TrainingMaterial.objects.select_for_update(), pk=pk, is_archived=False,
+                                  material_type=TrainingMaterial.TYPE_VIDEO)
+            if not duration_mismatch(m):
+                return error('The video length already matches the file.', data={'material': material_out(m)},
+                             http_status=409)
+            old = m.duration_seconds
+            m.duration_seconds = m.detected_duration_seconds
+            m.save(update_fields=['duration_seconds', 'updated_at'])
+            _audit(request, 'training_video_length_corrected', m.course_id,
+                   {'material': m.title, 'from_seconds': old, 'to_seconds': m.duration_seconds})
+        return success('Video length updated.', material_out(m))
 
 
 class MaterialReorderView(APIView):
@@ -1093,9 +1176,64 @@ class MaterialVideoSourceView(APIView):
             return error('The video is temporarily unavailable. Please try again.',
                          http_status=status.HTTP_502_BAD_GATEWAY)
         resp = success('Video source.', {'url': url, 'content_type': 'video/mp4',
-                                         'expires_in': signed_url_ttl_seconds()})
+                                         'expires_in': signed_url_ttl_seconds(), 'hls': hls_source(m)})
         resp['Cache-Control'] = 'private, no-store'
         return resp
+
+
+def hls_source(m: TrainingMaterial) -> dict | None:
+    """The HLS stream to try first ({qualities}), or None — then only the MP4 is played.
+    The player builds the playlist URL itself (materials/<id>/hls/master.m3u8 under its API base)."""
+    if not (hls.playback_enabled() and m.video_object_key and m.hls_status == TrainingMaterial.HLS_READY
+            and m.hls_prefix and m.hls_variants):
+        return None
+    return {'qualities': [v.get('name') for v in m.hls_variants]}
+
+
+class MaterialHlsPlaylistView(APIView):
+    """HLS playlists of a ready stream, with the same access check as the MP4. The master playlist
+    lists the quality playlists (relative URLs, served here too); each quality playlist lists its
+    segments as temporary signed storage URLs — fresh on every request, so a player whose links
+    expired simply reloads the playlist. Nothing is cached by browsers or proxies."""
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request, pk, name):
+        m = get_object_or_404(TrainingMaterial, pk=pk, material_type=TrainingMaterial.TYPE_VIDEO)
+        if not _can_open_material(request.user, m) or hls_source(m) is None:
+            return error('Not found.', http_status=404)
+        names = [v.get('name') for v in m.hls_variants]
+        try:
+            if name == 'master':
+                text = hls.master_playlist_for_player(_cached_playlist(m.hls_prefix + 'master.m3u8'), names)
+            elif name in names:
+                base = f'{m.hls_prefix}{name}/'
+                text = hls.variant_playlist_for_player(_cached_playlist(base + 'index.m3u8'),
+                                                       lambda seg: signed_hls_url(base + seg))
+            else:
+                return error('Not found.', http_status=404)
+        except (MinioVideoError, hls.HlsError):
+            logger.warning('HLS playlist refused for training video %s', m.pk)
+            return error('Not found.', http_status=404)
+        except Exception:
+            logger.exception('HLS playlist failed for training video %s', m.pk)
+            return error('The video is temporarily unavailable. Please try again.',
+                         http_status=status.HTTP_502_BAD_GATEWAY)
+        resp = HttpResponse(text, content_type='application/vnd.apple.mpegurl')
+        resp['Cache-Control'] = 'private, no-store'
+        resp['X-Content-Type-Options'] = 'nosniff'
+        return resp
+
+
+def _cached_playlist(key: str) -> str:
+    """Playlists of a published generation never change (a new conversion writes a new prefix),
+    so the stored text is cached server-side; signed URLs are added per request and never cached."""
+    from django.core.cache import cache
+    ck = f'training:hls:pl:{key}'
+    text = cache.get(ck)
+    if text is None:
+        text = read_hls_text(key)
+        cache.set(ck, text, 3600)
+    return text
 
 
 class CourseThumbnailFileView(APIView):

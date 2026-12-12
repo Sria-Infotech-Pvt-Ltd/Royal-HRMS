@@ -886,6 +886,11 @@ def chunk_bytes(data: bytes) -> list[bytes]:
     return [data[o:o + 16] for o in found]
 
 
+def hls_probe_available() -> bool:
+    from apps.training.hls import probe_available
+    return probe_available()
+
+
 MINIO_SETTINGS = dict(
     TRAINING_VIDEO_STORAGE='minio', TRAINING_MINIO_VIDEO_MAX_MB=500, MINIO_ENDPOINT_URL='http://127.0.0.1:9000',
     MINIO_PUBLIC_URL='https://storage.test', MINIO_TRAINING_BUCKET='royalhrms-training',
@@ -946,7 +951,8 @@ class MinioVideoTests(Base):
         self.assertEqual((cfg.multipart_chunksize, cfg.max_concurrency), (16 * 1024 * 1024, 2))
         self.assertFalse(hasattr(args[0], 'decode'))                            # a file object, not bytes
         detail = self.api(self.hr).get(reverse('training-course-detail', args=[self.course.pk])).data['data']
-        self.assertEqual(detail['video_upload'], {'max_mb': 500, 'formats': ['mp4']})
+        self.assertEqual(detail['video_upload'],
+                         {'max_mb': 500, 'formats': ['mp4'], 'detects_length': hls_probe_available()})
 
     def test_each_upload_gets_its_own_key(self):
         keys = {TrainingMaterial.objects.get(pk=self.upload().data['data']['id']).video_object_key for _ in range(2)}
@@ -1195,7 +1201,7 @@ class MinioVideoTests(Base):
         self.assertEqual(resp.status_code, 200)
         self.assertFalse(TrainingMaterial.objects.filter(pk=m.pk).exists())
         self.s3.delete_object.assert_not_called()                              # not before commit
-        self.assertEqual(len(callbacks), 1)
+        self.assertEqual(len(callbacks), 2)                  # the MP4, then the material's HLS streams
         callbacks[0]()
         self.s3.delete_object.assert_called_once_with(Bucket='royalhrms-training', Key=key)
 
@@ -1650,3 +1656,539 @@ class TrainingClockInBlockTests(Base):
         self.assertIn('clock-in is blocked because mandatory training is overdue (Safety Basics)', to_mgr.message)
         self.assertIn('complete your overdue mandatory training',
                       Notification.objects.get(user=self.emp, title='You Were Marked Absent').message)
+
+
+# ── HLS streaming ─────────────────────────────────────────────────────────────
+
+import os as _os
+import shutil as _shutil
+import subprocess as _subprocess
+import tempfile as _tempfile
+from unittest import skipUnless
+
+from apps.training import hls
+from apps.training.tasks import convert_training_video_hls
+
+_FFMPEG = _shutil.which(settings.FFMPEG_BIN or '')
+_FFPROBE = _shutil.which(settings.FFPROBE_BIN or '')
+REAL_FFMPEG = bool(_FFMPEG and _FFPROBE)
+
+
+class FakeS3:
+    """In-memory stand-in for the internal MinIO client (the public client stays real: it only signs)."""
+
+    def __init__(self):
+        self.objects: dict[str, tuple[bytes, str]] = {}
+
+    def upload_fileobj(self, fileobj, bucket, key, ExtraArgs=None, Config=None):
+        self.objects[key] = (fileobj.read(), (ExtraArgs or {}).get('ContentType', ''))
+
+    def upload_file(self, path, bucket, key, ExtraArgs=None):
+        with open(path, 'rb') as f:
+            self.objects[key] = (f.read(), (ExtraArgs or {}).get('ContentType', ''))
+
+    def download_file(self, bucket, key, path, Config=None):
+        if key not in self.objects:
+            raise RuntimeError('NoSuchKey')
+        with open(path, 'wb') as f:
+            f.write(self.objects[key][0])
+
+    def get_object(self, Bucket, Key):
+        if Key not in self.objects:
+            raise RuntimeError('NoSuchKey')
+        return {'Body': io.BytesIO(self.objects[Key][0])}
+
+    def list_objects_v2(self, Bucket, Prefix, Delimiter=None, ContinuationToken=None):
+        keys = sorted(k for k in self.objects if k.startswith(Prefix))
+        if Delimiter:
+            dirs = sorted({Prefix + k[len(Prefix):].split('/', 1)[0] + '/' for k in keys if '/' in k[len(Prefix):]})
+            return {'CommonPrefixes': [{'Prefix': d} for d in dirs], 'IsTruncated': False}
+        return {'Contents': [{'Key': k} for k in keys], 'IsTruncated': False}
+
+    def delete_objects(self, Bucket, Delete):
+        for o in Delete['Objects']:
+            self.objects.pop(o['Key'], None)
+
+    def delete_object(self, Bucket, Key):
+        self.objects.pop(Key, None)
+
+
+def make_test_video(path: str, *, seconds=14, size='640x360', audio=True) -> None:
+    cmd = [_FFMPEG, '-v', 'error', '-y', '-f', 'lavfi', '-i', f'testsrc2=size={size}:rate=30']
+    if audio:
+        cmd += ['-f', 'lavfi', '-i', 'sine=frequency=440']
+    cmd += ['-t', str(seconds), '-c:v', 'libx264', '-preset', 'ultrafast', '-pix_fmt', 'yuv420p']
+    cmd += (['-c:a', 'aac'] if audio else []) + ['-movflags', '+faststart', path]
+    _subprocess.run(cmd, check=True, timeout=120)
+
+
+@override_settings(**MINIO_SETTINGS, TRAINING_HLS_CONVERT=True, TRAINING_HLS_PLAYBACK=True,
+                   TRAINING_HLS_MIN_FREE_MB=1, TRAINING_HLS_MAX_ATTEMPTS=3)
+class HlsStreamingTests(Base):
+    def setUp(self):
+        super().setUp()
+        self.s3 = FakeS3()
+        real = tstorage._make_client
+
+        def make(endpoint, access, secret, region):
+            return self.s3 if endpoint == MINIO_SETTINGS['MINIO_ENDPOINT_URL'] else real(endpoint, access, secret,
+                                                                                         region)
+        p = mock.patch.object(tstorage, '_make_client', side_effect=make)
+        p.start()
+        self.addCleanup(p.stop)
+        self.tmp = _tempfile.mkdtemp(prefix='hls-tests-')
+        self.addCleanup(_shutil.rmtree, self.tmp, True)
+        o = override_settings(TRAINING_HLS_TMP_DIR=self.tmp)
+        o.enable()
+        self.addCleanup(o.disable)
+        self.schema = connection.schema_name
+        self.vprefix = f'{self.schema}/training/videos/'
+        self.hprefix = f'{self.schema}/training/hls/'
+        self._keys = iter('0123456789abcdef')
+
+    def material(self, data: bytes = b'not a video', **kw):
+        kw.setdefault('duration_seconds', 120)
+        kw.setdefault('hls_status', TrainingMaterial.HLS_PENDING)
+        key = f'{self.vprefix}{next(self._keys) * 32}.mp4'
+        self.s3.objects[key] = (data, 'video/mp4')
+        return TrainingMaterial.objects.create(course=self.course, title='Skill Up', order=5, material_type='video',
+                                               file_format='mp4', video_object_key=key, file_size=len(data), **kw)
+
+    def real_video(self, **kw) -> bytes:
+        path = _os.path.join(self.tmp, 'src-input.mp4')
+        make_test_video(path, **kw)
+        with open(path, 'rb') as f:
+            data = f.read()
+        _os.remove(path)
+        return data
+
+    def ready(self, m, variants=('360p', '480p')):
+        """A published stream (files in the fake bucket) without running FFmpeg."""
+        prefix = f'{self.hprefix}{m.pk.hex}/{"d" * 32}/'
+        master = '#EXTM3U\n#EXT-X-VERSION:6\n' + ''.join(
+            f'#EXT-X-STREAM-INF:BANDWIDTH=1,RESOLUTION=1x1\n{v}/index.m3u8\n' for v in variants)
+        self.s3.objects[prefix + 'master.m3u8'] = (master.encode(), '')
+        for v in variants:
+            self.s3.objects[f'{prefix}{v}/index.m3u8'] = (
+                b'#EXTM3U\n#EXT-X-TARGETDURATION:6\n#EXT-X-PLAYLIST-TYPE:VOD\n#EXTINF:6.0,\nseg_00000.ts\n'
+                b'#EXTINF:4.0,\nseg_00001.ts\n#EXT-X-ENDLIST\n', '')
+            for n in range(2):
+                self.s3.objects[f'{prefix}{v}/seg_0000{n}.ts'] = (b'ts', '')
+        TrainingMaterial.objects.filter(pk=m.pk).update(
+            hls_status='ready', hls_prefix=prefix,
+            hls_variants=[{'name': v, 'width': 1, 'height': 1, 'bandwidth': 1} for v in variants])
+        m.refresh_from_db()
+        return prefix
+
+    def playlist(self, m, user, name='master', slash=False):
+        url = reverse('training-material-hls', kwargs={'pk': str(m.pk), 'name': name}) + ('/' if slash else '')
+        return self.api(user).get(url)
+
+    # Variant plan / command ──
+
+    def test_variant_plan_never_upscales_and_keeps_aspect_ratio(self):
+        def names(w, h):
+            return [(v['name'], v['width'], v['height']) for v in hls.plan_variants(w, h)]
+        self.assertEqual(names(1920, 1080), [('360p', 640, 360), ('480p', 854, 480), ('720p', 1280, 720)])
+        self.assertEqual(names(854, 480), [('360p', 640, 360), ('480p', 854, 480)])
+        self.assertEqual(names(1080, 1920), [('360p', 360, 640), ('480p', 480, 854), ('720p', 720, 1280)])
+        self.assertEqual(names(426, 240), [('240p', 426, 240)])                 # small source: its own size
+        with self.assertRaises(hls.HlsError):
+            hls.plan_variants(0, 0)
+
+    @override_settings(TRAINING_HLS_FFMPEG_THREADS=1)
+    def test_ffmpeg_command_uses_the_tested_settings_and_one_thread(self):
+        with mock.patch.object(hls, '_bin', return_value='ffmpeg'):
+            cmd = hls.build_ffmpeg_command('in.mp4', 'out', hls.plan_variants(1280, 720), True)
+        joined = ' '.join(cmd)
+        for part in ('-filter_threads 1', '-filter_complex_threads 1', '-threads 1', '-c:v libx264', '-r 25',
+                     '-g 150', '-keyint_min 150', '-sc_threshold 0', '-hls_time 6', '-hls_playlist_type vod',
+                     '-b:v:0 250k', '-maxrate:v:0 300k', '-b:v:1 450k', '-maxrate:v:1 500k', '-b:v:2 800k',
+                     '-maxrate:v:2 900k', '-b:a:0 64k', '-b:a:1 64k', '-b:a:2 96k', '-c:a aac',
+                     'v:0,a:0,name:360p v:1,a:1,name:480p v:2,a:2,name:720p', 'out/%v/seg_%05d.ts'):
+            self.assertIn(part, joined)
+        with mock.patch.object(hls, '_bin', return_value='ffmpeg'):
+            silent = ' '.join(hls.build_ffmpeg_command('in.mp4', 'out', hls.plan_variants(640, 360), False))
+        self.assertNotIn('-c:a', silent)
+        self.assertIn('v:0,name:360p', silent)
+
+    # Real conversion (FFmpeg) ──
+
+    @skipUnless(REAL_FFMPEG, 'ffmpeg / ffprobe not installed')
+    def test_real_conversion_publishes_a_validated_stream(self):
+        m = self.material(self.real_video(seconds=14, size='854x480'))
+        self.assign()
+        p = TrainingMaterialProgress.objects.create(assignment=TrainingAssignment.objects.get(employee=self.emp),
+                                                    material=m, watched_seconds=33.0, last_position_seconds=40.0)
+        original = self.s3.objects[m.video_object_key]
+        lock = hls.ConversionLock()
+        self.assertTrue(lock.acquire())
+        try:
+            self.assertEqual(hls.convert_material(m.pk, lock), 'ready')
+        finally:
+            lock.release()
+        m.refresh_from_db()
+        self.assertEqual(m.hls_status, 'ready')
+        self.assertEqual([v['name'] for v in m.hls_variants], ['360p', '480p'])   # 480p source: no 720p
+        self.assertEqual(m.detected_duration_seconds, 14)
+        self.assertEqual(m.duration_seconds, 120)                       # existing video: HR value not changed
+        self.assertTrue(m.hls_prefix.startswith(f'{self.hprefix}{m.pk.hex}/'))
+        files = [k for k in self.s3.objects if k.startswith(m.hls_prefix)]
+        self.assertIn(m.hls_prefix + 'master.m3u8', files)
+        segs = [k for k in files if k.endswith('.ts')]
+        self.assertEqual(len(segs), 6)                                  # 2 variants x 3 segments (6+6+2 s)
+        self.assertEqual(self.s3.objects[segs[0]][1], 'video/mp2t')
+        self.assertEqual(self.s3.objects[m.hls_prefix + 'master.m3u8'][1], 'application/vnd.apple.mpegurl')
+        self.assertEqual(self.s3.objects[m.video_object_key], original)  # original MP4 untouched
+        self.assertEqual(_os.listdir(self.tmp), [])                     # temporary files removed
+        p.refresh_from_db()
+        self.assertEqual((p.watched_seconds, p.last_position_seconds, p.completed_at), (33.0, 40.0, None))
+
+        # Playback: employee gets the master with relative quality playlists, then signed segments.
+        master = self.playlist(m, self.emp)
+        self.assertEqual(master.status_code, 200)
+        self.assertEqual(master['Content-Type'], 'application/vnd.apple.mpegurl')
+        self.assertEqual(master['Cache-Control'], 'private, no-store')
+        body = master.content.decode()
+        self.assertIn('\n360p.m3u8\n', body)
+        self.assertIn('\n480p.m3u8\n', body)
+        variant = self.playlist(m, self.emp, '480p', slash=True).content.decode()   # Next.js adds the slash
+        urls = [ln for ln in variant.splitlines() if ln.startswith('https://')]
+        self.assertEqual(len(urls), 3)
+        self.assertTrue(all(u.startswith(f'https://storage.test/royalhrms-training/{m.hls_prefix}480p/seg_')
+                            and 'X-Amz-Expires=1800' in u and 'X-Amz-Signature=' in u for u in urls))
+        self.assertIn('#EXT-X-ENDLIST', variant)
+
+    @skipUnless(REAL_FFMPEG, 'ffmpeg / ffprobe not installed')
+    def test_management_command_converts_existing_videos_once(self):
+        from django.core.management import call_command
+        m = self.material(self.real_video(seconds=7, size='640x360', audio=False), hls_status='')
+        out = io.StringIO()
+        call_command('convert_training_videos_hls', '--schema', self.schema, stdout=out)   # dry run
+        self.assertIn('DRY RUN', out.getvalue())
+        m.refresh_from_db()
+        self.assertEqual(m.hls_status, '')
+        self.assertFalse(any(k.startswith(self.hprefix) for k in self.s3.objects))
+        out = io.StringIO()
+        call_command('convert_training_videos_hls', '--schema', self.schema, '--material', str(m.pk), '--apply',
+                     stdout=out)
+        m.refresh_from_db()
+        self.assertEqual(m.hls_status, 'ready', out.getvalue())
+        self.assertEqual(TrainingMaterial.objects.count(), 1)           # nothing duplicated
+        out = io.StringIO()
+        with mock.patch.object(hls, 'convert_material') as conv:
+            call_command('convert_training_videos_hls', '--schema', self.schema, '--apply', stdout=out)
+        conv.assert_not_called()                                         # ready videos are skipped
+        self.assertIn('already converted', out.getvalue())
+
+    # Failures / retries ──
+
+    @skipUnless(REAL_FFMPEG, 'ffmpeg / ffprobe not installed')
+    def test_unreadable_file_fails_permanently_and_keeps_the_mp4(self):
+        m = self.material(b'definitely not a video' * 100)
+        self.assertEqual(hls.convert_material(m.pk, None), 'failed')
+        m.refresh_from_db()
+        self.assertEqual(m.hls_status, 'failed')
+        self.assertEqual(m.hls_error, 'The video file could not be read.')
+        self.assertNotIn('/', m.hls_error)                               # no paths / keys / URLs
+        self.assertFalse(any(k.startswith(self.hprefix) for k in self.s3.objects))
+        self.assertIn(m.video_object_key, self.s3.objects)
+        self.assertEqual(_os.listdir(self.tmp), [])
+        source = self.api(self.hr).get(reverse('training-material-video', args=[m.pk])).data['data']
+        self.assertTrue(source['url'])                                   # MP4 still served
+        self.assertIsNone(source['hls'])
+
+    def test_transient_failures_are_retried_a_bounded_number_of_times(self):
+        m = self.material()
+        results = []
+        with mock.patch.object(tstorage, 'download_video', side_effect=ConnectionError('storage down')):
+            for _ in range(3):
+                results.append(hls.convert_material(m.pk, None))
+        self.assertEqual(results, ['retry', 'retry', 'failed'])
+        m.refresh_from_db()
+        self.assertEqual((m.hls_status, m.hls_attempts), ('failed', 3))
+        self.assertEqual(m.hls_error, hls.GENERIC_ERROR)
+        self.assertEqual(_os.listdir(self.tmp), [])
+
+    def test_failure_after_upload_removes_the_partial_stream(self):
+        m = self.material()
+        info = hls.MediaInfo(duration=10, width=640, height=360, has_audio=False)
+
+        def fake_ffmpeg(cmd, timeout, heartbeat):
+            out = cmd[-1].rsplit('/', 2)[0]
+            with open(_os.path.join(out, 'master.m3u8'), 'w') as f:
+                f.write('#EXTM3U\n')
+            with open(_os.path.join(out, '360p', 'index.m3u8'), 'w') as f:
+                f.write('x')
+        with mock.patch.object(hls, 'probe', return_value=info), \
+                mock.patch.object(hls, '_bin', return_value='ffmpeg'), \
+                mock.patch.object(hls, 'run_ffmpeg', side_effect=fake_ffmpeg), \
+                mock.patch.object(hls, 'validate_output', return_value=[{'name': '360p'}]), \
+                mock.patch.object(tstorage, 'upload_hls_file',
+                                  side_effect=[None, ConnectionError('network')]):
+            self.assertEqual(hls.convert_material(m.pk, None), 'retry')
+        self.assertFalse(any(k.startswith(self.hprefix) for k in self.s3.objects))
+        m.refresh_from_db()
+        self.assertEqual((m.hls_status, m.hls_prefix), ('pending', ''))
+
+    def test_not_enough_disk_space(self):
+        m = self.material()
+        with override_settings(TRAINING_HLS_MIN_FREE_MB=10 ** 9):
+            self.assertEqual(hls.convert_material(m.pk, None), 'retry')
+        m.refresh_from_db()
+        self.assertEqual(m.hls_status, 'pending')
+
+    # Duplicates / lock / recovery ──
+
+    def test_only_one_request_is_queued(self):
+        m = self.material(hls_status='')
+        with mock.patch.object(hls, 'enqueue') as enq, self.captureOnCommitCallbacks(execute=True):
+            self.assertTrue(hls.request_conversion(m.pk))
+            self.assertFalse(hls.request_conversion(m.pk))               # already pending
+        enq.assert_called_once_with(self.schema, m.pk)
+
+    def test_conversion_lock_has_one_owner(self):
+        a, b = hls.ConversionLock(), hls.ConversionLock()
+        self.assertTrue(a.acquire())
+        self.assertFalse(b.acquire())
+        self.assertFalse(b.renew())                                      # not the owner
+        b.release()                                                      # a non-owner can't release it
+        self.assertTrue(b.held_by_anyone())
+        self.assertTrue(a.renew())
+        a.release()
+        self.assertTrue(b.acquire())
+        b.release()
+
+    def test_a_material_is_converted_only_from_pending_or_interrupted(self):
+        self.assertEqual(hls.convert_material(self.material(hls_status='ready').pk, None), 'skipped')
+        self.assertEqual(hls.convert_material(self.material(hls_status='failed').pk, None), 'skipped')
+        self.assertEqual(hls.convert_material(self.material(hls_status='').pk, None), 'skipped')
+
+    def test_conversion_runs_only_in_the_dedicated_video_worker(self):
+        from celery.exceptions import Retry
+        m = self.material()
+        with mock.patch.dict(_os.environ, {'ROYALHRMS_VIDEO_WORKER': ''}), \
+                mock.patch.object(convert_training_video_hls, 'retry', side_effect=Retry()) as retry, \
+                mock.patch.object(hls, 'convert_material') as conv:
+            with self.assertRaises(Retry):
+                convert_training_video_hls.run(self.schema, str(m.pk))
+        conv.assert_not_called()
+        self.assertEqual(retry.call_args.kwargs['queue'], 'training_video')
+
+    @mock.patch.dict(_os.environ, {'ROYALHRMS_VIDEO_WORKER': '1'})
+    def test_task_waits_while_another_conversion_holds_the_lock(self):
+        from celery.exceptions import Retry
+        m = self.material()
+        other = hls.ConversionLock()
+        self.assertTrue(other.acquire())
+        try:
+            with mock.patch.object(convert_training_video_hls, 'retry', side_effect=Retry()) as retry, \
+                    mock.patch.object(hls, 'convert_material') as conv:
+                with self.assertRaises(Retry):
+                    convert_training_video_hls.run(self.schema, str(m.pk))
+            conv.assert_not_called()
+            retry.assert_called_once()
+        finally:
+            other.release()
+        self.assertEqual(convert_training_video_hls.run('tenant_does_not_exist', str(m.pk)), 'skipped')
+
+    def test_stale_processing_is_recovered(self):
+        m = self.material(hls_status='processing')
+        TrainingMaterial.objects.filter(pk=m.pk).update(hls_updated_at=timezone.now() - datetime.timedelta(minutes=20))
+        fresh = self.material(hls_status='processing')
+        TrainingMaterial.objects.filter(pk=fresh.pk).update(hls_updated_at=timezone.now())
+        with mock.patch.object(hls, 'enqueue', return_value=True) as enq:
+            self.assertEqual(hls.recover_stale(), {'reset': 1, 'requeued': 1})
+        enq.assert_called_once_with(self.schema, m.pk)                   # the running one is left alone
+        m.refresh_from_db()
+        fresh.refresh_from_db()
+        self.assertEqual((m.hls_status, fresh.hls_status), ('pending', 'processing'))
+
+    def test_leftover_generations_and_temp_files_are_cleaned_up(self):
+        m = self.material()
+        published = self.ready(m)
+        TrainingMaterial.objects.filter(pk=m.pk).update(hls_status='pending')
+        leftover = f'{self.hprefix}{m.pk.hex}/{"9" * 32}/'
+        self.s3.objects[leftover + 'master.m3u8'] = (b'x', '')
+        _os.makedirs(_os.path.join(self.tmp, f'{hls.TMP_DIR_PREFIX}old'))
+        with mock.patch.object(tstorage, 'download_video', side_effect=ConnectionError('x')):
+            hls.convert_material(m.pk, None)
+        self.assertNotIn(leftover + 'master.m3u8', self.s3.objects)
+        self.assertIn(published + 'master.m3u8', self.s3.objects)        # the published stream is kept
+        self.assertEqual(_os.listdir(self.tmp), [])
+
+    def test_material_deleted_during_conversion_leaves_no_files(self):
+        m = self.material(hls_status='processing')
+        prefix = f'{self.hprefix}{m.pk.hex}/{"7" * 32}/'
+        self.s3.objects[prefix + 'master.m3u8'] = (b'x', '')
+        snapshot = TrainingMaterial.objects.get(pk=m.pk)
+        TrainingMaterial.objects.filter(pk=m.pk).delete()
+        with self.captureOnCommitCallbacks(execute=True):
+            self.assertEqual(hls._publish(snapshot, prefix, [], 10), 'deleted')
+        self.assertFalse(any(k.startswith(prefix) for k in self.s3.objects))
+
+    def test_deleting_a_material_removes_its_streams_and_archiving_keeps_them(self):
+        m = self.material()
+        prefix = self.ready(m)
+        with self.captureOnCommitCallbacks(execute=True):
+            self.assertEqual(self.api(self.hr).delete(reverse('training-material-detail', args=[m.pk])).status_code,
+                             200)
+        self.assertFalse(any(k.startswith(prefix) for k in self.s3.objects))
+        self.assertNotIn(m.video_object_key, self.s3.objects)
+        kept = self.material()
+        kprefix = self.ready(kept)
+        self.assign()
+        TrainingMaterialProgress.objects.create(assignment=TrainingAssignment.objects.get(employee=self.emp),
+                                                material=kept)
+        with self.captureOnCommitCallbacks(execute=True):
+            self.api(self.hr).delete(reverse('training-material-detail', args=[kept.pk]))
+        kept.refresh_from_db()
+        self.assertTrue(kept.is_archived)
+        self.assertIn(kprefix + 'master.m3u8', self.s3.objects)
+
+    def test_orphan_cleanup_command(self):
+        from django.core.management import call_command
+        m = self.material()
+        published = self.ready(m)
+        orphan = f'{self.hprefix}{"1" * 32}/{"2" * 32}/master.m3u8'
+        stale_gen = f'{self.hprefix}{m.pk.hex}/{"3" * 32}/master.m3u8'
+        self.s3.objects[orphan] = self.s3.objects[stale_gen] = (b'x', '')
+        call_command('convert_training_videos_hls', '--schema', self.schema, '--cleanup-orphans',
+                     stdout=io.StringIO())
+        self.assertIn(orphan, self.s3.objects)                           # dry run
+        call_command('convert_training_videos_hls', '--schema', self.schema, '--cleanup-orphans', '--apply',
+                     stdout=io.StringIO())
+        self.assertNotIn(orphan, self.s3.objects)
+        self.assertNotIn(stale_gen, self.s3.objects)
+        self.assertIn(published + 'master.m3u8', self.s3.objects)
+
+    # Playback access ──
+
+    def test_playlists_follow_training_access_and_the_feature_flag(self):
+        m = self.material()
+        self.ready(m)
+        self.assign()
+        self.assertEqual(self.playlist(m, self.emp).status_code, 200)
+        self.assertEqual(self.playlist(m, self.hr).status_code, 200)
+        for outsider in (self.emp2, self.mgr):
+            self.assertEqual(self.playlist(m, outsider).status_code, 404)
+        self.assertEqual(self.playlist(m, self.emp, '720p').status_code, 404)    # not a variant of this stream
+        anon = APIClient().get(reverse('training-material-hls', kwargs={'pk': str(m.pk), 'name': 'master'}))
+        self.assertIn(anon.status_code, (401, 403))
+        with override_settings(TRAINING_HLS_PLAYBACK=False):
+            self.assertEqual(self.playlist(m, self.emp).status_code, 404)        # rollback: MP4 only
+            self.assertIsNone(self.api(self.emp).get(
+                reverse('training-material-video', args=[m.pk])).data['data']['hls'])
+        src = self.api(self.emp).get(reverse('training-material-video', args=[m.pk])).data['data']
+        self.assertEqual(src['hls'], {'qualities': ['360p', '480p']})
+        self.assertTrue(src['url'])                                       # MP4 fallback always included
+
+    def test_segment_links_are_signed_per_request_with_the_configured_lifetime(self):
+        m = self.material()
+        self.ready(m)
+        with override_settings(MINIO_SIGNED_URL_TTL_SECONDS=600):
+            body = self.playlist(m, self.hr, '360p').content.decode()
+        self.assertIn('X-Amz-Expires=600', body)
+        self.assertNotIn('\nseg_00000.ts\n', body)                        # never an unsigned segment
+        self.assertNotIn('test-secret', body)
+
+    def test_another_companys_stream_is_never_served_or_deleted(self):
+        m = self.material()
+        self.ready(m)
+        other = f'tenant_other/training/hls/{m.pk.hex}/{"d" * 32}/'
+        TrainingMaterial.objects.filter(pk=m.pk).update(hls_prefix=other)
+        self.assertEqual(self.playlist(m, self.hr).status_code, 404)
+        self.assertFalse(tstorage.owns_hls_key(other + 'master.m3u8'))
+        self.assertFalse(tstorage.delete_hls_dir(f'tenant_other/training/hls/{m.pk.hex}/'))
+        self.assertFalse(tstorage.delete_hls_dir(self.vprefix))           # never the original videos
+        self.assertFalse(tstorage.owns_hls_key(f'{self.hprefix}{m.pk.hex}/{"d" * 32}/../../x.ts'))
+
+    # Upload / HR actions ──
+
+    def upload(self):
+        return self.api(self.hr).post(reverse('training-materials', args=[self.course.pk]),
+                                      {'material_type': 'video', 'title': 'Skill Up', 'duration_seconds': 120,
+                                       'file': SimpleUploadedFile('s.mp4', mp4())}, format='multipart')
+
+    def test_new_upload_uses_the_detected_length_and_queues_conversion(self):
+        with mock.patch.object(hls, 'detect_upload_duration', return_value=216), \
+                mock.patch.object(hls, 'enqueue') as enq, self.captureOnCommitCallbacks(execute=True):
+            resp = self.upload()
+        self.assertEqual(resp.status_code, 201, resp.data)
+        d = resp.data['data']
+        self.assertEqual((d['duration_seconds'], d['detected_duration_seconds'], d['hls_status']),
+                         (216, 216, 'pending'))
+        enq.assert_called_once()
+        audit = AuditLog.objects.filter(action='training_material_added').latest('id').changes
+        self.assertEqual((audit['entered_length_seconds'], audit['detected_length_seconds']), (120, 216))
+
+    def test_upload_without_detection_or_conversion_behaves_as_before(self):
+        with mock.patch.object(hls, 'detect_upload_duration', return_value=None), \
+                mock.patch.object(hls, 'enqueue') as enq, override_settings(TRAINING_HLS_CONVERT=False), \
+                self.captureOnCommitCallbacks(execute=True):
+            resp = self.upload()
+        d = resp.data['data']
+        self.assertEqual((d['duration_seconds'], d['detected_duration_seconds'], d['hls_status']), (120, None, ''))
+        enq.assert_not_called()
+
+    def test_retry_button_only_for_failed_conversions(self):
+        m = self.material(hls_status='failed', hls_error='The video file could not be read.')
+        url = reverse('training-material-hls-retry', args=[m.pk])
+        self.assertEqual(self.api(self.emp).post(url).status_code, 403)
+        with mock.patch.object(hls, 'enqueue') as enq, self.captureOnCommitCallbacks(execute=True):
+            first = self.api(self.hr).post(url)
+            second = self.api(self.hr).post(url)
+        self.assertEqual(first.status_code, 200, first.data)
+        self.assertEqual(first.data['data']['hls_status'], 'pending')
+        self.assertEqual(second.status_code, 409)
+        self.assertEqual(second.data['message'], 'This video is already being prepared.')
+        enq.assert_called_once()
+        self.assertEqual(AuditLog.objects.filter(action='training_video_conversion_retried').count(), 1)
+        with override_settings(TRAINING_HLS_CONVERT=False):
+            TrainingMaterial.objects.filter(pk=m.pk).update(hls_status='failed')
+            self.assertEqual(self.api(self.hr).post(url).status_code, 409)
+
+    # Length correction / progress ──
+
+    def test_confirming_the_detected_length_keeps_history(self):
+        m = self.material(hls_status='ready', duration_seconds=120, detected_duration_seconds=216)
+        self.assign()
+        self.assign(employee=self.emp2)
+        a1 = TrainingAssignment.objects.get(employee=self.emp)
+        a2 = TrainingAssignment.objects.get(employee=self.emp2)
+        done = TrainingMaterialProgress.objects.create(assignment=a1, material=m, watched_seconds=110,
+                                                       completed_at=timezone.now(), completion_method='tracked')
+        mid = TrainingMaterialProgress.objects.create(assignment=a2, material=m, watched_seconds=60)
+        listed = self.api(self.hr).get(reverse('training-course-detail', args=[self.course.pk])).data['data']
+        row = next(x for x in listed['materials'] if x['id'] == str(m.pk))
+        self.assertTrue(row['duration_mismatch'])
+        url = reverse('training-material-confirm-duration', args=[m.pk])
+        self.assertEqual(self.api(self.emp).post(url).status_code, 403)
+        resp = self.api(self.hr).post(url)
+        self.assertEqual(resp.status_code, 200, resp.data)
+        self.assertEqual((resp.data['data']['duration_seconds'], resp.data['data']['duration_mismatch']),
+                         (216, False))
+        done.refresh_from_db()
+        mid.refresh_from_db()
+        self.assertIsNotNone(done.completed_at)                           # completed stays completed
+        self.assertEqual((done.watched_seconds, mid.watched_seconds), (110, 60))   # nothing rewritten
+        audit = AuditLog.objects.get(action='training_video_length_corrected').changes
+        self.assertEqual((audit['from_seconds'], audit['to_seconds']), (120, 216))
+        self.assertEqual(self.api(self.hr).post(url).status_code, 409)    # already matches
+        # In progress: measured against the corrected length from now on.
+        out = self.api(self.emp2).get(reverse('training-my-detail', args=[a2.pk])).data['data']
+        mat = next(x for x in out['materials'] if x['id'] == str(m.pk))
+        self.assertEqual(mat['progress']['duration_seconds'], 216)
+
+    def test_seeking_recovery_and_quality_switches_cannot_inflate_watched_time(self):
+        m = self.material(hls_status='ready', duration_seconds=216)
+        self.assign()
+        a = TrainingAssignment.objects.get(employee=self.emp)
+        t0 = timezone.now()
+        # play 10 s, seek to 200 s, a stream reload reports 0 then 200 s again, a quality switch keeps 200 s.
+        p = None
+        for at, pos in [(0, 0), (10, 10), (20, 200), (31, 0), (42, 200), (53, 200), (64, 200)]:
+            with mock.patch('apps.training.services.timezone.now', return_value=t0 + datetime.timedelta(seconds=at)):
+                p = services.record_heartbeat(a, m, pos)
+        self.assertLessEqual(p.watched_seconds, 64 + services.WATCH_TIME_SLACK_SECONDS)
+        self.assertIsNone(p.completed_at)

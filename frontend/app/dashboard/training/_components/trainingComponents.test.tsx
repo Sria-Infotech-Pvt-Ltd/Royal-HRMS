@@ -1,8 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import type { AssignmentRow, Course, Material, MyTraining } from "@/lib/training";
-import { assessmentPickerOptions, materialsLeavePrompt } from "@/lib/training";
-import { filterSelectOptions } from "@/components/ScrollableSelect";
+import {
+  assessmentPickerOptions, conversionInProgress, hlsMasterUrl, isExpiredLinkStatus, materialsLeavePrompt, qualityMenu,
+  streamingStatus,
+} from "@/lib/training";
+import { filterSelectOptions, placeSelectPanel } from "@/components/ScrollableSelect";
 
 const fetched: Record<string, unknown> = {};
 vi.mock("@/hooks/useFetch", () => ({
@@ -113,6 +116,48 @@ describe("HR tables and pages", () => {
     expect(minio).not.toContain("MP4, WebM");
   });
 
+  it("HR sees streaming status, Retry only for failed conversions, and a length that differs from the file", () => {
+    const vid = (over: Partial<Material>) => material({ material_type: "video", is_tracked: true, video_storage: "minio",
+                                                        duration_seconds: 216, ...over });
+    const c = course({ materials: [
+      vid({ id: "v1", title: "Queued", hls_status: "pending" }),
+      vid({ id: "v2", title: "Ready", hls_status: "ready", hls_qualities: ["360p", "480p", "720p"] }),
+      vid({ id: "v3", title: "Broken", hls_status: "failed", hls_error: "The video file could not be read." }),
+      vid({ id: "v4", title: "Skill Up", hls_status: "ready", duration_seconds: 120, detected_duration_seconds: 216,
+            duration_mismatch: true }),
+    ] });
+    const rw = renderToStaticMarkup(<MaterialsEditor course={c} canEdit onChanged={() => {}} />);
+    expect(rw).toContain("Streaming: queued");
+    expect(rw).toContain("Streaming ready (360p, 480p, 720p)");
+    expect(rw).toContain("Streaming failed — plays in standard quality");
+    expect(rw).toContain("The video file could not be read.");
+    expect(rw.match(/ Retry</g)).toHaveLength(1);                     // only the failed one
+    expect(rw).toContain("Length entered 2m · actual 3m 36s");
+    expect(rw).toContain("Use 3m 36s");
+    const ro = renderToStaticMarkup(<MaterialsEditor course={c} canEdit={false} onChanged={() => {}} />);
+    expect(ro).toContain("Streaming: queued");
+    expect(ro).not.toContain(" Retry<");
+    expect(ro).not.toContain("Use 3m 36s");
+    // A video length is optional when the server reads it from the file.
+    const form = renderToStaticMarkup(<MaterialsEditor course={course({ materials: [], video_upload: { max_mb: 500,
+      formats: ["mp4"], detects_length: true } })} canEdit onChanged={() => {}} />);
+    expect(form).toContain("Add learning material");
+  });
+
+  it("HLS helpers", () => {
+    expect(hlsMasterUrl("m1")).toBe("/api/training/materials/m1/hls/master.m3u8");
+    expect(hlsMasterUrl("m1", 2)).toBe("/api/training/materials/m1/hls/master.m3u8?r=2");
+    expect([400, 401, 403, 404, 500, undefined].map(c => isExpiredLinkStatus(c))).toEqual(
+      [true, true, true, false, false, false]);
+    expect(qualityMenu([{ width: 640, height: 360 }, { width: 854, height: 480 }, { width: 720, height: 1280 }]))
+      .toEqual([{ value: -1, label: "Auto" }, { value: 0, label: "360p" }, { value: 1, label: "480p" },
+                { value: 2, label: "720p" }]);
+    expect(streamingStatus(material({ material_type: "video", video_storage: "cloudinary", hls_status: "" }))).toBeNull();
+    expect(streamingStatus(material({ material_type: "document" }))).toBeNull();
+    expect(conversionInProgress([material({ hls_status: "ready" }), material({ hls_status: "processing" })])).toBe(true);
+    expect(conversionInProgress([material({ hls_status: "failed" })])).toBe(false);
+  });
+
   it("Continue and Done & Close are never silently disabled; leaving asks only when needed", () => {
     const empty = renderToStaticMarkup(<MaterialsEditor course={course({ materials: [] })} canEdit onChanged={() => {}}
                                                         onContinue={() => {}} continueLabel="Continue to Assign" onClose={() => {}} />);
@@ -205,6 +250,31 @@ describe("HR tables and pages", () => {
     expect(filterSelectOptions(big, "  ASSESSMENT 5")).toHaveLength(10);         // 50–59, case-insensitive
     expect(filterSelectOptions(big, "")).toHaveLength(62);
     expect(filterSelectOptions(big, "zzz")).toEqual([]);
+  });
+
+  it("assessment dropdown opens where it fits and stays inside the viewport at any screen size", () => {
+    const field = (top: number, left = 100, width = 400) => ({ top, bottom: top + 40, left, width });
+    // Desktop 1366×768, field near the top: opens downwards with the full list height.
+    let p = placeSelectPanel(field(200), { width: 1366, height: 768 }, 320, 51);
+    expect(p).toMatchObject({ up: false, top: 244, left: 100, width: 400, listMaxHeight: 320 });
+    // Same field near the bottom of the screen: no room below → opens upwards, bottom edge just above the field.
+    p = placeSelectPanel(field(600), { width: 1366, height: 768 }, 320, 51);
+    expect(p.up).toBe(true);
+    expect(p.bottom).toBe(768 - 600 + 4);
+    expect(p.listMaxHeight).toBe(320);
+    // Laptop 1280×600 with the field mid-screen: neither side fits → the bigger side, list shrunk to fit.
+    p = placeSelectPanel(field(330), { width: 1280, height: 600 }, 320, 51);
+    expect(p.up).toBe(true);
+    expect(p.listMaxHeight + 51 + 3).toBeLessThanOrEqual(330 - 4 - 8);
+    p = placeSelectPanel(field(200), { width: 1280, height: 600 }, 320, 51);
+    expect(p.up).toBe(false);
+    expect(p.top! + p.listMaxHeight + 51 + 3).toBeLessThanOrEqual(600 - 8);
+    // Mobile 375×667: field wider than the screen / overhanging the right edge → clamped inside.
+    p = placeSelectPanel(field(100, 200, 420), { width: 375, height: 667 }, 320, 51);
+    expect(p.left).toBeGreaterThanOrEqual(8);
+    expect(p.left + p.width).toBeLessThanOrEqual(375 - 8);
+    // Without a search row the whole height goes to the list.
+    expect(placeSelectPanel(field(200), { width: 1366, height: 768 }, 280, 0).listMaxHeight).toBe(280);
   });
 });
 

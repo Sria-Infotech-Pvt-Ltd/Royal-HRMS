@@ -192,8 +192,9 @@ export default function CourseDetailsForm({ course, canEdit, onSaved, onContinue
         </div>
         {canLink ? (
           <>
-            <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
-              <div style={{ flex: "1 1 280px", maxWidth: 420 }}>
+            {/* stretch: the buttons take the field's height, so all three line up on one baseline */}
+            <div style={{ display: "flex", gap: 8, alignItems: "stretch", flexWrap: "wrap" }}>
+              <div style={{ flex: "1 1 260px", maxWidth: 420, minWidth: 0 }}>
                 <ScrollableSelect value={form.assessment} onChange={v => set("assessment", v)} disabled={!canEdit}
                                   options={pickerOptions} placeholder="— No assessment —" ariaLabel="Linked assessment"
                                   searchable searchPlaceholder="Search assessments by name"
@@ -208,6 +209,7 @@ export default function CourseDetailsForm({ course, canEdit, onSaved, onContinue
                 </a>
               )}
               <button type="button" className="btn btn-ghost btn-sm" onClick={refetchAssessments}
+                      style={{ justifyContent: "center", minWidth: 38 }}
                       title="Reload the list of assessments" aria-label="Reload assessments">
                 <i className="ti ti-refresh" />
               </button>

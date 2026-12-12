@@ -7,7 +7,8 @@ import { useToast } from "@/components/ToastProvider";
 import Modal from "@/components/Modal";
 import { useConfirmDialog } from "@/components/ConfirmDialog";
 import {
-  MATERIAL_ICON, apiError, formatBytes, formatDuration, materialKindLabel, needsVideoLength, parseVideoLength,
+  MATERIAL_ICON, apiError, conversionInProgress, formatBytes, formatDuration, materialKindLabel, needsVideoLength,
+  parseVideoLength, streamingStatus,
   materialsLeavePrompt, parseVideoLink, sessionRefreshMessage, uploadError, uploadFailureMessage, videoExtensions, videoFormatsLabel, videoLengthSeconds, type Course, type Material,
   type MaterialType, type MaterialsLeaveAction, type MaterialsLeavePrompt, type PendingMaterialForm, type VideoUploadLimits,
 } from "@/lib/training";
@@ -18,6 +19,8 @@ import MaterialPreview from "./MaterialPreview";
 // (course.video_upload) — 9 MB when it is missing.
 const MAX_DOC_MB = 9;
 const MAX_VIDEO_MB = 9;
+// While a video is being converted for streaming, the list refreshes this often.
+const CONVERSION_POLL_MS = 15_000;
 
 export default function MaterialsEditor({ course, canEdit, onChanged, onContinue, continueLabel, onClose }: {
   course: Course; canEdit: boolean; onChanged: () => void;
@@ -37,6 +40,52 @@ export default function MaterialsEditor({ course, canEdit, onChanged, onContinue
   const pending = useRef<PendingMaterialForm | null>(null);
   const [leave, setLeave] = useState<{ action: MaterialsLeaveAction; prompt: Exclude<MaterialsLeavePrompt, null>; title: string } | null>(null);
   const [leaveBusy, setLeaveBusy] = useState(false);
+  const [retrying, setRetrying] = useState<string | null>(null);
+
+  // Streaming conversions finish in the background: refresh until none is queued / running.
+  const converting = conversionInProgress(materials);
+  useEffect(() => {
+    if (!converting) return;
+    const t = setInterval(onChanged, CONVERSION_POLL_MS);
+    return () => clearInterval(t);
+  }, [converting, onChanged]);
+
+  async function retryConversion(m: Material) {
+    if (retrying) return;
+    setRetrying(m.id);
+    try {
+      await clientApi.post(API.training.hlsRetry(m.id), {});
+      showToast(`"${m.title}" is queued for streaming conversion.`, "success");
+    } catch (e) {
+      showToast(apiError(e, "The conversion could not be queued. Please try again."), "error");
+    } finally {
+      setRetrying(null);
+      onChanged();
+    }
+  }
+
+  function applyDetectedLength(m: Material) {
+    if (!m.detected_duration_seconds) return;
+    confirm({
+      title: "Use the Video's Actual Length", confirmLabel: "Use Actual Length",
+      message: (
+        <>
+          <b>{m.title}</b> was entered as <b>{formatDuration(m.duration_seconds)}</b>, but the file is{" "}
+          <b>{formatDuration(m.detected_duration_seconds)}</b> long. Progress will be measured against the actual
+          length from now on. Employees who already completed it stay completed, and time already watched is kept.
+        </>
+      ),
+      action: async () => {
+        try {
+          await clientApi.post(API.training.confirmDuration(m.id), {});
+          showToast("Video length updated.", "success");
+          onChanged();
+        } catch (e) {
+          showToast(apiError(e, "Failed to update the video length."), "error");
+        }
+      },
+    });
+  }
 
   function go(action: MaterialsLeaveAction) {
     setLeave(null);
@@ -141,6 +190,13 @@ export default function MaterialsEditor({ course, canEdit, onChanged, onContinue
           </button>
           {canEdit && (
             <div style={{ display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap" }}>
+              {m.hls_status === "failed" && (
+                <button className="btn btn-outline btn-sm" onClick={() => retryConversion(m)} disabled={retrying !== null}
+                        title="Convert this video for smooth streaming again">
+                  <i className={`ti ${retrying === m.id ? "ti-loader-2" : "ti-refresh"}`} />
+                  {retrying === m.id ? " Queuing…" : " Retry"}
+                </button>
+              )}
               {m.is_tracked && !m.duration_seconds && (
                 <button className="btn btn-outline btn-sm" onClick={() => setLength(m)}
                         title="Needed to check how much of the video was watched">
@@ -173,6 +229,7 @@ export default function MaterialsEditor({ course, canEdit, onChanged, onContinue
             </div>
           )}
         </div>
+        <MaterialVideoNotes m={m} canEdit={canEdit} onUseDetected={() => applyDetectedLength(m)} />
         {openId === m.id && (
           <div style={{ padding: "4px 0 16px 46px" }} data-testid="material-preview">
             {m.description && <div className="text-[13px] mb-2">{m.description}</div>}
@@ -304,7 +361,9 @@ function AddMaterial({ courseId, onAdded, open, onToggle, hasAssessment, videosO
     : uploadError(file, kind === "video" ? "video" : "document", kind === "video" ? maxVideoMb : MAX_DOC_MB,
                   videoFormats);
   const lengthSeconds = videoLengthSeconds(durMin, durSec);
-  const lengthRequired = needsVideoLength(kind, parsed && !("error" in parsed) ? parsed.provider : null);
+  // Uploaded videos: the server reads the length from the file when it can (entry = fallback only).
+  const autoLength = kind === "video" && !!videoUpload?.detects_length;
+  const lengthRequired = !autoLength && needsVideoLength(kind, parsed && !("error" in parsed) ? parsed.provider : null);
   const lengthError = kind === "document" ? ""
     : Number(durSec || 0) > 59 ? "Seconds must be 0–59."
     : lengthRequired && !lengthSeconds ? "Enter the video length." : "";
@@ -473,7 +532,8 @@ function AddMaterial({ courseId, onAdded, open, onToggle, hasAssessment, videosO
                      placeholder="Seconds" aria-label="Video length seconds" value={durSec} maxLength={2}
                      onChange={e => setDurSec(e.target.value.replace(/\D/g, ""))} />
             </div>
-            {hint(lengthRequired ? "Required — used to check how much was watched" : "Optional for Vimeo links",
+            {hint(autoLength ? "Optional — read from the video file automatically"
+                  : lengthRequired ? "Required — used to check how much was watched" : "Optional for Vimeo links",
                   tried || Number(durSec || 0) > 59 ? lengthError : "")}
           </div>
         )}
@@ -510,6 +570,37 @@ function AddMaterial({ courseId, onAdded, open, onToggle, hasAssessment, videosO
         </button>
       </div>
       </>)}
+    </div>
+  );
+}
+
+/** Under a video row: streaming conversion status (HR) and a length that differs from the file. */
+function MaterialVideoNotes({ m, canEdit, onUseDetected }: { m: Material; canEdit: boolean; onUseDetected: () => void }) {
+  const status = streamingStatus(m);
+  if (!status && !m.duration_mismatch) return null;
+  const badge = status?.tone === "success" ? "badge-success" : status?.tone === "error" ? "badge-error" : "badge-info";
+  return (
+    <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap", padding: "0 0 10px 46px", fontSize: 12 }}
+         data-testid="video-notes">
+      {status && (
+        <span className={`badge ${badge}`} title={m.hls_status === "failed" && m.hls_error ? m.hls_error : undefined}>
+          {(m.hls_status === "pending" || m.hls_status === "processing") && <i className="ti ti-loader-2" />} {status.label}
+        </span>
+      )}
+      {m.hls_status === "failed" && m.hls_error && (
+        <span className="text-[var(--on-variant)]">{m.hls_error}</span>
+      )}
+      {m.duration_mismatch && m.detected_duration_seconds && (
+        <span style={{ display: "inline-flex", gap: 6, alignItems: "center", color: "var(--warning, #b45309)" }}>
+          <i className="ti ti-alert-triangle" />
+          Length entered {formatDuration(m.duration_seconds)} · actual {formatDuration(m.detected_duration_seconds)}
+          {canEdit && (
+            <button type="button" className="btn btn-outline btn-sm" onClick={onUseDetected}>
+              Use {formatDuration(m.detected_duration_seconds)}
+            </button>
+          )}
+        </span>
+      )}
     </div>
   );
 }

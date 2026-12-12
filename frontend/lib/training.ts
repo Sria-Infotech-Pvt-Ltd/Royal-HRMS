@@ -38,11 +38,28 @@ export interface Material {
   is_archived: boolean;
   /** Uploaded videos: "minio" (signed links that expire) or "cloudinary"; "" for other materials. */
   video_storage?: "minio" | "cloudinary" | "";
+  /** Length read from the file by the server (seconds), when known. */
+  detected_duration_seconds?: number | null;
+  /** The detected length differs from the length progress is measured against. */
+  duration_mismatch?: boolean;
+  /** HLS streaming copy of a MinIO video ("" = none). */
+  hls_status?: HlsStatus;
+  /** Why the last conversion failed (safe to show). */
+  hls_error?: string;
+  /** Qualities of a ready stream, e.g. ["360p", "480p", "720p"]. */
+  hls_qualities?: string[];
   progress?: MaterialProgress | null;
 }
 
+export type HlsStatus = "" | "pending" | "processing" | "ready" | "failed";
+
 /** Upload limits for videos — the same values the server enforces (course detail). */
-export interface VideoUploadLimits { max_mb: number; formats: string[] }
+export interface VideoUploadLimits {
+  max_mb: number;
+  formats: string[];
+  /** The server reads the video length from the file, so entering it is optional. */
+  detects_length?: boolean;
+}
 
 export interface Course {
   id: string;
@@ -363,6 +380,52 @@ export const MAX_VIDEO_REFRESHES = 3;
 
 export function shouldRefreshVideo(failuresInARow: number, storage: Material["video_storage"]): boolean {
   return storage === "minio" && failuresInARow < MAX_VIDEO_REFRESHES;
+}
+
+// ── HLS streaming (MinIO videos) ──
+// The master playlist is served by the API (same access check as the MP4); its quality playlists
+// are listed relative to it, and their segments are short-lived signed storage links. When links
+// expire the player reloads the playlists and continues from the same position; if the stream
+// can't be played at all it falls back to the original MP4.
+
+/** The stream's master playlist. `attempt` busts caches when a native (Safari) player reloads it. */
+export function hlsMasterUrl(materialId: string, attempt = 0): string {
+  const url = `${API_BASE}/training/materials/${materialId}/hls/master.m3u8`;
+  return attempt > 0 ? `${url}?r=${attempt}` : url;
+}
+
+/** Reloads of the stream in a row without successful playback, before falling back to the MP4. */
+export const MAX_HLS_RECOVERIES = 3;
+
+/** A request for a playlist or segment was refused: an expired signed link (403/400) or session (401). */
+export function isExpiredLinkStatus(code: number | null | undefined): boolean {
+  return code === 400 || code === 401 || code === 403;
+}
+
+export interface QualityOption { value: number; label: string }
+
+/** "Auto" plus one entry per stream level (hls.js level index), named by the short side ("480p"). */
+export function qualityMenu(levels: { width: number; height: number }[]): QualityOption[] {
+  const named = levels.map((l, i) => ({ value: i, label: `${Math.min(l.width, l.height)}p` }));
+  return [{ value: -1, label: "Auto" }, ...named];
+}
+
+/** HR: what the streaming copy of a video is doing (null = not applicable). */
+export function streamingStatus(m: Material): { label: string; tone: "info" | "success" | "error" } | null {
+  if (m.material_type !== "video" || m.video_storage !== "minio") return null;
+  switch (m.hls_status) {
+    case "pending":    return { label: "Streaming: queued", tone: "info" };
+    case "processing": return { label: "Streaming: preparing…", tone: "info" };
+    case "ready":      return { label: `Streaming ready${m.hls_qualities?.length ? ` (${m.hls_qualities.join(", ")})` : ""}`,
+                                tone: "success" };
+    case "failed":     return { label: "Streaming failed — plays in standard quality", tone: "error" };
+    default:           return null;
+  }
+}
+
+/** Any video still waiting for / in conversion (HR list refreshes until they settle). */
+export function conversionInProgress(materials: Material[]): boolean {
+  return materials.some(m => m.hls_status === "pending" || m.hls_status === "processing");
 }
 
 /** Where to continue after a new link loads: the last position, unless it is at (or past) the end. */

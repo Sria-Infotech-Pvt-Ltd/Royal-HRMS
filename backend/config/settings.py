@@ -233,6 +233,23 @@ MINIO_SECRET_KEY = env('MINIO_SECRET_KEY', default='')
 MINIO_REGION = env('MINIO_REGION', default='us-east-1')
 MINIO_SIGNED_URL_TTL_SECONDS = env.int('MINIO_SIGNED_URL_TTL_SECONDS', default=1800)
 
+# ─── HLS streaming for MinIO training videos (apps/training/hls.py) ──────────
+# TRAINING_HLS_CONVERT: new MinIO uploads (and HR "Retry") queue an FFmpeg HLS
+# conversion on the dedicated TRAINING_HLS_QUEUE — consumed only by the
+# royalhrms_celery_video worker (concurrency 1). TRAINING_HLS_PLAYBACK: players
+# get the HLS stream when one is ready; turning it off falls straight back to the
+# original MP4 (kept untouched) without deleting anything. Both default off.
+TRAINING_HLS_CONVERT = env.bool('TRAINING_HLS_CONVERT', default=False)
+TRAINING_HLS_PLAYBACK = env.bool('TRAINING_HLS_PLAYBACK', default=False)
+TRAINING_HLS_QUEUE = env('TRAINING_HLS_QUEUE', default='training_video')
+FFMPEG_BIN = env('FFMPEG_BIN', default='ffmpeg')
+FFPROBE_BIN = env('FFPROBE_BIN', default='ffprobe')
+TRAINING_HLS_FFMPEG_THREADS = env.int('TRAINING_HLS_FFMPEG_THREADS', default=1)
+TRAINING_HLS_NICE = env.int('TRAINING_HLS_NICE', default=19)
+TRAINING_HLS_TMP_DIR = env('TRAINING_HLS_TMP_DIR', default='')            # '' = the system temp directory
+TRAINING_HLS_MIN_FREE_MB = env.int('TRAINING_HLS_MIN_FREE_MB', default=2048)
+TRAINING_HLS_MAX_ATTEMPTS = env.int('TRAINING_HLS_MAX_ATTEMPTS', default=3)
+
 # ─── Sarvam AI (voice_commands LLM fallback + Hindi STT) ─────────────────────
 # Server-side only — never exposed to the frontend, never a NEXT_PUBLIC_ var.
 # Empty by default so a missing key fails soft (see apps.voice_commands.
@@ -490,6 +507,19 @@ CELERY_BEAT_SCHEDULE = {
         'task':     'apps.assessments.tasks.send_assessment_deadline_reminders',
         'schedule': crontab(hour=8, minute=0),
     },
+    # Every 10 minutes — re-queues training video HLS conversions that were lost or
+    # interrupted (worker restart / crash). Does nothing unless TRAINING_HLS_CONVERT is on.
+    'training-hls-recover': {
+        'task':     'apps.training.tasks.recover_training_video_conversions',
+        'schedule': 600.0,
+    },
+}
+
+# The HLS conversion runs only on its own queue, consumed only by the dedicated
+# royalhrms_celery_video worker (-Q training_video --concurrency=1). The default
+# worker (no -Q) consumes only the default 'celery' queue, so it never picks it up.
+CELERY_TASK_ROUTES = {
+    'apps.training.tasks.convert_training_video_hls': {'queue': TRAINING_HLS_QUEUE},
 }
 
 # ─── DRF ─────────────────────────────────────────────────────────────────────

@@ -214,3 +214,136 @@ def signed_video_url(key: str) -> str:
         raise MinioVideoError('Not found.')
     return _client(public=True).generate_presigned_url(
         'get_object', Params={'Bucket': _bucket(), 'Key': key}, ExpiresIn=signed_url_ttl_seconds())
+
+
+def download_video(key: str, path: str) -> None:
+    """Copy one of this company's MinIO videos to a local file (for HLS conversion)."""
+    if not owns_video_key(key):
+        raise MinioVideoError('Not found.')
+    from boto3.s3.transfer import TransferConfig
+    _client().download_file(_bucket(), key, path, Config=TransferConfig(
+        multipart_threshold=MINIO_PART_SIZE, multipart_chunksize=MINIO_PART_SIZE,
+        max_concurrency=MINIO_UPLOAD_CONCURRENCY, use_threads=True))
+
+
+# ── HLS streaming copies (apps/training/hls.py) ──────────────────────────────
+# '<schema>/training/hls/<material uuid hex>/<generation hex>/' holds one complete
+# conversion: master.m3u8, '<variant>/index.m3u8' and '<variant>/seg_NNNNN.ts'.
+# Every conversion writes a new generation, so a retry or an interrupted run can
+# never overwrite the stream that is being played; the material row points at the
+# published generation only after every file was uploaded and validated.
+
+MINIO_HLS_DIR = 'training/hls'
+HLS_CONTENT_TYPES = {'.m3u8': 'application/vnd.apple.mpegurl', '.ts': 'video/mp2t'}
+_HEX32 = r'[0-9a-f]{32}'
+_HLS_FILE_RE = re.compile(rf'^{_HEX32}/{_HEX32}/(master\.m3u8|[a-z0-9]{{2,8}}/(index\.m3u8|seg_\d{{5}}\.ts))$')
+_HLS_DIR_RE = re.compile(rf'^{_HEX32}/({_HEX32}/)?$')
+
+
+def tenant_hls_prefix() -> str:
+    return tenant_video_prefix()[:-len(MINIO_VIDEO_DIR) - 1] + f'{MINIO_HLS_DIR}/'
+
+
+def material_hls_dir(material_id) -> str:
+    return f'{tenant_hls_prefix()}{uuid.UUID(str(material_id)).hex}/'
+
+
+def new_hls_prefix(material_id) -> str:
+    return f'{material_hls_dir(material_id)}{uuid.uuid4().hex}/'
+
+
+def _hls_rel(key: str) -> str | None:
+    try:
+        prefix = tenant_hls_prefix()
+    except MinioVideoError:
+        return None
+    return key[len(prefix):] if key and key.startswith(prefix) else None
+
+
+def owns_hls_key(key: str) -> bool:
+    """One of this company's HLS files (exact shape, no other prefix)."""
+    rel = _hls_rel(key)
+    return rel is not None and bool(_HLS_FILE_RE.match(rel))
+
+
+def owns_hls_dir(prefix: str) -> bool:
+    """This company's '<material>/' or '<material>/<generation>/' HLS directory."""
+    rel = _hls_rel(prefix)
+    return rel is not None and bool(_HLS_DIR_RE.match(rel))
+
+
+def upload_hls_file(path: str, key: str) -> None:
+    if not owns_hls_key(key):
+        raise MinioVideoError('The video could not be stored.')
+    ctype = HLS_CONTENT_TYPES.get(key[key.rfind('.'):], 'application/octet-stream')
+    _client().upload_file(path, _bucket(), key, ExtraArgs={'ContentType': ctype,
+                                                           'CacheControl': 'private, max-age=0'})
+
+
+def read_hls_text(key: str) -> str:
+    """A playlist of this company's stream (small text file)."""
+    if not owns_hls_key(key) or not key.endswith('.m3u8'):
+        raise MinioVideoError('Not found.')
+    body = _client().get_object(Bucket=_bucket(), Key=key)['Body']
+    try:
+        return body.read(2 * 1024 * 1024).decode('utf-8')
+    finally:
+        body.close()
+
+
+def signed_hls_url(key: str, ttl: int | None = None) -> str:
+    """Temporary GET URL for one HLS file (segments). Signing is local — no request is sent."""
+    if not owns_hls_key(key):
+        raise MinioVideoError('Not found.')
+    return _client(public=True).generate_presigned_url(
+        'get_object', Params={'Bucket': _bucket(), 'Key': key}, ExpiresIn=ttl or signed_url_ttl_seconds())
+
+
+def list_hls_children(prefix: str) -> list[str]:
+    """Immediate sub-directories of one of this company's HLS directories (or of the company's HLS root)."""
+    if prefix != tenant_hls_prefix() and not owns_hls_dir(prefix):
+        raise MinioVideoError('Not found.')
+    out, token = [], None
+    while True:
+        kw = {'Bucket': _bucket(), 'Prefix': prefix, 'Delimiter': '/'}
+        if token:
+            kw['ContinuationToken'] = token
+        page = _client().list_objects_v2(**kw)
+        out += [p['Prefix'] for p in page.get('CommonPrefixes', [])]
+        if page.get('IsTruncated') is not True:
+            return out
+        token = page.get('NextContinuationToken')
+
+
+def delete_hls_dir(prefix: str) -> bool:
+    """Delete every object under one of this company's HLS directories. Never raises; refuses any
+    other prefix (in particular the original videos and other companies)."""
+    if not owns_hls_dir(prefix):
+        logger.warning('Refused to delete HLS objects outside this company: %r', prefix)
+        return False
+    try:
+        client, bucket, token = _client(), _bucket(), None
+        while True:
+            kw = {'Bucket': bucket, 'Prefix': prefix}
+            if token:
+                kw['ContinuationToken'] = token
+            page = client.list_objects_v2(**kw)
+            keys = [{'Key': o['Key']} for o in page.get('Contents', []) if o['Key'].startswith(prefix)]
+            for i in range(0, len(keys), 1000):
+                client.delete_objects(Bucket=bucket, Delete={'Objects': keys[i:i + 1000], 'Quiet': True})
+            if page.get('IsTruncated') is not True:
+                return True
+            token = page.get('NextContinuationToken')
+    except Exception:
+        logger.exception('HLS cleanup failed — manual cleanup needed for %s', prefix)
+        return False
+
+
+def delete_material_hls_after_commit(material_id) -> None:
+    """All HLS generations of a deleted material, once the deletion commits."""
+    from django.db import transaction
+    try:
+        prefix = material_hls_dir(material_id)
+    except MinioVideoError:
+        return
+    transaction.on_commit(lambda: delete_hls_dir(prefix))
