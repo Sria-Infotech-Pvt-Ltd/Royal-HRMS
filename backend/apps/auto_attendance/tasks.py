@@ -35,3 +35,11 @@ def escalate_pending_verifications():
     from apps.auto_attendance.services.reminders import escalate_pending_verifications as run
 
     return run()
+
+
+@shared_task
+def run_live_bridge():
+    """LIVE mode: write official IN/OUT punches for live employees and flag drift. A no-op while the LIVE switch is off."""
+    from apps.auto_attendance.services.live_close import run_pass
+
+    return run_pass()

@@ -414,6 +414,11 @@ CELERY_BEAT_SCHEDULE = {
         'task':     'apps.auto_attendance.tasks.escalate_pending_verifications',
         'schedule': crontab(minute='*/5'),
     },
+    # LIVE bridge (design only until the owner enables it): a no-op unless both the feature and the LIVE switch are on.
+    'auto-attendance-live-bridge': {
+        'task':     'apps.auto_attendance.tasks.run_live_bridge',
+        'schedule': crontab(minute='*/5'),
+    },
     # Runs daily at 00:05 IST — sends birthday wishes (email + in-app
     # notifications) to employees. Offset 5 min past midnight rather than
     # exactly 00:00 so it doesn't collide with other midnight-triggered jobs.

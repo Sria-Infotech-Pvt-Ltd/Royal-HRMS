@@ -15,6 +15,9 @@ class AutoOfficialLink(models.Model):
     punch = models.OneToOneField('attendance.AttendancePunch', on_delete=models.PROTECT, related_name='+')
     summary_hash = models.CharField(max_length=64, blank=True, default='')  # AutoDailySummary.result_hash when written
     bridge_version = models.PositiveSmallIntegerField()
+    # Set when the automatic summary later disagrees with this official punch. Punches are never rewritten; HR resolves it.
+    drift_detected_at = models.DateTimeField(null=True, blank=True)
+    drift_note = models.CharField(max_length=200, blank=True, default='')
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 

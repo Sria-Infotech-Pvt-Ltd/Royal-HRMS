@@ -7353,3 +7353,8 @@ punch then runs `process_day`; stop rules: switches, live employee, face flag, s
 Nothing calls the bridge yet (no task, no hook). IN time uses the D1 recommendation (arrival if verified within 60 min, setting `AUTO_ATTENDANCE_LIVE_ARRIVAL_WINDOW_MINUTES`), still an owner decision.
 Tests: `tests_live_bridge.py` (22) + `tests_live_phase0.py` (8) pass. Full apps.auto_attendance / apps.attendance regression on this code NOT yet run at commit time.
 `scripts/check_no_new_choices.py` already fails on older auto_attendance and payroll fields (allow-list never updated); not changed.
+
+**LIVE mode build phase 2 (2026-12-13, local commit, not pushed):** `services/live_close.py` - `close_day` (one `geo` OUT at the last confirmed exit after shift end; skips: no IN link, still inside / no exit,
+exit not after IN, review day, punch cap < pair, manual/correction/HR edit, payroll lock), `detect_drift` + `drift_rows` (flags, never rewrites; fields on `AutoOfficialLink`, migration `auto_attendance/0006`),
+`run_pass` + Celery task `run_live_bridge` (beat every 5 min in `config/settings.py`; no-op while LIVE switch is off). Tests: `tests_live_close.py` (22) pass.
+Still off: no employee can be live without the owner turning on the switch and the face flag. Not built: HR endpoints for the drift list/switch, parity report (phase 3).
