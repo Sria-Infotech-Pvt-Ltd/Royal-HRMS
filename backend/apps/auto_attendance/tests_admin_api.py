@@ -45,8 +45,11 @@ class DefaultsAndAdminTests(TestCase):
         self.assertTrue(AuditLog.objects.filter(module='auto_attendance', action='auto_attendance_eligibility_set').exists())
         self.assertEqual(self.plain.get(BASE + 'today/').json()['data']['attendance'], 'DEVICE_ENROLLMENT_REQUIRED')
 
-    def test_only_shadow_mode_exists(self):
-        self.assertEqual([m for m, _ in EmployeeAutoEligibility.MODE_CHOICES], ['shadow'])
+    def test_the_eligibility_api_can_only_ever_create_shadow_employees(self):
+        # 'live' exists as a mode, but only the guarded LIVE endpoint / service can set it; this endpoint rejects a mode field.
+        self.assertEqual([m for m, _ in EmployeeAutoEligibility.MODE_CHOICES], ['shadow', 'live'])
+        body = {'isEnabled': True, 'branchId': self.branch.pk, 'reason': 'pilot', 'mode': 'live'}
+        self.assertEqual(self.root.put(ADMIN + f'employees/{self.staff.pk}/eligibility/', body, format='json').status_code, 400)
 
     def test_branch_without_geofence_cannot_be_assigned(self):
         from apps.branch.models import Branch

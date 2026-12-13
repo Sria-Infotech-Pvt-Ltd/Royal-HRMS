@@ -7358,3 +7358,8 @@ Tests: `tests_live_bridge.py` (22) + `tests_live_phase0.py` (8) pass. Full apps.
 exit not after IN, review day, punch cap < pair, manual/correction/HR edit, payroll lock), `detect_drift` + `drift_rows` (flags, never rewrites; fields on `AutoOfficialLink`, migration `auto_attendance/0006`),
 `run_pass` + Celery task `run_live_bridge` (beat every 5 min in `config/settings.py`; no-op while LIVE switch is off). Tests: `tests_live_close.py` (22) pass.
 Still off: no employee can be live without the owner turning on the switch and the face flag. Not built: HR endpoints for the drift list/switch, parity report (phase 3).
+
+**LIVE mode build phase 3 (2026-12-13, local commit, not pushed):** admin endpoints under `/api/attendance/auto/admin/`: `live/settings/` (GET; PUT all-branch managers only: `liveEnabled`, `faceCoversAuto`),
+`employees/<id>/live-mode/` (PUT shadow/live, all-branch managers only, audited), `live/pilot/`, `live/drift/` (branch-scoped reads), `live/parity/?from=&to=` (read-only, max 92 days; status match %, IN/OUT diff minutes;
+late/LOP/overtime parity NOT compared yet). Code: `services/live_admin.py`, `views/live_views.py`, serializers, urls. Old test `test_only_shadow_mode_exists` replaced (live is now a valid mode; the old eligibility API still rejects a mode field).
+Tests: `tests_live_admin.py` (21) pass. Full apps.auto_attendance/apps.attendance regression on the final phase 1-3 code NOT yet run at commit time. No frontend built.

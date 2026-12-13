@@ -118,3 +118,13 @@ class DirectCorrectionSerializer(StrictSerializer):
     payload = serializers.DictField(required=False, default=dict)
     reason = serializers.CharField(min_length=3, max_length=300)
     basisRevision = serializers.RegexField(r'^[0-9a-f]{32}$')
+
+
+class LiveSettingsSerializer(StrictSerializer):
+    liveEnabled = serializers.BooleanField(required=False)
+    faceCoversAuto = serializers.BooleanField(required=False)
+
+
+class LiveModeSerializer(StrictSerializer):
+    mode = serializers.ChoiceField(choices=['live', 'shadow'])
+    reason = serializers.CharField(min_length=3, max_length=300)
