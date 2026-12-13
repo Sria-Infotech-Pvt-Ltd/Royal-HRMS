@@ -7,7 +7,8 @@ from rest_framework.views import APIView
 from apps.auto_attendance import serializers
 from apps.auto_attendance.services import device_gate, device_lifecycle
 from apps.auto_attendance.views.base import mapped, validated
-from core.responses import get_client_ip, success
+from apps.auto_attendance.services.client_ip import get_client_ip
+from core.responses import success
 
 
 def _expires_in_ms(challenge: dict) -> int:

@@ -18,6 +18,7 @@ from apps.auto_attendance.services.config import FeatureUnavailable, require_fea
 from apps.auto_attendance.services.device_lifecycle import translate_feature_error
 from apps.auto_attendance.services.eligibility import current_row
 from apps.auto_attendance.services.errors import AutoApiError
+from apps.auto_attendance.services.scope import day_in_scope
 
 logger = logging.getLogger(__name__)
 EMPLOYEE_KINDS = ('ADD_EVENT', 'CORRECT_TIME', 'EXCLUDE_EVENT')
@@ -100,6 +101,9 @@ def decide(request_id, actor, *, approve: bool, remarks: str = '', basis_revisio
         if stage is None:
             raise AutoApiError('ALREADY_DECIDED', 'This request was already decided.', 409)
         if row.employee_id == actor.pk or not _can_approve_at_stage(actor, row, stage):
+            raise AutoApiError('NOT_AUTHORIZED', 'You are not authorised to act on this request at this stage.', 403)
+        assigned = actor.pk in (row.l1_approver_id, row.l2_approver_id)
+        if not assigned and not day_in_scope(actor, row.employee_id, row.working_date):  # not the named approver: branch scope applies
             raise AutoApiError('NOT_AUTHORIZED', 'You are not authorised to act on this request at this stage.', 403)
         if stage == 'l2' and row.l1_approver_id == actor.pk:
             raise AutoApiError('NOT_AUTHORIZED', 'The second approval must come from a different person.', 403)

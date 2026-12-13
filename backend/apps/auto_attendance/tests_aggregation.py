@@ -241,8 +241,9 @@ class EscalationTests(DayFixture):
         approver = User.objects.create_user(email='hr@example.com', password='x', full_name='HR')
         with mock.patch('apps.attendance.services_face_approval.approvers_for', return_value=[approver]), \
                 mock.patch('apps.notifications.signals._notify') as notify:
-            first = reminders.escalate_pending_verifications()
-            second = reminders.escalate_pending_verifications()
+            later = timezone.now() + timedelta(hours=24)  # an explicit clock: whether an escalation is due depends on the time of day
+            first = reminders.escalate_pending_verifications(now=later)
+            second = reminders.escalate_pending_verifications(now=later)
         self.assertEqual((first['escalated'], second['escalated']), (1, 0))
         self.assertEqual(notify.call_count, 1)
 
@@ -250,7 +251,7 @@ class EscalationTests(DayFixture):
         AutoDailyAuthorization.objects.create(
             employee=self.user, working_date=self.today, device=self.device, device_auth_version=1, authorization_epoch=1, branch=self.branch,
             geofence_version=self.version, verified_at=timezone.now(), face_verified=True, identity_assurance='FACE_VERIFIED')
-        self.assertEqual(reminders.escalate_pending_verifications()['escalated'], 0)
+        self.assertEqual(reminders.escalate_pending_verifications(now=timezone.now() + timedelta(hours=24))['escalated'], 0)  # due by the clock, so only the rule under test can stop it
 
     def test_leaving_before_verification_suppresses_and_disabled_feature_does_nothing(self):
         out = timezone.now() - timedelta(minutes=30)
@@ -258,7 +259,7 @@ class EscalationTests(DayFixture):
             id=uuid.uuid4(), employee=self.user, device=self.device, branch=self.branch, geofence_version=self.version, registration_generation=1,
             event_type='CHECK_OUT', source='GEOFENCE_TRANSITION', classification='BOUNDARY_TRANSITION', detected_at=out, received_at=out,
             working_date=self.today, validation_status='ACCEPTED', validation_flags=[], location_check='NOT_AVAILABLE', content_hash='g' * 64)
-        self.assertEqual(reminders.escalate_pending_verifications()['escalated'], 0)
+        self.assertEqual(reminders.escalate_pending_verifications(now=timezone.now() + timedelta(hours=24))['escalated'], 0)  # due by the clock, so only the rule under test can stop it
         enable_feature(False)
         self.assertEqual(reminders.escalate_pending_verifications()['skipped'], 'FEATURE_DISABLED')
 

@@ -23,6 +23,17 @@ def scope_branch_id(admin):
     return getattr(admin, 'branch_fk_id', None) or NO_BRANCH
 
 
+def day_in_scope(admin, employee_id, working_date) -> bool:
+    """Scope for one employee-DAY: the day belongs to the branch it was recorded at, not to wherever the employee works now.
+    After a transfer, the new branch's manager cannot reach days recorded at the old branch. Unrestricted admins always pass."""
+    scope = scope_branch_id(admin)
+    if scope is None:
+        return True
+    from apps.auto_attendance.services.calc_inputs import resolve_branch_id
+
+    return resolve_branch_id(employee_id, working_date) == scope
+
+
 def covers_employee(admin, employee) -> bool:
     """True when `employee` is within the admin's scope (their current eligibility branch, else their profile branch)."""
     branch_id = scope_branch_id(admin)

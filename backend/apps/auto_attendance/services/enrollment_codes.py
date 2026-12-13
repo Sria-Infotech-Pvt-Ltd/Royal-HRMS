@@ -3,6 +3,8 @@ import hashlib
 import hmac
 import secrets
 
+from django.conf import settings
+
 ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'  # 32 symbols, no look-alikes
 MAX_ATTEMPTS = 5
 DEFAULT_WINDOW_HOURS = 1
@@ -22,8 +24,13 @@ def new_salt() -> str:
     return secrets.token_urlsafe(12)
 
 
+def _key() -> bytes:
+    """A server-side key (derived from SECRET_KEY, domain-separated): a database leak alone cannot brute-force a live code."""
+    return hashlib.sha256(b'auto-attendance-enrollment-code|' + settings.SECRET_KEY.encode('utf-8')).digest()
+
+
 def hash_code(code: str, salt: str) -> str:
-    return hashlib.sha256((normalize(code) + salt).encode('utf-8')).hexdigest()
+    return hmac.new(_key(), (normalize(code) + '|' + salt).encode('utf-8'), hashlib.sha256).hexdigest()
 
 
 def matches(code: str, salt: str, expected_hex: str) -> bool:

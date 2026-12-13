@@ -11,7 +11,7 @@ from apps.auto_attendance.services import audit, corrections, eligibility, geofe
 from apps.auto_attendance.services.config import FeatureUnavailable, require_feature_enabled
 from apps.auto_attendance.services.device_lifecycle import translate_feature_error
 from apps.auto_attendance.services.errors import AutoApiError
-from apps.auto_attendance.services.scope import covers_employee, scope_branch_id
+from apps.auto_attendance.services.scope import covers_employee, day_in_scope, scope_branch_id
 
 SETTINGS_FIELDS = (
     'arrival_reminder_lead_minutes', 'shift_start_reminder_enabled', 'repeat_interval_minutes', 'max_repeat_count',
@@ -74,7 +74,7 @@ def pending_row(summary: AutoDailySummary) -> dict:
     }
 
 
-def evidence_rows(employee, working_date) -> list[dict]:
+def evidence_rows(employee, working_date, branch_id=None) -> list[dict]:
     """Raw detected evidence for one day (precise locations). The caller must hold auto_attendance.view_evidence."""
     return [
         {
@@ -82,7 +82,7 @@ def evidence_rows(employee, working_date) -> list[dict]:
             'receivedAt': e.received_at, 'status': e.validation_status, 'flags': e.validation_flags, 'locationCheck': e.location_check,
             'latitude': e.latitude, 'longitude': e.longitude, 'accuracyMeters': e.accuracy_meters, 'geofenceVersion': e.geofence_version_id,
         }
-        for e in AutoAttendanceEvent.objects.filter(employee=employee, working_date=working_date).order_by('detected_at')
+        for e in AutoAttendanceEvent.objects.filter(employee=employee, working_date=working_date, **({'branch_id': branch_id} if branch_id is not None else {})).order_by('detected_at')
     ]
 
 
@@ -103,6 +103,8 @@ def direct_correction(admin, employee, *, working_date, kind, payload, reason, b
         raise translate_feature_error(exc)
     if not covers_employee(admin, employee):
         raise AutoApiError('NOT_FOUND', 'Employee not found.', 404)
+    if not day_in_scope(admin, employee.pk, working_date):
+        raise AutoApiError('NOT_FOUND', 'Employee not found.', 404)  # that day was recorded at a branch outside the admin's scope
     if admin.pk == employee.pk:
         raise AutoApiError('SELF_CORRECTION_NOT_ALLOWED', 'You cannot correct your own attendance directly. Use a recovery request.', 403)
     if not EmployeeAutoEligibility.objects.filter(employee=employee).exists():

@@ -7,12 +7,13 @@ from apps.auto_attendance import serializers
 from apps.auto_attendance.models import AutoCorrection, AutoDailySummary, AutoRejectedEvent, EmployeeAutoEligibility
 from apps.auto_attendance.services import admin_ops, audit, corrections, device_lifecycle
 from apps.auto_attendance.services.errors import AutoApiError
-from apps.auto_attendance.services.scope import can_manage, can_view_evidence, covers_employee, scope_branch_id
+from apps.auto_attendance.services.scope import can_manage, can_view_evidence, covers_employee, day_in_scope, scope_branch_id
 from apps.auto_attendance.views.base import mapped, validated
 from apps.auto_attendance.views.employee_views import _date_param
 from apps.branch.models import Branch
 from core.pagination import paginate, paginated_data
-from core.responses import get_client_ip, success
+from apps.auto_attendance.services.client_ip import get_client_ip
+from core.responses import success
 from django.utils import timezone
 
 
@@ -117,7 +118,10 @@ class AdminSummariesView(AdminAPIView):
     def get(self, request, employee_id):
         employee = self.employee_in_scope(request, employee_id)
         from apps.auto_attendance.views.employee_views import employee_state
-        page, paginator = paginate(AutoDailySummary.objects.filter(employee=employee).order_by('-working_date'), request)
+        summaries = AutoDailySummary.objects.filter(employee=employee)
+        if scope_branch_id(request.user) is not None:  # a day belongs to the branch it was recorded at
+            summaries = summaries.filter(branch_id=scope_branch_id(request.user))
+        page, paginator = paginate(summaries.order_by('-working_date'), request)
         rows = [{'workingDate': s.working_date.isoformat(), **employee_state._summary_brief(s)} for s in page]
         return success('Summaries.', paginated_data(paginator, page, rows))
 
@@ -133,7 +137,7 @@ class AdminEvidenceView(AdminAPIView):
         day = _date_param(request)
         audit.record(request.user, 'auto_attendance_evidence_viewed', object_id=employee.pk,
                      changes={'working_date': day.isoformat()}, ip_address=get_client_ip(request))
-        return success('Evidence.', {'workingDate': day.isoformat(), 'events': admin_ops.evidence_rows(employee, day),
+        return success('Evidence.', {'workingDate': day.isoformat(), 'events': admin_ops.evidence_rows(employee, day, branch_id=scope_branch_id(request.user)),
                                      'revision': corrections.current_revision(employee.pk, day)})
 
 
@@ -142,7 +146,7 @@ class AdminReverseCorrectionView(AdminAPIView):
     def post(self, request, correction_id):
         self.require_manage(request)
         original = AutoCorrection.objects.select_related('employee').filter(pk=correction_id).first()
-        if original is None or not covers_employee(request.user, original.employee):
+        if original is None or not covers_employee(request.user, original.employee) or not day_in_scope(request.user, original.employee_id, original.working_date):
             raise AutoApiError('NOT_FOUND', 'Correction not found.', 404)
         data = validated(serializers.ReverseSerializer, request.data)
         row = corrections.reverse_correction(correction_id, by=request.user, reason=data['reason'], ip_address=get_client_ip(request))

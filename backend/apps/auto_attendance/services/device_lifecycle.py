@@ -88,6 +88,9 @@ def begin_employee_challenge(employee, purpose: str, fingerprint: str = '') -> d
     return guard_cache(lambda: issue_challenge(purpose, employee_id=employee.pk, fingerprint=fingerprint))
 
 
+NATIVE_CHALLENGE_GLOBAL_LIMIT = 3000  # per 5 minutes, across every caller (about 10 a second)
+
+
 def begin_native_challenge(fingerprint: str, client_ip: str) -> dict:
     """Challenge for the native worker. Looks identical for known and unknown fingerprints."""
     try:
@@ -96,6 +99,8 @@ def begin_native_challenge(fingerprint: str, client_ip: str) -> dict:
         raise translate_feature_error(exc)
     guard_cache(lambda: hit_rate_limit('chal-fp', fingerprint, limit=20, window_seconds=300))
     guard_cache(lambda: hit_rate_limit('chal-ip', client_ip, limit=60, window_seconds=300))
+    # Whatever addresses or fingerprints a caller invents, the total number of anonymous challenges stored is bounded.
+    guard_cache(lambda: hit_rate_limit('chal-all', 'all', limit=NATIVE_CHALLENGE_GLOBAL_LIMIT, window_seconds=300))
     return guard_cache(lambda: issue_challenge(PURPOSE_TOKEN, fingerprint=fingerprint))
 
 

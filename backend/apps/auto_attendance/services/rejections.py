@@ -15,7 +15,7 @@ def record_rejection(employee, device, *, event_id, code: str, detected_at_ms=No
     now = timezone.now()
     try:
         with transaction.atomic():
-            if event_id and _bump(employee, event_id, code, device, content_hash, now):
+            if _bump(employee, event_id, code, device, content_hash, now):
                 return
             try:
                 with transaction.atomic():
@@ -30,6 +30,10 @@ def record_rejection(employee, device, *, event_id, code: str, detected_at_ms=No
 
 
 def _bump(employee, event_id, code, device, content_hash, now) -> bool:
-    return bool(AutoRejectedEvent.objects.filter(employee=employee, event_id=event_id, code=code[:48]).update(
+    """Count a repeat on the existing row. Events with no valid id share one row per employee and code, so a flood of
+    malformed events cannot create a row each."""
+    matching = AutoRejectedEvent.objects.filter(employee=employee, code=code[:48])
+    matching = matching.filter(event_id=event_id) if event_id else matching.filter(event_id__isnull=True)
+    return bool(matching.update(
         attempts=F('attempts') + 1, last_seen_at=now, device=device, content_hash=content_hash, updated_at=now,
     ))

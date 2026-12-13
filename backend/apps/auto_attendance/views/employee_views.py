@@ -14,7 +14,8 @@ from apps.auto_attendance.services.eligibility import current_row
 from apps.auto_attendance.services.errors import AutoApiError
 from apps.auto_attendance.views.base import mapped, validated
 from core.pagination import paginate, paginated_data
-from core.responses import get_client_ip, success
+from apps.auto_attendance.services.client_ip import get_client_ip
+from core.responses import success
 
 
 class ConfigView(APIView):

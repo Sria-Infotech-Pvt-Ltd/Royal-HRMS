@@ -7319,6 +7319,13 @@ Off by default (`AutoAttendanceSettings.is_enabled=False`, also needs `AUTO_ATTE
 - **Commits (local, not pushed):** 356b90d3 (rejected-event log, device-key uniqueness, scope), 526d5db6 (face-channel split, geofence sync, IST fixes), 1b082f50
   (reference package moved to `backend/geo_reference/`, 298 files: ingestion contract, aggregation logic, Android/Flutter contracts, test vectors; nothing imports it).
 
+- **Review leftovers closed (2026-12-13):** enrolment codes are stored as a keyed HMAC (server secret, not plain SHA-256); a trusted-proxy-aware client address for rate limits and
+  audit rows (`services/client_ip.py`, right-most entry for N proxies, `AUTO_ATTENDANCE_TRUSTED_PROXIES` default 1, replaces the spoofable left-most entry in this app only); a global cap on
+  anonymous native challenges (3000 per 5 minutes); malformed events without an id share one rejection row per employee and code; branch scope now follows the branch a day was RECORDED at
+  (summaries, raw evidence, direct corrections, reversals and non-assigned approvers), so a transferred employee's old-branch days stay with the old branch. `apps.auto_attendance` now 265 tests OK.
+  Deliberately NOT changed: the signed challenge text does not include its purpose (server already binds purpose; changing it breaks the published phone contract and reference vectors),
+  and the shared `core.responses.get_client_ip` is untouched (used app-wide). Test gotcha: escalation depends on the clock, so tests must pass `now=` explicitly.
+
 **Known conflicts with the existing attendance system (why it stays SHADOW):** two sources for one day; AIRA requires a face match on every punch while a geofence event
 has no face (resolved with one face check a day, time before it counts as observed); the existing absence / missing-punch / clock-in-reminder jobs only see manual punches;
 my calculation rules vs the late-mark/LOP/overtime policies are not proven to match; two correction systems; two branch-scope models (legacy text branch vs `branch_fk`);
