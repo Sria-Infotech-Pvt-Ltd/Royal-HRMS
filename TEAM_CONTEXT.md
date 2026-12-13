@@ -7342,3 +7342,7 @@ Do not push without an explicit yes.
 **LIVE mode design (2026-12-13):** written at `backend/apps/auto_attendance/LIVE_MODE_DESIGN.md`. Design only, nothing built, no flag enabled.
 Recommendation: a bridge service writes `AttendancePunch` rows (new source `geo`) and calls the normal `process_day`, so there is one calculation engine; manual punches always win;
 IN is written after daily face verification, OUT once at day close; drift is flagged for HR, never rewritten. Needs owner decisions D1-D8 in that file, and payroll period locking is not yet verified in code.
+
+**LIVE mode build phase 0 (2026-12-13, local commit, not pushed):** added punch source `geo` and the face flag `daily_verification_covers_auto` (default off, not in any API/screen)
+on existing attendance models (migration `attendance/0062`), plus read-only `auto_attendance/services/live_guards.py` (payroll lock check, flag check) and `tests_live_phase0.py` (8 tests pass).
+No behaviour change; no live path exists. Payroll lock verified: `PayrollCycle.status` from `attendance_approved` onward counts as locked.

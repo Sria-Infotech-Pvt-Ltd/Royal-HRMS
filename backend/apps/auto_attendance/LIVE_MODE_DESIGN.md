@@ -96,8 +96,7 @@ shadow summary only, and show a banner "official attendance differs".
 ## 7. Payroll safety
 
 - Payroll sees nothing new: it reads `AttendanceRecord` exactly as today, and its manager attendance approval step still applies.
-- The bridge must **not write into a payroll period that is closed or locked**. Build step 0 is to confirm exactly how payroll locks a period (cycle status, `PayrollPeriod`) and read it
-  in rule 5. (Not yet verified in code.)
+- The bridge must **not write into a payroll period that is closed or locked**. Verified in phase 0: payroll locks by `PayrollCycle.status`. The bridge treats `attendance_approved`, `processing`, `payslips_generated`, `query_window_open`, `paid` and `closed` as locked (stricter than the existing recalculation job, which locks only paid/closed). Implemented as `services/live_guards.payroll_period_locked`; no live path calls it yet.
 - Day-boundary and time zone: working day and shift times are local (IST); overnight shifts are **not supported in LIVE v1** (they stay flagged for review, no punches written).
 
 ## 8. Face policy

@@ -1027,6 +1027,13 @@ class AttendanceFaceVerificationRules(models.Model):
         default=7, help_text='Days after the date of joining (used when fallback_policy is days_after_joining).',
     )
 
+    # Smart Geo LIVE mode (design only, not used yet): may the day's face verification cover automatic punches?
+    # Off by default. While off, LIVE mode cannot be enabled for anyone. See auto_attendance/LIVE_MODE_DESIGN.md (D3).
+    daily_verification_covers_auto = models.BooleanField(
+        default=False,
+        help_text='When on, a face-verified Smart Geo daily activation covers the automatic punches of that day.',
+    )
+
     class Meta:
         db_table = 'attendance_settings_face_verification'
 
@@ -1086,6 +1093,7 @@ class AttendancePunch(models.Model):
     SOURCE_MANUAL    = 'manual'
     SOURCE_SYSTEM    = 'system'
     SOURCE_VOICE     = 'voice'
+    SOURCE_GEO       = 'geo'   # written by the Smart Geo live bridge only (not built yet; see auto_attendance/LIVE_MODE_DESIGN.md)
     SOURCE_CHOICES   = [
         (SOURCE_WEB,       'Web'),
         (SOURCE_MOBILE,    'Mobile'),
@@ -1093,6 +1101,7 @@ class AttendancePunch(models.Model):
         (SOURCE_MANUAL,    'Manual'),
         (SOURCE_SYSTEM,    'System'),
         (SOURCE_VOICE,     'Voice Command'),
+        (SOURCE_GEO,       'Smart Geo (automatic)'),
     ]
 
     MODE_OFFICE          = 'office'
