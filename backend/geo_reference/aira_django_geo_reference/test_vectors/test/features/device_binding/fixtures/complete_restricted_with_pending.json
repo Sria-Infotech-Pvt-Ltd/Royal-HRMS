@@ -1,0 +1,16 @@
+{
+  "result": {
+    "state": "restricted",
+    "reason": "OTHER_DEVICE_REGISTERED",
+    "pendingRequest": {
+      "id": "0J5cEu6sRGUYux7KqTP4",
+      "status": "pending",
+      "createdAtMs": 1796373831069
+    },
+    "registeredDevice": {
+      "manufacturer": "Acme",
+      "model": "Pixel 8",
+      "registeredAtMs": 1796373829899
+    }
+  }
+}

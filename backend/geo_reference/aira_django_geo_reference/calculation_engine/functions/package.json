@@ -1,0 +1,24 @@
+{
+  "name": "geo-attendance-functions",
+  "private": true,
+  "description": "Trusted backend (callable Cloud Functions) for Geo Attendance",
+  "main": "build/src/index.js",
+  "engines": {
+    "node": "22"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "test": "npm run build && node --test --test-concurrency=1 'build/test/*.test.js'",
+    "test:unit": "npm run build && node --test 'build/test/validation.test.js'",
+    "test:emulator": "npm run build && firebase emulators:exec --config ../firebase.json --only auth,firestore,functions --project demo-geo-attendance \"node --test --test-concurrency=1 'build/test/*.test.js'\"",
+    "test:direct": "npm run build && firebase emulators:exec --config ../firebase.json --only auth,firestore --project demo-geo-attendance \"node --test --test-concurrency=1 'build/test/*.spec.js'\""
+  },
+  "dependencies": {
+    "firebase-admin": "^14.5.1",
+    "firebase-functions": "^7.4.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.7",
+    "typescript": "^7.0.2"
+  }
+}

@@ -1,0 +1,21 @@
+{
+  "result": {
+    "enabled": true,
+    "enforced": true,
+    "status": "active",
+    "authVersion": 1,
+    "enrollment": null,
+    "device": {
+      "manufacturer": "Acme",
+      "model": "Pixel 8",
+      "androidVersion": "14",
+      "appVersion": "1.0.0+1",
+      "registeredAtMs": 1796373829899,
+      "lastAuthenticatedAtMs": 1796373829984,
+      "attested": false,
+      "registeredVia": "admin_enrollment",
+      "fingerprintShort": "93934be9b95e"
+    },
+    "pendingRequest": null
+  }
+}

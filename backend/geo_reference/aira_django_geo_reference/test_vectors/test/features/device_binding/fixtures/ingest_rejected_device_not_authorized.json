@@ -1,0 +1,13 @@
+{
+  "result": {
+    "schemaVersion": 1,
+    "results": [
+      {
+        "index": 0,
+        "eventId": "5cf4b719-755d-45c7-a4b4-a72f354db6fa",
+        "outcome": "rejected",
+        "code": "DEVICE_NOT_AUTHORIZED"
+      }
+    ]
+  }
+}

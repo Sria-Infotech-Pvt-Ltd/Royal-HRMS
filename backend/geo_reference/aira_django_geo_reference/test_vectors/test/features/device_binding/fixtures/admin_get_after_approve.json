@@ -1,0 +1,21 @@
+{
+  "result": {
+    "enabled": true,
+    "enforced": true,
+    "status": "active",
+    "authVersion": 2,
+    "enrollment": null,
+    "device": {
+      "manufacturer": "Acme",
+      "model": "Galaxy S24",
+      "androidVersion": "14",
+      "appVersion": "1.0.0+1",
+      "registeredAtMs": 1796373836415,
+      "lastAuthenticatedAtMs": null,
+      "attested": false,
+      "registeredVia": "admin_approval",
+      "fingerprintShort": "af08a7f39a95"
+    },
+    "pendingRequest": null
+  }
+}

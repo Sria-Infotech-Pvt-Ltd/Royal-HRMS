@@ -1,0 +1,120 @@
+{
+  "id": "btmxfvf2j6700x1-employee_2026-12-05",
+  "data": {
+    "employeeUid": "btmxfvf2j6700x1-employee",
+    "officeId": "main",
+    "date": "2026-12-05",
+    "firstCheckIn": {
+      "$timestamp": {
+        "seconds": 1796455800,
+        "nanoseconds": 0
+      }
+    },
+    "lastCheckOut": {
+      "$timestamp": {
+        "seconds": 1796452200,
+        "nanoseconds": 0
+      }
+    },
+    "presenceSeconds": 0,
+    "breakSeconds": 3600,
+    "checkInCount": 2,
+    "checkOutCount": 2,
+    "currentStatus": "OUTSIDE",
+    "status": "OPEN",
+    "timezone": "Asia/Kolkata",
+    "calculationVersion": 2,
+    "calculationAsOf": {
+      "$timestamp": {
+        "seconds": 1796805193,
+        "nanoseconds": 884000000
+      }
+    },
+    "calculationStatus": "COMPLETE",
+    "summaryStatus": "REVIEW_REQUIRED",
+    "reviewRequired": true,
+    "reviewReasons": [
+      "FLAGGED_EVENTS",
+      "UNVERIFIED_PRESENCE"
+    ],
+    "dayStart": {
+      "$timestamp": {
+        "seconds": 1796409000,
+        "nanoseconds": 0
+      }
+    },
+    "dayEnd": {
+      "$timestamp": {
+        "seconds": 1796495400,
+        "nanoseconds": 0
+      }
+    },
+    "dayClosed": true,
+    "firstObservedPresence": {
+      "$timestamp": {
+        "seconds": 1796455800,
+        "nanoseconds": 0
+      }
+    },
+    "observedPresenceSeconds": 0,
+    "unverifiedPresenceSeconds": 10800,
+    "ineligiblePresenceSeconds": 0,
+    "carriedOverConfirmedSeconds": 0,
+    "carriedOverPresence": false,
+    "unconfirmedOutsideSeconds": 0,
+    "presenceBasis": "UNVERIFIED",
+    "openPresence": null,
+    "openOutside": {
+      "since": {
+        "$timestamp": {
+          "seconds": 1796470200,
+          "nanoseconds": 0
+        }
+      },
+      "elapsedSecondsAsOf": 25200,
+      "startEventId": "corr:eiNuW6IA2yddlsp6TMkR"
+    },
+    "quality": {
+      "verifiedCheckInCount": 1,
+      "verifiedCheckOutCount": 1,
+      "initialPresenceCount": 0,
+      "flaggedEventCount": 1,
+      "eligibilityUnverifiedEventCount": 0,
+      "ineligibleEventCount": 0,
+      "ambiguousEventCount": 0,
+      "repeatedCheckInCount": 0,
+      "repeatedCheckOutCount": 0,
+      "unmatchedCheckInCount": 0,
+      "unmatchedCheckOutCount": 0,
+      "duplicateEventCount": 0,
+      "conflictingEventCount": 0,
+      "futureEventCount": 0,
+      "eligibilityGapCount": 0
+    },
+    "correctionModel": 1,
+    "correctionRevision": 1,
+    "adminCorrectedPresenceSeconds": 14400,
+    "adminCorrectedBreakSeconds": 0,
+    "reviewState": "OPEN",
+    "reviewEvidenceDigest": "2793bf8a89f07f274f40f7159c7b8e5d",
+    "corrections": [
+      {
+        "id": "eiNuW6IA2yddlsp6TMkR",
+        "action": "ADD_EVENT",
+        "effectiveAtMs": 1796470200000,
+        "originalAtMs": null,
+        "reason": "Employee forgot to scan out",
+        "createdAtMs": 1796805193853,
+        "reversed": false
+      }
+    ],
+    "calcEpoch": 4,
+    "sourceGeneration": 5,
+    "updatedAt": {
+      "$timestamp": {
+        "seconds": 1796805193,
+        "nanoseconds": 908000000
+      }
+    }
+  }
+}

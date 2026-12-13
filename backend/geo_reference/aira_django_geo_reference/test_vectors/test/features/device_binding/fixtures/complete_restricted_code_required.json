@@ -1,0 +1,8 @@
+{
+  "result": {
+    "state": "restricted",
+    "reason": "ENROLLMENT_CODE_REQUIRED",
+    "pendingRequest": null,
+    "registeredDevice": null
+  }
+}

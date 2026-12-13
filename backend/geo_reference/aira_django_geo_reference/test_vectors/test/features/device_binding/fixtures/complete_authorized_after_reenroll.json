@@ -1,0 +1,16 @@
+{
+  "result": {
+    "state": "authorized",
+    "authVersion": 3,
+    "firstRegistration": true,
+    "device": {
+      "manufacturer": "Acme",
+      "model": "Galaxy S24",
+      "androidVersion": "14",
+      "appVersion": "1.0.0+1",
+      "registeredAtMs": 1796373839969,
+      "attested": false
+    },
+    "customToken": "fake-emulator-custom-token"
+  }
+}

@@ -1,0 +1,14 @@
+{
+  "result": {
+    "enabled": true,
+    "enforced": true,
+    "status": "unenrolled",
+    "authVersion": 0,
+    "enrollment": {
+      "opensAtMs": 1796373829846,
+      "expiresAtMs": 1796460229846
+    },
+    "device": null,
+    "pendingRequest": null
+  }
+}

@@ -1,0 +1,25 @@
+{
+  "function": "previewAttendanceCorrection",
+  "request": {
+    "employeeUid": "btmxfvf2j6700x1-employee",
+    "date": "2026-12-05",
+    "action": "ADD_EVENT",
+    "eventType": "CHECK_OUT",
+    "effectiveAtMs": 1796470200000,
+    "reason": "x"
+  },
+  "httpStatus": 400,
+  "code": "INVALID_ARGUMENT",
+  "details": {
+    "reason": "REASON_REQUIRED"
+  },
+  "raw": {
+    "error": {
+      "details": {
+        "reason": "REASON_REQUIRED"
+      },
+      "message": "Enter a reason of 3 to 300 characters.",
+      "status": "INVALID_ARGUMENT"
+    }
+  }
+}

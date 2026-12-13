@@ -1,0 +1,105 @@
+{
+  "request": {
+    "payload": {
+      "employeeUid": "btmxfvf2j6700x1-employee",
+      "date": "2026-12-05",
+      "action": "ADD_EVENT",
+      "eventType": "CHECK_OUT",
+      "effectiveAtMs": 1796470200000,
+      "reason": "Employee forgot to scan out"
+    },
+    "basisRevision": "427ec8d765588adaf35218b5aeeca1b2",
+    "requestId": "ef39d0b6d1ac88cc78b1f9a4e42dd938"
+  },
+  "response": {
+    "correctionId": "eiNuW6IA2yddlsp6TMkR",
+    "affectedDates": [
+      "2026-12-05",
+      "2026-12-06",
+      "2026-12-07",
+      "2026-12-08",
+      "2026-12-09"
+    ],
+    "alreadyApplied": false,
+    "summaries": {
+      "2026-12-05": {
+        "status": "REVIEW_REQUIRED",
+        "reviewRequired": true,
+        "reviewReasons": [
+          "FLAGGED_EVENTS",
+          "UNVERIFIED_PRESENCE"
+        ],
+        "reviewState": "OPEN",
+        "firstCheckInMs": 1796455800000,
+        "latestCheckOutMs": 1796452200000,
+        "presenceSeconds": 0,
+        "observedPresenceSeconds": 0,
+        "unverifiedPresenceSeconds": 10800,
+        "adminCorrectedPresenceSeconds": 14400,
+        "confirmedBreakSeconds": 3600,
+        "adminCorrectedBreakSeconds": 0,
+        "unconfirmedOutsideSeconds": 0
+      },
+      "2026-12-06": {
+        "status": "NO_RECORDED_EVENTS",
+        "reviewRequired": false,
+        "reviewReasons": [],
+        "reviewState": "RESOLVED",
+        "firstCheckInMs": null,
+        "latestCheckOutMs": null,
+        "presenceSeconds": 0,
+        "observedPresenceSeconds": 0,
+        "unverifiedPresenceSeconds": 0,
+        "adminCorrectedPresenceSeconds": 0,
+        "confirmedBreakSeconds": 0,
+        "adminCorrectedBreakSeconds": 0,
+        "unconfirmedOutsideSeconds": 0
+      },
+      "2026-12-07": {
+        "status": "NO_RECORDED_EVENTS",
+        "reviewRequired": false,
+        "reviewReasons": [],
+        "reviewState": "RESOLVED",
+        "firstCheckInMs": null,
+        "latestCheckOutMs": null,
+        "presenceSeconds": 0,
+        "observedPresenceSeconds": 0,
+        "unverifiedPresenceSeconds": 0,
+        "adminCorrectedPresenceSeconds": 0,
+        "confirmedBreakSeconds": 0,
+        "adminCorrectedBreakSeconds": 0,
+        "unconfirmedOutsideSeconds": 0
+      },
+      "2026-12-08": {
+        "status": "NO_RECORDED_EVENTS",
+        "reviewRequired": false,
+        "reviewReasons": [],
+        "reviewState": "RESOLVED",
+        "firstCheckInMs": null,
+        "latestCheckOutMs": null,
+        "presenceSeconds": 0,
+        "observedPresenceSeconds": 0,
+        "unverifiedPresenceSeconds": 0,
+        "adminCorrectedPresenceSeconds": 0,
+        "confirmedBreakSeconds": 0,
+        "adminCorrectedBreakSeconds": 0,
+        "unconfirmedOutsideSeconds": 0
+      },
+      "2026-12-09": {
+        "status": "NO_RECORDED_EVENTS",
+        "reviewRequired": false,
+        "reviewReasons": [],
+        "reviewState": "RESOLVED",
+        "firstCheckInMs": null,
+        "latestCheckOutMs": null,
+        "presenceSeconds": 0,
+        "observedPresenceSeconds": 0,
+        "unverifiedPresenceSeconds": 0,
+        "adminCorrectedPresenceSeconds": 0,
+        "confirmedBreakSeconds": 0,
+        "adminCorrectedBreakSeconds": 0,
+        "unconfirmedOutsideSeconds": 0
+      }
+    }
+  }
+}

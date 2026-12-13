@@ -1,0 +1,25 @@
+{
+  "function": "previewAttendanceCorrection",
+  "request": {
+    "employeeUid": "btmxfvf2j6700x1-employee",
+    "date": "2026-12-05",
+    "action": "ADD_EVENT",
+    "eventType": "CHECK_OUT",
+    "effectiveAtMs": 1796470200000,
+    "reason": "Employee forgot to scan out"
+  },
+  "httpStatus": 403,
+  "code": "PERMISSION_DENIED",
+  "details": {
+    "reason": "NOT_ADMIN"
+  },
+  "raw": {
+    "error": {
+      "details": {
+        "reason": "NOT_ADMIN"
+      },
+      "message": "You do not have permission to do that.",
+      "status": "PERMISSION_DENIED"
+    }
+  }
+}

@@ -1,0 +1,11 @@
+{
+  "result": {
+    "request": {
+      "id": "kRp8CLzbvQuy9ajvvh2g",
+      "status": "rejected",
+      "createdAtMs": 1796373837604,
+      "decidedAtMs": 1796373837625,
+      "decisionReason": "Not verified"
+    }
+  }
+}

@@ -1,0 +1,11 @@
+{
+  "result": {
+    "request": {
+      "id": "iiZ3a9Y0GqbOm2LEIyqJ",
+      "status": "approved",
+      "createdAtMs": 1796373835299,
+      "decidedAtMs": 1796373836415,
+      "decisionReason": "Verified in person"
+    }
+  }
+}

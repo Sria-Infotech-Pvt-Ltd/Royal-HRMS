@@ -1,0 +1,216 @@
+rules_version = '2';
+
+// Geo Attendance — default deny. Only the explicit matches below grant access.
+// Clients never create or modify users, attendance events or daily summaries;
+// those are written by trusted backend code (Admin SDK bypasses these rules,
+// so Cloud Functions must enforce auth/role/active checks themselves).
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ---------- helpers ----------
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    function profilePath() {
+      return /databases/$(database)/documents/users/$(request.auth.uid);
+    }
+
+    // Signed in, has a profile, and the profile is active.
+    function isActiveUser() {
+      return signedIn()
+        && exists(profilePath())
+        && get(profilePath()).data.isActive == true;
+    }
+
+    function isAdmin() {
+      return isActiveUser() && get(profilePath()).data.role == 'admin';
+    }
+
+    function isOwner(uid) {
+      return isActiveUser() && request.auth.uid == uid;
+    }
+
+    // ---------- device binding (Task 13) ----------
+    // An employee WITHOUT a registry document, or with enforced != true, is completely unaffected (today's behavior). Otherwise
+    // the session must be the one minted for the registered device: custom-token developer claims `dev` (key fingerprint) and `dv`
+    // (authVersion) must equal the LIVE registry values and the registry must be active. A password-only session has no claims.
+    function registryPath(uid) {
+      return /databases/$(database)/documents/employee_devices/$(uid);
+    }
+
+    function markerPath(uid) {
+      return /databases/$(database)/documents/device_enforcement/$(uid);
+    }
+
+    // Registry shape we are willing to trust once enforcement exists (fail closed otherwise).
+    function registryActiveFor(uid) {
+      return exists(registryPath(uid))
+        && get(registryPath(uid)).data.get('enforced', false) == true
+        && get(registryPath(uid)).data.get('status', '') == 'active'
+        && get(registryPath(uid)).data.get('active', null) != null
+        && request.auth.token.get('dev', null) != null
+        && request.auth.token.dev == get(registryPath(uid)).data.active.get('fingerprint', '')
+        && request.auth.token.get('dv', null) == get(registryPath(uid)).data.get('authVersion', -1);
+    }
+
+    // Not enforced = no immutable marker AND no registry with enforced == true. Otherwise the session must be the registered device's.
+    // A deleted or corrupted registry therefore DENIES (the marker remains); it never turns into "unrestricted".
+    function deviceOk(uid) {
+      return (!exists(markerPath(uid))
+              && (!exists(registryPath(uid)) || get(registryPath(uid)).data.get('enforced', false) != true))
+        || registryActiveFor(uid);
+    }
+
+    // ---------- users/{uid} ----------
+    // Read own profile or (admin) any profile. No client writes: profile
+    // creation, role and isActive changes are trusted-backend only.
+    match /users/{uid} {
+      allow read: if isAdmin() || isOwner(uid);
+      allow create, update, delete: if false;
+    }
+
+    // ---------- office/main (single office for the MVP) ----------
+    // Readable by any active user (employees need the geofence). NEVER writable from a client:
+    // every change goes through the trusted `saveOffice` function, which commits the office, its
+    // immutable history entry and the previous entry's validity boundary in ONE transaction.
+    match /office/{officeId} {
+      allow read: if isAdmin() || (isActiveUser() && deviceOk(request.auth.uid));
+      allow create, update, delete: if false;
+    }
+
+    // ---------- office_history/{officeId_vN} ----------
+    // Immutable configuration history used by the server to validate delayed attendance events.
+    // Administrators may read it (review); employees have no need to. Server-written only.
+    match /office_history/{entryId} {
+      allow read: if isAdmin();
+      allow create, update, delete: if false;
+    }
+
+    // ---------- server-only bookkeeping ----------
+    match /office_history_meta/{id} {
+      allow read, write: if false;
+    }
+    match /ingest_limits/{uid} {
+      allow read, write: if false;
+    }
+
+    // ---------- attendance_events/{eventUuid} ----------
+    // Written ONLY by the trusted `ingestAttendanceEvents` function (Admin SDK); read-only for clients. Employees must query with
+    // where('employeeUid', isEqualTo: uid); unscoped queries are denied.
+    match /attendance_events/{eventId} {
+      allow read: if isAdmin()
+        || (isActiveUser() && resource.data.employeeUid == request.auth.uid && deviceOk(request.auth.uid));
+      allow create, update, delete: if false;
+    }
+
+    // ---------- daily_attendance/{employeeUid_YYYY-MM-DD} ----------
+    match /daily_attendance/{dayId} {
+      // A dashboard reads today's summary by its deterministic id BEFORE the first one exists. Dereferencing `resource.data` on a missing
+      // document is an evaluation error (permission-denied), which would be indistinguishable from "not allowed". So a `get` is allowed
+      // for an id that starts with the caller's OWN uid (a missing document simply answers not-found; an existing one must still be the
+      // caller's). Another employee's id is never readable, existing or not.
+      allow get: if isAdmin()
+        || (isActiveUser()
+            && deviceOk(request.auth.uid)
+            && dayId[0:request.auth.uid.size() + 1] == request.auth.uid + '_'
+            && (resource == null || resource.data.employeeUid == request.auth.uid));
+      allow list: if isAdmin()
+        || (isActiveUser() && resource.data.employeeUid == request.auth.uid && deviceOk(request.auth.uid));
+      allow create, update, delete: if false;
+    }
+
+    // ---------- attendance review and correction (Task 14) ----------
+    // Append-only correction records and the review pointers are readable by administrators only (employees see the employee-safe
+    // `corrections` entries embedded in their own daily_attendance document). Idempotency markers and reversal markers are server-only.
+    // Every write is done by the trusted callables (Admin SDK); no client may create, change or delete any of them.
+    match /attendance_corrections/{id} {
+      allow read: if isAdmin();
+      allow create, update, delete: if false;
+    }
+    match /attendance_reviews/{id} {
+      allow read: if isAdmin();
+      allow create, update, delete: if false;
+    }
+    match /attendance_correction_requests/{id} {
+      allow read, write: if false;
+    }
+    match /attendance_correction_reversals/{id} {
+      allow read, write: if false;
+    }
+
+    // ---------- server-only provisioning collections ----------
+    // employee_id_reservations/{normalizedEmployeeId} and
+    // employee_provisioning/{requestId} are written and read exclusively by trusted
+    // Cloud Functions (Admin SDK). No client — admin or employee — may touch them.
+    match /employee_id_reservations/{id} {
+      allow read, write: if false;
+    }
+    match /employee_provisioning/{id} {
+      allow read, write: if false;
+    }
+
+    // ---------- employee eligibility history (Task 7.4.1) ----------
+    // Server-controlled and append-only: written only by the trusted functions and the migration utility, in the same
+    // transaction as the profile change they describe. NO client (employee or administrator) may read or write it;
+    // administrators go through trusted functions. It is not needed by any client screen.
+    match /employee_eligibility/{uid} {
+      allow read, write: if false;
+      match /transitions/{version} {
+        allow read, write: if false;
+      }
+    }
+
+    // ---------- attendance aggregation bookkeeping (Task 7.4.3) ----------
+    // Per-employee work/fencing records and the reconciliation run lock are written and read only by trusted functions.
+    // `daily_attendance` summaries stay client READ-ONLY (rule above): only the trusted aggregation writes them.
+    match /aggregation_work/{uid} {
+      allow read, write: if false;
+    }
+    match /aggregation_runs/{id} {
+      allow read, write: if false;
+    }
+
+    // ---------- device binding collections (Task 13) ----------
+    // Written ONLY by trusted functions. Administrators may read the registry, its periods, change requests and the audit trail;
+    // employees read none of it directly (a restricted employee learns only what the callable returns after proof of possession).
+    // Challenges and rate-limit counters are server-only.
+    match /employee_devices/{uid} {
+      allow read: if isAdmin();
+      allow write: if false;
+      match /periods/{period} {
+        allow read: if isAdmin();
+        allow write: if false;
+      }
+    }
+    match /device_change_requests/{id} {
+      allow read: if isAdmin();
+      allow write: if false;
+    }
+    match /device_audit/{uid} {
+      allow read, write: if false;
+      match /events/{id} {
+        allow read: if isAdmin();
+        allow write: if false;
+      }
+    }
+    match /device_enforcement/{uid} {
+      allow read: if isAdmin();
+      allow write: if false;
+    }
+    match /device_enrollment_codes/{uid} {
+      allow read, write: if false;
+    }
+    match /device_challenges/{id} {
+      allow read, write: if false;
+    }
+    match /device_limits/{uid} {
+      allow read, write: if false;
+    }
+
+    // ---------- everything else ----------
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

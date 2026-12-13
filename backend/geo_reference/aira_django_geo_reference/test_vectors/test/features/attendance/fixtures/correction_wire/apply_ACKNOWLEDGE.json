@@ -1,0 +1,35 @@
+{
+  "request": {
+    "employeeUid": "btmxfvf2j6700x1-employee",
+    "date": "2026-12-05",
+    "reason": "Accepted after talking to the employee",
+    "basisRevision": "6b8fa914ea179c9182d6c593d32fcf2a",
+    "requestId": "bf970d2f790393b1aefef20f3c327d5f"
+  },
+  "response": {
+    "correctionId": "7y8jN4WTXxqPm1aYl2VO",
+    "affectedDates": [
+      "2026-12-05"
+    ],
+    "alreadyApplied": false,
+    "summaries": {
+      "2026-12-05": {
+        "status": "REVIEW_REQUIRED",
+        "reviewRequired": true,
+        "reviewReasons": [
+          "FLAGGED_EVENTS"
+        ],
+        "reviewState": "ACKNOWLEDGED",
+        "firstCheckInMs": 1796455800000,
+        "latestCheckOutMs": null,
+        "presenceSeconds": 0,
+        "observedPresenceSeconds": 0,
+        "unverifiedPresenceSeconds": 0,
+        "adminCorrectedPresenceSeconds": 27000,
+        "confirmedBreakSeconds": 1800,
+        "adminCorrectedBreakSeconds": 1800,
+        "unconfirmedOutsideSeconds": 0
+      }
+    }
+  }
+}

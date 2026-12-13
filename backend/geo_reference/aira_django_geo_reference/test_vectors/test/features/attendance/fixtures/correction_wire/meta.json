@@ -1,0 +1,10 @@
+{
+  "employeeUid": "btmxfvf2j6700x1-employee",
+  "date": "2026-12-05",
+  "adminUid": "btmxfvf2j6700x2-admin",
+  "events": {
+    "in0900": "evt-in-0900",
+    "out1200": "evt-out-1200",
+    "in1300": "evt-in-1300"
+  }
+}

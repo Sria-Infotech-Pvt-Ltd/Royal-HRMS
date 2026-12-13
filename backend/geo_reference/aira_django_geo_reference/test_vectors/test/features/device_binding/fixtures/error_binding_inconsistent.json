@@ -1,0 +1,9 @@
+{
+  "error": {
+    "details": {
+      "reason": "DEVICE_BINDING_INCONSISTENT"
+    },
+    "message": "Device registration needs administrator attention.",
+    "status": "FAILED_PRECONDITION"
+  }
+}

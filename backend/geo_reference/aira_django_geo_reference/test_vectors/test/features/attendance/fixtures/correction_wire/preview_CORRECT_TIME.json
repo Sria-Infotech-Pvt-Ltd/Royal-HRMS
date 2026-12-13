@@ -1,0 +1,134 @@
+{
+  "request": {
+    "employeeUid": "btmxfvf2j6700x1-employee",
+    "date": "2026-12-05",
+    "action": "CORRECT_TIME",
+    "effectiveAtMs": 1796454000000,
+    "targetEventId": "evt-out-1200",
+    "reason": "Scanner delayed by thirty minutes"
+  },
+  "response": {
+    "basisRevision": "59b45a63e1cd8cd76ec3decf20ebe088",
+    "affectedDates": [
+      "2026-12-05"
+    ],
+    "original": {
+      "byDate": {
+        "2026-12-05": {
+          "status": "REVIEW_REQUIRED",
+          "reviewRequired": true,
+          "reviewReasons": [
+            "FLAGGED_EVENTS",
+            "UNVERIFIED_PRESENCE"
+          ],
+          "reviewState": "OPEN",
+          "firstCheckInMs": 1796455800000,
+          "latestCheckOutMs": 1796452200000,
+          "presenceSeconds": 0,
+          "observedPresenceSeconds": 0,
+          "unverifiedPresenceSeconds": 10800,
+          "adminCorrectedPresenceSeconds": 14400,
+          "confirmedBreakSeconds": 3600,
+          "adminCorrectedBreakSeconds": 0,
+          "unconfirmedOutsideSeconds": 0
+        }
+      }
+    },
+    "proposed": {
+      "byDate": {
+        "2026-12-05": {
+          "status": "REVIEW_REQUIRED",
+          "reviewRequired": true,
+          "reviewReasons": [
+            "FLAGGED_EVENTS"
+          ],
+          "reviewState": "OPEN",
+          "firstCheckInMs": 1796455800000,
+          "latestCheckOutMs": null,
+          "presenceSeconds": 0,
+          "observedPresenceSeconds": 0,
+          "unverifiedPresenceSeconds": 0,
+          "adminCorrectedPresenceSeconds": 27000,
+          "confirmedBreakSeconds": 1800,
+          "adminCorrectedBreakSeconds": 1800,
+          "unconfirmedOutsideSeconds": 0
+        }
+      }
+    },
+    "originalTimeline": [
+      {
+        "id": "evt-in-0900",
+        "type": "CHECK_IN",
+        "atMs": 1796441400000,
+        "origin": "AUTOMATIC",
+        "state": "EFFECTIVE",
+        "grade": "UNVERIFIED"
+      },
+      {
+        "id": "evt-out-1200",
+        "type": "CHECK_OUT",
+        "atMs": 1796452200000,
+        "origin": "AUTOMATIC",
+        "state": "EFFECTIVE",
+        "grade": "VERIFIED"
+      },
+      {
+        "id": "evt-in-1300",
+        "type": "CHECK_IN",
+        "atMs": 1796455800000,
+        "origin": "AUTOMATIC",
+        "state": "EFFECTIVE",
+        "grade": "VERIFIED"
+      },
+      {
+        "id": "corr:eiNuW6IA2yddlsp6TMkR",
+        "type": "CHECK_OUT",
+        "atMs": 1796470200000,
+        "origin": "ADMIN_ADDED",
+        "state": "EFFECTIVE",
+        "grade": "ADMIN"
+      }
+    ],
+    "proposedTimeline": [
+      {
+        "id": "evt-in-0900",
+        "type": "CHECK_IN",
+        "atMs": 1796441400000,
+        "origin": "AUTOMATIC",
+        "state": "EFFECTIVE",
+        "grade": "UNVERIFIED"
+      },
+      {
+        "id": "evt-out-1200",
+        "type": "CHECK_OUT",
+        "atMs": 1796452200000,
+        "effectiveAtMs": 1796454000000,
+        "origin": "AUTOMATIC",
+        "state": "TIME_CORRECTED",
+        "grade": "ADMIN"
+      },
+      {
+        "id": "evt-in-1300",
+        "type": "CHECK_IN",
+        "atMs": 1796455800000,
+        "origin": "AUTOMATIC",
+        "state": "EFFECTIVE",
+        "grade": "VERIFIED"
+      },
+      {
+        "id": "corr:eiNuW6IA2yddlsp6TMkR",
+        "type": "CHECK_OUT",
+        "atMs": 1796470200000,
+        "origin": "ADMIN_ADDED",
+        "state": "EFFECTIVE",
+        "grade": "ADMIN"
+      }
+    ],
+    "remainingReviewReasons": {
+      "2026-12-05": [
+        "FLAGGED_EVENTS"
+      ]
+    },
+    "warnings": []
+  }
+}

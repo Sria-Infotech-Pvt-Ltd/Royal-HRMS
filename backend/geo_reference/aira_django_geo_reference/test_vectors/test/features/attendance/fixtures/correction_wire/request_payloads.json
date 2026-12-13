@@ -1,0 +1,25 @@
+{
+  "ADD_EVENT": {
+    "employeeUid": "btmxfvf2j6700x1-employee",
+    "date": "2026-12-05",
+    "action": "ADD_EVENT",
+    "eventType": "CHECK_OUT",
+    "effectiveAtMs": 1796470200000,
+    "reason": "Employee forgot to scan out"
+  },
+  "CORRECT_TIME": {
+    "employeeUid": "btmxfvf2j6700x1-employee",
+    "date": "2026-12-05",
+    "action": "CORRECT_TIME",
+    "effectiveAtMs": 1796454000000,
+    "targetEventId": "evt-out-1200",
+    "reason": "Scanner delayed by thirty minutes"
+  },
+  "EXCLUDE_EVENT": {
+    "employeeUid": "btmxfvf2j6700x1-employee",
+    "date": "2026-12-05",
+    "action": "EXCLUDE_EVENT",
+    "targetEventId": "evt-in-0900",
+    "reason": "Duplicate flagged scan"
+  }
+}

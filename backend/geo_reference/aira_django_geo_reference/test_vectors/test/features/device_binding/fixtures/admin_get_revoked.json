@@ -1,0 +1,11 @@
+{
+  "result": {
+    "enabled": true,
+    "enforced": true,
+    "status": "revoked",
+    "authVersion": 2,
+    "enrollment": null,
+    "device": null,
+    "pendingRequest": null
+  }
+}

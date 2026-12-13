@@ -1,0 +1,29 @@
+{
+  "function": "applyAttendanceCorrection",
+  "request": {
+    "payload": {
+      "employeeUid": "btmxfvf2j6700x1-employee",
+      "date": "2026-12-05",
+      "action": "ADD_EVENT",
+      "eventType": "CHECK_OUT",
+      "effectiveAtMs": 1796473800000,
+      "reason": "Employee forgot to scan out"
+    },
+    "basisRevision": "427ec8d765588adaf35218b5aeeca1b2",
+    "requestId": "ad80129757df83d95c06cf575fdb1a40"
+  },
+  "httpStatus": 400,
+  "code": "FAILED_PRECONDITION",
+  "details": {
+    "reason": "STALE_PREVIEW"
+  },
+  "raw": {
+    "error": {
+      "details": {
+        "reason": "STALE_PREVIEW"
+      },
+      "message": "The attendance changed since the preview. Review it again.",
+      "status": "FAILED_PRECONDITION"
+    }
+  }
+}

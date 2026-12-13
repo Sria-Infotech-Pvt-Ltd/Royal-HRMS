@@ -1,0 +1,235 @@
+{
+  "result": {
+    "periods": [
+      {
+        "authVersion": 3,
+        "fingerprintShort": "af08a7f39a95",
+        "effectiveFromMs": 1796373839969,
+        "revokedAtMs": 1796373839997,
+        "revokedReason": "Device replacement",
+        "manufacturer": "Acme",
+        "model": "Galaxy S24"
+      },
+      {
+        "authVersion": 1,
+        "fingerprintShort": "93934be9b95e",
+        "effectiveFromMs": 1796373837563,
+        "revokedAtMs": 1796373838751,
+        "revokedReason": "Phone stolen",
+        "manufacturer": "Acme",
+        "model": "Pixel 8"
+      }
+    ],
+    "events": [
+      {
+        "id": "grZrftQbfhBPxEx9z6Xp",
+        "type": "enrollment_opened",
+        "atMs": 1796373839997,
+        "byRole": "admin",
+        "byUid": "cap-e6d4b0-admin",
+        "byName": "Capture admin",
+        "fingerprintShort": null,
+        "details": {
+          "windowHours": 1,
+          "reason": "Device replacement"
+        }
+      },
+      {
+        "id": "PMwljTY7bjRlCMes8fSI",
+        "type": "revoked",
+        "atMs": 1796373839997,
+        "byRole": "admin",
+        "byUid": "cap-e6d4b0-admin",
+        "byName": "Capture admin",
+        "fingerprintShort": "af08a7f39a95",
+        "details": {
+          "reason": "Device replacement",
+          "authVersion": 4
+        }
+      },
+      {
+        "id": "p0JDvji4WfSsk2hyXmFr",
+        "type": "enrollment_consumed",
+        "atMs": 1796373839969,
+        "byRole": "employee",
+        "byUid": "cap-e6d4b0c-employee",
+        "byName": null,
+        "fingerprintShort": "af08a7f39a95",
+        "details": {
+          "openedBy": "cap-e6d4b0-admin"
+        }
+      },
+      {
+        "id": "8kWfvSq2EzkXrKsNoFOG",
+        "type": "registered",
+        "atMs": 1796373839969,
+        "byRole": "employee",
+        "byUid": "cap-e6d4b0c-employee",
+        "byName": null,
+        "fingerprintShort": "af08a7f39a95",
+        "details": {
+          "registeredVia": "admin_enrollment",
+          "manufacturer": "Acme",
+          "model": "Galaxy S24",
+          "androidVersion": "14",
+          "appVersion": "1.0.0+1",
+          "attested": false
+        }
+      },
+      {
+        "id": "yaqHI04U2s2uAhtfR4ZE",
+        "type": "enrollment_opened",
+        "atMs": 1796373839941,
+        "byRole": "admin",
+        "byUid": "cap-e6d4b0-admin",
+        "byName": "Capture admin",
+        "fingerprintShort": null,
+        "details": {
+          "windowHours": 1,
+          "reason": null
+        }
+      },
+      {
+        "id": "AG8A7REIX0HqfYYQvdtn",
+        "type": "enrollment_opened",
+        "atMs": 1796373839917,
+        "byRole": "admin",
+        "byUid": "cap-e6d4b0-admin",
+        "byName": "Capture admin",
+        "fingerprintShort": null,
+        "details": {
+          "windowHours": 2,
+          "reason": "Reissue code"
+        }
+      },
+      {
+        "id": "PtOlRWEsfpdhAm8qFOlk",
+        "type": "authenticated_blocked",
+        "atMs": 1796373838797,
+        "byRole": "employee",
+        "byUid": "cap-e6d4b0c-employee",
+        "byName": null,
+        "fingerprintShort": "af08a7f39a95",
+        "details": {
+          "reason": "ENROLLMENT_CODE_REQUIRED",
+          "manufacturer": "Acme",
+          "model": "Galaxy S24"
+        }
+      },
+      {
+        "id": "YjbdzEEKhtpKLGaTwbAK",
+        "type": "revoked",
+        "atMs": 1796373838751,
+        "byRole": "admin",
+        "byUid": "cap-e6d4b0-admin",
+        "byName": "Capture admin",
+        "fingerprintShort": "93934be9b95e",
+        "details": {
+          "reason": "Phone stolen",
+          "authVersion": 2
+        }
+      },
+      {
+        "id": "wJ54E88GdU5os01OwHGj",
+        "type": "change_rejected",
+        "atMs": 1796373837625,
+        "byRole": "admin",
+        "byUid": "cap-e6d4b0-admin",
+        "byName": "Capture admin",
+        "fingerprintShort": "af08a7f39a95",
+        "details": {
+          "requestId": "kRp8CLzbvQuy9ajvvh2g",
+          "reason": "Not verified"
+        }
+      },
+      {
+        "id": "6F9t3p5vGKDv9WT2Bywl",
+        "type": "change_requested",
+        "atMs": 1796373837604,
+        "byRole": "employee",
+        "byUid": "cap-e6d4b0c-employee",
+        "byName": null,
+        "fingerprintShort": "af08a7f39a95",
+        "details": {
+          "requestId": "kRp8CLzbvQuy9ajvvh2g",
+          "manufacturer": "Acme",
+          "model": "Galaxy S24"
+        }
+      },
+      {
+        "id": "wmuMLGOxr3k5MBtgN7FW",
+        "type": "registered",
+        "atMs": 1796373837563,
+        "byRole": "employee",
+        "byUid": "cap-e6d4b0c-employee",
+        "byName": null,
+        "fingerprintShort": "93934be9b95e",
+        "details": {
+          "registeredVia": "admin_enrollment",
+          "manufacturer": "Acme",
+          "model": "Pixel 8",
+          "androidVersion": "14",
+          "appVersion": "1.0.0+1",
+          "attested": false
+        }
+      },
+      {
+        "id": "4GLGHNi7FtgdgpUHv5kd",
+        "type": "enrollment_consumed",
+        "atMs": 1796373837563,
+        "byRole": "employee",
+        "byUid": "cap-e6d4b0c-employee",
+        "byName": null,
+        "fingerprintShort": "93934be9b95e",
+        "details": {
+          "openedBy": "cap-e6d4b0-admin"
+        }
+      },
+      {
+        "id": "W85GXdVsLGt7LC9yXK4A",
+        "type": "enrollment_opened",
+        "atMs": 1796373837535,
+        "byRole": "admin",
+        "byUid": "cap-e6d4b0-admin",
+        "byName": "Capture admin",
+        "fingerprintShort": null,
+        "details": {
+          "windowHours": 1,
+          "reason": null
+        }
+      },
+      {
+        "id": "qapGNmUsEUaK0OS68ngn",
+        "type": "enforcement_enabled",
+        "atMs": 1796373837516,
+        "byRole": "admin",
+        "byUid": "cap-e6d4b0-admin",
+        "byName": "Capture admin",
+        "fingerprintShort": null,
+        "details": {}
+      }
+    ],
+    "requests": [
+      {
+        "id": "kRp8CLzbvQuy9ajvvh2g",
+        "uid": "cap-e6d4b0c-employee",
+        "status": "rejected",
+        "createdAtMs": 1796373837604,
+        "decidedAtMs": 1796373837625,
+        "decidedBy": "cap-e6d4b0-admin",
+        "decisionReason": "Not verified",
+        "reason": null,
+        "existingFingerprintShort": "93934be9b95e",
+        "requested": {
+          "manufacturer": "Acme",
+          "model": "Galaxy S24",
+          "androidVersion": "14",
+          "appVersion": "1.0.0+1",
+          "attested": false,
+          "fingerprintShort": "af08a7f39a95"
+        },
+        "decidedByName": "Capture admin"
+      }
+    ]
+  }
+}

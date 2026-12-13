@@ -1,0 +1,130 @@
+{
+  "id": "btmxfvf2j6700x1-employee_2026-12-05",
+  "data": {
+    "employeeUid": "btmxfvf2j6700x1-employee",
+    "officeId": "main",
+    "date": "2026-12-05",
+    "firstCheckIn": {
+      "$timestamp": {
+        "seconds": 1796455800,
+        "nanoseconds": 0
+      }
+    },
+    "lastCheckOut": null,
+    "presenceSeconds": 0,
+    "breakSeconds": 0,
+    "checkInCount": 1,
+    "checkOutCount": 2,
+    "currentStatus": "OUTSIDE",
+    "status": "INCOMPLETE",
+    "timezone": "Asia/Kolkata",
+    "calculationVersion": 2,
+    "calculationAsOf": {
+      "$timestamp": {
+        "seconds": 1796805197,
+        "nanoseconds": 957000000
+      }
+    },
+    "calculationStatus": "COMPLETE",
+    "summaryStatus": "INCOMPLETE",
+    "reviewRequired": false,
+    "reviewReasons": [],
+    "dayStart": {
+      "$timestamp": {
+        "seconds": 1796409000,
+        "nanoseconds": 0
+      }
+    },
+    "dayEnd": {
+      "$timestamp": {
+        "seconds": 1796495400,
+        "nanoseconds": 0
+      }
+    },
+    "dayClosed": true,
+    "firstObservedPresence": {
+      "$timestamp": {
+        "seconds": 1796455800,
+        "nanoseconds": 0
+      }
+    },
+    "observedPresenceSeconds": 0,
+    "unverifiedPresenceSeconds": 0,
+    "ineligiblePresenceSeconds": 0,
+    "carriedOverConfirmedSeconds": 0,
+    "carriedOverPresence": false,
+    "unconfirmedOutsideSeconds": 0,
+    "presenceBasis": "UNVERIFIED",
+    "openPresence": null,
+    "openOutside": {
+      "since": {
+        "$timestamp": {
+          "seconds": 1796470200,
+          "nanoseconds": 0
+        }
+      },
+      "elapsedSecondsAsOf": 25200,
+      "startEventId": "corr:eiNuW6IA2yddlsp6TMkR"
+    },
+    "quality": {
+      "verifiedCheckInCount": 1,
+      "verifiedCheckOutCount": 0,
+      "initialPresenceCount": 0,
+      "flaggedEventCount": 0,
+      "eligibilityUnverifiedEventCount": 0,
+      "ineligibleEventCount": 0,
+      "ambiguousEventCount": 0,
+      "repeatedCheckInCount": 0,
+      "repeatedCheckOutCount": 0,
+      "unmatchedCheckInCount": 0,
+      "unmatchedCheckOutCount": 1,
+      "duplicateEventCount": 0,
+      "conflictingEventCount": 0,
+      "futureEventCount": 0,
+      "eligibilityGapCount": 0
+    },
+    "correctionModel": 1,
+    "correctionRevision": 3,
+    "adminCorrectedPresenceSeconds": 14400,
+    "adminCorrectedBreakSeconds": 0,
+    "reviewState": "RESOLVED",
+    "reviewEvidenceDigest": "76461dd5530a02ddf0ce53bb1e09aa6b",
+    "corrections": [
+      {
+        "id": "eiNuW6IA2yddlsp6TMkR",
+        "action": "ADD_EVENT",
+        "effectiveAtMs": 1796470200000,
+        "originalAtMs": null,
+        "reason": "Employee forgot to scan out",
+        "createdAtMs": 1796805193853,
+        "reversed": false
+      },
+      {
+        "id": "5oWbmNjyt0utGlEt0ezH",
+        "action": "CORRECT_TIME",
+        "effectiveAtMs": 1796454000000,
+        "originalAtMs": 1796452200000,
+        "reason": "Scanner delayed by thirty minutes",
+        "createdAtMs": 1796805193995,
+        "reversed": false
+      },
+      {
+        "id": "T9DMC7cb6ePxj1ORgok0",
+        "action": "EXCLUDE_EVENT",
+        "effectiveAtMs": null,
+        "originalAtMs": 1796441400000,
+        "reason": "Duplicate flagged scan",
+        "createdAtMs": 1796805197925,
+        "reversed": false
+      }
+    ],
+    "calcEpoch": 9,
+    "sourceGeneration": 17,
+    "updatedAt": {
+      "$timestamp": {
+        "seconds": 1796805197,
+        "nanoseconds": 977000000
+      }
+    }
+  }
+}

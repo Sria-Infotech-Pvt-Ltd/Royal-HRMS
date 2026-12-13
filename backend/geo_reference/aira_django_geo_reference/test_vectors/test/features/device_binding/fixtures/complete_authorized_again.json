@@ -1,0 +1,16 @@
+{
+  "result": {
+    "state": "authorized",
+    "authVersion": 1,
+    "firstRegistration": false,
+    "device": {
+      "manufacturer": "Acme",
+      "model": "Pixel 8",
+      "androidVersion": "14",
+      "appVersion": "1.0.0+1",
+      "registeredAtMs": 1796373829899,
+      "attested": false
+    },
+    "customToken": "fake-emulator-custom-token"
+  }
+}

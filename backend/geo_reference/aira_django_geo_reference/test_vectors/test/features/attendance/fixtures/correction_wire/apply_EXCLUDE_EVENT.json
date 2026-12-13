@@ -1,0 +1,37 @@
+{
+  "request": {
+    "payload": {
+      "employeeUid": "btmxfvf2j6700x1-employee",
+      "date": "2026-12-05",
+      "action": "EXCLUDE_EVENT",
+      "targetEventId": "evt-in-0900",
+      "reason": "Duplicate flagged scan"
+    },
+    "basisRevision": "71c2f9355d8bb7602d07cf4eaf26734f",
+    "requestId": "51845dbba1224fea69ee824ec72c6084"
+  },
+  "response": {
+    "correctionId": "T9DMC7cb6ePxj1ORgok0",
+    "affectedDates": [
+      "2026-12-05"
+    ],
+    "alreadyApplied": false,
+    "summaries": {
+      "2026-12-05": {
+        "status": "INCOMPLETE",
+        "reviewRequired": false,
+        "reviewReasons": [],
+        "reviewState": "RESOLVED",
+        "firstCheckInMs": 1796455800000,
+        "latestCheckOutMs": null,
+        "presenceSeconds": 0,
+        "observedPresenceSeconds": 0,
+        "unverifiedPresenceSeconds": 0,
+        "adminCorrectedPresenceSeconds": 14400,
+        "confirmedBreakSeconds": 0,
+        "adminCorrectedBreakSeconds": 0,
+        "unconfirmedOutsideSeconds": 0
+      }
+    }
+  }
+}

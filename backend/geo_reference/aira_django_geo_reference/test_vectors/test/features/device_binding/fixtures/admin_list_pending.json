@@ -1,0 +1,35 @@
+{
+  "result": {
+    "requests": [
+      {
+        "id": "0J5cEu6sRGUYux7KqTP4",
+        "uid": "cap-e6d4b0-employee",
+        "status": "pending",
+        "createdAtMs": 1796373831069,
+        "decidedAtMs": null,
+        "decidedBy": null,
+        "decisionReason": null,
+        "reason": "Lost my phone",
+        "existingFingerprintShort": "93934be9b95e",
+        "requested": {
+          "manufacturer": "Acme",
+          "model": "Galaxy S24",
+          "androidVersion": "14",
+          "appVersion": "1.0.0+1",
+          "attested": false,
+          "fingerprintShort": "af08a7f39a95"
+        },
+        "employeeName": "Capture employee",
+        "employeeId": "E-E6D4B0",
+        "current": {
+          "manufacturer": "Acme",
+          "model": "Pixel 8",
+          "androidVersion": "14",
+          "appVersion": "1.0.0+1",
+          "registeredAtMs": 1796373829899,
+          "lastAuthenticatedAtMs": 1796373829984
+        }
+      }
+    ]
+  }
+}

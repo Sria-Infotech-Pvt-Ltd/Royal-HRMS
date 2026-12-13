@@ -1,0 +1,173 @@
+[
+  {
+    "id": "eiNuW6IA2yddlsp6TMkR",
+    "data": {
+      "employeeUid": "btmxfvf2j6700x1-employee",
+      "officeId": "main",
+      "action": "ADD_EVENT",
+      "primaryDate": "2026-12-05",
+      "dateKeys": [
+        "2026-12-05",
+        "2026-12-06",
+        "2026-12-07",
+        "2026-12-08",
+        "2026-12-09"
+      ],
+      "eventType": "CHECK_OUT",
+      "effectiveAt": {
+        "$timestamp": {
+          "seconds": 1796470200,
+          "nanoseconds": 0
+        }
+      },
+      "officeConfigVersion": 1,
+      "reason": "Employee forgot to scan out",
+      "adminUid": "btmxfvf2j6700x2-admin",
+      "adminName": "Test admin btmxfvf2j6700x2",
+      "calculationVersion": 2,
+      "correctionModel": 1,
+      "basisRevision": "427ec8d765588adaf35218b5aeeca1b2",
+      "requestId": "ef39d0b6d1ac88cc78b1f9a4e42dd938",
+      "createdAt": {
+        "$timestamp": {
+          "seconds": 1796805193,
+          "nanoseconds": 853000000
+        }
+      }
+    }
+  },
+  {
+    "id": "5oWbmNjyt0utGlEt0ezH",
+    "data": {
+      "employeeUid": "btmxfvf2j6700x1-employee",
+      "officeId": "main",
+      "action": "CORRECT_TIME",
+      "primaryDate": "2026-12-05",
+      "dateKeys": [
+        "2026-12-05"
+      ],
+      "targetEventId": "evt-out-1200",
+      "effectiveAt": {
+        "$timestamp": {
+          "seconds": 1796454000,
+          "nanoseconds": 0
+        }
+      },
+      "original": {
+        "type": "CHECK_OUT",
+        "detectedAt": {
+          "$timestamp": {
+            "seconds": 1796452200,
+            "nanoseconds": 0
+          }
+        },
+        "grade": "VERIFIED"
+      },
+      "reason": "Scanner delayed by thirty minutes",
+      "adminUid": "btmxfvf2j6700x2-admin",
+      "adminName": "Test admin btmxfvf2j6700x2",
+      "calculationVersion": 2,
+      "correctionModel": 1,
+      "basisRevision": "59b45a63e1cd8cd76ec3decf20ebe088",
+      "requestId": "adbc5ecd1156a9b4e20326f770135281",
+      "createdAt": {
+        "$timestamp": {
+          "seconds": 1796805193,
+          "nanoseconds": 995000000
+        }
+      }
+    }
+  },
+  {
+    "id": "7y8jN4WTXxqPm1aYl2VO",
+    "data": {
+      "employeeUid": "btmxfvf2j6700x1-employee",
+      "officeId": "main",
+      "action": "ACKNOWLEDGE",
+      "primaryDate": "2026-12-05",
+      "dateKeys": [
+        "2026-12-05"
+      ],
+      "reviewEvidenceDigest": "1000a1d6ade3a0f222b75ccb41193200",
+      "reason": "Accepted after talking to the employee",
+      "adminUid": "btmxfvf2j6700x2-admin",
+      "adminName": "Test admin btmxfvf2j6700x2",
+      "calculationVersion": 2,
+      "correctionModel": 1,
+      "basisRevision": "6b8fa914ea179c9182d6c593d32fcf2a",
+      "requestId": "bf970d2f790393b1aefef20f3c327d5f",
+      "createdAt": {
+        "$timestamp": {
+          "seconds": 1796805194,
+          "nanoseconds": 808000000
+        }
+      }
+    }
+  },
+  {
+    "id": "T9DMC7cb6ePxj1ORgok0",
+    "data": {
+      "employeeUid": "btmxfvf2j6700x1-employee",
+      "officeId": "main",
+      "action": "EXCLUDE_EVENT",
+      "primaryDate": "2026-12-05",
+      "dateKeys": [
+        "2026-12-05"
+      ],
+      "targetEventId": "evt-in-0900",
+      "original": {
+        "type": "CHECK_IN",
+        "detectedAt": {
+          "$timestamp": {
+            "seconds": 1796441400,
+            "nanoseconds": 0
+          }
+        },
+        "grade": "UNVERIFIED"
+      },
+      "reason": "Duplicate flagged scan",
+      "adminUid": "btmxfvf2j6700x2-admin",
+      "adminName": "Test admin btmxfvf2j6700x2",
+      "calculationVersion": 2,
+      "correctionModel": 1,
+      "basisRevision": "71c2f9355d8bb7602d07cf4eaf26734f",
+      "requestId": "51845dbba1224fea69ee824ec72c6084",
+      "createdAt": {
+        "$timestamp": {
+          "seconds": 1796805197,
+          "nanoseconds": 925000000
+        }
+      }
+    }
+  },
+  {
+    "id": "FRPKWUuLYfxzam5urg7y",
+    "data": {
+      "employeeUid": "btmxfvf2j6700x1-employee",
+      "officeId": "main",
+      "action": "REVERSE",
+      "primaryDate": "2026-12-05",
+      "dateKeys": [
+        "2026-12-05",
+        "2026-12-06",
+        "2026-12-07",
+        "2026-12-08",
+        "2026-12-09"
+      ],
+      "targetCorrectionId": "eiNuW6IA2yddlsp6TMkR",
+      "reason": "Undo the addition",
+      "adminUid": "btmxfvf2j6700x2-admin",
+      "adminName": "Test admin btmxfvf2j6700x2",
+      "calculationVersion": 2,
+      "correctionModel": 1,
+      "basisRevision": "902804836c7526d4e0bd681427e283cc",
+      "requestId": "f36a694aa4532d22bef8a5187029de2a",
+      "createdAt": {
+        "$timestamp": {
+          "seconds": 1796805198,
+          "nanoseconds": 662000000
+        }
+      }
+    }
+  }
+]

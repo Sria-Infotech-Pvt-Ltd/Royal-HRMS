@@ -1,0 +1,252 @@
+{
+  "request": {
+    "employeeUid": "btmxfvf2j6700x1-employee",
+    "date": "2026-12-05",
+    "action": "REVERSE",
+    "targetCorrectionId": "eiNuW6IA2yddlsp6TMkR",
+    "reason": "Undo the addition"
+  },
+  "response": {
+    "basisRevision": "902804836c7526d4e0bd681427e283cc",
+    "affectedDates": [
+      "2026-12-05",
+      "2026-12-06",
+      "2026-12-07",
+      "2026-12-08",
+      "2026-12-09"
+    ],
+    "original": {
+      "byDate": {
+        "2026-12-05": {
+          "status": "INCOMPLETE",
+          "reviewRequired": false,
+          "reviewReasons": [],
+          "reviewState": "RESOLVED",
+          "firstCheckInMs": 1796455800000,
+          "latestCheckOutMs": null,
+          "presenceSeconds": 0,
+          "observedPresenceSeconds": 0,
+          "unverifiedPresenceSeconds": 0,
+          "adminCorrectedPresenceSeconds": 14400,
+          "confirmedBreakSeconds": 0,
+          "adminCorrectedBreakSeconds": 0,
+          "unconfirmedOutsideSeconds": 0
+        },
+        "2026-12-06": {
+          "status": "NO_RECORDED_EVENTS",
+          "reviewRequired": false,
+          "reviewReasons": [],
+          "reviewState": "RESOLVED",
+          "firstCheckInMs": null,
+          "latestCheckOutMs": null,
+          "presenceSeconds": 0,
+          "observedPresenceSeconds": 0,
+          "unverifiedPresenceSeconds": 0,
+          "adminCorrectedPresenceSeconds": 0,
+          "confirmedBreakSeconds": 0,
+          "adminCorrectedBreakSeconds": 0,
+          "unconfirmedOutsideSeconds": 0
+        },
+        "2026-12-07": {
+          "status": "NO_RECORDED_EVENTS",
+          "reviewRequired": false,
+          "reviewReasons": [],
+          "reviewState": "RESOLVED",
+          "firstCheckInMs": null,
+          "latestCheckOutMs": null,
+          "presenceSeconds": 0,
+          "observedPresenceSeconds": 0,
+          "unverifiedPresenceSeconds": 0,
+          "adminCorrectedPresenceSeconds": 0,
+          "confirmedBreakSeconds": 0,
+          "adminCorrectedBreakSeconds": 0,
+          "unconfirmedOutsideSeconds": 0
+        },
+        "2026-12-08": {
+          "status": "NO_RECORDED_EVENTS",
+          "reviewRequired": false,
+          "reviewReasons": [],
+          "reviewState": "RESOLVED",
+          "firstCheckInMs": null,
+          "latestCheckOutMs": null,
+          "presenceSeconds": 0,
+          "observedPresenceSeconds": 0,
+          "unverifiedPresenceSeconds": 0,
+          "adminCorrectedPresenceSeconds": 0,
+          "confirmedBreakSeconds": 0,
+          "adminCorrectedBreakSeconds": 0,
+          "unconfirmedOutsideSeconds": 0
+        },
+        "2026-12-09": {
+          "status": "NO_RECORDED_EVENTS",
+          "reviewRequired": false,
+          "reviewReasons": [],
+          "reviewState": "RESOLVED",
+          "firstCheckInMs": null,
+          "latestCheckOutMs": null,
+          "presenceSeconds": 0,
+          "observedPresenceSeconds": 0,
+          "unverifiedPresenceSeconds": 0,
+          "adminCorrectedPresenceSeconds": 0,
+          "confirmedBreakSeconds": 0,
+          "adminCorrectedBreakSeconds": 0,
+          "unconfirmedOutsideSeconds": 0
+        }
+      }
+    },
+    "proposed": {
+      "byDate": {
+        "2026-12-05": {
+          "status": "INCOMPLETE",
+          "reviewRequired": false,
+          "reviewReasons": [],
+          "reviewState": "RESOLVED",
+          "firstCheckInMs": 1796455800000,
+          "latestCheckOutMs": null,
+          "presenceSeconds": 0,
+          "observedPresenceSeconds": 0,
+          "unverifiedPresenceSeconds": 0,
+          "adminCorrectedPresenceSeconds": 0,
+          "confirmedBreakSeconds": 0,
+          "adminCorrectedBreakSeconds": 0,
+          "unconfirmedOutsideSeconds": 0
+        },
+        "2026-12-06": {
+          "status": "PROVISIONAL",
+          "reviewRequired": false,
+          "reviewReasons": [],
+          "reviewState": "RESOLVED",
+          "firstCheckInMs": null,
+          "latestCheckOutMs": null,
+          "presenceSeconds": 0,
+          "observedPresenceSeconds": 0,
+          "unverifiedPresenceSeconds": 0,
+          "adminCorrectedPresenceSeconds": 0,
+          "confirmedBreakSeconds": 0,
+          "adminCorrectedBreakSeconds": 0,
+          "unconfirmedOutsideSeconds": 0
+        },
+        "2026-12-07": {
+          "status": "PROVISIONAL",
+          "reviewRequired": false,
+          "reviewReasons": [],
+          "reviewState": "RESOLVED",
+          "firstCheckInMs": null,
+          "latestCheckOutMs": null,
+          "presenceSeconds": 0,
+          "observedPresenceSeconds": 0,
+          "unverifiedPresenceSeconds": 0,
+          "adminCorrectedPresenceSeconds": 0,
+          "confirmedBreakSeconds": 0,
+          "adminCorrectedBreakSeconds": 0,
+          "unconfirmedOutsideSeconds": 0
+        },
+        "2026-12-08": {
+          "status": "PROVISIONAL",
+          "reviewRequired": false,
+          "reviewReasons": [],
+          "reviewState": "RESOLVED",
+          "firstCheckInMs": null,
+          "latestCheckOutMs": null,
+          "presenceSeconds": 0,
+          "observedPresenceSeconds": 0,
+          "unverifiedPresenceSeconds": 0,
+          "adminCorrectedPresenceSeconds": 0,
+          "confirmedBreakSeconds": 0,
+          "adminCorrectedBreakSeconds": 0,
+          "unconfirmedOutsideSeconds": 0
+        },
+        "2026-12-09": {
+          "status": "PROVISIONAL",
+          "reviewRequired": false,
+          "reviewReasons": [],
+          "reviewState": "RESOLVED",
+          "firstCheckInMs": null,
+          "latestCheckOutMs": null,
+          "presenceSeconds": 0,
+          "observedPresenceSeconds": 0,
+          "unverifiedPresenceSeconds": 0,
+          "adminCorrectedPresenceSeconds": 0,
+          "confirmedBreakSeconds": 0,
+          "adminCorrectedBreakSeconds": 0,
+          "unconfirmedOutsideSeconds": 0
+        }
+      }
+    },
+    "originalTimeline": [
+      {
+        "id": "evt-in-0900",
+        "type": "CHECK_IN",
+        "atMs": 1796441400000,
+        "origin": "AUTOMATIC",
+        "state": "EXCLUDED",
+        "grade": "UNVERIFIED"
+      },
+      {
+        "id": "evt-out-1200",
+        "type": "CHECK_OUT",
+        "atMs": 1796452200000,
+        "effectiveAtMs": 1796454000000,
+        "origin": "AUTOMATIC",
+        "state": "TIME_CORRECTED",
+        "grade": "ADMIN"
+      },
+      {
+        "id": "evt-in-1300",
+        "type": "CHECK_IN",
+        "atMs": 1796455800000,
+        "origin": "AUTOMATIC",
+        "state": "EFFECTIVE",
+        "grade": "VERIFIED"
+      },
+      {
+        "id": "corr:eiNuW6IA2yddlsp6TMkR",
+        "type": "CHECK_OUT",
+        "atMs": 1796470200000,
+        "origin": "ADMIN_ADDED",
+        "state": "EFFECTIVE",
+        "grade": "ADMIN"
+      }
+    ],
+    "proposedTimeline": [
+      {
+        "id": "evt-in-0900",
+        "type": "CHECK_IN",
+        "atMs": 1796441400000,
+        "origin": "AUTOMATIC",
+        "state": "EXCLUDED",
+        "grade": "UNVERIFIED"
+      },
+      {
+        "id": "evt-out-1200",
+        "type": "CHECK_OUT",
+        "atMs": 1796452200000,
+        "effectiveAtMs": 1796454000000,
+        "origin": "AUTOMATIC",
+        "state": "TIME_CORRECTED",
+        "grade": "ADMIN"
+      },
+      {
+        "id": "evt-in-1300",
+        "type": "CHECK_IN",
+        "atMs": 1796455800000,
+        "origin": "AUTOMATIC",
+        "state": "EFFECTIVE",
+        "grade": "VERIFIED"
+      }
+    ],
+    "remainingReviewReasons": {
+      "2026-12-05": [],
+      "2026-12-06": [],
+      "2026-12-07": [],
+      "2026-12-08": [],
+      "2026-12-09": []
+    },
+    "warnings": [
+      {
+        "code": "MULTIPLE_DATES",
+        "message": "The correction changes more than one date."
+      }
+    ]
+  }
+}

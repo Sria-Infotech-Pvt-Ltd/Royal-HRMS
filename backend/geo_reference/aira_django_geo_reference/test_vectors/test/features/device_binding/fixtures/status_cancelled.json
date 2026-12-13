@@ -1,0 +1,11 @@
+{
+  "result": {
+    "request": {
+      "id": "0J5cEu6sRGUYux7KqTP4",
+      "status": "cancelled",
+      "createdAtMs": 1796373831069,
+      "decidedAtMs": 1796373835238,
+      "decisionReason": null
+    }
+  }
+}

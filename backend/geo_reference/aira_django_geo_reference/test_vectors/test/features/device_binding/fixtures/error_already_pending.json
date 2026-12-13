@@ -1,0 +1,9 @@
+{
+  "error": {
+    "details": {
+      "reason": "ALREADY_PENDING"
+    },
+    "message": "A device change request is already pending.",
+    "status": "ALREADY_EXISTS"
+  }
+}
