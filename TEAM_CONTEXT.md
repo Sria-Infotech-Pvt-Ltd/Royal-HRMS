@@ -7373,3 +7373,5 @@ and compares status, late mark, per-day LOP (absent 1, half day 0.5), worked min
 (apps/payroll/engine/legacy.py ~line 793: if payroll changes it, update the mirror). Tolerance `AUTO_ATTENDANCE_PARITY_TOLERANCE_MINUTES` (default 15). Not compared: approved-leave LOP, manual corrections.
 `live_admin.parity_report` now delegates to it; response keys changed (old `statusMatchPercent` etc. replaced by `presenceMatchPercent`, `lateMarkMatchPercent`, `lopDayMatchPercent`, `workedTimeMatchPercent`, `overtimeMatchPercent`).
 Tests: `tests_live_parity.py` + `tests_live_admin.py` = 33 pass. Full regression on this code was still running at commit time.
+
+**Regression on the parity-extension code (`31f73024`, 2026-12-13):** apps.auto_attendance + apps.attendance + 4 payroll attendance modules = 1102 tests, OK, 5 skipped, 0 failed; makemigrations --check clean.
