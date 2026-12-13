@@ -2,7 +2,8 @@
 from django.db import transaction
 from django.utils import timezone
 
-from apps.auto_attendance.models import EmployeeAutoEligibility
+from apps.auto_attendance.models import AutoAttendanceSettings, EmployeeAutoEligibility
+from apps.auto_attendance.services.errors import AutoApiError
 
 CLOCK_SKEW_TOLERANCE_MS = 10 * 60 * 1000
 
@@ -41,18 +42,32 @@ def evaluate_at(transitions: list[dict], at_ms: int, tolerance_ms: int = CLOCK_S
 
 
 @transaction.atomic
-def set_eligibility(employee, *, is_enabled: bool, branch, changed_by, reason: str) -> EmployeeAutoEligibility:
-    """Close the open row and append a new one. History is never rewritten."""
+def set_eligibility(
+    employee, *, is_enabled: bool, branch, changed_by, reason: str, mode: str = EmployeeAutoEligibility.MODE_SHADOW,
+) -> EmployeeAutoEligibility:
+    """Close the open row and append a new one. History is never rewritten.
+
+    `mode='live'` is refused unless the LIVE master switch and the organisation's face flag are both on
+    (LIVE_MODE_DESIGN.md D3). Turning an employee back to shadow is always allowed.
+    """
+    if mode not in dict(EmployeeAutoEligibility.MODE_CHOICES):
+        raise AutoApiError('INVALID_MODE', 'Unknown eligibility mode.')
+    if mode == EmployeeAutoEligibility.MODE_LIVE and is_enabled:
+        from apps.auto_attendance.services.live_guards import daily_verification_covers_auto
+        if not AutoAttendanceSettings.load().live_enabled:
+            raise AutoApiError('LIVE_NOT_ENABLED', 'The LIVE switch is off.', 409)
+        if not daily_verification_covers_auto():
+            raise AutoApiError('LIVE_FACE_POLICY_OFF', 'The daily face verification is not set to cover automatic punches.', 409)
     now = timezone.now()
     open_row = (
         EmployeeAutoEligibility.objects.select_for_update().filter(employee=employee, effective_to__isnull=True).first()
     )
     if open_row is not None:
-        if open_row.is_enabled == is_enabled and open_row.monitoring_branch_id == branch.pk:
+        if open_row.is_enabled == is_enabled and open_row.monitoring_branch_id == branch.pk and open_row.mode == mode:
             return open_row
         open_row.effective_to = now
         open_row.save(update_fields=['effective_to', 'updated_at'])
     return EmployeeAutoEligibility.objects.create(
-        employee=employee, is_enabled=is_enabled, monitoring_branch=branch, effective_from=now,
+        employee=employee, is_enabled=is_enabled, mode=mode, monitoring_branch=branch, effective_from=now,
         changed_by=changed_by, reason=reason[:300],
     )

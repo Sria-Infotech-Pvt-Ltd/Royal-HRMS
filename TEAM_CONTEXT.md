@@ -7346,3 +7346,10 @@ IN is written after daily face verification, OUT once at day close; drift is fla
 **LIVE mode build phase 0 (2026-12-13, local commit, not pushed):** added punch source `geo` and the face flag `daily_verification_covers_auto` (default off, not in any API/screen)
 on existing attendance models (migration `attendance/0062`), plus read-only `auto_attendance/services/live_guards.py` (payroll lock check, flag check) and `tests_live_phase0.py` (8 tests pass).
 No behaviour change; no live path exists. Payroll lock verified: `PayrollCycle.status` from `attendance_approved` onward counts as locked.
+
+**LIVE mode build phase 1 (2026-12-13, local commit, not pushed):** `AutoAttendanceSettings.live_enabled` (off), eligibility mode `live` (set only via `services.eligibility.set_eligibility`,
+refused unless live switch and the face flag are on; no API sets it), `AutoOfficialLink` model (unique per employee/date/punch type), and `services/live_bridge.write_in_punch` (IN only; writes a `geo`
+punch then runs `process_day`; stop rules: switches, live employee, face flag, stage, day applicability, manual/correction/HR-edit wins, review flag, face verification, payroll lock). Migration `auto_attendance/0005`.
+Nothing calls the bridge yet (no task, no hook). IN time uses the D1 recommendation (arrival if verified within 60 min, setting `AUTO_ATTENDANCE_LIVE_ARRIVAL_WINDOW_MINUTES`), still an owner decision.
+Tests: `tests_live_bridge.py` (22) + `tests_live_phase0.py` (8) pass. Full apps.auto_attendance / apps.attendance regression on this code NOT yet run at commit time.
+`scripts/check_no_new_choices.py` already fails on older auto_attendance and payroll fields (allow-list never updated); not changed.

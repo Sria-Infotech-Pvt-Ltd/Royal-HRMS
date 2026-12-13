@@ -11,6 +11,8 @@ class AutoAttendanceSettings(models.Model):
 
     id = models.PositiveSmallIntegerField(primary_key=True, default=1, editable=False)
     is_enabled = models.BooleanField(default=False)
+    # LIVE bridge master switch (LIVE_MODE_DESIGN.md). Separate from is_enabled; OFF until the owner decides. Nothing reads it yet except live_bridge.
+    live_enabled = models.BooleanField(default=False)
     arrival_reminder_lead_minutes = models.PositiveSmallIntegerField(default=10)
     shift_start_reminder_enabled = models.BooleanField(default=True)
     repeat_interval_minutes = models.PositiveSmallIntegerField(default=5)
@@ -75,12 +77,13 @@ class BranchGeofenceVersion(models.Model):
 class EmployeeAutoEligibility(models.Model):
     """Effective-dated eligibility history. The open row (effective_to is null) is the current state.
 
-    Only the SHADOW mode exists in this release; no LIVE mode value is accepted, so no row can ever
-    cause official attendance or payroll to change.
+    SHADOW is the only mode any API can set. LIVE can be set only through the service function and only while the LIVE
+    master switch and the organisation's face flag are both on (see services/eligibility.py).
     """
 
     MODE_SHADOW = 'shadow'
-    MODE_CHOICES = [(MODE_SHADOW, 'Shadow (evidence only)')]
+    MODE_LIVE = 'live'   # accepted by services.eligibility.set_eligibility only when the LIVE switches are on; no API sets it yet
+    MODE_CHOICES = [(MODE_SHADOW, 'Shadow (evidence only)'), (MODE_LIVE, 'Live (writes official punches)')]
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     employee = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name='+')
