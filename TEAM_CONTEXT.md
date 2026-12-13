@@ -7363,3 +7363,7 @@ Still off: no employee can be live without the owner turning on the switch and t
 `employees/<id>/live-mode/` (PUT shadow/live, all-branch managers only, audited), `live/pilot/`, `live/drift/` (branch-scoped reads), `live/parity/?from=&to=` (read-only, max 92 days; status match %, IN/OUT diff minutes;
 late/LOP/overtime parity NOT compared yet). Code: `services/live_admin.py`, `views/live_views.py`, serializers, urls. Old test `test_only_shadow_mode_exists` replaced (live is now a valid mode; the old eligibility API still rejects a mode field).
 Tests: `tests_live_admin.py` (21) pass. Full apps.auto_attendance/apps.attendance regression on the final phase 1-3 code NOT yet run at commit time. No frontend built.
+
+**LIVE mode phases 0-3 regression (2026-12-13, final code `32645f70`):** apps.auto_attendance + apps.attendance + 4 payroll attendance test modules = 1090 tests, OK, 5 skipped, 0 failed; makemigrations --check clean.
+An earlier combined run (phase 2 code, before the stale test `test_only_shadow_mode_exists` was replaced) showed 1 failure + 1 error; the failure is explained by that stale test, the error was not captured by name and did not reproduce in the final run.
+The "No active SMTP configuration" lines in the test output are logged, handled errors from older tests, not failures.
