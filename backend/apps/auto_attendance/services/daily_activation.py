@@ -21,7 +21,7 @@ from apps.auto_attendance.services.device_lifecycle import (
 )
 from apps.auto_attendance.services.eligibility import current_row
 from apps.auto_attendance.services.errors import AutoApiError
-from apps.auto_attendance.services.geofence import GeofenceNotConfigured, current_version
+from apps.auto_attendance.services.geofence import GeofenceNotConfigured, current_version, is_configured as geofence_is_configured
 from apps.auto_attendance.services.work_day import not_applicable_reason
 
 logger = logging.getLogger(__name__)
@@ -83,15 +83,21 @@ def _check_location(employee, eligibility, capture: dict):
     return geo
 
 
-def _verify_face(employee, capture: dict) -> None:
+def _verify_face(employee, capture: dict, is_secure: bool) -> None:
     """Existing AIRA face verification, unchanged. Anything short of a real, required, matched verification is refused:
     an exempt or fallback pass is never reported as a biometric verification."""
+    from apps.attendance.services_face_antispoofing import AUTO_ATTENDANCE_SOURCE
     from apps.attendance.services_face_matching import FaceVerificationService
+    from apps.auto_attendance.services.face_alerts import alert_if_repeated_failures
 
+    # Its own attempt source: this channel's failed attempts are counted apart from normal punches (same limit and window).
+    # is_secure is the REAL transport of this request, exactly as the normal punch passes it: face data is refused over HTTP.
     outcome = FaceVerificationService.verify_for_punch(
-        employee, 'mobile', capture.get('face_embedding'), capture_session_id=capture.get('capture_session_id') or '',
-        liveness_passed=capture.get('liveness_passed'), liveness_score=capture.get('liveness_score'), is_secure=True,
+        employee, AUTO_ATTENDANCE_SOURCE, capture.get('face_embedding'), capture_session_id=capture.get('capture_session_id') or '',
+        liveness_passed=capture.get('liveness_passed'), liveness_score=capture.get('liveness_score'), is_secure=is_secure,
     )
+    if outcome.required and outcome.embedding_provided and not outcome.is_match:
+        alert_if_repeated_failures(employee)
     if not outcome.required or outcome.fallback:
         raise AutoApiError(
             'FACE_POLICY_RESTRICTED', 'Daily identity verification is not available for this account under the current face policy.', 422,
@@ -105,7 +111,7 @@ def _verify_face(employee, capture: dict) -> None:
         raise AutoApiError('FACE_FAILED', outcome.rejection_message or 'Face verification failed.', 401)
 
 
-def activate(employee, *, challenge_id: str, fingerprint: str, signature: str, capture: dict, ip_address=None) -> dict:
+def activate(employee, *, challenge_id: str, fingerprint: str, signature: str, capture: dict, ip_address=None, is_secure: bool = False) -> dict:
     try:
         require_feature_enabled()
         identity = runtime_identity()
@@ -119,9 +125,11 @@ def activate(employee, *, challenge_id: str, fingerprint: str, signature: str, c
     if existing is not None:  # a retry after a lost response: the original verification time is returned untouched
         return authorization_view(existing, already=True)
     _check_day_applicable(employee, working_date)
+    if not geofence_is_configured(eligibility.monitoring_branch):  # before any device or face work: nothing to verify against
+        raise AutoApiError('BRANCH_GEOFENCE_NOT_CONFIGURED', 'The monitoring branch has no geofence configured.', 409)
     registry, device = _check_device_proof(employee, fingerprint, challenge_id, signature, identity)
     _check_location(employee, eligibility, capture)
-    _verify_face(employee, capture)
+    _verify_face(employee, capture, is_secure)
     return _store(employee, registry, device, eligibility, working_date, ip_address)
 
 

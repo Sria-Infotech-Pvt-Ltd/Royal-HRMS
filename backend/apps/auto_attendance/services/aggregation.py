@@ -171,4 +171,7 @@ def reconcile() -> dict:
         if not AutoDailySummary.objects.filter(employee_id=auth.employee_id, working_date=auth.working_date).exists():
             mark_dirty(auth.employee_id, auth.working_date)
             queued += 1
-    return {'queued': queued, **drain()}
+    from apps.auto_attendance.services.geofence import sweep_all_branches
+
+    geofence = sweep_all_branches()  # picks up geofence edits that bypassed the save signal (bulk updates) or whose sync failed
+    return {'queued': queued, 'geofence': geofence, **drain()}

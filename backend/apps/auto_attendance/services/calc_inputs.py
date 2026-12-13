@@ -1,6 +1,8 @@
 """Loads one employee-day from the database into the pure calculation engine's input (read-only)."""
 from datetime import date, datetime, timedelta, timezone as dt_timezone
 
+from django.utils import timezone
+
 from apps.auto_attendance.calc import (
     AttendanceEventInput, CalculationInput, EligibilityTimeline, EligibilityTransition, OfficeVersionGeometry,
 )
@@ -24,7 +26,8 @@ def resolve_branch_id(employee_id, working_date: date):
     event = AutoAttendanceEvent.objects.filter(employee_id=employee_id, working_date=working_date).order_by('detected_at').first()
     if event is not None:
         return event.branch_id
-    end_of_day = datetime.combine(working_date + timedelta(days=1), datetime.min.time(), tzinfo=dt_timezone.utc)
+    # End of the LOCAL working day (IST), not UTC midnight: UTC would count up to 5.5 hours of the next day.
+    end_of_day = timezone.make_aware(datetime.combine(working_date + timedelta(days=1), datetime.min.time()), timezone.get_current_timezone())
     row = EmployeeAutoEligibility.objects.filter(employee_id=employee_id, effective_from__lt=end_of_day).order_by('-effective_from').first()
     return row.monitoring_branch_id if row else None
 

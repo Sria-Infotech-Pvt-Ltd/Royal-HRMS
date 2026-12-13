@@ -18,6 +18,17 @@ def reconcile_aggregation():
     return reconcile()
 
 
+@shared_task(bind=True, max_retries=5)
+def sync_branch_geofence(self, branch_id):
+    """Retry of a geofence sync that failed right after HR saved a branch. Backs off; the reconcile sweep is the net."""
+    from apps.auto_attendance.services.geofence import sync_branch
+
+    try:
+        return sync_branch(branch_id)
+    except Exception as exc:  # noqa: BLE001
+        raise self.retry(exc=exc, countdown=min(60 * 2 ** self.request.retries, 900))
+
+
 @shared_task
 def escalate_pending_verifications():
     """Notify approvers once per employee-day about an unverified arrival (no-op while the feature is disabled)."""

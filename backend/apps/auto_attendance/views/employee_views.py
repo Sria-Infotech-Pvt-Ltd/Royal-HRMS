@@ -58,7 +58,7 @@ class ActivateView(APIView):
         capture = {key: data[key] for key in ('latitude', 'longitude', 'accuracy', 'face_embedding', 'liveness_passed', 'liveness_score', 'capture_session_id')}
         result = daily_activation.activate(
             request.user, challenge_id=data['challengeId'], fingerprint=data['fingerprint'], signature=data['signature'],
-            capture=capture, ip_address=get_client_ip(request),
+            capture=capture, ip_address=get_client_ip(request), is_secure=request.is_secure(),
         )
         return success('Daily attendance activated.', result)
 

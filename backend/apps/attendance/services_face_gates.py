@@ -95,7 +95,7 @@ def anti_spoofing_rejection(
             required=True, embedding_provided=True, is_match=False,
             distance=None, rejection_message=_LIVENESS_FAILED_MESSAGE,
         )
-    if FaceAntiSpoofingGuard.check_attempt_cap(employee):
+    if FaceAntiSpoofingGuard.check_attempt_cap(employee, source):
         FaceAntiSpoofingGuard.record_attempt(
             employee, source, capture_session_id, fingerprint, liveness_passed, liveness_score,
             is_match=False, distance=None, rejection_reason=FaceVerificationAttempt.REJECTION_CAP,
@@ -103,7 +103,7 @@ def anti_spoofing_rejection(
         return FaceVerificationOutcome(
             required=True, embedding_provided=True, is_match=False,
             distance=None, rejection_message=_ATTEMPT_CAP_MESSAGE, blocked=True,
-            retry_after_seconds=FaceAntiSpoofingGuard.seconds_until_unblocked(employee),
+            retry_after_seconds=FaceAntiSpoofingGuard.seconds_until_unblocked(employee, source),
         )
     if FaceAntiSpoofingGuard.check_replay(employee, fingerprint, capture_session_id):
         FaceAntiSpoofingGuard.record_attempt(

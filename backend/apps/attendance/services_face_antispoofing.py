@@ -34,6 +34,11 @@ ATTEMPT_CAP_WINDOW_SECONDS = 900   # 15 minutes
 # duplicate-submission (replay) detection across capture sessions.
 REPLAY_WINDOW_SECONDS = 300   # 5 minutes
 
+# Smart Geo Attendance's daily face verification records its attempts under this source. It has its OWN failed-attempt
+# count (same limit and window), so failures there can never lock a normal punch, and failures at a normal punch can
+# never lock the daily verification. Normal punch sources are validated by the punch serializer and cannot send this.
+AUTO_ATTENDANCE_SOURCE = 'autogeo'
+
 
 def fingerprint_embedding(embedding: list) -> str:
     """SHA-256 hex digest of the embedding — used for cap/replay lookups so
@@ -47,19 +52,27 @@ class FaceAntiSpoofingGuard:
     """Attempt-cap + replay-detection checks, and the audit trail behind both."""
 
     @staticmethod
-    def check_attempt_cap(employee) -> bool:
+    def _failed_attempts(employee, window_start, source: Optional[str]):
+        """Failed attempts in the window that count towards the cap for `source`'s channel: the daily verification
+        channel counts only its own; every normal punch channel (web, mobile, voice) counts one shared pool as before.
+        `source=None` keeps the old behaviour of counting everything."""
+        attempts = FaceVerificationAttempt.objects.filter(employee=employee, is_match=False, created_at__gte=window_start)
+        if source == AUTO_ATTENDANCE_SOURCE:
+            return attempts.filter(source=AUTO_ATTENDANCE_SOURCE)
+        if source is not None:
+            return attempts.exclude(source=AUTO_ATTENDANCE_SOURCE)
+        return attempts
+
+    @staticmethod
+    def check_attempt_cap(employee, source: Optional[str] = None) -> bool:
         """True when this employee has already hit MAX_FAILED_ATTEMPTS failed
-        attempts (any source, web or voice) within the rolling window."""
+        attempts within the rolling window, counted per channel (see _failed_attempts)."""
         window_start = timezone.now() - timedelta(seconds=ATTEMPT_CAP_WINDOW_SECONDS)
-        failed_count = (
-            FaceVerificationAttempt.objects
-            .filter(employee=employee, is_match=False, created_at__gte=window_start)
-            .count()
-        )
+        failed_count = FaceAntiSpoofingGuard._failed_attempts(employee, window_start, source).count()
         return failed_count >= MAX_FAILED_ATTEMPTS
 
     @staticmethod
-    def seconds_until_unblocked(employee) -> Optional[int]:
+    def seconds_until_unblocked(employee, source: Optional[str] = None) -> Optional[int]:
         """How many more seconds the cap stays tripped for this employee, or
         None if it isn't tripped at all right now. Used to tell the frontend
         when it's worth letting the employee try again, instead of leaving
@@ -71,8 +84,7 @@ class FaceAntiSpoofingGuard:
         MAX_FAILED_ATTEMPTS)."""
         window_start = timezone.now() - timedelta(seconds=ATTEMPT_CAP_WINDOW_SECONDS)
         failed = list(
-            FaceVerificationAttempt.objects
-            .filter(employee=employee, is_match=False, created_at__gte=window_start)
+            FaceAntiSpoofingGuard._failed_attempts(employee, window_start, source)
             .order_by('created_at')
             .values_list('created_at', flat=True)[:MAX_FAILED_ATTEMPTS]
         )

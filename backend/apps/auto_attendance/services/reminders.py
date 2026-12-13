@@ -15,6 +15,7 @@ from django.db.models import Q
 from django.utils import timezone
 
 from apps.auto_attendance.models import AutoAttendanceSettings, AutoAttendanceEvent, AutoDailyAuthorization, AutoDailySummary, EmployeeAutoEligibility
+from apps.auto_attendance.services import geofence
 from apps.auto_attendance.services.device_lifecycle import get_registry
 from apps.auto_attendance.services.work_day import not_applicable_reason
 
@@ -60,13 +61,16 @@ def _still_applicable(employee, today) -> bool:
     row = EmployeeAutoEligibility.objects.filter(employee=employee, effective_to__isnull=True).first()
     if not employee.is_active or row is None or not row.is_enabled:
         return False
+    if not geofence.is_configured(row.monitoring_branch):  # no active fence: nothing to verify against, so no escalation
+        return False
     if get_registry(employee).state != 'active':
         return False
     return not_applicable_reason(employee, today) is None
 
 
 def _due(summary: AutoDailySummary, config: AutoAttendanceSettings, now) -> bool:
-    start = datetime.combine(summary.working_date, shift_start(), tzinfo=now.tzinfo)
+    # The shift start is a local (IST) wall-clock time. `now` is UTC, so its tzinfo must never be reused here.
+    start = timezone.make_aware(datetime.combine(summary.working_date, shift_start()), timezone.get_current_timezone())
     anchor = max(summary.first_observed_at, start)
     return now >= anchor + timedelta(minutes=config.escalation_after_minutes)
 
