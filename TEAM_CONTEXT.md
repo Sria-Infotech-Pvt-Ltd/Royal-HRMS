@@ -7230,9 +7230,7 @@ Run backend tests with `manage.py test ... --noinput`. 8 new strings translated 
 written by another Claude session, shadow feature, no-ops while disabled): own permissions (`auto_attendance.manage`, `.view_evidence`),
 Celery beats (reconcile, escalate-pending, every 5 min), route `api/attendance/auto/`, device authorization suspended on sign-out and
 session-ending security events. `manage.py check` clean; its tests were NOT run by this session.
-NOT committed (left on disk on purpose): `geo_reference/` and `aira_django_geo_reference/` at the repo root - two identical 2.7 MB reference
-copies (Firebase functions, Android Kotlin, docs). They break the "no new files in repo root" rule; move one into `docs/` or delete the
-duplicate before committing.
+(Update 2026-12-13: the reference package is now committed once, at `backend/geo_reference/` - see the Smart Geo section at the end of this file.)
 
 **Open items:** `/api/work-status/me/` returns 404 for accounts without an employee ID (decide: empty result instead?); source of the
 `/api/dashboard/hr/status/` 404 callers not found; `deploy.sh` `npm ci` failure deleting node_modules; payroll Phase 5 review pending,
@@ -7287,5 +7285,49 @@ clock-out with lunch visible; several tasks per day; a way to see approved times
 - **Gotchas:** (1) The new UI only appears from the folder/branch that holds it: a second `npm run dev` from the main folder on :3000 serves whatever that folder has. (2) Do not delete a running dev
   server's `.next` while a page is open: the open tab loses its stylesheet (looked like an unstyled page). (3) Several branches in other worktrees are still unpushed: `fix/auth-401-root-cause`
   (bd5f9cca, recurring-401 fixes + refresh-rejection reason log, notes in `docs/auth-401.md` there), `security/hardening-2026-12` (Part 1 uncommitted in `C:/aira-sec-wt`),
-  `fix/proxy-duplicate-auth-header`. (4) `geo_reference/` at the repo root is an untracked reference dump, deliberately not committed.
+  `fix/proxy-duplicate-auth-header`. (4) `geo_reference/` was an untracked reference dump at the repo root; moved to `backend/geo_reference/` and committed on 2026-12-13.
 - **Open:** multi-task daily entry has no copy-last-week for tasks; no "late since" counter for managers; native review of translations; browser check of dark theme and phones.
+
+## Smart Geo Attendance backend (SHADOW mode) - status 2026-12-13, branch feature/payroll-engine, committed locally, NOT pushed
+
+**What it is:** `backend/apps/auto_attendance/` records office entry/exit automatically from the phone and builds a daily summary. It runs
+beside the normal punches and **never writes `AttendancePunch`, `AttendanceRecord` or payroll** (SHADOW only; the LIVE bridge is not built).
+Off by default (`AutoAttendanceSettings.is_enabled=False`, also needs `AUTO_ATTENDANCE_PROJECT_ID`, `_ENVIRONMENT`, `_APP_ID`). The device-token endpoint
+(token returned in the JSON body, a CLAUDE.md exception) is a second switch: `AUTO_ATTENDANCE_DEVICE_TOKEN_ENABLED` (default False) until security approves it.
+
+**Verdict: BACKEND IMPLEMENTED WITH EXPLICIT LIMITATIONS - not production-ready.** Not built: Flutter app, Next.js screens, LIVE bridge.
+
+- **Built:** device enrolment/re-authorise/revoke/suspend-on-logout, 15-minute upload-only token, signed batch ingestion (duplicates, time rules, rate limits,
+  geofence check), daily face verification, daily summary + reconcile job, reminders/escalation, employee corrections (L1/L2), direct HR corrections (audited,
+  reversible, never on own day), rejected-event trace (`AutoRejectedEvent`, no coordinates), admin APIs. Evidence tables are immutable (Postgres triggers).
+  Routes under `api/attendance/auto/`. Migrations 0001-0004 (only new tables/constraints, nothing on existing tables).
+- **Existing files touched (all small, additive):** `config/settings.py` (app, 3 id settings, token flag, 2 beat entries), `config/urls.py`, `accounts/permissions_registry.py`
+  (`auto_attendance.manage`, `.view_evidence`, `.manage_all_branches`), `accounts/services_sessions.py` + `accounts/views/auth.py` (suspend device on logout / session end),
+  `attendance/services_face_antispoofing.py` + `attendance/services_face_gates.py` (face-failure count per channel).
+- **2026-12-13 change set (commit 526d5db6):** daily face verification records under source `autogeo` and has its own failed-attempt count (same 5 in 15 minutes);
+  normal punches keep one shared pool. HR + approvers get an in-app alert after 5 failed daily checks (no face data). A branch geofence edit creates the new version
+  right after save (`signals.py`, retry task, sweep in the 5-minute reconcile job for bulk updates; the multi-geofence table also triggers it). Geofencing off / coordinates
+  cleared closes the open version: no activation prompt, reminders, escalation or absence for that branch (state `GEOFENCE_NOT_CONFIGURED`). Activation passes the real
+  `request.is_secure()`. IST bugs fixed: shift start was read as UTC (escalation 5.5 h late) and the end-of-day eligibility lookup used UTC midnight.
+- **Security review (code read only, not a pentest or approval):** no Critical; fixed the High (branch scope is now deny-by-default: superuser or
+  `auto_attendance.manage_all_branches` sees all branches, a manager without a branch can act on nobody) and the contained Mediums/Lows (one key = one employee,
+  events older than the device registration rejected, settings PUT only for all-branch managers, no self-reversal, L2 approver must differ from L1, uploads stop when the
+  feature is switched off, evidence reads audited, token and enrolment-code responses `no-store`, Redis outage returns 503).
+- **Tests (all on the disposable test DB, never `hrms_dev`):** `apps.auto_attendance` 255 passed, 0 failed, 0 skipped; whole `apps.attendance` suite 703 ran, OK, 5 skipped
+  (existing). Run with `TEST_DB_SUFFIX=geoauto H/Scripts/python.exe manage.py test ... --noinput`. **Never run two test commands at once with the same suffix:** they share one
+  test database name and corrupt each other (this once produced a bogus "190 errors" result).
+- **Commits (local, not pushed):** 356b90d3 (rejected-event log, device-key uniqueness, scope), 526d5db6 (face-channel split, geofence sync, IST fixes), 1b082f50
+  (reference package moved to `backend/geo_reference/`, 298 files: ingestion contract, aggregation logic, Android/Flutter contracts, test vectors; nothing imports it).
+
+**Known conflicts with the existing attendance system (why it stays SHADOW):** two sources for one day; AIRA requires a face match on every punch while a geofence event
+has no face (resolved with one face check a day, time before it counts as observed); the existing absence / missing-punch / clock-in-reminder jobs only see manual punches;
+my calculation rules vs the late-mark/LOP/overtime policies are not proven to match; two correction systems; two branch-scope models (legacy text branch vs `branch_fk`);
+the token-in-body exception; web logout suspends the phone's tracking; location evidence cannot be deleted (immutability triggers) and no consent record exists (DPDP).
+
+**Open decisions (owner):** approve the token-in-body exception; face validity period; consent + retention purge for location data; whether direct HR corrections need a second
+person; how manual punch-out works while automatic tracking is active; LIVE bridge design; device attestation; Flutter constants (project id, environment, app id).
+**Not checked:** real Celery retry run, the sweep on real branch data, activation over real HTTPS, overnight shifts, rate limits behind the proxy.
+
+**Owner rules (2026-12-13):** keep everything inside the `Aira Hrms` folder; backend work only in `backend/`, frontend work only in `frontend/`; no new top-level folders and no
+backup folders on the Desktop (use git branches for safety copies). The old Desktop `_git_backups` folder was deleted after checking git still holds those snapshots.
+Do not push without an explicit yes.
