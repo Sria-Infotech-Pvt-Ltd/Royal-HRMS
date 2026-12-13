@@ -1,0 +1,131 @@
+"""Parity report (read-only): what the official rules would record from the AUTOMATIC times, set beside what was actually recorded.
+
+The automatic IN/OUT are run through `AttendanceProcessorService`, the one place the Punch Rules, break, grace, late, short-hours and
+overtime rules live, so there is no second copy of those policies. Loss of pay per day follows the payroll engine
+(absent = 1 day, half day = 0.5, late marks per the Late Mark rule; see apps/payroll/engine/legacy.py, where `lop_for_totals` is mirrored).
+"""
+from collections import defaultdict
+from datetime import date, time, timedelta
+from decimal import Decimal
+from statistics import median
+
+from django.conf import settings
+from django.utils import timezone
+
+from apps.attendance.models import AttendanceLateMarkRules, AttendanceRecord, AttendanceSettings
+from apps.attendance.services_attendance import AttendanceProcessorService, _get_settings
+from apps.auto_attendance.models import AutoDailyAuthorization, AutoDailySummary
+from apps.auto_attendance.services import live_bridge
+from apps.auto_attendance.services.errors import AutoApiError
+
+MAX_PARITY_DAYS = 92
+DEFAULT_TOLERANCE_MINUTES = 15
+_PRESENT = (AttendanceRecord.STATUS_PRESENT, AttendanceRecord.STATUS_LATE, AttendanceRecord.STATUS_HALF_DAY, AttendanceRecord.STATUS_INCOMPLETE)
+_NOT_COMPARABLE = (AttendanceRecord.STATUS_WEEKLY_OFF, AttendanceRecord.STATUS_HOLIDAY, AttendanceRecord.STATUS_ON_LEAVE, AttendanceRecord.STATUS_NOT_EMPLOYED)
+
+
+def day_lop(status: str) -> Decimal:
+    """Loss of pay for one day from its status alone (the late-mark part is a per-period count, see lop_for_totals)."""
+    return {AttendanceRecord.STATUS_ABSENT: Decimal('1'), AttendanceRecord.STATUS_HALF_DAY: Decimal('0.5')}.get(status, Decimal('0'))
+
+
+def late_mark_rule():
+    """(late marks per LOP day, LOP per trigger) from the saved Late Mark rule; (0, 0) when late-mark LOP is off. Mirrors the payroll engine."""
+    base = AttendanceSettings.objects.select_related('late_mark_rules').filter(is_active=True).first()
+    rule = getattr(base, 'late_mark_rules', None) if base else None
+    if not rule or rule.late_marks_per_lop <= 0:
+        return 0, Decimal('0')
+    return rule.late_marks_per_lop, (Decimal('1') if rule.lop_deduction_unit == AttendanceLateMarkRules.LOP_UNIT_FULL_DAY else Decimal('0.5'))
+
+
+def lop_for_totals(absent: int, half: int, late_marks: int, per_lop: int, unit: Decimal) -> Decimal:
+    """absent + 0.5 x half days + (late marks // per_lop) x unit: the payroll engine's formula (without approved-leave LOP)."""
+    late_part = Decimal(late_marks // per_lop) * unit if per_lop else Decimal('0')
+    return Decimal(absent) + Decimal(half) * Decimal('0.5') + late_part
+
+
+def _local_time(moment) -> time | None:
+    return None if moment is None else timezone.localtime(moment).time().replace(microsecond=0)
+
+
+def simulate(summary: AutoDailySummary, authorization, cfg) -> dict:
+    """The record the official rules would build from the automatic times of this day."""
+    if summary.first_verified_in_at is None or authorization is None or summary.review_required:
+        return AttendanceProcessorService.evaluate_times(None, None, cfg)
+    first_in = _local_time(live_bridge._official_in_time(summary, authorization, summary.working_date))
+    exited = summary.latest_out_at is not None and (summary.result.get('presence') or {}).get('state') != 'INSIDE'
+    if not exited:   # still inside or never exited: an open session, as a live punch-in without a punch-out
+        return AttendanceProcessorService._result_from_totals(first_in, None, 0, True, False, cfg)
+    return AttendanceProcessorService.evaluate_times(first_in, _local_time(summary.latest_out_at), cfg)
+
+
+def _gap(a, b) -> int | None:
+    return None if a is None or b is None else abs(int(a) - int(b))
+
+
+def _row(summary, record, simulated, tolerance: int) -> dict:
+    official_status = record.status if record else None
+    worked_gap, ot_gap = _gap(simulated['total_working_minutes'], record.total_working_minutes) if record else None, \
+        _gap(simulated['overtime_minutes'], record.overtime_minutes) if record else None
+    return {
+        'employeeId': str(summary.employee_id), 'date': summary.working_date.isoformat(), 'reviewRequired': summary.review_required,
+        'autoStatus': simulated['status'], 'officialStatus': official_status,
+        'statusMatch': (simulated['status'] in _PRESENT) == (official_status in _PRESENT),
+        'exactStatusMatch': simulated['status'] == official_status,
+        'autoLate': simulated['is_late'], 'officialLate': bool(record and record.is_late),
+        'lateMatch': simulated['is_late'] == bool(record and record.is_late),
+        'autoLop': str(day_lop(simulated['status'])), 'officialLop': str(day_lop(official_status or AttendanceRecord.STATUS_ABSENT)),
+        'lopMatch': day_lop(simulated['status']) == day_lop(official_status or AttendanceRecord.STATUS_ABSENT),
+        'workedGapMinutes': worked_gap, 'overtimeGapMinutes': ot_gap,
+        'workedMatch': worked_gap is not None and worked_gap <= tolerance, 'overtimeMatch': ot_gap is not None and ot_gap <= tolerance,
+        'autoOvertimeMinutes': simulated['overtime_minutes'], 'officialOvertimeMinutes': record.overtime_minutes if record else None,
+    }
+
+
+def _percent(rows: list, key: str) -> float | None:
+    return round(100 * sum(1 for row in rows if row[key]) / len(rows), 1) if rows else None
+
+
+def _employee_totals(rows: list, per_lop: int, unit: Decimal) -> list:
+    grouped = defaultdict(lambda: {'official': [0, 0, 0], 'auto': [0, 0, 0]})
+    for row in rows:
+        for side, status, late in (('official', row['officialStatus'], row['officialLate']), ('auto', row['autoStatus'], row['autoLate'])):
+            counts = grouped[row['employeeId']][side]
+            counts[0] += status in (None, AttendanceRecord.STATUS_ABSENT)
+            counts[1] += status == AttendanceRecord.STATUS_HALF_DAY
+            counts[2] += status == AttendanceRecord.STATUS_LATE
+    return [{'employeeId': employee_id, 'officialLopDays': str(lop_for_totals(*sides['official'], per_lop, unit)),
+             'autoLopDays': str(lop_for_totals(*sides['auto'], per_lop, unit)),
+             'officialLateMarks': sides['official'][2], 'autoLateMarks': sides['auto'][2]} for employee_id, sides in sorted(grouped.items())]
+
+
+def parity_report(start: date, end: date, branch_id=None) -> dict:
+    if end < start or (end - start) > timedelta(days=MAX_PARITY_DAYS):
+        raise AutoApiError('INVALID_RANGE', f'Choose a range of at most {MAX_PARITY_DAYS} days.', 400)
+    tolerance = getattr(settings, 'AUTO_ATTENDANCE_PARITY_TOLERANCE_MINUTES', DEFAULT_TOLERANCE_MINUTES)
+    cfg = _get_settings()
+    summaries = AutoDailySummary.objects.filter(working_date__gte=start, working_date__lte=end)
+    if branch_id is not None:
+        summaries = summaries.filter(branch_id=branch_id)
+    records = {(r.employee_id, r.date): r for r in AttendanceRecord.objects.filter(date__gte=start, date__lte=end)}
+    authorizations = {(a.employee_id, a.working_date): a for a in AutoDailyAuthorization.objects.filter(working_date__gte=start, working_date__lte=end, face_verified=True)}
+    rows = []
+    for summary in summaries.order_by('working_date', 'employee__full_name'):
+        record = records.get((summary.employee_id, summary.working_date))
+        if record is not None and record.status in _NOT_COMPARABLE:
+            continue
+        simulated = simulate(summary, authorizations.get((summary.employee_id, summary.working_date)), cfg)
+        rows.append(_row(summary, record, simulated, tolerance))
+    per_lop, unit = late_mark_rule()
+    both = [row for row in rows if row['workedGapMinutes'] is not None]
+    gaps = [row['workedGapMinutes'] for row in both]
+    return {
+        'from': start.isoformat(), 'to': end.isoformat(), 'days': len(rows), 'toleranceMinutes': tolerance,
+        'presenceMatchPercent': _percent(rows, 'statusMatch'), 'exactStatusMatchPercent': _percent(rows, 'exactStatusMatch'),
+        'lateMarkMatchPercent': _percent(rows, 'lateMatch'), 'lopDayMatchPercent': _percent(rows, 'lopMatch'),
+        'workedTimeMatchPercent': _percent(both, 'workedMatch'), 'overtimeMatchPercent': _percent(both, 'overtimeMatch'),
+        'workedGapMedianMinutes': median(gaps) if gaps else None, 'workedGapMaxMinutes': max(gaps, default=None),
+        'reviewDays': sum(1 for row in rows if row['reviewRequired']),
+        'lateMarksPerLop': per_lop, 'employeeTotals': _employee_totals(rows, per_lop, unit)[:500], 'rows': rows,
+        'note': 'Automatic times are run through the official rules. Approved-leave LOP and manual corrections are not part of this comparison.',
+    }

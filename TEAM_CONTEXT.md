@@ -7367,3 +7367,9 @@ Tests: `tests_live_admin.py` (21) pass. Full apps.auto_attendance/apps.attendanc
 **LIVE mode phases 0-3 regression (2026-12-13, final code `32645f70`):** apps.auto_attendance + apps.attendance + 4 payroll attendance test modules = 1090 tests, OK, 5 skipped, 0 failed; makemigrations --check clean.
 An earlier combined run (phase 2 code, before the stale test `test_only_shadow_mode_exists` was replaced) showed 1 failure + 1 error; the failure is explained by that stale test, the error was not captured by name and did not reproduce in the final run.
 The "No active SMTP configuration" lines in the test output are logged, handled errors from older tests, not failures.
+
+**LIVE mode parity extension (2026-12-13, local commit, not pushed):** `services/live_parity.py` runs the automatic IN/OUT through `AttendanceProcessorService.evaluate_times` (the one place the late/grace/break/short-hours/overtime rules live)
+and compares status, late mark, per-day LOP (absent 1, half day 0.5), worked minutes and overtime with the official record; per-employee late-mark/LOP totals use the payroll formula, mirrored in `lop_for_totals`
+(apps/payroll/engine/legacy.py ~line 793: if payroll changes it, update the mirror). Tolerance `AUTO_ATTENDANCE_PARITY_TOLERANCE_MINUTES` (default 15). Not compared: approved-leave LOP, manual corrections.
+`live_admin.parity_report` now delegates to it; response keys changed (old `statusMatchPercent` etc. replaced by `presenceMatchPercent`, `lateMarkMatchPercent`, `lopDayMatchPercent`, `workedTimeMatchPercent`, `overtimeMatchPercent`).
+Tests: `tests_live_parity.py` + `tests_live_admin.py` = 33 pass. Full regression on this code was still running at commit time.
