@@ -7338,3 +7338,7 @@ person; how manual punch-out works while automatic tracking is active; LIVE brid
 **Owner rules (2026-12-13):** keep everything inside the `Aira Hrms` folder; backend work only in `backend/`, frontend work only in `frontend/`; no new top-level folders and no
 backup folders on the Desktop (use git branches for safety copies). The old Desktop `_git_backups` folder was deleted after checking git still holds those snapshots.
 Do not push without an explicit yes.
+
+**LIVE mode design (2026-12-13):** written at `backend/apps/auto_attendance/LIVE_MODE_DESIGN.md`. Design only, nothing built, no flag enabled.
+Recommendation: a bridge service writes `AttendancePunch` rows (new source `geo`) and calls the normal `process_day`, so there is one calculation engine; manual punches always win;
+IN is written after daily face verification, OUT once at day close; drift is flagged for HR, never rewritten. Needs owner decisions D1-D8 in that file, and payroll period locking is not yet verified in code.
