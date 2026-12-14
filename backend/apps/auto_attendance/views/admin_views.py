@@ -99,7 +99,7 @@ class AdminOpenEnrollmentView(AdminAPIView):
     def post(self, request, employee_id):
         employee = self.employee_in_scope(request, employee_id)
         data = validated(serializers.OpenEnrollmentSerializer, request.data)
-        result = device_lifecycle.open_enrollment(employee, request.user, window_hours=data['windowHours'], reason=data.get('reason', ''), ip_address=get_client_ip(request))
+        result = device_lifecycle.open_enrollment(employee, request.user, window_hours=data.get('windowHours'), reason=data.get('reason', ''), ip_address=get_client_ip(request))
         response = success('Enrollment opened. Share the code with the employee out of band; it is shown once.', result)
         response['Cache-Control'] = 'no-store'
         return response

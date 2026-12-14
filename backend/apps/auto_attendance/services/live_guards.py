@@ -2,20 +2,17 @@
 from datetime import date
 
 from apps.attendance.models import AttendanceFaceVerificationRules
+from apps.auto_attendance.services import rules
 
-# A payroll cycle in any of these states has already taken (or is taking) the month's attendance, so automatic writes must stop.
-# Verified in apps/payroll/models.py: draft and attendance_pending still allow attendance changes; attendance_approved is the
-# first state after attendance is signed off. The existing recalculation job locks only paid/closed; the bridge is stricter on purpose.
-LOCKING_CYCLE_STATUSES = (
-    'attendance_approved', 'processing', 'payslips_generated', 'query_window_open', 'paid', 'closed',
-)
+# The payroll states that stop automatic writes are the rule `payroll_locking_statuses` (default and reasoning: services/rules.py;
+# paid and closed can never be removed). The existing recalculation job locks only paid/closed; the bridge is stricter on purpose.
 
 
 def payroll_period_locked(day: date) -> bool:
     """True when any payroll cycle covering `day` has already approved its attendance. Not scoped by branch or pay group: deny when unsure."""
     from apps.payroll.models import PayrollCycle
     return PayrollCycle.objects.filter(
-        status__in=LOCKING_CYCLE_STATUSES, cycle_start__lte=day, cycle_end__gte=day,
+        status__in=rules.get('payroll_locking_statuses'), cycle_start__lte=day, cycle_end__gte=day,
     ).exists()
 
 

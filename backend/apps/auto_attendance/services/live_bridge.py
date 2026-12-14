@@ -8,7 +8,6 @@ import logging
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 
-from django.conf import settings
 from django.db import IntegrityError, transaction
 from django.utils import timezone
 
@@ -17,14 +16,13 @@ from apps.attendance.models import AttendanceAuditLog, AttendanceCorrection, Att
 from apps.auto_attendance.models import (
     AutoAttendanceSettings, AutoDailyAuthorization, AutoDailySummary, AutoOfficialLink, EmployeeAutoEligibility,
 )
-from apps.auto_attendance.services import live_guards
+from apps.auto_attendance.services import live_guards, rules
 from apps.auto_attendance.services.eligibility import current_row
 from apps.auto_attendance.services.work_day import not_applicable_reason
 
 logger = logging.getLogger(__name__)
 
 BRIDGE_VERSION = 1
-DEFAULT_ARRIVAL_WINDOW_MINUTES = 60
 
 WRITTEN = 'WRITTEN'
 ALREADY_WRITTEN = 'ALREADY_WRITTEN'
@@ -54,7 +52,7 @@ def _manual_side_exists(employee, working_date: date) -> bool:
 
 def _official_in_time(summary: AutoDailySummary, authorization: AutoDailyAuthorization, working_date: date) -> datetime:
     """Decision D1 (recommended): the observed arrival when the face check came within the window after it, else the verification time."""
-    window = timedelta(minutes=getattr(settings, 'AUTO_ATTENDANCE_LIVE_ARRIVAL_WINDOW_MINUTES', DEFAULT_ARRIVAL_WINDOW_MINUTES))
+    window = timedelta(minutes=rules.get('live_arrival_window_minutes'))
     verified_at = authorization.verified_at
     arrival = summary.first_observed_at
     if arrival and arrival <= verified_at and verified_at - arrival <= window:

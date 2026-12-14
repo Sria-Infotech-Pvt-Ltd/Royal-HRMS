@@ -2,24 +2,64 @@
 import math
 from datetime import datetime, timezone
 
+from apps.auto_attendance.services import rules
+
+# Wire-format facts the phone app depends on stay fixed. Every limit and tolerance below is a rule (services/rules.py) an administrator can change.
 SCHEMA_VERSION = 1
-MAX_BATCH_EVENTS = 50
-MAX_REQUEST_BYTES = 128 * 1024
-RATE_WINDOW_SECONDS = 5 * 60
-MAX_REQUESTS_PER_WINDOW = 30
-MAX_EVENTS_PER_WINDOW = 1000
-MAX_EVENTS_PER_DAY = 5000
-DAY_WINDOW_SECONDS = 24 * 60 * 60
-
-CLOCK_SKEW_TOLERANCE_MS = 10 * 60 * 1000
-FUTURE_NO_FLAG_MS = 60 * 1000
+DAY_WINDOW_SECONDS = 24 * 60 * 60  # the daily event cap is by definition per 24 hours
 MIN_DETECTED_AT_MS = int(datetime(2025, 1, 1, tzinfo=timezone.utc).timestamp() * 1000)
-MAX_EVENT_AGE_MS = 400 * 24 * 60 * 60 * 1000
-LATE_DELIVERY_FLAG_MS = 24 * 60 * 60 * 1000
 
-MAX_ACCURACY_M = 10_000
-LOW_ACCURACY_M = 500
-INITIAL_INSIDE_TOLERANCE_M = 25
+
+def max_batch_events() -> int:
+    return rules.get('max_batch_events')
+
+
+def max_request_bytes() -> int:
+    return rules.get('max_request_kb') * 1024
+
+
+def rate_window_seconds() -> int:
+    return rules.get('rate_window_seconds')
+
+
+def max_requests_per_window() -> int:
+    return rules.get('max_requests_per_window')
+
+
+def max_events_per_window() -> int:
+    return rules.get('max_events_per_window')
+
+
+def max_events_per_day() -> int:
+    return rules.get('max_events_per_day')
+
+
+def clock_skew_tolerance_ms() -> int:
+    return rules.get('clock_skew_minutes') * 60_000
+
+
+def future_no_flag_ms() -> int:
+    return rules.get('future_no_flag_seconds') * 1000
+
+
+def max_event_age_ms() -> int:
+    return rules.get('max_event_age_days') * 86_400_000
+
+
+def late_delivery_flag_ms() -> int:
+    return rules.get('late_delivery_hours') * 3_600_000
+
+
+def max_accuracy_m() -> int:
+    return rules.get('max_accuracy_m')
+
+
+def low_accuracy_m() -> int:
+    return rules.get('low_accuracy_m')
+
+
+def initial_inside_tolerance_m() -> int:
+    return rules.get('initial_inside_tolerance_m')
 
 EVENT_TYPES = ('CHECK_IN', 'CHECK_OUT')
 SOURCES = ('GEOFENCE_TRANSITION', 'INITIAL_LOCATION_CHECK', 'BOOT_RECONCILIATION')
@@ -34,7 +74,7 @@ LATE_DELIVERY_FLAG = 'LATE_DELIVERY'
 
 def slack_meters(radius_meters: float) -> float:
     """Android geofence events lag the real crossing and use low-power fixes: allow a generous margin."""
-    return max(100.0, 0.25 * radius_meters)
+    return max(float(rules.get('slack_min_m')), rules.get('slack_radius_percent') / 100 * radius_meters)
 
 
 def valid_combination(source: str, classification: str, event_type: str) -> bool:

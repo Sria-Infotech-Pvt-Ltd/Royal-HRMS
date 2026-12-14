@@ -13,7 +13,7 @@ from django.db import transaction
 from django.utils import timezone
 
 from apps.auto_attendance.models import AutoCorrectionRequest
-from apps.auto_attendance.services import audit, corrections
+from apps.auto_attendance.services import audit, corrections, rules
 from apps.auto_attendance.services.config import FeatureUnavailable, require_feature_enabled
 from apps.auto_attendance.services.device_lifecycle import translate_feature_error
 from apps.auto_attendance.services.eligibility import current_row
@@ -22,7 +22,6 @@ from apps.auto_attendance.services.scope import day_in_scope
 
 logger = logging.getLogger(__name__)
 EMPLOYEE_KINDS = ('ADD_EVENT', 'CORRECT_TIME', 'EXCLUDE_EVENT')
-MAX_LOOKBACK_DAYS = 31
 
 
 def request_view(row: AutoCorrectionRequest) -> dict:
@@ -49,8 +48,8 @@ def create_request(employee, *, working_date, kind, payload, reason) -> AutoCorr
     if kind not in EMPLOYEE_KINDS or eligibility is None:
         raise AutoApiError('INVALID_REQUEST', 'This recovery request is not allowed.', 400)
     today = timezone.localdate()
-    if working_date > today or working_date < today - timedelta(days=MAX_LOOKBACK_DAYS):
-        raise AutoApiError('INVALID_DATE', f'Requests can cover the last {MAX_LOOKBACK_DAYS} days only.', 400)
+    if working_date > today or working_date < today - timedelta(days=rules.get('recovery_lookback_days')):
+        raise AutoApiError('INVALID_DATE', f'Requests can cover the last {rules.get('recovery_lookback_days')} days only.', 400)
     clean = corrections._validate_payload(kind, payload)
     corrections._check_time_in_day(clean, working_date)   # refuse now what approval would refuse later
     reason = (reason or '').strip()

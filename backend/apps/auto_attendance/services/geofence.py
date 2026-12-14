@@ -5,8 +5,8 @@ from django.db import transaction
 from django.utils import timezone
 
 from apps.auto_attendance.models import BranchGeofenceVersion
+from apps.auto_attendance.services import rules
 
-DEFAULT_TIMEZONE = 'Asia/Kolkata'
 
 
 class GeofenceNotConfigured(Exception):
@@ -34,7 +34,7 @@ def current_version(branch) -> BranchGeofenceVersion:
         open_version.save(update_fields=['valid_to', 'updated_at'])
     return BranchGeofenceVersion.objects.create(
         branch=branch, latitude=latitude, longitude=longitude, radius_meters=radius, is_active=True,
-        timezone=DEFAULT_TIMEZONE, effective_from=now,
+        timezone=rules.get('default_timezone'), effective_from=now,
     )
 
 

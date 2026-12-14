@@ -9,17 +9,14 @@ from datetime import date, time, timedelta
 from decimal import Decimal
 from statistics import median
 
-from django.conf import settings
 from django.utils import timezone
 
 from apps.attendance.models import AttendanceAuditLog, AttendanceCorrection, AttendanceLateMarkRules, AttendanceRecord, AttendanceSettings
 from apps.attendance.services_attendance import AttendanceProcessorService, _get_settings
 from apps.auto_attendance.models import AutoDailyAuthorization, AutoDailySummary
-from apps.auto_attendance.services import live_bridge
+from apps.auto_attendance.services import live_bridge, rules
 from apps.auto_attendance.services.errors import AutoApiError
 
-MAX_PARITY_DAYS = 92
-DEFAULT_TOLERANCE_MINUTES = 15
 _PRESENT = (AttendanceRecord.STATUS_PRESENT, AttendanceRecord.STATUS_LATE, AttendanceRecord.STATUS_HALF_DAY, AttendanceRecord.STATUS_INCOMPLETE)
 _NOT_COMPARABLE = (AttendanceRecord.STATUS_WEEKLY_OFF, AttendanceRecord.STATUS_HOLIDAY, AttendanceRecord.STATUS_ON_LEAVE, AttendanceRecord.STATUS_NOT_EMPLOYED)
 
@@ -133,9 +130,9 @@ def _employee_totals(rows: list, per_lop: int, unit: Decimal, leave_lop: dict | 
 
 
 def parity_report(start: date, end: date, branch_id=None) -> dict:
-    if end < start or (end - start) > timedelta(days=MAX_PARITY_DAYS):
-        raise AutoApiError('INVALID_RANGE', f'Choose a range of at most {MAX_PARITY_DAYS} days.', 400)
-    tolerance = getattr(settings, 'AUTO_ATTENDANCE_PARITY_TOLERANCE_MINUTES', DEFAULT_TOLERANCE_MINUTES)
+    if end < start or (end - start) > timedelta(days=rules.get('parity_max_days')):
+        raise AutoApiError('INVALID_RANGE', f'Choose a range of at most {rules.get('parity_max_days')} days.', 400)
+    tolerance = rules.get('parity_tolerance_minutes')
     cfg = _get_settings()
     summaries = AutoDailySummary.objects.filter(working_date__gte=start, working_date__lte=end)
     if branch_id is not None:

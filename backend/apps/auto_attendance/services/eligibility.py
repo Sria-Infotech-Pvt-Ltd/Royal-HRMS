@@ -4,8 +4,7 @@ from django.utils import timezone
 
 from apps.auto_attendance.models import AutoAttendanceSettings, EmployeeAutoEligibility
 from apps.auto_attendance.services.errors import AutoApiError
-
-CLOCK_SKEW_TOLERANCE_MS = 10 * 60 * 1000
+from apps.auto_attendance.services.ingest_policy import clock_skew_tolerance_ms
 
 
 def current_row(employee_id) -> EmployeeAutoEligibility | None:
@@ -23,9 +22,11 @@ def history_transitions(employee_id) -> list[dict]:
     return [{'effective_at_ms': int(row.effective_from.timestamp() * 1000), 'is_active': row.is_enabled} for row in rows]
 
 
-def evaluate_at(transitions: list[dict], at_ms: int, tolerance_ms: int = CLOCK_SKEW_TOLERANCE_MS) -> str:
+def evaluate_at(transitions: list[dict], at_ms: int, tolerance_ms: int | None = None) -> str:
     """'eligible' | 'ineligible' | 'unknown' | 'boundary' at the ORIGINAL detection time (BASELINE provenance:
     before the first transition the state is unknown, never fabricated)."""
+    if tolerance_ms is None:
+        tolerance_ms = clock_skew_tolerance_ms()
     if not transitions:
         return 'unknown'
     first = transitions[0]['effective_at_ms']

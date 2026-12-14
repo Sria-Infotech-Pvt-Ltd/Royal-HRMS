@@ -8,7 +8,8 @@ import uuid
 
 from django.core.cache import cache
 
-CHALLENGE_TTL_SECONDS = 120
+from apps.auto_attendance.services import rules
+
 _KEY = 'autogeo:challenge:{}'
 
 
@@ -27,11 +28,12 @@ def issue_challenge(purpose: str, *, employee_id=None, fingerprint: str = '') ->
     challenge_id = uuid.uuid4().hex
     nonce = secrets.token_urlsafe(24)
     record = {'purpose': purpose, 'employee_id': str(employee_id) if employee_id else '', 'fingerprint': fingerprint, 'nonce': nonce}
+    ttl = rules.get('challenge_ttl_seconds')
     try:
-        cache.set(_KEY.format(challenge_id), record, timeout=CHALLENGE_TTL_SECONDS)
+        cache.set(_KEY.format(challenge_id), record, timeout=ttl)
     except Exception as exc:  # any cache backend error means we cannot guarantee single use
         raise CacheUnavailable() from exc
-    return {'challenge_id': challenge_id, 'nonce': nonce, 'expires_in_seconds': CHALLENGE_TTL_SECONDS}
+    return {'challenge_id': challenge_id, 'nonce': nonce, 'expires_in_seconds': ttl}
 
 
 def peek_challenge(challenge_id: str):

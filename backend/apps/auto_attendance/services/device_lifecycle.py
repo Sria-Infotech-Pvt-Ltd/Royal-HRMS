@@ -10,7 +10,7 @@ from django.db.models import F
 from django.utils import timezone
 
 from apps.auto_attendance.models import AutoDevice, AutoDeviceRegistry
-from apps.auto_attendance.services import audit, enrollment_codes
+from apps.auto_attendance.services import audit, enrollment_codes, rules
 from apps.auto_attendance.services.challenges import (
     CacheUnavailable, RateLimited, consume_challenge, hit_rate_limit, issue_challenge, peek_challenge,
 )
@@ -88,9 +88,6 @@ def begin_employee_challenge(employee, purpose: str, fingerprint: str = '') -> d
     return guard_cache(lambda: issue_challenge(purpose, employee_id=employee.pk, fingerprint=fingerprint))
 
 
-NATIVE_CHALLENGE_GLOBAL_LIMIT = 3000  # per 5 minutes, across every caller (about 10 a second)
-
-
 def begin_native_challenge(fingerprint: str, client_ip: str) -> dict:
     """Challenge for the native worker. Looks identical for known and unknown fingerprints."""
     try:
@@ -100,7 +97,7 @@ def begin_native_challenge(fingerprint: str, client_ip: str) -> dict:
     guard_cache(lambda: hit_rate_limit('chal-fp', fingerprint, limit=20, window_seconds=300))
     guard_cache(lambda: hit_rate_limit('chal-ip', client_ip, limit=60, window_seconds=300))
     # Whatever addresses or fingerprints a caller invents, the total number of anonymous challenges stored is bounded.
-    guard_cache(lambda: hit_rate_limit('chal-all', 'all', limit=NATIVE_CHALLENGE_GLOBAL_LIMIT, window_seconds=300))
+    guard_cache(lambda: hit_rate_limit('chal-all', 'all', limit=rules.get('native_challenge_global_limit'), window_seconds=300))
     return guard_cache(lambda: issue_challenge(PURPOSE_TOKEN, fingerprint=fingerprint))
 
 
@@ -124,9 +121,11 @@ def _burn(challenge_id: str) -> None:
 
 # ---------------------------------------------------------------- admin: enrollment window
 @transaction.atomic
-def open_enrollment(employee, admin, *, window_hours: int, reason: str, ip_address=None) -> dict:
-    if not 1 <= window_hours <= enrollment_codes.MAX_WINDOW_HOURS:
-        raise AutoApiError('INVALID_REQUEST', 'windowHours must be between 1 and 24.')
+def open_enrollment(employee, admin, *, window_hours: int | None, reason: str, ip_address=None) -> dict:
+    longest = enrollment_codes.max_window_hours()
+    window_hours = enrollment_codes.default_window_hours() if window_hours is None else window_hours
+    if not 1 <= window_hours <= longest:
+        raise AutoApiError('INVALID_REQUEST', f'windowHours must be between 1 and {longest}.')
     registry = get_registry(employee, lock=True)
     code, salt = enrollment_codes.new_code(), enrollment_codes.new_salt()
     registry.enrollment_code_salt = salt
@@ -141,11 +140,11 @@ def open_enrollment(employee, admin, *, window_hours: int, reason: str, ip_addre
 def _code_is_valid(registry: AutoDeviceRegistry, submitted: str) -> bool:
     """Check and, on failure, count the attempt. A wrong/expired/used/burned code are indistinguishable to the caller."""
     live = bool(registry.enrollment_code_hash) and registry.enrollment_expires_at and registry.enrollment_expires_at > timezone.now()
-    if live and registry.enrollment_failed_attempts < enrollment_codes.MAX_ATTEMPTS:
+    if live and registry.enrollment_failed_attempts < enrollment_codes.max_attempts():
         if enrollment_codes.matches(submitted, registry.enrollment_code_salt, registry.enrollment_code_hash):
             return True
         registry.enrollment_failed_attempts += 1
-        if registry.enrollment_failed_attempts >= enrollment_codes.MAX_ATTEMPTS:
+        if registry.enrollment_failed_attempts >= enrollment_codes.max_attempts():
             registry.enrollment_code_hash = ''
         registry.save(update_fields=['enrollment_failed_attempts', 'enrollment_code_hash', 'updated_at'])
     return False

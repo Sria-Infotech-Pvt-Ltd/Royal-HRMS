@@ -13,7 +13,7 @@ from apps.auto_attendance.services.challenges import consume_challenge, hit_rate
 from apps.auto_attendance.services.config import FeatureUnavailable, require_feature_enabled, runtime_identity
 from apps.auto_attendance.services.device_crypto import challenge_payload, load_stored_key, verify_signature
 from apps.auto_attendance.services.device_lifecycle import PURPOSE_TOKEN, guard_cache, translate_feature_error
-from apps.auto_attendance.services.device_tokens import TOKEN_LIFETIME_SECONDS, TOKEN_SCOPE, mint_token
+from apps.auto_attendance.services.device_tokens import TOKEN_SCOPE, mint_token, token_lifetime_seconds
 from apps.auto_attendance.services.eligibility import is_currently_eligible
 from apps.auto_attendance.services.errors import AutoApiError
 
@@ -74,7 +74,7 @@ def issue_device_token(*, challenge_id: str, fingerprint: str, signature: str, c
     )
     return {
         'token': token, 'tokenType': 'AiraDevice', 'scope': TOKEN_SCOPE, 'expiresAtMs': expires_at * 1000,
-        'expiresInSeconds': TOKEN_LIFETIME_SECONDS, 'authVersion': registry.auth_version, 'epoch': registry.authorization_epoch,
+        'expiresInSeconds': token_lifetime_seconds(), 'authVersion': registry.auth_version, 'epoch': registry.authorization_epoch,
         'employeeUid': str(employee.pk),
     }
 

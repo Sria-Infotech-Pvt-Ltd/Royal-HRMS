@@ -6,25 +6,28 @@ from apps.accounts.models import AuditLog
 from apps.attendance.models import AttendanceAuditLog, AttendanceRecord
 from apps.attendance.services_audit_log import write_audit_log
 from apps.auto_attendance.models import AutoAttendanceSettings, AutoDailySummary, AutoOfficialLink, EmployeeAutoEligibility
-from apps.auto_attendance.services import employee_state, live_admin, live_bridge, live_close, live_parity
+from apps.auto_attendance.services import employee_state, live_admin, live_bridge, live_close, live_parity, rules
 from apps.auto_attendance.tests_live_admin import BASE, LiveAdminBase
 from apps.auto_attendance.tests_support import make_branch
 from apps.hrms.models import LeaveRequest, REQ_APPROVED
 
+SHADOW_NOTICE = rules.CATALOGUE['notice_shadow'].default
+LIVE_NOTICE = rules.CATALOGUE['notice_live'].default
+
 
 class NoticeTests(LiveAdminBase):
     def test_text_depends_on_mode(self):
-        self.assertEqual(employee_state.official_notice('shadow'), employee_state.SHADOW_NOTICE)
-        self.assertEqual(employee_state.official_notice('live'), employee_state.LIVE_NOTICE)
-        self.assertNotEqual(employee_state.SHADOW_NOTICE, employee_state.LIVE_NOTICE)
+        self.assertEqual(employee_state.official_notice('shadow'), SHADOW_NOTICE)
+        self.assertEqual(employee_state.official_notice('live'), LIVE_NOTICE)
+        self.assertNotEqual(SHADOW_NOTICE, LIVE_NOTICE)
 
     def test_today_and_config_show_the_right_text(self):
-        self.assertEqual(employee_state.today_view(self.user)['officialAttendanceNotice'], employee_state.LIVE_NOTICE)
+        self.assertEqual(employee_state.today_view(self.user)['officialAttendanceNotice'], LIVE_NOTICE)
         client = self.employee_client()
-        self.assertEqual(client.get('/api/attendance/auto/config/').json()['data']['officialAttendanceNotice'], employee_state.LIVE_NOTICE)
+        self.assertEqual(client.get('/api/attendance/auto/config/').json()['data']['officialAttendanceNotice'], LIVE_NOTICE)
         EmployeeAutoEligibility.objects.update(mode='shadow')
-        self.assertEqual(employee_state.today_view(self.user)['officialAttendanceNotice'], employee_state.SHADOW_NOTICE)
-        self.assertEqual(client.get('/api/attendance/auto/config/').json()['data']['officialAttendanceNotice'], employee_state.SHADOW_NOTICE)
+        self.assertEqual(employee_state.today_view(self.user)['officialAttendanceNotice'], SHADOW_NOTICE)
+        self.assertEqual(client.get('/api/attendance/auto/config/').json()['data']['officialAttendanceNotice'], SHADOW_NOTICE)
 
     def employee_client(self):
         from rest_framework.test import APIClient

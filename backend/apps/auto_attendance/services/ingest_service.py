@@ -22,9 +22,9 @@ from apps.auto_attendance.services.device_lifecycle import guard_cache
 from apps.auto_attendance.services.eligibility import evaluate_at, history_transitions
 from apps.auto_attendance.services.errors import AutoApiError
 from apps.auto_attendance.services.ingest_policy import (
-    CLOCK_SKEW_TOLERANCE_MS, DAY_WINDOW_SECONDS, FUTURE_NO_FLAG_MS, LATE_DELIVERY_FLAG, LATE_DELIVERY_FLAG_MS,
-    MAX_BATCH_EVENTS, MAX_EVENT_AGE_MS, MAX_EVENTS_PER_DAY, MAX_EVENTS_PER_WINDOW, MAX_REQUEST_BYTES,
-    MAX_REQUESTS_PER_WINDOW, MIN_DETECTED_AT_MS, RATE_WINDOW_SECONDS, SCHEMA_VERSION,
+    DAY_WINDOW_SECONDS, LATE_DELIVERY_FLAG, MIN_DETECTED_AT_MS, SCHEMA_VERSION, clock_skew_tolerance_ms, future_no_flag_ms,
+    late_delivery_flag_ms, max_batch_events, max_event_age_ms, max_events_per_day, max_events_per_window, max_request_bytes,
+    max_requests_per_window, rate_window_seconds,
 )
 from apps.auto_attendance.services.ingest_validation import ParsedEvent, canonical_hash, parse_event, safe_event_id
 from apps.auto_attendance.services.location_check import check_location
@@ -52,9 +52,9 @@ def _parse_request(data) -> tuple[list, tuple]:
     events = data.get('events')
     if not isinstance(events, list) or not events:
         raise AutoApiError('invalid_request', 'Please check the request.', 400)
-    if len(events) > MAX_BATCH_EVENTS:
+    if len(events) > max_batch_events():
         raise AutoApiError('batch_too_large', 'Too many events in one request.', 400)
-    if len(json.dumps(data, separators=(',', ':')).encode('utf-8')) > MAX_REQUEST_BYTES:
+    if len(json.dumps(data, separators=(',', ':')).encode('utf-8')) > max_request_bytes():
         raise AutoApiError('request_too_large', 'The request is too large.', 413)
     try:
         return events, parse_device_proof(data.get('deviceProof'))
@@ -75,9 +75,9 @@ def _verify_batch_proof(employee, device, events: list, proof: tuple) -> None:
 
 def _consume_rate_limit(employee, event_count: int) -> None:
     subject = str(employee.pk)
-    guard_cache(lambda: hit_rate_limit('ingest-req', subject, limit=MAX_REQUESTS_PER_WINDOW, window_seconds=RATE_WINDOW_SECONDS))
-    guard_cache(lambda: hit_rate_limit('ingest-ev', subject, limit=MAX_EVENTS_PER_WINDOW, window_seconds=RATE_WINDOW_SECONDS, cost=event_count))
-    guard_cache(lambda: hit_rate_limit('ingest-day', subject, limit=MAX_EVENTS_PER_DAY, window_seconds=DAY_WINDOW_SECONDS, cost=event_count))
+    guard_cache(lambda: hit_rate_limit('ingest-req', subject, limit=max_requests_per_window(), window_seconds=rate_window_seconds()))
+    guard_cache(lambda: hit_rate_limit('ingest-ev', subject, limit=max_events_per_window(), window_seconds=rate_window_seconds(), cost=event_count))
+    guard_cache(lambda: hit_rate_limit('ingest-day', subject, limit=max_events_per_day(), window_seconds=DAY_WINDOW_SECONDS, cost=event_count))
 
 
 def ingest_events(employee, device, data) -> dict:
@@ -161,7 +161,7 @@ class _BatchContext:
         rejection = self._timestamp_policy(parsed, now_ms, flags)
         if rejection:
             return _result(index, parsed.id, 'rejected', rejection)
-        if parsed.detected_at_ms < _ms(self.device.registered_at) - CLOCK_SKEW_TOLERANCE_MS:
+        if parsed.detected_at_ms < _ms(self.device.registered_at) - clock_skew_tolerance_ms():
             return _result(index, parsed.id, 'rejected', 'BEFORE_DEVICE_REGISTRATION')  # this key did not exist yet
         rejection = self._eligibility_policy(parsed, flags)
         if rejection:
@@ -177,18 +177,18 @@ class _BatchContext:
     def _timestamp_policy(self, parsed, now_ms, flags):
         if parsed.detected_at_ms < MIN_DETECTED_AT_MS:
             return 'INVALID_TIMESTAMP'
-        if parsed.detected_at_ms > now_ms + CLOCK_SKEW_TOLERANCE_MS:
+        if parsed.detected_at_ms > now_ms + clock_skew_tolerance_ms():
             return 'FUTURE_TIMESTAMP'
-        if parsed.detected_at_ms > now_ms + FUTURE_NO_FLAG_MS:
+        if parsed.detected_at_ms > now_ms + future_no_flag_ms():
             flags.append('CLOCK_AHEAD')
-        if now_ms - parsed.detected_at_ms > MAX_EVENT_AGE_MS:
+        if now_ms - parsed.detected_at_ms > max_event_age_ms():
             return 'TOO_OLD'
-        if now_ms - parsed.detected_at_ms > LATE_DELIVERY_FLAG_MS:
+        if now_ms - parsed.detected_at_ms > late_delivery_flag_ms():
             flags.append(LATE_DELIVERY_FLAG)  # informational: offline delivery is normal
         return None
 
     def _eligibility_policy(self, parsed, flags):
-        verdict = evaluate_at(self.transitions, parsed.detected_at_ms, CLOCK_SKEW_TOLERANCE_MS)
+        verdict = evaluate_at(self.transitions, parsed.detected_at_ms, clock_skew_tolerance_ms())
         if verdict == 'ineligible':
             return 'EMPLOYEE_INELIGIBLE_AT_DETECTION'
         if verdict == 'unknown':
@@ -204,7 +204,7 @@ class _BatchContext:
             return 'UNKNOWN_OFFICE'
         if not version.is_active:
             return 'OFFICE_INACTIVE_AT_DETECTION'
-        if parsed.detected_at_ms < _ms(version.effective_from) - CLOCK_SKEW_TOLERANCE_MS:
+        if parsed.detected_at_ms < _ms(version.effective_from) - clock_skew_tolerance_ms():
             return 'BEFORE_OFFICE_VERSION_EFFECTIVE'
         if version.valid_to is not None and parsed.detected_at_ms > _ms(version.valid_to):
             flags.append('STALE_OFFICE_VERSION')

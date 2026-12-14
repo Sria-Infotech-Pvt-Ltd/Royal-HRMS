@@ -5,7 +5,7 @@ from django.test import TestCase
 
 from apps.accounts.factories import make_user
 from apps.attendance.models import AttendanceFaceVerificationRules, AttendancePunch, AttendanceSettings
-from apps.auto_attendance.services import live_guards
+from apps.auto_attendance.services import live_guards, rules
 from apps.payroll.models import PayrollCycle
 
 DAY = datetime.date(2026, 11, 10)
@@ -54,7 +54,7 @@ class PayrollLockTests(TestCase):
                 self.assertFalse(live_guards.payroll_period_locked(DAY))
 
     def test_every_state_after_attendance_approval_locks(self):
-        for status in live_guards.LOCKING_CYCLE_STATUSES:
+        for status in rules.DEFAULT_LOCKING_STATUSES:
             with self.subTest(status=status):
                 PayrollCycle.objects.all().delete()
                 self._cycle(status)
@@ -69,4 +69,4 @@ class PayrollLockTests(TestCase):
 
     def test_locking_states_match_the_real_cycle_states(self):
         real = {value for value, _ in PayrollCycle.STATUS_CHOICES}
-        self.assertTrue(set(live_guards.LOCKING_CYCLE_STATUSES) <= real)
+        self.assertTrue(set(rules.DEFAULT_LOCKING_STATUSES) <= real)

@@ -1,6 +1,6 @@
 from django.urls import path
 
-from apps.auto_attendance.views import admin_views as admin, device_views as device, employee_views as employee, ingest_views, live_views as live
+from apps.auto_attendance.views import admin_views as admin, device_views as device, employee_views as employee, ingest_views, live_views as live, rules_views
 
 urlpatterns = [
     # device authorization
@@ -36,6 +36,7 @@ urlpatterns = [
     path('admin/employees/<uuid:employee_id>/rejections/', admin.AdminRejectionsView.as_view(), name='auto-admin-rejections'),
     path('admin/corrections/<uuid:correction_id>/reverse/', admin.AdminReverseCorrectionView.as_view(), name='auto-admin-correction-reverse'),
     # LIVE mode administration (switches are all-branch managers only)
+    path('admin/rules/', rules_views.RulesView.as_view(), name='auto-rules'),
     path('admin/live/settings/', live.LiveSettingsView.as_view(), name='auto-live-settings'),
     path('admin/live/pilot/', live.LivePilotView.as_view(), name='auto-live-pilot'),
     path('admin/live/drift/', live.LiveDriftView.as_view(), name='auto-live-drift'),

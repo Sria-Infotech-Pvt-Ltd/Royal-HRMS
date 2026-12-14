@@ -5,10 +5,21 @@ import secrets
 
 from django.conf import settings
 
+from apps.auto_attendance.services import rules
+
 ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'  # 32 symbols, no look-alikes
-MAX_ATTEMPTS = 5
-DEFAULT_WINDOW_HOURS = 1
-MAX_WINDOW_HOURS = 24
+
+
+def max_attempts() -> int:
+    return rules.get('enrollment_max_attempts')
+
+
+def default_window_hours() -> int:
+    return rules.get('enrollment_default_window_hours')
+
+
+def max_window_hours() -> int:
+    return rules.get('enrollment_max_window_hours')
 
 
 def new_code() -> str:

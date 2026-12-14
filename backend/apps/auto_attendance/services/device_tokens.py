@@ -15,10 +15,15 @@ from django.utils import timezone
 from rest_framework import exceptions
 from rest_framework.authentication import BaseAuthentication, get_authorization_header
 
+from apps.auto_attendance.services import rules
+
 TOKEN_SALT = 'auto-attendance.device-upload.v1'
 TOKEN_SCOPE = 'auto_attendance.ingest'
-TOKEN_LIFETIME_SECONDS = 15 * 60
 SCHEME = 'AiraDevice'
+
+
+def token_lifetime_seconds() -> int:
+    return rules.get('device_token_minutes') * 60
 
 
 @dataclass(frozen=True)
@@ -55,12 +60,12 @@ def mint_token(*, employee_id: str, fingerprint: str, auth_version: int, epoch: 
         'sub': str(employee_id), 'fp': fingerprint, 'dv': auth_version, 'ep': epoch, 'scope': TOKEN_SCOPE,
         'jti': token_id, 'iat': issued_at,
     }
-    return signing.dumps(payload, salt=TOKEN_SALT, compress=False), issued_at + TOKEN_LIFETIME_SECONDS
+    return signing.dumps(payload, salt=TOKEN_SALT, compress=False), issued_at + token_lifetime_seconds()
 
 
 def read_token(token: str) -> DeviceClaims:
     """Validate signature and age (raises signing.BadSignature / SignatureExpired)."""
-    payload = signing.loads(token, salt=TOKEN_SALT, max_age=TOKEN_LIFETIME_SECONDS)
+    payload = signing.loads(token, salt=TOKEN_SALT, max_age=token_lifetime_seconds())
     return DeviceClaims(
         employee_id=str(payload['sub']), fingerprint=str(payload['fp']), auth_version=int(payload['dv']),
         epoch=int(payload['ep']), scope=str(payload['scope']), token_id=str(payload['jti']), issued_at=int(payload['iat']),

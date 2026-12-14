@@ -20,15 +20,11 @@ from django.utils import timezone
 
 from apps.auto_attendance.calc import calculate_daily_attendance
 from apps.auto_attendance.models import AutoAggregationWork, AutoDailyAuthorization, AutoDailySummary
+from apps.auto_attendance.services import rules
 from apps.auto_attendance.services.aggregation_work import mark_dirty
 from apps.auto_attendance.services.calc_inputs import build_input
 
 logger = logging.getLogger(__name__)
-LEASE_SECONDS = 120
-BACKOFF_BASE_SECONDS = 30
-BACKOFF_MAX_SECONDS = 3600
-BATCH_LIMIT = 50
-RECONCILE_OPEN_DAY_MINUTES = 5
 
 
 def _ms_to_dt(value):
@@ -76,7 +72,7 @@ def _claim(owner: str):
         )
         if work is None:
             return None
-        work.lease_owner, work.lease_expires_at = owner, now + timedelta(seconds=LEASE_SECONDS)
+        work.lease_owner, work.lease_expires_at = owner, now + timedelta(seconds=rules.get('aggregation_lease_seconds'))
         work.save(update_fields=['lease_owner', 'lease_expires_at', 'updated_at'])
         return work.pk, work.dirty_seq
 
@@ -115,7 +111,7 @@ def _fail(work_id, owner: str, exc: Exception) -> None:
         if work.lease_owner != owner:
             return
         work.attempts += 1
-        delay = min(BACKOFF_BASE_SECONDS * 2 ** (work.attempts - 1), BACKOFF_MAX_SECONDS)
+        delay = min(rules.get('backoff_base_seconds') * 2 ** (work.attempts - 1), rules.get('backoff_max_seconds'))
         work.lease_owner, work.lease_expires_at = '', None
         work.next_attempt_at = timezone.now() + timedelta(seconds=delay)
         work.last_error = type(exc).__name__[:300]  # class name only: never data from the evidence
@@ -138,11 +134,11 @@ def process_one(owner: str) -> str:
     return 'done' if _finish(work_id, owner, seq_read, calculated) else 'stale'
 
 
-def drain(limit: int = BATCH_LIMIT) -> dict:
+def drain(limit: int | None = None) -> dict:
     """Process due work (bounded). Safe to run concurrently and repeatedly."""
     owner = uuid.uuid4().hex
     counts = {'done': 0, 'stale': 0, 'failed': 0}
-    for _ in range(limit):
+    for _ in range(limit if limit is not None else rules.get('aggregation_batch_limit')):
         outcome = process_one(owner)
         if outcome == 'idle':
             break
@@ -161,7 +157,7 @@ def reconcile() -> dict:
     today = timezone.localdate()
     queued = 0
     stale = AutoDailySummary.objects.filter(
-        Q(working_date=today, calculated_at__lt=now - timedelta(minutes=RECONCILE_OPEN_DAY_MINUTES))
+        Q(working_date=today, calculated_at__lt=now - timedelta(minutes=rules.get('reconcile_open_day_minutes')))
         | Q(working_date=today - timedelta(days=1), status__in=['PROVISIONAL', 'INCOMPLETE'])
     ).values_list('employee_id', 'working_date')
     for employee_id, working_date in stale:

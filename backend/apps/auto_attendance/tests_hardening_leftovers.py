@@ -1,5 +1,6 @@
 """Smaller review leftovers: keyed enrolment-code hash, trusted client address, global challenge cap,
 merged rejection rows, and branch scope that follows where a day was recorded."""
+import dataclasses
 from types import SimpleNamespace
 from unittest import mock
 
@@ -8,7 +9,7 @@ from rest_framework.test import APIClient
 
 from apps.accounts.models import User
 from apps.auto_attendance.models import AutoCorrectionRequest, AutoRejectedEvent
-from apps.auto_attendance.services import aggregation, device_lifecycle, enrollment_codes, recovery
+from apps.auto_attendance.services import aggregation, device_lifecycle, enrollment_codes, recovery, rules
 from apps.auto_attendance.services.client_ip import get_client_ip
 from apps.auto_attendance.services.errors import AutoApiError
 from apps.auto_attendance.tests_aggregation import DayFixture
@@ -59,7 +60,7 @@ class GlobalChallengeCapTests(TestCase):
         enable_feature(True)
 
     def test_total_anonymous_challenges_are_bounded_whatever_the_fingerprint_or_address(self):
-        with mock.patch.object(device_lifecycle, 'NATIVE_CHALLENGE_GLOBAL_LIMIT', 2):
+        with mock.patch.dict(rules.CATALOGUE, {'native_challenge_global_limit': dataclasses.replace(rules.CATALOGUE['native_challenge_global_limit'], default=2)}):
             for number in range(2):
                 device_lifecycle.begin_native_challenge(f'{number:064x}', f'198.51.100.{number}')
             with self.assertRaises(AutoApiError) as caught:

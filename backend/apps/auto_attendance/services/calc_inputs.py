@@ -7,10 +7,9 @@ from apps.auto_attendance.calc import (
     AttendanceEventInput, CalculationInput, EligibilityTimeline, EligibilityTransition, OfficeVersionGeometry,
 )
 from apps.auto_attendance.models import AutoAttendanceEvent, AutoDailyAuthorization, BranchGeofenceVersion, EmployeeAutoEligibility
-from apps.auto_attendance.services import corrections
+from apps.auto_attendance.services import corrections, rules
 from apps.auto_attendance.services.eligibility import history_transitions
 
-DEFAULT_TIMEZONE = 'Asia/Kolkata'
 CONTEXT_DAYS = 1  # events of the previous and next working day are loaded so overnight presence can carry over / close
 
 
@@ -55,7 +54,7 @@ def build_input(employee_id, working_date: date, as_of: datetime):
     if branch_id is None:
         return None
     versions = list(BranchGeofenceVersion.objects.filter(branch_id=branch_id))
-    tz = versions[0].timezone if versions else DEFAULT_TIMEZONE
+    tz = versions[0].timezone if versions else rules.get('default_timezone')
     events = corrections.effective_events(
         employee_id, working_date, _event_inputs(employee_id, working_date, branch_id), office_id=str(branch_id),
         version=versions[-1].pk if versions else 1,

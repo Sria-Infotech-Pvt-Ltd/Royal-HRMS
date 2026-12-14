@@ -57,7 +57,7 @@ class ReasonSerializer(StrictSerializer):
 
 class OpenEnrollmentSerializer(StrictSerializer):
     reason = serializers.CharField(min_length=3, max_length=300, required=False, default='')
-    windowHours = serializers.IntegerField(min_value=1, max_value=24, required=False, default=1)
+    windowHours = serializers.IntegerField(min_value=1, required=False)  # the longest allowed is a rule, checked in the service
 
 
 class ActivateSerializer(StrictSerializer):
@@ -123,6 +123,11 @@ class DirectCorrectionSerializer(StrictSerializer):
 class LiveSettingsSerializer(StrictSerializer):
     liveEnabled = serializers.BooleanField(required=False)
     faceCoversAuto = serializers.BooleanField(required=False)
+
+
+class RulesUpdateSerializer(StrictSerializer):
+    # name -> new value, or null to go back to the default. Names and ranges are checked against the catalogue in services/rules.py.
+    rules = serializers.DictField(child=serializers.JSONField(allow_null=True), allow_empty=False)
 
 
 class LiveModeSerializer(StrictSerializer):

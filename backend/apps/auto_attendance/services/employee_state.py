@@ -4,11 +4,9 @@ from django.utils import timezone
 from apps.auto_attendance.models import AutoAttendanceEvent, AutoAttendanceSettings, AutoDailyAuthorization, AutoDailySummary
 from apps.auto_attendance.services.daily_activation import authorization_view, working_date_now
 from apps.auto_attendance.services.device_lifecycle import get_registry, status_view
-from apps.auto_attendance.services import geofence
+from apps.auto_attendance.services import geofence, rules
 from apps.auto_attendance.services.eligibility import current_row
 from apps.auto_attendance.services.work_day import not_applicable_reason
-
-STALE_AFTER_MINUTES = 30
 
 
 def monitoring_view(employee_id, working_date) -> dict:
@@ -41,14 +39,9 @@ def _attendance_state(employee, working_date, auth, summary) -> str:
     return {'INSIDE': 'VERIFIED_INSIDE', 'OUTSIDE': 'VERIFIED_OUTSIDE'}.get(presence, 'VERIFIED_INSIDE')
 
 
-SHADOW_NOTICE = 'Official attendance is still recorded through your normal Punch In and Punch Out.'
-LIVE_NOTICE = ('Your attendance is recorded automatically after your daily face verification. '
-               'You can still punch in and out yourself; your own punches always take priority.')
-
-
 def official_notice(mode: str) -> str:
     """What the employee is told about official attendance. It depends on the employee's mode, never hard-coded in the app."""
-    return LIVE_NOTICE if mode == 'live' else SHADOW_NOTICE
+    return rules.get('notice_live' if mode == 'live' else 'notice_shadow')
 
 
 def today_view(employee) -> dict:

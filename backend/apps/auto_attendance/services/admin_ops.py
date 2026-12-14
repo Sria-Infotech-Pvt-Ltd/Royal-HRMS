@@ -7,7 +7,7 @@ from django.utils import timezone
 from apps.auto_attendance.models import (
     AutoAttendanceEvent, AutoRejectedEvent, AutoAttendanceSettings, AutoDailyAuthorization, AutoDailySummary, EmployeeAutoEligibility,
 )
-from apps.auto_attendance.services import audit, corrections, eligibility, geofence
+from apps.auto_attendance.services import audit, corrections, eligibility, geofence, rules
 from apps.auto_attendance.services.config import FeatureUnavailable, require_feature_enabled
 from apps.auto_attendance.services.device_lifecycle import translate_feature_error
 from apps.auto_attendance.services.errors import AutoApiError
@@ -86,9 +86,6 @@ def evidence_rows(employee, working_date, branch_id=None) -> list[dict]:
     ]
 
 
-DIRECT_LOOKBACK_DAYS = 31
-
-
 def direct_correction(admin, employee, *, working_date, kind, payload, reason, basis_revision, ip_address=None):
     """HR corrects one day directly, without an employee request. Still append-only and reversible, still audited.
 
@@ -110,8 +107,8 @@ def direct_correction(admin, employee, *, working_date, kind, payload, reason, b
     if not EmployeeAutoEligibility.objects.filter(employee=employee).exists():
         raise AutoApiError('INVALID_REQUEST', 'This employee has no Smart Geo attendance.', 400)
     today = timezone.localdate()
-    if working_date > today or working_date < today - timedelta(days=DIRECT_LOOKBACK_DAYS):
-        raise AutoApiError('INVALID_DATE', f'Corrections can cover the last {DIRECT_LOOKBACK_DAYS} days only.', 400)
+    if working_date > today or working_date < today - timedelta(days=rules.get('direct_correction_lookback_days')):
+        raise AutoApiError('INVALID_DATE', f'Corrections can cover the last {rules.get('direct_correction_lookback_days')} days only.', 400)
     clean = corrections._validate_payload(kind, payload)
     event_id = clean.get('eventId')
     if event_id is not None and not AutoAttendanceEvent.objects.filter(pk=_as_uuid(event_id), employee=employee, working_date=working_date).exists():

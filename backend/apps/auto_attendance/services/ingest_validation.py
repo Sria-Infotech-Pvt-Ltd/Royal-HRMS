@@ -6,7 +6,7 @@ import re
 from dataclasses import dataclass
 
 from apps.auto_attendance.services.ingest_policy import (
-    ALLOWED_EVENT_KEYS, CLASSIFICATIONS, EVENT_TYPES, MAX_ACCURACY_M, REJECTED_DEBUG_VALUES, SOURCES, valid_combination,
+    ALLOWED_EVENT_KEYS, CLASSIFICATIONS, EVENT_TYPES, REJECTED_DEBUG_VALUES, SOURCES, max_accuracy_m, valid_combination,
 )
 
 _UUID_V4 = re.compile(r'^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$')
@@ -88,7 +88,7 @@ def _parse_location(e: dict):
         latitude, longitude = float(lat), float(lng)
     if e.get('accuracyMeters') is not None:
         value = e['accuracyMeters']
-        if not _is_number(value) or value < 0 or value > MAX_ACCURACY_M:
+        if not _is_number(value) or value < 0 or value > max_accuracy_m():
             return None, None, None, 'INVALID_ACCURACY'
         accuracy = float(value)
     return latitude, longitude, accuracy, None
