@@ -35,6 +35,7 @@ class Rule:
     low: int = 0
     high: int = 0
     setting: str = ''          # old deployment setting that still applies when nothing is saved
+    choices: tuple = ()        # allowed values for kind 'choice'
 
 
 def _int(group, label, default, low, high, setting=''):
@@ -73,6 +74,9 @@ CATALOGUE: dict[str, Rule] = {
                                        'AUTO_ATTENDANCE_LIVE_ARRIVAL_WINDOW_MINUTES'),
     'parity_tolerance_minutes': _int('Live mode', 'Difference treated as a match in the parity report (minutes)', 15, 0, 120,
                                     'AUTO_ATTENDANCE_PARITY_TOLERANCE_MINUTES'),
+    'live_break_mode': Rule('Live mode', 'Mid-day exits: collapse into one in/out, or write each break as an out/in pair',
+                            'collapse', 'choice', choices=('collapse', 'pairs')),
+    'live_break_min_minutes': _int('Live mode', 'Shortest outside time written as a break (minutes)', 10, 1, 240),
     'payroll_locking_statuses': Rule('Live mode', 'Payroll states that stop automatic writes', DEFAULT_LOCKING_STATUSES, 'statuses'),
     # Background jobs
     'aggregation_lease_seconds': _int('Background jobs', 'Work lease (seconds)', 120, 30, 900),
@@ -138,6 +142,10 @@ def _check_statuses(name: str, value) -> list[str]:
 
 
 def _check_one(name: str, rule: Rule, value):
+    if rule.kind == 'choice':
+        if value not in rule.choices:
+            raise AutoApiError('INVALID_RULE', f'{rule.label} must be one of: {", ".join(rule.choices)}.', 400)
+        return value
     if rule.kind == 'bool':
         if not isinstance(value, bool):
             raise AutoApiError('INVALID_RULE', f'{rule.label} must be true or false.', 400)

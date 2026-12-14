@@ -5,7 +5,7 @@ overtime rules live, so there is no second copy of those policies. Loss of pay p
 (absent = 1 day, half day = 0.5, late marks per the Late Mark rule; see apps/payroll/engine/legacy.py, where `lop_for_totals` is mirrored).
 """
 from collections import defaultdict
-from datetime import date, time, timedelta
+from datetime import date, datetime, time, timedelta
 from decimal import Decimal
 from statistics import median
 
@@ -14,7 +14,7 @@ from django.utils import timezone
 from apps.attendance.models import AttendanceAuditLog, AttendanceCorrection, AttendanceLateMarkRules, AttendanceRecord, AttendanceSettings
 from apps.attendance.services_attendance import AttendanceProcessorService, _get_settings
 from apps.auto_attendance.models import AutoDailyAuthorization, AutoDailySummary
-from apps.auto_attendance.services import live_bridge, rules
+from apps.auto_attendance.services import live_bridge, live_breaks, rules
 from apps.auto_attendance.services.errors import AutoApiError
 
 _PRESENT = (AttendanceRecord.STATUS_PRESENT, AttendanceRecord.STATUS_LATE, AttendanceRecord.STATUS_HALF_DAY, AttendanceRecord.STATUS_INCOMPLETE)
@@ -53,7 +53,14 @@ def simulate(summary: AutoDailySummary, authorization, cfg) -> dict:
     exited = summary.latest_out_at is not None and (summary.result.get('presence') or {}).get('state') != 'INSIDE'
     if not exited:   # still inside or never exited: an open session, as a live punch-in without a punch-out
         return AttendanceProcessorService._result_from_totals(first_in, None, 0, True, False, cfg)
-    return AttendanceProcessorService.evaluate_times(first_in, _local_time(summary.latest_out_at), cfg)
+    last_out = _local_time(summary.latest_out_at)
+    result = AttendanceProcessorService.evaluate_times(first_in, last_out, cfg)
+    if live_breaks.pairs_mode() and summary.outside_seconds and last_out and last_out > first_in:
+        # break pairs are written as official punches, so the official day does not count the outside time either
+        anchor = date(2000, 1, 3)
+        span = int((datetime.combine(anchor, last_out) - datetime.combine(anchor, first_in)).total_seconds() / 60)
+        return AttendanceProcessorService._result_from_totals(first_in, last_out, max(0, span - summary.outside_seconds // 60), False, True, cfg)
+    return result
 
 
 def _gap(a, b) -> int | None:

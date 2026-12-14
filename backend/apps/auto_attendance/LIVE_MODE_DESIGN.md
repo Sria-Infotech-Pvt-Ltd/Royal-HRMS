@@ -64,6 +64,11 @@ For one employee-day, only when the day is **verified** (a face-verified daily a
 - **Why not write OUT at every exit:** punches are immutable. If the employee returns after a written OUT and the cap is "single", the system could not take it back. Writing the final
   OUT once, at close, avoids that. (Cost: the OUT shows up late on dashboards. Alternative in D2.)
 
+### 4.2a Mid-day exits: pairs mode (built)
+
+Rule `live_break_mode` (default `collapse`, which is the behaviour above). With `pairs`, each **confirmed** outside interval of a closed day (after the face check, inside the working day, at least `live_break_min_minutes` long, between the first IN and the final OUT) is written as an official OUT (exit) and IN (return), together with the closing OUT, in one transaction at day close. Nothing is written mid-day, so punches are never edited. If the daily punch cap cannot hold every pair, **all** breaks are collapsed (never a partial set) and the result says `BREAKS_COLLAPSED_PUNCH_CAP`. If the stored summary no longer matches a fresh calculation, nothing is written and the next pass tries again (`SUMMARY_NOT_CURRENT`).
+Consequence for the owner: the official processor counts only time inside, **and still subtracts the company's configured break**, exactly as it does for an employee who punches out and in by hand. With pairs mode on, a day with a lunch exit can lose both the real outside time and the configured break. Decide whether that is wanted before switching it on. Links carry a `sequence` (OUT n = exit of break n, IN n+1 = its return). Drift for break punches is flagged when the day's summary changes after they were written. The parity report deducts the confirmed outside time in this mode (approximation: it uses all confirmed outside time, including exits shorter than the minimum).
+
 ## 5. Manual versus automatic (the main conflict) and how it is resolved
 
 Per employee-day, the bridge checks these in order and **stops at the first that applies**:
@@ -119,7 +124,7 @@ How long a verification stays valid is **not decided here** (default in this des
 | # | Decision | Recommendation |
 |---|---|---|
 | D1 | Official IN time: arrival time or verification time? | Use the **observed arrival time** when the face check happens within 60 minutes of it (configurable), otherwise the verification time. Avoids marking people late for being slow to open the app, but stops "verify at 6 pm, arrived at 9". |
-| D2 | Mid-day exits and returns, and when OUT appears | Write one IN and one OUT at day close; collapse breaks; outside time is not deducted. If HR wants outside time deducted, it needs a separate policy and the pair-writing mode (cap must allow). |
+| D2 | Mid-day exits and returns, and when OUT appears | Write one IN and one OUT at day close; collapse breaks; outside time is not deducted. If HR wants outside time deducted, it needs a separate policy and the pair-writing mode (cap must allow). | **Built (2026-12-14): rule `live_break_mode` = `collapse` (default) or `pairs`; pairs are written at day close, see section 4.2a.** 
 | D3 | May a daily verification cover automatic punches? | Yes, behind an explicit flag, off by default. Without it LIVE stays off. |
 | D4 | Manual versus automatic on the same day | **Manual wins** (section 5). |
 | D5 | Face validity period | Same working day only for v1. Longer validity (the earlier multi-day idea) is a separate, riskier decision. |

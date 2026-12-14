@@ -6,12 +6,14 @@ from django.db import models
 
 
 class AutoOfficialLink(models.Model):
-    """One row per (employee, working date, punch type) that the bridge wrote. The unique constraint makes the bridge idempotent."""
+    """One row per (employee, working date, punch type, sequence) that the bridge wrote. The unique constraint makes the bridge idempotent."""
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     employee = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name='+')
     working_date = models.DateField()
     punch_type = models.CharField(max_length=3)
+    # 1 for the first IN and the first (or only) OUT. With break pairs: OUT n is the exit of break n, IN n+1 its return, and the last OUT closes the day.
+    sequence = models.PositiveSmallIntegerField(default=1)
     punch = models.OneToOneField('attendance.AttendancePunch', on_delete=models.PROTECT, related_name='+')
     summary_hash = models.CharField(max_length=64, blank=True, default='')  # AutoDailySummary.result_hash when written
     bridge_version = models.PositiveSmallIntegerField()
@@ -24,7 +26,7 @@ class AutoOfficialLink(models.Model):
     class Meta:
         db_table = 'auto_attendance_official_link'
         constraints = [
-            models.UniqueConstraint(fields=['employee', 'working_date', 'punch_type'], name='auto_official_link_unique'),
+            models.UniqueConstraint(fields=['employee', 'working_date', 'punch_type', 'sequence'], name='auto_official_link_unique'),
         ]
 
     def __str__(self) -> str:

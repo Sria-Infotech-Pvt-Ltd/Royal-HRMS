@@ -10,7 +10,7 @@ from django.utils import timezone
 
 from apps.attendance.models import AttendanceAuditLog, AttendancePunch
 from apps.auto_attendance.models import AutoAttendanceSettings, AutoDailyAuthorization, AutoDailySummary, AutoOfficialLink, EmployeeAutoEligibility
-from apps.auto_attendance.services import live_bridge
+from apps.auto_attendance.services import live_bridge, live_breaks
 from apps.auto_attendance.services.live_bridge import ALREADY_WRITTEN, BRIDGE_VERSION, WRITTEN, BridgeResult, _skip
 
 logger = logging.getLogger(__name__)
@@ -37,24 +37,27 @@ def _day_closed(working_date: date, now: datetime) -> bool:
     return now >= timezone.make_aware(datetime.combine(working_date, end), timezone.get_current_timezone())
 
 
-def _link(employee, working_date: date, punch_type: str):
-    return AutoOfficialLink.objects.filter(employee=employee, working_date=working_date, punch_type=punch_type).select_related('punch').first()
+def _link(employee, working_date: date, punch_type: str, last: bool = False):
+    """The first link of that type for the day (the first IN), or with last=True the final one (the day-closing OUT)."""
+    ordering = '-sequence' if last else 'sequence'
+    return AutoOfficialLink.objects.filter(employee=employee, working_date=working_date, punch_type=punch_type).select_related('punch').order_by(ordering).first()
 
 
-def _cap_allows_pair(employee, working_date: date) -> bool:
+def _cap_allows(employee, working_date: date, new_punches: int) -> bool:
+    """Room under the daily punch cap for `new_punches` more punches (the cap must also allow a pair at all)."""
     from apps.attendance.services_attendance import PunchService
 
     cap = PunchService.daily_punch_cap()
     if cap is None:
         return True
     used = AttendancePunch.objects.filter(employee=employee, punched_at__date=working_date).count()
-    return cap >= 2 and used + 1 <= cap
+    return cap >= 2 and used + new_punches <= cap
 
 
 def close_day(employee, working_date: date, now: datetime | None = None) -> BridgeResult:
     """Write (once) the official OUT at the last confirmed exit, after the shift has ended. Idempotent."""
     now = now or timezone.now()
-    done = _link(employee, working_date, OUT)
+    done = _link(employee, working_date, OUT, last=True)
     if done:
         return BridgeResult(ALREADY_WRITTEN, punch_id=str(done.punch_id))
     in_link = _link(employee, working_date, IN)
@@ -73,34 +76,51 @@ def close_day(employee, working_date: date, now: datetime | None = None) -> Brid
     at = summary.latest_out_at
     if at <= in_link.punch.punched_at or timezone.localtime(at).date() != working_date:
         return _skip('OUT_NOT_AFTER_IN')
-    if not _cap_allows_pair(employee, working_date):
+    breaks, note = [], ''
+    if live_breaks.pairs_mode():
+        breaks = live_breaks.confirmed_breaks(employee, working_date, summary, in_link.punch.punched_at, at)
+        if breaks is None:
+            return _skip('SUMMARY_NOT_CURRENT')   # the stored summary is older than the evidence: the next pass tries again
+        if breaks and not _cap_allows(employee, working_date, 2 * len(breaks) + 1):
+            breaks, note = [], 'BREAKS_COLLAPSED_PUNCH_CAP'   # not enough room for every pair: collapse, never write half of them
+    if not _cap_allows(employee, working_date, 1):
         return _skip('PUNCH_CAP')
-    return _write_out(employee, working_date, summary, at, in_link)
+    return _write_out(employee, working_date, summary, at, in_link, breaks, note)
 
 
-def _write_out(employee, working_date, summary, at, in_link) -> BridgeResult:
+def _new_punch(employee, branch_id, in_link, kind: str, at) -> AttendancePunch:
+    return AttendancePunch.objects.create(
+        employee=employee, branch_id=branch_id, punch_type=kind, punched_at=at, device_time=at,
+        source=AttendancePunch.SOURCE_GEO, attendance_mode=AttendancePunch.MODE_OFFICE, device_id=in_link.punch.device_id,
+        face_verified=False,   # covered by the day's verification on the first IN punch, not a fresh match (design section 8)
+    )
+
+
+def _write_out(employee, working_date, summary, at, in_link, breaks=(), note: str = '') -> BridgeResult:
+    """One transaction: every break exit/return, then the closing OUT, then one recalculation. With no breaks this is the single OUT."""
     branch_id = AutoDailyAuthorization.objects.filter(employee=employee, working_date=working_date).values_list('branch_id', flat=True).first()
     try:
         with transaction.atomic():
             if live_bridge._manual_side_exists(employee, working_date):   # re-check inside the transaction
                 return _skip('MANUAL_WINS')
-            punch = AttendancePunch.objects.create(
-                employee=employee, branch_id=branch_id, punch_type=OUT, punched_at=at, device_time=at,
-                source=AttendancePunch.SOURCE_GEO, attendance_mode=AttendancePunch.MODE_OFFICE, device_id=in_link.punch.device_id,
-                face_verified=False,   # covered by the day's verification on the IN punch, not a fresh match (design section 8)
-            )
-            AutoOfficialLink.objects.create(
-                employee=employee, working_date=working_date, punch_type=OUT, punch=punch,
-                summary_hash=summary.result_hash, bridge_version=BRIDGE_VERSION,
-            )
+            plan = []   # (type, sequence, time) in time order: break n is OUT n then IN n+1 (the first IN is sequence 1); the closing OUT is last
+            for number, (left, back) in enumerate(breaks, start=1):
+                plan += [(OUT, number, left), (IN, number + 1, back)]
+            plan.append((OUT, len(breaks) + 1, at))
+            for kind, sequence, moment in plan:
+                punch = _new_punch(employee, branch_id, in_link, kind, moment)
+                AutoOfficialLink.objects.create(
+                    employee=employee, working_date=working_date, punch_type=kind, sequence=sequence, punch=punch,
+                    summary_hash=summary.result_hash, bridge_version=BRIDGE_VERSION,
+                )
             _process_and_audit(employee, working_date, punch)
     except IntegrityError:
-        link = _link(employee, working_date, OUT)
+        link = _link(employee, working_date, OUT, last=True)
         if link:
             return BridgeResult(ALREADY_WRITTEN, punch_id=str(link.punch_id))
         raise
-    logger.info('Live bridge wrote OUT: employee=%s date=%s', employee.pk, working_date)
-    return BridgeResult(WRITTEN, punch_id=str(punch.pk))
+    logger.info('Live bridge wrote OUT: employee=%s date=%s breaks=%s', employee.pk, working_date, len(breaks))
+    return BridgeResult(WRITTEN, reason=note, punch_id=str(punch.pk))
 
 
 def _process_and_audit(employee, working_date, punch) -> None:
@@ -114,10 +134,13 @@ def _process_and_audit(employee, working_date, punch) -> None:
     )
 
 
-def _drift_note(summary, authorization, link: AutoOfficialLink, working_date: date) -> str:
+def _drift_note(summary, authorization, link: AutoOfficialLink, working_date: date, last_out_sequence: int = 1) -> str:
     """'' when the official punch still matches what the automatic summary says now."""
     if summary is None or authorization is None:
         return 'SUMMARY_MISSING'
+    if (link.punch_type == IN and link.sequence > 1) or (link.punch_type == OUT and link.sequence < last_out_sequence):
+        # a break exit or return: its exact time is not kept in the summary, so any change to the day's result since it was written is flagged
+        return '' if summary.result_hash == link.summary_hash else 'SUMMARY_CHANGED_AFTER_WRITE'
     if link.punch_type == IN:
         expected = live_bridge._official_in_time(summary, authorization, working_date)
         return '' if expected == link.punch.punched_at else 'IN_TIME_CHANGED'
@@ -131,8 +154,10 @@ def detect_drift(employee, working_date: date) -> int:
     summary = AutoDailySummary.objects.filter(employee=employee, working_date=working_date).first()
     authorization = AutoDailyAuthorization.objects.filter(employee=employee, working_date=working_date).first()
     flagged = 0
-    for link in AutoOfficialLink.objects.filter(employee=employee, working_date=working_date).select_related('punch'):
-        note = _drift_note(summary, authorization, link, working_date)
+    links = list(AutoOfficialLink.objects.filter(employee=employee, working_date=working_date).select_related('punch'))
+    last_out_sequence = max((link.sequence for link in links if link.punch_type == OUT), default=1)
+    for link in links:
+        note = _drift_note(summary, authorization, link, working_date, last_out_sequence)
         if note and not link.drift_detected_at:
             link.drift_detected_at, link.drift_note = timezone.now(), note
             link.save(update_fields=['drift_detected_at', 'drift_note', 'updated_at'])

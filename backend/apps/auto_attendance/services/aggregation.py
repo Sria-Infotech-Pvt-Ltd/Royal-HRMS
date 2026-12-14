@@ -49,15 +49,19 @@ def summary_fields(summary, branch_id) -> dict:
     }
 
 
-def calculate_day(employee_id, working_date: date):
-    """Run the engine for one day. Returns (engine_summary, branch_id) or None when there is nothing to calculate."""
-    now = timezone.now()
-    built = build_input(employee_id, working_date, now)
+def calculate_day_result(employee_id, working_date: date):
+    """Run the engine for one day. Returns (full engine result with intervals, branch_id) or None when there is nothing to calculate."""
+    built = build_input(employee_id, working_date, timezone.now())
     if built is None:
         return None
     calculation_input, branch_id = built
-    result = calculate_daily_attendance(calculation_input)
-    return result.summaries[0], branch_id
+    return calculate_daily_attendance(calculation_input), branch_id
+
+
+def calculate_day(employee_id, working_date: date):
+    """Run the engine for one day. Returns (engine_summary, branch_id) or None when there is nothing to calculate."""
+    calculated = calculate_day_result(employee_id, working_date)
+    return None if calculated is None else (calculated[0].summaries[0], calculated[1])
 
 
 def _claim(owner: str):
