@@ -26,7 +26,7 @@ You are building the phone side (Flutter UI + native Kotlin Android worker) of *
 1. `GET config/` returns `feature`: `ENABLED` (carries `office{officeId, officeConfigVersion, latitude, longitude, radiusMeters, name, timezone}`, `employeeUid`, `projectId`, `environment`, `reminders` policy, `mode`), `NOT_ENABLED`, `BRANCH_GEOFENCE_NOT_CONFIGURED`, or any other value meaning "not available". For anything except `ENABLED`, show a short message and stop background work.
 2. `GET today/` returns `attendance` as one of: `DEVICE_ENROLLMENT_REQUIRED`, `DEVICE_UNAUTHORIZED`, `WAITING_FOR_ARRIVAL`, `VERIFICATION_PENDING`, `VERIFIED_INSIDE`, `VERIFIED_OUTSIDE`, `NEEDS_REVIEW`, `INCOMPLETE_ATTENDANCE`, `COMPLETED`, `NOT_APPLICABLE`, `GEOFENCE_NOT_CONFIGURED`. Also `dailyAuthorization`, `summary` (seconds worked, first/last times), `device`, `serverTime`. Drive the home card from this; poll or refresh on open.
 3. `GET timeline/?date=YYYY-MM-DD` (own evidence) and `GET summaries/` (own daily summaries, paged): history screens.
-4. Recovery (forgot/failed detection): `GET recovery/`, `POST recovery/` (`workingDate`, `kind` = ADD_EVENT | CORRECT_TIME | EXCLUDE_EVENT, `payload`, `reason`), approvals `GET recovery/approvals/`, `POST recovery/<id>/decision/` (`approve`, `remarks`, `basisRevision`), `POST recovery/<id>/cancel/`. The `payload` shapes per kind are not documented here: get them from the backend team before building this screen. Do this screen last.
+4. Recovery (forgot/failed detection): `GET recovery/`, `POST recovery/` (`workingDate`, `kind` = ADD_EVENT | CORRECT_TIME | EXCLUDE_EVENT, `payload`, `reason`), approvals `GET recovery/approvals/`, `POST recovery/<id>/decision/` (`approve`, `remarks`, `basisRevision`), `POST recovery/<id>/cancel/`. The exact request and payload shapes are in section 11. Do this screen last.
 
 ### 4. Device trust (one-time enrollment, then every sign-in)
 Key: create an ECDSA **P-256** key in the Android Keystore (non-exportable; hardware-backed where possible). Public key = **SPKI DER**, sent base64. **Fingerprint** = SHA-256 of the SPKI DER bytes, lowercase hex (64 chars). Signatures are **ECDSA with SHA-256, DER encoded**, sent base64.
@@ -78,10 +78,46 @@ Local notifications only (no push service exists). Use the `reminders` policy fr
 ### 9. What you must get from the backend/owner before you can finish
 - `projectId`, `environment` (production or emulator) and `appId` values for each build.
 - Written approval that `device/token/` may return its token in the response body (until then the server answers `DEVICE_TOKEN_DISABLED`).
-- The recovery `payload` shapes.
 - Confirmation of the enrollment-code process with HR.
 
 ### 10. Reference material (read-only, in the repo)
 `backend/geo_reference/aira_django_geo_reference/`: `device_security/` (Kotlin key, signing and batch proof code), `android_contracts/` (Kotlin and Dart models, queue and sync engine), `geofencing/`, `test_vectors/` (the published crypto vector), `documentation/`. It was written for a Firebase backend; the Firebase sign-in parts are replaced by the `AiraDevice` token and the endpoints above. Where the two differ, this prompt and the backend code win.
+
+### 11. Recovery requests: exact contract
+Use this when the employee's phone missed an arrival or exit, recorded a wrong time, or recorded an event that should not count. The request goes through the employee's normal approval chain (the same first and second approvers as other attendance corrections). Approval only fixes the Smart Geo summary of that day. It does not rewrite raw evidence, and official attendance is handled by HR as usual.
+
+**Create:** `POST recovery/` with exactly these fields (unknown fields are rejected with HTTP 400):
+```
+{ "workingDate": "YYYY-MM-DD", "kind": "ADD_EVENT" | "CORRECT_TIME" | "EXCLUDE_EVENT",
+  "payload": { ... see below ... }, "reason": "3 to 300 characters" }
+```
+Payload per kind (times are UTC milliseconds; extra keys inside `payload` are dropped, not stored):
+- `ADD_EVENT`, for a missed arrival or exit: `{ "type": "CHECK_IN" | "CHECK_OUT", "detectedAtMs": <positive integer> }`
+- `CORRECT_TIME`, for a wrong time on a real event: `{ "eventId": "<event id>", "detectedAtMs": <positive integer> }`
+- `EXCLUDE_EVENT`, for an event that should not count: `{ "eventId": "<event id>" }`
+
+`eventId` is the `id` of an event returned by `GET timeline/?date=YYYY-MM-DD`. Let the employee pick the event from that list. Do not let them type an id.
+
+Rules checked when you submit (all return HTTP 400 with `data.code`):
+- `INVALID_CORRECTION`: wrong or missing payload fields, an unknown `type`, a time that is not a positive whole number, or a time more than 2 days away from the working date.
+- `INVALID_DATE`: the date is in the future or more than 31 days back.
+- `INVALID_REASON`: the reason is shorter than 3 or longer than 300 characters.
+- `INVALID_REQUEST`: the kind is not allowed (only the three above; `ACKNOWLEDGE` and `REVERSE` are HR-only) or Smart Geo is not enabled for the employee.
+
+Success is HTTP 201 and `data` is a request object:
+```
+{ "id", "employeeId", "workingDate", "kind", "payload", "reason", "status",
+  "basisRevision", "l1Status", "l2Status", "createdAt", "decidedAt" }
+```
+`status` is `pending` (waiting for the first approver), `l2_pending` (waiting for the second), `approved`, `rejected` or `cancelled`. The employee never sends `basisRevision`; the server records it. Do not show it.
+
+**List own requests:** `GET recovery/` (paged, newest first). **Cancel:** `POST recovery/<id>/cancel/` with no body, allowed only while `pending` or `l2_pending`. A decided request returns HTTP 409 `ALREADY_DECIDED`; someone else's or an unknown id returns 404.
+
+**Approver screens (only for users who are an assigned approver):**
+- `GET recovery/approvals/` lists requests waiting for the signed-in approver at their stage.
+- `POST recovery/<id>/decision/` with `{ "approve": true | false, "remarks": "up to 300 characters, optional", "basisRevision": "<32 hex>, optional" }`. Leave `basisRevision` out; the server uses the one recorded on the request.
+- Errors: `NOT_AUTHORIZED` (403: not your stage, your own request, or the second approver is the same person as the first), `ALREADY_DECIDED` (409), `REVISION_CONFLICT` (409: the day changed after the request was made, so show "This day changed, ask the employee to submit again"), `NOT_FOUND` (404).
+
+After approval, the day's summary is recalculated within a few minutes. Refresh `today/` or `summaries/` to show it. If the employee is on LIVE mode, official attendance may differ from the corrected summary until HR resolves it; show the server's `officialAttendanceNotice` and do not promise an official change.
 
 ## END OF PROMPT

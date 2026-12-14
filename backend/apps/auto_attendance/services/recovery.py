@@ -52,6 +52,7 @@ def create_request(employee, *, working_date, kind, payload, reason) -> AutoCorr
     if working_date > today or working_date < today - timedelta(days=MAX_LOOKBACK_DAYS):
         raise AutoApiError('INVALID_DATE', f'Requests can cover the last {MAX_LOOKBACK_DAYS} days only.', 400)
     clean = corrections._validate_payload(kind, payload)
+    corrections._check_time_in_day(clean, working_date)   # refuse now what approval would refuse later
     reason = (reason or '').strip()
     if not corrections.MIN_REASON <= len(reason) <= corrections.MAX_REASON:
         raise AutoApiError('INVALID_REASON', 'A reason of 3 to 300 characters is required.', 400)
