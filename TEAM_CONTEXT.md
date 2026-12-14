@@ -7427,3 +7427,6 @@ Tests: `tests_push.py` (22). Existing AIRA files touched: `config/settings.py` (
 - HR list: `GET admin/attestation/`. Tests: `tests_attestation.py` (18). Mobile contract: MOBILE_TEAM_PROMPT.md section 15.
 - Overnight regression for d54566be: 1224 tests OK (5 skipped).
 - Not built: Play Integrity, revocation check.
+
+### Smart Geo: D1 decided (2026-12-14)
+- Owner decision: official IN time = arrival at the premises (first observed entry), day counts from then. Rule `live_in_time_mode` (default `arrival`; `arrival_within_window` restores the old window behaviour). Face check still required that day. 117 related tests pass; full regression with attestation: 1242 OK, 5 skipped.

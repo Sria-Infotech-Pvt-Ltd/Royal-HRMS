@@ -51,11 +51,13 @@ def _manual_side_exists(employee, working_date: date) -> bool:
 
 
 def _official_in_time(summary: AutoDailySummary, authorization: AutoDailyAuthorization, working_date: date) -> datetime:
-    """Decision D1 (recommended): the observed arrival when the face check came within the window after it, else the verification time."""
-    window = timedelta(minutes=rules.get('live_arrival_window_minutes'))
+    """Decision D1 (owner, 2026-12-14): the day counts from the arrival at the premises. Rule `live_in_time_mode`
+    can restore the window behaviour: arrival only when the face check followed within the window, else the verification time."""
     verified_at = authorization.verified_at
     arrival = summary.first_observed_at
-    if arrival and arrival <= verified_at and verified_at - arrival <= window:
+    always = rules.get('live_in_time_mode') == 'arrival'
+    window = timedelta(minutes=rules.get('live_arrival_window_minutes'))
+    if arrival and arrival <= verified_at and (always or verified_at - arrival <= window):
         if timezone.localtime(arrival).date() == working_date:
             return arrival
     return verified_at

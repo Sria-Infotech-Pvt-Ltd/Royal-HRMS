@@ -60,8 +60,17 @@ class WriteTests(BridgeBase):
         live_bridge.write_in_punch(self.user, self.day)
         self.assertEqual(self.official().get().punched_at, self.at(8, 50))     # arrived 08:50, verified 09:00
 
-    @override_settings(AUTO_ATTENDANCE_LIVE_ARRIVAL_WINDOW_MINUTES=5)
-    def test_in_time_is_verification_time_when_verified_late(self):
+    def test_in_time_is_arrival_even_when_verified_late_by_default(self):
+        with override_settings(AUTO_ATTENDANCE_LIVE_ARRIVAL_WINDOW_MINUTES=5):
+            live_bridge.write_in_punch(self.user, self.day)
+        self.assertEqual(self.official().get().punched_at, self.at(8, 50))     # owner decision D1: counts from arrival
+
+    def test_window_mode_uses_verification_time_when_verified_late(self):
+        from apps.auto_attendance.models import AutoAttendanceRules
+        from apps.auto_attendance.services import rules
+        self.addCleanup(rules.clear_cache)
+        AutoAttendanceRules.objects.update_or_create(pk=1, defaults={'values': {'live_in_time_mode': 'arrival_within_window', 'live_arrival_window_minutes': 5}})
+        rules.clear_cache()
         live_bridge.write_in_punch(self.user, self.day)
         self.assertEqual(self.official().get().punched_at, self.at(9, 0))
 

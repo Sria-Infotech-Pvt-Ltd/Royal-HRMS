@@ -129,7 +129,7 @@ How long a verification stays valid is **not decided here** (default in this des
 
 | # | Decision | Recommendation |
 |---|---|---|
-| D1 | Official IN time: arrival time or verification time? | Use the **observed arrival time** when the face check happens within 60 minutes of it (configurable), otherwise the verification time. Avoids marking people late for being slow to open the app, but stops "verify at 6 pm, arrived at 9". |
+| D1 | Official IN time: arrival time or verification time? | **Decided by the owner (2026-12-14): the day counts from the arrival at the premises.** The face check is still required that day. The rule `live_in_time_mode` can go back to `arrival_within_window` (arrival only if the face check follows within `live_arrival_window_minutes`, else the verification time). |
 | D2 | Mid-day exits and returns, and when OUT appears | Write one IN and one OUT at day close; collapse breaks; outside time is not deducted. If HR wants outside time deducted, it needs a separate policy and the pair-writing mode (cap must allow). | **Built (2026-12-14): rule `live_break_mode` = `collapse` (default) or `pairs`; pairs are written at day close, see section 4.2a.** 
 | D3 | May a daily verification cover automatic punches? | Yes, behind an explicit flag, off by default. Without it LIVE stays off. |
 | D4 | Manual versus automatic on the same day | **Manual wins** (section 5). |

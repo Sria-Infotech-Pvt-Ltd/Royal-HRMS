@@ -70,6 +70,8 @@ CATALOGUE: dict[str, Rule] = {
     'direct_correction_lookback_days': _int('Corrections', 'Days back HR can correct directly', 31, 1, 90),
     'parity_max_days': _int('Corrections', 'Longest range of the parity report (days)', 92, 7, 366),
     # LIVE bridge
+    'live_in_time_mode': Rule('Live mode', 'Official IN time: always the arrival at the premises, or the arrival only when the face check follows within the window',
+                              'arrival', 'choice', choices=('arrival', 'arrival_within_window')),
     'live_arrival_window_minutes': _int('Live mode', 'Face check this close to arrival uses the arrival time (minutes)', 60, 0, 240,
                                        'AUTO_ATTENDANCE_LIVE_ARRIVAL_WINDOW_MINUTES'),
     'parity_tolerance_minutes': _int('Live mode', 'Difference treated as a match in the parity report (minutes)', 15, 0, 120,
