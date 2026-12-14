@@ -2145,3 +2145,325 @@ class ManagerReportingHierarchyTests(TestCase):
         self.assertEqual(resp.status_code, 400)
         self.employee.refresh_from_db()
         self.assertEqual(self.employee.role_id, self.employee_role.pk)
+
+
+class EmailTemplateCategoryManagementTests(TestCase):
+    """Email template category management (Settings → Email Templates).
+
+    settings.edit holders — including a Branch Admin whose role has it — may
+    add categories, rename a custom category's display name (its code is
+    permanent, because EmailTemplate.template_type stores the code) and delete
+    a custom category no template uses. Built-ins can't be renamed or deleted,
+    and names / codes are unique case-insensitively. The list returns every
+    category on one page.
+    """
+
+    LIST = 'email-template-category-list'
+    DETAIL = 'email-template-category-detail'
+
+    def setUp(self):
+        from apps.accounts.models import EmailTemplateCategory
+        cache.clear()
+        self.client = APIClient()
+        editor_role = make_role('settings_editor_category_test', permission_codenames=['settings.view', 'settings.edit'])
+        make_user('editor.cat@test.com', role=editor_role, employee_id='EMPCAT001', full_name='Settings Editor')
+        branch_admin_role = make_role(
+            'branch_admin_category_test', permission_codenames=['settings.view', 'settings.edit', 'employees.view'],
+        )
+        make_user('branchadmin.cat@test.com', role=branch_admin_role, employee_id='EMPCAT002',
+                  full_name='Branch Admin', branch='Mumbai HQ')
+        viewer_role = make_role('settings_viewer_category_test', permission_codenames=['settings.view'])
+        make_user('viewer.cat@test.com', role=viewer_role, employee_id='EMPCAT003', full_name='Settings Viewer')
+
+        self.builtin, _ = EmailTemplateCategory.objects.get_or_create(
+            name='zz_builtin_cat_test', defaults={'display_name': 'ZZ Builtin Test', 'is_builtin': True, 'order': 99},
+        )
+        _login(self.client, 'editor.cat@test.com')
+
+    def _create(self, name, display_name):
+        return self.client.post(reverse(self.LIST), {'name': name, 'display_name': display_name}, format='json')
+
+    def _detail(self, pk):
+        return reverse(self.DETAIL, args=[pk])
+
+    # ── create ────────────────────────────────────────────────────────────────
+    def test_create_custom_category(self):
+        resp = self._create('birthday_wishes_test', 'Birthday Wishes Test')
+        self.assertEqual(resp.status_code, 201, resp.data)
+        self.assertEqual(resp.data['data']['name'], 'birthday_wishes_test')
+        self.assertEqual(resp.data['data']['display_name'], 'Birthday Wishes Test')
+        self.assertFalse(resp.data['data']['is_builtin'])
+
+    def test_create_cannot_mark_itself_builtin(self):
+        resp = self.client.post(reverse(self.LIST), {
+            'name': 'sneaky_builtin_test', 'display_name': 'Sneaky Builtin', 'is_builtin': True,
+        }, format='json')
+        self.assertEqual(resp.status_code, 201, resp.data)
+        self.assertFalse(resp.data['data']['is_builtin'])
+
+    def test_create_rejects_invalid_code(self):
+        resp = self._create('Bad Code!', 'Bad Code')
+        self.assertEqual(resp.status_code, 400)
+
+    def test_duplicate_code_rejected_case_insensitively(self):
+        self.assertEqual(self._create('payroll_extra_test', 'Payroll Extra').status_code, 201)
+        resp = self._create('PAYROLL_EXTRA_TEST', 'Another Name')
+        self.assertEqual(resp.status_code, 400)
+
+    def test_duplicate_display_name_rejected_case_insensitively(self):
+        self.assertEqual(self._create('onboarding_extra_test', 'Onboarding Extra').status_code, 201)
+        resp = self._create('onboarding_extra_two_test', '  onboarding   EXTRA ')
+        self.assertEqual(resp.status_code, 400)
+        self.assertIn('already exists', resp.data['message'])
+
+    def test_display_name_clashing_with_builtin_rejected(self):
+        resp = self._create('another_code_test', 'zz builtin test')
+        self.assertEqual(resp.status_code, 400)
+
+    # ── rename ────────────────────────────────────────────────────────────────
+    def test_rename_changes_display_name_only(self):
+        pk = self._create('rename_me_test', 'Rename Me').data['data']['id']
+        resp = self.client.patch(self._detail(pk), {'display_name': 'Renamed Category'}, format='json')
+        self.assertEqual(resp.status_code, 200, resp.data)
+        self.assertEqual(resp.data['data']['display_name'], 'Renamed Category')
+        self.assertEqual(resp.data['data']['name'], 'rename_me_test')
+
+    def test_rename_cannot_change_code(self):
+        pk = self._create('fixed_code_test', 'Fixed Code').data['data']['id']
+        resp = self.client.patch(self._detail(pk), {'name': 'new_code_test'}, format='json')
+        self.assertEqual(resp.status_code, 400)
+        resp = self.client.put(self._detail(pk), {'name': 'new_code_test', 'display_name': 'X'}, format='json')
+        self.assertEqual(resp.status_code, 400)
+        from apps.accounts.models import EmailTemplateCategory
+        self.assertEqual(EmailTemplateCategory.objects.get(pk=pk).name, 'fixed_code_test')
+
+    def test_rename_to_existing_display_name_rejected(self):
+        self._create('first_cat_test', 'First Cat')
+        pk = self._create('second_cat_test', 'Second Cat').data['data']['id']
+        resp = self.client.patch(self._detail(pk), {'display_name': 'FIRST cat'}, format='json')
+        self.assertEqual(resp.status_code, 400)
+
+    def test_rename_keeping_own_name_with_new_case_is_allowed(self):
+        pk = self._create('case_only_test', 'Case Only').data['data']['id']
+        resp = self.client.patch(self._detail(pk), {'display_name': 'CASE ONLY'}, format='json')
+        self.assertEqual(resp.status_code, 200, resp.data)
+
+    def test_rename_keeps_template_association(self):
+        from apps.accounts.models import EmailTemplate
+        pk = self._create('linked_cat_test', 'Linked Cat').data['data']['id']
+        EmailTemplate.objects.create(name='linked_tpl_test', display_name='Linked', template_type='linked_cat_test',
+                                     subject='S', body='B')
+        self.client.patch(self._detail(pk), {'display_name': 'Linked Renamed'}, format='json')
+        self.assertEqual(EmailTemplate.objects.get(name='linked_tpl_test').template_type, 'linked_cat_test')
+
+    # ── built-in protection ───────────────────────────────────────────────────
+    def test_builtin_cannot_be_renamed(self):
+        resp = self.client.patch(self._detail(self.builtin.pk), {'display_name': 'Hacked'}, format='json')
+        self.assertEqual(resp.status_code, 403)
+        self.builtin.refresh_from_db()
+        self.assertEqual(self.builtin.display_name, 'ZZ Builtin Test')
+
+    def test_builtin_cannot_be_deleted(self):
+        resp = self.client.delete(self._detail(self.builtin.pk))
+        self.assertEqual(resp.status_code, 403)
+        from apps.accounts.models import EmailTemplateCategory
+        self.assertTrue(EmailTemplateCategory.objects.filter(pk=self.builtin.pk).exists())
+
+    # ── delete ────────────────────────────────────────────────────────────────
+    def test_delete_unused_custom_category(self):
+        pk = self._create('unused_cat_test', 'Unused Cat').data['data']['id']
+        resp = self.client.delete(self._detail(pk))
+        self.assertEqual(resp.status_code, 200, resp.data)
+        self.assertIn('deleted successfully', resp.data['message'])
+
+    def test_delete_blocked_while_templates_use_it(self):
+        from apps.accounts.models import EmailTemplate, EmailTemplateCategory
+        pk = self._create('used_cat_test', 'Used Cat').data['data']['id']
+        EmailTemplate.objects.create(name='used_tpl_test', display_name='Used', template_type='used_cat_test',
+                                     subject='S', body='B')
+        resp = self.client.delete(self._detail(pk))
+        self.assertEqual(resp.status_code, 409)
+        self.assertTrue(EmailTemplateCategory.objects.filter(pk=pk).exists())
+        self.assertEqual(EmailTemplate.objects.get(name='used_tpl_test').template_type, 'used_cat_test')
+
+    # ── list ──────────────────────────────────────────────────────────────────
+    def test_list_returns_every_category_without_page_cap(self):
+        from apps.accounts.models import EmailTemplateCategory
+        EmailTemplateCategory.objects.bulk_create([
+            EmailTemplateCategory(name=f'bulk_cat_{i:03d}_test', display_name=f'Bulk Cat {i:03d}') for i in range(120)
+        ])
+        resp = self.client.get(reverse(self.LIST))
+        self.assertEqual(resp.status_code, 200)
+        data = resp.data['data']
+        total = EmailTemplateCategory.objects.count()
+        self.assertEqual(data['count'], total)
+        self.assertEqual(len(data['results']), total)
+        self.assertEqual(data['total_pages'], 1)
+
+    def test_list_reports_template_count(self):
+        from apps.accounts.models import EmailTemplate
+        self._create('counted_cat_test', 'Counted Cat')
+        EmailTemplate.objects.create(name='counted_tpl_test', display_name='C', template_type='counted_cat_test',
+                                     subject='S', body='B')
+        results = self.client.get(reverse(self.LIST)).data['data']['results']
+        row = next(r for r in results if r['name'] == 'counted_cat_test')
+        self.assertEqual(row['template_count'], 1)
+
+    # ── permissions ───────────────────────────────────────────────────────────
+    def test_user_without_settings_edit_cannot_manage(self):
+        pk = self._create('perm_cat_test', 'Perm Cat').data['data']['id']
+        viewer = APIClient()
+        _login(viewer, 'viewer.cat@test.com')
+        self.assertEqual(viewer.post(reverse(self.LIST), {'name': 'nope_test', 'display_name': 'Nope'}, format='json').status_code, 403)
+        self.assertEqual(viewer.patch(self._detail(pk), {'display_name': 'Nope'}, format='json').status_code, 403)
+        self.assertEqual(viewer.delete(self._detail(pk)).status_code, 403)
+        self.assertEqual(viewer.put(self._detail(pk), {'name': 'perm_cat_test', 'display_name': 'Nope'}, format='json').status_code, 403)
+        from apps.accounts.models import EmailTemplateCategory
+        self.assertEqual(EmailTemplateCategory.objects.get(pk=pk).display_name, 'Perm Cat')
+
+    def test_settings_view_user_can_read_categories_with_display_names(self):
+        self._create('readable_cat_test', 'Readable Cat')
+        viewer = APIClient()
+        _login(viewer, 'viewer.cat@test.com')
+        resp = viewer.get(reverse(self.LIST))
+        self.assertEqual(resp.status_code, 200, resp.data)
+        row = next(r for r in resp.data['data']['results'] if r['name'] == 'readable_cat_test')
+        self.assertEqual(row['display_name'], 'Readable Cat')
+        self.assertEqual(viewer.get(self._detail(row['id'])).status_code, 200)
+
+    def test_user_without_settings_permissions_cannot_read_categories(self):
+        role = make_role('no_settings_category_test', permission_codenames=['employees.view'])
+        make_user('nosettings.cat@test.com', role=role, employee_id='EMPCAT004', full_name='No Settings')
+        other = APIClient()
+        _login(other, 'nosettings.cat@test.com')
+        self.assertEqual(other.get(reverse(self.LIST)).status_code, 403)
+        self.assertEqual(other.get(self._detail(self.builtin.pk)).status_code, 403)
+
+    def test_unauthenticated_cannot_manage(self):
+        anon = APIClient()
+        self.assertIn(anon.post(reverse(self.LIST), {'name': 'anon_test', 'display_name': 'Anon'}, format='json').status_code, (401, 403))
+
+    def test_branch_admin_with_settings_edit_can_manage(self):
+        ba = APIClient()
+        _login(ba, 'branchadmin.cat@test.com')
+        resp = ba.post(reverse(self.LIST), {'name': 'branch_cat_test', 'display_name': 'Branch Cat'}, format='json')
+        self.assertEqual(resp.status_code, 201, resp.data)
+        pk = resp.data['data']['id']
+        self.assertEqual(ba.patch(self._detail(pk), {'display_name': 'Branch Cat 2'}, format='json').status_code, 200)
+        self.assertEqual(ba.delete(self._detail(pk)).status_code, 200)
+
+    # ── tenant isolation ──────────────────────────────────────────────────────
+    def test_categories_are_stored_per_tenant_schema(self):
+        """Categories live in each tenant's own schema (apps.accounts is a TENANT_APP), so a
+        category created here exists only in this tenant's table, never in public/shared."""
+        from django.db import connection
+        from config.test_runner import TEST_SCHEMA_NAME
+        self._create('tenant_scoped_test', 'Tenant Scoped')
+        self.assertEqual(connection.schema_name, TEST_SCHEMA_NAME)
+        with connection.cursor() as cur:
+            cur.execute(
+                "SELECT table_schema FROM information_schema.tables WHERE table_name = 'hrms_email_template_categories'"
+            )
+            schemas = {row[0] for row in cur.fetchall()}
+            self.assertNotIn('public', schemas)
+            self.assertIn(TEST_SCHEMA_NAME, schemas)
+            cur.execute(
+                f'SELECT COUNT(*) FROM "{TEST_SCHEMA_NAME}".hrms_email_template_categories WHERE name = %s',
+                ['tenant_scoped_test'],
+            )
+            self.assertEqual(cur.fetchone()[0], 1)
+
+
+class EmailTemplateCategoryTenantIsolationTests(TestCase):
+    """Two real companies (the shared test tenant plus a second one created and
+    migrated here, as CompanyOnboardingEmailUnaffectedTests does): each sees and
+    manages only its own categories, and the same code may exist in both."""
+
+    OTHER_CODE = 'CATISOB'
+    OTHER_SCHEMA = 'tenant_catisob_test'
+    FOREIGN_PK = 987654   # a pk that exists only in the other company
+
+    @classmethod
+    def setUpClass(cls):
+        # The second company's schema is created (and migrated) BEFORE TestCase opens its
+        # class transaction — Postgres can't migrate a schema inside one — and dropped after.
+        from django_tenants.utils import get_public_schema_name, schema_context
+        from apps.accounts.models import EmailTemplateCategory
+        from apps.tenants.models import ALL_MODULES, Client as ClientModel
+        with schema_context(get_public_schema_name()):
+            stale = ClientModel.objects.filter(company_code=cls.OTHER_CODE).first()
+            if stale:                       # left over from an interrupted --keepdb run
+                stale.delete(force_drop=True)
+            cls.other = ClientModel(
+                schema_name=cls.OTHER_SCHEMA, company_code=cls.OTHER_CODE,
+                company_name='Category Isolation Co', enabled_modules=list(ALL_MODULES), is_active=True,
+            )
+            cls.other.save()   # auto_create_schema=True: creates and migrates the second company's schema
+        try:
+            with cls.other:
+                role = make_role('editor_category_iso_b', permission_codenames=['settings.view', 'settings.edit'])
+                make_user('editor.iso@test.com', role=role, employee_id='EMPISOB01', full_name='Editor B')
+                EmailTemplateCategory.objects.create(pk=cls.FOREIGN_PK, name='other_company_only',
+                                                     display_name='Other Company Only')
+            super().setUpClass()
+        except Exception:
+            cls._drop_other()
+            raise
+
+    @classmethod
+    def tearDownClass(cls):
+        try:
+            super().tearDownClass()
+        finally:
+            cls._drop_other()
+
+    @classmethod
+    def _drop_other(cls):
+        from django_tenants.utils import get_public_schema_name, schema_context
+        with schema_context(get_public_schema_name()):
+            cls.other.delete(force_drop=True)
+
+    def setUp(self):
+        cache.clear()
+        role_a = make_role('editor_category_iso_a', permission_codenames=['settings.view', 'settings.edit'])
+        make_user('editor.iso@test.com', role=role_a, employee_id='EMPISOA01', full_name='Editor A')
+
+        self.a = APIClient()
+        _login(self.a, 'editor.iso@test.com')
+        self.b = APIClient()
+        resp = self.b.post(reverse('login'), {
+            'company_code': self.OTHER_CODE, 'email': 'editor.iso@test.com', 'password': 'TestPass123!',
+        }, format='json')
+        self.assertEqual(resp.status_code, 200, resp.data)
+
+    @staticmethod
+    def _names(client):
+        resp = client.get(reverse('email-template-category-list'))
+        assert resp.status_code == 200, resp.data
+        return {r['name'] for r in resp.data['data']['results']}
+
+    def test_each_company_sees_and_manages_only_its_own_categories(self):
+        from apps.accounts.models import EmailTemplateCategory
+        url = reverse('email-template-category-list')
+        self.assertEqual(self.a.post(url, {'name': 'company_a_only', 'display_name': 'Company A Only'},
+                                     format='json').status_code, 201)
+
+        self.assertIn('company_a_only', self._names(self.a))
+        self.assertNotIn('other_company_only', self._names(self.a))
+        self.assertIn('other_company_only', self._names(self.b))
+        self.assertNotIn('company_a_only', self._names(self.b))
+
+        # Company A can't read, rename or delete company B's category by id.
+        foreign = reverse('email-template-category-detail', args=[self.FOREIGN_PK])
+        self.assertEqual(self.a.get(foreign).status_code, 404)
+        self.assertEqual(self.a.patch(foreign, {'display_name': 'Taken Over'}, format='json').status_code, 404)
+        self.assertEqual(self.a.delete(foreign).status_code, 404)
+        with self.other:
+            self.assertEqual(EmailTemplateCategory.objects.get(pk=self.FOREIGN_PK).display_name, 'Other Company Only')
+
+    def test_duplicate_checks_are_per_company(self):
+        url = reverse('email-template-category-list')
+        body = {'name': 'shared_code', 'display_name': 'Shared Name'}
+        self.assertEqual(self.a.post(url, body, format='json').status_code, 201)
+        self.assertEqual(self.b.post(url, body, format='json').status_code, 201)
+        self.assertEqual(self.b.post(url, body, format='json').status_code, 400)

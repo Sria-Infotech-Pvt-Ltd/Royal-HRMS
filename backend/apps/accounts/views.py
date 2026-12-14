@@ -1967,8 +1967,23 @@ class SMTPTestEmailView(APIView):
 
 # ─── Email Templates ──────────────────────────────────────────────────────────
 
+class CanViewOrManageTemplateCategories(BasePermission):
+    """Read-only access (list / retrieve) for settings.view holders, so they see
+    proper category names; adding, renaming and deleting still need settings.edit
+    (CanManageRoles — includes a Branch Admin whose role holds it)."""
+    message = 'You do not have permission to manage email template categories.'
+
+    def has_permission(self, request, view) -> bool:
+        user = request.user
+        if not (user and user.is_authenticated):
+            return False
+        if request.method in ('GET', 'HEAD', 'OPTIONS'):
+            return _has_perm(user, 'settings.view') or can_edit_settings(user)
+        return CanManageRoles().has_permission(request, view)
+
+
 class EmailTemplateCategoryListCreateView(APIView):
-    permission_classes = [IsAuthenticated, CanManageRoles]
+    permission_classes = [IsAuthenticated, CanViewOrManageTemplateCategories]
 
     def get(self, request):
         cats = EmailTemplateCategory.objects.all()
@@ -1978,7 +1993,10 @@ class EmailTemplateCategoryListCreateView(APIView):
             .annotate(n=Count('id'))
             .values_list('template_type', 'n')
         )
-        page_obj, paginator = paginate(cats, request, default_page_size=50)
+        # Every category on one page by default (same envelope as before), so the template
+        # category dropdown and Manage Categories never miss any; ?page_size still works.
+        everything = max(cats.count(), 1)
+        page_obj, paginator = paginate(cats, request, default_page_size=everything, max_page_size=everything)
         return success(
             'Categories retrieved successfully.',
             data=paginated_data(
@@ -2005,7 +2023,7 @@ class EmailTemplateCategoryListCreateView(APIView):
 
 
 class EmailTemplateCategoryDetailView(APIView):
-    permission_classes = [IsAuthenticated, CanManageRoles]
+    permission_classes = [IsAuthenticated, CanViewOrManageTemplateCategories]
 
     def _get_category(self, pk: int) -> EmailTemplateCategory | None:
         try:

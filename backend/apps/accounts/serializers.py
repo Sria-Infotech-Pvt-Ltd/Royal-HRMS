@@ -320,6 +320,9 @@ class EmailTemplateCategorySerializer(serializers.ModelSerializer):
         model  = EmailTemplateCategory
         fields = ('id', 'name', 'display_name', 'is_builtin', 'order', 'template_count')
         read_only_fields = ('id', 'is_builtin', 'template_count')
+        # Uniqueness of the code is checked case-insensitively in validate_name (clear message);
+        # the database unique constraint still guards against a race (IntegrityError → 409).
+        extra_kwargs = {'name': {'validators': []}}
 
     def get_template_count(self, obj: EmailTemplateCategory) -> int:
         counts = self.context.get('template_counts')
@@ -328,11 +331,31 @@ class EmailTemplateCategorySerializer(serializers.ModelSerializer):
         return EmailTemplate.objects.filter(template_type=obj.name).count()
 
     def validate_name(self, value: str) -> str:
+        value = (value or '').strip()
+        if self.instance is not None:
+            # Templates refer to their category by this code — changing it would orphan them.
+            if value != self.instance.name:
+                raise serializers.ValidationError(
+                    'The category code cannot be changed after the category is created.')
+            return value
         if not _NAME_RE.match(value):
             raise serializers.ValidationError(
                 'Name must start with a letter and contain only lowercase letters, '
                 'digits, and underscores (e.g. birthday_wishes).'
             )
+        if EmailTemplateCategory.objects.filter(name__iexact=value).exists():
+            raise serializers.ValidationError(f'A category with the code "{value}" already exists.')
+        return value
+
+    def validate_display_name(self, value: str) -> str:
+        value = ' '.join((value or '').split())
+        if not value:
+            raise serializers.ValidationError('Enter a category name.')
+        others = EmailTemplateCategory.objects.filter(display_name__iexact=value)
+        if self.instance is not None:
+            others = others.exclude(pk=self.instance.pk)
+        if others.exists():
+            raise serializers.ValidationError(f'A category named "{value}" already exists.')
         return value
 
 

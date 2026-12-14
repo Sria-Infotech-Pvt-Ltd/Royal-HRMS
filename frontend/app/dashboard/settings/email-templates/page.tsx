@@ -6,10 +6,12 @@ import clientApi from "@/lib/clientApi";
 import { API } from "@/lib/api/endpoints";
 import { buildEmailPreview, type CompanyInfo } from "@/lib/emailPreview";
 import EditTemplateModal from "./_components/EditTemplateModal";
+import ManageCategoriesModal from "./_components/ManageCategoriesModal";
+import { usePermission } from "@/hooks/usePermission";
 import Modal from "@/components/Modal";
 import {
   EMAIL_TEMPLATES_BASE, EMAIL_TEMPLATE_CATEGORIES, emailTemplateDetail, emailTemplatePreview,
-  flattenTemplates, TYPE_META, catValue,
+  flattenTemplates, TYPE_META, catValue, categoriesFrom, categoryLabel,
   type ApiEmailTemplate, type ApiEmailTemplatesResponse, type ApiTemplateCategory, type TemplateForm,
 } from "./_data";
 
@@ -51,6 +53,8 @@ export default function EmailTemplatesPage() {
   const [loading,      setLoading]      = useState(true);
   const [error,        setError]        = useState<string | null>(null);
   const [categories,   setCategories]   = useState<ApiTemplateCategory[]>([]);
+  const [managingCats, setManagingCats] = useState(false);
+  const canEditSettings = usePermission("settings.edit");
 
   const [editing,        setEditing]        = useState<ApiEmailTemplate | null | "add">(null);
   const [viewing,        setViewing]        = useState<ApiEmailTemplate | null>(null);
@@ -132,9 +136,7 @@ export default function EmailTemplatesPage() {
   async function loadCategories() {
     try {
       const res  = await clientApi.get(EMAIL_TEMPLATE_CATEGORIES);
-      const data = res.data?.data ?? res.data;
-      const cats = Array.isArray(data) ? data : (Array.isArray(data?.results) ? data.results : []);
-      setCategories(cats);
+      setCategories(categoriesFrom(res.data));
     } catch { /* silently fall back */ }
   }
 
@@ -341,9 +343,16 @@ export default function EmailTemplatesPage() {
           <button className="btn btn-ghost" onClick={() => router.push("/dashboard/settings")} suppressHydrationWarning>
             <i className="ti ti-arrow-left" /> Back
           </button>
-          <button className="btn btn-filled btn-sm" onClick={() => setEditing("add")} suppressHydrationWarning>
-            <i className="ti ti-plus" /> Add Template
-          </button>
+          {canEditSettings && (
+            <button className="btn btn-ghost btn-sm" onClick={() => setManagingCats(true)} suppressHydrationWarning>
+              <i className="ti ti-category" /> Manage Categories
+            </button>
+          )}
+          {canEditSettings && (
+            <button className="btn btn-filled btn-sm" onClick={() => setEditing("add")} suppressHydrationWarning>
+              <i className="ti ti-plus" /> Add Template
+            </button>
+          )}
         </div>
       </div>
 
@@ -585,7 +594,7 @@ export default function EmailTemplatesPage() {
             const group = typeGroups[type];
             if (!group?.length) return null;
             const cat  = catByCode[type];
-            const meta = (TYPE_META as Record<string, { label: string; color: string; icon: string }>)[type] ?? { ...FALLBACK_META, label: cat?.name ?? type };
+            const meta = (TYPE_META as Record<string, { label: string; color: string; icon: string }>)[type] ?? { ...FALLBACK_META, label: cat ? categoryLabel(cat) : type };
             return (
               <div key={type}>
                 <div style={{ display: "flex", alignItems: "center", gap: 10, padding: "10px 16px", marginBottom: 12, background: meta.color, borderRadius: "var(--radius)" }}>
@@ -660,6 +669,16 @@ export default function EmailTemplatesPage() {
           saving={saving}
           onClose={() => setEditing(null)}
           onSave={isAddMode ? handleCreate : handleUpdate}
+          onCategoriesChanged={loadCategories}
+        />
+      )}
+
+      {/* Manage Categories */}
+      {managingCats && (
+        <ManageCategoriesModal
+          onClose={() => setManagingCats(false)}
+          onChanged={loadCategories}
+          notify={showToast}
         />
       )}
 

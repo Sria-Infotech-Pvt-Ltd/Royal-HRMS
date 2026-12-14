@@ -6,6 +6,7 @@ import {
   validateTemplateForm, EMPTY_TEMPLATE_FORM, toSlug, catValue,
   ATTACHMENT_ACCEPT_ATTR, fileKind, FILE_KIND_META, formatBytes,
   EMAIL_TEMPLATE_CATEGORIES, emailTemplateDetail, emailTemplateAttachmentDetail, parseAvailableVars,
+  CATEGORY_NAME_MAX, categoriesFrom, categoryCode, categoryError, categoryLabel, findCategory, matchesCategory,
   type ApiAttachment, type ApiEmailTemplate, type ApiTemplateCategory, type TemplateForm, type TemplateFormErrors,
 } from "../_data";
 
@@ -14,6 +15,8 @@ interface Props {
   saving:   boolean;
   onClose:  () => void;
   onSave:   (form: TemplateForm) => Promise<void>;
+  /** A category was added here — the page reloads its own list (group headings, Manage Categories). */
+  onCategoriesChanged?: () => void;
 }
 
 const TOOLBAR = [
@@ -37,7 +40,7 @@ const TOOLBAR = [
   { cmd: "removeFormat",        icon: "ti-clear-formatting", tip: "Clear format"  },
 ];
 
-export default function EditTemplateModal({ template, saving, onClose, onSave }: Props) {
+export default function EditTemplateModal({ template, saving, onClose, onSave, onCategoriesChanged }: Props) {
   const isAddMode = template === null;
 
   const [form,       setForm]       = useState<TemplateForm>(
@@ -51,6 +54,11 @@ export default function EditTemplateModal({ template, saving, onClose, onSave }:
   const [catSearch,          setCatSearch]          = useState("");
   const [catOpen,            setCatOpen]            = useState(false);
   const [catCreating,        setCatCreating]        = useState(false);
+  // Inline "+ Add Category": the name typed, and the last outcome (error, or a note once added/selected).
+  const [catAddOpen,         setCatAddOpen]         = useState(false);
+  const [catNewName,         setCatNewName]         = useState("");
+  const [catError,           setCatError]           = useState("");
+  const [catNote,            setCatNote]            = useState("");
   const [existingAttachments, setExistingAttachments] = useState<ApiAttachment[]>(
     !isAddMode ? (template.attachments ?? []) : []
   );
@@ -103,11 +111,8 @@ export default function EditTemplateModal({ template, saving, onClose, onSave }:
   useEffect(() => {
     setCatLoading(true);
     clientApi.get(EMAIL_TEMPLATE_CATEGORIES)
-      .then(res => {
-        const data = res.data.data ?? res.data;
-        setCategories(Array.isArray(data) ? data : []);
-      })
-      .catch(() => {})
+      .then(res => setCategories(categoriesFrom(res.data)))     // paginated envelope or plain list
+      .catch(e => setCatError(categoryError(e, "Couldn't load the categories.")))
       .finally(() => setCatLoading(false));
   }, []);
 
@@ -297,24 +302,52 @@ export default function EditTemplateModal({ template, saving, onClose, onSave }:
     setRemovedAttachmentIds(prev => [...prev, id]);
   }
 
-  async function handleCreateCategory() {
-    const displayName = catSearch.trim();
-    if (!displayName || catCreating) return;
+  // Only the category changes — everything else typed into the template form is kept.
+  function selectCategory(cat: ApiTemplateCategory) {
+    setForm(p => ({ ...p, template_type: catValue(cat) }));
+    setCatSearch(categoryLabel(cat));
+    setCatOpen(false);
+    setErrors(p => ({ ...p, template_type: undefined }));
+  }
+
+  async function reloadCategories(): Promise<ApiTemplateCategory[]> {
+    const res  = await clientApi.get(EMAIL_TEMPLATE_CATEGORIES);
+    const list = categoriesFrom(res.data);
+    setCategories(list);
+    return list;
+  }
+
+  /** Inline "+ Add Category": an existing one with the same name is selected instead of duplicated. */
+  async function handleCreateCategory(text: string) {
+    const displayName = text.trim().replace(/\s+/g, " ");
+    if (catCreating) return;
+    setCatError(""); setCatNote("");
+    if (!displayName) { setCatError("Enter a category name."); return; }
+    const existing = findCategory(categories, displayName);
+    if (existing) {
+      selectCategory(existing);
+      setCatAddOpen(false); setCatNewName("");
+      setCatNote(`“${categoryLabel(existing)}” already exists — it has been selected.`);
+      return;
+    }
+    const code = categoryCode(displayName);
+    if (!code) { setCatError("The name needs at least one English letter (A–Z)."); return; }
     setCatCreating(true);
     try {
-      const res = await clientApi.post(EMAIL_TEMPLATE_CATEGORIES, {
-        name:         toSlug(displayName),
-        display_name: displayName,
-      });
-      const newCat: ApiTemplateCategory = res.data.data ?? res.data;
-      const value = catValue(newCat);
-      setCategories(prev => [...prev, newCat]);
-      setForm(p => ({ ...p, template_type: value }));
-      setCatSearch(newCat.name);
-      setCatOpen(false);
-      setErrors(p => ({ ...p, template_type: undefined }));
-    } catch {
-      // leave dropdown open so user can retry
+      const res = await clientApi.post(EMAIL_TEMPLATE_CATEGORIES, { name: code, display_name: displayName });
+      const created: ApiTemplateCategory = res.data?.data ?? res.data;
+      let list: ApiTemplateCategory[] = [];
+      try { list = await reloadCategories(); } catch { /* keep the local list */ }
+      const fresh = list.find(c => c.id === created.id) ?? created;
+      if (!list.length) setCategories(prev => [...prev, fresh]);
+      selectCategory(fresh);
+      setCatAddOpen(false); setCatNewName("");
+      setCatNote(`Category “${categoryLabel(fresh)}” added and selected.`);
+      onCategoriesChanged?.();
+    } catch (e) {
+      setCatError(categoryError(e, "Couldn't add the category. Please try again."));
+      // Someone else may have added it meanwhile: refresh, so it can simply be picked.
+      try { await reloadCategories(); } catch { /* ignore */ }
     } finally {
       setCatCreating(false);
     }
@@ -474,10 +507,8 @@ export default function EditTemplateModal({ template, saving, onClose, onSave }:
                   </div>
 
                 ) : isAddMode ? (() => {
-                  const filtered   = catSearch.trim()
-                    ? categories.filter(c => c.name.toLowerCase().includes(catSearch.toLowerCase()))
-                    : categories;
-                  const exactMatch = categories.some(c => c.name.toLowerCase() === catSearch.trim().toLowerCase());
+                  const filtered   = categories.filter(c => matchesCategory(c, catSearch));
+                  const exactMatch = !!findCategory(categories, catSearch);
                   return (
                     <div style={{ position: "relative" }}>
                       {/* Input */}
@@ -523,40 +554,76 @@ export default function EditTemplateModal({ template, saving, onClose, onSave }:
                               return (
                                 <button key={cat.id} type="button"
                                   onMouseDown={e => e.preventDefault()}
-                                  onClick={() => {
-                                    setForm(p => ({ ...p, template_type: val }));
-                                    setCatSearch(cat.name);
-                                    setCatOpen(false);
-                                    setErrors(p => ({ ...p, template_type: undefined }));
-                                  }}
+                                  onClick={() => { selectCategory(cat); setCatError(""); setCatNote(""); }}
                                   style={{ display: "flex", alignItems: "center", gap: 8, width: "100%", padding: "8px 12px", background: isSelected ? "rgba(30,78,140,0.07)" : "none", border: "none", cursor: "pointer", fontSize: 13, color: "var(--on-bg)", textAlign: "left" }}
                                   onMouseEnter={e => { if (!isSelected) e.currentTarget.style.background = "var(--bg-low)"; }}
                                   onMouseLeave={e => { if (!isSelected) e.currentTarget.style.background = isSelected ? "rgba(30,78,140,0.07)" : "none"; }}>
                                   <i className="ti ti-check" style={{ fontSize: 12, color: "var(--primary)", visibility: isSelected ? "visible" : "hidden", flexShrink: 0 }} />
-                                  {cat.name}
+                                  {categoryLabel(cat)}
                                 </button>
                               );
                             })}
                           </div>
 
-                          {/* Create new */}
-                          {catSearch.trim() && !exactMatch && (
+                          {/* + Add Category — always offered: the typed name, or an empty inline form */}
+                          {!exactMatch && (
                             <div style={{ borderTop: filtered.length ? "1px solid var(--outline-v)" : "none" }}>
                               <button type="button"
                                 onMouseDown={e => e.preventDefault()}
-                                onClick={handleCreateCategory}
+                                onClick={() => {
+                                  if (catSearch.trim()) { void handleCreateCategory(catSearch); return; }
+                                  setCatOpen(false); setCatAddOpen(true); setCatError(""); setCatNote("");
+                                }}
                                 disabled={catCreating}
                                 style={{ display: "flex", alignItems: "center", gap: 7, width: "100%", padding: "8px 12px", background: "none", border: "none", cursor: catCreating ? "default" : "pointer", fontSize: 13, color: "var(--primary)", textAlign: "left", opacity: catCreating ? 0.65 : 1 }}
                                 onMouseEnter={e => { if (!catCreating) e.currentTarget.style.background = "rgba(30,78,140,0.06)"; }}
                                 onMouseLeave={e => { e.currentTarget.style.background = "none"; }}>
                                 {catCreating
                                   ? <><i className="ti ti-loader-2" style={{ fontSize: 13, animation: "spin 1s linear infinite" }} /> Creating…</>
-                                  : <><i className="ti ti-plus" style={{ fontSize: 13 }} /> Create &ldquo;{catSearch.trim()}&rdquo;</>
+                                  : catSearch.trim()
+                                    ? <><i className="ti ti-plus" style={{ fontSize: 13 }} /> Add category &ldquo;{catSearch.trim()}&rdquo;</>
+                                    : <><i className="ti ti-plus" style={{ fontSize: 13 }} /> Add Category</>
                                 }
                               </button>
                             </div>
                           )}
                         </div>
+                      )}
+
+                      {/* Inline "+ Add Category" form */}
+                      {catAddOpen && (
+                        <div style={{ display: "flex", gap: 6, marginTop: 6, alignItems: "center" }}>
+                          <input className="field-input" autoFocus autoComplete="off" suppressHydrationWarning
+                            placeholder="New category name, e.g. Birthday Wishes"
+                            maxLength={CATEGORY_NAME_MAX}
+                            value={catNewName}
+                            style={{ flex: 1 }}
+                            onChange={e => { setCatNewName(e.target.value); setCatError(""); }}
+                            onKeyDown={e => {
+                              if (e.key === "Enter") {
+                                e.preventDefault();
+                                if (catNewName.trim() && !catCreating) {
+                                  void handleCreateCategory(catNewName);
+                                }
+                              } else if (e.key === "Escape") {
+                                e.preventDefault(); e.stopPropagation();
+                                setCatAddOpen(false); setCatNewName(""); setCatError("");
+                              }
+                            }} />
+                          <button type="button" className="btn btn-filled btn-sm"
+                            disabled={!catNewName.trim() || catCreating}
+                            onClick={() => { void handleCreateCategory(catNewName); }}>
+                            {catCreating ? "Adding…" : "Add"}
+                          </button>
+                          <button type="button" className="btn btn-ghost btn-sm" disabled={catCreating}
+                            onClick={() => { setCatAddOpen(false); setCatNewName(""); setCatError(""); }}>
+                            Cancel
+                          </button>
+                        </div>
+                      )}
+                      {catError && <span className="field-error" role="alert">{catError}</span>}
+                      {catNote && !catError && (
+                        <span style={{ fontSize: 11.5, color: "var(--success, #15803d)", marginTop: 2, display: "block" }}>{catNote}</span>
                       )}
                     </div>
                   );
@@ -564,7 +631,7 @@ export default function EditTemplateModal({ template, saving, onClose, onSave }:
                   /* Edit mode — category locked, show read-only */
                   <select className="field-input" value={form.template_type} disabled suppressHydrationWarning
                     style={{ cursor: "default", color: form.template_type ? "var(--on-bg)" : "var(--outline)" }}>
-                    {categories.map(cat => <option key={cat.id} value={catValue(cat)}>{cat.name}</option>)}
+                    {categories.map(cat => <option key={cat.id} value={catValue(cat)}>{categoryLabel(cat)}</option>)}
                     {!categories.some(c => catValue(c) === form.template_type) && (
                       <option value={form.template_type}>{template?.template_type_display ?? form.template_type}</option>
                     )}

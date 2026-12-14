@@ -21,7 +21,11 @@ export interface ApiAttachment {
 
 export interface ApiTemplateCategory {
   id:    number;
-  name:  string;
+  name:  string;   // the permanent code templates refer to, e.g. "birthday_wishes"
+  display_name?:   string;
+  is_builtin?:     boolean;
+  order?:          number;
+  template_count?: number;
   code?: string;   // e.g. "document" | "notification" | "reminder" | "wish"
   slug?: string;
 }
@@ -142,6 +146,71 @@ export function validateTemplateForm(form: TemplateForm, isAdd: boolean): Templa
 
 export function catValue(cat: ApiTemplateCategory): string {
   return cat.code ?? cat.slug ?? cat.name.toLowerCase().replace(/\s+templates?$/i, "").trim();
+}
+
+// ─── Category helpers (dropdown, inline add, Manage Categories) ───────────────
+
+export const CATEGORY_NAME_MAX = 100;     // EmailTemplateCategory.display_name
+const CATEGORY_CODE_MAX = 50;             // EmailTemplateCategory.name
+
+export const categoryDetail = (id: number) => `${EMAIL_TEMPLATE_CATEGORIES}${id}/`;
+
+/** The category list from either response shape: a plain array or the paginated { results } envelope. */
+export function categoriesFrom(body: unknown): ApiTemplateCategory[] {
+  const data = (body as { data?: unknown })?.data ?? body;
+  if (Array.isArray(data)) return data as ApiTemplateCategory[];
+  const results = (data as { results?: unknown })?.results;
+  return Array.isArray(results) ? (results as ApiTemplateCategory[]) : [];
+}
+
+/** What users see: the display name (the code only when a category has none). */
+export function categoryLabel(cat: ApiTemplateCategory): string {
+  return cat.display_name?.trim() || cat.name;
+}
+
+/** The code a new category gets from its name ("" when the name has no usable letters). */
+export function categoryCode(displayName: string): string {
+  return toSlug(displayName).slice(0, CATEGORY_CODE_MAX).replace(/_+$/, "");
+}
+
+const fold = (s: string) => s.trim().replace(/\s+/g, " ").toLowerCase();
+
+/** An existing category with this name or code (case-insensitive), so it is selected instead of duplicated. */
+export function findCategory(categories: ApiTemplateCategory[], text: string): ApiTemplateCategory | undefined {
+  const t = fold(text);
+  if (!t) return undefined;
+  const code = categoryCode(text);
+  return categories.find(c => fold(categoryLabel(c)) === t || c.name.toLowerCase() === t
+                              || (!!code && c.name.toLowerCase() === code));
+}
+
+/** Dropdown filter: matches the display name or the code. */
+export function matchesCategory(cat: ApiTemplateCategory, text: string): boolean {
+  const t = fold(text);
+  return !t || fold(categoryLabel(cat)).includes(t) || cat.name.toLowerCase().includes(t);
+}
+
+/** A readable message from a failed category request. */
+export function categoryError(err: unknown, fallback: string): string {
+  // Handles both clientApi's normalised error ({ message, status, response.data.message }) and raw axios errors.
+  const e = err as { message?: string; status?: number; response?: { status?: number; data?: { message?: string } } } | null;
+  const status = e?.response?.status ?? e?.status;
+  const msg    = (e?.response?.data?.message ?? e?.message ?? "").trim();
+  if (/network error/i.test(msg)) return "Couldn't reach the server. Check your connection and try again.";
+  const generic = !msg || /^request failed with status code/i.test(msg) || msg === "An unexpected error occurred.";
+  if (!generic) return msg;
+  if (status === 403) return "You don't have permission to manage template categories.";
+  return fallback;
+}
+
+/** Why a category can't be renamed / deleted ("" = allowed). Built-ins are protected; in-use ones can't be deleted. */
+export function categoryLock(cat: ApiTemplateCategory, action: "rename" | "delete"): string {
+  if (cat.is_builtin) return "Built-in categories can't be renamed or deleted.";
+  if (action === "delete" && (cat.template_count ?? 0) > 0) {
+    const n = cat.template_count ?? 0;
+    return `${n} template${n === 1 ? " uses" : "s use"} this category — move or delete ${n === 1 ? "it" : "them"} first.`;
+  }
+  return "";
 }
 
 // ─── Type metadata ────────────────────────────────────────────────────────────
