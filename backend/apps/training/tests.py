@@ -334,6 +334,155 @@ class AssignmentTests(Base):
         self.assertEqual(self.api(self.hr).delete(url).status_code, 200)
 
 
+class AssignTabExistingAssignmentTests(Base):
+    """Assign tab: the picker marks who already has the course (with its status), the preview counts
+    eligible / already assigned / new for every mode without creating anything, and re-assigning
+    never touches an existing assignment's progress, attempts, score, status or due date."""
+
+    def picker(self, user, **params):
+        params.setdefault('course', str(self.course.pk))
+        return self.api(user).get(reverse('training-employee-picker'), params)
+
+    def preview(self, user, body):
+        return self.api(user).post(reverse('training-assign-preview', args=[self.course.pk]), body, format='json')
+
+    def rows(self, resp):
+        return {e['id']: e for e in resp.data['data']['employees']}
+
+    def test_picker_marks_existing_assignments_with_their_status(self):
+        self.assign(self.emp)
+        self.assign(self.emp2)
+        self.assign(self.mgr)
+        TrainingAssignment.objects.filter(employee=self.emp2).update(status=TrainingAssignment.STATUS_COMPLETED)
+        TrainingAssignment.objects.filter(employee=self.mgr).update(
+            status=TrainingAssignment.STATUS_ASSIGNED, due_date=timezone.localdate() - datetime.timedelta(days=1))
+        r = self.picker(self.hr)
+        self.assertEqual(r.status_code, 200)
+        rows = self.rows(r)
+        self.assertEqual(rows[str(self.emp.pk)]['assignment']['status'], 'assigned')
+        self.assertEqual(rows[str(self.emp2.pk)]['assignment']['status'], 'completed')
+        self.assertEqual(rows[str(self.mgr.pk)]['assignment']['status'], 'overdue')
+        self.assertIsNone(rows[str(self.hr.pk)]['assignment'])               # North HR: not assigned
+        data = r.data['data']
+        self.assertEqual(data['eligible_total'], 4)                           # North: HR, Mgr, Asha, Ravi
+        self.assertEqual(data['already_assigned_total'], 3)
+
+    def test_picker_reports_in_progress_and_failed(self):
+        self.assign(self.emp)
+        self.assign(self.emp2)
+        TrainingAssignment.objects.filter(employee=self.emp).update(status=TrainingAssignment.STATUS_IN_PROGRESS)
+        TrainingAssignment.objects.filter(employee=self.emp2).update(status=TrainingAssignment.STATUS_FAILED)
+        rows = self.rows(self.picker(self.hr))
+        self.assertEqual(rows[str(self.emp.pk)]['assignment']['status'], 'in_progress')
+        self.assertEqual(rows[str(self.emp2.pk)]['assignment']['status'], 'failed')
+
+    def test_picker_counts_only_this_course(self):
+        other = TrainingCourse.objects.create(title='Other course', created_by=self.hr)
+        self.assign(self.emp, course=other)
+        r = self.picker(self.hr)
+        self.assertIsNone(self.rows(r)[str(self.emp.pk)]['assignment'])
+        self.assertEqual(r.data['data']['already_assigned_total'], 0)
+
+    def test_picker_without_course_is_unchanged_and_bad_course_is_404(self):
+        self.assign(self.emp)
+        r = self.api(self.hr).get(reverse('training-employee-picker'))
+        self.assertNotIn('assignment', r.data['data']['employees'][0])
+        self.assertNotIn('already_assigned_total', r.data['data'])
+        self.assertEqual(self.picker(self.hr, course='not-a-uuid').status_code, 404)
+        self.assertEqual(self.picker(self.hr, course='00000000-0000-0000-0000-000000000000').status_code, 404)
+
+    def test_picker_limit_reports_total_and_search_reaches_beyond_it(self):
+        with mock.patch('apps.training.views.PICKER_LIMIT', 2):
+            data = self.picker(self.hr).data['data']
+            self.assertEqual(len(data['employees']), 2)
+            self.assertEqual((data['total'], data['limit']), (4, 2))
+            shown = {e['id'] for e in data['employees']}
+            hidden = [u for u in (self.hr, self.mgr, self.emp, self.emp2) if str(u.pk) not in shown]
+            found = self.picker(self.hr, search=hidden[0].employee_id).data['data']['employees']
+            self.assertEqual([e['id'] for e in found], [str(hidden[0].pk)])
+        # ...and an employee found by search can be assigned.
+        r = self.api(self.hr).post(reverse('training-assign', args=[self.course.pk]),
+                                   {'employee_ids': [str(hidden[0].pk)]}, format='json')
+        self.assertEqual(r.data['data'], {'assigned': 1, 'already_assigned': 0})
+
+    def test_preview_counts_every_mode_and_creates_nothing(self):
+        self.assign(self.emp)                                                   # Asha (North, Sales)
+        before_notes = Notification.objects.count()
+        r = self.preview(self.hr, {'employee_ids': [str(self.emp.pk), str(self.emp2.pk)]})
+        self.assertEqual(r.data['data'], {'eligible': 2, 'already_assigned': 1, 'new': 1})
+        r = self.preview(self.hr, {'departments': ['sales']})                  # Kiran (South) is out of scope
+        self.assertEqual(r.data['data'], {'eligible': 1, 'already_assigned': 1, 'new': 0})
+        r = self.preview(self.hr, {'departments': ['Sales', 'ops'], 'branches': ['North']})   # overlap counted once
+        self.assertEqual(r.data['data'], {'eligible': 4, 'already_assigned': 1, 'new': 3})
+        r = self.preview(self.hr, {'all': True})
+        self.assertEqual(r.data['data'], {'eligible': 4, 'already_assigned': 1, 'new': 3})
+        self.assertEqual(TrainingAssignment.objects.count(), 1)
+        self.assertEqual(Notification.objects.count(), before_notes)
+
+    def test_preview_matches_the_real_assignment(self):
+        self.assign(self.emp)
+        body = {'branches': ['North']}
+        p = self.preview(self.hr, body).data['data']
+        r = self.api(self.hr).post(reverse('training-assign', args=[self.course.pk]), body, format='json').data['data']
+        self.assertEqual((p['new'], p['already_assigned']), (r['assigned'], r['already_assigned']))
+        self.assertEqual(self.preview(self.hr, body).data['data']['new'], 0)  # nothing new is left
+
+    def test_preview_permissions_and_validation(self):
+        self.assertEqual(self.preview(self.emp, {'all': True}).status_code, 403)
+        self.assertEqual(self.preview(self.hr, {'employee_ids': [str(self.south.pk)]}).status_code, 403)
+        self.assertEqual(self.preview(self.hr, {}).status_code, 400)
+        self.assertEqual(self.api(self.emp).get(reverse('training-employee-picker'),
+                                                {'course': str(self.course.pk)}).status_code, 403)
+
+    def test_branch_scope_for_branch_hr_branch_admin_and_system_admin(self):
+        self.assign(self.south)
+        # Branch HR (training perms only) — own branch.
+        self.assertEqual(self.preview(self.hr_south, {'all': True}).data['data'],
+                         {'eligible': 2, 'already_assigned': 1, 'new': 1})
+        self.assertEqual(set(self.rows(self.picker(self.hr_south))), {str(self.hr_south.pk), str(self.south.pk)})
+        # Branch Admin (settings.edit, branch-restricted) — still own branch only.
+        ba_role = make_role('tr_branch_admin', permission_codenames=ALL + ['settings.edit'])
+        ba_role.can_manage_branch = True
+        ba_role.save()
+        ba = make_user('tr.ba@test.com', role=ba_role, full_name='Branch Admin', branch='South',
+                       employee_id='TBA', onboarding_status='complete')
+        self.assertEqual(self.preview(ba, {'all': True}).data['data'],
+                         {'eligible': 3, 'already_assigned': 1, 'new': 2})
+        self.assertNotIn(str(self.emp.pk), self.rows(self.picker(ba)))
+        self.assertEqual(self.preview(ba, {'employee_ids': [str(self.emp.pk)]}).status_code, 403)
+        # System Admin (settings.edit) — every branch.
+        sa_role = make_role('tr_system_admin', permission_codenames=ALL + ['settings.edit'])
+        sa = make_user('tr.sa@test.com', role=sa_role, full_name='System Admin', branch='North',
+                       employee_id='TSA', onboarding_status='complete')
+        data = self.preview(sa, {'all': True}).data['data']
+        self.assertEqual((data['already_assigned'], data['eligible']),
+                         (1, len(self.rows(self.picker(sa)))))
+        self.assertIn(str(self.south.pk), self.rows(self.picker(sa)))
+
+    def test_reassigning_keeps_progress_attempts_score_status_and_due_date(self):
+        due = timezone.localdate() + datetime.timedelta(days=10)
+        self.assign(self.emp, due_date=due)
+        a = TrainingAssignment.objects.get(employee=self.emp)
+        services.record_open(a, self.doc())
+        TrainingAssignment.objects.filter(pk=a.pk).update(
+            status=TrainingAssignment.STATUS_IN_PROGRESS, attempts_used=1, best_score_percent=40,
+            assessment_passed=False)
+        before = TrainingAssignment.objects.values().get(pk=a.pk)
+        progress_before = list(TrainingMaterialProgress.objects.filter(assignment=a).values())
+        notes = Notification.objects.filter(user=self.emp).count()
+        new_due = (timezone.localdate() + datetime.timedelta(days=30)).isoformat()
+        for body in ({'employee_ids': [str(self.emp.pk)]}, {'departments': ['Sales']},
+                     {'branches': ['North']}, {'all': True}):
+            r = self.api(self.hr).post(reverse('training-assign', args=[self.course.pk]),
+                                       {**body, 'due_date': new_due}, format='json')
+            self.assertEqual(r.status_code, 200, r.data)
+        self.assertEqual(TrainingAssignment.objects.filter(employee=self.emp, course=self.course).count(), 1)
+        self.assertEqual(TrainingAssignment.objects.values().get(pk=a.pk), before)
+        self.assertEqual(list(TrainingMaterialProgress.objects.filter(assignment=a).values()), progress_before)
+        self.assertEqual(Notification.objects.filter(user=self.emp).count(), notes)
+        self.assertEqual(self.rows(self.picker(self.hr))[str(self.emp.pk)]['assignment']['status'], 'in_progress')
+
+
 class NewJoinerTests(Base):
     def setUp(self):
         super().setUp()

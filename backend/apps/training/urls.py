@@ -12,6 +12,7 @@ urlpatterns = [
     path('courses/<uuid:pk>/materials/', v.MaterialListCreateView.as_view(), name='training-materials'),
     path('courses/<uuid:pk>/materials/reorder/', v.MaterialReorderView.as_view(), name='training-materials-reorder'),
     path('courses/<uuid:pk>/assign/', v.AssignView.as_view(), name='training-assign'),
+    path('courses/<uuid:pk>/assign/preview/', v.AssignPreviewView.as_view(), name='training-assign-preview'),
     path('courses/<uuid:pk>/progress/', v.CourseProgressView.as_view(), name='training-course-progress'),
     path('materials/<uuid:pk>/', v.MaterialDetailView.as_view(), name='training-material-detail'),
     path('materials/<uuid:pk>/file/', v.MaterialFileView.as_view(), name='training-material-file'),

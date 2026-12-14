@@ -1,14 +1,15 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { API } from "@/lib/api/endpoints";
 import { useFetch } from "@/hooks/useFetch";
 import clientApi from "@/lib/clientApi";
 import { useToast } from "@/components/ToastProvider";
 import { useConfirmDialog } from "@/components/ConfirmDialog";
-import { apiError, type Course, type PersonRef } from "@/lib/training";
-
-interface Picker { employees: PersonRef[]; departments: string[]; branches: string[] }
+import {
+  STATUS_BADGE, STATUS_LABEL, apiError, peopleSummary, previewBlockReason, previewSummary, selectablePeople,
+  type AssignPicker, type AssignPreview, type Course, type PickerPerson,
+} from "@/lib/training";
 type Mode = "people" | "groups" | "all";
 
 const MODES: { key: Mode; icon: string; title: string; desc: string }[] = [
@@ -30,9 +31,11 @@ export default function AssignPanel({ course, onDone, onClose }: {
 }) {
   const [mode, setMode] = useState<Mode>("people");
   const [search, setSearch] = useState("");
-  const { data, loading } = useFetch<Picker>(
-    `${API.training.employees}${search.trim() ? `?search=${encodeURIComponent(search.trim())}` : ""}`);
-  const [picked, setPicked] = useState<Record<string, PersonRef>>({});
+  // ?course= marks employees who already have this course (status badge, ticked and locked).
+  const { data, loading, refetch } = useFetch<AssignPicker>(
+    `${API.training.employees}?course=${encodeURIComponent(course.id)}`
+    + (search.trim() ? `&search=${encodeURIComponent(search.trim())}` : ""));
+  const [picked, setPicked] = useState<Record<string, PickerPerson>>({});
   const [departments, setDepartments] = useState<string[]>([]);
   const [branches, setBranches] = useState<string[]>([]);
   const [due, setDue] = useState(course.deadline ?? "");
@@ -41,18 +44,60 @@ export default function AssignPanel({ course, onDone, onClose }: {
   const { confirm, dialog } = useConfirmDialog();
 
   const employees = useMemo(() => data?.employees ?? [], [data]);
-  const pickedCount = Object.keys(picked).length;
-  const allShownPicked = employees.length > 0 && employees.every(e => picked[e.id]);
+  const selectable = useMemo(() => selectablePeople(employees), [employees]);
+  // A ticked employee who turns out to be assigned already (e.g. by someone else) is not "new".
+  const assignedIds = useMemo(() => new Set(employees.filter(e => e.assignment).map(e => e.id)), [employees]);
+  const newPicked = Object.values(picked).filter(p => !assignedIds.has(p.id));
+  const pickedCount = newPicked.length;
+  const alreadyTotal = data?.already_assigned_total ?? employees.length - selectable.length;
+  const allShownPicked = selectable.length > 0 && selectable.every(e => picked[e.id]);
+  const everyoneAssigned = !loading && !search.trim() && employees.length > 0 && selectable.length === 0
+    && (data?.total ?? 0) <= employees.length;
+  const truncated = (data?.total ?? 0) > employees.length;
 
-  const summary = mode === "all"
-    ? "Every eligible employee in your scope"
-    : mode === "people"
-      ? (pickedCount ? `${plural(pickedCount, "employee")} selected` : "No employees selected")
-      : ([departments.length && plural(departments.length, "department"), branches.length && plural(branches.length, "branch")]
-          .filter(Boolean).join(" · ").replace("branchs", "branches") || "No departments or branches selected");
-  const ready = mode === "all" || (mode === "people" ? pickedCount > 0 : departments.length + branches.length > 0);
+  // Departments / branches and "all": how many the choice covers, how many already have it, how many are new.
+  const groupCount = departments.length + branches.length;
+  const wantsPreview = mode === "all" || (mode === "groups" && groupCount > 0);
+  const [preview, setPreview] = useState<AssignPreview | null>(null);
+  const [previewLoading, setPreviewLoading] = useState(false);
+  const [previewError, setPreviewError] = useState("");
+  const [refreshKey, setRefreshKey] = useState(0);
+  const ticket = useRef(0);
+  useEffect(() => {
+    if (!wantsPreview) { setPreview(null); setPreviewError(""); setPreviewLoading(false); return; }
+    const mine = ++ticket.current;
+    setPreviewLoading(true); setPreviewError("");
+    clientApi.post<{ data: AssignPreview }>(API.training.assignPreview(course.id), {
+      departments: mode === "groups" ? departments : [], branches: mode === "groups" ? branches : [], all: mode === "all",
+    }).then(r => {
+      if (mine === ticket.current) setPreview(r.data?.data ?? null);
+    }).catch(e => {
+      if (mine === ticket.current) { setPreview(null); setPreviewError(apiError(e, "Couldn't count the employees.")); }
+    }).finally(() => {
+      if (mine === ticket.current) setPreviewLoading(false);
+    });
+  }, [wantsPreview, mode, departments, branches, course.id, refreshKey]);
 
-  function togglePerson(p: PersonRef, on: boolean) {
+  const blockReason = mode === "people"
+    ? (everyoneAssigned ? "Every eligible employee already has this course — nothing new to assign." : "")
+    : (wantsPreview && preview ? previewBlockReason(preview) : "");
+
+  const summary = mode === "people"
+    ? peopleSummary(pickedCount, alreadyTotal)
+    : !wantsPreview
+      ? "No departments or branches selected"
+      : previewLoading ? "Counting employees…"
+        : preview ? previewSummary(preview) : (previewError || "—");
+  const groupsLabel = mode === "groups"
+    ? [departments.length && plural(departments.length, "department"), branches.length && plural(branches.length, "branch")]
+        .filter(Boolean).join(" · ").replace("branchs", "branches")
+    : "";
+  const ready = mode === "people"
+    ? pickedCount > 0
+    : wantsPreview && !previewLoading && !!preview && preview.new > 0;
+
+  function togglePerson(p: PickerPerson, on: boolean) {
+    if (p.assignment) return;                 // already has the course: locked
     setPicked(prev => {
       const next = { ...prev };
       if (on) next[p.id] = p; else delete next[p.id];
@@ -63,7 +108,7 @@ export default function AssignPanel({ course, onDone, onClose }: {
   function toggleShown(on: boolean) {
     setPicked(prev => {
       const next = { ...prev };
-      for (const e of employees) { if (on) next[e.id] = e; else delete next[e.id]; }
+      for (const e of selectable) { if (on) next[e.id] = e; else delete next[e.id]; }
       return next;
     });
   }
@@ -86,7 +131,7 @@ export default function AssignPanel({ course, onDone, onClose }: {
     setBusy(true);
     try {
       const body = {
-        employee_ids: mode === "people" ? Object.keys(picked) : [],
+        employee_ids: mode === "people" ? newPicked.map(p => p.id) : [],
         departments: mode === "groups" ? departments : [],
         branches: mode === "groups" ? branches : [],
         all: mode === "all",
@@ -95,6 +140,7 @@ export default function AssignPanel({ course, onDone, onClose }: {
       const res = await clientApi.post<{ message: string }>(API.training.assign(course.id), body);
       showToast(res.data.message, "success");
       setPicked({}); setDepartments([]); setBranches([]);
+      refetch(); setRefreshKey(k => k + 1);      // show the new assignments and counts straight away
       if (next === "progress") onDone?.();
       else onClose?.();
     } catch (e) {
@@ -159,42 +205,64 @@ export default function AssignPanel({ course, onDone, onClose }: {
                   <thead style={{ position: "sticky", top: 0, background: "var(--bg-low, #f7f8fa)", zIndex: 1 }}>
                     <tr>
                       <th style={{ width: 44 }}>
-                        <input type="checkbox" aria-label="Select all shown" checked={allShownPicked}
-                               disabled={!employees.length} onChange={e => toggleShown(e.target.checked)} />
+                        <input type="checkbox" aria-label="Select all shown (not yet assigned)" checked={allShownPicked}
+                               disabled={!selectable.length} onChange={e => toggleShown(e.target.checked)} />
                       </th>
                       <th>Employee</th>
                       <th>Employee ID</th>
                       <th>Department</th>
                       <th>Branch</th>
+                      <th>This course</th>
                     </tr>
                   </thead>
                   <tbody>
                     {loading && !employees.length && (
-                      <tr><td colSpan={5} className="text-[var(--on-variant)]">Loading employees…</td></tr>
+                      <tr><td colSpan={6} className="text-[var(--on-variant)]">Loading employees…</td></tr>
                     )}
                     {!loading && !employees.length && (
-                      <tr><td colSpan={5} className="text-[var(--on-variant)]">No employees match your search.</td></tr>
+                      <tr><td colSpan={6} className="text-[var(--on-variant)]">No employees match your search.</td></tr>
                     )}
-                    {employees.map(p => (
-                      <tr key={p.id} onClick={() => togglePerson(p, !picked[p.id])} style={{ cursor: "pointer",
-                          background: picked[p.id] ? "rgba(30,78,140,0.05)" : undefined }}>
-                        <td onClick={e => e.stopPropagation()}>
-                          <input type="checkbox" aria-label={`Select ${p.name}`} checked={!!picked[p.id]}
-                                 onChange={e => togglePerson(p, e.target.checked)} />
-                        </td>
-                        <td style={{ fontWeight: 500 }}>{p.name}</td>
-                        <td className="text-[var(--on-variant)]">{p.employee_id || "—"}</td>
-                        <td>{p.department || "—"}</td>
-                        <td>{p.branch || "—"}</td>
-                      </tr>
-                    ))}
+                    {employees.map(p => {
+                      const assigned = p.assignment;
+                      return (
+                        <tr key={p.id} data-assigned={assigned ? "true" : undefined}
+                            onClick={() => togglePerson(p, !picked[p.id])}
+                            title={assigned ? "Already assigned — progress, attempts and due date are kept" : undefined}
+                            style={{ cursor: assigned ? "default" : "pointer",
+                                     background: assigned ? "var(--bg-low, #f7f8fa)" : picked[p.id] ? "rgba(30,78,140,0.05)" : undefined }}>
+                          <td onClick={e => e.stopPropagation()}>
+                            <input type="checkbox" checked={!!assigned || !!picked[p.id]} disabled={!!assigned}
+                                   aria-label={assigned ? `${p.name} is already assigned` : `Select ${p.name}`}
+                                   onChange={e => togglePerson(p, e.target.checked)} />
+                          </td>
+                          <td style={{ fontWeight: 500, color: assigned ? "var(--on-variant)" : undefined }}>{p.name}</td>
+                          <td className="text-[var(--on-variant)]">{p.employee_id || "—"}</td>
+                          <td>{p.department || "—"}</td>
+                          <td>{p.branch || "—"}</td>
+                          <td>
+                            {assigned
+                              ? <span style={{ display: "inline-flex", gap: 6, alignItems: "center", flexWrap: "wrap" }}>
+                                  <span className="text-[12px] text-[var(--on-variant)]">Already assigned</span>
+                                  <span className={STATUS_BADGE[assigned.status]}>{STATUS_LABEL[assigned.status]}</span>
+                                </span>
+                              : <span className="text-[12px] text-[var(--on-variant)]">Not assigned</span>}
+                          </td>
+                        </tr>
+                      );
+                    })}
                   </tbody>
                 </table>
               </div>
             </div>
+            {truncated && (
+              <div className="text-[12px] text-[var(--on-variant)]" style={{ marginTop: 8 }}>
+                <i className="ti ti-info-circle" /> Showing the first {employees.length} of {data?.total} employees —
+                search by name, employee ID or email to find the others. Ticked employees stay selected while you search.
+              </div>
+            )}
             {pickedCount > 0 && (
               <div style={{ display: "flex", flexWrap: "wrap", gap: 6, marginTop: 10 }}>
-                {Object.values(picked).map(p => (
+                {newPicked.map(p => (
                   <span key={p.id} className="badge badge-primary" style={{ gap: 6 }}>
                     {p.name}
                     <button type="button" aria-label={`Remove ${p.name}`} onClick={() => togglePerson(p, false)}
@@ -240,6 +308,29 @@ export default function AssignPanel({ course, onDone, onClose }: {
             option on the Details tab.
           </div>
         )}
+
+        {wantsPreview && (
+          <div data-testid="assign-preview" style={{ marginTop: 16, display: "flex", gap: 10, flexWrap: "wrap" }}>
+            {previewLoading && <span className="text-[13px] text-[var(--on-variant)]">Counting employees…</span>}
+            {!previewLoading && previewError && <span className="field-error">{previewError}</span>}
+            {!previewLoading && preview && ([
+              ["Eligible", preview.eligible, "ti-users"],
+              ["Already assigned", preview.already_assigned, "ti-user-check"],
+              ["New assignments", preview.new, "ti-user-plus"],
+            ] as const).map(([label, n, icon]) => (
+              <div key={label} style={{ border: "1px solid var(--outline-v)", borderRadius: 10, padding: "8px 14px", minWidth: 140 }}>
+                <div className="text-[11px] text-[var(--on-variant)]"><i className={`ti ${icon}`} /> {label}</div>
+                <div style={{ fontSize: 18, fontWeight: 700, color: "var(--on-bg)" }}>{n}</div>
+              </div>
+            ))}
+          </div>
+        )}
+
+        {blockReason && (
+          <div className="alert alert-info" style={{ marginTop: 16 }} role="status">
+            <i className="ti ti-circle-check" /> {blockReason}
+          </div>
+        )}
       </div>
 
       <div style={{ display: "flex", alignItems: "flex-end", gap: 16, flexWrap: "wrap", padding: "14px 20px",
@@ -247,6 +338,7 @@ export default function AssignPanel({ course, onDone, onClose }: {
         <div style={{ flex: 1, minWidth: 200 }}>
           <div className="text-[11px] text-[var(--on-variant)]" style={{ textTransform: "uppercase", letterSpacing: "0.04em" }}>Selection</div>
           <div style={{ fontSize: 14, fontWeight: 600, color: "var(--on-bg)" }}>{summary}</div>
+          {groupsLabel && <div className="text-[12px] text-[var(--on-variant)]">{groupsLabel}</div>}
         </div>
         <div className="field-group" style={{ margin: 0 }}>
           <label className="field-label" htmlFor="as-due">Due date</label>

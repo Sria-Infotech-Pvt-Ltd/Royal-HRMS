@@ -9,11 +9,12 @@ HR / admin                                               permission
   POST        courses/<id>/materials/reorder/            edit
   PATCH DELETE materials/<id>/                           edit (removing keeps employee history)
   POST        courses/<id>/assign/                       assign (employees in the assigner's scope)
+  POST        courses/<id>/assign/preview/               assign (counts only; creates nothing)
   GET         courses/<id>/progress/                     view_all_progress / team managers (scoped)
   DELETE      assignments/<id>/                          assign (only while not started)
   POST        assignments/<id>/reset-assessment/         manage_assessments
   GET         assessments/                               manage_assessments (assessments to link)
-  GET         employees/                                 assign (picker, scoped)
+  GET         employees/                                 assign (picker, scoped; ?course= marks existing assignments)
   GET         dashboard/   GET reports/ (?export=csv)    view_reports / view_all_progress (scoped)
 Employee (own assignments only)
   GET   my/   GET my/<assignment>/
@@ -33,6 +34,7 @@ import datetime
 import io
 import logging
 import os
+import uuid
 
 from urllib.parse import urlsplit
 
@@ -665,6 +667,38 @@ class MaterialReorderView(APIView):
 
 # ── HR: assignment ────────────────────────────────────────────────────────────
 
+def _assign_batches(request, scope):
+    """The employees an assign request targets, as (queryset, source) batches — or an error response.
+    Shared by the real assignment and its preview so both always count the same people."""
+    d = request.data
+    ids = [str(x) for x in (d.get('employee_ids') or [])]
+    departments = [str(x).strip() for x in (d.get('departments') or []) if str(x).strip()]
+    branches = [str(x).strip() for x in (d.get('branches') or []) if str(x).strip()]
+    everyone = _bool(d.get('all'))
+    if not (ids or departments or branches or everyone):
+        return None, error('Choose employees, departments, branches or everyone.')
+    batches = []
+    if everyone:
+        batches.append((scope, TrainingAssignment.SOURCE_ALL))
+    else:
+        if ids:
+            found = scope.filter(pk__in=ids)
+            if found.count() != len(set(ids)):
+                return None, error('Some selected employees are not in your scope.', http_status=403)
+            batches.append((found, TrainingAssignment.SOURCE_INDIVIDUAL))
+        if departments:
+            q = Q()
+            for dept in departments:
+                q |= Q(department__iexact=dept)
+            batches.append((scope.filter(q), TrainingAssignment.SOURCE_DEPARTMENT))
+        if branches:
+            q = Q()
+            for br in branches:
+                q |= Q(branch__iexact=br)
+            batches.append((scope.filter(q), TrainingAssignment.SOURCE_BRANCH))
+    return batches, None
+
+
 class AssignView(APIView):
     permission_classes = [IsAuthenticated]
 
@@ -680,32 +714,14 @@ class AssignView(APIView):
                 raise TrainingValidationError('The due date is in the past.', 'due_date')
         except TrainingValidationError as exc:
             return _bad(exc)
+        batches, err = _assign_batches(request, scope)
+        if err is not None:
+            return err
         ids = [str(x) for x in (d.get('employee_ids') or [])]
         departments = [str(x).strip() for x in (d.get('departments') or []) if str(x).strip()]
         branches = [str(x).strip() for x in (d.get('branches') or []) if str(x).strip()]
         everyone = _bool(d.get('all'))
-        if not (ids or departments or branches or everyone):
-            return error('Choose employees, departments, branches or everyone.')
         results = {'assigned': 0, 'already_assigned': 0}
-        batches = []
-        if everyone:
-            batches.append((scope, TrainingAssignment.SOURCE_ALL))
-        else:
-            if ids:
-                found = scope.filter(pk__in=ids)
-                if found.count() != len(set(ids)):
-                    return error('Some selected employees are not in your scope.', http_status=403)
-                batches.append((found, TrainingAssignment.SOURCE_INDIVIDUAL))
-            if departments:
-                q = Q()
-                for dept in departments:
-                    q |= Q(department__iexact=dept)
-                batches.append((scope.filter(q), TrainingAssignment.SOURCE_DEPARTMENT))
-            if branches:
-                q = Q()
-                for br in branches:
-                    q |= Q(branch__iexact=br)
-                batches.append((scope.filter(q), TrainingAssignment.SOURCE_BRANCH))
         try:
             for qs, source in batches:
                 r = services.assign_course(c, list(qs), assigned_by=request.user, source=source, due_date=due)
@@ -720,6 +736,28 @@ class AssignView(APIView):
         if results['already_assigned']:
             msg += f' {results["already_assigned"]} already had this course.'
         return success(msg, results)
+
+
+class AssignPreviewView(APIView):
+    """POST courses/<id>/assign/preview/ — same body as assign/; creates nothing. Returns how many
+    eligible employees the choice covers, how many already have the course and how many are new."""
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request, pk):
+        if not has_perm(request.user, 'training.assign'):
+            return _deny()
+        c = get_object_or_404(TrainingCourse, pk=pk)
+        scope = services.scoped_employees(request.user).filter(onboarding_status='complete')
+        batches, err = _assign_batches(request, scope)
+        if err is not None:
+            return err
+        target = Q(pk__in=[])
+        for qs, _source in batches:
+            target |= Q(pk__in=qs.values('pk'))
+        people = scope.filter(target)
+        eligible = people.count()
+        already = people.filter(training_assignments__course=c).distinct().count()
+        return success('Preview.', {'eligible': eligible, 'already_assigned': already, 'new': eligible - already})
 
 
 class AssignmentDeleteView(APIView):
@@ -807,6 +845,9 @@ class AssessmentOptionsView(APIView):
         return success('Assessments.', out)
 
 
+PICKER_LIMIT = 300
+
+
 class EmployeePickerView(APIView):
     permission_classes = [IsAuthenticated]
 
@@ -818,11 +859,30 @@ class EmployeePickerView(APIView):
         if search:
             qs = qs.filter(Q(full_name__icontains=search) | Q(employee_id__icontains=search) | Q(email__icontains=search))
         all_rows = services.scoped_employees(request.user).filter(onboarding_status='complete')
-        return success('Employees.', {
-            'employees': [_person(u) for u in qs.order_by('full_name')[:300]],
+        people = list(qs.order_by('full_name')[:PICKER_LIMIT])
+        out = {
+            'employees': [_person(u) for u in people],
             'departments': sorted({d for d in all_rows.values_list('department', flat=True) if d}),
             'branches': sorted({b for b in all_rows.values_list('branch', flat=True) if b}),
-        })
+            'total': qs.count(),            # matches for the search (the list shows up to PICKER_LIMIT)
+            'limit': PICKER_LIMIT,
+        }
+        # ?course=<id>: mark who already has that course (Assign tab), and count them in the scope.
+        course_id = (request.query_params.get('course') or '').strip()
+        if course_id:
+            try:
+                uuid.UUID(course_id)
+            except ValueError:
+                return error('Course not found.', http_status=404)
+            c = get_object_or_404(TrainingCourse, pk=course_id)
+            existing = {str(a.employee_id): a for a in TrainingAssignment.objects.filter(
+                course=c, employee_id__in=[u.pk for u in people])}
+            for row in out['employees']:
+                a = existing.get(row['id'])
+                row['assignment'] = {'id': str(a.id), 'status': a.display_status} if a else None
+            out['eligible_total'] = all_rows.count()
+            out['already_assigned_total'] = all_rows.filter(training_assignments__course=c).distinct().count()
+        return success('Employees.', out)
 
 
 # ── HR: progress, dashboard, reports ──────────────────────────────────────────

@@ -154,6 +154,57 @@ export const STATUS_BADGE: Record<TrainingStatus, string> = {
   failed: "badge badge-error", overdue: "badge badge-warn",
 };
 
+// ── Assign tab ───────────────────────────────────────────────────────────────
+
+/** An employee in the Assign tab picker; `assignment` is set when they already have the course. */
+export interface PickerPerson extends PersonRef {
+  assignment?: { id: string; status: TrainingStatus } | null;
+}
+
+export interface AssignPicker {
+  employees: PickerPerson[];
+  departments: string[];
+  branches: string[];
+  /** Employees matching the search (the list shows at most `limit`). */
+  total?: number;
+  limit?: number;
+  /** For the course: eligible employees in the assigner's scope, and how many of them already have it. */
+  eligible_total?: number;
+  already_assigned_total?: number;
+}
+
+/** Departments/branches and "all" preview: nothing is created. */
+export interface AssignPreview { eligible: number; already_assigned: number; new: number }
+
+const count = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
+
+/** Employees that can still be ticked: shown in the list and not already assigned. */
+export function selectablePeople(people: PickerPerson[]): PickerPerson[] {
+  return people.filter(p => !p.assignment);
+}
+
+/** "2 new employees selected · 4 already assigned" (Selected employees mode). */
+export function peopleSummary(newSelected: number, alreadyAssigned: number): string {
+  const parts = [newSelected ? `${count(newSelected, "new employee")} selected` : "No new employees selected"];
+  if (alreadyAssigned) parts.push(`${alreadyAssigned} already assigned`);
+  return parts.join(" · ");
+}
+
+/** "12 eligible · 4 already assigned · 8 new" (Departments/branches and All modes). */
+export function previewSummary(p: AssignPreview): string {
+  return `${count(p.eligible, "eligible employee")} · ${p.already_assigned} already assigned · ${p.new} new`;
+}
+
+/** Why the assign buttons are disabled for a preview ("" = assigning is possible). */
+export function previewBlockReason(p: AssignPreview): string {
+  if (p.eligible === 0) return "No eligible employees match this choice.";
+  if (p.new === 0) {
+    return p.eligible === 1 ? "This employee already has the course — nothing new to assign."
+      : `All ${p.eligible} eligible employees already have this course — nothing new to assign.`;
+  }
+  return "";
+}
+
 export const MATERIAL_ICON: Record<MaterialType, string> = {
   video: "ti-video", document: "ti-file-text", external_video: "ti-brand-youtube",
 };

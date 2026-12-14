@@ -329,6 +329,7 @@ export const API = {
     materials:        (id: string) => `/training/courses/${id}/materials/`,
     reorder:          (id: string) => `/training/courses/${id}/materials/reorder/`,
     assign:           (id: string) => `/training/courses/${id}/assign/`,
+    assignPreview:    (id: string) => `/training/courses/${id}/assign/preview/`,
     progress:         (id: string) => `/training/courses/${id}/progress/`,
     material:         (id: string) => `/training/materials/${id}/`,
     materialFile:     (id: string) => `/training/materials/${id}/file/`,

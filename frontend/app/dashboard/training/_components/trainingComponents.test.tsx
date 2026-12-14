@@ -28,6 +28,8 @@ import { CourseTable, ProgressTable } from "./TrainingTables";
 import TrainingPage from "../page";
 import MaterialsEditor, { LeaveModal } from "./MaterialsEditor";
 import CourseDetailsForm from "./CourseDetailsForm";
+import AssignPanel from "./AssignPanel";
+import { peopleSummary, previewBlockReason, previewSummary, selectablePeople, type PickerPerson } from "@/lib/training";
 import MyLearningPage from "@/app/dashboard/my-learning/page";
 import MaterialViewer from "@/app/dashboard/my-learning/_components/MaterialViewer";
 import AssessmentPanel from "@/app/dashboard/my-learning/_components/AssessmentPanel";
@@ -363,5 +365,65 @@ describe("employee learning", () => {
     expect(empty).toContain("This assessment has no questions yet");
     expect(empty).not.toContain("Start assessment");
     expect(empty).not.toContain("No attempts left");
+  });
+});
+
+describe("assign tab: existing assignments", () => {
+  const picker = (employees: PickerPerson[], over: Record<string, unknown> = {}) => {
+    fetched["/training/employees/"] = {
+      employees, departments: ["Sales"], branches: ["North"], total: employees.length, limit: 300,
+      eligible_total: employees.length, already_assigned_total: employees.filter(e => e.assignment).length, ...over,
+    };
+  };
+  const asha: PickerPerson = { ...person, assignment: { id: "a1", status: "in_progress" } };
+  const ravi: PickerPerson = { id: "e2", name: "Ravi", employee_id: "E2", branch: "North", department: "Ops", assignment: null };
+  const mira: PickerPerson = { id: "e3", name: "Mira", employee_id: "E3", branch: "North", department: "Ops",
+                               assignment: { id: "a3", status: "completed" } };
+
+  it("shows assigned employees ticked, locked and with their training status", () => {
+    picker([asha, ravi, mira]);
+    const html = renderToStaticMarkup(<AssignPanel course={course()} />);
+    expect(html).toContain("This course");
+    expect(html).toContain('<input type="checkbox" disabled="" aria-label="Asha is already assigned" checked=""/>');
+    expect(html).toMatch(/aria-label="Mira is already assigned"/);
+    expect(html).toContain("In Progress");
+    expect(html).toContain("Completed");
+    expect(html).toMatch(/<input type="checkbox" aria-label="Select Ravi"/);
+    expect(html).not.toMatch(/aria-label="Select Ravi"[^>]*disabled/);
+    expect(html).toContain("Not assigned");
+    expect(html).toContain("No new employees selected · 2 already assigned");
+  });
+
+  it("labels every status, including overdue and failed", () => {
+    picker([{ ...asha, assignment: { id: "a1", status: "overdue" } }, { ...mira, assignment: { id: "a3", status: "failed" } },
+            { ...ravi, assignment: { id: "a2", status: "assigned" } }]);
+    const html = renderToStaticMarkup(<AssignPanel course={course()} />);
+    for (const label of ["Overdue", "Failed Assessment", "Assigned"]) expect(html).toContain(label);
+  });
+
+  it("disables assigning and says so when everyone already has the course", () => {
+    picker([asha, mira]);
+    const html = renderToStaticMarkup(<AssignPanel course={course()} />);
+    expect(html).toContain("Every eligible employee already has this course — nothing new to assign.");
+    expect(html).toMatch(/<input type="checkbox" aria-label="Select all shown \(not yet assigned\)" disabled=""/);
+    expect((html.match(/<button class="btn btn-(outline|filled)"[^>]*disabled=""/g) ?? []).length).toBe(2);
+  });
+
+  it("tells HR when the list is cut off at the picker limit", () => {
+    picker([ravi], { total: 450, limit: 1 });
+    const html = renderToStaticMarkup(<AssignPanel course={course()} />);
+    expect(html).toContain("Showing the first 1 of 450 employees");
+  });
+
+  it("selection helpers keep new and existing assignments apart", () => {
+    expect(selectablePeople([asha, ravi, mira]).map(p => p.id)).toEqual(["e2"]);
+    expect(peopleSummary(0, 0)).toBe("No new employees selected");
+    expect(peopleSummary(1, 4)).toBe("1 new employee selected · 4 already assigned");
+    expect(peopleSummary(3, 0)).toBe("3 new employees selected");
+    expect(previewSummary({ eligible: 12, already_assigned: 4, new: 8 })).toBe("12 eligible employees · 4 already assigned · 8 new");
+    expect(previewBlockReason({ eligible: 12, already_assigned: 4, new: 8 })).toBe("");
+    expect(previewBlockReason({ eligible: 5, already_assigned: 5, new: 0 })).toMatch(/All 5 eligible employees already have/);
+    expect(previewBlockReason({ eligible: 1, already_assigned: 1, new: 0 })).toMatch(/This employee already has/);
+    expect(previewBlockReason({ eligible: 0, already_assigned: 0, new: 0 })).toBe("No eligible employees match this choice.");
   });
 });
