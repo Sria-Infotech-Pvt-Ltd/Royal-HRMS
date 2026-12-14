@@ -7379,3 +7379,9 @@ Tests: `tests_live_parity.py` + `tests_live_admin.py` = 33 pass. Full regression
 **Mobile team prompt (2026-12-14):** `backend/apps/auto_attendance/MOBILE_TEAM_PROMPT.md` - self-contained brief for the Flutter/Android team (endpoints under `/api/attendance/auto/`, device trust, daily face activation,
 background ingest with the `AiraDevice` token, error codes, limits). Open items for the app: `projectId`/`environment`/`appId` values, approval of the token-in-body exception, recovery `payload` shapes.
 Known backend gap: `officialAttendanceNotice` text still says official attendance is via normal punches even in live mode.
+
+**Absence guard (2026-12-14, local commit, not pushed):** `services_absence.py` (existing file, additive) now asks `auto_attendance/services/live_catch_up.py` before the daily close-out marks a LIVE employee absent:
+the bridge runs for that day first; if a record appears the day is skipped, if verified automatic presence exists but cannot be written the day is HELD (no absence record, result key `held_for_review`), otherwise absence stands as before.
+Absence alerts no longer count a day with verified automatic presence but no official record. Failure of the guard falls back to the old behaviour. No effect unless the LIVE switch is on and the employee is live (both off by default).
+Tests: `tests_live_catch_up.py` (13) pass. Regression on this code: 1115 tests OK, 5 skipped (apps.auto_attendance + apps.attendance + 4 payroll attendance modules).
+Payroll's `unmarked_day_rule` setting decides how a held day (no record) is paid - confirm it is set as intended before LIVE use.

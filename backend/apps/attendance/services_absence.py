@@ -58,6 +58,28 @@ def _get_weekly_off_days(employee, start: date, end: date) -> dict:
     return WeeklyOffCacheService.get_effective_range(employee, start, end)
 
 
+# ─── Smart Geo LIVE guard ──────────────────────────────────────────────────────
+# For employees on Smart Geo LIVE mode, a day can be present by automatic attendance before the bridge has written it.
+# These two helpers ask that app; they never raise and do nothing for anyone who is not a LIVE employee.
+
+def _live_day_outcome(employee, day: date):
+    try:
+        from apps.auto_attendance.services import live_catch_up
+        return live_catch_up.resolve_before_absent(employee, day)
+    except Exception:  # noqa: BLE001 - the absence jobs must never fail because of an optional feature
+        logger.exception('Smart Geo live guard failed for employee %s', employee.pk)
+        return None
+
+
+def _live_presence_days(employee, start: date, end: date) -> set:
+    try:
+        from apps.auto_attendance.services import live_catch_up
+        return live_catch_up.automatic_presence_days(employee, start, end)
+    except Exception:  # noqa: BLE001
+        logger.exception('Smart Geo live guard failed for employee %s', employee.pk)
+        return set()
+
+
 # ─── Per-employee helpers ──────────────────────────────────────────────────────
 
 def _get_approved_leave_dates(employee, start: date, today: date) -> set:
@@ -96,6 +118,7 @@ def _count_consecutive_absent_days(
     }
     leave_dates = _get_approved_leave_dates(employee, start, today)
     off_days_by_date = _get_weekly_off_days(employee, start, today - timedelta(days=1))
+    live_presence = _live_presence_days(employee, start, today - timedelta(days=1))
 
     consecutive = 0
     current = today - timedelta(days=1)
@@ -113,6 +136,8 @@ def _count_consecutive_absent_days(
         if status == AttendanceRecord.STATUS_HOLIDAY:
             current -= timedelta(days=1)
             continue
+        if status is None and current in live_presence:
+            break   # verified automatic presence that is not an official record yet: not an absence
         if status in (AttendanceRecord.STATUS_ABSENT, None):
             consecutive += 1
         else:
@@ -261,7 +286,7 @@ def finalize_missing_attendance(target_date: date) -> dict:
         ).values_list('employee_id', flat=True)
     )
 
-    created = skipped = 0
+    created = skipped = held = 0
     for employee in employees:
         if employee.pk in existing_ids:
             skipped += 1
@@ -282,9 +307,18 @@ def finalize_missing_attendance(target_date: date) -> dict:
             else:
                 skipped += 1
             continue
+        outcome = _live_day_outcome(employee, target_date)
+        if outcome == 'RECORDED':
+            skipped += 1   # Smart Geo wrote the day just now
+            continue
+        if outcome == 'HELD':
+            held += 1      # verified automatic presence that cannot be written yet: never turn it into an absence
+            continue
         AttendanceProcessorService.process_day(employee, target_date)
         created += 1
 
     result = {'created': created, 'skipped': skipped, 'reason': 'ok'}
+    if held:
+        result['held_for_review'] = held
     logger.info('Daily attendance closeout for %s: %s', target_date, result)
     return result
