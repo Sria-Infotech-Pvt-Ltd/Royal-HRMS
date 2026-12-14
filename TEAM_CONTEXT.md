@@ -7375,3 +7375,7 @@ and compares status, late mark, per-day LOP (absent 1, half day 0.5), worked min
 Tests: `tests_live_parity.py` + `tests_live_admin.py` = 33 pass. Full regression on this code was still running at commit time.
 
 **Regression on the parity-extension code (`31f73024`, 2026-12-13):** apps.auto_attendance + apps.attendance + 4 payroll attendance modules = 1102 tests, OK, 5 skipped, 0 failed; makemigrations --check clean.
+
+**Mobile team prompt (2026-12-14):** `backend/apps/auto_attendance/MOBILE_TEAM_PROMPT.md` - self-contained brief for the Flutter/Android team (endpoints under `/api/attendance/auto/`, device trust, daily face activation,
+background ingest with the `AiraDevice` token, error codes, limits). Open items for the app: `projectId`/`environment`/`appId` values, approval of the token-in-body exception, recovery `payload` shapes.
+Known backend gap: `officialAttendanceNotice` text still says official attendance is via normal punches even in live mode.
