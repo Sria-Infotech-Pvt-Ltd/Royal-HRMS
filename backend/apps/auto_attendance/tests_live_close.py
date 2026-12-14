@@ -154,3 +154,38 @@ class PassTests(BridgeBase):
         from apps.auto_attendance import tasks
         switch_live(False)
         self.assertEqual(tasks.run_live_bridge(), {'skipped': 'LIVE_OFF'})
+
+
+class OvernightTests(BridgeBase):
+    """Overnight stays flagged for review with no official punches written (decision 2026-12-14)."""
+
+    def test_an_overnight_working_hours_policy_writes_nothing(self):
+        with mock.patch('apps.auto_attendance.services.live_guards.working_hours_cross_midnight', return_value=True):
+            result = live_bridge.write_in_punch(self.user, self.day)
+        self.assertEqual((result.outcome, result.reason), ('SKIPPED', 'OVERNIGHT_NOT_SUPPORTED'))
+        self.assertFalse(AttendancePunch.objects.filter(source='geo').exists())
+
+    def test_working_hours_that_end_before_they_start_are_overnight(self):
+        from types import SimpleNamespace
+        from apps.auto_attendance.services import live_guards
+
+        def hours(start, end):
+            return SimpleNamespace(working_hours=SimpleNamespace(shift_start=start, shift_end=end))
+        for start, end, expected in ((datetime.time(22, 0), datetime.time(6, 0), True), (datetime.time(9, 0), datetime.time(18, 0), False)):
+            with mock.patch('apps.attendance.services_attendance._get_settings', return_value=hours(start, end)):
+                self.assertEqual(live_guards.working_hours_cross_midnight(), expected)
+        with mock.patch('apps.attendance.services_attendance._get_settings', return_value=None):
+            self.assertFalse(live_guards.working_hours_cross_midnight())
+
+    def test_presence_carried_over_from_the_day_before_is_not_an_arrival(self):
+        summary = AutoDailySummary.objects.get()
+        AutoDailySummary.objects.update(result={**summary.result, 'carried_over_presence': True})
+        result = live_bridge.write_in_punch(self.user, self.day)
+        self.assertEqual((result.outcome, result.reason), ('SKIPPED', 'OVERNIGHT_NOT_SUPPORTED'))
+
+    def test_a_last_exit_after_midnight_gets_no_out_and_is_named_overnight(self):
+        live_bridge.write_in_punch(self.user, self.day)
+        AutoDailySummary.objects.update(latest_out_at=self.at(0, 30) + datetime.timedelta(days=1))
+        result = live_close.close_day(self.user, self.day)
+        self.assertEqual((result.outcome, result.reason), ('SKIPPED', 'OVERNIGHT_NOT_SUPPORTED'))
+        self.assertFalse(AttendancePunch.objects.filter(source='geo', punch_type='OUT').exists())

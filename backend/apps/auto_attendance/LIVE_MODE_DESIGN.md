@@ -69,6 +69,12 @@ For one employee-day, only when the day is **verified** (a face-verified daily a
 Rule `live_break_mode` (default `collapse`, which is the behaviour above). With `pairs`, each **confirmed** outside interval of a closed day (after the face check, inside the working day, at least `live_break_min_minutes` long, between the first IN and the final OUT) is written as an official OUT (exit) and IN (return), together with the closing OUT, in one transaction at day close. Nothing is written mid-day, so punches are never edited. If the daily punch cap cannot hold every pair, **all** breaks are collapsed (never a partial set) and the result says `BREAKS_COLLAPSED_PUNCH_CAP`. If the stored summary no longer matches a fresh calculation, nothing is written and the next pass tries again (`SUMMARY_NOT_CURRENT`).
 Consequence for the owner: the official processor counts only time inside, **and still subtracts the company's configured break**, exactly as it does for an employee who punches out and in by hand. With pairs mode on, a day with a lunch exit can lose both the real outside time and the configured break. Decide whether that is wanted before switching it on. Links carry a `sequence` (OUT n = exit of break n, IN n+1 = its return). Drift for break punches is flagged when the day's summary changes after they were written. The parity report deducts the confirmed outside time in this mode (approximation: it uses all confirmed outside time, including exits shorter than the minimum).
 
+### 4.2b Overnight, field and client modes: decisions (2026-12-14)
+
+- **Overnight:** not supported for official attendance. The official processor groups punches by calendar date and stores clock times only, so a night shift cannot be recorded correctly without changing core attendance code. Smart Geo keeps its own summary and the day stays flagged for HR review. The bridge writes nothing when the company's working hours cross midnight, when the day's presence carried over from the day before, or when the last exit is after midnight (reason `OVERNIGHT_NOT_SUPPORTED`). If official overnight support is ever wanted, it is a separate change to the core attendance processor and needs its own approval and review.
+- **Field:** Smart Geo does nothing. Field staff keep tapping Punch In and Punch Out in field mode as today (the official system records their location without testing it).
+- **Client sites:** Smart Geo does nothing. Client-location staff keep manual punching. Automatic client-site tracking would need client-site fences and employee-to-site assignments, which do not exist yet.
+
 ## 5. Manual versus automatic (the main conflict) and how it is resolved
 
 Per employee-day, the bridge checks these in order and **stops at the first that applies**:
@@ -102,7 +108,7 @@ shadow summary only, and show a banner "official attendance differs".
 
 - Payroll sees nothing new: it reads `AttendanceRecord` exactly as today, and its manager attendance approval step still applies.
 - The bridge must **not write into a payroll period that is closed or locked**. Verified in phase 0: payroll locks by `PayrollCycle.status`. The bridge treats `attendance_approved`, `processing`, `payslips_generated`, `query_window_open`, `paid` and `closed` as locked (stricter than the existing recalculation job, which locks only paid/closed). Implemented as `services/live_guards.payroll_period_locked`; no live path calls it yet.
-- Day-boundary and time zone: working day and shift times are local (IST); overnight shifts are **not supported in LIVE v1** (they stay flagged for review, no punches written).
+- Day-boundary and time zone: working day and shift times are local (IST); overnight shifts are **not supported in LIVE v1** (they stay flagged for review, no punches written; see 4.2b).
 
 ## 8. Face policy
 

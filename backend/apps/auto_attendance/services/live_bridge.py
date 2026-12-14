@@ -70,6 +70,8 @@ def _gate(employee, working_date: date) -> BridgeResult | None:
         return _skip('NOT_LIVE_EMPLOYEE')
     if not live_guards.daily_verification_covers_auto():
         return _skip('FACE_POLICY_OFF')
+    if live_guards.working_hours_cross_midnight():
+        return _skip('OVERNIGHT_NOT_SUPPORTED')
     if blocked_stage(employee, ACTION_PUNCH):
         return _skip('STAGE_BLOCKED')
     if not_applicable_reason(employee, working_date):
@@ -95,6 +97,8 @@ def write_in_punch(employee, working_date: date) -> BridgeResult:
         return _skip('NO_FACE_VERIFICATION')
     if summary is None or summary.review_required:
         return _skip('REVIEW_REQUIRED' if summary else 'NO_SUMMARY')
+    if summary.result.get('carried_over_presence'):   # presence that started the day before: this is the end of an overnight stay, not an arrival
+        return _skip('OVERNIGHT_NOT_SUPPORTED')
     at = _official_in_time(summary, authorization, working_date)
     try:
         with transaction.atomic():

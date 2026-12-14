@@ -74,7 +74,9 @@ def close_day(employee, working_date: date, now: datetime | None = None) -> Brid
     if (summary.result.get('presence') or {}).get('state') == 'INSIDE' or summary.latest_out_at is None:
         return _skip('NO_EXIT')   # still inside or never exited: the existing missing clock-out flow handles it
     at = summary.latest_out_at
-    if at <= in_link.punch.punched_at or timezone.localtime(at).date() != working_date:
+    if timezone.localtime(at).date() != working_date:
+        return _skip('OVERNIGHT_NOT_SUPPORTED')   # the last exit is after midnight: the official day cannot hold it, HR reviews it
+    if at <= in_link.punch.punched_at:
         return _skip('OUT_NOT_AFTER_IN')
     breaks, note = [], ''
     if live_breaks.pairs_mode():
