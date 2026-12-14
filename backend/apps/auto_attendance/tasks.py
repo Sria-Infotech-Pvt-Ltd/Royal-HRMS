@@ -46,6 +46,14 @@ def run_live_bridge():
 
 
 @shared_task
+def send_push_reminders():
+    """Backup push for an unfinished daily face verification. A no-op until the push rule is on and Firebase is configured."""
+    from apps.auto_attendance.services.push_reminders import run
+
+    return run()
+
+
+@shared_task
 def purge_location_evidence():
     """Nightly retention pass: erases old exact coordinates and old rejected-event records. A no-op until retention rules are set."""
     from apps.auto_attendance.services.retention import run

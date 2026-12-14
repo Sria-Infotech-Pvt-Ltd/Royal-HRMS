@@ -4,7 +4,7 @@ Rules (services/rules.py): `consent_required` (default off) makes Smart Geo wait
 (`consent_text_version`; changing it asks everyone again). An employee who has withdrawn is never tracked, whatever the switch says.
 Withdrawing stops new collection at once; what is already stored follows the retention rules (services/retention.py).
 """
-from apps.auto_attendance.models import AutoConsent
+from apps.auto_attendance.models import AutoConsent, AutoPushToken
 from apps.auto_attendance.services import audit, rules
 from apps.auto_attendance.services.errors import AutoApiError
 
@@ -61,5 +61,6 @@ def withdraw(employee, ip_address=None) -> dict:
     row = latest(employee)
     if row is None or row.action != AutoConsent.ACTION_WITHDRAWN:
         AutoConsent.objects.create(employee=employee, action=AutoConsent.ACTION_WITHDRAWN, text_version=rules.get('consent_text_version'))
+        AutoPushToken.objects.filter(employee=employee).delete()   # no more reminders to a phone that withdrew
         audit.record(employee, 'auto_attendance_consent_withdrawn', object_id=employee.pk, ip_address=ip_address)
     return view(employee)

@@ -352,6 +352,10 @@ AUTO_ATTENDANCE_ENVIRONMENT = env('AUTO_ATTENDANCE_ENVIRONMENT', default='')   #
 AUTO_ATTENDANCE_APP_ID = env('AUTO_ATTENDANCE_APP_ID', default='')
 # The device-token endpoint returns a token in the JSON body (a CLAUDE.md exception). Off until security approves it.
 AUTO_ATTENDANCE_DEVICE_TOKEN_ENABLED = env.bool('AUTO_ATTENDANCE_DEVICE_TOKEN_ENABLED', default=False)
+# Push backup for the face-verification reminder (Firebase Cloud Messaging). Both are EMPTY by default, which means no push is
+# ever attempted. The credentials value is the PATH of a service-account key file kept outside the repository; never the key itself.
+AUTO_ATTENDANCE_FCM_PROJECT_ID = env('AUTO_ATTENDANCE_FCM_PROJECT_ID', default='')
+AUTO_ATTENDANCE_FCM_CREDENTIALS_FILE = env('AUTO_ATTENDANCE_FCM_CREDENTIALS_FILE', default='')
 
 CELERY_BEAT_SCHEDULE = {
     # Fridays 15:00 IST - reminds employees whose timesheet for this week is still not submitted (once per person per week).
@@ -418,6 +422,11 @@ CELERY_BEAT_SCHEDULE = {
     'auto-attendance-live-bridge': {
         'task':     'apps.auto_attendance.tasks.run_live_bridge',
         'schedule': crontab(minute='*/5'),
+    },
+    # Smart Geo push backup for the face-verification reminder: a no-op until the push rule is on and Firebase is configured.
+    'auto-attendance-push-reminders': {
+        'task':     'apps.auto_attendance.tasks.send_push_reminders',
+        'schedule': crontab(minute='*'),
     },
     # Smart Geo retention: erases old exact coordinates and old rejected-event records. A no-op until the retention rules are set.
     'auto-attendance-retention': {

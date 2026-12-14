@@ -125,6 +125,10 @@ class LiveSettingsSerializer(StrictSerializer):
     faceCoversAuto = serializers.BooleanField(required=False)
 
 
+class PushTokenSerializer(StrictSerializer):
+    token = serializers.CharField(min_length=20, max_length=4096)
+
+
 class ConsentSerializer(StrictSerializer):
     textVersion = serializers.CharField(max_length=20)
 

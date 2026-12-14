@@ -94,6 +94,14 @@ CATALOGUE: dict[str, Rule] = {
     'location_retention_days': _int('Consent and retention', 'Erase exact coordinates after this many days (0 = never)', 0, 0, 3650),
     'rejected_retention_days': _int('Consent and retention', 'Delete rejected-event records after this many days (0 = never)', 0, 0, 3650),
     'retention_batch_size': _int('Consent and retention', 'Rows erased per step of the nightly job', 1000, 100, 10000),
+    # Push-notification backup for the face-verification reminder (off until an administrator turns it on and Firebase is configured)
+    'push_reminders_enabled': Rule('Push reminders', 'Send a server push if the face check is still not done', False, 'bool'),
+    'push_first_delay_minutes': _int('Push reminders', 'First push this long after arrival (minutes)', 6, 1, 120),
+    'push_repeat_minutes': _int('Push reminders', 'Time between pushes (minutes)', 10, 1, 240),
+    'push_max_per_day': _int('Push reminders', 'Most pushes per employee per day', 3, 1, 20),
+    'push_title': Rule('Push reminders', 'Push title', 'Face verification needed', 'text', 3, 60),
+    'push_body': Rule('Push reminders', 'Push text (keep it generic: no names or places)',
+                      'You have arrived. Please complete your daily face verification.', 'text', 10, 160),
     # Texts shown to employees
     'notice_shadow': Rule('Notices', 'Notice for employees in Shadow mode',
                           'Official attendance is still recorded through your normal Punch In and Punch Out.', 'text', 10, 300),

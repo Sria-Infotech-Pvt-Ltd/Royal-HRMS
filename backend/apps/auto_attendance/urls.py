@@ -1,6 +1,6 @@
 from django.urls import path
 
-from apps.auto_attendance.views import admin_views as admin, device_views as device, employee_views as employee, ingest_views, live_views as live, rules_views, consent_views
+from apps.auto_attendance.views import admin_views as admin, device_views as device, employee_views as employee, ingest_views, live_views as live, rules_views, consent_views, push_views
 
 urlpatterns = [
     # device authorization
@@ -36,6 +36,8 @@ urlpatterns = [
     path('admin/employees/<uuid:employee_id>/rejections/', admin.AdminRejectionsView.as_view(), name='auto-admin-rejections'),
     path('admin/corrections/<uuid:correction_id>/reverse/', admin.AdminReverseCorrectionView.as_view(), name='auto-admin-correction-reverse'),
     # LIVE mode administration (switches are all-branch managers only)
+    path('push/token/', push_views.PushTokenView.as_view(), name='auto-push-token'),
+    path('admin/push/', push_views.AdminPushView.as_view(), name='auto-admin-push'),
     path('consent/', consent_views.ConsentView.as_view(), name='auto-consent'),
     path('consent/withdraw/', consent_views.ConsentWithdrawView.as_view(), name='auto-consent-withdraw'),
     path('admin/consent/', consent_views.AdminConsentView.as_view(), name='auto-admin-consent'),

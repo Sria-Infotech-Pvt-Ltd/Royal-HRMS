@@ -132,4 +132,14 @@ The server can require the employee to accept location consent before Smart Geo 
 ### 13. Retention (nothing for the app to do)
 The server erases exact coordinates of old events after a period an administrator sets, and keeps the events themselves, daily summaries and official attendance. Do not rely on old coordinates being returned: any field can come back empty for old days.
 
+### 14. Push backup for the face-verification reminder
+Local reminders (section 7) stay the first line. The server can also send a push if the employee arrived and still has not done the daily face check. It is a rule on the server (off until an administrator turns it on and Firebase is configured), so build it, but expect it to be silent until then.
+
+- After sign-in, and whenever Firebase gives the app a new token, call `POST push/token/` with `{ "token": "<FCM registration token>" }` using the normal signed-in session. Success is `{ "registered": true }`. It is refused with the same errors as uploading (`DEVICE_NOT_AUTHORIZED`, `EMPLOYEE_NOT_ELIGIBLE`, `CONSENT_REQUIRED`, ...), so register only when `today/` is not blocked. Registering again replaces the old address.
+- On sign-out call `DELETE push/token/`. The server also forgets the address itself on sign-out, device revoke and consent withdrawal.
+- The push is generic text with data `{ "type": "VERIFY_FACE" }`. It is sent with high priority to an Android notification channel with id `face_verification`: create that channel in the app with high importance. Never put names, places or attendance details in anything you show from it.
+- Tapping it, or receiving it with the app open, should open the face-verification screen. If `today/` no longer says `VERIFICATION_PENDING`, show the normal home screen instead.
+- When verification is done, cancel the local reminders as before. The server stops its pushes by itself.
+- Pushes are a second chance, not a guarantee: phone makers can delay or block them, and the server only learns about an arrival once the phone has uploaded it.
+
 ## END OF PROMPT

@@ -9,7 +9,7 @@ from django.db import transaction
 from django.db.models import F
 from django.utils import timezone
 
-from apps.auto_attendance.models import AutoDevice, AutoDeviceRegistry
+from apps.auto_attendance.models import AutoDevice, AutoDeviceRegistry, AutoPushToken
 from apps.auto_attendance.services import audit, enrollment_codes, rules
 from apps.auto_attendance.services.challenges import (
     CacheUnavailable, RateLimited, consume_challenge, hit_rate_limit, issue_challenge, peek_challenge,
@@ -252,6 +252,7 @@ def revoke(employee, admin, *, reason: str, ip_address=None) -> dict:
     registry.enrollment_code_hash = ''
     registry.enrollment_expires_at = None
     registry.save()
+    AutoPushToken.objects.filter(employee=employee).delete()
     audit.record(admin, 'auto_attendance_device_revoked', object_id=employee.pk, changes={'reason': reason, 'closed_periods': closed}, ip_address=ip_address)
     return status_view(registry)
 
@@ -265,6 +266,7 @@ def suspend_for_session_end(user_ids) -> int:
     """
     try:
         with transaction.atomic():  # a savepoint: a failure here must not poison a caller's transaction
+            AutoPushToken.objects.filter(employee_id__in=list(user_ids)).delete()   # a signed-out phone gets no reminders; it registers again on sign-in
             return AutoDeviceRegistry.objects.filter(employee_id__in=list(user_ids), state=AutoDeviceRegistry.STATE_ACTIVE).update(
                 state=AutoDeviceRegistry.STATE_SUSPENDED, authorization_epoch=F('authorization_epoch') + 1, updated_at=timezone.now(),
             )
