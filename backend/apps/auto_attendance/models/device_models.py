@@ -59,6 +59,10 @@ class AutoDevice(models.Model):
     registered_at = models.DateTimeField()
     revoked_at = models.DateTimeField(null=True, blank=True)
     revoke_reason = models.CharField(max_length=300, blank=True, default='')
+    # Key attestation verdict recorded at enrolment (services/key_attestation.py): VERIFIED, FAILED, MISSING, NOT_CONFIGURED or NOT_CHECKED.
+    attestation_status = models.CharField(max_length=16, default='NOT_CHECKED')
+    attestation_detail = models.JSONField(default=dict, blank=True)   # reasons and hardware facts only; never the certificates
+    attested_at = models.DateTimeField(null=True, blank=True)
     revoked_by = models.ForeignKey(
         settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name='+',
     )

@@ -7420,3 +7420,10 @@ Owner still needs to: approve Firebase for this, name who owns the Firebase proj
 Tests: `tests_push.py` (22). Existing AIRA files touched: `config/settings.py` (two settings, one beat entry).
 
 **Smart Geo overnight, field and client modes: decisions and guard (2026-12-14, local commit, not pushed):** owner decided all three stay as they are. Overnight: no official punches, day flagged for HR review (the official processor groups punches by calendar date, the cross-midnight fields on AttendanceRecord are reserved but unused, and the Shift model is not wired in). Field and client-location staff keep manual punching (the official system records their location without testing it); no client-site fences or assignments exist. Code now enforces the overnight decision: the bridge skips with reason `OVERNIGHT_NOT_SUPPORTED` when the company working hours end at or before they start, when the day's presence carried over from the day before, or when the last exit falls after midnight (before, that last case was reported as `OUT_NOT_AFTER_IN`). Official overnight support would be a separate change to core attendance and needs its own approval. `LIVE_MODE_DESIGN.md` section 4.2b records this. Tests: 4 added to `tests_live_close.py`.
+
+### Smart Geo: device key attestation (2026-12-14)
+- Offline Android key-attestation check at enrolment (`auto_attendance/services/key_attestation.py`); result stored on `AutoDevice` (`attestation_status`, `attestation_detail`, `attested_at`), migration 0011. Certificates are never stored.
+- Rules: `attestation_mode` (off/record/enforce, default record), `attestation_package_name`, `attestation_signing_digests`, `attestation_trusted_roots`, `attestation_min_security_level`, `attestation_require_locked_boot`. NOT_CONFIGURED never blocks.
+- HR list: `GET admin/attestation/`. Tests: `tests_attestation.py` (18). Mobile contract: MOBILE_TEAM_PROMPT.md section 15.
+- Overnight regression for d54566be: 1224 tests OK (5 skipped).
+- Not built: Play Integrity, revocation check.

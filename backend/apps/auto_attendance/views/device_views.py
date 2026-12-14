@@ -42,6 +42,7 @@ class EnrollView(APIView):
         result = device_lifecycle.enroll(
             request.user, challenge_id=data['challengeId'], public_key_b64=data['publicKey'], signature=data['signature'],
             metadata=dict(data['metadata']), enrollment_code=data.get('enrollmentCode', ''), ip_address=get_client_ip(request),
+            attestation=list(data.get('attestation') or []),
         )
         return success('Device enrollment processed.', result)
 

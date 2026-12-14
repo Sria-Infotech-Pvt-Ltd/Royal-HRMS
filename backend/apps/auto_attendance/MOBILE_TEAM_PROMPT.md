@@ -143,3 +143,17 @@ Local reminders (section 7) stay the first line. The server can also send a push
 - Pushes are a second chance, not a guarantee: phone makers can delay or block them, and the server only learns about an arrival once the phone has uploaded it.
 
 ## END OF PROMPT
+
+## 15. Device key attestation (at enrolment)
+
+The server can check, offline, that the enrolled signing key lives in the phone's secure hardware, in an app that is really ours.
+
+What the app must do:
+1. Generate the signing key in the Android Keystore with `setAttestationChallenge(nonce)`, where `nonce` is the exact `nonce` string from the enrolment challenge, as UTF-8 bytes.
+2. Read the key's certificate chain (leaf first) and send it in `device/enroll/` as `attestation`: a list of at most 6 base64 DER certificates, each at most 12000 characters.
+
+What the server checks: the chain leads to a Google root loaded by an administrator; the leaf key is the enrolled key; the challenge matches; the key was generated on the device; the secure-hardware level; verified boot with a locked bootloader; the app package name and the app signing certificate digest.
+
+Result (`attestation.status` on the device view): `VERIFIED`, `FAILED` (with `reasons`), `MISSING`, `NOT_CONFIGURED` (package, digests or roots not set yet) or `NOT_CHECKED` (mode off). The mode is the rule `attestation_mode`: `record` (default; enrolment always works, HR sees the result), `enforce` (a FAILED or MISSING proof is refused with 403 `DEVICE_ATTESTATION_FAILED`) or `off`. `NOT_CONFIGURED` never blocks.
+
+Limits: no revocation check, and nothing about the phone after enrolment. HR list: `GET /api/attendance/auto/admin/attestation/`.

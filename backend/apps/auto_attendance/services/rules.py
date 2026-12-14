@@ -102,6 +102,14 @@ CATALOGUE: dict[str, Rule] = {
     'push_title': Rule('Push reminders', 'Push title', 'Face verification needed', 'text', 3, 60),
     'push_body': Rule('Push reminders', 'Push text (keep it generic: no names or places)',
                       'You have arrived. Please complete your daily face verification.', 'text', 10, 160),
+    # Device key attestation (checked once, when a phone enrols). The app identity and the trusted Google roots are supplied by an
+    # administrator; until all three are set the result is recorded as NOT_CONFIGURED and nobody is ever blocked.
+    'attestation_mode': Rule('Device attestation', 'Check the device key proof at enrolment', 'record', 'choice', choices=('off', 'record', 'enforce')),
+    'attestation_package_name': Rule('Device attestation', 'App package name the device key must belong to', '', 'text', 0, 150),
+    'attestation_signing_digests': Rule('Device attestation', 'App signing certificate SHA-256 digests (hex, separated by commas)', '', 'digests'),
+    'attestation_trusted_roots': Rule('Device attestation', 'Trusted attestation root certificates (PEM, from Google)', '', 'pem'),
+    'attestation_min_security_level': Rule('Device attestation', 'Lowest hardware level accepted', 'tee', 'choice', choices=('tee', 'strongbox')),
+    'attestation_require_locked_boot': Rule('Device attestation', 'Require a locked bootloader and verified boot', True, 'bool'),
     # Texts shown to employees
     'notice_shadow': Rule('Notices', 'Notice for employees in Shadow mode',
                           'Official attendance is still recorded through your normal Punch In and Punch Out.', 'text', 10, 300),
@@ -149,6 +157,22 @@ def _check_statuses(name: str, value) -> list[str]:
     return sorted(set(value))
 
 
+def _check_pem(rule: Rule, value) -> str:
+    from cryptography import x509
+
+    text = value.strip() if isinstance(value, str) else None
+    if text is None or len(text) > 30000:
+        raise AutoApiError('INVALID_RULE', f'{rule.label} must be certificate text of at most 30000 characters.', 400)
+    if text:
+        try:
+            certificates = x509.load_pem_x509_certificates(text.encode('ascii'))
+        except (ValueError, UnicodeEncodeError):
+            raise AutoApiError('INVALID_RULE', f'{rule.label} is not valid certificate text.', 400)
+        if not 1 <= len(certificates) <= 10:
+            raise AutoApiError('INVALID_RULE', f'{rule.label} must hold 1 to 10 certificates.', 400)
+    return text
+
+
 def _check_one(name: str, rule: Rule, value):
     if rule.kind == 'choice':
         if value not in rule.choices:
@@ -167,6 +191,13 @@ def _check_one(name: str, rule: Rule, value):
         if not rule.low <= len(text) <= rule.high:
             raise AutoApiError('INVALID_RULE', f'{rule.label} must be {rule.low} to {rule.high} characters.', 400)
         return text
+    if rule.kind == 'digests':
+        items = [item.strip().lower() for item in str(value).replace(';', ',').replace('\n', ',').split(',') if item.strip()] if isinstance(value, str) else None
+        if items is None or len(items) > 5 or any(len(i) != 64 or any(c not in '0123456789abcdef' for c in i) for i in items):
+            raise AutoApiError('INVALID_RULE', f'{rule.label} must be up to 5 SHA-256 digests, 64 hex characters each.', 400)
+        return ','.join(items)
+    if rule.kind == 'pem':
+        return _check_pem(rule, value)
     if rule.kind == 'timezone':
         try:
             ZoneInfo(value)

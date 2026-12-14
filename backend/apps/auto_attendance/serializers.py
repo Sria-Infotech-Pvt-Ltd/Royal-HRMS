@@ -33,6 +33,8 @@ class EnrollSerializer(StrictSerializer):
     signature = serializers.RegexField(_B64, max_length=160)
     metadata = DeviceMetadataSerializer()
     enrollmentCode = serializers.CharField(max_length=16, required=False, allow_blank=True, default='')
+    # Android key attestation chain, leaf first, each certificate base64 DER. Optional: what a missing or failing chain does is the attestation_mode rule.
+    attestation = serializers.ListField(child=serializers.RegexField(_B64, max_length=12000), max_length=6, required=False, default=list)
 
 
 class ReauthorizeSerializer(StrictSerializer):

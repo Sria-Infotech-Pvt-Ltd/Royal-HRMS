@@ -10,7 +10,7 @@ from django.db.models import F
 from django.utils import timezone
 
 from apps.auto_attendance.models import AutoDevice, AutoDeviceRegistry, AutoPushToken
-from apps.auto_attendance.services import audit, enrollment_codes, rules
+from apps.auto_attendance.services import audit, enrollment_codes, key_attestation, rules
 from apps.auto_attendance.services.challenges import (
     CacheUnavailable, RateLimited, consume_challenge, hit_rate_limit, issue_challenge, peek_challenge,
 )
@@ -56,6 +56,10 @@ def active_device(registry: AutoDeviceRegistry) -> AutoDevice | None:
     return registry.devices.filter(revoked_at__isnull=True).first()
 
 
+def _stored_detail(verdict: dict | None) -> dict:
+    return {key: value for key, value in (verdict or {}).items() if key != 'status'}
+
+
 def device_view(device: AutoDevice | None) -> dict | None:
     if device is None:
         return None
@@ -63,6 +67,7 @@ def device_view(device: AutoDevice | None) -> dict | None:
     return {
         'fingerprint': device.fingerprint, 'registeredAt': device.registered_at,
         'manufacturer': meta.get('manufacturer'), 'model': meta.get('model'), 'appVersion': meta.get('appVersion'),
+        'attestation': {'status': device.attestation_status, 'reasons': (device.attestation_detail or {}).get('reasons', []), 'attestedAt': device.attested_at},
     }
 
 
@@ -155,7 +160,7 @@ def _authorized_result(registry: AutoDeviceRegistry) -> dict:
     return {**status_view(registry), 'registryState': registry.state, 'state': 'authorized'}
 
 
-def enroll(employee, *, challenge_id: str, public_key_b64: str, signature: str, metadata: dict, enrollment_code: str, ip_address=None) -> dict:
+def enroll(employee, *, challenge_id: str, public_key_b64: str, signature: str, metadata: dict, enrollment_code: str, ip_address=None, attestation=None) -> dict:
     try:
         require_feature_enabled()
         identity = runtime_identity()
@@ -175,11 +180,24 @@ def enroll(employee, *, challenge_id: str, public_key_b64: str, signature: str, 
     if not verify_signature(parsed.key, payload, signature):
         raise AutoApiError('SIGNATURE_INVALID', 'The signature could not be verified.', 401)
     _burn(challenge_id)
-    return _enroll_locked(employee, parsed, metadata, enrollment_code, ip_address)
+    verdict = _attestation_verdict(attestation, parsed.public_key_b64, record['nonce'])
+    return _enroll_locked(employee, parsed, metadata, enrollment_code, ip_address, verdict)
+
+
+def _attestation_verdict(chain, public_key_b64: str, nonce: str) -> dict:
+    """Check the key proof per the `attestation_mode` rule: off skips it, record keeps the verdict, enforce also refuses a failing or missing one."""
+    mode = rules.get('attestation_mode')
+    if mode == 'off':
+        return {'status': key_attestation.NOT_CHECKED, 'reasons': []}
+    verdict = key_attestation.evaluate(chain, public_key_b64, nonce)
+    if mode == 'enforce' and verdict['status'] in (key_attestation.FAILED, key_attestation.MISSING):
+        raise AutoApiError('DEVICE_ATTESTATION_FAILED', 'This phone could not prove its security. Please update the app or contact HR.', 403,
+                           extra={'reasons': verdict['reasons']})
+    return verdict
 
 
 @transaction.atomic
-def _enroll_locked(employee, parsed, metadata: dict, enrollment_code: str, ip_address) -> dict:
+def _enroll_locked(employee, parsed, metadata: dict, enrollment_code: str, ip_address, verdict: dict | None = None) -> dict:
     registry = get_registry(employee, lock=True)
     current = active_device(registry)
     if current is not None:
@@ -205,8 +223,11 @@ def _enroll_locked(employee, parsed, metadata: dict, enrollment_code: str, ip_ad
     AutoDevice.objects.create(
         registry=registry, fingerprint=parsed.fingerprint, public_key_b64=parsed.public_key_b64, metadata=metadata,
         registration_generation=registry.registration_generation, auth_version_at_registration=registry.auth_version, registered_at=now,
+        attestation_status=(verdict or {}).get('status', key_attestation.NOT_CHECKED), attestation_detail=_stored_detail(verdict),
+        attested_at=now if verdict and verdict['status'] != key_attestation.NOT_CHECKED else None,
     )
-    audit.record(employee, 'auto_attendance_device_enrolled', object_id=employee.pk, changes={'fingerprint': parsed.fingerprint[:12]}, ip_address=ip_address)
+    audit.record(employee, 'auto_attendance_device_enrolled', object_id=employee.pk,
+                 changes={'fingerprint': parsed.fingerprint[:12], 'attestation': (verdict or {}).get('status', key_attestation.NOT_CHECKED)}, ip_address=ip_address)
     return _authorized_result(registry)
 
 
