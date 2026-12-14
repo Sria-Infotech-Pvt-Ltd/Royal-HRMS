@@ -115,8 +115,9 @@ class TrainingMaterial(models.Model):
     # for older videos HR sees it next to the entered length and may confirm it.
     detected_duration_seconds = models.PositiveIntegerField(null=True, blank=True)
 
-    # HLS streaming copy of a MinIO video (apps/training/hls.py). '' = none (Cloudinary / not queued).
-    # The original MP4 (video_object_key) is always kept and played until the stream is ready.
+    # Converted copies of a MinIO video (apps/training/hls.py): an HLS stream and/or an optimized MP4.
+    # hls_status is the state of the latest conversion job (either format); '' = never queued.
+    # The original MP4 (video_object_key) is always kept and played until a converted copy exists.
     HLS_PENDING, HLS_PROCESSING, HLS_READY, HLS_FAILED = 'pending', 'processing', 'ready', 'failed'
     HLS_STATUS_CHOICES = [(HLS_PENDING, 'Pending'), (HLS_PROCESSING, 'Processing'), (HLS_READY, 'Ready'),
                           (HLS_FAILED, 'Failed')]
@@ -127,6 +128,9 @@ class TrainingMaterial(models.Model):
     hls_error    = models.CharField(max_length=255, blank=True, default='')   # safe to show HR
     hls_attempts = models.PositiveSmallIntegerField(default=0)
     hls_updated_at = models.DateTimeField(null=True, blank=True)  # last state change / heartbeat
+    # Published optimized MP4: {prefix, name, width, height, kbps, bytes}; the file is
+    # '<prefix>optimized.mp4' (same per-material folder as the HLS generations). {} = none.
+    optimized_mp4 = models.JSONField(default=dict, blank=True)
 
     is_archived = models.BooleanField(default=False)   # removed from the course, history kept
     created_at  = models.DateTimeField(auto_now_add=True)

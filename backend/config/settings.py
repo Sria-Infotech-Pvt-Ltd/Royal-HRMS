@@ -234,13 +234,20 @@ MINIO_REGION = env('MINIO_REGION', default='us-east-1')
 MINIO_SIGNED_URL_TTL_SECONDS = env.int('MINIO_SIGNED_URL_TTL_SECONDS', default=1800)
 
 # ─── HLS streaming for MinIO training videos (apps/training/hls.py) ──────────
-# TRAINING_HLS_CONVERT: new MinIO uploads (and HR "Retry") queue an FFmpeg HLS
-# conversion on the dedicated TRAINING_HLS_QUEUE — consumed only by the
+# TRAINING_HLS_CONVERT: new MinIO uploads (and HR "Retry") queue an FFmpeg
+# conversion (format: TRAINING_VIDEO_OUTPUT below) on the dedicated TRAINING_HLS_QUEUE — consumed only by the
 # royalhrms_celery_video worker (concurrency 1). TRAINING_HLS_PLAYBACK: players
-# get the HLS stream when one is ready; turning it off falls straight back to the
-# original MP4 (kept untouched) without deleting anything. Both default off.
+# get the converted version when one exists; turning it off falls straight back to
+# the original MP4 (kept untouched) without deleting anything. Both default off.
 TRAINING_HLS_CONVERT = env.bool('TRAINING_HLS_CONVERT', default=False)
 TRAINING_HLS_PLAYBACK = env.bool('TRAINING_HLS_PLAYBACK', default=False)
+# TRAINING_VIDEO_OUTPUT: what a conversion produces and which version players prefer.
+#   'mp4' — one compressed fast-start H.264 MP4 (up to 1080p, ~0.3-0.6 Mbps; the
+#           CareerBuddy profile) used by HR preview and employee playback;
+#   'hls' — the adaptive 360p/480p/720p stream.
+# Both versions can exist side by side; switching only changes which one plays
+# (no reconversion when the other version already exists).
+TRAINING_VIDEO_OUTPUT = env('TRAINING_VIDEO_OUTPUT', default='mp4').strip().lower()
 TRAINING_HLS_QUEUE = env('TRAINING_HLS_QUEUE', default='training_video')
 FFMPEG_BIN = env('FFMPEG_BIN', default='ffmpeg')
 FFPROBE_BIN = env('FFPROBE_BIN', default='ffprobe')

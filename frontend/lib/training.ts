@@ -42,11 +42,13 @@ export interface Material {
   detected_duration_seconds?: number | null;
   /** The detected length differs from the length progress is measured against. */
   duration_mismatch?: boolean;
-  /** HLS streaming copy of a MinIO video ("" = none). */
+  /** State of the latest conversion of a MinIO video (optimized MP4 or HLS; "" = never queued). */
   hls_status?: HlsStatus;
   /** Why the last conversion failed (safe to show). */
   hls_error?: string;
-  /** Qualities of a ready stream, e.g. ["360p", "480p", "720p"]. */
+  /** The copy players get now: optimized MP4, HLS stream, or "" = the original upload. */
+  playback_version?: "mp4" | "hls" | "";
+  /** Qualities of that copy, e.g. ["1080p"] or ["360p", "480p", "720p"]. */
   hls_qualities?: string[];
   progress?: MaterialProgress | null;
 }
@@ -413,13 +415,21 @@ export function qualityMenu(levels: { width: number; height: number }[]): Qualit
 /** HR: what the streaming copy of a video is doing (null = not applicable). */
 export function streamingStatus(m: Material): { label: string; tone: "info" | "success" | "error" } | null {
   if (m.material_type !== "video" || m.video_storage !== "minio") return null;
+  const q = m.hls_qualities?.filter(Boolean).length ? ` (${m.hls_qualities.filter(Boolean).join(", ")})` : "";
+  // What plays now: a published copy keeps playing while a later conversion is queued, running or failed.
+  const copy = m.playback_version === "mp4" ? `the optimized version${q}`
+    : m.playback_version === "hls" ? `the stream${q}` : "";
+  const meanwhile = copy ? ` — plays ${copy} meanwhile` : "";
   switch (m.hls_status) {
-    case "pending":    return { label: "Streaming: queued", tone: "info" };
-    case "processing": return { label: "Streaming: preparing…", tone: "info" };
-    case "ready":      return { label: `Streaming ready${m.hls_qualities?.length ? ` (${m.hls_qualities.join(", ")})` : ""}`,
-                                tone: "success" };
-    case "failed":     return { label: "Streaming failed — plays in standard quality", tone: "error" };
-    default:           return null;
+    case "pending":    return { label: `Optimizing: queued${meanwhile}`, tone: "info" };
+    case "processing": return { label: `Optimizing…${meanwhile}`, tone: "info" };
+    case "failed":     return copy
+      ? { label: `Re-optimization failed — still plays ${copy}`, tone: "error" }
+      : { label: "Optimization failed — plays the original upload", tone: "error" };
+    default:
+      if (m.playback_version === "mp4") return { label: `Optimized${q}`, tone: "success" };
+      if (m.playback_version === "hls") return { label: `Streaming${q}`, tone: "success" };
+      return null;
   }
 }
 

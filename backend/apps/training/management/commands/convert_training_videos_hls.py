@@ -1,16 +1,20 @@
 """
-Convert existing MinIO training videos of one company to HLS — or inspect / recover conversions.
+Convert existing MinIO training videos of one company — or inspect / recover conversions.
 
+The format produced is TRAINING_VIDEO_OUTPUT ('mp4' = optimized MP4, default; 'hls' = HLS stream).
 Defaults to a dry run (nothing is read from storage, nothing is written). Pass --apply to act.
 Videos are processed one at a time, in this process, holding the same lock as the Celery worker,
-so it never runs alongside another conversion. Idempotent: ready videos are skipped; failed ones
-only with --retry-failed. Material IDs, assignments, progress, attempts and completions are never
-touched; the original MP4 stays as it is. Cloudinary videos are never included.
+so it never runs alongside another conversion. Idempotent: videos that already have the selected
+format are skipped; videos converted to the other format only with --reconvert (their existing copy
+is kept and keeps playing); failed ones only with --retry-failed. Material IDs, assignments,
+progress, attempts, completions and the entered length are never touched; the original MP4 stays as
+it is. Cloudinary videos are never included.
 
 Usage:
     python manage.py convert_training_videos_hls --schema tenant_ris                    # dry run: list
     python manage.py convert_training_videos_hls --schema tenant_ris --apply            # convert all
     python manage.py convert_training_videos_hls --schema tenant_ris --material <uuid> --apply
+    python manage.py convert_training_videos_hls --schema tenant_ris --material <uuid> --reconvert --apply
     python manage.py convert_training_videos_hls --schema tenant_ris --retry-failed --apply
     python manage.py convert_training_videos_hls --schema tenant_ris --probe-durations  # read-only
     python manage.py convert_training_videos_hls --schema tenant_ris --recover-stale --apply
@@ -31,6 +35,8 @@ class Command(BaseCommand):
         parser.add_argument('--material', action='append', default=[], help='Only this material id (repeatable)')
         parser.add_argument('--apply', action='store_true', help='Actually do it (default: dry run)')
         parser.add_argument('--retry-failed', action='store_true', help='Also convert videos whose conversion failed')
+        parser.add_argument('--reconvert', action='store_true',
+                            help='Also convert videos that only have the other format (that copy is kept)')
         parser.add_argument('--probe-durations', action='store_true',
                             help='Read-only: compare the entered length with the length in each file')
         parser.add_argument('--recover-stale', action='store_true',
@@ -64,16 +70,21 @@ class Command(BaseCommand):
         return list(qs.select_related('course').order_by('course__title', 'order', 'created_at'))
 
     def _line(self, m, note):
-        self.stdout.write(f'  {m.pk}  {m.course.title[:40]!r} / {m.title[:40]!r}  [{m.hls_status or "none"}]  {note}')
+        have = '+'.join(hls.published_formats(m)) or 'original only'
+        self.stdout.write(f'  {m.pk}  {m.course.title[:40]!r} / {m.title[:40]!r}  '
+                          f'[{m.hls_status or "none"}; {have}]  {note}')
 
     # ── convert ──
 
-    def _action(self, m, retry_failed):
-        if m.hls_status == M.HLS_READY:
-            return None, 'skip — already converted'
-        if m.hls_status == M.HLS_FAILED and not retry_failed:
+    def _action(self, m, o):
+        fmt = hls.output_format()
+        if fmt in hls.published_formats(m):
+            return None, f'skip — already converted ({fmt})'
+        if m.hls_status == M.HLS_FAILED and not o['retry_failed']:
             return None, f'skip — failed earlier ({m.hls_error or "no detail"}); use --retry-failed'
-        return 'convert', 'convert'
+        if m.hls_status == M.HLS_READY and not o['reconvert']:
+            return None, f'skip — has {"+".join(hls.published_formats(m)) or "a copy"} only; use --reconvert for {fmt}'
+        return 'convert', f'convert → {fmt}'
 
     def _convert(self, o):
         targets = self._targets(o)
@@ -83,7 +94,7 @@ class Command(BaseCommand):
         if not o['apply']:
             self.stdout.write(self.style.WARNING('DRY RUN — nothing is changed. Add --apply to convert.'))
             for m in targets:
-                self._line(m, self._action(m, o['retry_failed'])[1])
+                self._line(m, self._action(m, o)[1])
             return
         if not hls.tools_available():
             raise CommandError('ffmpeg / ffprobe not found (FFMPEG_BIN / FFPROBE_BIN).')
@@ -92,14 +103,14 @@ class Command(BaseCommand):
     def _convert_all(self, targets, o, lock):
         results = {}
         for m in targets:
-            action, note = self._action(m, o['retry_failed'])
+            action, note = self._action(m, o)
             if action is None:
                 self._line(m, note)
                 results['skipped'] = results.get('skipped', 0) + 1
                 continue
-            allowed = ('', M.HLS_PENDING, M.HLS_PROCESSING) + ((M.HLS_FAILED,) if o['retry_failed'] else ())
-            M.objects.filter(pk=m.pk, hls_status__in=allowed).exclude(hls_status__in=(M.HLS_PENDING,
-                                                                                    M.HLS_PROCESSING)).update(
+            # pending / processing rows are claimed as they are by convert_material (we hold the lock).
+            allowed = ('',) + ((M.HLS_FAILED,) if o['retry_failed'] else ()) + ((M.HLS_READY,) if o['reconvert'] else ())
+            M.objects.filter(pk=m.pk, hls_status__in=allowed).update(
                 hls_status=M.HLS_PENDING, hls_error='', hls_attempts=0, hls_updated_at=timezone.now())
             self._line(m, 'converting…')
             started = timezone.now()
@@ -149,7 +160,7 @@ class Command(BaseCommand):
 
     def _cleanup(self, lock):
         root = storage.tenant_hls_prefix()
-        rows = {m.pk.hex: m for m in M.objects.only('pk', 'hls_prefix', 'video_object_key')}
+        rows = {m.pk.hex: m for m in M.objects.only('pk', 'hls_prefix', 'optimized_mp4', 'video_object_key')}
         apply = self._apply
         removed = 0
         for mdir in storage.list_hls_children(root):
@@ -158,7 +169,8 @@ class Command(BaseCommand):
             if m is None or not m.video_object_key:
                 targets = [mdir]
             else:
-                targets = [g for g in storage.list_hls_children(mdir) if g != m.hls_prefix]
+                keep = hls.published_prefixes(m)                # the HLS stream and the optimized MP4
+                targets = [g for g in storage.list_hls_children(mdir) if g not in keep]
             for prefix in targets:
                 self.stdout.write(f'  {"delete" if apply else "would delete"} {prefix[len(root):]}')
                 if apply:

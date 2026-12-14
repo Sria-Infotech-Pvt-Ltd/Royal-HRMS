@@ -55,7 +55,7 @@ export default function MaterialsEditor({ course, canEdit, onChanged, onContinue
     setRetrying(m.id);
     try {
       await clientApi.post(API.training.hlsRetry(m.id), {});
-      showToast(`"${m.title}" is queued for streaming conversion.`, "success");
+      showToast(`"${m.title}" is queued for optimization.`, "success");
     } catch (e) {
       showToast(apiError(e, "The conversion could not be queued. Please try again."), "error");
     } finally {
@@ -192,7 +192,7 @@ export default function MaterialsEditor({ course, canEdit, onChanged, onContinue
             <div style={{ display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap" }}>
               {m.hls_status === "failed" && (
                 <button className="btn btn-outline btn-sm" onClick={() => retryConversion(m)} disabled={retrying !== null}
-                        title="Convert this video for smooth streaming again">
+                        title="Optimize this video for smooth playback again">
                   <i className={`ti ${retrying === m.id ? "ti-loader-2" : "ti-refresh"}`} />
                   {retrying === m.id ? " Queuing…" : " Retry"}
                 </button>

@@ -121,21 +121,24 @@ describe("HR tables and pages", () => {
                                                         duration_seconds: 216, ...over });
     const c = course({ materials: [
       vid({ id: "v1", title: "Queued", hls_status: "pending" }),
-      vid({ id: "v2", title: "Ready", hls_status: "ready", hls_qualities: ["360p", "480p", "720p"] }),
+      vid({ id: "v2", title: "Ready", hls_status: "ready", playback_version: "hls", hls_qualities: ["360p", "480p", "720p"] }),
       vid({ id: "v3", title: "Broken", hls_status: "failed", hls_error: "The video file could not be read." }),
-      vid({ id: "v4", title: "Skill Up", hls_status: "ready", duration_seconds: 120, detected_duration_seconds: 216,
-            duration_mismatch: true }),
+      vid({ id: "v4", title: "Skill Up", hls_status: "ready", playback_version: "mp4", hls_qualities: ["1080p"],
+            duration_seconds: 120, detected_duration_seconds: 216, duration_mismatch: true }),
+      vid({ id: "v5", title: "Reconverting", hls_status: "processing", playback_version: "mp4", hls_qualities: ["1080p"] }),
     ] });
     const rw = renderToStaticMarkup(<MaterialsEditor course={c} canEdit onChanged={() => {}} />);
-    expect(rw).toContain("Streaming: queued");
-    expect(rw).toContain("Streaming ready (360p, 480p, 720p)");
-    expect(rw).toContain("Streaming failed — plays in standard quality");
+    expect(rw).toContain("Optimizing: queued");
+    expect(rw).toContain("Streaming (360p, 480p, 720p)");
+    expect(rw).toContain("Optimized (1080p)");
+    expect(rw).toContain("Optimizing… — plays the optimized version (1080p) meanwhile");
+    expect(rw).toContain("Optimization failed — plays the original upload");
     expect(rw).toContain("The video file could not be read.");
     expect(rw.match(/ Retry</g)).toHaveLength(1);                     // only the failed one
     expect(rw).toContain("Length entered 2m · actual 3m 36s");
     expect(rw).toContain("Use 3m 36s");
     const ro = renderToStaticMarkup(<MaterialsEditor course={c} canEdit={false} onChanged={() => {}} />);
-    expect(ro).toContain("Streaming: queued");
+    expect(ro).toContain("Optimizing: queued");
     expect(ro).not.toContain(" Retry<");
     expect(ro).not.toContain("Use 3m 36s");
     // A video length is optional when the server reads it from the file.
@@ -154,6 +157,12 @@ describe("HR tables and pages", () => {
                 { value: 2, label: "720p" }]);
     expect(streamingStatus(material({ material_type: "video", video_storage: "cloudinary", hls_status: "" }))).toBeNull();
     expect(streamingStatus(material({ material_type: "document" }))).toBeNull();
+    const failedWithCopy = material({ material_type: "video", video_storage: "minio", hls_status: "failed",
+                                      playback_version: "mp4", hls_qualities: ["1080p"] });
+    expect(streamingStatus(failedWithCopy)).toEqual(
+      { label: "Re-optimization failed — still plays the optimized version (1080p)", tone: "error" });
+    expect(streamingStatus(material({ material_type: "video", video_storage: "minio", hls_status: "ready",
+                                      playback_version: "" }))).toBeNull();     // playback of copies switched off
     expect(conversionInProgress([material({ hls_status: "ready" }), material({ hls_status: "processing" })])).toBe(true);
     expect(conversionInProgress([material({ hls_status: "failed" })])).toBe(false);
   });

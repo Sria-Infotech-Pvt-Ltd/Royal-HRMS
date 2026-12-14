@@ -1722,9 +1722,13 @@ def make_test_video(path: str, *, seconds=14, size='640x360', audio=True) -> Non
     _subprocess.run(cmd, check=True, timeout=120)
 
 
-@override_settings(**MINIO_SETTINGS, TRAINING_HLS_CONVERT=True, TRAINING_HLS_PLAYBACK=True,
-                   TRAINING_HLS_MIN_FREE_MB=1, TRAINING_HLS_MAX_ATTEMPTS=3)
-class HlsStreamingTests(Base):
+CONVERSION_SETTINGS = dict(**MINIO_SETTINGS, TRAINING_HLS_CONVERT=True, TRAINING_HLS_PLAYBACK=True,
+                           TRAINING_HLS_MIN_FREE_MB=1, TRAINING_HLS_MAX_ATTEMPTS=3)
+
+
+class MinioVideoFixture(Base):
+    """Fake MinIO bucket, temp dir and helpers shared by the HLS and optimized-MP4 tests (no tests here)."""
+
     def setUp(self):
         super().setUp()
         self.s3 = FakeS3()
@@ -1784,6 +1788,31 @@ class HlsStreamingTests(Base):
         url = reverse('training-material-hls', kwargs={'pk': str(m.pk), 'name': name}) + ('/' if slash else '')
         return self.api(user).get(url)
 
+    def mp4_ready(self, m, gen='e'):
+        """A published optimized MP4 (file in the fake bucket) without running FFmpeg."""
+        prefix = f'{self.hprefix}{m.pk.hex}/{gen * 32}/'
+        self.s3.objects[prefix + 'optimized.mp4'] = (b'mp4', 'video/mp4')
+        TrainingMaterial.objects.filter(pk=m.pk).update(
+            hls_status='ready', optimized_mp4={'prefix': prefix, 'name': '1080p', 'width': 1920, 'height': 1080,
+                                               'bytes': 3, 'kbps': 400})
+        m.refresh_from_db()
+        return prefix
+
+    def source(self, m, user=None):
+        return self.api(user or self.hr).get(reverse('training-material-video', args=[m.pk])).data['data']
+
+    @staticmethod
+    def convert(m):
+        lock = hls.ConversionLock()
+        assert lock.acquire()
+        try:
+            return hls.convert_material(m.pk, lock)
+        finally:
+            lock.release()
+
+
+@override_settings(**CONVERSION_SETTINGS, TRAINING_VIDEO_OUTPUT='hls')
+class HlsStreamingTests(MinioVideoFixture):
     # Variant plan / command ──
 
     def test_variant_plan_never_upscales_and_keeps_aspect_ratio(self):
@@ -2192,3 +2221,196 @@ class HlsStreamingTests(Base):
                 p = services.record_heartbeat(a, m, pos)
         self.assertLessEqual(p.watched_seconds, 64 + services.WATCH_TIME_SLACK_SECONDS)
         self.assertIsNone(p.completed_at)
+
+
+# ── Optimized MP4 (CareerBuddy profile) ───────────────────────────────────────
+
+@override_settings(**CONVERSION_SETTINGS, TRAINING_VIDEO_OUTPUT='mp4')
+class OptimizedMp4Tests(MinioVideoFixture):
+    def test_plan_and_command_follow_the_careerbuddy_profile(self):
+        self.assertEqual(hls.plan_mp4(3840, 2160), {'name': '1080p', 'width': 1920, 'height': 1080})
+        self.assertEqual(hls.plan_mp4(2160, 3840), {'name': '1080p', 'width': 1080, 'height': 1920})   # portrait
+        self.assertEqual(hls.plan_mp4(1280, 720), {'name': '720p', 'width': 1280, 'height': 720})      # no upscale
+        with self.assertRaises(hls.HlsError):
+            hls.plan_mp4(0, 0)
+        with mock.patch.object(hls, '_bin', return_value='ffmpeg'), override_settings(TRAINING_HLS_FFMPEG_THREADS=1):
+            cmd = ' '.join(hls.build_mp4_command('in.mp4', 'out.mp4', hls.plan_mp4(3840, 2160), True))
+            silent = ' '.join(hls.build_mp4_command('in.mp4', 'out.mp4', hls.plan_mp4(640, 360), False))
+        for part in ('-filter_threads 1', '-threads 1', 'scale=1920:1080:flags=bicubic', 'fps=25', '-c:v libx264',
+                     '-profile:v high', '-level 4.0', '-crf 28', '-maxrate 1000k', '-bufsize 2000k', '-g 250',
+                     '-c:a aac', '-b:a 96k', '-movflags +faststart'):
+            self.assertIn(part, cmd)
+        self.assertIn('-an', silent)
+        self.assertNotIn('-c:a', silent)
+
+    @skipUnless(REAL_FFMPEG, 'ffmpeg / ffprobe not installed')
+    def test_real_conversion_publishes_a_fast_start_mp4_and_keeps_the_hls_stream(self):
+        m = self.material(self.real_video(seconds=7, size='640x360'))
+        hls_prefix = self.ready(m)                                       # an existing HLS stream
+        TrainingMaterial.objects.filter(pk=m.pk).update(hls_status='pending')
+        self.assign()
+        p = TrainingMaterialProgress.objects.create(assignment=TrainingAssignment.objects.get(employee=self.emp),
+                                                    material=m, watched_seconds=30.0, last_position_seconds=35.0)
+        original = self.s3.objects[m.video_object_key]
+        hls_files = {k: v for k, v in self.s3.objects.items() if k.startswith(hls_prefix)}
+        self.assertEqual(self.convert(m), 'ready')
+        m.refresh_from_db()
+        key = hls.mp4_key(m)
+        self.assertTrue(key.startswith(f'{self.hprefix}{m.pk.hex}/') and key.endswith('/optimized.mp4'))
+        self.assertEqual((m.optimized_mp4['name'], m.optimized_mp4['width'], m.optimized_mp4['height']),
+                         ('360p', 640, 360))
+        data, ctype = self.s3.objects[key]
+        self.assertEqual(ctype, 'video/mp4')
+        path = _os.path.join(self.tmp, 'check.mp4')
+        with open(path, 'wb') as f:
+            f.write(data)
+        self.assertTrue(hls.moov_before_mdat(path))                     # fast start
+        _os.remove(path)
+        self.assertEqual({k: v for k, v in self.s3.objects.items() if k.startswith(hls_prefix)}, hls_files)
+        self.assertEqual(m.hls_prefix, hls_prefix)                       # HLS kept and still published
+        self.assertEqual(self.s3.objects[m.video_object_key], original)  # original untouched
+        self.assertEqual((m.duration_seconds, m.detected_duration_seconds), (120, 7))   # entered length kept
+        self.assertEqual(_os.listdir(self.tmp), [])
+        p.refresh_from_db()
+        self.assertEqual((p.watched_seconds, p.last_position_seconds, p.completed_at), (30.0, 35.0, None))
+        for user in (self.hr, self.emp):                                  # HR preview and employee playback
+            src = self.source(m, user)
+            self.assertEqual(src['version'], 'mp4')
+            self.assertIsNone(src['hls'])
+            self.assertTrue(src['url'].startswith(f'https://storage.test/royalhrms-training/{key}?'))
+            self.assertIn('X-Amz-Signature=', src['url'])
+
+    def test_switching_formats_needs_no_reconversion(self):
+        m = self.material()
+        self.ready(m)
+        key = self.mp4_ready(m) + 'optimized.mp4'
+        self.assign()
+        with mock.patch.object(hls, 'enqueue') as enq, mock.patch.object(hls, 'convert_material') as conv:
+            src = self.source(m, self.emp)
+            self.assertEqual((src['version'], src['hls']), ('mp4', None))
+            self.assertIn(key, src['url'])
+            with override_settings(TRAINING_VIDEO_OUTPUT='hls'):
+                src = self.source(m, self.emp)
+                self.assertEqual((src['version'], src['hls']), ('hls', {'qualities': ['360p', '480p']}))
+                self.assertIn(key, src['url'])                            # HLS fallback is the optimized MP4
+                self.assertEqual(self.playlist(m, self.emp).status_code, 200)
+            self.assertEqual(self.playlist(m, self.emp).status_code, 404)  # MP4 preferred: no stream offered
+            with override_settings(TRAINING_HLS_PLAYBACK=False):           # rollback: the original
+                src = self.source(m, self.emp)
+                self.assertEqual((src['version'], src['hls']), ('original', None))
+                self.assertIn(m.video_object_key, src['url'])
+        enq.assert_not_called()
+        conv.assert_not_called()
+        row = next(x for x in self.api(self.hr).get(reverse('training-course-detail', args=[self.course.pk]))
+                   .data['data']['materials'] if x['id'] == str(m.pk))
+        self.assertEqual((row['playback_version'], row['hls_qualities']), ('mp4', ['1080p']))
+
+    def test_links_are_signed_per_request_with_the_configured_lifetime(self):
+        m = self.material()
+        self.mp4_ready(m)
+        with override_settings(MINIO_SIGNED_URL_TTL_SECONDS=600):
+            first, second = self.source(m)['url'], self.source(m)['url']
+        self.assertIn('X-Amz-Expires=600', first)
+        self.assertIn('X-Amz-Expires=600', second)                       # a fresh link on every request
+        self.assertNotIn('test-secret', first)
+
+    def test_running_or_failed_reconversion_keeps_the_published_copy_playing(self):
+        m = self.material()
+        key = self.mp4_ready(m) + 'optimized.mp4'
+        for state in ('pending', 'processing'):
+            TrainingMaterial.objects.filter(pk=m.pk).update(hls_status=state)
+            self.assertIn(key, self.source(m)['url'])
+        TrainingMaterial.objects.filter(pk=m.pk).update(hls_status='pending')
+        info = hls.MediaInfo(duration=10, width=1280, height=720, has_audio=True)
+        with mock.patch.object(hls, 'probe', return_value=info), mock.patch.object(hls, '_bin', return_value='ffmpeg'), \
+                mock.patch.object(hls, 'run_ffmpeg', side_effect=hls.HlsError('bad', permanent=True)):
+            self.assertEqual(hls.convert_material(m.pk, None), 'failed')
+        m.refresh_from_db()
+        self.assertEqual(m.hls_status, 'failed')
+        self.assertIn(key, self.s3.objects)
+        src = self.source(m)
+        self.assertEqual(src['version'], 'mp4')
+        self.assertIn(key, src['url'])
+        row = next(x for x in self.api(self.hr).get(reverse('training-course-detail', args=[self.course.pk]))
+                   .data['data']['materials'] if x['id'] == str(m.pk))
+        self.assertEqual((row['hls_status'], row['playback_version']), ('failed', 'mp4'))
+
+    def test_publishing_replaces_only_the_previous_copy_of_the_same_format(self):
+        m = self.material()
+        hls_prefix = self.ready(m)
+        old_mp4 = self.mp4_ready(m)
+        new_mp4 = f'{self.hprefix}{m.pk.hex}/{"f" * 32}/'
+        self.s3.objects[new_mp4 + 'optimized.mp4'] = (b'new', 'video/mp4')
+        TrainingMaterial.objects.filter(pk=m.pk).update(hls_status='processing')
+        m.refresh_from_db()
+        with self.captureOnCommitCallbacks(execute=True):
+            self.assertEqual(hls._publish(m, new_mp4, {'name': '1080p'}, 216, fmt='mp4'), 'ready')
+        m.refresh_from_db()
+        self.assertEqual(m.optimized_mp4['prefix'], new_mp4)
+        self.assertNotIn(old_mp4 + 'optimized.mp4', self.s3.objects)       # older MP4 replaced
+        self.assertIn(hls_prefix + 'master.m3u8', self.s3.objects)        # HLS never deleted by an MP4 publish
+        self.assertEqual((m.hls_prefix, m.duration_seconds, m.detected_duration_seconds), (hls_prefix, 120, 216))
+
+    def test_cleanup_keeps_both_published_copies(self):
+        from django.core.management import call_command
+        m = self.material()
+        hls_prefix = self.ready(m)
+        mp4_prefix = self.mp4_ready(m)
+        leftover = f'{self.hprefix}{m.pk.hex}/{"3" * 32}/optimized.mp4'
+        self.s3.objects[leftover] = (b'x', 'video/mp4')
+        call_command('convert_training_videos_hls', '--schema', self.schema, '--cleanup-orphans', '--apply',
+                     stdout=io.StringIO())
+        self.assertNotIn(leftover, self.s3.objects)
+        self.assertIn(hls_prefix + 'master.m3u8', self.s3.objects)
+        self.assertIn(mp4_prefix + 'optimized.mp4', self.s3.objects)
+        self.s3.objects[leftover] = (b'x', 'video/mp4')
+        TrainingMaterial.objects.filter(pk=m.pk).update(hls_status='pending')
+        with mock.patch.object(tstorage, 'download_video', side_effect=ConnectionError('x')):
+            hls.convert_material(m.pk, None)                              # start of a conversion cleans up
+        self.assertNotIn(leftover, self.s3.objects)
+        self.assertIn(hls_prefix + 'master.m3u8', self.s3.objects)
+        self.assertIn(mp4_prefix + 'optimized.mp4', self.s3.objects)
+
+    def test_reconvert_command_adds_only_the_missing_format(self):
+        from django.core.management import call_command
+        hls_only = self.material()
+        self.ready(hls_only)
+        has_mp4 = self.material()
+        self.mp4_ready(has_mp4)
+        out = io.StringIO()
+        call_command('convert_training_videos_hls', '--schema', self.schema, stdout=out)          # dry run
+        self.assertIn('use --reconvert for mp4', out.getvalue())
+        self.assertIn('already converted (mp4)', out.getvalue())
+        with mock.patch.object(hls, 'tools_available', return_value=True), \
+                mock.patch.object(hls, 'convert_material', return_value='ready') as conv:
+            call_command('convert_training_videos_hls', '--schema', self.schema, '--apply', stdout=io.StringIO())
+            conv.assert_not_called()                                      # no --reconvert: nothing to do
+            call_command('convert_training_videos_hls', '--schema', self.schema, '--reconvert', '--apply',
+                         stdout=io.StringIO())
+        self.assertEqual([c.args[0] for c in conv.call_args_list], [hls_only.pk])
+        hls_only.refresh_from_db()
+        self.assertEqual(hls_only.hls_status, 'pending')                  # claimed for conversion
+        self.assertTrue(hls_only.hls_prefix)                              # its HLS stream is still published
+
+    def test_another_companys_optimized_copy_is_never_served(self):
+        m = self.material()
+        TrainingMaterial.objects.filter(pk=m.pk).update(
+            hls_status='ready', optimized_mp4={'prefix': f'tenant_other/training/hls/{m.pk.hex}/{"e" * 32}/',
+                                               'name': '1080p'})
+        m.refresh_from_db()
+        src = self.source(m)
+        self.assertEqual(src['version'], 'original')
+        self.assertIn(m.video_object_key, src['url'])
+        own = f'{self.hprefix}{m.pk.hex}/{"e" * 32}/optimized.mp4'
+        self.assertTrue(tstorage.owns_hls_key(own))
+        self.assertFalse(tstorage.owns_hls_key(f'{self.hprefix}{m.pk.hex}/optimized.mp4'))
+        self.assertFalse(tstorage.owns_hls_key(f'tenant_other/training/hls/{m.pk.hex}/{"e" * 32}/optimized.mp4'))
+
+    @skipUnless(REAL_FFMPEG, 'ffmpeg / ffprobe not installed')
+    def test_an_mp4_without_fast_start_is_rejected(self):
+        path = _os.path.join(self.tmp, 'slow.mp4')
+        _subprocess.run([_FFMPEG, '-v', 'error', '-y', '-f', 'lavfi', '-i', 'testsrc2=size=320x180:rate=25', '-t', '3',
+                         '-c:v', 'libx264', '-preset', 'ultrafast', '-pix_fmt', 'yuv420p', path], check=True, timeout=60)
+        self.assertFalse(hls.moov_before_mdat(path))
+        with self.assertRaises(hls.HlsError):
+            hls.validate_mp4(path, {'name': '180p', 'width': 320, 'height': 180}, 3.0, False)

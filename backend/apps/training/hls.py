@@ -1,9 +1,18 @@
 """
-HLS streaming copies of MinIO training videos.
+Converted copies of MinIO training videos: an optimized MP4 and/or an HLS stream.
+
+TRAINING_VIDEO_OUTPUT picks what a conversion produces and which copy players
+prefer: 'mp4' (default) — one compressed fast-start H.264 MP4, the profile that
+plays smoothly in CareerBuddy (up to 1080p, CRF 28 capped at 1 Mbps, 25 fps,
+keyframe every 250 frames, AAC 96k); 'hls' — 360p/480p/720p adaptive stream.
+Both copies can exist side by side (separate generation folders, separate
+fields), so switching the setting changes playback without reconverting, and
+publishing one never deletes the other.
 
 The original MP4 (TrainingMaterial.video_object_key) is never changed: it keeps
-playing until a stream is ready, and again whenever HLS playback is switched off
-(TRAINING_HLS_PLAYBACK) or fails in the browser.
+playing until a copy is published, and again whenever playback of copies is
+switched off (TRAINING_HLS_PLAYBACK). A published copy keeps playing while a
+later conversion of the same material runs or fails.
 
 Conversion (Celery task apps.training.tasks.convert_training_video_hls, or the
 convert_training_videos_hls management command):
@@ -54,6 +63,13 @@ VARIANTS = (
     ('720p', 720, 800, 900, 96),
 )
 VARIANT_NAMES = tuple(v[0] for v in VARIANTS)
+# Optimized MP4 (the CareerBuddy profile; tested on Skill Up: 0.40 Mbps, VMAF 94 against the 4K original).
+OUTPUT_FORMATS = ('mp4', 'hls')
+MP4_MAX_SHORT_SIDE = 1080
+MP4_CRF = 28
+MP4_MAX_KBPS = 1000
+MP4_AUDIO_KBPS = 96
+MP4_GOP_FRAMES = 250
 LOCK_NAME = 'training:hls:conversion'
 LOCK_TTL_SECONDS = 300
 HEARTBEAT_SECONDS = 30
@@ -83,6 +99,42 @@ def convert_enabled() -> bool:
 
 def playback_enabled() -> bool:
     return bool(getattr(settings, 'TRAINING_HLS_PLAYBACK', False))
+
+
+def output_format() -> str:
+    """'mp4' or 'hls' — what conversions produce and which published copy is preferred."""
+    value = str(getattr(settings, 'TRAINING_VIDEO_OUTPUT', 'mp4') or 'mp4').strip().lower()
+    return value if value in OUTPUT_FORMATS else 'mp4'
+
+
+def published_formats(m) -> tuple[str, ...]:
+    """Copies of this material that are published (whatever the state of a later conversion)."""
+    have = []
+    if (m.optimized_mp4 or {}).get('prefix'):
+        have.append('mp4')
+    if m.hls_prefix and m.hls_variants:
+        have.append('hls')
+    return tuple(have)
+
+
+def published_prefixes(m) -> set[str]:
+    return {p for p in ((m.optimized_mp4 or {}).get('prefix'), m.hls_prefix) if p}
+
+
+def mp4_key(m) -> str:
+    prefix = (m.optimized_mp4 or {}).get('prefix')
+    return f'{prefix}{storage.OPTIMIZED_MP4_NAME}' if prefix else ''
+
+
+def playback_version(m) -> str:
+    """'mp4' | 'hls' | '' (the original). The preferred format when it exists, else the other copy."""
+    if not (playback_enabled() and m.video_object_key):
+        return ''
+    have = published_formats(m)
+    if not have:
+        return ''
+    preferred = output_format()
+    return preferred if preferred in have else have[0]
 
 
 def _bin(name: str) -> str | None:
@@ -262,6 +314,34 @@ def build_ffmpeg_command(src: str, out_dir: str, variants: list[dict], has_audio
     return cmd
 
 
+def plan_mp4(width: int, height: int) -> dict:
+    """Size of the optimized MP4: the short side at most 1080 (never upscaled), aspect ratio kept."""
+    if width <= 0 or height <= 0:
+        raise HlsError('The video size could not be read.', permanent=True)
+    scale = min(1.0, MP4_MAX_SHORT_SIDE / min(width, height))
+    w, h = _even(width * scale), _even(height * scale)
+    return {'name': f'{min(w, h)}p', 'width': w, 'height': h}
+
+
+def build_mp4_command(src: str, out_path: str, plan: dict, has_audio: bool) -> list[str]:
+    """One fast-start H.264 MP4 (CareerBuddy profile), same thread limits as the HLS conversion."""
+    exe = _bin('FFMPEG_BIN')
+    if not exe:
+        raise HlsError('Video tools are not installed on the server.')
+    threads = str(_threads())
+    cmd = [exe, '-hide_banner', '-nostdin', '-y', '-loglevel', 'error',
+           '-filter_threads', threads, '-threads', threads, '-i', src, '-map', '0:v:0']
+    if has_audio:
+        cmd += ['-map', '0:a:0']
+    cmd += ['-vf', f'scale={plan["width"]}:{plan["height"]}:flags=bicubic,setsar=1,fps={FPS},format=yuv420p',
+            '-c:v', 'libx264', '-preset', 'medium', '-profile:v', 'high', '-level', '4.0',
+            '-crf', str(MP4_CRF), '-maxrate', f'{MP4_MAX_KBPS}k', '-bufsize', f'{MP4_MAX_KBPS * 2}k',
+            '-g', str(MP4_GOP_FRAMES), '-keyint_min', str(FPS)]
+    cmd += (['-c:a', 'aac', '-b:a', f'{MP4_AUDIO_KBPS}k', '-ac', '2', '-ar', '48000'] if has_audio else ['-an'])
+    cmd += ['-threads', threads, '-movflags', '+faststart', '-f', 'mp4', out_path]
+    return cmd
+
+
 def run_ffmpeg(cmd: list[str], *, timeout: float, heartbeat) -> None:
     """Run FFmpeg at low priority. `heartbeat()` is called every HEARTBEAT_SECONDS; returning False
     (lock lost) stops FFmpeg. Raises HlsError on failure / timeout."""
@@ -359,6 +439,46 @@ def validate_output(out_dir: str, variants: list[dict], duration: float, has_aud
                           'bandwidth': (v['max_kbps'] + (v['audio_kbps'] if has_audio else 0)) * 1000,
                           'segments': len(segments)})
     return published
+
+
+def moov_before_mdat(path: str) -> bool:
+    """True when the MP4 index (moov) comes before the media data — playback starts at once."""
+    try:
+        with open(path, 'rb') as f:
+            pos = 0
+            while True:
+                f.seek(pos)
+                header = f.read(16)
+                if len(header) < 8:
+                    return False
+                size, kind = int.from_bytes(header[:4], 'big'), header[4:8]
+                if size == 1 and len(header) == 16:
+                    size = int.from_bytes(header[8:16], 'big')
+                if kind == b'moov':
+                    return True
+                if kind == b'mdat' or size < 8:
+                    return False
+                pos += size
+    except OSError:
+        return False
+
+
+def validate_mp4(path: str, plan: dict, duration: float, has_audio: bool) -> dict:
+    """Readable H.264 (+ AAC) at the planned size, as long as the source (±max(1.5 s, 1 %)),
+    index at the front. Returns what is stored in TrainingMaterial.optimized_mp4 (without prefix)."""
+    tolerance = max(1.5, duration * 0.01)
+    if not os.path.isfile(path) or os.path.getsize(path) == 0 or not moov_before_mdat(path):
+        raise HlsError(GENERIC_ERROR, permanent=True)
+    info = probe(path, timeout=120)
+    if info.video_codec != 'h264' or (has_audio and info.audio_codec != 'aac') \
+            or (info.width, info.height) != (plan['width'], plan['height']) \
+            or abs(info.duration - duration) > tolerance:
+        logger.error('Optimized MP4 failed the playback check (%s/%s, %sx%s, %.2fs of %.2fs)', info.video_codec,
+                     info.audio_codec, info.width, info.height, info.duration, duration)
+        raise HlsError(GENERIC_ERROR, permanent=True)
+    size = os.path.getsize(path)
+    return {'name': plan['name'], 'width': plan['width'], 'height': plan['height'], 'bytes': size,
+            'kbps': int(round(size * 8 / max(info.duration, 0.001) / 1000))}
 
 
 # ── Playlists served to players ───────────────────────────────────────────────
@@ -534,6 +654,18 @@ def convert_material(material_id, lock: ConversionLock | None) -> str:
         info = probe(src)
         if info.duration <= 0:
             raise HlsError('The video length could not be read.', permanent=True)
+        fmt = output_format()
+        if fmt == 'mp4':
+            plan = plan_mp4(info.width, info.height)
+            out_path = os.path.join(work, storage.OPTIMIZED_MP4_NAME)
+            run_ffmpeg(build_mp4_command(src, out_path, plan, info.has_audio),
+                       timeout=conversion_timeout(info.duration), heartbeat=beat)
+            published = validate_mp4(out_path, plan, info.duration, info.has_audio)
+            uploaded_prefix = storage.new_hls_prefix(m.pk)
+            storage.upload_hls_file(out_path, uploaded_prefix + storage.OPTIMIZED_MP4_NAME)
+            if not beat():
+                raise HlsError('The conversion was interrupted.')
+            return _publish(m, uploaded_prefix, published, int(round(info.duration)), fmt='mp4')
         variants = plan_variants(info.width, info.height)
         out = os.path.join(work, 'hls')
         for v in variants:
@@ -548,7 +680,7 @@ def convert_material(material_id, lock: ConversionLock | None) -> str:
             storage.upload_hls_file(os.path.join(out, *rel.split('/')), uploaded_prefix + rel)
             if not beat():
                 raise HlsError('The conversion was interrupted.')
-        return _publish(m, uploaded_prefix, published, int(round(info.duration)))
+        return _publish(m, uploaded_prefix, published, int(round(info.duration)), fmt='hls')
     except Exception as exc:
         if uploaded_prefix:
             storage.delete_hls_dir(uploaded_prefix)
@@ -571,28 +703,36 @@ def convert_material(material_id, lock: ConversionLock | None) -> str:
 
 
 def _remove_unpublished_generations(m) -> None:
-    """Generations other than the published one are leftovers of interrupted runs."""
+    """Generations other than the published ones (HLS and optimized MP4) are leftovers of interrupted runs."""
+    keep = published_prefixes(m)
     try:
         for prefix in storage.list_hls_children(storage.material_hls_dir(m.pk)):
-            if prefix != m.hls_prefix:
+            if prefix not in keep:
                 storage.delete_hls_dir(prefix)
     except Exception:
         logger.warning('Could not list HLS leftovers for material %s', m.pk, exc_info=True)
 
 
-def _publish(m, prefix: str, variants: list[dict], detected: int) -> str:
+def _publish(m, prefix: str, published, detected: int, fmt: str = 'hls') -> str:
     """Point the material at the new generation — only if it still exists and still has the same
-    original video. The previous generation (if any) is deleted after the commit."""
+    original video. Only the previous copy of the SAME format is deleted (after the commit): publishing
+    an optimized MP4 never touches the HLS stream, and the other way round. The entered length
+    (duration_seconds) is never changed here; only the detected length is recorded."""
     from apps.training.models import TrainingMaterial as M
     with transaction.atomic():
         row = M.objects.select_for_update().filter(pk=m.pk).first()
         if row is None or row.video_object_key != m.video_object_key or row.hls_status != M.HLS_PROCESSING:
             transaction.on_commit(lambda: storage.delete_hls_dir(prefix))
             return 'deleted'
-        old = row.hls_prefix
-        M.objects.filter(pk=row.pk).update(hls_status=M.HLS_READY, hls_prefix=prefix, hls_variants=variants,
-                                           hls_error='', detected_duration_seconds=detected,
-                                           hls_updated_at=timezone.now())
+        fields = {'hls_status': M.HLS_READY, 'hls_error': '', 'detected_duration_seconds': detected,
+                  'hls_updated_at': timezone.now()}
+        if fmt == 'mp4':
+            old = (row.optimized_mp4 or {}).get('prefix', '')
+            fields['optimized_mp4'] = {**published, 'prefix': prefix}
+        else:
+            old = row.hls_prefix
+            fields.update(hls_prefix=prefix, hls_variants=published)
+        M.objects.filter(pk=row.pk).update(**fields)
         if old and old != prefix:
             transaction.on_commit(lambda: storage.delete_hls_dir(old))
     return 'ready'

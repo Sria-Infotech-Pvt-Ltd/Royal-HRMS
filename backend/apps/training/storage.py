@@ -228,15 +228,18 @@ def download_video(key: str, path: str) -> None:
 
 # ── HLS streaming copies (apps/training/hls.py) ──────────────────────────────
 # '<schema>/training/hls/<material uuid hex>/<generation hex>/' holds one complete
-# conversion: master.m3u8, '<variant>/index.m3u8' and '<variant>/seg_NNNNN.ts'.
+# conversion: an HLS stream (master.m3u8, '<variant>/index.m3u8', '<variant>/seg_NNNNN.ts')
+# or one optimized MP4 (optimized.mp4).
 # Every conversion writes a new generation, so a retry or an interrupted run can
 # never overwrite the stream that is being played; the material row points at the
 # published generation only after every file was uploaded and validated.
 
 MINIO_HLS_DIR = 'training/hls'
-HLS_CONTENT_TYPES = {'.m3u8': 'application/vnd.apple.mpegurl', '.ts': 'video/mp2t'}
+HLS_CONTENT_TYPES = {'.m3u8': 'application/vnd.apple.mpegurl', '.ts': 'video/mp2t', '.mp4': 'video/mp4'}
+OPTIMIZED_MP4_NAME = 'optimized.mp4'
 _HEX32 = r'[0-9a-f]{32}'
-_HLS_FILE_RE = re.compile(rf'^{_HEX32}/{_HEX32}/(master\.m3u8|[a-z0-9]{{2,8}}/(index\.m3u8|seg_\d{{5}}\.ts))$')
+_HLS_FILE_RE = re.compile(
+    rf'^{_HEX32}/{_HEX32}/(master\.m3u8|optimized\.mp4|[a-z0-9]{{2,8}}/(index\.m3u8|seg_\d{{5}}\.ts))$')
 _HLS_DIR_RE = re.compile(rf'^{_HEX32}/({_HEX32}/)?$')
 
 
@@ -276,8 +279,10 @@ def upload_hls_file(path: str, key: str) -> None:
     if not owns_hls_key(key):
         raise MinioVideoError('The video could not be stored.')
     ctype = HLS_CONTENT_TYPES.get(key[key.rfind('.'):], 'application/octet-stream')
-    _client().upload_file(path, _bucket(), key, ExtraArgs={'ContentType': ctype,
-                                                           'CacheControl': 'private, max-age=0'})
+    extra = {'ContentType': ctype, 'CacheControl': 'private, max-age=0'}
+    if ctype == MINIO_VIDEO_CONTENT_TYPE:
+        extra['ContentDisposition'] = 'inline'                      # same headers as the original MP4
+    _client().upload_file(path, _bucket(), key, ExtraArgs=extra)
 
 
 def read_hls_text(key: str) -> str:

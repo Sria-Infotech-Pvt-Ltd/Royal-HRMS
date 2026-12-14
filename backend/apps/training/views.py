@@ -115,8 +115,11 @@ def material_out(m: TrainingMaterial, progress: TrainingMaterialProgress | None 
         'duration_mismatch': duration_mismatch(m),
         'hls_status': m.hls_status if m.video_object_key else '',
         'hls_error': m.hls_error if m.hls_status == TrainingMaterial.HLS_FAILED else '',
-        'hls_qualities': ([v.get('name') for v in m.hls_variants]
-                          if m.hls_status == TrainingMaterial.HLS_READY else []),
+        # The copy players get now ('mp4' | 'hls' | '' = the original) and its qualities — a
+        # published copy keeps playing while a later conversion is queued, running or failed.
+        'playback_version': (version := hls.playback_version(m)),
+        'hls_qualities': ([(m.optimized_mp4 or {}).get('name', '')] if version == 'mp4'
+                          else [v.get('name') for v in m.hls_variants] if version == 'hls' else []),
     }
     if progress is not None:
         out['progress'] = {
@@ -1164,10 +1167,25 @@ class MaterialVideoSourceView(APIView):
         return resp
 
     @staticmethod
+    def _optimized_url(m: TrainingMaterial) -> str | None:
+        """Signed link to the published optimized MP4 (HR preview, employee playback and the HLS
+        fallback all use it), or None — then the original is served."""
+        if not (hls.playback_enabled() and 'mp4' in hls.published_formats(m)):
+            return None
+        try:
+            return signed_hls_url(hls.mp4_key(m))
+        except MinioVideoError:
+            logger.warning('Optimized copy of training video %s is outside this company; original served', m.pk)
+        except Exception:
+            logger.exception('Signed URL failed for the optimized copy of training video %s', m.pk)
+        return None
+
+    @staticmethod
     def _minio(m: TrainingMaterial):
         """A fresh signed link per request (the player asks again when one expires). Never stored or logged."""
+        optimized = MaterialVideoSourceView._optimized_url(m)
         try:
-            url = signed_video_url(m.video_object_key)
+            url = optimized or signed_video_url(m.video_object_key)
         except MinioVideoError:
             logger.warning('Training video %s has a storage key outside this company; refused', m.pk)
             return error('Not found.', http_status=404)
@@ -1175,17 +1193,20 @@ class MaterialVideoSourceView(APIView):
             logger.exception('Signed URL failed for training video %s', m.pk)
             return error('The video is temporarily unavailable. Please try again.',
                          http_status=status.HTTP_502_BAD_GATEWAY)
+        hls_stream = hls_source(m)
         resp = success('Video source.', {'url': url, 'content_type': 'video/mp4',
-                                         'expires_in': signed_url_ttl_seconds(), 'hls': hls_source(m)})
+                                         'expires_in': signed_url_ttl_seconds(), 'hls': hls_stream,
+                                         'version': 'hls' if hls_stream else 'mp4' if optimized else 'original'})
         resp['Cache-Control'] = 'private, no-store'
         return resp
 
 
 def hls_source(m: TrainingMaterial) -> dict | None:
     """The HLS stream to try first ({qualities}), or None — then only the MP4 is played.
-    The player builds the playlist URL itself (materials/<id>/hls/master.m3u8 under its API base)."""
-    if not (hls.playback_enabled() and m.video_object_key and m.hls_status == TrainingMaterial.HLS_READY
-            and m.hls_prefix and m.hls_variants):
+    Offered when HLS is the version to play (preferred, or the only copy). A published stream keeps
+    playing while a later conversion runs or fails. The player builds the playlist URL itself
+    (materials/<id>/hls/master.m3u8 under its API base)."""
+    if hls.playback_version(m) != 'hls':
         return None
     return {'qualities': [v.get('name') for v in m.hls_variants]}
 
