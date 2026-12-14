@@ -84,6 +84,12 @@ CATALOGUE: dict[str, Rule] = {
     'enrollment_default_window_hours': _int('Enrolment', 'Enrolment code window, default (hours)', 1, 1, 24),
     'enrollment_max_window_hours': _int('Enrolment', 'Enrolment code window, longest (hours)', 24, 1, 72),
     'enrollment_max_attempts': _int('Enrolment', 'Wrong code attempts before it locks', 5, 1, 20),
+    # Consent and retention (owner decisions: both start switched off / keep-forever until an administrator sets them)
+    'consent_required': Rule('Consent and retention', 'Employees must accept location consent before Smart Geo works', False, 'bool'),
+    'consent_text_version': Rule('Consent and retention', 'Version of the consent wording (change it to ask everyone again)', 'v1', 'text', 1, 20),
+    'location_retention_days': _int('Consent and retention', 'Erase exact coordinates after this many days (0 = never)', 0, 0, 3650),
+    'rejected_retention_days': _int('Consent and retention', 'Delete rejected-event records after this many days (0 = never)', 0, 0, 3650),
+    'retention_batch_size': _int('Consent and retention', 'Rows erased per step of the nightly job', 1000, 100, 10000),
     # Texts shown to employees
     'notice_shadow': Rule('Notices', 'Notice for employees in Shadow mode',
                           'Official attendance is still recorded through your normal Punch In and Punch Out.', 'text', 10, 300),
@@ -132,6 +138,10 @@ def _check_statuses(name: str, value) -> list[str]:
 
 
 def _check_one(name: str, rule: Rule, value):
+    if rule.kind == 'bool':
+        if not isinstance(value, bool):
+            raise AutoApiError('INVALID_RULE', f'{rule.label} must be true or false.', 400)
+        return value
     if rule.kind == 'int':
         if isinstance(value, bool) or not isinstance(value, int) or not rule.low <= value <= rule.high:
             raise AutoApiError('INVALID_RULE', f'{rule.label} must be a whole number from {rule.low} to {rule.high}.', 400)
@@ -160,6 +170,16 @@ def _check_relations(effective: dict) -> None:
     for smaller, larger, message in pairs:
         if effective[smaller] > effective[larger]:
             raise AutoApiError('INVALID_RULE', message, 400)
+    floor = retention_floor_days(effective)
+    for name in ('location_retention_days', 'rejected_retention_days'):
+        if 0 < effective[name] < floor:
+            raise AutoApiError('INVALID_RULE', f'Erasing sooner than {floor} days is refused: corrections can still reach back that far.', 400)
+
+
+def retention_floor_days(effective: dict | None = None) -> int:
+    """Evidence must outlive every window in which a day can still be corrected or compared (plus a week), so an erase never changes a recalculation."""
+    values = effective or effective_values()
+    return max(values['recovery_lookback_days'], values['direct_correction_lookback_days'], values['parity_max_days']) + 7
 
 
 def effective_values() -> dict:

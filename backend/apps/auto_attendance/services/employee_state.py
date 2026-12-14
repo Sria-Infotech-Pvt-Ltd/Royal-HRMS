@@ -4,7 +4,7 @@ from django.utils import timezone
 from apps.auto_attendance.models import AutoAttendanceEvent, AutoAttendanceSettings, AutoDailyAuthorization, AutoDailySummary
 from apps.auto_attendance.services.daily_activation import authorization_view, working_date_now
 from apps.auto_attendance.services.device_lifecycle import get_registry, status_view
-from apps.auto_attendance.services import geofence, rules
+from apps.auto_attendance.services import consent, geofence, rules
 from apps.auto_attendance.services.eligibility import current_row
 from apps.auto_attendance.services.work_day import not_applicable_reason
 
@@ -56,7 +56,7 @@ def today_view(employee) -> dict:
     auth = AutoDailyAuthorization.objects.filter(employee=employee, working_date=working_date).first()
     summary = AutoDailySummary.objects.filter(employee=employee, working_date=working_date).first()
     device = status_view(registry)
-    attendance = 'DEVICE_ENROLLMENT_REQUIRED' if registry.state == 'none' else 'DEVICE_UNAUTHORIZED' if registry.state != 'active' else _attendance_state(employee, working_date, auth, summary)
+    attendance = 'CONSENT_REQUIRED' if consent.blocks(employee) else 'DEVICE_ENROLLMENT_REQUIRED' if registry.state == 'none' else 'DEVICE_UNAUTHORIZED' if registry.state != 'active' else _attendance_state(employee, working_date, auth, summary)
     if auth is None and attendance in ('WAITING_FOR_ARRIVAL', 'VERIFICATION_PENDING') and not geofence.is_configured(eligibility.monitoring_branch):
         attendance = 'GEOFENCE_NOT_CONFIGURED'  # the branch has no active fence: no verification is asked for, nobody is marked absent
     return {
@@ -64,7 +64,7 @@ def today_view(employee) -> dict:
         'workingDate': working_date.isoformat(), 'attendance': attendance,
         'dailyAuthorization': authorization_view(auth) if auth else None, 'monitoring': monitoring_view(employee.pk, working_date),
         'summary': _summary_brief(summary), 'serverTime': timezone.now(),
-        'officialAttendanceNotice': official_notice(eligibility.mode),
+        'officialAttendanceNotice': official_notice(eligibility.mode), 'consent': consent.view(employee),
     }
 
 

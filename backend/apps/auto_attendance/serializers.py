@@ -125,6 +125,10 @@ class LiveSettingsSerializer(StrictSerializer):
     faceCoversAuto = serializers.BooleanField(required=False)
 
 
+class ConsentSerializer(StrictSerializer):
+    textVersion = serializers.CharField(max_length=20)
+
+
 class RulesUpdateSerializer(StrictSerializer):
     # name -> new value, or null to go back to the default. Names and ranges are checked against the catalogue in services/rules.py.
     rules = serializers.DictField(child=serializers.JSONField(allow_null=True), allow_empty=False)

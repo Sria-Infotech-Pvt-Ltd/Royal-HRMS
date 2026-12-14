@@ -8,7 +8,7 @@ from django.conf import settings
 from django.utils import timezone
 
 from apps.auto_attendance.models import AutoDevice, AutoDeviceRegistry
-from apps.auto_attendance.services import audit
+from apps.auto_attendance.services import audit, consent
 from apps.auto_attendance.services.challenges import consume_challenge, hit_rate_limit, peek_challenge
 from apps.auto_attendance.services.config import FeatureUnavailable, require_feature_enabled, runtime_identity
 from apps.auto_attendance.services.device_crypto import challenge_payload, load_stored_key, verify_signature
@@ -37,6 +37,7 @@ def assert_registry_authorizes(registry: AutoDeviceRegistry, employee) -> AutoDe
         raise _denied()
     if not is_currently_eligible(employee):
         raise AutoApiError('EMPLOYEE_NOT_ELIGIBLE', 'Smart Geo Attendance is not enabled for this employee.', 403)
+    consent.assert_given(employee)  # also stops token issue, ingest and the daily check when the employee withdrew or has not accepted
     return device
 
 

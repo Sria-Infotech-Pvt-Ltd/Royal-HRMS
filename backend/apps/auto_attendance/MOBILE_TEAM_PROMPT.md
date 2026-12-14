@@ -120,4 +120,16 @@ Success is HTTP 201 and `data` is a request object:
 
 After approval, the day's summary is recalculated within a few minutes. Refresh `today/` or `summaries/` to show it. If the employee is on LIVE mode, official attendance may differ from the corrected summary until HR resolves it; show the server's `officialAttendanceNotice` and do not promise an official change.
 
+### 12. Location consent
+The server can require the employee to accept location consent before Smart Geo runs. It is a server rule (off until an administrator turns it on), so always read the state and never assume.
+
+- `GET consent/` returns `{ required, textVersion, state, givenVersion, decidedAt }`. `state` is `NOT_REQUIRED`, `REQUIRED`, `GRANTED` or `WITHDRAWN`. `config/` and `today/` carry the same `consent` block.
+- `POST consent/` with `{ "textVersion": "<version you showed>" }` records acceptance. If the wording changed since you fetched it, the server answers HTTP 409 `CONSENT_VERSION_MISMATCH` with the current `textVersion`: fetch it again, show the new wording, and ask again. The app shows the consent wording itself; the server only stores which version was accepted.
+- `POST consent/withdraw/` (no body) withdraws. New location data stops being accepted straight away. Stored data follows the server's retention rules.
+- While consent is missing or withdrawn: `today/` shows `attendance: "CONSENT_REQUIRED"`, and token, upload and the daily face check answer HTTP 403 `CONSENT_REQUIRED` with `retryable: true`. Keep queued events on the phone, show the consent screen, and resume after the employee accepts. Do not retry in a loop.
+- A withdrawn employee is never tracked, even if the server's "consent required" rule is off. Show a clear way to accept again.
+
+### 13. Retention (nothing for the app to do)
+The server erases exact coordinates of old events after a period an administrator sets, and keeps the events themselves, daily summaries and official attendance. Do not rely on old coordinates being returned: any field can come back empty for old days.
+
 ## END OF PROMPT

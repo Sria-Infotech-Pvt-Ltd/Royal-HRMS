@@ -43,3 +43,11 @@ def run_live_bridge():
     from apps.auto_attendance.services.live_close import run_pass
 
     return run_pass()
+
+
+@shared_task
+def purge_location_evidence():
+    """Nightly retention pass: erases old exact coordinates and old rejected-event records. A no-op until retention rules are set."""
+    from apps.auto_attendance.services.retention import run
+
+    return run()

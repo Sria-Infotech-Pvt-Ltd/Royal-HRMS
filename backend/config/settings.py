@@ -419,6 +419,11 @@ CELERY_BEAT_SCHEDULE = {
         'task':     'apps.auto_attendance.tasks.run_live_bridge',
         'schedule': crontab(minute='*/5'),
     },
+    # Smart Geo retention: erases old exact coordinates and old rejected-event records. A no-op until the retention rules are set.
+    'auto-attendance-retention': {
+        'task':     'apps.auto_attendance.tasks.purge_location_evidence',
+        'schedule': crontab(hour=3, minute=15),
+    },
     # Runs daily at 00:05 IST — sends birthday wishes (email + in-app
     # notifications) to employees. Offset 5 min past midnight rather than
     # exactly 00:00 so it doesn't collide with other midnight-triggered jobs.
