@@ -2374,6 +2374,141 @@ class EmailTemplateCategoryManagementTests(TestCase):
             self.assertEqual(cur.fetchone()[0], 1)
 
 
+class EmailTemplateListTests(TestCase):
+    """GET /settings/email-templates/ returns every template of the company on one page by default.
+
+    The settings screen, its search and every workflow picker (candidate decision, approvals,
+    birthday wishes) read this single response; a 20-row default hid later categories, so e.g.
+    candidate_selected and custom onboarding templates were "not found". Explicit ?page /
+    ?page_size still paginate. Inactive templates are listed (with is_active=False) — the
+    workflow pickers filter them out themselves."""
+
+    LIST = 'email-template-list'
+
+    def setUp(self):
+        from apps.accounts.models import EmailTemplate, EmailTemplateCategory
+        cache.clear()
+        for code, label in (('hrms', 'HRMS'), ('recruitment', 'Recruitment'),
+                            ('onboarding', 'Onboarding'), ('wish', 'Wish')):
+            EmailTemplateCategory.objects.get_or_create(name=code, defaults={'display_name': label})
+        # 25 templates in an early category push the later categories past position 20.
+        EmailTemplate.objects.bulk_create([
+            EmailTemplate(name=f'aa_bulk_{i:02d}_test', display_name=f'AA Bulk {i:02d}', template_type='hrms',
+                          subject='S', body='B', is_builtin=True)
+            for i in range(25)
+        ])
+        EmailTemplate.objects.update_or_create(
+            name='candidate_selected', defaults={'display_name': 'Candidate Selected', 'template_type': 'recruitment',
+                                                 'subject': 'S', 'body': 'B', 'is_active': True, 'is_builtin': True})
+        EmailTemplate.objects.update_or_create(
+            name='zz_custom_onboarding_test', defaults={'display_name': 'ZZ Custom Onboarding',
+                                                        'template_type': 'onboarding', 'subject': 'S', 'body': 'B'})
+        EmailTemplate.objects.update_or_create(
+            name='zz_inactive_wish_test', defaults={'display_name': 'ZZ Inactive Wish', 'template_type': 'wish',
+                                                    'subject': 'S', 'body': 'B', 'is_active': False})
+
+        editor_role = make_role('settings_editor_tpl_list', permission_codenames=['settings.view', 'settings.edit'])
+        make_user('editor.tpl@test.com', role=editor_role, employee_id='EMPTPL001', full_name='Settings Editor')
+        viewer_role = make_role('settings_viewer_tpl_list', permission_codenames=['settings.view'])
+        make_user('viewer.tpl@test.com', role=viewer_role, employee_id='EMPTPL002', full_name='Settings Viewer')
+        ba_role = make_role('branch_admin_tpl_list', permission_codenames=['settings.view', 'settings.edit',
+                                                                           'employees.view'])
+        ba_role.can_manage_branch = True
+        ba_role.save(update_fields=['can_manage_branch'])
+        make_user('branchadmin.tpl@test.com', role=ba_role, employee_id='EMPTPL003', full_name='Branch Admin',
+                  branch='Mumbai HQ')
+        none_role = make_role('no_settings_tpl_list', permission_codenames=['employees.view'])
+        make_user('nosettings.tpl@test.com', role=none_role, employee_id='EMPTPL004', full_name='No Settings')
+        self.client = APIClient()
+        _login(self.client, 'editor.tpl@test.com')
+
+    def _list(self, client=None, **params):
+        resp = (client or self.client).get(reverse(self.LIST), params)
+        self.assertEqual(resp.status_code, 200, resp.data)
+        return resp.data['data']
+
+    @staticmethod
+    def _flat(data):
+        return {t['name']: t for group in data['results'].values() for t in group}
+
+    def test_default_returns_every_template_on_one_page(self):
+        from apps.accounts.models import EmailTemplate
+        total = EmailTemplate.objects.count()
+        self.assertGreater(total, 20)
+        data = self._list()
+        listed = self._flat(data)
+        self.assertEqual(data['count'], total)
+        self.assertEqual(len(listed), total)
+        self.assertEqual(data['total_pages'], 1)
+        # Later categories, built-in and custom, are present.
+        self.assertEqual(listed['candidate_selected']['template_type'], 'recruitment')
+        self.assertTrue(listed['candidate_selected']['is_builtin'])
+        self.assertIn('candidate_selected', {t['name'] for t in data['results']['recruitment']})
+        self.assertFalse(listed['zz_custom_onboarding_test']['is_builtin'])
+        self.assertIn('zz_custom_onboarding_test', {t['name'] for t in data['results']['onboarding']})
+
+    def test_inactive_templates_are_listed_with_their_flag(self):
+        listed = self._flat(self._list())
+        self.assertFalse(listed['zz_inactive_wish_test']['is_active'])
+        self.assertTrue(listed['candidate_selected']['is_active'])
+
+    def test_explicit_pagination_still_works(self):
+        from apps.accounts.models import EmailTemplate
+        total = EmailTemplate.objects.count()
+        first = self._list(page_size=10)
+        second = self._list(page_size=10, page=2)
+        self.assertEqual(first['page_size'], 10)
+        self.assertEqual(first['count'], total)
+        self.assertEqual(first['total_pages'], -(-total // 10))
+        self.assertEqual(len(self._flat(first)), 10)
+        self.assertEqual(second['page'], 2)
+        self.assertEqual(len(self._flat(second)), 10)
+        self.assertFalse(set(self._flat(first)) & set(self._flat(second)))
+        self.assertEqual(self._list(page_size=1000)['page_size'], max(total, 100))
+
+    def test_type_filter_returns_the_whole_category(self):
+        data = self._list(type='hrms')
+        names = set(self._flat(data))
+        self.assertEqual(data['count'], len(names))
+        self.assertTrue({f'aa_bulk_{i:02d}_test' for i in range(25)} <= names)
+        self.assertEqual(set(data['results']), {'hrms'})
+
+    def test_created_template_is_listed_on_reload_and_duplicate_is_rejected(self):
+        from apps.accounts.models import EmailTemplate
+        body = {'name': 'zzz_new_welcome_test', 'display_name': 'ZZZ New Welcome', 'template_type': 'onboarding',
+                'subject': 'Welcome', 'body': 'Hello', 'available_variables': []}
+        resp = self.client.post(reverse(self.LIST), body, format='json')
+        self.assertEqual(resp.status_code, 201, resp.data)
+        # A fresh request (what a page refresh does) still includes it, in its category.
+        reloaded = self._list()
+        self.assertIn('zzz_new_welcome_test', {t['name'] for t in reloaded['results']['onboarding']})
+        dup = self.client.post(reverse(self.LIST), body, format='json')
+        self.assertEqual(dup.status_code, 400)
+        self.assertIn('already exists', str(dup.data))
+        self.assertEqual(EmailTemplate.objects.filter(name='zzz_new_welcome_test').count(), 1)
+
+    def test_every_settings_reader_gets_the_full_list(self):
+        from apps.accounts.models import EmailTemplate
+        total = EmailTemplate.objects.count()
+        for email in ('viewer.tpl@test.com', 'branchadmin.tpl@test.com'):
+            c = APIClient()
+            _login(c, email)
+            data = self._list(c)
+            self.assertEqual(len(self._flat(data)), total, email)
+            self.assertIn('candidate_selected', self._flat(data), email)
+
+    def test_user_without_settings_permission_is_still_refused(self):
+        c = APIClient()
+        _login(c, 'nosettings.tpl@test.com')
+        self.assertEqual(c.get(reverse(self.LIST)).status_code, 403)
+        viewer = APIClient()
+        _login(viewer, 'viewer.tpl@test.com')
+        resp = viewer.post(reverse(self.LIST), {'name': 'viewer_tpl_test', 'display_name': 'V',
+                                                'template_type': 'onboarding', 'subject': 'S', 'body': 'B'},
+                           format='json')
+        self.assertEqual(resp.status_code, 403)
+
+
 class EmailTemplateCategoryTenantIsolationTests(TestCase):
     """Two real companies (the shared test tenant plus a second one created and
     migrated here, as CompanyOnboardingEmailUnaffectedTests does): each sees and
@@ -2460,6 +2595,34 @@ class EmailTemplateCategoryTenantIsolationTests(TestCase):
         self.assertEqual(self.a.delete(foreign).status_code, 404)
         with self.other:
             self.assertEqual(EmailTemplateCategory.objects.get(pk=self.FOREIGN_PK).display_name, 'Other Company Only')
+
+    def test_template_list_returns_only_this_companys_templates(self):
+        """Over 20 templates in company B: company A's full list contains none of them, B's
+        contains all of them, and the same template name may exist in both companies."""
+        from apps.accounts.models import EmailTemplate, EmailTemplateCategory
+        with self.other:
+            EmailTemplateCategory.objects.get_or_create(name='hrms', defaults={'display_name': 'HRMS'})
+            EmailTemplate.objects.bulk_create([
+                EmailTemplate(name=f'company_b_tpl_{i:02d}', display_name=f'B {i:02d}', template_type='hrms',
+                              subject='S', body='B') for i in range(22)
+            ])
+            b_total = EmailTemplate.objects.count()
+
+        def names(client):
+            resp = client.get(reverse('email-template-list'))
+            self.assertEqual(resp.status_code, 200, resp.data)
+            return {t['name'] for g in resp.data['data']['results'].values() for t in g}
+
+        b_names = names(self.b)
+        self.assertEqual(len(b_names), b_total)
+        self.assertTrue({f'company_b_tpl_{i:02d}' for i in range(22)} <= b_names)
+        self.assertFalse({n for n in names(self.a) if n.startswith('company_b_tpl_')})
+
+        EmailTemplateCategory.objects.get_or_create(name='hrms', defaults={'display_name': 'HRMS'})
+        resp = self.a.post(reverse('email-template-list'), {
+            'name': 'company_b_tpl_00', 'display_name': 'Same name in A', 'template_type': 'hrms',
+            'subject': 'S', 'body': 'B'}, format='json')
+        self.assertEqual(resp.status_code, 201, resp.data)
 
     def test_duplicate_checks_are_per_company(self):
         url = reverse('email-template-category-list')

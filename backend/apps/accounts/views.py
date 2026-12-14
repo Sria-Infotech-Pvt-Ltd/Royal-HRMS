@@ -2100,7 +2100,14 @@ class EmailTemplateListCreateView(APIView):
         if tpl_type := request.query_params.get('type', '').strip():
             qs = qs.filter(template_type=tpl_type)
 
-        page_obj, paginator = paginate(qs, request, default_page_size=20)
+        # Every template of this company on one page by default (as the category list does):
+        # the settings screen, its search and every workflow picker (candidate decision,
+        # approvals, wishes) read this single response, so a 20-row default hid later
+        # categories. Explicit ?page / ?page_size still paginate as before (page_size up to 100,
+        # or up to the total when that is larger).
+        everything = max(qs.count(), 1)
+        page_obj, paginator = paginate(qs, request, default_page_size=everything,
+                                       max_page_size=max(everything, 100))
 
         category_map = dict(
             EmailTemplateCategory.objects.values_list('name', 'display_name')
