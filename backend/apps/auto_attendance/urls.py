@@ -40,5 +40,8 @@ urlpatterns = [
     path('admin/live/pilot/', live.LivePilotView.as_view(), name='auto-live-pilot'),
     path('admin/live/drift/', live.LiveDriftView.as_view(), name='auto-live-drift'),
     path('admin/live/parity/', live.LiveParityView.as_view(), name='auto-live-parity'),
+    path('admin/live/held/', live.LiveHeldView.as_view(), name='auto-live-held'),
+    path('admin/live/written/', live.LiveWrittenView.as_view(), name='auto-live-written'),
+    path('admin/live/stop/', live.LiveStopView.as_view(), name='auto-live-stop'),
     path('admin/employees/<uuid:employee_id>/live-mode/', live.LiveEmployeeModeView.as_view(), name='auto-live-employee-mode'),
 ]

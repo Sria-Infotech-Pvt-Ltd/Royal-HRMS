@@ -7385,3 +7385,10 @@ the bridge runs for that day first; if a record appears the day is skipped, if v
 Absence alerts no longer count a day with verified automatic presence but no official record. Failure of the guard falls back to the old behaviour. No effect unless the LIVE switch is on and the employee is live (both off by default).
 Tests: `tests_live_catch_up.py` (13) pass. Regression on this code: 1115 tests OK, 5 skipped (apps.auto_attendance + apps.attendance + 4 payroll attendance modules).
 Payroll's `unmarked_day_rule` setting decides how a held day (no record) is paid - confirm it is set as intended before LIVE use.
+
+**LIVE extras (2026-12-14, local commit, not pushed):** admin endpoints under `/api/attendance/auto/admin/live/`: `held/` (closed days of live employees with verified automatic presence and no official record; reason REVIEW_REQUIRED or NOT_WRITTEN_YET),
+`written/?from=&to=` (every punch the bridge wrote, with drift note), `stop/` (POST, all-branch managers, reason required, audited: turns the LIVE switch off, keeps employees' live mode and all written punches, returns counts).
+`officialAttendanceNotice` now depends on mode (`employee_state.official_notice`): live employees are told attendance is recorded automatically after the daily face check and their own punches take priority.
+Parity report additions: `manuallyAdjusted` per day (approved correction / HR edit / import), `presenceMatchPercentExcludingAdjusted`, per-employee `approvedLeaveLopDays` and total LOP (leave requests only partly inside the range are left out and counted in `partialLeaveRequestsLeftOut`; payroll prorates those, not copied).
+`scripts/check_no_new_choices.py`: the six auto_attendance choices fields added to the allow-list (owner-approved). Still failing on six `payroll.PayrollSettings` fields that are not part of this work (formula_rounding, journal_group_by, net_pay_rounding, payment_days_divisor, payroll_based_on, unmarked_day_rule).
+Tests: `tests_live_extras.py` added. Regression on this code: 1133 tests OK, 5 skipped (apps.auto_attendance + apps.attendance + 4 payroll attendance modules); makemigrations --check clean.

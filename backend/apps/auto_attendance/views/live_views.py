@@ -66,3 +66,28 @@ class LiveParityView(LiveAdminView):
         rows = report.pop('rows')
         page, paginator = paginate(rows, request)
         return success('Parity report.', {**report, 'rowsPage': paginated_data(paginator, page, list(page))})
+
+
+class LiveHeldView(LiveAdminView):
+    @mapped
+    def get(self, request):
+        self.require_manage(request)
+        page, paginator = paginate(live_admin.held_queryset(scope_branch_id(request.user)), request)
+        return success('Days held for review (verified automatic presence, no official record).', paginated_data(paginator, page, [live_admin.held_row(s) for s in page]))
+
+
+class LiveWrittenView(LiveAdminView):
+    @mapped
+    def get(self, request):
+        self.require_manage(request)
+        queryset = live_admin.written_queryset(_date_param(request, 'from'), _date_param(request, 'to'), scope_branch_id(request.user))
+        page, paginator = paginate(queryset, request)
+        return success('Official punches written by LIVE mode.', paginated_data(paginator, page, [live_admin.written_row(link) for link in page]))
+
+
+class LiveStopView(LiveAdminView):
+    @mapped
+    def post(self, request):
+        self.require_all_branches(request)
+        data = validated(serializers.ReasonSerializer, request.data)
+        return success('LIVE mode stopped. No new official punches will be written.', live_admin.stop_live(request.user, data['reason'], get_client_ip(request)))

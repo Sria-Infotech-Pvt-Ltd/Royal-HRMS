@@ -44,7 +44,7 @@ class ConfigView(APIView):
                        'latitude': float(version.latitude), 'longitude': float(version.longitude), 'radiusMeters': version.radius_meters,
                        'timezone': version.timezone},
             'reminders': reminders.reminder_policy(),
-            'officialAttendanceNotice': 'Official attendance is still recorded through your normal Punch In and Punch Out.',
+            'officialAttendanceNotice': employee_state.official_notice(row.mode),
         })
 
 

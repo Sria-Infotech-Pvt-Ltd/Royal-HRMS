@@ -12,7 +12,7 @@ from statistics import median
 from django.conf import settings
 from django.utils import timezone
 
-from apps.attendance.models import AttendanceLateMarkRules, AttendanceRecord, AttendanceSettings
+from apps.attendance.models import AttendanceAuditLog, AttendanceCorrection, AttendanceLateMarkRules, AttendanceRecord, AttendanceSettings
 from apps.attendance.services_attendance import AttendanceProcessorService, _get_settings
 from apps.auto_attendance.models import AutoDailyAuthorization, AutoDailySummary
 from apps.auto_attendance.services import live_bridge
@@ -82,11 +82,39 @@ def _row(summary, record, simulated, tolerance: int) -> dict:
     }
 
 
+def manually_adjusted_days(start: date, end: date) -> set:
+    """{(employee_id, date)} where a person, not the punch clock, shaped the official day: an approved correction, an HR edit or an import."""
+    pairs = set(AttendanceCorrection.objects.filter(status=AttendanceCorrection.STATUS_APPROVED, date__gte=start, date__lte=end).values_list('employee_id', 'date'))
+    pairs |= set(AttendanceAuditLog.objects.filter(
+        event__in=[AttendanceAuditLog.EVENT_MANUALLY_EDITED, AttendanceAuditLog.EVENT_IMPORTED], date__gte=start, date__lte=end,
+    ).values_list('employee_id', 'date'))
+    return pairs
+
+
+def leave_lop_by_employee(start: date, end: date) -> tuple[dict, int]:
+    """Approved leave loss of pay for requests that lie fully inside [start, end]. It is the same on both sides of the comparison
+    (it comes from the leave, not from punches). Requests only partly inside the range are left out and counted, because payroll
+    prorates them by working days (apps/payroll/engine/legacy.py `_approved_leave_lop_by_employee`) and this report does not copy that."""
+    from apps.hrms.models import LeaveRequest, REQ_APPROVED
+
+    totals: dict = defaultdict(Decimal)
+    partial = 0
+    for leave in LeaveRequest.objects.filter(status=REQ_APPROVED, start_date__lte=end, end_date__gte=start):
+        if leave.start_date < start or leave.end_date > end:
+            partial += 1
+            continue
+        lop = Decimal(leave.total_days) if leave.is_lwp else Decimal(leave.lop_days)
+        if lop > 0:
+            totals[str(leave.employee_id)] += lop
+    return totals, partial
+
+
 def _percent(rows: list, key: str) -> float | None:
     return round(100 * sum(1 for row in rows if row[key]) / len(rows), 1) if rows else None
 
 
-def _employee_totals(rows: list, per_lop: int, unit: Decimal) -> list:
+def _employee_totals(rows: list, per_lop: int, unit: Decimal, leave_lop: dict | None = None) -> list:
+    leave_lop = leave_lop or {}
     grouped = defaultdict(lambda: {'official': [0, 0, 0], 'auto': [0, 0, 0]})
     for row in rows:
         for side, status, late in (('official', row['officialStatus'], row['officialLate']), ('auto', row['autoStatus'], row['autoLate'])):
@@ -94,9 +122,14 @@ def _employee_totals(rows: list, per_lop: int, unit: Decimal) -> list:
             counts[0] += status in (None, AttendanceRecord.STATUS_ABSENT)
             counts[1] += status == AttendanceRecord.STATUS_HALF_DAY
             counts[2] += status == AttendanceRecord.STATUS_LATE
-    return [{'employeeId': employee_id, 'officialLopDays': str(lop_for_totals(*sides['official'], per_lop, unit)),
-             'autoLopDays': str(lop_for_totals(*sides['auto'], per_lop, unit)),
-             'officialLateMarks': sides['official'][2], 'autoLateMarks': sides['auto'][2]} for employee_id, sides in sorted(grouped.items())]
+    totals = []
+    for employee_id, sides in sorted(grouped.items()):
+        official, auto = lop_for_totals(*sides['official'], per_lop, unit), lop_for_totals(*sides['auto'], per_lop, unit)
+        leave = leave_lop.get(employee_id, Decimal('0'))
+        totals.append({'employeeId': employee_id, 'officialLopDays': str(official), 'autoLopDays': str(auto),
+                       'approvedLeaveLopDays': str(leave), 'officialTotalLopDays': str(official + leave), 'autoTotalLopDays': str(auto + leave),
+                       'officialLateMarks': sides['official'][2], 'autoLateMarks': sides['auto'][2]})
+    return totals
 
 
 def parity_report(start: date, end: date, branch_id=None) -> dict:
@@ -109,14 +142,19 @@ def parity_report(start: date, end: date, branch_id=None) -> dict:
         summaries = summaries.filter(branch_id=branch_id)
     records = {(r.employee_id, r.date): r for r in AttendanceRecord.objects.filter(date__gte=start, date__lte=end)}
     authorizations = {(a.employee_id, a.working_date): a for a in AutoDailyAuthorization.objects.filter(working_date__gte=start, working_date__lte=end, face_verified=True)}
+    adjusted = manually_adjusted_days(start, end)
     rows = []
     for summary in summaries.order_by('working_date', 'employee__full_name'):
         record = records.get((summary.employee_id, summary.working_date))
         if record is not None and record.status in _NOT_COMPARABLE:
             continue
         simulated = simulate(summary, authorizations.get((summary.employee_id, summary.working_date)), cfg)
-        rows.append(_row(summary, record, simulated, tolerance))
+        row = _row(summary, record, simulated, tolerance)
+        row['manuallyAdjusted'] = (summary.employee_id, summary.working_date) in adjusted
+        rows.append(row)
     per_lop, unit = late_mark_rule()
+    leave_lop, partial_leaves = leave_lop_by_employee(start, end)
+    untouched = [row for row in rows if not row['manuallyAdjusted']]
     both = [row for row in rows if row['workedGapMinutes'] is not None]
     gaps = [row['workedGapMinutes'] for row in both]
     return {
@@ -126,6 +164,9 @@ def parity_report(start: date, end: date, branch_id=None) -> dict:
         'workedTimeMatchPercent': _percent(both, 'workedMatch'), 'overtimeMatchPercent': _percent(both, 'overtimeMatch'),
         'workedGapMedianMinutes': median(gaps) if gaps else None, 'workedGapMaxMinutes': max(gaps, default=None),
         'reviewDays': sum(1 for row in rows if row['reviewRequired']),
-        'lateMarksPerLop': per_lop, 'employeeTotals': _employee_totals(rows, per_lop, unit)[:500], 'rows': rows,
-        'note': 'Automatic times are run through the official rules. Approved-leave LOP and manual corrections are not part of this comparison.',
+        'manuallyAdjustedDays': len(rows) - len(untouched), 'presenceMatchPercentExcludingAdjusted': _percent(untouched, 'statusMatch'),
+        'partialLeaveRequestsLeftOut': partial_leaves,
+        'lateMarksPerLop': per_lop, 'employeeTotals': _employee_totals(rows, per_lop, unit, leave_lop)[:500], 'rows': rows,
+        'note': ('Automatic times are run through the official rules. Days a person shaped (approved correction, HR edit, import) are flagged manuallyAdjusted. '
+                 'Approved-leave LOP is added to both sides of each employee total; leave requests only partly inside the range are left out and counted.'),
     }

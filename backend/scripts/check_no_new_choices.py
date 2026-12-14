@@ -62,6 +62,12 @@ ALLOWED_CHOICES_FIELDS = {
     'attendance.AttendanceAuditLog.event', 'attendance.InvalidPunch.status',
     'attendance.FaceRegistrationRequest.status', 'attendance.FaceVerificationAttempt.source',
     'attendance.FaceVerificationAttempt.rejection_reason',
+    # auto_attendance (Smart Geo Attendance): internal state machines and modes with code behaviour attached to every value
+    # (device authorization state, correction approval stages, correction kinds, shadow/live mode). Not business-editable lists,
+    # so they are not LookupValues. Added deliberately with the owner's approval on 2026-12-14.
+    'auto_attendance.AutoCorrection.kind', 'auto_attendance.AutoCorrectionRequest.status',
+    'auto_attendance.AutoCorrectionRequest.l1_status', 'auto_attendance.AutoCorrectionRequest.l2_status',
+    'auto_attendance.AutoDeviceRegistry.state', 'auto_attendance.EmployeeAutoEligibility.mode',
     # hrms
     'hrms.Expense.category', 'hrms.Expense.status', 'hrms.Holiday.holiday_type',
     'hrms.LeavePolicy.accrual_frequency', 'hrms.LeavePolicy.carry_forward_type', 'hrms.LeavePolicy.carry_forward_mode',

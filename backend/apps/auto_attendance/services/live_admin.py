@@ -67,6 +67,62 @@ def drift_row(link) -> dict:
             'detectedAt': link.drift_detected_at}
 
 
+def held_queryset(branch_id=None, today=None):
+    """Closed days of LIVE employees that have verified automatic presence but no official record: the close-out holds them rather
+    than mark an absence. They need an HR decision (a normal correction, or review of the flagged day)."""
+    from django.db.models import Exists, OuterRef
+    from django.utils import timezone
+
+    from apps.attendance.models import AttendanceRecord
+    from apps.auto_attendance.models import AutoDailySummary
+
+    live_ids = EmployeeAutoEligibility.objects.filter(
+        effective_to__isnull=True, is_enabled=True, mode=EmployeeAutoEligibility.MODE_LIVE,
+    ).values('employee_id')
+    has_record = AttendanceRecord.objects.filter(employee_id=OuterRef('employee_id'), date=OuterRef('working_date'))
+    queryset = (
+        AutoDailySummary.objects
+        .filter(employee_id__in=live_ids, working_date__lt=today or timezone.localdate(), first_verified_in_at__isnull=False)
+        .exclude(Exists(has_record))
+        .select_related('employee').order_by('-working_date', 'employee__full_name')
+    )
+    return queryset.filter(branch_id=branch_id) if branch_id is not None else queryset
+
+
+def held_row(summary) -> dict:
+    return {'employeeId': str(summary.employee_id), 'name': summary.employee.full_name, 'date': summary.working_date.isoformat(),
+            'reason': 'REVIEW_REQUIRED' if summary.review_required else 'NOT_WRITTEN_YET',
+            'firstVerifiedInAt': summary.first_verified_in_at, 'latestOutAt': summary.latest_out_at}
+
+
+def written_queryset(start: date, end: date, branch_id=None):
+    """Every official punch the bridge wrote in the range, with its drift note (empty when it still matches)."""
+    if end < start or (end - start).days > 92:
+        raise AutoApiError('INVALID_RANGE', 'Choose a range of at most 92 days.', 400)
+    queryset = AutoOfficialLink.objects.filter(working_date__gte=start, working_date__lte=end).select_related('punch', 'employee')
+    queryset = queryset.order_by('-working_date', 'employee__full_name', 'punch_type')
+    return queryset.filter(punch__branch_id=branch_id) if branch_id is not None else queryset
+
+
+def written_row(link) -> dict:
+    return {'employeeId': str(link.employee_id), 'name': link.employee.full_name, 'date': link.working_date.isoformat(),
+            'punchType': link.punch_type, 'officialTime': link.punch.punched_at, 'writtenAt': link.created_at,
+            'driftNote': link.drift_note}
+
+
+@transaction.atomic
+def stop_live(admin, reason: str, ip_address=None) -> dict:
+    """The emergency stop: turn the LIVE switch off (no new official punches from this moment) and report what exists.
+    Employees keep their LIVE mode so a later restart resumes; punches already written stay (they are immutable)."""
+    config = AutoAttendanceSettings.objects.select_for_update().get_or_create(pk=1)[0]
+    was_on = config.live_enabled
+    config.live_enabled, config.updated_by = False, admin
+    config.save()
+    report = {'liveEnabled': False, 'wasEnabled': was_on, 'liveEmployees': pilot_queryset().count(),
+              'punchesWritten': AutoOfficialLink.objects.count(), 'punchesWithDrift': AutoOfficialLink.objects.filter(drift_detected_at__isnull=False).count()}
+    audit.record(admin, 'auto_attendance_live_stopped', object_id='1', changes={'reason': reason, **report}, ip_address=ip_address)
+    return report
+
 def parity_report(start: date, end: date, branch_id=None) -> dict:
     """Kept here so the view has one admin service to call; the work is in live_parity."""
     from apps.auto_attendance.services import live_parity

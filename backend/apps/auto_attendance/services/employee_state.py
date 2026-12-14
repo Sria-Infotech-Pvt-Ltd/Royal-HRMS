@@ -41,6 +41,16 @@ def _attendance_state(employee, working_date, auth, summary) -> str:
     return {'INSIDE': 'VERIFIED_INSIDE', 'OUTSIDE': 'VERIFIED_OUTSIDE'}.get(presence, 'VERIFIED_INSIDE')
 
 
+SHADOW_NOTICE = 'Official attendance is still recorded through your normal Punch In and Punch Out.'
+LIVE_NOTICE = ('Your attendance is recorded automatically after your daily face verification. '
+               'You can still punch in and out yourself; your own punches always take priority.')
+
+
+def official_notice(mode: str) -> str:
+    """What the employee is told about official attendance. It depends on the employee's mode, never hard-coded in the app."""
+    return LIVE_NOTICE if mode == 'live' else SHADOW_NOTICE
+
+
 def today_view(employee) -> dict:
     config = AutoAttendanceSettings.load()
     if not config.is_enabled:
@@ -61,7 +71,7 @@ def today_view(employee) -> dict:
         'workingDate': working_date.isoformat(), 'attendance': attendance,
         'dailyAuthorization': authorization_view(auth) if auth else None, 'monitoring': monitoring_view(employee.pk, working_date),
         'summary': _summary_brief(summary), 'serverTime': timezone.now(),
-        'officialAttendanceNotice': 'Official attendance is still recorded through your normal Punch In and Punch Out.',
+        'officialAttendanceNotice': official_notice(eligibility.mode),
     }
 
 
