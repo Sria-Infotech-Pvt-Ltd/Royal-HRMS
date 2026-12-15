@@ -14,13 +14,10 @@ const FILES = [
 ];
 
 if (!existsSync(source)) {
-  console.warn("[copy-ort-wasm] onnxruntime-web is not installed - skipped (extra face models stay unavailable).");
   process.exit(0);
 }
 mkdirSync(target, { recursive: true });
 for (const file of FILES) {
   const from = join(source, file);
   if (existsSync(from)) copyFileSync(from, join(target, file));
-  else console.warn(`[copy-ort-wasm] ${file} not found in onnxruntime-web - skipped.`);
 }
-console.log(`[copy-ort-wasm] copied ONNX Runtime files to ${target}`);
