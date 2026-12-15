@@ -75,7 +75,7 @@ def status_view(registry: AutoDeviceRegistry) -> dict:
     return {
         'state': registry.state, 'device': device_view(active_device(registry)), 'authVersion': registry.auth_version,
         'epoch': registry.authorization_epoch, 'expiresAt': registry.authorization_expires_at,
-        'enforced': registry.binding_enforced,
+        'enforced': registry.binding_enforced, 'registrationGeneration': registry.registration_generation,
     }
 
 

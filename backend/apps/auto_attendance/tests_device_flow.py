@@ -77,6 +77,7 @@ class EnrollmentTests(DeviceFlowBase):
         first = self.enroll().json()['data']
         self.assertEqual(first['state'], 'authorized')
         self.assertEqual(first['authVersion'], 1)
+        self.assertEqual(first['registrationGeneration'], 1)   # the phone must put this in every signed event
         # a lost response retried with a fresh challenge and no code is answered from the registry
         challenge = self.session.post(BASE + 'device/challenge/', {'purpose': 'enroll'}, format='json').json()['data']
         retry = self.session.post(BASE + 'device/enroll/', {
