@@ -10,7 +10,8 @@ import FaceRegistrationModal from "@/components/FaceRegistrationModal";
 import type { FaceRegistrationRequest } from "@/types/faceRegistration";
 import type { OnboardingFieldConfigByStep, CustomFieldFileValue } from "@/types/onboardingFieldConfig";
 import type { DocumentTypeConfig } from "@/types/documentTypeConfig";
-import type { ProfileForm } from "./_types";
+import type { ProfileForm, OnboardingState } from "./_types";
+import { isFresherValue, faceRegistrationUsable } from "./_types";
 import DynamicStepFields from "./_components/DynamicStepFields";
 
 // ── Types ─────────────────────────────────────────────────────────────────────
@@ -29,6 +30,8 @@ const EMPTY: ProfileForm = {
 };
 
 const PAN_RE = /^[A-Za-z]{5}[0-9]{4}[A-Za-z]$/;
+const PAN_CARD = "pan_card";
+const FACE_STEP_INDEX = 5;
 
 const STEPS = [
   { label: "Personal",               shortLabel: "Personal",   icon: "ti-user"          },
@@ -84,19 +87,48 @@ export default function OnboardingPage() {
   const [uploadingFileKey, setUploadingFileKey] = useState<string | null>(null);
   const [fileUploadError, setFileUploadError] = useState<string | null>(null);
 
-  const [faceMandatory, setFaceMandatory] = useState(false);
   const [faceRegistration, setFaceRegistration] = useState<Partial<FaceRegistrationRequest> | null>(null);
   const [showFaceCapture, setShowFaceCapture] = useState(false);
 
-  const steps = useMemo(() => (faceMandatory ? [...STEPS, FACE_STEP] : STEPS), [faceMandatory]);
+  // Requirements and progress as the backend computes them (GET /onboarding/).
+  // Until they load, submission stays disabled — the portal never guesses
+  // that Face ID or anything else is optional.
+  const [obState, setObState] = useState<OnboardingState | null>(null);
+  const [stateError, setStateError] = useState<string | null>(null);
+  const [invalidKeys, setInvalidKeys] = useState<ReadonlySet<string>>(new Set());
+  const [invalidDocs, setInvalidDocs] = useState<ReadonlySet<string>>(new Set());
+  const positioned = useRef(false);
 
-  // Mirrors the backend's own gate (OnboardingView._submit,
-  // apps/accounts/views.py): submission requires a face registration to
-  // *exist* when mandatory — any status (pending/approved/rejected) counts,
-  // same "submitted is enough, approval is a separate later step" bar as
-  // Documents. Keeping this identical to the backend check avoids a frontend
-  // that blocks submission the backend would actually accept, or vice versa.
-  const canSubmit = !faceMandatory || Boolean(faceRegistration);
+  // Face ID is mandatory only when Attendance Settings says so AND the company
+  // has Face Attendance — decided by the backend, which enforces the same rule.
+  const faceMandatory = Boolean(obState?.face_required);
+  const steps = useMemo(() => (faceMandatory ? [...STEPS, FACE_STEP] : STEPS), [faceMandatory]);
+  const faceDone = !faceMandatory || faceRegistrationUsable(faceRegistration?.status ?? obState?.face_status);
+  const canSubmit = obState !== null && faceDone;
+
+  const isFresher = isFresherValue(form.total_experience_years);
+  const exemptFields = useMemo(
+    () => new Set(isFresher ? (obState?.fresher_exempt_fields ?? []) : []),
+    [isFresher, obState],
+  );
+  const exemptDocs = useMemo(
+    () => new Set(isFresher ? (obState?.fresher_exempt_documents ?? []) : []),
+    [isFresher, obState],
+  );
+  // The step's visible fields, with freshers' previous-job fields made optional.
+  const stepConfigsFor = useCallback((step: number) => (fieldConfig[String(step)] ?? [])
+    .filter(c => c.visible)
+    .map(c => (exemptFields.has(c.field_key) ? { ...c, required: false } : c)), [fieldConfig, exemptFields]);
+  const docRequired = useCallback((dt: DocumentTypeConfig) => dt.required && !exemptDocs.has(dt.type_key), [exemptDocs]);
+
+  // Completed steps come from saved data, so progress survives a reload.
+  const doneSteps = useMemo(() => {
+    const done = new Set(obState?.completed_steps ?? []);
+    if (faceMandatory && faceDone) done.add(FACE_STEP_INDEX);
+    return done;
+  }, [obState, faceMandatory, faceDone]);
+  const firstIncomplete = steps.findIndex((_, i) => !doneSteps.has(i));
+  const reachable = Math.max(highestSaved + 1, firstIncomplete === -1 ? steps.length - 1 : firstIncomplete);
 
   useEffect(() => {
     const user = getStoredUser();
@@ -109,12 +141,65 @@ export default function OnboardingPage() {
     }).catch(() => {});
   }, []);
 
+  const applyState = useCallback((d: Partial<OnboardingState>) => {
+    setObState({
+      onboarding_status: d.onboarding_status ?? "",
+      locked: Boolean(d.locked),
+      completed_steps: d.completed_steps ?? [],
+      fresher_exempt_fields: d.fresher_exempt_fields ?? [],
+      fresher_exempt_documents: d.fresher_exempt_documents ?? [],
+      face_required: Boolean(d.face_required),
+      face_status: d.face_status ?? null,
+      face_complete: Boolean(d.face_complete),
+      returned_remarks: d.returned_remarks ?? "",
+    });
+    setStateError(null);
+    // The stored login copy can be stale: HR may have sent the application
+    // back (or the candidate submitted elsewhere) since it was saved.
+    if (d.onboarding_status) {
+      setOnboardingStatus(d.onboarding_status);
+      setIsAlreadySubmitted(d.onboarding_status === "submitted");
+    }
+  }, []);
+
+  // Profile + requirements. `fillForm` only on the first load so a refresh
+  // after saving never overwrites what the candidate is typing.
+  const loadProfile = useCallback((fillForm: boolean) => {
+    return clientApi.get(API.onboarding.profile).then(r => {
+      const d = r.data?.data ?? {};
+      if (fillForm) {
+        setForm(prev => ({ ...prev, ...Object.fromEntries(
+          Object.keys(EMPTY).map(k => [k, d[k] ?? ""])
+        ) }));
+        setCustomValues(
+          Object.fromEntries(
+            Object.entries(d.custom_field_values ?? {}).map(([k, v]) => [k, v == null ? "" : String(v)]),
+          ),
+        );
+      }
+      applyState(d);
+    }).catch((err: unknown) => {
+      setStateError((err as { message?: string })?.message ?? "Couldn't load your onboarding details.");
+    });
+  }, [applyState]);
+
+  const refreshProgress = useCallback(() => { loadProfile(false); }, [loadProfile]);
+
   useEffect(() => {
-    clientApi.get(API.attendance.faceVerification.status).then(r => {
-      setFaceMandatory(Boolean(r.data?.data?.is_mandatory));
-    }).catch(() => {});
     refetchFaceRegistration();
   }, [refetchFaceRegistration]);
+
+  // Open on the first step that still needs something (or the final step,
+  // ready to submit, when nothing does) — once, after loading.
+  useEffect(() => {
+    if (positioned.current || !obState) return;
+    positioned.current = true;
+    const target = firstIncomplete === -1 ? steps.length - 1 : firstIncomplete;
+    if (target > 0) {
+      setHighestSaved(target - 1);
+      setTab(target);
+    }
+  }, [obState, firstIncomplete, steps.length]);
 
   // When on the "waiting for approval" screen, poll assessments API.
   // If HR has approved and assigned assessments, redirect the candidate there.
@@ -128,17 +213,7 @@ export default function OnboardingPage() {
 
 
   useEffect(() => {
-    clientApi.get(API.onboarding.profile).then(r => {
-      const d = r.data?.data ?? {};
-      setForm(prev => ({ ...prev, ...Object.fromEntries(
-        Object.keys(EMPTY).map(k => [k, d[k] ?? ""])
-      ) }));
-      setCustomValues(
-        Object.fromEntries(
-          Object.entries(d.custom_field_values ?? {}).map(([k, v]) => [k, v == null ? "" : String(v)]),
-        ),
-      );
-    }).catch(() => {});
+    loadProfile(true);
     clientApi.get(API.onboarding.documents).then(r => {
       setDocs(r.data?.data ?? []);
     }).catch(() => {});
@@ -151,7 +226,7 @@ export default function OnboardingPage() {
     clientApi.get(API.onboarding.documentTypeConfig).then(r => {
       setDocTypeConfig(r.data?.data ?? []);
     }).catch(() => {});
-  }, []);
+  }, [loadProfile]);
 
   async function handleCustomFileUpload(fieldKey: string, file: File) {
     setFileUploadError(null);
@@ -201,18 +276,10 @@ export default function OnboardingPage() {
     setCustomValues(prev => ({ ...prev, [fieldKey]: value }));
   }
 
-  async function saveSection(): Promise<boolean> {
-    setSaveMsg(null); setSaveErr(null);
-
-    // Required-ness is settings-driven now (see Settings > Onboarding
-    // Fields) — fieldConfig[tab] covers each company's own visible+required
-    // choices for both built-in and custom fields. A hidden field can never
-    // block saving even if still marked required in the config (matches the
-    // backend's _step_required_configs, which checks visible AND required
-    // together for the same reason).
-    const stepConfigs = fieldConfig[String(tab)] ?? [];
-    const missing = stepConfigs
-      .filter(c => c.visible && c.required)
+  // Required fields of a step that are still empty — keys and labels.
+  function missingFields(step: number) {
+    return stepConfigsFor(step)
+      .filter(c => c.required)
       .filter(c => {
         // File-type fields have no entry in `customValues` at all — their
         // presence is checked against the uploaded-files list instead (same
@@ -222,32 +289,80 @@ export default function OnboardingPage() {
           return !customFileValues.some(v => v.field_key === c.field_key);
         }
         const value = c.is_custom ? customValues[c.field_key] : form[c.field_key as keyof ProfileForm];
-        // Number-typed profile fields (e.g. year_of_passing, a Django
-        // PositiveSmallIntegerField) come back from GET /onboarding/ as a
-        // raw JSON number, not a string — value?.trim() then throws
-        // "trim is not a function" the moment this step is opened with that
-        // field already saved and left untouched, silently aborting Save &
-        // Continue with no visible error (the crash happens before the
-        // try/catch around the actual save call below). String(...) makes
-        // this check work the same for a freshly-typed string and a
-        // pre-loaded number alike.
+        // Number-typed profile fields (e.g. year_of_passing) come back from
+        // GET /onboarding/ as a raw JSON number, not a string — String(...)
+        // makes this check work for a typed string and a loaded number alike
+        // (and keeps a fresher's 0 years counted as filled).
         return !String(value ?? "").trim();
-      })
-      .map(c => c.label);
-    if (missing.length > 0) {
-      setSaveErr(`Please fill in: ${missing.join(", ")}`);
-      return false;
+      });
+  }
+
+  // Required documents not yet uploaded (plus the PAN number, which is
+  // mandatory whenever the PAN card is required or uploaded).
+  function missingDocuments() {
+    const missing = docTypes.filter(dt => docRequired(dt) && !uploadedTypes.has(dt.type_key));
+    const panCard = docTypes.find(dt => dt.type_key === PAN_CARD);
+    const panNeeded = Boolean(panCard) && (docRequired(panCard!) || uploadedTypes.has(PAN_CARD));
+    const panMissing = panNeeded && !form.pan_number.trim();
+    return { missing, panMissing };
+  }
+
+  // Checks a step and marks what is missing; returns an error message or null.
+  function validateStep(step: number): string | null {
+    if (step <= 3) {
+      const missing = missingFields(step);
+      setInvalidKeys(new Set(missing.map(c => c.field_key)));
+      return missing.length ? `Please fill in: ${missing.map(c => c.label).join(", ")}` : null;
+    }
+    if (step === 4) {
+      const { missing, panMissing } = missingDocuments();
+      const keys = new Set(missing.map(dt => dt.type_key));
+      if (panMissing) keys.add(PAN_CARD);
+      setInvalidDocs(keys);
+      const labels = [...missing.map(dt => dt.label), ...(panMissing ? ["PAN Number"] : [])];
+      return labels.length ? `Please complete the required documents: ${labels.join(", ")}` : null;
+    }
+    if (step === FACE_STEP_INDEX && !faceDone) {
+      return faceRegistration?.status === "rejected"
+        ? "Your Face ID registration was rejected. Please register your Face ID again."
+        : "Please complete Face ID registration.";
+    }
+    return null;
+  }
+
+  // Saves the current step's fields. `draft` skips the required-field check
+  // so a half-finished step can be kept (the backend accepts partial saves;
+  // requirements are enforced on Continue and at submission).
+  async function saveSection(draft = false): Promise<boolean> {
+    setSaveMsg(null); setSaveErr(null);
+
+    if (!draft) {
+      const problem = validateStep(tab);
+      if (problem) {
+        setSaveErr(problem);
+        return false;
+      }
     }
 
-    // Tab 4 (documents) and tab 5 (face ID, when present) have no profile
-    // data to save — documents are uploaded via handleUpload, face ID is
-    // submitted via the FaceRegistrationModal. Skip the API call and let
-    // handleSubmit fire the single submit request.
-    if (tab >= 4) return true;
+    // Documents are saved as they are uploaded; confirm them with the backend
+    // (the same check it applies at submission) before moving on.
+    if (tab === 4) {
+      if (draft) return true;
+      try {
+        await clientApi.patch(API.onboarding.profileStep(4), {});
+        return true;
+      } catch (err: unknown) {
+        setSaveErr((err as { message?: string })?.message ?? "Please upload all required documents.");
+        return false;
+      }
+    }
+    // Face ID is submitted via the FaceRegistrationModal.
+    if (tab > 4) return true;
 
     // Custom field values for this step ride along in the same PATCH body —
     // the backend filters incoming keys to this step's configured fields
     // (built-in and custom alike), same as it already does for `form`.
+    const stepConfigs = fieldConfig[String(tab)] ?? [];
     const customForStep = Object.fromEntries(
       stepConfigs.filter(c => c.is_custom && c.field_type !== "file").map(c => [c.field_key, customValues[c.field_key] ?? ""]),
     );
@@ -261,8 +376,9 @@ export default function OnboardingPage() {
         setSaveErr(res.data.message ?? "Please fill in all required fields.");
         return false;
       }
-      setSaveMsg("Saved successfully.");
+      setSaveMsg(draft ? "Draft saved." : "Saved successfully.");
       setTimeout(() => setSaveMsg(null), 2500);
+      refreshProgress();
       return true;
     } catch (err: unknown) {
       setSaveErr((err as { message?: string })?.message ?? "Save failed. Please try again.");
@@ -272,11 +388,18 @@ export default function OnboardingPage() {
     }
   }
 
+  function goTo(step: number) {
+    setInvalidKeys(new Set());
+    setInvalidDocs(new Set());
+    setSaveErr(null);
+    setTab(step);
+  }
+
   async function next() {
     const ok = await saveSection();
     if (ok && tab < steps.length - 1) {
       setHighestSaved(prev => Math.max(prev, tab));
-      setTab(t => t + 1);
+      goTo(tab + 1);
     }
   }
 
@@ -324,6 +447,8 @@ export default function OnboardingPage() {
       await clientApi.post(API.onboarding.documents, fd);
       const r = await clientApi.get(API.onboarding.documents);
       setDocs(r.data?.data ?? []);
+      setInvalidDocs(prev => { const n = new Set(prev); n.delete(docType); return n; });
+      refreshProgress();
     } catch (err: unknown) {
       setSaveErr((err as { message?: string })?.message ?? "Upload failed. Max 5 MB, PDF/JPG/PNG only.");
     } finally {
@@ -341,7 +466,17 @@ export default function OnboardingPage() {
       setOnboardingStatus("submitted");
       setSubmitted(true);
     } catch (err: unknown) {
-      setSaveErr((err as { message?: string })?.message ?? "Submission failed. Please try again.");
+      const e = err as { message?: string; data?: { step?: number } };
+      const message = e?.message ?? "Submission failed. Please try again.";
+      // The backend names the step that still needs attention — go there and
+      // mark what is missing, instead of leaving the candidate to hunt for it.
+      const step = e?.data?.step;
+      if (typeof step === "number" && step >= 0 && step < steps.length && step !== tab) {
+        goTo(step);
+        validateStep(step);
+      }
+      setSaveErr(message);
+      refreshProgress();
     } finally {
       setSaving(false);
     }
@@ -449,15 +584,17 @@ export default function OnboardingPage() {
         {/* ── Step Indicator ── */}
         <div style={{ display: "flex", alignItems: "flex-start", justifyContent: "center", marginBottom: "2.5rem", overflowX: "auto", padding: "0 .5rem" }}>
           {steps.map((step, i) => {
-            const isDone   = i <= highestSaved;
+            const isDone   = doneSteps.has(i);
             const isActive = i === tab;
+            const canOpen  = i <= reachable;
             return (
               <div key={step.label} style={{ display: "flex", alignItems: "flex-start", flexShrink: 0 }}>
                 <button
                   type="button"
-                  onClick={() => { if (i <= highestSaved + 1) setTab(i); }}
-                  disabled={i > highestSaved + 1}
-                  style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 10, background: "none", border: "none", cursor: i <= highestSaved + 1 ? "pointer" : "default", padding: "0 4px", minWidth: 88, opacity: i > highestSaved + 1 ? 0.45 : 1 }}
+                  onClick={() => { if (canOpen) goTo(i); }}
+                  disabled={!canOpen}
+                  aria-current={isActive ? "step" : undefined}
+                  style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 10, background: "none", border: "none", cursor: canOpen ? "pointer" : "default", padding: "0 4px", minWidth: 88, opacity: canOpen ? 1 : 0.45 }}
                 >
                   <div style={{
                     width: 58, height: 58, borderRadius: "50%",
@@ -477,16 +614,16 @@ export default function OnboardingPage() {
                       {isDone ? "Done" : `Step ${i + 1}`}
                     </div>
                     <div style={{ fontSize: 12, fontWeight: isActive ? 700 : 500, color: isActive ? "var(--on-bg)" : isDone ? "var(--success)" : "var(--on-variant)", maxWidth: 80, lineHeight: 1.3 }}>
-                      {step.shortLabel}
+                      {step.shortLabel}{step === FACE_STEP && <Req />}
                     </div>
                   </div>
                 </button>
 
                 {i < steps.length - 1 && (
                   <div style={{ display: "flex", alignItems: "center", paddingTop: 29, margin: "0 -4px" }}>
-                    <div style={{ width: 28, height: 2, background: i <= highestSaved ? "var(--success)" : "var(--outline-v)", borderRadius: 2, transition: "background 0.3s" }} />
-                    <i className="ti ti-chevron-right" style={{ fontSize: 14, color: i <= highestSaved ? "var(--success)" : "var(--outline-v)", margin: "0 -2px", transition: "color 0.3s" }} />
-                    <div style={{ width: 28, height: 2, background: i <= highestSaved ? "var(--success)" : "var(--outline-v)", borderRadius: 2, transition: "background 0.3s" }} />
+                    <div style={{ width: 28, height: 2, background: isDone ? "var(--success)" : "var(--outline-v)", borderRadius: 2, transition: "background 0.3s" }} />
+                    <i className="ti ti-chevron-right" style={{ fontSize: 14, color: isDone ? "var(--success)" : "var(--outline-v)", margin: "0 -2px", transition: "color 0.3s" }} />
+                    <div style={{ width: 28, height: 2, background: isDone ? "var(--success)" : "var(--outline-v)", borderRadius: 2, transition: "background 0.3s" }} />
                   </div>
                 )}
               </div>
@@ -505,19 +642,32 @@ export default function OnboardingPage() {
               <div style={{ fontSize: "1.05rem", fontWeight: 700, color: "var(--on-bg)" }}>{steps[tab].label}</div>
             </div>
             <div style={{ marginLeft: "auto", textAlign: "right" }}>
-              <div style={{ fontSize: ".75rem", color: "var(--on-variant)", marginBottom: 4 }}>{Math.round(((highestSaved + 1) / steps.length) * 100)}% complete</div>
+              <div data-testid="onboarding-progress" style={{ fontSize: ".75rem", color: "var(--on-variant)", marginBottom: 4 }}>{Math.round((doneSteps.size / steps.length) * 100)}% complete</div>
               <div style={{ width: 100, height: 5, borderRadius: 3, background: "var(--outline-v)", overflow: "hidden" }}>
-                <div style={{ height: "100%", width: `${((highestSaved + 1) / steps.length) * 100}%`, background: "var(--primary)", borderRadius: 3, transition: "width 0.4s ease" }} />
+                <div style={{ height: "100%", width: `${(doneSteps.size / steps.length) * 100}%`, background: "var(--primary)", borderRadius: 3, transition: "width 0.4s ease" }} />
               </div>
             </div>
           </div>
 
+          {stateError && (
+            <div className="alert alert-error" style={{ marginBottom: "1.25rem", display: "flex", justifyContent: "space-between", alignItems: "center", gap: "1rem" }}>
+              <span>Couldn&apos;t load your onboarding requirements: {stateError} Submission is disabled until they load.</span>
+              <button className="btn btn-ghost" type="button" onClick={refreshProgress}>Retry</button>
+            </div>
+          )}
+          {obState?.onboarding_status === "rejected" && (
+            <div className="alert alert-warn" data-testid="returned-banner" style={{ marginBottom: "1.25rem", flexDirection: "column", gap: 4 }}>
+              HR has returned your application for corrections. Please update it and submit again.
+              {obState.returned_remarks && <div><strong>HR&apos;s note:</strong> {obState.returned_remarks}</div>}
+            </div>
+          )}
           {saveErr && <div className="alert alert-error"  style={{ marginBottom: "1.25rem" }}>{saveErr}</div>}
           {saveMsg && <div className="alert alert-success" style={{ marginBottom: "1.25rem" }}>{saveMsg}</div>}
 
           {tab <= 3 && (
             <DynamicStepFields
-              configs={(fieldConfig[String(tab)] ?? []).filter(c => c.visible)}
+              configs={stepConfigsFor(tab)}
+              invalidKeys={invalidKeys}
               form={form}
               customValues={customValues}
               onBuiltinChange={set}
@@ -529,9 +679,17 @@ export default function OnboardingPage() {
               onCustomFileDelete={handleCustomFileDelete}
             />
           )}
+          {tab === 1 && stepConfigsFor(1).some(c => c.field_key === "total_experience_years") && (
+            <p data-testid="fresher-hint" style={{ fontSize: ".8rem", color: "var(--on-variant)", marginTop: ".75rem" }}>
+              <i className="ti ti-info-circle" style={{ fontSize: 13 }} /> Fresher? Enter <strong>0</strong> for Total Experience —
+              previous employer details and the experience letter then become optional.
+            </p>
+          )}
           {tab === 4 && (
             <TabDocuments
               docTypes={docTypes}
+              isRequired={docRequired}
+              invalid={invalidDocs}
               docs={docs}
               uploadedTypes={uploadedTypes}
               uploading={uploading}
@@ -553,29 +711,33 @@ export default function OnboardingPage() {
           )}
 
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginTop: "2rem", paddingTop: "1.25rem", borderTop: "1px solid var(--outline-v)" }}>
-            <button className="btn btn-ghost" onClick={() => setTab(t => t - 1)} disabled={tab === 0 || saving} type="button">
+            <button className="btn btn-ghost" onClick={() => goTo(tab - 1)} disabled={tab === 0 || saving} type="button">
               <i className="ti ti-arrow-left" style={{ fontSize: 14 }} /> Previous
             </button>
             {tab < steps.length - 1 ? (
-              <button className="btn btn-filled" onClick={next} disabled={saving} type="button">
-                {saving
-                  ? <><i className="ti ti-loader-2 animate-spin" style={{ fontSize: 14 }} /> Saving…</>
-                  : <>Save & Continue <i className="ti ti-arrow-right" style={{ fontSize: 14 }} /></>
-                }
-              </button>
+              <div style={{ display: "flex", gap: ".75rem" }}>
+                {tab <= 3 && (
+                  <button className="btn btn-ghost" onClick={() => saveSection(true)} disabled={saving} type="button">
+                    Save Draft
+                  </button>
+                )}
+                <button className="btn btn-filled" onClick={next} disabled={saving} type="button">
+                  {saving
+                    ? <><i className="ti ti-loader-2 animate-spin" style={{ fontSize: 14 }} /> Saving…</>
+                    : <>Save & Continue <i className="ti ti-arrow-right" style={{ fontSize: 14 }} /></>
+                  }
+                </button>
+              </div>
             ) : (
               <div style={{ display: "flex", flexDirection: "column", alignItems: "flex-end", gap: ".5rem" }}>
                 <div style={{ display: "flex", gap: ".75rem" }}>
-                  <button className="btn btn-ghost" onClick={saveSection} disabled={saving} type="button">
-                    {saving ? "Saving…" : "Save Draft"}
-                  </button>
                   <button
                     className="btn btn-filled"
                     onClick={handleSubmit}
                     disabled={saving || !canSubmit}
                     type="button"
                     style={{ background: "var(--success)", borderColor: "var(--success)" }}
-                    title={canSubmit ? undefined : "Complete Face ID registration (Step 6) before submitting."}
+                    title={canSubmit ? undefined : obState ? "Complete Face ID registration (Step 6) before submitting." : "Your onboarding requirements haven't loaded yet."}
                   >
                     {saving
                       ? <><i className="ti ti-loader-2 animate-spin" style={{ fontSize: 14 }} /> Submitting…</>
@@ -583,7 +745,7 @@ export default function OnboardingPage() {
                     }
                   </button>
                 </div>
-                {!canSubmit && (
+                {!canSubmit && obState && (
                   <span style={{ fontSize: ".78rem", color: "var(--outline)" }}>
                     Complete Face ID registration (Step 6) to enable submission.
                   </span>
@@ -620,7 +782,7 @@ export default function OnboardingPage() {
       {showFaceCapture && (
         <FaceRegistrationModal
           mode="register"
-          onClose={() => { setShowFaceCapture(false); refetchFaceRegistration(); }}
+          onClose={() => { setShowFaceCapture(false); refetchFaceRegistration(); refreshProgress(); }}
         />
       )}
     </div>
@@ -653,10 +815,12 @@ const Req = () => <span style={{ color: "var(--error, #dc2626)", marginLeft: 2 }
 // ── Tab: Documents ────────────────────────────────────────────────────────────
 
 function TabDocuments({
-  docTypes, docs, uploadedTypes, uploading, fileRefs, onUpload,
+  docTypes, isRequired, invalid, docs, uploadedTypes, uploading, fileRefs, onUpload,
   panNumber, onPanNumberChange, onPanCardUpload, onPanValidationError, panErr, panSaving,
 }: {
   docTypes: DocumentTypeConfig[];
+  isRequired: (dt: DocumentTypeConfig) => boolean;
+  invalid: ReadonlySet<string>;
   docs: UploadedDoc[];
   uploadedTypes: Set<string>;
   uploading: string | null;
@@ -684,6 +848,7 @@ function TabDocuments({
       <div>
         <p style={{ color: "var(--on-variant)", marginBottom: "1.25rem", fontSize: ".9rem", lineHeight: 1.6 }}>
           Upload clear scans or photos. Accepted: PDF, JPG, PNG · Max 5 MB each.
+          Documents marked <Req /> are required.
         </p>
         <div style={{ display: "flex", flexDirection: "column", gap: ".875rem" }}>
           {docTypes.map(dt => {
@@ -692,10 +857,12 @@ function TabDocuments({
             const isPan        = dt.type_key === "pan_card";
             const isUploading  = uploading === dt.type_key || (isPan && panSaving);
             const panBlocked   = isPan && !PAN_RE.test(panNumber.trim());
+            const required     = isRequired(dt);
+            const flagged      = invalid.has(dt.type_key);
             return (
-              <div key={dt.type_key} style={{
+              <div key={dt.type_key} data-testid={`doc-${dt.type_key}`} style={{
                 padding: "1rem 1.25rem", borderRadius: 12,
-                border: `1.5px solid ${uploaded ? "var(--success)" : "var(--outline-v)"}`,
+                border: `1.5px solid ${flagged ? "var(--error, #dc2626)" : uploaded ? "var(--success)" : "var(--outline-v)"}`,
                 background: uploaded ? "var(--success-c)" : "#fff",
                 transition: "all 0.2s",
               }}>
@@ -705,7 +872,14 @@ function TabDocuments({
                       <i className={uploaded ? "ti ti-file-check" : "ti ti-file-upload"} style={{ color: uploaded ? "#fff" : "var(--on-variant)", fontSize: 18 }} />
                     </div>
                     <div>
-                      <div style={{ fontWeight: 600, fontSize: ".9rem", color: "var(--on-bg)" }}>{dt.label}</div>
+                      <div style={{ fontWeight: 600, fontSize: ".9rem", color: "var(--on-bg)" }}>
+                        {dt.label}{required ? <Req /> : <span style={{ fontWeight: 400, fontSize: ".75rem", color: "var(--outline)", marginLeft: 6 }}>(optional)</span>}
+                      </div>
+                      {flagged && (
+                        <div role="alert" style={{ fontSize: ".75rem", color: "var(--error, #dc2626)", marginTop: 2 }}>
+                          {uploaded ? "Enter the PAN number for this document." : `${dt.label} is required.`}
+                        </div>
+                      )}
                       {uploaded && uploaded_doc && (
                         <div style={{ fontSize: ".78rem", color: "var(--success)", marginTop: 2 }}>
                           <i className="ti ti-check" style={{ fontSize: 11 }} /> {uploaded_doc.file_name}
@@ -818,19 +992,23 @@ function TabFaceId({
 
   return (
     <div>
+      <div style={{ fontWeight: 600, fontSize: ".9rem", marginBottom: ".5rem" }}>
+        Face ID registration<Req /> <span style={{ fontSize: ".75rem", color: "var(--error, #dc2626)", fontWeight: 600 }}>Required</span>
+      </div>
       <p style={{ color: "var(--on-variant)", marginBottom: "1.25rem", fontSize: ".9rem", lineHeight: 1.6 }}>
         Your organisation requires a registered face ID for web clock-in/out. Register once here —
         we run a quick liveness check to confirm it&apos;s really you, then send it to HR for approval.
-        You won&apos;t be able to submit your onboarding profile until this step is complete.
+        You can submit your onboarding once it&apos;s registered (HR approval can follow later); if it&apos;s
+        rejected, you&apos;ll need to register again before submitting.
       </p>
       <div style={{
         display: "flex", alignItems: "center", justifyContent: "space-between", gap: "1rem",
         padding: "1rem 1.25rem", borderRadius: 12,
-        border: `1.5px solid ${status ? "var(--success)" : "var(--outline-v)"}`,
-        background: status ? "var(--success-c)" : "#fff",
+        border: `1.5px solid ${status === "rejected" ? "var(--error, #dc2626)" : status ? "var(--success)" : "var(--outline-v)"}`,
+        background: status && status !== "rejected" ? "var(--success-c)" : "#fff",
       }}>
         <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
-          <div style={{ width: 36, height: 36, borderRadius: 9, background: status ? "var(--success)" : "var(--bg-high)", display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}>
+          <div style={{ width: 36, height: 36, borderRadius: 9, background: status === "rejected" ? "var(--error, #dc2626)" : status ? "var(--success)" : "var(--bg-high)", display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}>
             <i className="ti ti-face-id" style={{ color: status ? "#fff" : "var(--on-variant)", fontSize: 18 }} />
           </div>
           <div>

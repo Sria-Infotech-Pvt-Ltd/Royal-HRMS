@@ -37,10 +37,20 @@ interface Props {
   value: string;
   onChange: (value: string) => void;
   placeholder?: string;
+  /** Required but left empty — highlighted with a message beside the field. */
+  invalid?: boolean;
 }
 
-export default function DynamicField({ config, value, onChange, placeholder }: Props) {
+const INVALID_STYLE: React.CSSProperties = { borderColor: "var(--error, #dc2626)" };
+
+export default function DynamicField({ config, value, onChange, placeholder, invalid = false }: Props) {
   const choiceOptions = BUILTIN_CHOICE_FIELDS[config.field_key];
+  const inputStyle = invalid ? INVALID_STYLE : undefined;
+  const hint = invalid ? (
+    <div role="alert" style={{ fontSize: ".75rem", color: "var(--error, #dc2626)", marginTop: 4 }}>
+      {config.label} is required.
+    </div>
+  ) : null;
 
   const label = (
     <label className="field-label">
@@ -53,10 +63,11 @@ export default function DynamicField({ config, value, onChange, placeholder }: P
     return (
       <div className="field-group">
         {label}
-        <select className={INP} value={value} onChange={e => onChange(e.target.value)}>
+        <select className={INP} style={inputStyle} aria-invalid={invalid || undefined} value={value} onChange={e => onChange(e.target.value)}>
           <option value="">Select</option>
           {choiceOptions.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
         </select>
+        {hint}
       </div>
     );
   }
@@ -65,10 +76,11 @@ export default function DynamicField({ config, value, onChange, placeholder }: P
     return (
       <div className="field-group">
         {label}
-        <select className={INP} value={value} onChange={e => onChange(e.target.value)}>
+        <select className={INP} style={inputStyle} aria-invalid={invalid || undefined} value={value} onChange={e => onChange(e.target.value)}>
           <option value="">Select</option>
           {config.options.map(o => <option key={o} value={o}>{o}</option>)}
         </select>
+        {hint}
       </div>
     );
   }
@@ -77,7 +89,8 @@ export default function DynamicField({ config, value, onChange, placeholder }: P
     return (
       <div className="field-group">
         {label}
-        <textarea className={INP} rows={2} value={value} onChange={e => onChange(e.target.value)} placeholder={placeholder} />
+        <textarea className={INP} style={inputStyle} aria-invalid={invalid || undefined} rows={2} value={value} onChange={e => onChange(e.target.value)} placeholder={placeholder} />
+        {hint}
       </div>
     );
   }
@@ -87,6 +100,7 @@ export default function DynamicField({ config, value, onChange, placeholder }: P
       <label className="module-check">
         <input type="checkbox" checked={value === "true"} onChange={e => onChange(e.target.checked ? "true" : "false")} />
         <span>{config.label}{config.required && <Req />}</span>
+        {hint}
       </label>
     );
   }
@@ -97,10 +111,13 @@ export default function DynamicField({ config, value, onChange, placeholder }: P
       <input
         type={config.field_type === "date" ? "date" : config.field_type === "number" ? "number" : "text"}
         className={INP}
+        style={inputStyle}
+        aria-invalid={invalid || undefined}
         value={value}
         onChange={e => onChange(e.target.value)}
         placeholder={placeholder}
       />
+      {hint}
     </div>
   );
 }

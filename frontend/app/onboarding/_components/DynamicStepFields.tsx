@@ -16,6 +16,8 @@ interface Props {
   fileUploadError: string | null;
   onCustomFileUpload: (fieldKey: string, file: File) => void;
   onCustomFileDelete: (fieldKey: string, valueId: number) => void;
+  /** Required fields left empty on the last Save & Continue / Submit. */
+  invalidKeys?: ReadonlySet<string>;
 }
 
 // checkbox/dropdown/date/number/text render compactly in the auto-fit grid;
@@ -25,6 +27,7 @@ interface Props {
 export default function DynamicStepFields({
   configs, form, customValues, onBuiltinChange, onCustomChange,
   customFileValues, uploadingFileKey, fileUploadError, onCustomFileUpload, onCustomFileDelete,
+  invalidKeys,
 }: Props) {
   const shortFields = configs.filter(c => c.field_type !== "textarea" && c.field_type !== "file");
   const longFields = configs.filter(c => c.field_type === "textarea");
@@ -47,12 +50,14 @@ export default function DynamicStepFields({
       {shortFields.length > 0 && (
         <div className="field-group-row">
           {shortFields.map(config => (
-            <DynamicField key={config.field_key} config={config} value={valueFor(config)} onChange={onChangeFor(config)} />
+            <DynamicField key={config.field_key} config={config} value={valueFor(config)} onChange={onChangeFor(config)}
+              invalid={invalidKeys?.has(config.field_key)} />
           ))}
         </div>
       )}
       {longFields.map(config => (
-        <DynamicField key={config.field_key} config={config} value={valueFor(config)} onChange={onChangeFor(config)} />
+        <DynamicField key={config.field_key} config={config} value={valueFor(config)} onChange={onChangeFor(config)}
+          invalid={invalidKeys?.has(config.field_key)} />
       ))}
       {fileFields.length > 0 && (
         <div style={{ display: "flex", flexDirection: "column", gap: 14, marginTop: 14 }}>
