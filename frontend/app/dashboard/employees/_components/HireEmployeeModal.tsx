@@ -269,17 +269,17 @@ export default function HireEmployeeModal({ onClose, onHired, initialHireActionI
 
         <div className="section-label">{t("Employee details — not changed by this action")}</div>
         <div className="rounded-lg p-3.5 space-y-1.5" style={{ background: "var(--sunken)" }}>
-          <div className="flex justify-between text-[12.5px]">
+          <div className="flex justify-between gap-3 text-[12.5px]">
             <span style={{ color: "var(--muted)" }}>{t("Employee")}</span>
-            <span className="font-semibold">{t("Not yet created — captured in the hiring form")}</span>
+            <span className="font-semibold text-right">{t("Not yet created — captured in the hiring form")}</span>
           </div>
-          <div className="flex justify-between text-[12.5px]">
+          <div className="flex justify-between gap-3 text-[12.5px]">
             <span style={{ color: "var(--muted)" }}>{t("First record")}</span>
             <span className="font-semibold">{t("{date} → 31-12-9999", { date: effectiveFrom ? formatDate(effectiveFrom) : "—" })}</span>
           </div>
-          <div className="flex justify-between text-[12.5px]">
+          <div className="flex justify-between gap-3 text-[12.5px]">
             <span style={{ color: "var(--muted)" }}>{t("Employee number")}</span>
-            <span className="font-semibold">{t("Reserved from the series for the employment type")}</span>
+            <span className="font-semibold text-right">{t("Reserved from the series for the employment type")}</span>
           </div>
         </div>
         <p className="hint">

@@ -106,3 +106,17 @@ main, .page, .cand-page, .info-wrap { min-width: 0; max-width: 100%; }
   .sticky-savebar-actions { flex: 1 1 100%; flex-wrap: wrap; gap: 8px !important; }
   .sticky-savebar-actions .btn { flex: 1 1 90px; justify-content: center; white-space: normal; }
 }
+
+/* ---- Tablet (761-1100px): the footer's brand line and legal links sit on two tidy rows instead of the links stacking one per line ---- */
+@media (min-width: 761px) and (max-width: 1100px) {
+  .footer-inner { flex-wrap: wrap; row-gap: 4px; }
+  .footer-links { flex: 1 1 100%; flex-wrap: nowrap; justify-content: flex-start; gap: 18px; }
+  .site-footer { padding-right: 96px; }
+}
+
+/* ---- Tablet toolbars: selects keep a readable width ("All Locations" was cut to "All Loca") and quick-date buttons never shrink ---- */
+@media (max-width: 1100px) {
+  .filter-bar select, .filter-bar .field-select { min-width: 150px; }
+  .filter-bar .btn { white-space: normal; line-height: 1.2; }
+  .filter-bar > div[style*="flex: 1"]:empty { flex-basis: 0; }
+}
