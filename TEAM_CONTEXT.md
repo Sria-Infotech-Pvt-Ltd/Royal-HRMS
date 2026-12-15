@@ -7452,3 +7452,18 @@ Tests: `tests_push.py` (22). Existing AIRA files touched: `config/settings.py` (
 
 ### Smart Geo: payroll unmarked_day_rule decided (2026-12-15)
 - Owner decision: keep `unmarked_day_rule = present` until after the pilot, then revisit. No code change; nothing set in any database by this work.
+
+## Start appraisal for HR/admin, and the all-pages responsive check (2026-12-15, commits 8b70ef5e and c679d8ce on feature/payroll-engine, not pushed)
+
+**Start appraisal** (Performance > Cycles, active cycle only; needs `performance.manage_cycles`)
+- `POST /api/performance/cycles/<uuid>/start/`, body `{scope: all|branch|employees, branch_id?, employee_ids?, dry_run?}`. `dry_run` returns the preview counts without writing. 409 if the cycle is not active, 403 without the permission.
+- Logic is in `apps/performance/services_start_appraisal.py` (`plan`, `start`). It creates one `PerformanceReview` per employee and cycle (bulk create, existing ones are skipped), skips inactive people, people with no employee id and people who joined after the period end, sets the manager with `resolve_manager` (now in `apps/performance/managers.py`), and writes an `appraisal_started` audit entry.
+- Frontend: `useStartAppraisal` hook, `StartAppraisalModal` + `StartAppraisalScope`, "Start appraisal" button in `CyclesTab`. `EmployeePickerField` got an optional `placeholder` prop. 14 new strings in 12 languages (needsReview group "start-appraisal", AI-drafted, needs native review).
+- Not built: notifying the employee when the appraisal starts.
+- Tests: `apps/performance/tests_start_appraisal.py` (10), `StartAppraisalModal.test.tsx`, one new case in `PerformanceHubPieces.test.tsx`.
+
+**Responsive check**
+- Fix: in `app/responsive.css`, `main/.page/.cand-page/.info-wrap` get `min-width:0; max-width:100%`, and below 900px tables scroll sideways (opt out with class `no-scroll`). `/privacy` main is now `width:100%`. Cause: the flex body gave `main` its min-content width.
+- Checked with headless Chrome signed in as the synthetic demo personas (employee, HR, payroll, manager; seed with `seed_demo_personas`): public pages at 320-1440, ESS tabs and about 55 dashboard routes at 360/768/1280. No horizontal overflow remains.
+- Limits: demo data is mostly empty, so tables full of rows are untested; dynamic detail routes (employee profile, separation detail, payroll run detail, hire wizard) were not visited; the checker measures overflow only, not visual quality.
+- Gotcha: the local DB must have all migrations applied or attendance/timesheet pages show a 500 error banner that the overflow checker reports as "ok". `hrms_dev` was missing `attendance 0062` and `auto_attendance 0005-0011` and they were applied on 2026-12-15.
