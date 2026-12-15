@@ -51,7 +51,7 @@ class AnnouncementEmailTests(TestCase):
 
     def test_paragraphs_and_line_breaks_are_kept_in_the_html(self):
         html = self._message().alternatives[0][0]
-        self.assertIn('<p>Dear Team,</p>', html)
+        self.assertRegex(html, r'<p[^>]*>Dear Team,</p>')  # the design adds inline styling to bare paragraphs
         self.assertIn('Warm regards,<br>Vignesh', html)
 
     def test_the_company_footer_is_included(self):

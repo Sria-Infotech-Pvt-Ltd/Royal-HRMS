@@ -83,7 +83,7 @@ def send_announcement_email_task(self, announcement_id: int):
             # links, then put in the branded frame. It is sent as a real HTML message with a plain-text fallback by the shared
             # builder; passing the HTML as the message's plain body once made mail clients show the markup as text.
             content   = build_announcement_email(announcement)
-            html_body = _company_email_wrapper(content.body_html, *_get_company_branding())
+            html_body = _company_email_wrapper(content.body_html, *_get_company_branding(), heading=announcement.title)
         except RuntimeError as exc:
             # No active SMTP config — matches the previous synchronous
             # behaviour: log and give up, since retrying immediately won't

@@ -173,7 +173,7 @@ def send_otp_email(email: str, otp: str, full_name: str) -> None:
         f'<p style="margin-top:32px;">Regards,<br>'
         f'<strong>HR Team</strong><br>{company_name}</p>'
     )
-    html_body = _company_email_wrapper(html_body, *branding)
+    html_body = _company_email_wrapper(html_body, *branding, heading='Password reset code')
 
     msg = _build_message(
         subject=f'Your {company_name} Password Reset OTP',
@@ -273,7 +273,7 @@ def send_activation_invite(user, *, created_by=None, extra_html: str = '', bulk_
         f'<p>If you did not expect this email, please contact your HR team.</p>'
         f'<p style="margin-top:32px;">Regards,<br><strong>HR Team</strong><br>{company_name}</p>'
     )
-    html_body = _company_email_wrapper(html_body, *branding)
+    html_body = _company_email_wrapper(html_body, *branding, heading='Welcome aboard')
 
     subject = f'Welcome to {company_name} — Activate Your Account'
     msg = _build_message(
@@ -340,7 +340,7 @@ def send_test_email(recipient_email: str, smtp_config: dict) -> None:
         '&#10003;&nbsp;Your SMTP configuration is working correctly.</p>'
         f'<p>Regards,<br><strong>{company_name}</strong></p>'
     )
-    html_body = _company_email_wrapper(html_body, *branding)
+    html_body = _company_email_wrapper(html_body, *branding, heading='SMTP configuration test')
 
     msg = _build_message(
         subject=f'{company_name} — SMTP Configuration Test',
@@ -370,45 +370,11 @@ def _get_company_branding() -> tuple[str, str, str, str]:
 
 
 def _company_email_wrapper(body: str, company_name: str, logo_url: str,
-                           website: str, address: str) -> str:
-    """Wrap an email body HTML with a branded company header and footer."""
-    logo_html = (
-        f'<img src="{logo_url}" alt="{company_name}" '
-        f'style="max-height:70px;max-width:220px;object-fit:contain;" />'
-        if logo_url
-        else f'<span style="font-size:18px;font-weight:700;color:#1a1a2e;">{company_name}</span>'
-    )
-    footer_parts = [p for p in [address, website] if p]
-    footer_text  = ' &nbsp;|&nbsp; '.join(footer_parts) if footer_parts else company_name
+                           website: str, address: str, heading: str = '', preheader: str = '') -> str:
+    """Wrap an email body in the company's premium mail design (apps.accounts.email_layouts). heading is the title band."""
+    from apps.accounts.email_layouts import premium_email_wrapper
 
-    return f"""
-<div style="background:#f4f4f7;padding:32px 0;font-family:Arial,Helvetica,sans-serif;">
-  <div style="max-width:600px;margin:0 auto;background:#ffffff;
-              border-radius:8px;overflow:hidden;
-              box-shadow:0 2px 8px rgba(0,0,0,0.08);">
-
-    <!-- Header -->
-    <div style="background:#ffffff;text-align:center;
-                padding:28px 40px 20px;
-                border-bottom:3px solid #4f46e5;">
-      {logo_html}
-    </div>
-
-    <!-- Body -->
-    <div style="padding:32px 40px;color:#333333;line-height:1.7;font-size:15px;">
-      {body}
-    </div>
-
-    <!-- Footer -->
-    <div style="background:#f8f8fb;text-align:center;
-                padding:16px 24px;font-size:12px;color:#888888;
-                border-top:1px solid #eeeeee;">
-      {footer_text}
-    </div>
-
-  </div>
-</div>
-"""
+    return premium_email_wrapper(body, company_name, logo_url, website, address, heading=heading, preheader=preheader)
 
 
 # Deny-list of context keys whose value must never be persisted to EmailLog —
@@ -482,11 +448,11 @@ def send_template_email(
 
     subject, html_body = tpl.render(context)
     contact_html = hr_contact_block(*hr_contact) if hr_contact else ''
-    html_body = _company_email_wrapper(html_body + contact_html, *_get_company_branding())
+    html_body = _company_email_wrapper(html_body + contact_html, *_get_company_branding(), heading=subject)
 
     # Redacted copy of the same content, for the log row only — never sent.
     log_subject, log_body = tpl.render(log_context)
-    log_body = _company_email_wrapper(log_body + contact_html, *_get_company_branding())
+    log_body = _company_email_wrapper(log_body + contact_html, *_get_company_branding(), heading=log_subject)
 
     attachment_names = [att.filename for att in tpl.attachments.all()]
     attachment_names += [a[0] for a in (extra_attachments or [])]

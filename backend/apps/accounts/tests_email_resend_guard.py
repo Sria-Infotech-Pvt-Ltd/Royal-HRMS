@@ -59,7 +59,7 @@ class ActivationInviteLoggingTests(SimpleTestCase):
             message.send.side_effect = send_error
         with mock.patch.object(utils, '_get_smtp_connection', return_value=(object(), 'hr@example.com', None)), \
                 mock.patch.object(utils, '_get_company_branding', return_value=('Acme', '', '', '', '')), \
-                mock.patch.object(utils, '_company_email_wrapper', side_effect=lambda html, *_rest: html), \
+                mock.patch.object(utils, '_company_email_wrapper', side_effect=lambda html, *_rest, **_kw: html), \
                 mock.patch.object(utils, '_activation_link', return_value=LINK), \
                 mock.patch.object(utils, '_build_message', return_value=message) as build, \
                 mock.patch('apps.accounts.services_frontend_url.frontend_origin', return_value='https://hrms.example.com'), \
