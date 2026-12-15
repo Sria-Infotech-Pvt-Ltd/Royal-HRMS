@@ -7446,3 +7446,6 @@ Tests: `tests_push.py` (22). Existing AIRA files touched: `config/settings.py` (
 
 ### Smart Geo: Firebase decided (2026-12-15)
 - Owner decision: use the existing company Firebase credentials; service key kept as a file outside the repo (`AUTO_ATTENDANCE_FCM_CREDENTIALS_FILE`) with `AUTO_ATTENDANCE_FCM_PROJECT_ID`. Steps in `backend/apps/auto_attendance/PUSH_SETUP.md`. Push stays off until the `push_reminders_enabled` rule is turned on; no key was read, copied or stored by this work.
+
+### Smart Geo: attestation settings (2026-12-15)
+- Setup steps in `backend/apps/auto_attendance/ATTESTATION_SETUP.md`. Values still needed: app package name and signing digest(s) from the mobile team; Google root certificate(s) from Google's official page, verified by a named person. Nothing is set in any database; mode stays `record`.
