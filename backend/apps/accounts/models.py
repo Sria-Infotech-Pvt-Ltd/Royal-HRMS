@@ -1240,6 +1240,11 @@ def normalize_and_validate_pan(value: str) -> str:
     return value
 
 
+# Shown to candidates and self-service users when their PAN belongs to another
+# record — deliberately says nothing about whose record that is.
+PAN_ALREADY_REGISTERED_MESSAGE = 'This PAN number is already registered. Please contact HR for assistance.'
+
+
 def find_conflicting_pan_profile(pan_number: str, exclude_profile_pk=None) -> 'EmployeeProfile | None':
     """
     Return the other EmployeeProfile already holding this PAN, if any.

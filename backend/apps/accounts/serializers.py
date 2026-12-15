@@ -926,10 +926,15 @@ class EmployeeProfileSerializer(serializers.ModelSerializer):
             value, exclude_profile_pk=self.instance.pk if self.instance else None,
         )
         if conflict:
-            raise serializers.ValidationError(
-                f'This PAN is already registered to {conflict.user.full_name} '
-                f'({conflict.user.employee_id or conflict.user.email}).'
-            )
+            # Only an authorised HR edit (EmployeeDetailView) opts in to seeing
+            # whose record holds the PAN; everyone else gets the generic message.
+            if self.context.get('show_pan_conflict_owner'):
+                raise serializers.ValidationError(
+                    f'This PAN is already registered to {conflict.user.full_name} '
+                    f'({conflict.user.employee_id or conflict.user.email}).'
+                )
+            from apps.accounts.models import PAN_ALREADY_REGISTERED_MESSAGE
+            raise serializers.ValidationError(PAN_ALREADY_REGISTERED_MESSAGE)
         return value
 
     def validate_date_of_birth(self, value):

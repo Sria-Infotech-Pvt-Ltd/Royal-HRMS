@@ -7,6 +7,8 @@ apps.attendance) is mandatory. Split out of tests.py to keep it under the
 """
 from __future__ import annotations
 
+from unittest import mock
+
 from django.core.cache import cache
 from django.test import TestCase
 from django.urls import reverse
@@ -52,6 +54,8 @@ def _complete_profile(user) -> EmployeeProfile:
         bank_name='State Bank', bank_branch_name='Main Branch',
         emergency_name='Emergency Contact', emergency_relationship='Parent',
         emergency_phone='9999999999',
+        # The PAN card is uploaded below, so its number is mandatory too.
+        pan_number='ABCDE1234F',
     )
 
 
@@ -99,3 +103,59 @@ class OnboardingFaceGateTests(TestCase):
 
         self.user.refresh_from_db()
         self.assertEqual(self.user.onboarding_status, self.user.ONBOARDING_SUBMITTED)
+
+    # ── Face ID statuses ────────────────────────────────────────────────────
+
+    def _face(self, status):
+        return FaceRegistrationRequest.objects.create(
+            employee=self.user, face_embedding=[0.1, 0.2, 0.3], liveness_passed=True, status=status,
+        )
+
+    def test_approved_face_registration_allows_submission(self):
+        _set_face_verification_mandatory(True)
+        self._face(FaceRegistrationRequest.STATUS_APPROVED)
+        self.assertEqual(self._submit().status_code, 200)
+
+    def test_rejected_face_registration_must_be_registered_again(self):
+        _set_face_verification_mandatory(True)
+        self._face(FaceRegistrationRequest.STATUS_REJECTED)
+        resp = self._submit()
+        self.assertEqual(resp.status_code, 400, resp.data)
+        self.assertIn('rejected', resp.data['message'].lower())
+        self.assertEqual(resp.data['data']['step'], 5)     # the portal jumps to the Face ID step
+        self.user.refresh_from_db()
+        self.assertNotEqual(self.user.onboarding_status, self.user.ONBOARDING_SUBMITTED)
+
+        self._face(FaceRegistrationRequest.STATUS_PENDING)  # registered again, awaiting HR
+        self.assertEqual(self._submit().status_code, 200)
+
+    def test_face_id_never_blocks_when_the_face_attendance_module_is_off(self):
+        # Mandatory toggle left on, but without the module the candidate can't register at all.
+        _set_face_verification_mandatory(True)
+        with mock.patch('apps.tenants.access.module_enabled', return_value=False):
+            state = self.client.get(reverse('onboarding')).data['data']
+            self.assertFalse(state['face_required'])
+            self.assertEqual(self._submit().status_code, 200)
+
+    def test_portal_state_reports_the_face_requirement_and_status(self):
+        _set_face_verification_mandatory(True)
+        state = self.client.get(reverse('onboarding')).data['data']
+        self.assertTrue(state['face_required'])
+        self.assertFalse(state['face_complete'])
+        self.assertIsNone(state['face_status'])
+
+        self._face(FaceRegistrationRequest.STATUS_REJECTED)
+        state = self.client.get(reverse('onboarding')).data['data']
+        self.assertEqual(state['face_status'], 'rejected')
+        self.assertFalse(state['face_complete'])
+
+        self._face(FaceRegistrationRequest.STATUS_PENDING)
+        state = self.client.get(reverse('onboarding')).data['data']
+        self.assertEqual(state['face_status'], 'pending')
+        self.assertTrue(state['face_complete'])
+
+        _set_face_verification_mandatory(False)
+        cache.clear()
+        state = self.client.get(reverse('onboarding')).data['data']
+        self.assertFalse(state['face_required'])
+        self.assertTrue(state['face_complete'])

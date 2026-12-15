@@ -11,6 +11,7 @@ import secrets
 import string
 from collections import defaultdict
 from datetime import datetime
+from decimal import Decimal, InvalidOperation
 
 import cloudinary.utils
 import requests as http_req
@@ -3763,7 +3764,10 @@ class EmployeeDetailView(APIView):
                     if k not in file_keys
                 })
                 profile_update['custom_field_values'] = merged
-            serializer = EmployeeProfileSerializer(profile, data=profile_update, partial=True)
+            serializer = EmployeeProfileSerializer(
+                profile, data=profile_update, partial=True,
+                context={'show_pan_conflict_owner': True},
+            )
             if not serializer.is_valid():
                 return error(first_error(serializer.errors), data=serializer.errors)
             profile._changed_by = request.user
@@ -4376,12 +4380,40 @@ def _file_type_custom_field_keys() -> frozenset:
     )
 
 
+# Freshers (Total Experience entered as 0 years) have no previous job, so these
+# never block them, whatever Onboarding Settings says. Everyone else, including
+# a candidate who hasn't entered their experience yet, follows the configured
+# requirements unchanged. The configuration itself is never modified.
+_FRESHER_EXEMPT_FIELDS = frozenset({'previous_employer', 'previous_designation', 'leaving_reason'})
+_FRESHER_EXEMPT_DOCS = frozenset({'experience_letter'})
+
+
+def _is_fresher_value(value) -> bool:
+    if value is None or (isinstance(value, str) and not value.strip()):
+        return False
+    try:
+        return Decimal(str(value).strip()) == 0
+    except (InvalidOperation, ValueError):
+        return False
+
+
+def _is_fresher(profile) -> bool:
+    return bool(profile) and _is_fresher_value(getattr(profile, 'total_experience_years', None))
+
+
+def _required_configs_for(step: int, fresher: bool) -> list:
+    configs = _step_required_configs(step)
+    if fresher:
+        configs = [c for c in configs if c.field_key not in _FRESHER_EXEMPT_FIELDS]
+    return configs
+
+
 def _missing_required(profile, step: int) -> list:
     """Human-readable '<label> (<step name>)' strings for required-but-empty
     fields in this step — same format the old hardcoded _submit() checks used."""
     step_label = _STEP_LABELS.get(step, '')
     missing = []
-    for c in _step_required_configs(step):
+    for c in _required_configs_for(step, _is_fresher(profile)):
         if not _field_filled(_field_value(profile, c)):
             missing.append(f'{c.label} ({step_label})' if step_label else c.label)
     return missing
@@ -4412,7 +4444,17 @@ def _field_filled(value) -> bool:
         return False
     if isinstance(value, str):
         return bool(value.strip())
+    if isinstance(value, (int, float, Decimal)) and not isinstance(value, bool):
+        # 0 is a real answer (e.g. a fresher's 0 years of experience), not blank.
+        return True
     return bool(value)
+
+
+def _fresh_profile(user):
+    """The user's saved profile read from the database (not a possibly stale
+    cached user.profile), or None."""
+    from apps.accounts.models import EmployeeProfile as EP
+    return EP.objects.filter(user=user).first()
 
 
 def _missing_required_docs(user) -> list:
@@ -4432,10 +4474,110 @@ def _missing_required_docs(user) -> list:
     from apps.accounts.models import EmployeeDocument as ED
     from core.cache_service import DocumentTypeConfigCacheService
     uploaded = set(ED.objects.filter(user=user).values_list('document_type', flat=True))
+    fresher = _is_fresher(_fresh_profile(user))
     return [
         c.label for c in DocumentTypeConfigCacheService.get_all()
         if c.visible and c.required and c.type_key not in uploaded
+        and not (fresher and c.type_key in _FRESHER_EXEMPT_DOCS)
     ]
+
+
+_PAN_CARD_TYPE = 'pan_card'
+_PAN_NUMBER_LABEL = 'PAN Number'
+
+
+def _pan_number_missing(user) -> bool:
+    """The PAN number is mandatory whenever the PAN card is required (visible +
+    required in Onboarding Settings) or has been uploaded — the same rule the
+    portal applies before it lets the PAN card be uploaded."""
+    from apps.accounts.models import EmployeeDocument as ED
+    from core.cache_service import DocumentTypeConfigCacheService
+    profile = _fresh_profile(user)
+    if profile is not None and (profile.pan_number or '').strip():
+        return False
+    pan_required = any(
+        c.type_key == _PAN_CARD_TYPE and c.visible and c.required
+        for c in DocumentTypeConfigCacheService.get_all()
+    )
+    return pan_required or ED.objects.filter(user=user, document_type=_PAN_CARD_TYPE).exists()
+
+
+def _missing_documents_step(user) -> list:
+    """Everything still blocking the Documents step: required documents, then
+    the PAN number. Shared by the step check, submit and progress."""
+    missing = _missing_required_docs(user)
+    if _pan_number_missing(user):
+        missing.append(_PAN_NUMBER_LABEL)
+    return missing
+
+
+def _onboarding_face_required() -> bool:
+    """Face ID blocks onboarding only when Attendance Settings makes it
+    mandatory AND the company has the Face Attendance module — without the
+    module the candidate has no way to register, so it must never block them.
+    Attendance face verification itself is untouched by this."""
+    from apps.attendance.services_face_matching import is_face_verification_mandatory
+    from apps.tenants.access import module_enabled
+    from apps.tenants.models import MODULE_FACE_ATTENDANCE
+    return module_enabled(MODULE_FACE_ATTENDANCE) and is_face_verification_mandatory()
+
+
+def _face_registration_status(user):
+    """Latest face registration status for the user ('pending', 'approved',
+    'rejected') or None — the same record the portal's Face ID step shows."""
+    from apps.attendance.models import FaceRegistrationRequest
+    return (
+        FaceRegistrationRequest.objects.filter(employee=user)
+        .order_by('-created_at').values_list('status', flat=True).first()
+    )
+
+
+def _has_usable_face_registration(user) -> bool:
+    """A pending (awaiting HR) or approved registration lets onboarding be
+    submitted; a rejected one must be registered again."""
+    from apps.attendance.models import FaceRegistrationRequest as FRR
+    return FRR.objects.filter(
+        employee=user, status__in=[FRR.STATUS_PENDING, FRR.STATUS_APPROVED],
+    ).exists()
+
+
+ONBOARDING_UNDER_REVIEW_MESSAGE = (
+    'Your onboarding has been submitted and is under HR review, so it can\'t be changed now. '
+    'If corrections are needed, HR will send it back to you.'
+)
+
+
+def _onboarding_locked_error(user):
+    """403 while the candidate's onboarding is under HR review; editing opens
+    again once HR sends it back for correction (status 'rejected')."""
+    if user.onboarding_status == User.ONBOARDING_SUBMITTED:
+        return error(ONBOARDING_UNDER_REVIEW_MESSAGE, http_status=status.HTTP_403_FORBIDDEN)
+    return None
+
+
+def _onboarding_state(user, profile) -> dict:
+    """What the portal needs to render requirements and progress the same way
+    the backend enforces them — added alongside the profile fields of
+    GET /onboarding/ (existing keys are unchanged)."""
+    face_required = _onboarding_face_required()
+    remarks = ''
+    if user.onboarding_status == User.ONBOARDING_REJECTED:
+        last = (
+            AuditLog.objects.filter(action='onboarding_rejected', object_id=str(user.pk))
+            .order_by('-created_at').values_list('changes', flat=True).first()
+        )
+        remarks = ((last or {}).get('remarks') or '').strip()
+    return {
+        'onboarding_status': user.onboarding_status,
+        'locked': user.onboarding_status in (User.ONBOARDING_SUBMITTED, User.ONBOARDING_COMPLETE),
+        'is_fresher': _is_fresher(profile),
+        'fresher_exempt_fields': sorted(_FRESHER_EXEMPT_FIELDS),
+        'fresher_exempt_documents': sorted(_FRESHER_EXEMPT_DOCS),
+        'face_required': face_required,
+        'face_status': _face_registration_status(user),
+        'face_complete': (not face_required) or _has_usable_face_registration(user),
+        'returned_remarks': remarks,
+    }
 
 
 def _compute_completed_steps(profile, user) -> list:
@@ -4445,7 +4587,7 @@ def _compute_completed_steps(profile, user) -> list:
     recomputed from the profile/document data that is already saved.
     """
     completed = [step for step in range(4) if _step_is_complete(profile, step)]
-    if not _missing_required_docs(user):
+    if not _missing_documents_step(user):
         completed.append(4)
     return completed
 
@@ -4469,6 +4611,9 @@ class EmployeeProfileView(APIView):
         from apps.accounts.serializers import EmployeeProfileSerializer
         if request.user.onboarding_status == User.ONBOARDING_COMPLETE:
             return error('Onboarding is already complete.')
+        locked = _onboarding_locked_error(request.user)
+        if locked:
+            return locked
         profile = self._get_or_create_profile(request.user)
         raw = dict(request.data)
         step_raw = raw.pop('step', [None])
@@ -4487,7 +4632,10 @@ class EmployeeProfileView(APIView):
 
         if step is not None:
             missing = []
-            for c in _step_required_configs(step):
+            experience = filled_data.get('total_experience_years', profile.total_experience_years)
+            if isinstance(experience, list):
+                experience = experience[0] if experience else None
+            for c in _required_configs_for(step, _is_fresher_value(experience)):
                 incoming = filled_data.get(c.field_key)
                 saved    = _field_value(profile, c)
                 value    = incoming if incoming not in (None, '') else saved
@@ -4534,6 +4682,7 @@ class OnboardingView(APIView):
             profile, _ = self._get_or_create_profile(request.user)
             data = EmployeeProfileSerializer(profile).data
             data['completed_steps'] = _compute_completed_steps(profile, request.user)
+            data.update(_onboarding_state(request.user, profile))
             return success('Profile retrieved.', data=data)
 
         if step not in _VALID_STEPS:
@@ -4694,36 +4843,41 @@ class OnboardingView(APIView):
         except EP.DoesNotExist:
             return error('Please fill in your profile details before submitting.')
 
-        missing = []
+        # Each failure names the wizard step to return to (data.step), so the
+        # portal can take the candidate straight there.
         for step in range(4):
-            missing.extend(_missing_required(profile, step))
-
-        if missing:
-            return error(
-                f'Please complete the following required fields before submitting: '
-                f'{", ".join(missing)}.'
-            )
+            missing = _missing_required(profile, step)
+            if missing:
+                return error(
+                    f'Please complete the following required fields before submitting: '
+                    f'{", ".join(missing)}.',
+                    data={'step': step, 'missing': missing},
+                )
 
         missing_docs = _missing_required_docs(request.user)
         if missing_docs:
             return error(
                 f'Please upload the following required documents before submitting: '
-                f'{", ".join(missing_docs)}.'
+                f'{", ".join(missing_docs)}.',
+                data={'step': 4, 'missing': missing_docs},
+            )
+        if _pan_number_missing(request.user):
+            return error(
+                'Please enter your PAN number in the Documents step before submitting.',
+                data={'step': 4, 'missing': [_PAN_NUMBER_LABEL]},
             )
 
-        # Face ID registration — only required when the admin's org-wide
-        # "Face ID Verification" toggle (Attendance Settings) is mandatory.
-        # Approval isn't required at this point, only that a request was
-        # submitted — same "uploaded, not yet approved, is enough" bar as
-        # the documents check above.
-        from apps.attendance.services_face_matching import is_face_verification_mandatory
-        if is_face_verification_mandatory():
-            from apps.attendance.models import FaceRegistrationRequest
-            has_face_registration = FaceRegistrationRequest.objects.filter(employee=request.user).exists()
-            if not has_face_registration:
-                return error(
-                    'Please complete Face ID registration before submitting your onboarding profile.'
-                )
+        # Face ID registration — only when Attendance Settings makes it
+        # mandatory and the company has Face Attendance. A registration
+        # awaiting HR approval is enough; a rejected one must be redone.
+        if _onboarding_face_required() and not _has_usable_face_registration(request.user):
+            rejected = _face_registration_status(request.user) == 'rejected'
+            return error(
+                'Your Face ID registration was rejected. Please register your Face ID again before submitting.'
+                if rejected else
+                'Please complete Face ID registration before submitting your onboarding profile.',
+                data={'step': 5, 'missing': ['Face ID']},
+            )
 
         User.objects.filter(pk=request.user.pk).update(onboarding_status=User.ONBOARDING_SUBMITTED)
         logger.info('User %s submitted onboarding wizard', request.user.email)
@@ -4761,6 +4915,9 @@ def _save_profile_step(request, step: int):
             'Onboarding is already complete and cannot be modified.',
             http_status=status.HTTP_403_FORBIDDEN,
         )
+    locked = _onboarding_locked_error(request.user)
+    if locked:
+        return locked
 
     # ── Step range validation ──────────────────────────────────────────────────
     if step not in _VALID_STEPS:
@@ -4786,6 +4943,7 @@ def _save_profile_step(request, step: int):
         if 'pan_number' in request.data:
             from apps.accounts.models import (
                 EmployeeProfile as _EP,
+                PAN_ALREADY_REGISTERED_MESSAGE,
                 find_conflicting_pan_profile,
                 normalize_and_validate_pan,
             )
@@ -4799,17 +4957,21 @@ def _save_profile_step(request, step: int):
             profile, _ = _EP.objects.get_or_create(user=request.user)
             conflict = find_conflicting_pan_profile(pan_value, exclude_profile_pk=profile.pk)
             if conflict:
-                return error(
-                    f'This PAN is already registered to {conflict.user.full_name} '
-                    f'({conflict.user.employee_id or conflict.user.email}).',
-                    http_status=status.HTTP_409_CONFLICT,
+                # Never tell the candidate whose record holds this PAN; HR can
+                # see both accounts from the audit entry and resolve it.
+                AuditLog.objects.create(
+                    user=request.user, action='onboarding_pan_conflict', module='accounts',
+                    object_id=str(request.user.pk),
+                    changes={'conflicting_user_id': str(conflict.user_id)},
+                    ip_address=get_client_ip(request),
                 )
+                return error(PAN_ALREADY_REGISTERED_MESSAGE, http_status=status.HTTP_409_CONFLICT)
             profile.pan_number = pan_value
             profile.save(update_fields=['pan_number', 'updated_at'])
             return success('PAN number saved.', data={'pan_number': pan_value})
 
         try:
-            missing_docs = _missing_required_docs(request.user)
+            missing_docs = _missing_documents_step(request.user)
         except Exception as exc:
             logger.error('_save_profile_step step=4 document query failed user=%s: %s',
                          request.user.pk, exc, exc_info=True)
@@ -4820,7 +4982,8 @@ def _save_profile_step(request, step: int):
 
         if missing_docs:
             return error(
-                f'Please upload the following required documents: {", ".join(missing_docs)}.',
+                f'Please complete the following required documents: {", ".join(missing_docs)}.',
+                data={'step': 4, 'missing': missing_docs},
                 http_status=status.HTTP_422_UNPROCESSABLE_ENTITY,
             )
         return success('Documents verified. You can proceed to submit.')
@@ -5253,6 +5416,9 @@ class EmployeeDocumentView(APIView):
         from apps.accounts.serializers import EmployeeDocumentSerializer
         if request.user.onboarding_status == User.ONBOARDING_COMPLETE:
             return error('Onboarding is already complete.')
+        locked = _onboarding_locked_error(request.user)
+        if locked:
+            return locked
         serializer = EmployeeDocumentSerializer(data=request.data)
         if not serializer.is_valid():
             return error(first_error(serializer.errors), data=serializer.errors)
@@ -5261,6 +5427,13 @@ class EmployeeDocumentView(APIView):
         type_config = _get_document_type_config(doc_type)
         if not type_config:
             return error('Invalid document type.', http_status=status.HTTP_400_BAD_REQUEST)
+        if doc_type == _PAN_CARD_TYPE:
+            profile = _fresh_profile(request.user)
+            if profile is None or not (profile.pan_number or '').strip():
+                return error(
+                    'Enter your PAN number before uploading the PAN card.',
+                    http_status=status.HTTP_400_BAD_REQUEST,
+                )
         with transaction.atomic():
             doc = serializer.save(
                 user=request.user,
@@ -5288,6 +5461,9 @@ class EmployeeDocumentView(APIView):
                 'Onboarding is already complete. Contact HR to update documents.',
                 http_status=status.HTTP_409_CONFLICT,
             )
+        locked = _onboarding_locked_error(request.user)
+        if locked:
+            return locked
         doc.delete()
         logger.info('Employee document %s deleted by %s', doc_id, request.user.email)
         return success('Document deleted.')
@@ -5417,6 +5593,8 @@ def _self_can_write_custom_file(user, config) -> bool:
     Emergency-only-after-onboarding rule MyProfileView.patch already applies
     to text-type custom fields: Emergency-step fields stay editable forever,
     every other step is only writable while still mid-wizard."""
+    if user.onboarding_status == User.ONBOARDING_SUBMITTED:
+        return False  # under HR review — reopens when HR sends it back
     if config.step == OnboardingFieldConfig.STEP_EMERGENCY:
         return True
     return user.onboarding_status != User.ONBOARDING_COMPLETE
