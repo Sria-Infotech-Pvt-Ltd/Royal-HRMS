@@ -7439,3 +7439,7 @@ Tests: `tests_push.py` (22). Existing AIRA files touched: `config/settings.py` (
 
 ### Smart Geo: break rule decided (2026-12-15)
 - Owner decision: keep `live_break_mode=collapse` (one IN, one OUT, company break deducted once). Pairs mode is built but not approved: official processor (`break_minutes_from`) would deduct the break twice. No code change.
+
+### Smart Geo: consent and retention decided (2026-12-15)
+- Owner decisions: consent required (text version `v1`); exact coordinates erased after 180 days; rejected-event records deleted after 90 days. Draft wording for legal review: `backend/apps/auto_attendance/CONSENT_WORDING_DRAFT.md` (NOT approved).
+- These are administrator rules (`PUT admin/rules/`), not code defaults, and are NOT switched on in any database. Switch on only after the wording is approved: the nightly purge then starts erasing.

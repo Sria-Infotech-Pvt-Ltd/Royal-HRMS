@@ -142,8 +142,6 @@ Local reminders (section 7) stay the first line. The server can also send a push
 - When verification is done, cancel the local reminders as before. The server stops its pushes by itself.
 - Pushes are a second chance, not a guarantee: phone makers can delay or block them, and the server only learns about an arrival once the phone has uploaded it.
 
-## END OF PROMPT
-
 ## 15. Device key attestation (at enrolment)
 
 The server can check, offline, that the enrolled signing key lives in the phone's secure hardware, in an app that is really ours.
@@ -157,3 +155,5 @@ What the server checks: the chain leads to a Google root loaded by an administra
 Result (`attestation.status` on the device view): `VERIFIED`, `FAILED` (with `reasons`), `MISSING`, `NOT_CONFIGURED` (package, digests or roots not set yet) or `NOT_CHECKED` (mode off). The mode is the rule `attestation_mode`: `record` (default; enrolment always works, HR sees the result), `enforce` (a FAILED or MISSING proof is refused with 403 `DEVICE_ATTESTATION_FAILED`) or `off`. `NOT_CONFIGURED` never blocks.
 
 Limits: no revocation check, and nothing about the phone after enrolment. HR list: `GET /api/attendance/auto/admin/attestation/`.
+
+## END OF PROMPT
