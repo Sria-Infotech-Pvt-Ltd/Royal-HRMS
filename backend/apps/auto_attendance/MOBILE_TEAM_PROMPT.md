@@ -142,7 +142,7 @@ Local reminders (section 7) stay the first line. The server can also send a push
 - When verification is done, cancel the local reminders as before. The server stops its pushes by itself.
 - Pushes are a second chance, not a guarantee: phone makers can delay or block them, and the server only learns about an arrival once the phone has uploaded it.
 
-## 15. Device key attestation (at enrolment)
+### 15. Device key attestation (at enrolment)
 
 The server can check, offline, that the enrolled signing key lives in the phone's secure hardware, in an app that is really ours.
 
@@ -155,5 +155,12 @@ What the server checks: the chain leads to a Google root loaded by an administra
 Result (`attestation.status` on the device view): `VERIFIED`, `FAILED` (with `reasons`), `MISSING`, `NOT_CONFIGURED` (package, digests or roots not set yet) or `NOT_CHECKED` (mode off). The mode is the rule `attestation_mode`: `record` (default; enrolment always works, HR sees the result), `enforce` (a FAILED or MISSING proof is refused with 403 `DEVICE_ATTESTATION_FAILED`) or `off`. `NOT_CONFIGURED` never blocks.
 
 Limits: no revocation check, and nothing about the phone after enrolment. HR list: `GET /api/attendance/auto/admin/attestation/`.
+
+### 16. Owner decisions the app must reflect (2026-12-15)
+- **The day counts from arrival.** When the employee enters the office area, that arrival time is their official IN time, and the day counts from then to the end of the day. They still must do the daily face check that day: with no face check there is no official attendance. Never promise the employee that arriving alone marks them in.
+- **One face check a day.** The daily face check covers the whole day, valid for the same working day only. Tomorrow needs a new one. Show the reminder every day until it is done.
+- **One in and one out.** The official day is one IN and one OUT. Short exits during the day (lunch) do not become separate punches, and the company's normal break is deducted once. Do not show an employee a break count that implies otherwise.
+- **Server switches.** Consent, push, attestation and the automatic-attendance mode are administrator rules that start OFF. Always read the state from the server (`config/`, `today/`, `consent/`) and never assume it. Expect `NOT_ENABLED` and `CONSENT_REQUIRED` states during the pilot.
+- **Unmarked days.** Payroll currently treats a day with no record as present, so a phone failure does not cut pay, but do not tell employees they can skip marking. Missed days should be fixed through the recovery request (section 11).
 
 ## END OF PROMPT
