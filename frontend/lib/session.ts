@@ -2,7 +2,7 @@
 // a direct backend login. No JWT verification needed here; the backend
 // already authenticated the user and returned a token.
 import { cookies } from "next/headers";
-import { USER_COOKIE } from "./auth";
+import { USER_COOKIE, decodeUserCookie } from "./auth";
 
 export interface SessionPayload {
   userId:            string;
@@ -20,7 +20,7 @@ export async function getSession(): Promise<SessionPayload | null> {
   const raw = cookieStore.get(USER_COOKIE)?.value;
   if (!raw) return null;
   try {
-    return JSON.parse(decodeURIComponent(raw)) as SessionPayload;
+    return decodeUserCookie<SessionPayload>(raw);
   } catch {
     return null;
   }

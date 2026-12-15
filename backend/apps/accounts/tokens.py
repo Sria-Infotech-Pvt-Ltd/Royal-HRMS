@@ -51,7 +51,10 @@ class RoleBasedRefreshToken(RefreshToken):
         token['department']           = user.department or ''
         token['branch']               = user.branch or ''
         from core.permissions import effective_permission_codenames
-        token['permissions'] = effective_permission_codenames(user)
+        # A superuser holds every permission, and the whole list (130+ codes, about 4.1 KB) made the token cookie bigger than the 4096 bytes
+        # browsers accept: they silently dropped it, so sign-in "worked" but every call then returned 401. The is_superuser claim already
+        # says everything the route guard needs (proxy.ts), and the API checks permissions from the database, not from this claim.
+        token['permissions'] = [] if user.is_superuser else effective_permission_codenames(user)
         for key, value in _volatile_claims(user).items():
             token[key] = value
 

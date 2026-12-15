@@ -10,6 +10,11 @@ const LEGACY_COOKIES = ["royal_hrms_auth", "royal_hrms_user", "royal_hrms_sessio
 // let a person into /dashboard; if they expired sooner than the refresh token, "Remember me" would sign people out early.
 const COOKIE_MAX_AGE = 60 * 60 * 24 * 7; // 7 days
 
+// The user cookie lists the person's permission codes. As a JSON array each code costs about 9 more characters once the cookie is
+// URL-encoded (quotes and comma), which with 130+ codes pushed it past the 4096 bytes browsers accept, and the browser silently
+// dropped it. Stored as one "~"-joined string instead (~ is neither URL-encoded nor part of any code).
+const PERMISSION_SEPARATOR = "~";
+
 export interface UserInfo {
   userId:              string;
   email:             string;
@@ -48,8 +53,21 @@ export function saveAuth(user: UserInfo, persistent?: boolean) {
   // Signal cookie — lets middleware know the user is authenticated
   document.cookie = `${AUTH_COOKIE}=1; path=/${lifetime}; samesite=lax`;
   // User info cookie — lets server components and middleware read name/designation/permissions
-  document.cookie = `${USER_COOKIE}=${encodeURIComponent(JSON.stringify(user))}; path=/${lifetime}; samesite=lax`;
+  document.cookie = `${USER_COOKIE}=${encodeUserCookie(user)}; path=/${lifetime}; samesite=lax`;
   clearLegacyCookies();
+}
+
+/** The value of the user cookie for this person (already URL-encoded). */
+export function encodeUserCookie(user: UserInfo): string {
+  return encodeURIComponent(JSON.stringify({ ...user, permissions: user.permissions.join(PERMISSION_SEPARATOR) }));
+}
+
+/** Read a user cookie value back (still URL-encoded). Accepts the older form too, where permissions were a JSON array. */
+export function decodeUserCookie<T extends { permissions: string[] }>(raw: string): T {
+  const parsed = JSON.parse(decodeURIComponent(raw)) as Omit<T, "permissions"> & { permissions?: string[] | string };
+  const stored = parsed.permissions;
+  const permissions = Array.isArray(stored) ? stored : (stored ?? "").split(PERMISSION_SEPARATOR).filter(Boolean);
+  return { ...parsed, permissions } as T; // safe: permissions is normalised to string[] on the line above
 }
 
 export function clearAuth() {
@@ -76,8 +94,7 @@ export function getStoredUser(): UserInfo | null {
       .split("; ")
       .find((row) => row.startsWith(`${USER_COOKIE}=`));
     if (!match) return null;
-    const raw = decodeURIComponent(match.split("=").slice(1).join("="));
-    return JSON.parse(raw) as UserInfo;
+    return decodeUserCookie<UserInfo>(match.split("=").slice(1).join("="));
   } catch {
     return null;
   }

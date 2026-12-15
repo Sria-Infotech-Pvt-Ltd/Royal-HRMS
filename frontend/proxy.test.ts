@@ -3,8 +3,8 @@ import { NextRequest } from "next/server";
 import { proxy } from "./proxy";
 
 // proxy.ts only decodes the token's payload (the backend checks the signature on every API call), so a fake signature is enough.
-function accessToken(permissions: string[]): string {
-  const payload = Buffer.from(JSON.stringify({ permissions })).toString("base64url");
+function accessToken(permissions: string[], extra: Record<string, unknown> = {}): string {
+  const payload = Buffer.from(JSON.stringify({ permissions, ...extra })).toString("base64url");
   return `header.${payload}.signature`;
 }
 
@@ -24,6 +24,14 @@ describe("proxy: guarded dashboard pages", () => {
   it("lets a person with the permission in", () => {
     const response = proxy(request("/dashboard/org-chart", { ...signedIn, aira_access_token: accessToken(["org_chart.view"]) }));
     expect(redirectTarget(response)).toBeNull();
+  });
+
+  it("lets a superuser in by the is_superuser claim even though the token carries no permission list", () => {
+    // The full list made the token cookie bigger than browsers keep, so a superuser's token has none (backend apps/accounts/tokens.py).
+    for (const path of ["/dashboard/org-chart", "/dashboard/settings/smtp", "/dashboard/employees"]) {
+      const response = proxy(request(path, { ...signedIn, aira_access_token: accessToken([], { is_superuser: true }) }));
+      expect(redirectTarget(response), path).toBeNull();
+    }
   });
 
   it("sends a person without the permission to the dashboard", () => {

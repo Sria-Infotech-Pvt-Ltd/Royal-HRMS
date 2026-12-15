@@ -6,6 +6,7 @@ about what a session carries or how its cookies are set (httpOnly, SameSite=Lax,
 """
 from __future__ import annotations
 
+import logging
 from datetime import timedelta
 
 from django.conf import settings
@@ -57,6 +58,11 @@ def login_user_payload(user) -> dict:
     }
 
 
+logger = logging.getLogger(__name__)
+
+# Browsers silently refuse any cookie (name, value and attributes together) over 4096 bytes; stay clearly below it.
+MAX_COOKIE_BYTES = 3900
+
 # Claim in the refresh token recording the "Remember me" choice. SimpleJWT copies a refresh token's claims when it rotates,
 # so every refreshed cookie keeps the choice made at sign-in.
 REMEMBER_CLAIM = 'remember'
@@ -77,12 +83,21 @@ def apply_remember_choice(refresh, remember: bool) -> None:
         refresh.set_exp(lifetime=SESSION_ONLY_REFRESH_LIFETIME)
 
 
+def _warn_if_cookie_too_large(name: str, value: str) -> None:
+    """Sign-in cannot work when the browser drops a token cookie, and it fails silently (a wall of 401s), so say so in the log."""
+    size = len(name) + 1 + len(value)
+    if size > MAX_COOKIE_BYTES:
+        logger.error('Auth cookie %s is %d bytes (limit about 4096): browsers will drop it and sign-in will fail with 401s. Shrink the token claims.', name, size)
+
+
 def set_access_cookie(response, access_token: str, persistent: bool = True) -> None:
+    _warn_if_cookie_too_large(ACCESS_COOKIE, access_token)
     response.set_cookie(ACCESS_COOKIE, access_token, max_age=ACCESS_COOKIE_MAX_AGE if persistent else None,
                         httponly=True, secure=not settings.DEBUG, samesite='Lax', domain=None)
 
 
 def set_refresh_cookie(response, refresh_token: str, persistent: bool = True) -> None:
+    _warn_if_cookie_too_large(REFRESH_COOKIE, refresh_token)
     # Not persistent: a session cookie (no Max-Age), which the browser drops when it closes. The token itself also expires
     # server-side: after 7 days when remembered, after SESSION_ONLY_REFRESH_LIFETIME (12 hours) when not.
     response.set_cookie(REFRESH_COOKIE, refresh_token, max_age=REFRESH_COOKIE_MAX_AGE if persistent else None,

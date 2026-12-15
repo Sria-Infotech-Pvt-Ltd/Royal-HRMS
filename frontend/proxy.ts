@@ -257,9 +257,11 @@ export function proxy(request: NextRequest) {
     if (matchedRoute && !isAwaitingTokenRenewal) {
       const needed = ROUTE_PERMISSIONS[matchedRoute];
       const permissions = getPermissions(request);
-      const hasPermission = Array.isArray(needed)
+      // A superuser's token carries no permission list (the full list made the cookie too big for browsers to keep); the
+      // is_superuser claim stands for all of them.
+      const hasPermission = getIsSuperuser(request) || (Array.isArray(needed)
         ? needed.some(p => permissions.includes(p))
-        : permissions.includes(needed);
+        : permissions.includes(needed));
       // A payroll attendance sign-off waiting on this person (backend apps/payroll/signoff.py, re-read on every token refresh):
       // they are emailed to approve it on Approvals > Attendance Approval, so that page must open for them.
       const hasPayrollSignoff = matchedRoute === "/dashboard/approvals" && getJwtPayload(request).has_payroll_signoff === true;
