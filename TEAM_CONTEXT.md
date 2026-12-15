@@ -7467,3 +7467,22 @@ Tests: `tests_push.py` (22). Existing AIRA files touched: `config/settings.py` (
 - Checked with headless Chrome signed in as the synthetic demo personas (employee, HR, payroll, manager; seed with `seed_demo_personas`): public pages at 320-1440, ESS tabs and about 55 dashboard routes at 360/768/1280. No horizontal overflow remains.
 - Limits: demo data is mostly empty, so tables full of rows are untested; dynamic detail routes (employee profile, separation detail, payroll run detail, hire wizard) were not visited; the checker measures overflow only, not visual quality.
 - Gotcha: the local DB must have all migrations applied or attendance/timesheet pages show a 500 error banner that the overflow checker reports as "ok". `hrms_dev` was missing `attendance 0062` and `auto_attendance 0005-0011` and they were applied on 2026-12-15.
+
+## Premium mail design for every outgoing email, 401 fix merged, local DB hygiene (2026-12-15, commits 6ca491e6 and 24d1121b on feature/payroll-engine, not pushed)
+
+**Mail design**
+- One shared shell: `utils._company_email_wrapper()` now delegates to `premium_email_wrapper()` in the new `apps/accounts/email_layouts.py`. It covers all template mails (`send_template_email`), the OTP mail, the activation invite, the SMTP test mail and announcement mails. No migration, no new table.
+- The title band shows the mail's subject (template mails), the announcement title, or a fixed title for OTP / invite / SMTP test. Bare `<p>`, `<a>` and `<h1-3>` in stored template bodies get house styling; tags that already carry a style are left alone.
+- Building blocks for template authors: `email_button`, `email_info_card`, `email_callout`. Table-based, inline styles only, gradients have colour fallbacks. Checked in Chrome at desktop and phone widths only, NOT in real Outlook or Gmail.
+- Four other designs (Executive, Modern, Classic, Signature) were drafted and discarded; the user chose Premium.
+- Tests: `tests_email_layouts.py` (6). Two existing tests adjusted: `tests_email_resend_guard.py` (the wrapper stand-in accepts `heading`) and `announcements/tests_email.py` (paragraph assert allows the added styling).
+- Not built yet: the custom-template feature (design picker, editable colours / logo / header / footer text, live preview, "send test mail to me"). It needs a new table, so ask before creating a migration.
+
+**401 / early logout**
+- `fix/auth-401-root-cause` (bd5f9cca) is merged: login resets the intentional-logout flag so keep-alive keeps renewing the 15-minute token, a rejected refresh ends the session once, and `/token/refresh/` logs a reason code (`no_refresh_cookie`, `already_rotated`, `expired`, `invalid`). Notes in `docs/auth-401.md`. The duplicate Authorization header fix (912c5138) was already in.
+- If logouts still happen, read the refresh rejection reason in the backend log. Stale `localhost` cookies from other ports can also clash: clear site data for localhost.
+
+**Local DB hygiene**
+- Django tests always use their own `test_<name>` database, never hrms_dev. Run them with the default DATABASE_URL (creates only `test_hrms_dev`, dropped after the run, `--noinput`). Do not invent custom test DB names. After an aborted run, drop leftover `test_hrms_*` databases.
+- Seven leftover `test_hrms_*` databases from earlier worktree runs were dropped on 2026-12-15.
+- The extra git worktrees on C:\ were removed on 2026-12-15 (branches kept; unfinished security hardening is in `git stash`, entry "security/hardening-2026-12 Part 1"; unfinished onboarding-v2 work is in `git stash`, entry "onboarding-v2 in-progress work"). Do not create worktrees or folders outside the project folder.
