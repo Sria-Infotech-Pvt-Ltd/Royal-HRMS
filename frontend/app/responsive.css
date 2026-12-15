@@ -54,3 +54,55 @@ main, .page, .cand-page, .info-wrap { min-width: 0; max-width: 100%; }
 @media (max-width: 900px) {
   :where(table:not(.no-scroll)) { display: block; max-width: 100%; overflow-x: auto; -webkit-overflow-scrolling: touch; }
 }
+
+/* ---- Phone page headers (.pagehead / .headacts): the title block takes the full width, the headline figure sits in a compact row
+   under it instead of squeezing the title, and the action buttons share the width in two even columns ---- */
+@media (max-width: 760px) {
+  .pagehead { flex-direction: column; flex-wrap: nowrap; gap: 12px; align-items: stretch; }
+  .pagehead > div { flex: 0 0 auto !important; width: 100%; }
+  .pagehead .bignum { order: -1; display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; text-align: left; }
+  .pagehead .bignum .saved { flex-basis: 100%; }
+  .pagehead .bignum .n { font-size: 28px; line-height: 1; }
+  .headacts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px !important; }
+  .headacts > * { min-width: 0; }
+  .headacts .btn, .headacts > button { width: 100%; justify-content: center; }
+  .headacts .btn-filled:last-child:nth-child(odd) { grid-column: 1 / -1; }
+  .page .lede, .page-header p { overflow-wrap: anywhere; white-space: normal !important; text-overflow: clip; }
+}
+
+/* ---- Phone fixes from the all-pages sweep ---- */
+@media (max-width: 760px) {
+  /* Referral rules: the Edit / Delete buttons drop under the text instead of running off the card */
+  .rr-row { flex-wrap: wrap; }
+  .rr-row > div:nth-child(2) { flex: 1 1 calc(100% - 60px) !important; }
+  .rr-actions { flex: 1 0 100%; padding-left: 54px; }
+  /* Announcement filter chips: long names wrap inside their own chip instead of overlapping the next one */
+  .ann-filter-bar .btn { white-space: normal; text-align: center; line-height: 1.2; min-width: 0; flex: 1 1 calc(33% - 8px); padding-inline: 8px; }
+  /* HR home KPI tiles: labels wrap instead of being cut to "Total Empl…" */
+  [class*="tileLabel"] { white-space: normal !important; overflow: visible !important; text-overflow: clip !important; }
+}
+
+/* ---- Toolbars (.filter-bar): on a phone every control takes its share of a wrapping row. A fixed-width select (inline width) or a
+   no-wrap button no longer pushes the row wider than the screen and hides "Export CSV" / "Import Attendance" ---- */
+@media (max-width: 760px) {
+  .filter-bar { flex-wrap: wrap; align-items: stretch; }
+  .filter-bar > * { min-width: 0; max-width: 100%; }
+  .filter-bar > div[style*="flex: 1"]:empty { display: none; }
+  .filter-bar select, .filter-bar .field-input, .filter-bar .field-select { width: auto !important; flex: 1 1 140px; }
+  .filter-bar .btn { flex: 1 1 140px; white-space: normal; line-height: 1.2; justify-content: center; }
+  .filter-bar .search-bar, .filter-bar input[type="search"], .filter-bar input[type="text"] { flex: 1 1 100%; width: 100% !important; }
+}
+
+/* A toolbar's own sub-group (date picker, quick dates) keeps its natural size and wraps as a whole rather than being squashed */
+@media (max-width: 760px) {
+  .filter-bar > div:not(:empty) { flex: 0 1 auto; }
+  .filter-bar > div .field-input { min-width: 110px; }
+}
+
+/* Sticky save bars (Company profile): the progress note takes its own row and the buttons share the width, so nothing runs off a 360px screen */
+@media (max-width: 760px) {
+  .sticky-savebar { flex-wrap: wrap; padding-inline: 12px; }
+  .sticky-savebar > div:first-child { flex: 1 1 100%; }
+  .sticky-savebar-actions { flex: 1 1 100%; flex-wrap: wrap; gap: 8px !important; }
+  .sticky-savebar-actions .btn { flex: 1 1 90px; justify-content: center; white-space: normal; }
+}

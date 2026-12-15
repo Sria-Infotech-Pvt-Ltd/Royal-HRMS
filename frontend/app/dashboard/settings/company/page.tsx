@@ -336,7 +336,7 @@ export default function CompanyInfoPage() {
           of main's true bottom with -mb-6 alone). What actually cancels the
           parent's padding is offsetting `bottom` itself by that same amount. */}
       <div
-        className="sticky -bottom-4 md:-bottom-6"
+        className="sticky -bottom-4 md:-bottom-6 sticky-savebar"
         style={{
           display: "flex", justifyContent: "space-between",
           alignItems: "center", gap: 10, paddingTop: 14, paddingBottom: 14, marginTop: 8,
@@ -356,7 +356,7 @@ export default function CompanyInfoPage() {
           </div>
           {t("Profile {percent}% complete", { percent: completion })}
         </div>
-        <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+        <div className="sticky-savebar-actions" style={{ display: "flex", alignItems: "center", gap: 10 }}>
           <button className="btn btn-ghost" onClick={() => router.push("/dashboard/settings")} disabled={saving !== null}>
             {canEdit ? t("Cancel") : t("Back")}
           </button>

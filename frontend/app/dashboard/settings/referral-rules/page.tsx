@@ -248,14 +248,14 @@ export default function ReferralRulesSettingsPage() {
                   <RuleForm form={form} setField={setField} saving={saving} error={formErr}
                     onSave={handleSave} onCancel={() => setEditing(null)} />
                 ) : (
-                  <div style={{ display: "flex", alignItems: "flex-start", gap: 14 }}>
+                  <div className="rr-row" style={{ display: "flex", alignItems: "flex-start", gap: 14 }}>
                     {/* Icon */}
                     <div style={{ width: 40, height: 40, borderRadius: 10, background: rule.is_active ? "color-mix(in srgb, var(--brand) 9%, transparent)" : "var(--bg)", display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}>
                       <i className={`ti ${rule.icon}`} style={{ fontSize: 18, color: rule.is_active ? "var(--primary)" : "var(--on-variant)" }} />
                     </div>
 
                     {/* Content */}
-                    <div style={{ flex: 1 }}>
+                    <div style={{ flex: 1, minWidth: 0 }}>
                       <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 4 }}>
                         <span style={{ fontSize: 10, fontWeight: 700, color: "var(--primary)", textTransform: "uppercase", letterSpacing: "0.07em" }}>
                           {t("Rule {order}", { order: rule.order })}
@@ -269,7 +269,7 @@ export default function ReferralRulesSettingsPage() {
                     </div>
 
                     {/* Actions */}
-                    <div style={{ display: "flex", gap: 8, flexShrink: 0 }}>
+                    <div className="rr-actions" style={{ display: "flex", gap: 8, flexShrink: 0 }}>
                       <button className="btn btn-ghost btn-sm" onClick={() => startEdit(rule)} disabled={isBusy} suppressHydrationWarning>
                         <i className="ti ti-pencil" /> {t("Edit")}
                       </button>

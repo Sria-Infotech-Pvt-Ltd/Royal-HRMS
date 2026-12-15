@@ -25,7 +25,7 @@ export default function AttendanceDatePicker({ date, todayISO, onChange, allowFu
         <button className="btn btn-ghost btn-sm" style={{ padding: "0 8px", border: 0 }} onClick={() => onChange(shiftISODate(date, -1))} aria-label={t("Previous day")} title={t("Previous day")}>
           <i className="ti ti-chevron-left" />
         </button>
-        <DateInput className="field-input" style={{ width: 150, border: 0, fontWeight: 600 }} value={date} max={allowFuture ? undefined : todayISO} onChange={onChange} />
+        <DateInput className="field-input" style={{ width: 150, minWidth: 120, border: 0, fontWeight: 600 }} value={date} max={allowFuture ? undefined : todayISO} onChange={onChange} />
         <button className="btn btn-ghost btn-sm" style={{ padding: "0 8px", border: 0 }} disabled={!allowFuture && date >= todayISO} onClick={() => onChange(shiftISODate(date, 1))} aria-label={t("Next day")} title={t("Next day")}>
           <i className="ti ti-chevron-right" />
         </button>

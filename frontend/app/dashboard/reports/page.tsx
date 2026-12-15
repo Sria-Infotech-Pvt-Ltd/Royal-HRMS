@@ -30,7 +30,7 @@ export default function ReportsPage() {
   const limits = catalog.data?.limits;
 
   return (
-    <div style={{ display: "grid", gap: 16 }}>
+    <div style={{ display: "grid", gap: 16, gridTemplateColumns: "minmax(0, 1fr)" }}>
       <div>
         <div style={{ fontSize: 12.5, color: "var(--muted)", marginBottom: 8 }}>{t("Dashboard / Reports")}</div>
         <h1 style={{ margin: 0, fontSize: 24 }}>{t("Reports")}</h1>
