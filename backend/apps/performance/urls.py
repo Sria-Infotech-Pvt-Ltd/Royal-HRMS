@@ -18,6 +18,7 @@ from .views import (
     ReviewCycleDetailView,
     ReviewCycleListCreateView,
     SubmitManagerReviewView,
+    StartAppraisalView,
     SubmitMyReviewView,
     TeamReviewListView,
 )
@@ -25,6 +26,8 @@ from .views import (
 urlpatterns = [
     path('cycles/',                ReviewCycleListCreateView.as_view(), name='review-cycle-list'),
     path('cycles/<uuid:pk>/',      ReviewCycleDetailView.as_view(),     name='review-cycle-detail'),
+
+    path('cycles/<uuid:pk>/start/', StartAppraisalView.as_view(),       name='review-cycle-start'),
 
     path('goals/me/',              MyGoalsView.as_view(),               name='my-goals'),
     path('goals/me/<uuid:pk>/',    MyGoalDetailView.as_view(),          name='my-goal-detail'),

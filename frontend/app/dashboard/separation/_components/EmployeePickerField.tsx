@@ -21,6 +21,8 @@ interface Props {
   value:     PickedEmployee | null;
   onChange:  (emp: PickedEmployee | null) => void;
   disabled?: boolean;
+  /** Hint inside the empty search box; defaults to the separation wording. */
+  placeholder?: string;
 }
 
 /** Search-to-pick employee field, backed by the real /employees/ directory
@@ -34,7 +36,7 @@ function joinParts(parts: (string | null | undefined)[], leading = ""): string {
   return present.length ? `${leading}${present.join(" · ")}` : "";
 }
 
-export default function EmployeePickerField({ value, onChange, disabled }: Props) {
+export default function EmployeePickerField({ value, onChange, disabled, placeholder }: Props) {
   const t = useT();
   const [query,   setQuery]   = useState("");
   const [open,    setOpen]    = useState(false);
@@ -97,7 +99,7 @@ export default function EmployeePickerField({ value, onChange, disabled }: Props
     <div ref={boxRef} style={{ position: "relative" }}>
       <input
         className="field-input"
-        placeholder={t("Leave blank to file for yourself, or search an employee…")}
+        placeholder={placeholder ?? t("Leave blank to file for yourself, or search an employee…")}
         value={query}
         disabled={disabled}
         onChange={e => { search(e.target.value); setOpen(true); }}

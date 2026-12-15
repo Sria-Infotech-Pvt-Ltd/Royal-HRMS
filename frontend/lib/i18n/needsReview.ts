@@ -383,4 +383,23 @@ export const NEEDS_REVIEW: Record<string, { drafted: string; texts: string[] }> 
       "{minutes} min deducted",
     ],
   },
+  "start-appraisal": {
+    drafted: "2026-12-14",
+    texts: [
+      "Chosen employees",
+      "Could not load the preview.",
+      "Could not start the appraisals.",
+      "Employees see them in their Appraisals tab and managers in their team list.",
+      "No branches found.",
+      "Opens the appraisal for each person now, instead of when they first open it. People who already have one are left as they are.",
+      "Search an employee to add…",
+      "Start appraisal",
+      "Start appraisals",
+      "Who to start appraisals for",
+      "{count} appraisals started.",
+      "{count} appraisals will be opened",
+      "{count} people have no manager, so nobody can review them yet:",
+      "{started} already started · {joining} not joined yet",
+    ],
+  },
 };

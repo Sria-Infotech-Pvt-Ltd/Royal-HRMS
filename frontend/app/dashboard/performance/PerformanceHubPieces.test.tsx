@@ -65,7 +65,7 @@ describe("the review funnel", () => {
 })
 
 describe("the cycles tab", () => {
-  const base = { today, isLoading: false, busyId: null, error: "", onDismissError: vi.fn(), onCreate: vi.fn(), onActivate: vi.fn(), onClose: vi.fn() }
+  const base = { today, isLoading: false, busyId: null, error: "", onDismissError: vi.fn(), onCreate: vi.fn(), onActivate: vi.fn(), onClose: vi.fn(), onStart: vi.fn() }
 
   it("activates a draft cycle", () => {
     const onActivate = vi.fn()
@@ -101,5 +101,13 @@ describe("the cycles tab", () => {
     render(<CyclesTab {...base} cycles={[]} onCreate={onCreate} />)
     fireEvent.click(screen.getByRole("button", { name: /New review cycle/ }))
     expect(onCreate).toHaveBeenCalledTimes(1)
+  })
+
+  it("offers Start appraisal on the active cycle only", () => {
+    const onStart = vi.fn()
+    render(<CyclesTab {...base} cycles={[cycle({ status: "active" }), cycle({ id: "d", status: "draft" })]} onStart={onStart} />)
+    expect(screen.getAllByRole("button", { name: /Start appraisal/ })).toHaveLength(1)
+    fireEvent.click(screen.getByRole("button", { name: /Start appraisal/ }))
+    expect(onStart).toHaveBeenCalledWith(expect.objectContaining({ status: "active" }))
   })
 })

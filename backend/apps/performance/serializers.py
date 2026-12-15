@@ -172,3 +172,18 @@ class ManagerReviewSaveSerializer(serializers.ModelSerializer):
     class Meta:
         model  = PerformanceReview
         fields = ['manager_rating', 'manager_notes', 'manager_development_plan', 'manager_next_checkin']
+
+
+class StartAppraisalSerializer(serializers.Serializer):
+    """Who HR opens appraisals for: everyone, the people of some branches, or a chosen list of employees."""
+    mode         = serializers.ChoiceField(choices=['all', 'branch', 'employees'])
+    branches     = serializers.ListField(child=serializers.CharField(max_length=100), required=False, default=list, max_length=200)
+    employee_ids = serializers.ListField(child=serializers.UUIDField(), required=False, default=list, max_length=2000)
+    dry_run      = serializers.BooleanField(required=False, default=False)
+
+    def validate(self, attrs):
+        if attrs['mode'] == 'branch' and not attrs['branches']:
+            raise serializers.ValidationError('Choose at least one branch.')
+        if attrs['mode'] == 'employees' and not attrs['employee_ids']:
+            raise serializers.ValidationError('Choose at least one employee.')
+        return attrs

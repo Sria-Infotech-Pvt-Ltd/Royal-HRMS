@@ -313,6 +313,7 @@ export const API = {
   performance: {
     cycles:            "/performance/cycles/",
     cycleDetail:       (id: string) => `/performance/cycles/${id}/`,
+    startAppraisal:    (id: string) => `/performance/cycles/${id}/start/`,
     myGoals:           "/performance/goals/me/",
     myGoalDetail:      (id: string) => `/performance/goals/me/${id}/`,
     myReview:          "/performance/reviews/me/",

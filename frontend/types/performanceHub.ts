@@ -44,3 +44,19 @@ export interface HrQueueData {
     goals_at_risk: number
   } | null
 }
+
+/** Who HR starts appraisals for: everyone, some branches, or a chosen list of employees (by user id). */
+export type StartScopeMode = "all" | "branch" | "employees"
+
+export interface StartAppraisalPreview {
+  cycle_name: string
+  in_scope: number
+  not_joined_yet: number
+  already_started: number
+  to_create: number
+  without_manager_count: number
+  without_manager: { employee_id: string; name: string }[]
+  branches: { name: string; count: number }[]
+  /** Only on the real run: how many reviews were created. */
+  created?: number
+}

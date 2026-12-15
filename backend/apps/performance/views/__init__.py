@@ -1,5 +1,5 @@
 from .calibration import AcknowledgeReviewView, CalibrateReviewView, PublishReviewView
-from .cycles import ReviewCycleDetailView, ReviewCycleListCreateView
+from .cycles import ReviewCycleDetailView, ReviewCycleListCreateView, StartAppraisalView
 from .feedback import FeedbackColleaguesView, FeedbackRequestListCreateView, FeedbackRequestRespondView
 from .goals import MyGoalDetailView, MyGoalsView
 from .hr_queue import AppraisalBannerSummaryView, HRReviewQueueView
@@ -19,6 +19,7 @@ __all__ = [
     'PublishReviewView',
     'ReviewCycleDetailView',
     'ReviewCycleListCreateView',
+    'StartAppraisalView',
     'FeedbackColleaguesView',
     'FeedbackRequestListCreateView',
     'FeedbackRequestRespondView',

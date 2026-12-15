@@ -15,12 +15,13 @@ interface CyclesTabProps {
   onCreate:   () => void
   onActivate: (id: string) => void
   onClose:    (id: string) => void
+  onStart:    (cycle: ApiCycle) => void
 }
 
 const BADGE = { draft: "badge-neutral", active: "badge-success", closed: "badge-neutral" } as const;
 const ORDER = { active: 0, draft: 1, closed: 2 } as const;
 
-function CycleCard({ cycle, today, busy, onActivate, onClose }: { cycle: ApiCycle; today: Date; busy: boolean; onActivate: () => void; onClose: () => void }) {
+function CycleCard({ cycle, today, busy, onActivate, onClose, onStart }: { cycle: ApiCycle; today: Date; busy: boolean; onActivate: () => void; onClose: () => void; onStart: () => void }) {
   const t = useT();
   const progress = cycleProgress(cycle, today);
   return (
@@ -46,6 +47,7 @@ function CycleCard({ cycle, today, busy, onActivate, onClose }: { cycle: ApiCycl
 
       <footer>
         {cycle.status === "draft" && <button type="button" className="btn btn-filled btn-sm" onClick={onActivate} disabled={busy}>{busy ? t("Activating…") : <><i className="ti ti-player-play" /> {t("Activate")}</>}</button>}
+        {cycle.status === "active" && <button type="button" className="btn btn-filled btn-sm" onClick={onStart}><i className="ti ti-player-play" /> {t("Start appraisal")}</button>}
         {cycle.status === "active" && <button type="button" className="btn btn-ghost btn-sm" onClick={onClose} disabled={busy}>{busy ? t("Closing…") : <><i className="ti ti-lock" /> {t("Close cycle")}</>}</button>}
         {cycle.status === "closed" && <span className="perf-muted"><i className="ti ti-lock" /> {t("Closed cycles cannot be reopened.")}</span>}
       </footer>
@@ -76,7 +78,7 @@ export default function CyclesTab(props: CyclesTabProps) {
         <div className="perf-cycles">
           {sorted.map(cycle => (
             <CycleCard key={cycle.id} cycle={cycle} today={props.today} busy={props.busyId === cycle.id}
-              onActivate={() => props.onActivate(cycle.id)} onClose={() => props.onClose(cycle.id)} />
+              onActivate={() => props.onActivate(cycle.id)} onClose={() => props.onClose(cycle.id)} onStart={() => props.onStart(cycle)} />
           ))}
           <button type="button" className="asm-new-tile perf-new-cycle" onClick={props.onCreate}>
             <span className="asm-new-text"><strong><i className="ti ti-plus" /> {t("New review cycle")}</strong><span>{t("Only one cycle can be active at a time.")}</span></span>
