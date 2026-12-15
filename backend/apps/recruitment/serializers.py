@@ -240,6 +240,8 @@ class CandidateBulkImportRowSerializer(serializers.Serializer):
         return normalised
 
     def validate_interview_date(self, value) -> object:
+        if value and value < timezone.localdate():
+            raise serializers.ValidationError('Interview date cannot be in the past.')
         return value
 
     def validate_notes(self, value: str) -> str:
@@ -377,7 +379,10 @@ class CandidateUpdateSerializer(serializers.ModelSerializer):
         return value
 
     def validate_interview_date(self, value):
-        if value and value < timezone.localdate():
+        # Only a NEW date must not be in the past: re-saving a candidate whose interview already
+        # happened (e.g. to correct the name or phone) keeps its date and must not be refused.
+        unchanged = self.instance is not None and value == self.instance.interview_date
+        if value and not unchanged and value < timezone.localdate():
             raise serializers.ValidationError('Interview date cannot be in the past.')
         return value
 

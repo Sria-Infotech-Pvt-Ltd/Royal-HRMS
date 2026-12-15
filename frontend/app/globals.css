@@ -389,6 +389,18 @@ tr:hover td {
   background: #1e4d38;
 }
 
+/* Disabled buttons (which already ignore clicks) look disabled everywhere: dimmed, a "not allowed"
+   cursor and no hover change — before this they looked exactly like enabled ones. */
+.btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+.btn-filled:disabled:hover  { background: var(--primary); }
+.btn-outline:disabled:hover { background: transparent; }
+.btn-ghost:disabled:hover   { background: transparent; color: var(--on-variant); }
+.btn-danger:disabled:hover  { background: var(--error); }
+.btn-success:disabled:hover { background: var(--success); }
+
 .btn i {
   font-size: 15px;
 }

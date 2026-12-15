@@ -55,6 +55,18 @@ def _can_access_candidate(user, candidate) -> bool:
     return candidate_branch.strip().lower() == user_branch.lower()
 
 
+def _candidate_scope_q(user, prefix: str = '') -> Q:
+    """Queryset form of _can_access_candidate: settings.edit holders and users with no branch
+    see every candidate; everyone else (incl. Branch Admins) only their own branch's.
+    `prefix` points at the candidate from a related model (e.g. 'candidate__')."""
+    if _has_perm(user, 'settings.edit'):
+        return Q()
+    user_branch = (getattr(user, 'branch', '') or '').strip()
+    if not user_branch:
+        return Q()
+    return Q(**{f'{prefix}branch__branch_name__iexact': user_branch})
+
+
 def _scoped_candidate_branch(request, *, required: bool = True):
     """
     Resolves a non-admin caller's own branch and injects it into a mutable
@@ -319,6 +331,11 @@ def _fire_interview_date_emails_if_needed(candidate, old_interview_date, old_int
     """
     if candidate.interview_date is None:
         return
+    # No invitation once a decision has been made — the candidate would be invited to an
+    # interview after being selected / rejected / sent a portal login.
+    if candidate.status in (Candidate.STATUS_SELECTED, Candidate.STATUS_REJECTED,
+                            Candidate.STATUS_OFFER_SENT, Candidate.STATUS_CONVERTED):
+        return
     unchanged = (
         old_interview_date == candidate.interview_date
         and old_interview_time == candidate.interview_time
@@ -368,7 +385,7 @@ class CandidateListCreateView(APIView):
             qs = qs.filter(branch__branch_name__iexact=user_branch)
 
         if s := request.query_params.get('status'):
-            if s in {Candidate.STATUS_PENDING, Candidate.STATUS_SELECTED, Candidate.STATUS_REJECTED}:
+            if s in {value for value, _label in Candidate.STATUS_CHOICES}:
                 qs = qs.filter(status=s)
 
         if b := request.query_params.get('branch'):
@@ -469,7 +486,9 @@ class CandidateListCreateView(APIView):
             return error('Cannot delete more than 100 candidates at once.',
                          http_status=status.HTTP_400_BAD_REQUEST)
 
-        qs        = Candidate.objects.filter(pk__in=ids)
+        qs        = Candidate.objects.filter(_candidate_scope_q(request.user), pk__in=ids)
+        if qs.count() != len(set(ids)):
+            return error(_DENIED, http_status=status.HTTP_403_FORBIDDEN)
         deletable = qs.exclude(status=Candidate.STATUS_CONVERTED).exclude(portal_credentials_sent=True)
         skipped   = qs.count() - deletable.count()
 
@@ -695,6 +714,9 @@ class CandidateStatusView(APIView):
 
         if candidate.status == Candidate.STATUS_CONVERTED:
             return error('Cannot change status of a converted candidate.')
+        # Re-saving the same status would re-send the selection / rejection email.
+        if new_status == candidate.status:
+            return error(f'{candidate.name} is already {candidate.get_status_display()}.')
 
         remarks    = request.data.get('remarks', '')
         actor_name = request.user.full_name or request.user.email
@@ -714,9 +736,8 @@ class CandidateStatusView(APIView):
         # Send email only for selected or rejected transitions
         email_sent = False
         if new_status in (Candidate.STATUS_SELECTED, Candidate.STATUS_REJECTED):
-            default_slug      = 'candidate_selected' if new_status == Candidate.STATUS_SELECTED else 'candidate_rejected'
-            raw_template_name = request.data.get('template_name')
-            template_slug     = (str(raw_template_name).strip() if raw_template_name else default_slug)
+            # Always the matching decision template — a caller-supplied template name is not accepted.
+            template_slug = 'candidate_selected' if new_status == Candidate.STATUS_SELECTED else 'candidate_rejected'
             email_status  = _send_candidate_email(candidate, template_slug, request.user)
             email_sent    = (email_status == CandidateEmail.STATUS_SENT)
             CandidateLog.objects.create(
@@ -760,9 +781,11 @@ class CandidateStatusView(APIView):
         if not _has_perm(request.user, 'recruitment.view'):
             return error(_DENIED, http_status=status.HTTP_403_FORBIDDEN)
         try:
-            candidate = Candidate.objects.prefetch_related('logs').get(pk=pk)
+            candidate = Candidate.objects.prefetch_related('logs').select_related('branch').get(pk=pk)
         except Candidate.DoesNotExist:
             return error('Candidate not found.', http_status=status.HTTP_404_NOT_FOUND)
+        if not _can_access_candidate(request.user, candidate):
+            return error(_DENIED, http_status=status.HTTP_403_FORBIDDEN)
 
         # Status change history from logs, newest first
         history = [
@@ -795,9 +818,11 @@ class CandidateStatusView(APIView):
         if not _has_perm(request.user, 'recruitment.edit'):
             return error(_DENIED, http_status=status.HTTP_403_FORBIDDEN)
         try:
-            candidate = Candidate.objects.get(pk=pk)
+            candidate = Candidate.objects.select_related('branch').get(pk=pk)
         except Candidate.DoesNotExist:
             return error('Candidate not found.', http_status=status.HTTP_404_NOT_FOUND)
+        if not _can_access_candidate(request.user, candidate):
+            return error(_DENIED, http_status=status.HTTP_403_FORBIDDEN)
         if candidate.status == Candidate.STATUS_CONVERTED:
             return error('Cannot reset status of a converted candidate.')
         if candidate.status == Candidate.STATUS_PENDING:
@@ -947,9 +972,11 @@ class CandidateHRDecisionView(APIView):
         if not _has_perm(request.user, 'recruitment.view'):
             return error(_DENIED, http_status=status.HTTP_403_FORBIDDEN)
         try:
-            candidate = Candidate.objects.get(pk=pk)
+            candidate = Candidate.objects.select_related('branch').get(pk=pk)
         except Candidate.DoesNotExist:
             return error('Candidate not found.', http_status=status.HTTP_404_NOT_FOUND)
+        if not _can_access_candidate(request.user, candidate):
+            return error(_DENIED, http_status=status.HTTP_403_FORBIDDEN)
         return success('HR decision status retrieved.', data={
             'id':          candidate.pk,
             'name':        candidate.name,
@@ -969,9 +996,11 @@ class CandidateHRDecisionView(APIView):
         if not _has_perm(request.user, 'recruitment.approve'):
             return error(_DENIED, http_status=status.HTTP_403_FORBIDDEN)
         try:
-            candidate = Candidate.objects.get(pk=pk)
+            candidate = Candidate.objects.select_related('branch').get(pk=pk)
         except Candidate.DoesNotExist:
             return error('Candidate not found.', http_status=status.HTTP_404_NOT_FOUND)
+        if not _can_access_candidate(request.user, candidate):
+            return error(_DENIED, http_status=status.HTTP_403_FORBIDDEN)
         if not candidate.hr_approved:
             return success('HR decision has not been set — nothing to reset.',
                            data={'hr_approved': False})
@@ -1004,7 +1033,7 @@ class CandidateReviewListView(APIView):
             return error(_DENIED, http_status=status.HTTP_403_FORBIDDEN)
 
         qs = (Candidate.objects
-              .filter(status=Candidate.STATUS_SELECTED)
+              .filter(_candidate_scope_q(request.user), status=Candidate.STATUS_SELECTED)
               .select_related('interviewer', 'added_by')
               .prefetch_related('logs')
               .order_by('-updated_at'))
@@ -1058,6 +1087,7 @@ class CandidateEmailLogView(APIView):
 
         qs = (CandidateEmail.objects
               .select_related('candidate', 'sent_by')
+              .filter(_candidate_scope_q(request.user, 'candidate__'))
               .order_by('-sent_at'))
 
         if q := request.query_params.get('search'):
@@ -1154,6 +1184,14 @@ class SendCandidateEmailView(APIView):
                         f'No candidate or employee found with ID "{pk}".',
                         http_status=status.HTTP_404_NOT_FOUND,
                     )
+
+        # Same branch rule as every other candidate action (Branch Admins: own branch only).
+        if candidate is not None and not _can_access_candidate(request.user, candidate):
+            return error(_DENIED, http_status=status.HTTP_403_FORBIDDEN)
+        if direct_user is not None and not _has_perm(request.user, 'settings.edit'):
+            caller_branch = (getattr(request.user, 'branch', '') or '').strip().lower()
+            if caller_branch and (direct_user.branch or '').strip().lower() != caller_branch:
+                return error(_DENIED, http_status=status.HTTP_403_FORBIDDEN)
 
         company      = Company.objects.first()
         company_name = company.company_name if company else ''
@@ -1257,11 +1295,12 @@ class CandidateStatsView(APIView):
         if not _has_perm(request.user, 'recruitment.view'):
             return error(_DENIED, http_status=status.HTTP_403_FORBIDDEN)
 
-        total    = Candidate.objects.count()
-        pending  = Candidate.objects.filter(status=Candidate.STATUS_PENDING).count()
-        selected = Candidate.objects.filter(status=Candidate.STATUS_SELECTED).count()
-        rejected = Candidate.objects.filter(status=Candidate.STATUS_REJECTED).count()
-        pending_review = Candidate.objects.filter(
+        scoped   = Candidate.objects.filter(_candidate_scope_q(request.user))
+        total    = scoped.count()
+        pending  = scoped.filter(status=Candidate.STATUS_PENDING).count()
+        selected = scoped.filter(status=Candidate.STATUS_SELECTED).count()
+        rejected = scoped.filter(status=Candidate.STATUS_REJECTED).count()
+        pending_review = scoped.filter(
             status=Candidate.STATUS_SELECTED, details_filled=True, hr_approved=False
         ).count()
 
@@ -1310,12 +1349,20 @@ def _revoke_portal_access(request, pk):
     try:
         with transaction.atomic():
             candidate = Candidate.objects.select_for_update().get(pk=pk)
+            if not _can_access_candidate(request.user, candidate):
+                return error(_DENIED, http_status=status.HTTP_403_FORBIDDEN)
             if not candidate.portal_credentials_sent or not candidate.portal_user_id:
                 return error(
                     'No active portal account found for this candidate.',
                     http_status=status.HTTP_400_BAD_REQUEST,
                 )
             portal_user = candidate.portal_user
+            if portal_user and (portal_user.employee_id
+                                or portal_user.onboarding_status == User.ONBOARDING_COMPLETE
+                                or candidate.status == Candidate.STATUS_CONVERTED):
+                # This login is now an employee account; never deactivate it from recruitment.
+                return error('This candidate has already become an employee, so their login cannot be '
+                             'revoked here. Manage the account from Employee Management.')
             if portal_user:
                 portal_user.is_active = False
                 portal_user.save(update_fields=['is_active', 'updated_at'])
@@ -1346,6 +1393,86 @@ def _revoke_portal_access(request, pk):
 
 # ─── Send Portal Login (candidate onboarding invite) ──────────────────────────
 
+class _PortalEmailFailed(Exception):
+    """Raised inside the account transaction so a failed invite email rolls it back."""
+    def __init__(self, reason: str):
+        super().__init__(reason)
+        self.reason = reason
+
+
+def _temp_password() -> str:
+    alphabet = string.ascii_letters + string.digits
+    return ''.join(secrets.choice(alphabet) for _ in range(12))
+
+
+def _send_portal_invite(candidate, company_name: str, temp_password: str, portal_url: str) -> None:
+    try:
+        send_template_email(
+            recipient_email=candidate.email,
+            template_name='portal_invite',
+            context={
+                'candidate_name': candidate.name,
+                'position':       candidate.position_applied,
+                'company_name':   company_name,
+                'company_code':   get_current_company_code(),
+                'login_email':    candidate.email,
+                'temp_password':  temp_password,
+                'portal_url':     portal_url,
+            },
+        )
+    except (LookupError, RuntimeError) as exc:       # our own messages: missing template / no SMTP
+        logger.warning('Portal invite to candidate %s not sent: %s', candidate.pk, exc)
+        raise _PortalEmailFailed(f'{exc}') from exc
+    except Exception as exc:
+        logger.exception('Failed to send portal invite to candidate %s: %s', candidate.pk, exc)
+        raise _PortalEmailFailed('Check the email (SMTP) settings.') from exc
+
+
+def _log_portal_email(candidate, request, *, sent: bool, resent: bool, company_name: str) -> None:
+    CandidateEmail.objects.create(
+        candidate=candidate,
+        template_used='portal_invite',
+        subject=f'Your Portal Login{" (Resent)" if resent else ""} — {company_name}',
+        to_email=candidate.email,
+        status=CandidateEmail.STATUS_SENT if sent else CandidateEmail.STATUS_FAILED,
+        sent_by=request.user,
+    )
+    what = 'Portal credentials resent' if resent else 'Portal invite email sent'
+    CandidateLog.objects.create(
+        candidate=candidate,
+        log_type=CandidateLog.TYPE_SUCCESS if sent else CandidateLog.TYPE_WARN,
+        title=what if sent else f'{what.replace(" sent", "").replace(" resent", " resend")} failed — nothing changed',
+        description=f'To: {candidate.email}. By {request.user.full_name or request.user.email}.',
+    )
+
+
+def _portal_email_conflict(candidate, existing):
+    """Why Send Login can't create an account for this email — never creates a duplicate."""
+    if existing.pk == candidate.portal_user_id:
+        return error(
+            'This candidate already has a portal account. Use Resend Login to issue new credentials '
+            '(their onboarding progress is kept).',
+            data={'resend_available': True}, http_status=status.HTTP_409_CONFLICT,
+        )
+    if existing.employee_id or existing.onboarding_status == User.ONBOARDING_COMPLETE or existing.role_id:
+        ref = f' (Employee ID {existing.employee_id})' if existing.employee_id else ''
+        return error(
+            f'This email address belongs to an existing employee account{ref}. '
+            'A candidate portal login cannot be created for it.',
+            http_status=status.HTTP_409_CONFLICT,
+        )
+    other = Candidate.objects.filter(portal_user=existing).exclude(pk=candidate.pk).first()
+    if other is not None:
+        return error(
+            f'This email address is already used by the portal login of another candidate ({other.name}).',
+            http_status=status.HTTP_409_CONFLICT,
+        )
+    return error(
+        'A user account already exists for this email address. Contact an administrator.',
+        http_status=status.HTTP_409_CONFLICT,
+    )
+
+
 class SendPortalLoginView(APIView):
     permission_classes = [IsAuthenticated]
 
@@ -1355,61 +1482,64 @@ class SendPortalLoginView(APIView):
             return error(_DENIED, http_status=status.HTTP_403_FORBIDDEN)
 
         try:
-            candidate = Candidate.objects.select_for_update().get(pk=pk)
+            candidate = Candidate.objects.select_for_update(of=('self',)).select_related('branch').get(pk=pk)
         except Candidate.DoesNotExist:
             return error('Candidate not found.', http_status=status.HTTP_404_NOT_FOUND)
         if not _can_access_candidate(request.user, candidate):
             return error(_DENIED, http_status=status.HTTP_403_FORBIDDEN)
 
-        if candidate.status not in (
-            Candidate.STATUS_SELECTED,
-            Candidate.STATUS_INTERVIEW_DONE,
-        ):
-            return error('Candidate must be at least at Interview Done stage before sending portal login.')
+        if candidate.status != Candidate.STATUS_SELECTED:
+            return error('Send Login is available only for Selected candidates.')
 
         if candidate.portal_credentials_sent and candidate.portal_user_id:
-            return error('Portal login already sent. Use resend if you want to issue new credentials.')
+            return error('Portal login already sent. Use Resend Login to issue new credentials.',
+                         data={'resend_available': True})
 
         if not candidate.email or not candidate.email.strip():
             return error('Candidate does not have a valid email address.')
 
-        if User.objects.filter(email__iexact=candidate.email).exists():
-            return error(
-                'A portal account already exists for this email address.',
-                http_status=status.HTTP_409_CONFLICT,
-            )
+        existing = User.objects.filter(email__iexact=candidate.email).first()
+        if existing is not None:
+            return _portal_email_conflict(candidate, existing)
 
-        # portal_url: request body overrides company setting
         portal_url_override = (request.data.get('portal_url') or '').strip()
         if portal_url_override and not portal_url_override.startswith(('http://', 'https://')):
             return error('portal_url must start with http:// or https://.')
 
-        # Generate a temporary password
-        alphabet = string.ascii_letters + string.digits
-        temp_password = ''.join(secrets.choice(alphabet) for _ in range(12))
-
-        # Create portal user account
-        portal_user = User.objects.create_user(
-            email            = candidate.email,
-            password         = temp_password,
-            full_name        = candidate.name,
-            must_change_password = True,
-            onboarding_status    = User.ONBOARDING_PENDING,
-        )
-
-        candidate.portal_user             = portal_user
-        candidate.portal_credentials_sent = True
-        candidate.status                  = Candidate.STATUS_OFFER_SENT
-        candidate.save(update_fields=['portal_user', 'portal_credentials_sent', 'status', 'updated_at'])
-
-        # Assessments are assigned after HR approval, not at portal login.
-        # Set complete so the candidate goes straight to the onboarding wizard.
-        portal_user.assessment_status = User.ASSESSMENT_COMPLETE
-        portal_user.save(update_fields=['assessment_status', 'updated_at'])
-
         company      = Company.objects.first()
         company_name = company.company_name if company else ''
         portal_url   = portal_url_override or (company.portal_url if company else '') or ''
+
+        temp_password = _temp_password()
+        try:
+            # The account, the candidate's new status and the email succeed or fail together:
+            # if the email can't be sent nothing is created, so Send Login can simply be retried.
+            with transaction.atomic():
+                portal_user = User.objects.create_user(
+                    email            = candidate.email,
+                    password         = temp_password,
+                    full_name        = candidate.name,
+                    must_change_password = True,
+                    onboarding_status    = User.ONBOARDING_PENDING,
+                )
+                # Assessments are assigned after HR approval, not at portal login.
+                # Set complete so the candidate goes straight to the onboarding wizard.
+                portal_user.assessment_status = User.ASSESSMENT_COMPLETE
+                portal_user.save(update_fields=['assessment_status', 'updated_at'])
+
+                candidate.portal_user             = portal_user
+                candidate.portal_credentials_sent = True
+                candidate.status                  = Candidate.STATUS_OFFER_SENT
+                candidate.save(update_fields=['portal_user', 'portal_credentials_sent', 'status', 'updated_at'])
+
+                _send_portal_invite(candidate, company_name, temp_password, portal_url)
+        except _PortalEmailFailed as exc:
+            candidate.refresh_from_db()
+            _log_portal_email(candidate, request, sent=False, resent=False, company_name=company_name)
+            return error(
+                f'The login email could not be sent, so no portal account was created. {exc.reason} '
+                'Fix the problem and use Send Login again.',
+            )
 
         CandidateLog.objects.create(
             candidate=candidate,
@@ -1417,44 +1547,7 @@ class SendPortalLoginView(APIView):
             title='Portal login sent',
             description=f'Account created for {candidate.email}. Sent by {request.user.full_name or request.user.email}.',
         )
-
-        sent_status = CandidateEmail.STATUS_FAILED
-        try:
-            send_template_email(
-                recipient_email=candidate.email,
-                template_name='portal_invite',
-                context={
-                    'candidate_name': candidate.name,
-                    'position':       candidate.position_applied,
-                    'company_name':   company_name,
-                    'company_code':   get_current_company_code(),
-                    'login_email':    candidate.email,
-                    'temp_password':  temp_password,
-                    'portal_url':     portal_url,
-                },
-            )
-            sent_status = CandidateEmail.STATUS_SENT
-        except Exception as exc:
-            logger.exception('Failed to send portal invite to %s: %s', candidate.email, exc)
-
-        CandidateEmail.objects.create(
-            candidate=candidate,
-            template_used='portal_invite',
-            subject=f'Your Portal Login — {company_name}',
-            to_email=candidate.email,
-            status=sent_status,
-            sent_by=request.user,
-        )
-        CandidateLog.objects.create(
-            candidate=candidate,
-            log_type=(CandidateLog.TYPE_SUCCESS
-                      if sent_status == CandidateEmail.STATUS_SENT
-                      else CandidateLog.TYPE_WARN),
-            title=('Portal invite email sent'
-                   if sent_status == CandidateEmail.STATUS_SENT
-                   else 'Portal invite email failed — check SMTP settings'),
-            description=f'To: {candidate.email}',
-        )
+        _log_portal_email(candidate, request, sent=True, resent=False, company_name=company_name)
         AuditLog.objects.create(
             user=request.user, action='portal_login_sent', module='recruitment',
             object_id=str(candidate.pk),
@@ -1468,9 +1561,11 @@ class SendPortalLoginView(APIView):
         if not _has_perm(request.user, 'recruitment.view'):
             return error(_DENIED, http_status=status.HTTP_403_FORBIDDEN)
         try:
-            candidate = Candidate.objects.get(pk=pk)
+            candidate = Candidate.objects.select_related('branch').get(pk=pk)
         except Candidate.DoesNotExist:
             return error('Candidate not found.', http_status=status.HTTP_404_NOT_FOUND)
+        if not _can_access_candidate(request.user, candidate):
+            return error(_DENIED, http_status=status.HTTP_403_FORBIDDEN)
         return success('Portal login status retrieved.', data=_portal_login_status(candidate))
 
     def put(self, request, pk):
@@ -1495,79 +1590,70 @@ class ResendPortalLoginView(APIView):
             return error(_DENIED, http_status=status.HTTP_403_FORBIDDEN)
 
         try:
-            candidate = Candidate.objects.select_for_update().get(pk=pk)
+            candidate = Candidate.objects.select_for_update(of=('self',)).select_related('branch', 'portal_user').get(pk=pk)
         except Candidate.DoesNotExist:
             return error('Candidate not found.', http_status=status.HTTP_404_NOT_FOUND)
         if not _can_access_candidate(request.user, candidate):
             return error(_DENIED, http_status=status.HTTP_403_FORBIDDEN)
 
-        if not candidate.portal_credentials_sent or not candidate.portal_user_id:
+        portal_user = candidate.portal_user
+        if portal_user is None:
             return error(
-                'Portal login has not been sent yet. Use Send Portal Login first.',
+                'Portal login has not been sent yet. Use Send Login first.',
                 http_status=status.HTTP_400_BAD_REQUEST,
             )
-
-        portal_user = candidate.portal_user
-        if not portal_user:
-            return error('Linked portal user account no longer exists.')
-
-        if portal_user.onboarding_status == User.ONBOARDING_COMPLETE:
+        if candidate.status not in (Candidate.STATUS_OFFER_SENT, Candidate.STATUS_SELECTED):
+            return error('Login can only be resent while the candidate is Selected or Offer Sent.')
+        if portal_user.onboarding_status == User.ONBOARDING_COMPLETE or portal_user.employee_id:
             return error('This candidate has already completed onboarding and cannot receive new credentials.')
 
-        # Generate and set a fresh temporary password
-        alphabet      = string.ascii_letters + string.digits
-        temp_password = ''.join(secrets.choice(alphabet) for _ in range(12))
-        portal_user.set_password(temp_password)
-        portal_user.must_change_password = True
-        portal_user.save(update_fields=['password', 'must_change_password'])
-
-        company      = Company.objects.first()
-        company_name = company.company_name if company else ''
+        # Validate everything BEFORE touching the password.
         portal_url_override = (request.data.get('portal_url') or '').strip()
         if portal_url_override and not portal_url_override.startswith(('http://', 'https://')):
             return error('portal_url must start with http:// or https://.')
-        portal_url = portal_url_override or (company.portal_url if company else '') or ''
 
-        context = {
-            'candidate_name': candidate.name,
-            'position':       candidate.position_applied,
-            'company_name':   company_name,
-            'company_code':   get_current_company_code(),
-            'login_email':    candidate.email,
-            'temp_password':  temp_password,
-            'portal_url':     portal_url,
-        }
-        sent_status = CandidateEmail.STATUS_FAILED
+        company      = Company.objects.first()
+        company_name = company.company_name if company else ''
+        portal_url   = portal_url_override or (company.portal_url if company else '') or ''
+        restoring    = not portal_user.is_active or not candidate.portal_credentials_sent
+
+        temp_password = _temp_password()
         try:
-            send_template_email(
-                recipient_email=candidate.email,
-                template_name='portal_invite',
-                context=context,
+            # New password (and, for a revoked login, re-activation) only takes effect if the
+            # email is sent — otherwise the candidate's current password keeps working.
+            # Onboarding progress (onboarding_status, saved details) is never touched.
+            with transaction.atomic():
+                portal_user.set_password(temp_password)
+                portal_user.must_change_password = True
+                portal_user.is_active = True
+                portal_user.save(update_fields=['password', 'must_change_password', 'is_active'])
+                updates = []
+                if not candidate.portal_credentials_sent:
+                    candidate.portal_credentials_sent = True
+                    updates.append('portal_credentials_sent')
+                if candidate.status == Candidate.STATUS_SELECTED:
+                    candidate.status = Candidate.STATUS_OFFER_SENT
+                    updates.append('status')
+                if updates:
+                    candidate.save(update_fields=updates + ['updated_at'])
+                _send_portal_invite(candidate, company_name, temp_password, portal_url)
+        except _PortalEmailFailed as exc:
+            candidate.refresh_from_db()
+            _log_portal_email(candidate, request, sent=False, resent=True, company_name=company_name)
+            return error(
+                f'The login email could not be sent. {exc.reason} '
+                "Nothing was changed — the candidate's current password still works. Try again after fixing it.",
             )
-            sent_status = CandidateEmail.STATUS_SENT
-        except Exception as exc:
-            logger.exception('Failed to resend portal invite to %s: %s', candidate.email, exc)
 
-        CandidateEmail.objects.create(
-            candidate=candidate,
-            template_used='portal_invite',
-            subject=f'Your Portal Login (Resent) — {company_name}',
-            to_email=candidate.email,
-            status=sent_status,
-            sent_by=request.user,
-        )
-        CandidateLog.objects.create(
-            candidate=candidate,
-            log_type=(CandidateLog.TYPE_SUCCESS
-                      if sent_status == CandidateEmail.STATUS_SENT
-                      else CandidateLog.TYPE_WARN),
-            title=('Portal credentials resent'
-                   if sent_status == CandidateEmail.STATUS_SENT
-                   else 'Portal credentials resend failed — check SMTP settings'),
-            description=f'New credentials issued to {candidate.email} by {request.user.full_name or request.user.email}.',
-        )
+        _log_portal_email(candidate, request, sent=True, resent=True, company_name=company_name)
+        if restoring:
+            CandidateLog.objects.create(
+                candidate=candidate, log_type=CandidateLog.TYPE_INFO, title='Portal access restored',
+                description=f'Restored by {request.user.full_name or request.user.email}.',
+            )
         AuditLog.objects.create(
-            user=request.user, action='portal_login_resent', module='recruitment',
+            user=request.user, action='portal_access_restored' if restoring else 'portal_login_resent',
+            module='recruitment',
             object_id=str(candidate.pk),
             changes={'email': candidate.email},
             branch=candidate.branch.branch_name if candidate.branch else '',
@@ -1579,9 +1665,11 @@ class ResendPortalLoginView(APIView):
         if not _has_perm(request.user, 'recruitment.view'):
             return error(_DENIED, http_status=status.HTTP_403_FORBIDDEN)
         try:
-            candidate = Candidate.objects.get(pk=pk)
+            candidate = Candidate.objects.select_related('branch').get(pk=pk)
         except Candidate.DoesNotExist:
             return error('Candidate not found.', http_status=status.HTTP_404_NOT_FOUND)
+        if not _can_access_candidate(request.user, candidate):
+            return error(_DENIED, http_status=status.HTTP_403_FORBIDDEN)
         return success('Portal login status retrieved.', data=_portal_login_status(candidate))
 
     def put(self, request, pk):
@@ -2064,6 +2152,18 @@ class CandidateBulkImportView(APIView):
                 http_status=status.HTTP_400_BAD_REQUEST,
             )
 
+        # Non-admins import only into their own branch — the same rule as adding one candidate
+        # (_scoped_candidate_branch): a blank branch becomes theirs, another branch is refused.
+        own_branch = None
+        if not _has_perm(request.user, 'settings.edit'):
+            user_branch = (getattr(request.user, 'branch', '') or '').strip()
+            if not user_branch:
+                return error('Your account is not assigned to a branch. Contact an administrator.')
+            from apps.branch.models import Branch as _Branch
+            own_branch = _Branch.objects.filter(branch_name__iexact=user_branch).first()
+            if own_branch is None:
+                return error('Your assigned branch could not be found. Contact an administrator.')
+
         # Pre-load branch lookup once for the entire batch.
         from apps.branch.models import Branch
         branch_map: dict = {}
@@ -2126,7 +2226,17 @@ class CandidateBulkImportView(APIView):
 
             branch     = None
             branch_raw = (data.get('branch_name') or '').strip()
-            if branch_raw:
+            if own_branch is not None:
+                branch = own_branch
+                if branch_raw and branch_map.get(branch_raw.lower()) != own_branch:
+                    row_errors.append({
+                        'row':        i,
+                        'field':      'branch',
+                        'identifier': email,
+                        'message':    f'You can only import candidates for your own branch ({own_branch.branch_name}).',
+                    })
+                    continue
+            elif branch_raw:
                 branch = branch_map.get(branch_raw.lower())
                 if branch is None:
                     row_errors.append({

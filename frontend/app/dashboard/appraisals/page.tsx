@@ -15,7 +15,9 @@ import {
   type AppraisalRow, type Cycle, type Page, type Person, type Scale, type Stage, type Template,
 } from "@/lib/performance";
 import { Pager, Stat, StatGrid, Table, Td, rowStyle } from "../performance/_components/PerfUI";
-import { AppraisalTable, CycleModal, ScaleModal, TemplateModal } from "./_components/AppraisalSetup";
+import {
+  AppraisalTable, CycleModal, GuideModal, LoadError, ScaleModal, TemplateModal, useNewTemplateFlow, useSetupDelete,
+} from "./_components/AppraisalSetup";
 
 type Tab = "overview" | "cycles" | "templates" | "appraisals" | "reports";
 interface Group { name: string; count: number; average: string | null }
@@ -55,7 +57,9 @@ export default function AppraisalsPage() {
         {canReports && tabBtn("reports", "ti-report-analytics", "Reports")}
       </div>
       {tab === "overview" && <Overview cycles={cycles ?? []} />}
-      {tab === "cycles" && <CyclesPanel cycles={cycles ?? []} canManage={canCycles} onChanged={refetchCycles} />}
+      {error && tab === "cycles" && <LoadError what="appraisal cycles" error={error} onRetry={refetchCycles} />}
+      {tab === "cycles" && <CyclesPanel cycles={cycles ?? []} canManage={canCycles} canTemplates={canTemplates}
+                                        onChanged={refetchCycles} />}
       {tab === "templates" && <TemplatesPanel canManage={canTemplates} />}
       {tab === "appraisals" && <AppraisalsPanel cycles={cycles ?? []} />}
       {tab === "reports" && canReports && <ReportsPanel cycles={cycles ?? []} />}
@@ -109,10 +113,28 @@ function Overview({ cycles }: { cycles: Cycle[] }) {
   );
 }
 
-function CyclesPanel({ cycles, canManage, onChanged }: { cycles: Cycle[]; canManage: boolean; onChanged: () => void }) {
+function CyclesPanel({ cycles, canManage, canTemplates, onChanged }: {
+  cycles: Cycle[]; canManage: boolean; canTemplates: boolean; onChanged: () => void;
+}) {
   const { showToast } = useToast();
-  const { data: templates } = useFetch<Template[]>(canManage ? API.appraisals.templates : null);
+  const tpl = useFetch<Template[]>(canManage ? API.appraisals.templates : null);
+  const templates = tpl.data;
+  const sc = useFetch<Scale[]>(canManage && canTemplates ? API.appraisals.scales : null);
   const [editing, setEditing] = useState<Cycle | "new" | null>(null);
+  const [guide, setGuide] = useState(false);
+  const [createdTpl, setCreatedTpl] = useState<Template | null>(null);
+  const flow = useNewTemplateFlow({
+    scales: sc.data, loading: sc.loading, error: sc.error, reload: sc.refetch,
+    onCreated: t => { tpl.refetch(); setCreatedTpl(t ?? null); setEditing("new"); },
+  });
+
+  // A draft cycle may be saved without a template; launching needs an active one — say so up front.
+  function newCycle() {
+    setCreatedTpl(null);
+    if (tpl.error || (templates && !templates.some(t => t.is_active))) setGuide(true);
+    else setEditing("new");
+  }
+  const draftAnyway = () => { setGuide(false); setEditing("new"); };
   const [preview, setPreview] = useState<Cycle | null>(null);
   const [cancelling, setCancelling] = useState<Cycle | null>(null);
   const [busy, setBusy] = useState(false);
@@ -136,7 +158,7 @@ function CyclesPanel({ cycles, canManage, onChanged }: { cycles: Cycle[]; canMan
     <div className="card card-body">
       {canManage && (
         <div style={{ display: "flex", justifyContent: "flex-end", marginBottom: 12 }}>
-          <button className="btn btn-filled" onClick={() => setEditing("new")}><i className="ti ti-plus" /> New Cycle</button>
+          <button className="btn btn-filled" onClick={newCycle}><i className="ti ti-plus" /> New Cycle</button>
         </div>
       )}
       <Table head={["Cycle", "Period", "Template", "Progress", "Status", ""]} empty={cycles.length ? false : "No appraisal cycles yet."}>
@@ -164,8 +186,33 @@ function CyclesPanel({ cycles, canManage, onChanged }: { cycles: Cycle[]; canMan
           );
         })}
       </Table>
-      {editing && <CycleModal cycle={editing === "new" ? undefined : editing} templates={templates ?? []}
+      {editing && <CycleModal cycle={editing === "new" ? undefined : editing}
+                              templates={createdTpl && !(templates ?? []).some(t => t.id === createdTpl.id)
+                                ? [...(templates ?? []), createdTpl] : templates ?? []}
+                              initialTemplate={editing === "new" ? createdTpl?.id ?? "" : ""}
                               onClose={() => setEditing(null)} onSaved={() => { setEditing(null); onChanged(); }} />}
+      {guide && (tpl.error ? (
+        <GuideModal title="Review templates unavailable" onClose={() => setGuide(false)}
+                    actions={<>
+                      <button className="btn btn-outline" onClick={draftAnyway}>Save a draft anyway</button>
+                      <button className="btn btn-filled" onClick={() => { tpl.refetch(); setGuide(false); }}>Retry</button>
+                    </>}>
+          The review templates couldn&apos;t be loaded: {tpl.error}
+        </GuideModal>
+      ) : (
+        <GuideModal title="No active review template" onClose={() => setGuide(false)}
+                    actions={<>
+                      <button className="btn btn-outline" onClick={draftAnyway}>Save a draft without a template</button>
+                      {canTemplates && <button className="btn btn-filled" onClick={() => { setGuide(false); flow.start(); }}>
+                        <i className="ti ti-plus" /> Create Review Template</button>}
+                    </>}>
+          A cycle can only be launched with an active review template. You can save it as a draft now and choose
+          the template later{canTemplates
+            ? ", or create the template first."
+            : ". Ask someone who manages review templates to create one."}
+        </GuideModal>
+      ))}
+      {flow.elements}
       {preview && <LaunchModal cycle={preview} busy={busy} onClose={() => setPreview(null)} onLaunch={() => action(preview, "launch")} />}
       {cancelling && <CancelModal cycle={cancelling} busy={busy} onClose={() => setCancelling(null)} onCancel={reason => action(cancelling, "cancel", { reason })} />}
     </div>
@@ -217,10 +264,22 @@ function CancelModal({ cycle, busy, onClose, onCancel }: { cycle: Cycle; busy: b
 
 function TemplatesPanel({ canManage }: { canManage: boolean }) {
   const { showToast } = useToast();
-  const { data: scales, refetch: refetchScales } = useFetch<Scale[]>(API.appraisals.scales);
-  const { data: templates, refetch } = useFetch<Template[]>(API.appraisals.templates);
-  const [scaleEdit, setScaleEdit] = useState<Scale | "new" | null>(null);
-  const [tplEdit, setTplEdit] = useState<string | "new" | null>(null);
+  const sc = useFetch<Scale[]>(API.appraisals.scales);
+  const tp = useFetch<Template[]>(API.appraisals.templates);
+  const { data: scales, refetch: refetchScales } = sc;
+  const { data: templates, refetch } = tp;
+  const [scaleEdit, setScaleEdit] = useState<Scale | null>(null);
+  const [newScale, setNewScale] = useState(false);
+  const [tplEdit, setTplEdit] = useState<string | null>(null);
+  // New Template: opens the form, or explains the missing rating scale and offers to create it.
+  const flow = useNewTemplateFlow({ scales, loading: sc.loading, error: sc.error, reload: refetchScales,
+                                    onCreated: () => refetch() });
+  const delScale = useSetupDelete("scale", refetchScales);
+  // A template's scale can change after a template is deleted (it may become deletable): refresh both.
+  const delTemplate = useSetupDelete("template", () => { refetch(); refetchScales(); });
+  // Empty-list text only when the list really loaded; a failure is shown separately (LoadError).
+  const emptyText = (f: typeof sc | typeof tp, text: string) =>
+    f.error ? false : f.loading && !f.data ? "Loading…" : f.data?.length ? false : text;
 
   async function duplicate(t: Template) {
     try {
@@ -238,10 +297,10 @@ function TemplatesPanel({ canManage }: { canManage: boolean }) {
         <div style={{ display: "flex", alignItems: "center", marginBottom: 8 }}>
           <div style={{ fontWeight: 600 }}>Review templates</div>
           <div style={{ flex: 1 }} />
-          {canManage && <button className="btn btn-filled btn-sm" disabled={!scales?.length} onClick={() => setTplEdit("new")}
-                                title={scales?.length ? "" : "Create a rating scale first"}><i className="ti ti-plus" /> New Template</button>}
+          {canManage && <button className="btn btn-filled btn-sm" onClick={flow.start}><i className="ti ti-plus" /> New Template</button>}
         </div>
-        <Table head={["Template", "Rating scale", "Sections", "Status", ""]} empty={templates?.length ? false : "No templates yet."}>
+        {tp.error && <LoadError what="review templates" error={tp.error} onRetry={refetch} />}
+        <Table head={["Template", "Rating scale", "Sections", "Status", ""]} empty={emptyText(tp, "No templates yet.")}>
           {(templates ?? []).map(t => (
             <tr key={t.id} style={rowStyle}>
               <Td><b>{t.name}</b><div className="text-[11px] text-[var(--on-variant)]">{t.description}</div></Td>
@@ -249,7 +308,9 @@ function TemplatesPanel({ canManage }: { canManage: boolean }) {
               <Td><span className={`badge ${t.is_active ? "badge-success" : "badge-neutral"}`}>{t.is_active ? "Active" : "Inactive"}</span></Td>
               <Td style={{ textAlign: "right", whiteSpace: "nowrap" }}>
                 {canManage && <><button className="btn btn-ghost btn-sm" onClick={() => setTplEdit(t.id)}>Edit</button>
-                  <button className="btn btn-ghost btn-sm" onClick={() => duplicate(t)}>Copy</button></>}
+                  <button className="btn btn-ghost btn-sm" onClick={() => duplicate(t)}>Copy</button>
+                  <button className="btn btn-ghost btn-sm" onClick={() => delTemplate.remove(t)}
+                          aria-label={`Delete ${t.name}`}><i className="ti ti-trash" /> Delete</button></>}
               </Td>
             </tr>
           ))}
@@ -259,23 +320,31 @@ function TemplatesPanel({ canManage }: { canManage: boolean }) {
         <div style={{ display: "flex", alignItems: "center", marginBottom: 8 }}>
           <div style={{ fontWeight: 600 }}>Rating scales</div>
           <div style={{ flex: 1 }} />
-          {canManage && <button className="btn btn-outline btn-sm" onClick={() => setScaleEdit("new")}><i className="ti ti-plus" /> New Scale</button>}
+          {canManage && <button className="btn btn-outline btn-sm" onClick={() => setNewScale(true)}><i className="ti ti-plus" /> New Scale</button>}
         </div>
-        <Table head={["Scale", "Range", "Labels", "Status", ""]} empty={scales?.length ? false : "No rating scales yet."}>
+        {sc.error && <LoadError what="rating scales" error={sc.error} onRetry={refetchScales} />}
+        <Table head={["Scale", "Range", "Labels", "Status", ""]} empty={emptyText(sc, "No rating scales yet.")}>
           {(scales ?? []).map(s => (
             <tr key={s.id} style={rowStyle}>
               <Td><b>{s.name}</b></Td><Td>{Number(s.min_value)} – {Number(s.max_value)}</Td>
               <Td>{s.bands.map(b => b.label).join(", ")}</Td>
               <Td><span className={`badge ${s.is_active ? "badge-success" : "badge-neutral"}`}>{s.is_active ? "Active" : "Inactive"}</span></Td>
-              <Td style={{ textAlign: "right" }}>{canManage && <button className="btn btn-ghost btn-sm" onClick={() => setScaleEdit(s)}>Edit</button>}</Td>
+              <Td style={{ textAlign: "right", whiteSpace: "nowrap" }}>{canManage && <>
+                <button className="btn btn-ghost btn-sm" onClick={() => setScaleEdit(s)}>Edit</button>
+                <button className="btn btn-ghost btn-sm" onClick={() => delScale.remove(s)}
+                        aria-label={`Delete ${s.name}`}><i className="ti ti-trash" /> Delete</button></>}</Td>
             </tr>
           ))}
         </Table>
       </div>
-      {scaleEdit && <ScaleModal scale={scaleEdit === "new" ? undefined : scaleEdit} onClose={() => setScaleEdit(null)}
-                                onSaved={() => { setScaleEdit(null); refetchScales(); }} />}
-      {tplEdit && <TemplateModal templateId={tplEdit === "new" ? undefined : tplEdit} scales={scales ?? []}
+      {(scaleEdit || newScale) && <ScaleModal scale={scaleEdit ?? undefined}
+                                              onClose={() => { setScaleEdit(null); setNewScale(false); }}
+                                              onSaved={() => { setScaleEdit(null); setNewScale(false); refetchScales(); refetch(); }} />}
+      {tplEdit && <TemplateModal templateId={tplEdit} scales={scales ?? []}
                                  onClose={() => setTplEdit(null)} onSaved={() => { setTplEdit(null); refetch(); }} />}
+      {flow.elements}
+      {delScale.elements}
+      {delTemplate.elements}
     </div>
   );
 }

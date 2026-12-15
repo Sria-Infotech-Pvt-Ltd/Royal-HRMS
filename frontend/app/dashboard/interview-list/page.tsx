@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { API } from "@/lib/api/endpoints";
 import clientApi from "@/lib/clientApi";
 import { useToast } from "@/components/ToastProvider";
+import { useConfirmDialog } from "@/components/ConfirmDialog";
 import { usePermission } from "@/hooks/usePermission";
 import { useCurrentUser } from "@/hooks/useCurrentUser";
 import { getEffectiveBranch, isUnrestrictedUser } from "@/lib/auth";
@@ -50,11 +51,13 @@ function StatusDropdown({
   choices,
   onChanged,
   onMarkRequest,
+  onError,
 }: {
   candidate: Candidate;
   choices: { value: CandidateStatus; label: string }[];
   onChanged: (updated: Candidate) => void;
   onMarkRequest: (candidate: Candidate, targetStatus: "selected" | "rejected") => void;
+  onError: (message: string) => void;
 }) {
   const [updating, setUpdating] = useState(false);
 
@@ -77,8 +80,9 @@ function StatusDropdown({
     try {
       const res = await RECRUITMENT_API.setStatus(candidate.id, { status: newStatus });
       onChanged(res.data?.data ?? { ...candidate, status: newStatus });
-    } catch {
-      // silently ignore — table will reflect current state on next load
+    } catch (err: unknown) {
+      onError((err as { response?: { data?: { message?: string } } })?.response?.data?.message
+        ?? "The status could not be changed. Please try again.");
     } finally {
       setUpdating(false);
     }
@@ -112,6 +116,7 @@ function Avatar({ name, size = 32 }: { name: string; size?: number }) {
 
 export default function InterviewListPage() {
   const { showToast }  = useToast();
+  const { confirm, dialog: confirmDialog } = useConfirmDialog();
   const canCreate      = usePermission("recruitment.create");
   const canEditRec     = usePermission("recruitment.edit");
   const user            = useCurrentUser();
@@ -256,6 +261,33 @@ export default function InterviewListPage() {
     }
   }
 
+  function confirmResend(c: Candidate) {
+    confirm({
+      title: "Resend Login",
+      confirmLabel: "Resend Login",
+      message: <>Send <b>{c.name}</b> a new temporary password? Their current password stops working once the
+        email is sent. Onboarding details they have already filled in are kept.</>,
+      action: () => handleResendPortalLogin(c.id),
+    });
+  }
+
+  async function handleResendPortalLogin(candidateId: number) {
+    setSendingPortal(candidateId);
+    setPortalMsg(null);
+    setPortalErr(null);
+    try {
+      const res = await RECRUITMENT_API.resendPortalLogin(candidateId);
+      setPortalMsg(res.data?.message ?? "Portal login resent.");
+      fetchAll(search, statusFilter, branchFilter);
+    } catch (err: unknown) {
+      const msg = (err as { response?: { data?: { message?: string } } })
+        ?.response?.data?.message ?? "Failed to resend portal login.";
+      setPortalErr(msg);
+    } finally {
+      setSendingPortal(null);
+    }
+  }
+
   const activeBranch = branches.find(b => b.id === branchFilter);
 
   const statCards = [
@@ -267,6 +299,7 @@ export default function InterviewListPage() {
 
   return (
     <>
+      {confirmDialog}
       {/* Header */}
       <div className="page-header">
         <div>
@@ -468,6 +501,7 @@ export default function InterviewListPage() {
                             choices={statusChoices}
                             onChanged={onStatusChanged}
                             onMarkRequest={(cand, status) => setMarkData({ candidate: cand, targetStatus: status })}
+                            onError={msg => { setPortalMsg(null); setPortalErr(msg); }}
                           />
                         )}
 
@@ -487,11 +521,25 @@ export default function InterviewListPage() {
                           </button>
                         )}
 
-                        {/* Offer sent: portal credentials already sent */}
+                        {/* Offer sent: portal credentials already sent — Resend issues new ones */}
                         {c.status === "offer_sent" && (
                           <span className="badge badge-success" style={{ fontSize: ".75rem" }}>
                             <i className="ti ti-mail-check" /> Login Sent
                           </span>
+                        )}
+                        {canEditRec && c.status === "offer_sent" && (
+                          <button
+                            className="btn btn-ghost btn-sm"
+                            style={{ fontSize: ".78rem" }}
+                            onClick={() => confirmResend(c)}
+                            disabled={sendingPortal === c.id}
+                            suppressHydrationWarning
+                          >
+                            {sendingPortal === c.id
+                              ? <><i className="ti ti-loader-2 animate-spin" /> Sending…</>
+                              : <><i className="ti ti-refresh" /> Resend Login</>
+                            }
+                          </button>
                         )}
 
                         {/* Converted to employee */}

@@ -24,29 +24,34 @@ export function MarkCandidateModal({ candidate, targetStatus, onClose, onConfirm
   const [selectedTemplate, setSelectedTemplate] = useState<EmailTemplate | null>(null);
   const [company,          setCompany]          = useState<CompanyInfo | null>(null);
   const [serverContext,    setServerContext]    = useState<Record<string, string>>({});
+  const [previewUnavailable, setPreviewUnavailable] = useState(false);
 
   // The template is fixed by status — "selected" always sends candidate_selected,
   // "rejected" always sends candidate_rejected. No manual override.
   const defaultSlug = isSelect ? "candidate_selected" : "candidate_rejected";
 
-  // Fetch templates and company info in parallel on open
+  // Fetch templates and company info in parallel on open. The template is only needed for the
+  // preview: if the list can't be loaded (e.g. the user has no Settings access) the decision can
+  // still be confirmed — the server sends the standard email and reports if it fails.
   useEffect(() => {
-    Promise.all([
+    Promise.allSettled([
       clientApi.get<{ data: { results: Record<string, EmailTemplate[]> } }>(API.settings.emailTemplates),
       clientApi.get<{ data: CompanyInfo }>(API.settings.company),
     ])
       .then(([tplRes, coRes]) => {
-        const grouped: Record<string, EmailTemplate[]> = tplRes.data?.data?.results ?? {} as Record<string, EmailTemplate[]>;
-        const all = Object.values(grouped).flat().filter(t => t.is_active);
-        const found = all.find(t => t.name === defaultSlug) ?? null;
-        setSelectedTemplate(found);
-        if (!found) {
-          setApiError(`No active "${defaultSlug}" email template found. Create one in Settings → Email Templates first.`);
+        if (tplRes.status === "fulfilled") {
+          const grouped: Record<string, EmailTemplate[]> = tplRes.value.data?.data?.results ?? {} as Record<string, EmailTemplate[]>;
+          const all = Object.values(grouped).flat().filter(t => t.is_active);
+          const found = all.find(t => t.name === defaultSlug) ?? null;
+          setSelectedTemplate(found);
+          if (!found) {
+            setApiError(`No active "${defaultSlug}" email template found. Create one in Settings → Email Templates first.`);
+          }
+        } else {
+          setPreviewUnavailable(true);
         }
-
-        setCompany(coRes.data?.data ?? null);
+        if (coRes.status === "fulfilled") setCompany(coRes.value.data?.data ?? null);
       })
-      .catch(() => setApiError("Could not load templates or company info."))
       .finally(() => setLoadingTemplates(false));
   }, [defaultSlug]);
 
@@ -141,7 +146,7 @@ export function MarkCandidateModal({ candidate, targetStatus, onClose, onConfirm
           <button
             className={`btn ${isSelect ? "btn-success" : "btn-danger"}`}
             onClick={handleConfirm}
-            disabled={saving || loadingTemplates || !selectedTemplate}
+            disabled={saving || loadingTemplates || (!selectedTemplate && !previewUnavailable)}
           >
             {saving
               ? <><i className="ti ti-loader-2 spin" /> Sending…</>
@@ -180,6 +185,11 @@ export function MarkCandidateModal({ candidate, targetStatus, onClose, onConfirm
           >
             <i className="ti ti-lock" style={{ color: "var(--on-variant)", fontSize: 14 }} />
             {selectedTemplate.display_name}
+          </div>
+        ) : previewUnavailable ? (
+          <div className="text-sm text-[var(--on-variant)]">
+            <i className="ti ti-info-circle" /> The standard {isSelect ? "selection" : "rejection"} email will be sent.
+            A preview isn&apos;t available with your access.
           </div>
         ) : null}
       </div>

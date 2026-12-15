@@ -154,6 +154,8 @@ export const RECRUITMENT_API = {
     clientApi.get<{ data: CandidateEmail[] }>(API.recruitment.emailLogs, { params }),
   sendPortalLogin: (id: number) =>
     clientApi.post<{ message: string }>(API.recruitment.sendPortalLogin(id)),
+  resendPortalLogin: (id: number) =>
+    clientApi.post<{ message: string }>(API.recruitment.resendPortalLogin(id)),
   sendEmail: (id: number, body: { template_name: string; extra_context?: Record<string, string> }) =>
     clientApi.post<{ success: boolean; message: string; data: null }>(API.recruitment.sendEmail(id), body),
   update: (id: number, body: Partial<Pick<Candidate, "name" | "branch" | "interview_date" | "interview_time" | "interview_mode" | "meeting_link" | "interviewer" | "position_applied" | "notes">> & { extra_context?: Record<string, string> }) =>

@@ -209,6 +209,7 @@ export const API = {
     candidateStatus: (id: number) => `/recruitment/candidates/${id}/status/`,
     hrDecision: (id: number) => `/recruitment/candidates/${id}/hr-decision/`,
     sendPortalLogin: (id: number) => `/recruitment/candidates/${id}/send-portal-login/`,
+    resendPortalLogin: (id: number) => `/recruitment/candidates/${id}/resend-portal-login/`,
     sendEmail: (id: number | string) => `/recruitment/candidates/${id}/send-email/`,
     emailLogs: "/recruitment/emails/",
   },

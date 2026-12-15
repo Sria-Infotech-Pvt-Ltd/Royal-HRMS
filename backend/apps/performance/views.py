@@ -587,6 +587,26 @@ class ScaleDetailView(APIView):
         _audit(request, MODULE_APPRAISAL, 'scale_updated', s.pk, {'name': s.name})
         return success('Rating scale updated.', scale_out(s))
 
+    def delete(self, request, pk):
+        """Only a scale nothing refers to: no review template uses it and no launched cycle's frozen
+        template snapshot was built from it. Otherwise 409 — deactivate it instead."""
+        if not has_perm(request.user, 'performance.manage_templates'):
+            return _deny()
+        with transaction.atomic():
+            s = get_object_or_404(RatingScale.objects.select_for_update(), pk=pk)
+            templates = s.templates.count()
+            cycles = AppraisalCycle.objects.filter(template_snapshot__scale__id=str(s.pk)).count()
+            if templates or cycles:
+                used = ', '.join(p for p in (templates and f'{templates} review template(s)',
+                                             cycles and f'{cycles} appraisal cycle(s)') if p)
+                return error(f'"{s.name}" is used by {used}, so it can\'t be deleted. Deactivate it instead to keep '
+                             'it out of new templates.', data={'in_use': True, 'templates': templates, 'cycles': cycles},
+                             http_status=status.HTTP_409_CONFLICT)
+            name, sid = s.name, s.pk
+            s.delete()
+            _audit(request, MODULE_APPRAISAL, 'scale_deleted', sid, {'name': name})
+        return success('Rating scale deleted.')
+
 
 def template_out(t: ReviewTemplate, detail=False) -> dict:
     out = {'id': str(t.id), 'name': t.name, 'description': t.description, 'rating_scale': str(t.rating_scale_id),
@@ -660,6 +680,23 @@ class TemplateDetailView(APIView):
         t.save()   # launched cycles keep their own snapshot — nothing else changes
         _audit(request, MODULE_APPRAISAL, 'template_updated', t.pk, {'name': t.name})
         return success('Template updated.', template_out(t, detail=True))
+
+    def delete(self, request, pk):
+        """Only a template no appraisal cycle uses (draft, active, closed or cancelled — employee
+        appraisals belong to a cycle) and no cycle snapshot was built from. Otherwise 409."""
+        if not has_perm(request.user, 'performance.manage_templates'):
+            return _deny()
+        with transaction.atomic():
+            t = get_object_or_404(ReviewTemplate.objects.select_for_update(), pk=pk)
+            cycles = AppraisalCycle.objects.filter(Q(template=t) | Q(template_snapshot__id=str(t.pk))).count()
+            if cycles:
+                return error(f'"{t.name}" is used by {cycles} appraisal cycle(s), so it can\'t be deleted. '
+                             'Deactivate it instead to keep it out of new cycles.',
+                             data={'in_use': True, 'cycles': cycles}, http_status=status.HTTP_409_CONFLICT)
+            name, tid = t.name, t.pk
+            t.delete()
+            _audit(request, MODULE_APPRAISAL, 'template_deleted', tid, {'name': name})
+        return success('Template deleted.')
 
 
 class TemplateDuplicateView(APIView):

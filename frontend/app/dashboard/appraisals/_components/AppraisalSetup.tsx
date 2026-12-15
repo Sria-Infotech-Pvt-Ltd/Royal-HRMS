@@ -4,6 +4,7 @@
 
 import { useEffect, useState, type ReactNode } from "react";
 import Modal from "@/components/Modal";
+import { useConfirmDialog } from "@/components/ConfirmDialog";
 import { useToast } from "@/components/ToastProvider";
 import { API } from "@/lib/api/endpoints";
 import clientApi from "@/lib/clientApi";
@@ -22,12 +23,13 @@ function Field({ label, id, children }: { label: string; id: string; children: R
 function useSave() {
   const { showToast } = useToast();
   const [saving, setSaving] = useState(false);
-  async function save(fn: () => Promise<unknown>, ok: string, done: () => void) {
+  /** `done` receives the saved record (the API's `data`), e.g. a newly created scale. */
+  async function save(fn: () => Promise<unknown>, ok: string, done: (saved?: unknown) => void) {
     setSaving(true);
     try {
-      await fn();
+      const res = await fn();
       showToast(ok, "success");
-      done();
+      done((res as { data?: { data?: unknown } } | undefined)?.data?.data);
     } catch (e) {
       showToast(apiError(e, "Could not save."), "error");
     } finally {
@@ -48,7 +50,9 @@ const DEFAULT_BANDS: Band[] = [
   { label: "Outstanding", min: "4.5", max: "5", achievement_from: "120" },
 ];
 
-export function ScaleModal({ scale, onClose, onSaved }: { scale?: Scale; onClose: () => void; onSaved: () => void }) {
+export function ScaleModal({ scale, onClose, onSaved }: {
+  scale?: Scale; onClose: () => void; onSaved: (saved?: Scale) => void;
+}) {
   const [f, setF] = useState({ name: scale?.name ?? "", min_value: scale?.min_value ?? "1", max_value: scale?.max_value ?? "5",
                                is_active: scale?.is_active ?? true });
   const [bands, setBands] = useState<Band[]>(scale?.bands ?? DEFAULT_BANDS);
@@ -60,7 +64,8 @@ export function ScaleModal({ scale, onClose, onSaved }: { scale?: Scale; onClose
            footer={<><button className="btn btn-ghost" onClick={onClose}>Cancel</button>
              <button className="btn btn-filled" disabled={saving} onClick={() => save(
                () => scale ? clientApi.patch(API.appraisals.scale(scale.id), { ...f, bands })
-                           : clientApi.post(API.appraisals.scales, { ...f, bands }), "Rating scale saved.", onSaved)}>Save</button></>}>
+                           : clientApi.post(API.appraisals.scales, { ...f, bands }), "Rating scale saved.",
+               saved => onSaved(saved as Scale | undefined))}>Save</button></>}>
       <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(160px, 1fr))", gap: 12 }}>
         <Field label="Name *" id="sc-name"><input id="sc-name" className="field-input" value={f.name} onChange={e => setF({ ...f, name: e.target.value })} /></Field>
         <Field label="Lowest rating" id="sc-min"><input id="sc-min" type="number" className="field-input" value={f.min_value} onChange={e => setF({ ...f, min_value: e.target.value })} /></Field>
@@ -98,11 +103,14 @@ export function ScaleModal({ scale, onClose, onSaved }: { scale?: Scale; onClose
 const blankQuestion = (): Question => ({ key: "", text: "", type: "rating", weightage: "100", mandatory: true });
 const blankSection = (): Section => ({ key: "", title: "", weightage: "100", questions: [blankQuestion()] });
 
-export function TemplateModal({ templateId, scales, onClose, onSaved }: {
-  templateId?: string; scales: Scale[]; onClose: () => void; onSaved: () => void;
+export function TemplateModal({ templateId, scales, initialScale = "", onClose, onSaved }: {
+  templateId?: string; scales: Scale[];
+  /** Preselected rating scale for a new template (e.g. the scale just created). */
+  initialScale?: string;
+  onClose: () => void; onSaved: (saved?: Template) => void;
 }) {
   const { data: existing } = useFetch<Template>(templateId ? API.appraisals.template(templateId) : null);
-  const [f, setF] = useState({ name: "", description: "", rating_scale: "", is_active: true });
+  const [f, setF] = useState({ name: "", description: "", rating_scale: initialScale, is_active: true });
   const [sections, setSections] = useState<Section[]>([blankSection()]);
   const { saving, save } = useSave();
 
@@ -126,7 +134,8 @@ export function TemplateModal({ templateId, scales, onClose, onSaved }: {
              <button className="btn btn-ghost" onClick={onClose}>Cancel</button>
              <button className="btn btn-filled" disabled={saving} onClick={() => save(
                () => templateId ? clientApi.patch(API.appraisals.template(templateId), { ...f, sections })
-                                : clientApi.post(API.appraisals.templates, { ...f, sections }), "Template saved.", onSaved)}>Save</button></>}>
+                                : clientApi.post(API.appraisals.templates, { ...f, sections }), "Template saved.",
+               saved => onSaved(saved as Template | undefined))}>Save</button></>}>
       {!!existing?.used_by_cycles && (
         <div className="alert alert-info mb-16">Used by {existing.used_by_cycles} launched cycle(s). Changes apply to future cycles only.</div>
       )}
@@ -184,16 +193,153 @@ export function TemplateModal({ templateId, scales, onClose, onSaved }: {
   );
 }
 
+// ── Guidance: prerequisites, load failures ──────────────────────────────────
+
+/** A prerequisite / load-failure explanation with its next steps, so a button never does nothing. */
+export function GuideModal({ title, children, actions, onClose }: {
+  title: string; children: ReactNode; actions?: ReactNode; onClose: () => void;
+}) {
+  return (
+    <Modal title={<span><i className="ti ti-info-circle" style={{ marginRight: 6 }} />{title}</span>} onClose={onClose}
+           maxWidth="min(480px, 94vw)"
+           footer={<><button className="btn btn-ghost" onClick={onClose}>Cancel</button>{actions}</>}>
+      <div data-testid="setup-guide" style={{ fontSize: 14, lineHeight: 1.6, color: "var(--on-bg)" }}>{children}</div>
+    </Modal>
+  );
+}
+
+/** Text for a list that failed to load — kept apart from "no records yet". */
+export function LoadError({ what, error, onRetry }: { what: string; error: string; onRetry: () => void }) {
+  return (
+    <div className="alert alert-error" role="alert" style={{ marginBottom: 8 }}>
+      <i className="ti ti-alert-circle" /> Couldn&apos;t load {what}: {error}
+      <button className="btn btn-ghost btn-sm" style={{ marginLeft: 8 }} onClick={onRetry}>Retry</button>
+    </div>
+  );
+}
+
+const activeOnly = <T extends { is_active: boolean }>(rows: T[] | null | undefined) => (rows ?? []).filter(r => r.is_active);
+const withRecord = <T extends { id: string }>(rows: T[] | null | undefined, extra: T | null) =>
+  extra && !(rows ?? []).some(r => r.id === extra.id) ? [...(rows ?? []), extra] : (rows ?? []);
+
+/** New review template, including the prerequisite: with no active rating scale it explains that
+ *  one is needed and offers to create it; the scale just created is then preselected. */
+export function useNewTemplateFlow({ scales, loading, error, reload, onCreated }: {
+  scales: Scale[] | null; loading: boolean; error: string | null; reload: () => void;
+  /** After a template is saved (the list owner refreshes its list here). */
+  onCreated: (t?: Template) => void;
+}) {
+  const [step, setStep] = useState<null | "guide" | "scale" | "template">(null);
+  const [created, setCreated] = useState<Scale | null>(null);
+
+  function start() {
+    setCreated(null);
+    setStep(!error && activeOnly(scales).length ? "template" : "guide");
+  }
+
+  const close = () => setStep(null);
+  let elements: ReactNode = null;
+  if (step === "guide") {
+    elements = error ? (
+      <GuideModal title="Rating scales unavailable" onClose={close}
+                  actions={<button className="btn btn-filled" onClick={() => { reload(); close(); }}>Retry</button>}>
+        A review template needs a rating scale, but the rating scales couldn&apos;t be loaded: {error}
+      </GuideModal>
+    ) : loading && !scales ? (
+      <GuideModal title="Loading rating scales" onClose={close}>Rating scales are still loading — try again in a moment.</GuideModal>
+    ) : (
+      <GuideModal title="Create a rating scale first" onClose={close}
+                  actions={<button className="btn btn-filled" onClick={() => setStep("scale")}>
+                    <i className="ti ti-plus" /> Create Rating Scale</button>}>
+        A review template rates employees on a rating scale, and there is no active rating scale yet
+        {(scales ?? []).length ? " (the existing ones are inactive — activate one, or create a new one)" : ""}.
+        Create one now; the new template will use it.
+      </GuideModal>
+    );
+  } else if (step === "scale") {
+    elements = <ScaleModal onClose={close} onSaved={saved => {
+      reload();
+      if (saved?.is_active) { setCreated(saved); setStep("template"); } else setStep("guide");
+    }} />;
+  } else if (step === "template") {
+    elements = <TemplateModal scales={withRecord(scales, created)} initialScale={created?.id ?? ""} onClose={close}
+                              onSaved={t => { close(); onCreated(t); }} />;
+  }
+  return { start, elements };
+}
+
+/** Delete a rating scale / review template after confirmation. One that is in use is refused by the
+ *  backend (409); that reason is shown with "Deactivate instead". */
+export function useSetupDelete(kind: "scale" | "template", onChanged: () => void) {
+  const { showToast } = useToast();
+  const { confirm, dialog } = useConfirmDialog();
+  const [blocked, setBlocked] = useState<{ item: Scale | Template; message: string } | null>(null);
+  const [busy, setBusy] = useState(false);
+  const label = kind === "scale" ? "Rating Scale" : "Review Template";
+  const url = (id: string) => kind === "scale" ? API.appraisals.scale(id) : API.appraisals.template(id);
+
+  function remove(item: Scale | Template) {
+    confirm({
+      title: `Delete ${label}`, confirmLabel: `Delete ${label}`, danger: true,
+      message: <>Delete <b>{item.name}</b>? This can&apos;t be undone.</>,
+      action: async () => {
+        try {
+          const r = await clientApi.delete(url(item.id));
+          showToast((r as { data?: { message?: string } })?.data?.message ?? `${label} deleted.`, "success");
+          onChanged();
+        } catch (e) {
+          const err = e as { status?: number; response?: { status?: number } };
+          if ((err.status ?? err.response?.status) === 409) setBlocked({ item, message: apiError(e, "It is in use.") });
+          else showToast(apiError(e, `Could not delete the ${label.toLowerCase()}.`), "error");
+        }
+      },
+    });
+  }
+
+  async function deactivate() {
+    if (!blocked) return;
+    setBusy(true);
+    try {
+      await clientApi.patch(url(blocked.item.id), { is_active: false });
+      showToast(`"${blocked.item.name}" deactivated.`, "success");
+      setBlocked(null);
+      onChanged();
+    } catch (e) {
+      showToast(apiError(e, "Could not deactivate it."), "error");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const elements = <>
+    {dialog}
+    {blocked && (
+      <GuideModal title={`Can't delete this ${label.toLowerCase()}`} onClose={() => setBlocked(null)}
+                  actions={blocked.item.is_active
+                    ? <button className="btn btn-filled" disabled={busy} onClick={deactivate}>
+                        {busy ? "Deactivating…" : "Deactivate instead"}</button>
+                    : undefined}>
+        {blocked.message}
+        {!blocked.item.is_active && <div style={{ marginTop: 8 }}>It is already inactive.</div>}
+      </GuideModal>
+    )}
+  </>;
+  return { remove, elements };
+}
+
 // ── Cycles ──────────────────────────────────────────────────────────────────
 
-export function CycleModal({ cycle, templates, onClose, onSaved }: {
-  cycle?: Cycle; templates: Template[]; onClose: () => void; onSaved: () => void;
+export function CycleModal({ cycle, templates, initialTemplate = "", onClose, onSaved }: {
+  cycle?: Cycle; templates: Template[];
+  /** Preselected review template for a new cycle (e.g. the template just created). */
+  initialTemplate?: string;
+  onClose: () => void; onSaved: () => void;
 }) {
   const goalsOn = useHasModule("performance");
   const draft = !cycle || cycle.status === "draft";
   const [f, setF] = useState({
     name: cycle?.name ?? "", cycle_type: cycle?.cycle_type ?? "annual", period_start: cycle?.period_start ?? "",
-    period_end: cycle?.period_end ?? "", template: cycle?.template ?? "", self_review_enabled: cycle?.self_review_enabled ?? true,
+    period_end: cycle?.period_end ?? "", template: cycle?.template ?? initialTemplate, self_review_enabled: cycle?.self_review_enabled ?? true,
     self_review_start: cycle?.self_review_start ?? "", self_review_deadline: cycle?.self_review_deadline ?? "",
     manager_review_deadline: cycle?.manager_review_deadline ?? "", final_review_deadline: cycle?.final_review_deadline ?? "",
     final_reviewer: cycle?.final_reviewer ?? "reporting_approver", requires_acknowledgement: cycle?.requires_acknowledgement ?? true,

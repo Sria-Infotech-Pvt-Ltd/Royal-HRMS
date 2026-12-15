@@ -313,6 +313,152 @@ class TemplateCycleTests(Base):
         cid = self.cycle(user=self.badmin, branches=['North', 'South'])
         self.assertEqual(AppraisalCycle.objects.get(pk=cid).branches, ['South'])
 
+    # ── deleting rating scales / review templates ──
+    def _del(self, kind, pk, user=None):
+        return self.api(user or self.hr).delete(reverse(f'appraisal-{kind}-detail', args=[pk]))
+
+    def test_unused_template_and_scale_can_be_deleted_with_audit(self):
+        from apps.performance.models import RatingScale, ReviewTemplate
+        tid = self.template()
+        sid = ReviewTemplate.objects.get(pk=tid).rating_scale_id
+        r = self._del('template', tid)
+        self.assertEqual(r.status_code, 200, r.data)
+        self.assertFalse(ReviewTemplate.objects.filter(pk=tid).exists())
+        r = self._del('scale', sid)                         # no template uses it any more
+        self.assertEqual(r.status_code, 200, r.data)
+        self.assertFalse(RatingScale.objects.filter(pk=sid).exists())
+        for action, pk in (('template_deleted', tid), ('scale_deleted', sid)):
+            log = AuditLog.objects.get(module='appraisal', action=action, object_id=str(pk))
+            self.assertEqual((log.user, log.changes['name']), (self.hr, 'Annual review' if 'template' in action
+                                                               else '5 point'))
+        names = {s['id'] for s in self.api(self.hr).get(reverse('appraisal-scales')).data['data']}
+        self.assertNotIn(str(sid), names)
+
+    def test_scale_used_by_a_template_cannot_be_deleted_but_can_be_deactivated(self):
+        from apps.performance.models import RatingScale, ReviewTemplate
+        tid = self.template()
+        sid = ReviewTemplate.objects.get(pk=tid).rating_scale_id
+        r = self._del('scale', sid)
+        self.assertEqual(r.status_code, 409)
+        self.assertTrue(r.data['data']['in_use'])
+        self.assertEqual(r.data['data']['templates'], 1)
+        self.assertIn('Deactivate', r.data['message'])
+        self.assertTrue(RatingScale.objects.filter(pk=sid).exists())
+        self.assertFalse(AuditLog.objects.filter(action='scale_deleted').exists())
+        r = self.api(self.hr).patch(reverse('appraisal-scale-detail', args=[sid]), {'is_active': False}, format='json')
+        self.assertEqual(r.status_code, 200, r.data)
+        self.assertFalse(RatingScale.objects.get(pk=sid).is_active)
+        self.assertEqual(ReviewTemplate.objects.get(pk=tid).rating_scale_id, sid)   # association kept
+
+    def test_template_used_by_a_draft_cycle_cannot_be_deleted(self):
+        from apps.performance.models import ReviewTemplate
+        cid = self.cycle()
+        tid = AppraisalCycle.objects.get(pk=cid).template_id
+        r = self._del('template', tid)
+        self.assertEqual(r.status_code, 409)
+        self.assertEqual(r.data['data']['cycles'], 1)
+        self.assertTrue(ReviewTemplate.objects.filter(pk=tid).exists())
+        self.assertEqual(AppraisalCycle.objects.get(pk=cid).template_id, tid)
+        r = self.api(self.hr).patch(reverse('appraisal-template-detail', args=[tid]), {'is_active': False},
+                                    format='json')
+        self.assertEqual(r.status_code, 200, r.data)
+        self.assertFalse(ReviewTemplate.objects.get(pk=tid).is_active)
+
+    def test_launched_cycle_snapshot_protects_its_scale_and_records(self):
+        """A launched cycle's frozen snapshot still counts as a use of its scale, even after the
+        template moved to another scale; appraisals and the snapshot stay untouched."""
+        from apps.performance.models import RatingScale
+        cid = self.cycle()
+        self.launch(cid)
+        c = AppraisalCycle.objects.get(pk=cid)
+        old_scale, snapshot = c.template.rating_scale_id, c.template_snapshot
+        appraisals = Appraisal.objects.filter(cycle_id=cid).count()
+        r = self.api(self.hr).patch(reverse('appraisal-template-detail', args=[c.template_id]),
+                                    {'rating_scale': self.scale()}, format='json')
+        self.assertEqual(r.status_code, 200, r.data)
+        r = self._del('scale', old_scale)
+        self.assertEqual(r.status_code, 409)
+        self.assertEqual((r.data['data']['templates'], r.data['data']['cycles']), (0, 1))
+        self.assertEqual(self._del('template', c.template_id).status_code, 409)
+        self.assertTrue(RatingScale.objects.filter(pk=old_scale).exists())
+        c.refresh_from_db()
+        self.assertEqual(c.template_snapshot, snapshot)
+        self.assertEqual(Appraisal.objects.filter(cycle_id=cid).count(), appraisals)
+
+    def test_only_template_managers_can_delete(self):
+        from apps.performance.models import RatingScale, ReviewTemplate
+        tid = self.template()
+        sid = ReviewTemplate.objects.get(pk=tid).rating_scale_id
+        spare = self.scale()
+        for user in (self.badmin, self.emp, self.mgr):
+            self.assertEqual(self._del('template', tid, user).status_code, 403, user.email)
+            self.assertEqual(self._del('scale', spare, user).status_code, 403, user.email)
+        self.assertIn(APIClient().delete(reverse('appraisal-scale-detail', args=[spare])).status_code, (401, 403))
+        self.assertTrue(ReviewTemplate.objects.filter(pk=tid).exists())
+        self.assertTrue(RatingScale.objects.filter(pk__in=[sid, spare]).count() == 2)
+
+    def test_deleting_a_missing_record_is_404(self):
+        import uuid as _uuid
+        self.assertEqual(self._del('scale', _uuid.uuid4()).status_code, 404)
+        self.assertEqual(self._del('template', _uuid.uuid4()).status_code, 404)
+
+
+class SetupTenantIsolationTests(Base):
+    """Rating scales and review templates belong to one company: another company can neither see nor
+    delete them (a second company schema is created and migrated here, as in the accounts tests)."""
+
+    OTHER_CODE = 'PFISOB'
+    OTHER_SCHEMA = 'tenant_pfisob_test'
+
+    @classmethod
+    def setUpClass(cls):
+        from django_tenants.utils import get_public_schema_name, schema_context
+        from apps.performance.models import RatingScale, ReviewTemplate
+        from apps.tenants.models import ALL_MODULES, Client as ClientModel
+        with schema_context(get_public_schema_name()):
+            stale = ClientModel.objects.filter(company_code=cls.OTHER_CODE).first()
+            if stale:                       # left over from an interrupted --keepdb run
+                stale.delete(force_drop=True)
+            cls.other = ClientModel(schema_name=cls.OTHER_SCHEMA, company_code=cls.OTHER_CODE,
+                                    company_name='Appraisal Isolation Co', enabled_modules=list(ALL_MODULES),
+                                    is_active=True)
+            cls.other.save()
+        try:
+            with cls.other:
+                s = RatingScale.objects.create(name='Other company scale', bands=BANDS)
+                cls.other_scale = s.pk
+                cls.other_template = ReviewTemplate.objects.create(name='Other company template', rating_scale=s,
+                                                                   sections=SECTIONS).pk
+            super().setUpClass()
+        except Exception:
+            cls._drop_other()
+            raise
+
+    @classmethod
+    def tearDownClass(cls):
+        try:
+            super().tearDownClass()
+        finally:
+            cls._drop_other()
+
+    @classmethod
+    def _drop_other(cls):
+        from django_tenants.utils import get_public_schema_name, schema_context
+        with schema_context(get_public_schema_name()):
+            cls.other.delete(force_drop=True)
+
+    def test_other_companys_setup_is_invisible_and_cannot_be_deleted(self):
+        from apps.performance.models import RatingScale, ReviewTemplate
+        cl = self.api(self.hr)
+        self.assertNotIn(str(self.other_scale), {s['id'] for s in cl.get(reverse('appraisal-scales')).data['data']})
+        self.assertNotIn(str(self.other_template),
+                         {t['id'] for t in cl.get(reverse('appraisal-templates')).data['data']})
+        self.assertEqual(cl.delete(reverse('appraisal-template-detail', args=[self.other_template])).status_code, 404)
+        self.assertEqual(cl.delete(reverse('appraisal-scale-detail', args=[self.other_scale])).status_code, 404)
+        with self.other:
+            self.assertTrue(ReviewTemplate.objects.filter(pk=self.other_template).exists())
+            self.assertTrue(RatingScale.objects.filter(pk=self.other_scale).exists())
+
 
 # ══ Workflow ═════════════════════════════════════════════════════════════════
 
