@@ -185,13 +185,14 @@ describe("refresh coordination", () => {
     expect(mocks.post).toHaveBeenCalledTimes(2);
   });
 
-  it("the quiet refresh never throws and never ends the session, even when the token is rejected", async () => {
-    mocks.post.mockRejectedValue(httpFailure(401));
-    await expect(refreshAccessTokenQuietly()).resolves.toBeUndefined();
-    expect(expiredEvents).toBe(0);
-    expect(isSessionKnownExpired()).toBe(false);      // the next real request's 401 is what ends the session, properly
+  it("the quiet refresh never throws; a rejected token ends the session once (see clientApiSessionEnd.test.ts), a 503 does not", async () => {
     mocks.post.mockRejectedValue(httpFailure(503));
     await expect(refreshAccessTokenQuietly()).resolves.toBeUndefined();
+    expect(isSessionKnownExpired()).toBe(false);
+    mocks.post.mockRejectedValue(httpFailure(401));
+    await expect(refreshAccessTokenQuietly()).resolves.toBeUndefined();
+    expect(expiredEvents).toBe(1);
+    expect(isSessionKnownExpired()).toBe(true);
   });
 });
 

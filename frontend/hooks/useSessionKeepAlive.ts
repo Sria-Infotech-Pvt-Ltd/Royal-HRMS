@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect } from "react";
+import { getStoredUser } from "@/lib/auth";
 import { isSessionKnownExpired, renewLoginIfStale } from "@/lib/clientApi";
 
 // How often a visible tab checks whether the login is getting old. The check itself is a cheap local comparison; a refresh
@@ -15,7 +16,15 @@ const CHECK_EVERY_MS = 60_000;
  */
 export function useSessionKeepAlive(): void {
   useEffect(() => {
+    // The login cookies are shared by every tab of the browser. If another tab signs in as someone else, this tab keeps showing
+    // the first person while its requests now run as the second (or are rejected). Reload so the page matches the cookies.
+    const shownUserId = getStoredUser()?.userId;
     function check() {
+      const currentUserId = getStoredUser()?.userId;
+      if (shownUserId && currentUserId && currentUserId !== shownUserId) {
+        window.location.reload();
+        return;
+      }
       if (document.visibilityState !== "visible" || isSessionKnownExpired()) return;
       void renewLoginIfStale();
     }
