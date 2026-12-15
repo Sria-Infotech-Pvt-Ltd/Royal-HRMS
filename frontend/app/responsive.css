@@ -44,3 +44,13 @@
   pre, code { max-width: 100%; overflow-x: auto; }
   img, video, canvas, svg { max-width: 100%; }
 }
+
+/* ---- Page frames may shrink below their widest content (a table, a long word), so a wide table scrolls inside its own wrapper
+   instead of widening the whole page. Without this a flex or grid parent gives the frame its content's minimum width, and a
+   320px phone shows a sideways scrollbar. ---- */
+main, .page, .cand-page, .info-wrap { min-width: 0; max-width: 100%; }
+
+/* ---- Any table that has no scroll wrapper of its own scrolls sideways on a small screen rather than pushing the page wider ---- */
+@media (max-width: 900px) {
+  :where(table:not(.no-scroll)) { display: block; max-width: 100%; overflow-x: auto; -webkit-overflow-scrolling: touch; }
+}

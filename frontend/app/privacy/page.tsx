@@ -4,7 +4,7 @@ import PrivacyPage from "@/app/dashboard/privacy/page";
 
 export default function PublicPrivacyPage() {
   return (
-    <main style={{ maxWidth: 1200, margin: "0 auto", padding: "32px 16px 96px" }}>
+    <main style={{ width: "100%", maxWidth: 1200, margin: "0 auto", padding: "32px 16px 96px" }}>
       <PrivacyPage />
     </main>
   );
