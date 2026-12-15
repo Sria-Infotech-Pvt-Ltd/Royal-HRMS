@@ -7449,3 +7449,6 @@ Tests: `tests_push.py` (22). Existing AIRA files touched: `config/settings.py` (
 
 ### Smart Geo: attestation settings (2026-12-15)
 - Setup steps in `backend/apps/auto_attendance/ATTESTATION_SETUP.md`. Values still needed: app package name and signing digest(s) from the mobile team; Google root certificate(s) from Google's official page, verified by a named person. Nothing is set in any database; mode stays `record`.
+
+### Smart Geo: payroll unmarked_day_rule decided (2026-12-15)
+- Owner decision: keep `unmarked_day_rule = present` until after the pilot, then revisit. No code change; nothing set in any database by this work.

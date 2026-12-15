@@ -180,3 +180,7 @@ How long a verification stays valid is **not decided here** (default in this des
 ### Decision (owner, 2026-12-15): mid-day breaks stay collapsed
 
 The day is written as one official IN and one official OUT, and the company's configured break is deducted once by the normal processor. Rule `live_break_mode` stays `collapse`. Pairs mode remains available but is **not approved**: the official processor subtracts the configured break from the paired time, so a real lunch exit would be deducted twice. Do not switch it on without a payroll-reviewed change to the processor. The punch cap of one in and one out a day needs no change in collapse mode.
+
+### Decision (owner, 2026-12-15): unmarked days stay `present` for now
+
+Payroll's `unmarked_day_rule` (a payroll setting an administrator changes) stays `present`: a working day with no attendance record at all is not a loss of pay. Reason: automatic attendance is new and phone failures (battery, signal, app closed) should not cut pay. **Revisit after the pilot**, when the share of unmarked days is known. A per-mode rule (absent only for live employees) is not built; it would change shared payroll code and needs payroll review. No code change.
