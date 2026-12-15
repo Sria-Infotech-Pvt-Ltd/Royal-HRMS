@@ -317,7 +317,8 @@ class OnboardingTenantIsolationTests(Base):
                     type_key=EmployeeDocument.TYPE_DEGREE,
                     defaults={'label': 'Degree', 'visible': True, 'required': True})
                 person = make_user('other.company@test.com', role=None, full_name='Other Company Person')
-                EmployeeProfile.objects.create(user=person, pan_number=OTHER_PAN)
+                EmployeeProfile.objects.create(user=person, pan_number=OTHER_PAN,
+                                               alternate_email='Shared.Alt@Test.com')
             super().setUpClass()
         except Exception:
             cls._drop_other()
@@ -342,3 +343,12 @@ class OnboardingTenantIsolationTests(Base):
         self.assertEqual(resp.status_code, 200, resp.data)          # not a duplicate in this company
         self.attach_required_documents()
         self.assertEqual(self.check_documents().status_code, 200)   # the other company's required Degree is ignored
+
+    def test_other_companys_emails_do_not_block_an_alternative_email_here(self):
+        # The same address as another company's alternative email, and as
+        # another company's sign-in email, is fine here: checks are per company.
+        for value in ('shared.alt@test.com', 'other.company@test.com'):
+            resp = self.client.patch(reverse('onboarding-step', args=[0]), {'alternate_email': value}, format='json')
+            self.assertEqual(resp.status_code, 200, resp.data)
+            self.profile.refresh_from_db()
+            self.assertEqual(self.profile.alternate_email, value)

@@ -369,6 +369,28 @@ class OnboardingApprovalReferralBonusTests(TestCase):
         self.assertEqual(resp.status_code, 200, resp.data)
         self.assertFalse(self.ReferralBonus.objects.filter(candidate=self.candidate).exists())
 
+    def _approve(self):
+        return self.client.post(
+            reverse('onboarding-approve', kwargs={'user_id': str(self.new_hire.pk)}),
+            {'decision': 'approve', 'department': 'Engineering', 'designation': 'Software Engineer'},
+            format='json',
+        )
+
+    def test_candidate_phone_is_copied_when_the_account_has_none(self):
+        self.candidate.phone = '9876512345'
+        self.candidate.save(update_fields=['phone'])
+        self.assertEqual(self._approve().status_code, 200)
+        self.new_hire.refresh_from_db()
+        self.assertEqual(self.new_hire.phone, '9876512345')
+
+    def test_existing_phone_is_never_overwritten_by_the_candidate_record(self):
+        User.objects.filter(pk=self.new_hire.pk).update(phone='9000000001')
+        self.candidate.phone = '9876512345'
+        self.candidate.save(update_fields=['phone'])
+        self.assertEqual(self._approve().status_code, 200)
+        self.new_hire.refresh_from_db()
+        self.assertEqual(self.new_hire.phone, '9000000001')
+
 
 class EmployeeResetPasswordTests(TestCase):
     """Covers the new admin-triggered Reset Password button on the Employee
@@ -1005,6 +1027,66 @@ class EmployeeDetailsFieldProtectionTests(TestCase):
         self.employee.refresh_from_db()
         self.assertEqual(self.employee.employee_id, 'EMPTGT001')
         self.assertEqual(self.employee.phone, '9876500001')
+
+    # ── Stored values are never lost on save ───────────────────────────────
+
+    def _profile_with_statutory_values(self):
+        from apps.accounts.models import EmployeeProfile
+        return EmployeeProfile.objects.create(
+            user=self.employee, uan_number='100200300400', esi_number='3100123456',
+            name_as_per_aadhar='Target Employee', current_address='Old address', blood_group='O+',
+        )
+
+    def test_save_that_omits_fields_keeps_their_stored_values(self):
+        profile = self._profile_with_statutory_values()
+        _login(self.client, 'hradmin@test.com', password='TestPass123!')
+        resp = self.client.put(self._url(), {'phone': '9876500003', 'father_name': 'Father'}, format='json')
+        self.assertEqual(resp.status_code, 200, resp.data)
+        profile.refresh_from_db()
+        self.assertEqual(profile.uan_number, '100200300400')
+        self.assertEqual(profile.esi_number, '3100123456')
+        self.assertEqual(profile.name_as_per_aadhar, 'Target Employee')
+        self.assertEqual(profile.current_address, 'Old address')
+        self.assertEqual(profile.blood_group, 'O+')
+        self.assertEqual(profile.father_name, 'Father')
+
+    def test_editors_see_statutory_values_so_the_form_never_saves_blanks(self):
+        self._profile_with_statutory_values()
+        _login(self.client, 'hradmin@test.com', password='TestPass123!')
+        profile = self.client.get(self._url()).data['data']['profile']
+        self.assertEqual(profile['uan_number'], '100200300400')
+        self.assertEqual(profile['esi_number'], '3100123456')
+        self.assertEqual(profile['name_as_per_aadhar'], 'Target Employee')
+
+        # Echoing the loaded values back (what the edit form does) changes nothing.
+        resp = self.client.put(self._url(), {k: profile[k] for k in ('uan_number', 'esi_number', 'name_as_per_aadhar')},
+                               format='json')
+        self.assertEqual(resp.status_code, 200, resp.data)
+        self.assertEqual(resp.data['data']['profile']['uan_number'], '100200300400')
+
+    def test_view_only_users_do_not_receive_statutory_values(self):
+        self._profile_with_statutory_values()
+        viewer = make_user('viewer@test.com', role=make_role('viewer_only', permission_codenames=['employees.view']),
+                           employee_id='EMPVW0001', full_name='Viewer', branch='Mumbai HQ')
+        _login(self.client, viewer.email, password='TestPass123!')
+        profile = self.client.get(self._url()).data['data']['profile']
+        for key in ('uan_number', 'esi_number', 'name_as_per_aadhar'):
+            self.assertNotIn(key, profile)
+
+    def test_hr_can_still_deliberately_clear_a_statutory_value(self):
+        profile = self._profile_with_statutory_values()
+        _login(self.client, 'hradmin@test.com', password='TestPass123!')
+        self.assertEqual(self.client.put(self._url(), {'esi_number': ''}, format='json').status_code, 200)
+        profile.refresh_from_db()
+        self.assertEqual(profile.esi_number, '')
+        self.assertEqual(profile.uan_number, '100200300400')
+
+    def test_current_address_is_saved_and_returned(self):
+        self._profile_with_statutory_values()
+        _login(self.client, 'hradmin@test.com', password='TestPass123!')
+        resp = self.client.put(self._url(), {'current_address': '12 New Street, Pune'}, format='json')
+        self.assertEqual(resp.status_code, 200, resp.data)
+        self.assertEqual(self.client.get(self._url()).data['data']['profile']['current_address'], '12 New Street, Pune')
 
 
 class EmployeeDetailsDateOfJoiningEditTests(TestCase):

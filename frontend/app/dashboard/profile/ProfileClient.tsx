@@ -19,6 +19,7 @@ import CustomFieldFileUpload from "@/components/CustomFieldFileUpload";
 import DocPreviewModal from "@/components/DocPreviewModal";
 import { formatNoticePeriod } from "@/lib/noticePeriod";
 import type { CustomFieldFileValue, OnboardingFieldConfig, OnboardingFieldConfigByStep } from "@/types/onboardingFieldConfig";
+import { alternateEmailError } from "@/lib/alternateEmail";
 
 interface ProfileSub {
   date_of_birth:          string | null;
@@ -46,6 +47,7 @@ interface ProfileSub {
   emergency_relationship: string | null;
   emergency_phone:        string | null;
   emergency_email:        string | null;
+  alternate_email?:       string | null;
   custom_field_values:    Record<string, string> | null;
 }
 
@@ -118,11 +120,13 @@ interface EditableFields {
   emergency_relationship: string;
   emergency_phone:        string;
   emergency_email:        string;
+  alternate_email:        string;
 }
 
 const EMPTY: EditableFields = {
   phone: "", current_address: "", permanent_address: "",
   emergency_name: "", emergency_relationship: "", emergency_phone: "", emergency_email: "",
+  alternate_email: "",
 };
 
 function initials(name: string) {
@@ -320,9 +324,12 @@ export default function ProfileClient({ session }: { session: SessionPayload }) 
       emergency_relationship: profile.profile?.emergency_relationship ?? "",
       emergency_phone:        profile.profile?.emergency_phone ?? "",
       emergency_email:        profile.profile?.emergency_email ?? "",
+      alternate_email:        profile.profile?.alternate_email ?? "",
     });
     setCustomValues(profile.profile?.custom_field_values ?? {});
   }, [profile]);
+
+  const [altError, setAltError] = useState<string | null>(null);
 
   function field(key: keyof EditableFields, value: string) {
     setForm(prev => ({ ...prev, [key]: value }));
@@ -338,6 +345,12 @@ export default function ProfileClient({ session }: { session: SessionPayload }) 
   }
 
   async function handleSave() {
+    const altProblem = alternateEmailError(form.alternate_email, profile?.email ?? session.email);
+    setAltError(altProblem);
+    if (altProblem) {
+      showToast(altProblem, false);
+      return;
+    }
     setSaving(true);
     try {
       // Only Emergency-category (step 3) custom fields are ever edited here
@@ -350,8 +363,11 @@ export default function ProfileClient({ session }: { session: SessionPayload }) 
       );
       await clientApi.patch(API.employees.me, { ...form, custom_field_values });
       showToast("Profile updated successfully.");
-    } catch {
-      showToast("Failed to update profile.", false);
+    } catch (err: unknown) {
+      const e = err as { message?: string; data?: { alternate_email?: string[] | string } };
+      const altServer = e?.data?.alternate_email;
+      if (altServer) setAltError(Array.isArray(altServer) ? altServer[0] : altServer);
+      showToast(e?.message || "Failed to update profile.", false);
     } finally {
       setSaving(false);
     }
@@ -526,6 +542,16 @@ export default function ProfileClient({ session }: { session: SessionPayload }) 
                 <ReadField label="Full Name"  value={profile?.full_name} />
                 <ReadField label="Email"      value={profile?.email ?? session.email} />
               </div>
+              {isBuiltinVisible(fieldConfig, 0, "alternate_email") && (
+                <div className="field-group">
+                  <label className="field-label" htmlFor="alternate-email">Alternative Email</label>
+                  <input id="alternate-email" className="field-input" type="email" value={form.alternate_email}
+                    onChange={e => { field("alternate_email", e.target.value); setAltError(null); }}
+                    placeholder="Optional — personal email" maxLength={254} suppressHydrationWarning
+                    aria-invalid={altError ? true : undefined} />
+                  {altError && <div role="alert" style={{ color: "var(--error)", fontSize: ".78rem", marginTop: 4 }}>{altError}</div>}
+                </div>
+              )}
               <div className="field-group">
                 <label className="field-label">Phone</label>
                 <input className="field-input" value={form.phone}

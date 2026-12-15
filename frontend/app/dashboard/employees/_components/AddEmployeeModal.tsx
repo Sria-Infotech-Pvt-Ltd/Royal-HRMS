@@ -6,6 +6,7 @@ import { API } from "@/lib/api/endpoints";
 import { useCurrentUser } from "@/hooks/useCurrentUser";
 import { getEffectiveBranch, isUnrestrictedUser } from "@/lib/auth";
 import Modal from "@/components/Modal";
+import { alternateEmailError } from "@/lib/alternateEmail";
 
 /* ── Types ────────────────────────────────────────────────────── */
 interface ApiRole   { id: number; name: string; display_name: string; permissions: string[]; can_manage_branch: boolean }
@@ -15,7 +16,7 @@ interface ApiBranch { id: number; branch_name: string; branch_code: string }
 interface ApiPerson { id: string; employee_id: string; full_name: string }
 
 interface Form {
-  first_name: string; last_name: string; email: string; phone: string;
+  first_name: string; last_name: string; email: string; alternate_email: string; phone: string;
   role: string; department: string; designation: string; branch: string;
   employee_type: string; date_of_joining: string;
   hr: string; reporting_manager: string;
@@ -41,7 +42,7 @@ function sanitizeEmail(v: string): string {
 }
 
 const EMPTY: Form = {
-  first_name: "", last_name: "", email: "", phone: "",
+  first_name: "", last_name: "", email: "", alternate_email: "", phone: "",
   role: "", department: "", designation: "", branch: "",
   employee_type: "Permanent", date_of_joining: "",
   hr: "", reporting_manager: "",
@@ -241,6 +242,8 @@ export default function AddEmployeeModal({
     else if (!NAME_RE.test(form.last_name.trim())) e.last_name = "Letters, numbers, spaces, hyphens and apostrophes only";
     if (!form.email.trim())         e.email         = "Required";
     else if (!EMAIL_RE.test(form.email.trim())) e.email = "Enter a valid email";
+    const altProblem = alternateEmailError(form.alternate_email, form.email);
+    if (altProblem)                  e.alternate_email = altProblem;
     if (form.phone.trim() && !PHONE_RE.test(form.phone.trim().replace(/[\s\-()./]/g, "")))
                                      e.phone         = "Enter a valid 10-digit phone number (optionally prefixed with +91)";
     if (!form.role)                 e.role          = "Required";
@@ -358,6 +361,9 @@ export default function AddEmployeeModal({
                     </Field>
                     <Field label="Work Email" required error={errs.email}>
                       <Inp v={form.email} set={v => set("email", sanitizeEmail(v))} ph="anjali@royal.com" type="email" err={!!errs.email} />
+                    </Field>
+                    <Field label="Alternative Email" error={errs.alternate_email}>
+                      <Inp v={form.alternate_email} set={v => set("alternate_email", sanitizeEmail(v))} ph="Optional — personal email" type="email" err={!!errs.alternate_email} />
                     </Field>
                     <Field label="Phone" error={errs.phone}>
                       <Inp v={form.phone} set={v => set("phone", sanitizePhone(v))} ph="+91 98765 43210" type="tel" err={!!errs.phone} />

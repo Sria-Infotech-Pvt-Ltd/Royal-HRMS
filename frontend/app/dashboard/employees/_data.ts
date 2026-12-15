@@ -152,6 +152,7 @@ export const PROFILE_SECTIONS: ProfileSection[] = [
       { key: "lastName",      label: "Last Name",      type: "readonly" },
       // ── editable contact/employment fields ──
       { key: "loginEmail",    label: "Login Email",    type: "email", required: true },
+      { key: "alternateEmail", label: "Alternative Email", type: "email", placeholder: "optional@email.com" },
       { key: "mobileNumber",  label: "Phone",          type: "tel" },
       { key: "dateOfJoining", label: "Date of Joining", type: "date" },
       // ── editable employment fields (options injected at runtime from API) ──
@@ -265,6 +266,7 @@ const CAMEL_TO_SNAKE: Record<string, string> = {
   bankName: "bank_name", bankBranch: "bank_branch_name",
   emergencyName: "emergency_name", emergencyRelationship: "emergency_relationship",
   emergencyPhone: "emergency_phone", emergencyEmail: "emergency_email",
+  alternateEmail: "alternate_email",
 };
 
 const SECTION_TO_STEP: Record<string, number> = {

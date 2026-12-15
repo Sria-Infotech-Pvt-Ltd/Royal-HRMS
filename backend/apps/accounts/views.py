@@ -149,6 +149,19 @@ from django.db.models.deletion import ProtectedError
 from django.db.models import Count, F, Max, Q
 from django.utils import timezone
 from rest_framework import status
+from rest_framework.exceptions import ValidationError as DRFValidationError
+
+
+def _profile_error_message(errors) -> str:
+    """first_error(), except an alternative-email problem is shown as its own
+    plain message (e.g. "This email address is already associated with
+    another employee.") rather than prefixed with the field name."""
+    alt = errors.get('alternate_email') if isinstance(errors, dict) else None
+    if isinstance(alt, (list, tuple)) and alt:
+        return str(alt[0])
+    if isinstance(alt, str) and alt:
+        return alt
+    return first_error(errors)
 from rest_framework.parsers import FormParser, JSONParser, MultiPartParser
 from rest_framework.permissions import AllowAny, BasePermission, IsAuthenticated
 from rest_framework.response import Response
@@ -354,7 +367,10 @@ def _custom_field_file_dict(v) -> dict:
     }
 
 
-def _employee_dict(user: User) -> dict:
+def _employee_dict(user: User, include_statutory: bool = False) -> dict:
+    """include_statutory adds UAN, ESI number and name as per Aadhaar — only
+    for callers allowed to edit employees (EmployeeDetailView), so the edit
+    form shows the stored values instead of blanks it would save back."""
     parts = user.full_name.strip().split(' ', 1)
     first = parts[0]
     last  = parts[1] if len(parts) > 1 else ''
@@ -403,10 +419,17 @@ def _employee_dict(user: User) -> dict:
         'emergency_relationship': p.emergency_relationship if p else '',
         'emergency_phone':        p.emergency_phone        if p else '',
         'emergency_email':        p.emergency_email        if p else '',
+        'alternate_email':        p.alternate_email        if p else '',
         # HR-created custom fields (Settings > Onboarding Fields) — see
         # OnboardingFieldConfig/EmployeeProfile.custom_field_values.
         'custom_field_values': (p.custom_field_values or {}) if p else {},
     }
+    if include_statutory:
+        profile_data.update({
+            'uan_number':         (p.uan_number or '') if p else '',
+            'esi_number':         (p.esi_number or '') if p else '',
+            'name_as_per_aadhar': (p.name_as_per_aadhar or '') if p else '',
+        })
 
     try:
         documents = [_document_dict(doc) for doc in user.employee_documents.all()]
@@ -3153,6 +3176,7 @@ class EmployeeListCreateView(APIView):
         branch          = (request.data.get('branch')          or '').strip()
         date_of_joining = (request.data.get('date_of_joining') or '').strip()
         phone           = (request.data.get('phone')           or '').strip()
+        alternate_email_raw = request.data.get('alternate_email')
         hr_id                 = (request.data.get('hr_id')                 or '').strip()
         reporting_manager_id  = (request.data.get('reporting_manager_id')  or '').strip()
 
@@ -3265,6 +3289,25 @@ class EmployeeListCreateView(APIView):
                 data={'email': field_msg},
             )
 
+        # Optional alternative (contact) email — same rules as everywhere else.
+        from apps.accounts.models import (
+            ALTERNATE_EMAIL_SAME_AS_PRIMARY_MESSAGE, alternate_email_conflict,
+            normalize_alternate_email, primary_email_conflict,
+        )
+        email_alt_problem = primary_email_conflict(email)
+        if email_alt_problem:
+            return error(email_alt_problem, data={'email': email_alt_problem})
+        try:
+            alternate_email = normalize_alternate_email(alternate_email_raw)
+        except ValueError as exc:
+            return error(str(exc), data={'alternate_email': str(exc)})
+        if alternate_email:
+            alt_problem = (ALTERNATE_EMAIL_SAME_AS_PRIMARY_MESSAGE
+                           if alternate_email.lower() == email.lower()
+                           else alternate_email_conflict(alternate_email, None))
+            if alt_problem:
+                return error(alt_problem, data={'alternate_email': alt_problem})
+
         try:
             role = Role.objects.get(pk=role_id)
         except (Role.DoesNotExist, ValueError, TypeError):
@@ -3309,6 +3352,14 @@ class EmployeeListCreateView(APIView):
         full_name = f'{first_name} {last_name}'.strip()
 
         with transaction.atomic():
+            # Hold the address locks while creating, so a simultaneous save
+            # can't take this sign-in email as someone's alternative email.
+            from apps.accounts.models import lock_email_address
+            lock_email_address(email)
+            late_problem = primary_email_conflict(email)
+            if late_problem:
+                transaction.set_rollback(True)
+                return error(late_problem, data={'email': late_problem})
             user = User.objects.create_user(
                 email           = email,
                 password        = temp_password,
@@ -3323,6 +3374,14 @@ class EmployeeListCreateView(APIView):
                 must_change_password = True,
                 onboarding_status    = User.ONBOARDING_PENDING,
             )
+            if alternate_email:
+                from apps.accounts.models import EmployeeProfile as _EP, set_alternate_email
+                _profile, _ = _EP.objects.get_or_create(user=user)
+                try:
+                    set_alternate_email(_profile, alternate_email)
+                except ValueError as exc:
+                    transaction.set_rollback(True)
+                    return error(str(exc), data={'alternate_email': str(exc)})
             manual_fields = []
             if selected_hr is not None:
                 user.hr = selected_hr
@@ -3439,9 +3498,12 @@ class EmployeeStatsView(APIView):
 
         base_qs = User.objects.filter(is_active__in=[True, False]).exclude(employee_id='')
 
+        # Same scope as the employee list and detail views.
         role = request.user.role
         if role and role.can_manage_team:
             base_qs = base_qs.filter(reporting_manager=request.user)
+        elif is_branch_restricted(request.user) and not (request.user.branch or '').strip():
+            base_qs = base_qs.none()          # Branch Admin without a branch: no employee data
         elif not _has_perm(request.user, 'settings.edit') and request.user.branch:
             base_qs = base_qs.filter(branch=request.user.branch)
 
@@ -3567,10 +3629,11 @@ def _check_promotion_hierarchy(employee, old_designation: str, new_designation: 
 
 # Personal/Education/Bank/Emergency EmployeeProfile fields editable via
 # EmployeeDetailView.put() — see _employee_dict()'s profile_data above for
-# the matching read-side list (date_of_birth/current_address excluded here,
-# see the comment at the call site).
+# the matching read-side list (date_of_birth excluded here, see the comment at
+# the call site). Only keys present in the request are written — an omitted
+# field always keeps its stored value.
 _PROFILE_FIELD_KEYS = frozenset({
-    'gender', 'marital_status', 'father_name', 'blood_group', 'permanent_address',
+    'gender', 'marital_status', 'father_name', 'blood_group', 'current_address', 'permanent_address',
     'highest_qualification', 'institution', 'year_of_passing', 'specialization',
     'total_experience_years', 'previous_employer', 'previous_designation', 'leaving_reason',
     'account_holder_name', 'account_type', 'account_number', 'ifsc_code',
@@ -3583,6 +3646,7 @@ _PROFILE_FIELD_KEYS = frozenset({
     # normal Edit flow. Only writable here going forward via
     # OnboardingApprovalView (HR approval time) or bulk import before this.
     'uan_number', 'name_as_per_aadhar', 'esi_number',
+    'alternate_email',
     'custom_field_values',
 })
 
@@ -3599,7 +3663,9 @@ class EmployeeDetailView(APIView):
         auto_changed = _auto_assign_managers(employee)
         if auto_changed:
             employee.save(update_fields=auto_changed + ['updated_at'])
-        return success('Employee retrieved.', data=_employee_dict(employee))
+        return success('Employee retrieved.', data=_employee_dict(
+            employee, include_statutory=_has_perm(request.user, 'employees.edit'),
+        ))
 
     def put(self, request, employee_id: str):
         if not _has_perm(request.user, 'employees.edit'):
@@ -3685,6 +3751,10 @@ class EmployeeDetailView(APIView):
                 if new_email.lower() != employee.email.lower():
                     if User.objects.filter(email__iexact=new_email).exclude(pk=employee.pk).exists():
                         return error('Another account already uses this email address.')
+                    from apps.accounts.models import primary_email_conflict
+                    alt_problem = primary_email_conflict(new_email, employee)
+                    if alt_problem:
+                        return error(alt_problem, data={'email': [alt_problem]})
                     changes['email'] = {'from': employee.email, 'to': new_email}
                     employee.email = new_email
                     update_fields.append('email')
@@ -3747,9 +3817,9 @@ class EmployeeDetailView(APIView):
         # write path existed for any of them). Reuses EmployeeProfileSerializer
         # (already handles validation, encryption, and the bank-details-changed
         # audit alert via _changed_by) rather than 23 more manual field blocks.
-        # date_of_birth/current_address are deliberately excluded — the former
-        # already has its own block above, the latter isn't part of this page's
-        # editable set today.
+        # date_of_birth is excluded — it has its own block above. Only the keys
+        # actually sent are updated (partial=True), so anything omitted keeps
+        # its stored value.
         profile_saved = False
         if _PROFILE_FIELD_KEYS & set(data.keys()):
             from apps.accounts.models import EmployeeProfile
@@ -3769,10 +3839,13 @@ class EmployeeDetailView(APIView):
                 context={'show_pan_conflict_owner': True},
             )
             if not serializer.is_valid():
-                return error(first_error(serializer.errors), data=serializer.errors)
+                return error(_profile_error_message(serializer.errors), data=serializer.errors)
             profile._changed_by = request.user
+            old_alternate = profile.alternate_email
             serializer.save()
             profile_saved = True
+            if profile.alternate_email != old_alternate:
+                changes['alternate_email'] = {'from': old_alternate, 'to': profile.alternate_email}
 
         if len(update_fields) == 1 and not profile_saved and not dob_saved:
             # Check if hr_id, reporting_manager_id, or reporting_approver_id will be set before bailing
@@ -3881,6 +3954,19 @@ class EmployeeDetailView(APIView):
         promotion_changed = 'designation' in changes or 'role' in changes
 
         with transaction.atomic():
+            if 'email' in changes:
+                # Same per-address lock as alternative emails, so a new sign-in
+                # email and someone's alternative email can't be saved at once.
+                from apps.accounts.models import lock_email_address, primary_email_conflict
+                lock_email_address(employee.email)
+                late_problem = (
+                    'Another account already uses this email address.'
+                    if User.objects.filter(email__iexact=employee.email).exclude(pk=employee.pk).exists()
+                    else primary_email_conflict(employee.email, employee)
+                )
+                if late_problem:
+                    transaction.set_rollback(True)
+                    return error(late_problem, data={'email': [late_problem]})
             employee.save(update_fields=list(dict.fromkeys(update_fields)))
 
             if changes:
@@ -3923,7 +4009,7 @@ class EmployeeDetailView(APIView):
             send_email_change_notifications(employee, changes['email']['from'])
 
         employee = _get_employee(employee_id)
-        return success('Employee updated successfully.', data=_employee_dict(employee))
+        return success('Employee updated successfully.', data=_employee_dict(employee, include_statutory=True))
 
     def patch(self, request, employee_id: str):
         if not _has_perm(request.user, 'employees.edit'):
@@ -4832,10 +4918,24 @@ class OnboardingView(APIView):
         return success(f'Step {step} data cleared successfully.')
 
     def _submit(self, request):
+        # Lock the user's row so two submissions at once (a double-click, two
+        # tabs) are handled one after the other: the second one sees
+        # "submitted" and is refused, so HR is notified only once.
+        with transaction.atomic():
+            current = (User.objects.select_for_update()
+                       .values_list('onboarding_status', flat=True).get(pk=request.user.pk))
+            request.user.onboarding_status = current
+            return self._submit_locked(request)
+
+    def _submit_locked(self, request):
+        # Every refusal carries the real status so the portal can show the
+        # right screen (awaiting approval / approved) instead of the wizard.
         if request.user.onboarding_status == User.ONBOARDING_COMPLETE:
-            return error('Onboarding is already complete.')
+            return error('Onboarding is already complete.',
+                         data={'onboarding_status': User.ONBOARDING_COMPLETE})
         if request.user.onboarding_status == User.ONBOARDING_SUBMITTED:
-            return error('Onboarding already submitted and awaiting approval.')
+            return error('Onboarding already submitted and awaiting approval.',
+                         data={'onboarding_status': User.ONBOARDING_SUBMITTED})
 
         from apps.accounts.models import EmployeeProfile as EP
         try:
@@ -4902,7 +5002,8 @@ class OnboardingView(APIView):
 
         transaction.on_commit(_queue_hr_notification)
 
-        return success('Onboarding submitted. Awaiting HR approval.')
+        return success('Onboarding submitted. Awaiting HR approval.',
+                       data={'onboarding_status': User.ONBOARDING_SUBMITTED})
 
 
 def _save_profile_step(request, step: int):
@@ -5045,7 +5146,7 @@ def _save_profile_step(request, step: int):
     serializer = EmployeeProfileSerializer(profile, data=filled_data, partial=True)
     if not serializer.is_valid():
         return error(
-            first_error(serializer.errors),
+            _profile_error_message(serializer.errors),
             data=serializer.errors,
             http_status=status.HTTP_422_UNPROCESSABLE_ENTITY,
         )
@@ -5053,6 +5154,9 @@ def _save_profile_step(request, step: int):
     try:
         profile._changed_by = request.user
         serializer.save()
+    except DRFValidationError as exc:
+        return error(_profile_error_message(exc.detail), data=exc.detail,
+                     http_status=status.HTTP_422_UNPROCESSABLE_ENTITY)
     except Exception as exc:
         logger.error('_save_profile_step serializer.save failed user=%s step=%d: %s',
                      request.user.pk, step, exc, exc_info=True)
@@ -5935,6 +6039,11 @@ class OnboardingApprovalView(APIView):
                 if linked_candidate and not target.branch and linked_candidate.branch:
                     target.branch = linked_candidate.branch.branch_name
 
+            # Candidate's phone carries over only when the account has none —
+            # an existing employee's number is never overwritten.
+            if linked_candidate and not (target.phone or '').strip() and (linked_candidate.phone or '').strip():
+                target.phone = linked_candidate.phone.strip()
+
             if req_designation:
                 target.designation = req_designation
             elif not target.designation and linked_candidate and linked_candidate.position_applied:
@@ -5957,7 +6066,7 @@ class OnboardingApprovalView(APIView):
             target.save(update_fields=list(dict.fromkeys([
                 'onboarding_status', 'must_change_password',
                 'role', 'employee_id', 'date_of_joining',
-                'designation', 'department', 'branch',
+                'designation', 'department', 'branch', 'phone',
                 'reporting_manager', 'hr',
                 *auto_fields,
             ])))
@@ -6298,8 +6407,27 @@ class MyProfileView(APIView):
         from apps.accounts.serializers import MyProfileUpdateSerializer
         serializer = MyProfileUpdateSerializer(data=request.data)
         if not serializer.is_valid():
-            return error(first_error(serializer.errors))
+            return error(_profile_error_message(serializer.errors), data=serializer.errors)
         data = serializer.validated_data
+
+        # Alternative email first (it can be refused): omitted = unchanged,
+        # '' = cleared. A contact address only — sign-in stays on User.email.
+        if 'alternate_email' in data:
+            from apps.accounts.models import set_alternate_email
+            profile, _ = EmployeeProfile.objects.get_or_create(user=request.user)
+            old_alternate = profile.alternate_email
+            try:
+                changed = set_alternate_email(profile, data['alternate_email'])
+            except ValueError as exc:
+                return error(str(exc), data={'alternate_email': [str(exc)]})
+            if changed:
+                AuditLog.objects.create(
+                    user=request.user, action='alternate_email_changed', module='accounts',
+                    object_id=str(request.user.pk),
+                    changes={'alternate_email': {'from': old_alternate, 'to': profile.alternate_email}},
+                    branch=request.user.branch or '',
+                    ip_address=get_client_ip(request),
+                )
 
         if 'phone' in data:
             request.user.phone = data['phone']

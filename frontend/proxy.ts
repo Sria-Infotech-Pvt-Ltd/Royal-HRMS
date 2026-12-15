@@ -86,15 +86,29 @@ function getMustChangePassword(request: NextRequest): boolean {
   return getJwtPayload(request).must_change_password === true;
 }
 
+// A missing claim is never read as "approved": an unknown onboarding status
+// keeps the user in onboarding. (Every token the backend issues carries these
+// claims; a request without a usable token is sent to /session-check first.)
 function getOnboardingStatus(request: NextRequest): string {
   const payload = getJwtPayload(request);
-  return typeof payload.onboarding_status === "string" ? payload.onboarding_status : "complete";
+  return typeof payload.onboarding_status === "string" ? payload.onboarding_status : "";
 }
 
 function getAssessmentStatus(request: NextRequest): string {
   const payload = getJwtPayload(request);
-  return typeof payload.assessment_status === "string" ? payload.assessment_status : "complete";
+  return typeof payload.assessment_status === "string" ? payload.assessment_status : "";
 }
+
+function hasUsableAccessToken(request: NextRequest): boolean {
+  const token = request.cookies.get(ACCESS_COOKIE)?.value;
+  if (!token) return false;
+  const payload = decodeJwtPayload(token);
+  const exp = payload.exp as number | undefined;
+  return typeof exp === "number" ? exp * 1000 > Date.now() : Object.keys(payload).length > 0;
+}
+
+const REFRESH_COOKIE = "royal_refresh_token";
+const SESSION_CHECK_PATH = "/session-check";
 
 function getCanManageTeam(request: NextRequest): boolean {
   return getJwtPayload(request).can_manage_team === true;
@@ -162,6 +176,26 @@ export function proxy(request: NextRequest) {
 
   if (!isAuthenticated && !isLoginPage) {
     return NextResponse.redirect(new URL("/login", request.url));
+  }
+
+  // Signed in, but the 15-minute access token has expired (the sign-in
+  // marker cookie lasts 8 hours). Its claims — onboarding status,
+  // permissions — are unknown, so nothing is decided from them: the page
+  // /session-check renews the token in the browser (the app's single,
+  // shared refresh) and then reopens the requested page. No refresh token
+  // left means the session is over: sign in again.
+  if (isAuthenticated && !isLoginPage && pathname !== SESSION_CHECK_PATH && !hasUsableAccessToken(request)) {
+    if (!request.cookies.get(REFRESH_COOKIE)?.value) {
+      const res = NextResponse.redirect(new URL("/login", request.url));
+      res.cookies.delete(AUTH_COOKIE);
+      return res;
+    }
+    const target = new URL(SESSION_CHECK_PATH, request.url);
+    target.searchParams.set("next", pathname + request.nextUrl.search);
+    return NextResponse.redirect(target);
+  }
+  if (pathname === SESSION_CHECK_PATH) {
+    return NextResponse.next();
   }
 
   if (isAuthenticated && isLoginPage) {

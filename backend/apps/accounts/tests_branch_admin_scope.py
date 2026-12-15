@@ -75,6 +75,32 @@ class BranchAdminScopeTests(TestCase):
         c = self.client_for('ba.blank@test.com')
         self.assertEqual(c.get(reverse('employee-detail', args=['EA1'])).status_code, 404)
 
+    # Employee statistics follow the same scope as the list, for every role
+    def stats(self, email, **params):
+        return self.client_for(email).get(reverse('employee-stats'), params)
+
+    def test_statistics_are_scoped_like_the_employee_list(self):
+        ba = self.stats('ba.scope@test.com').data['data']
+        self.assertEqual(ba['total'], len(self.ids('ba.scope@test.com')))
+        self.assertEqual(ba['branch_names'], ['Alpha'])
+        self.assertEqual(self.stats('ba.scope@test.com', branch='Beta').data['data']['total'], 0)  # can't widen
+
+        blank = self.stats('ba.blank@test.com').data['data']
+        self.assertEqual((blank['total'], blank['branch_names'], blank['department_names']), (0, [], []))
+
+        for email in ('sys.scope@test.com', 'hr.scope@test.com'):           # company-wide, as before
+            data = self.stats(email).data['data']
+            self.assertEqual(data['total'], len(self.ids(email)))
+            self.assertTrue({'Alpha', 'Beta'} <= set(data['branch_names']))
+
+    def test_statistics_for_managers_and_employees(self):
+        self.emp_a.reporting_manager = self.mgr_a
+        self.emp_a.save(update_fields=['reporting_manager'])
+        make_role('mgr_scope_test', permission_codenames=['employees.view'])   # managers can view employees
+        cache.clear()
+        self.assertEqual(self.stats('ma.scope@test.com').data['data']['total'], 1)    # direct reports only
+        self.assertEqual(self.stats('a.scope@test.com').status_code, 403)              # plain employee
+
     def test_system_admin_and_hr_admin_unchanged(self):
         self.assertTrue({'EA1', 'EB1'} <= self.ids('sys.scope@test.com'))
         self.assertTrue({'EA1', 'EB1'} <= self.ids('hr.scope@test.com'))      # HR with no branch: company-wide, as before

@@ -23,6 +23,13 @@ class CookieJWTAuthentication(_JWTAuthentication):
 
         try:
             validated = self.get_validated_token(raw_token.encode())
-            return self.get_user(validated), validated
+            user = self.get_user(validated)
         except Exception:
             return None
+
+        # Not yet approved by HR: only the onboarding portal's own endpoints
+        # (core/onboarding_gate.py). Checked here so it covers every API,
+        # whichever view, client (web or mobile) or token source.
+        from core.onboarding_gate import enforce_onboarding_gate
+        enforce_onboarding_gate(user, request.path)
+        return user, validated

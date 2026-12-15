@@ -20,6 +20,7 @@ interface ProfileData {
   bank_branch_name?: string; account_holder_name?: string; account_type?: string;
   emergency_name?: string; emergency_relationship?: string;
   emergency_phone?: string; emergency_email?: string;
+  alternate_email?: string;
   uan_number?: string; name_as_per_aadhar?: string; pan_number?: string;
 }
 
@@ -257,6 +258,7 @@ export default function OnboardingDrawer({ user, remarks, acting, actionErr, onR
 
           <Section title="Basic Info">
             <Row label="Email"       value={user.email} />
+            <Row label="Alternative Email" value={user.profile?.alternate_email} />
             <Row label="Phone"       value={user.phone} />
             <Row label="Department"  value={user.department} />
             <Row label="Designation" value={user.designation} />

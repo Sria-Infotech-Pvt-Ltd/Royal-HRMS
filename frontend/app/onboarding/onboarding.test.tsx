@@ -10,11 +10,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
-const api = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn(), patch: vi.fn(), delete: vi.fn() }));
-vi.mock("@/lib/clientApi", () => ({ default: api, markIntentionalLogout: () => {} }));
+const api = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn(), patch: vi.fn(), delete: vi.fn(), refresh: vi.fn() }));
+vi.mock("@/lib/clientApi", () => ({ default: api, markIntentionalLogout: () => {}, refreshSession: api.refresh }));
 const auth = vi.hoisted(() => ({ status: "draft" as string, saved: [] as string[] }));
 vi.mock("@/lib/auth", () => ({
-  getStoredUser: () => ({ onboarding_status: auth.status }),
+  getStoredUser: () => ({ onboarding_status: auth.status, email: "candidate@test.com" }),
   setOnboardingStatus: (s: string) => { auth.saved.push(s); },
   clearAuth: () => {},
 }));
@@ -38,7 +38,8 @@ const docType = (type_key: string, label: string, over: Partial<DocumentTypeConf
 
 const FIELDS = {
   "0": [field("father_name", "Father's Name", 0), field("blood_group", "Blood Group", 0, { required: false }),
-        field("permanent_address", "Permanent Address", 0, { visible: false })],
+        field("permanent_address", "Permanent Address", 0, { visible: false }),
+        field("alternate_email", "Alternative Email", 0, { required: false })],
   "1": [field("total_experience_years", "Total Experience (Years)", 1, { field_type: "number" }),
         field("previous_employer", "Previous Employer", 1)],
   "2": [], "3": [],
@@ -80,6 +81,7 @@ beforeEach(() => {
     return Promise.resolve({ data: { data: body[url] ?? null } });
   });
   api.patch.mockResolvedValue({ data: { success: true } });
+  api.refresh.mockResolvedValue(undefined);
 });
 
 let el: HTMLDivElement, root: Root;
@@ -151,6 +153,54 @@ describe("fields follow Onboarding Settings", () => {
     await click("Save Draft");
     expect(api.patch).toHaveBeenCalledWith("/onboarding/step/0/", expect.objectContaining({ father_name: "" }));
     expect(text()).toContain("Draft saved.");
+  });
+});
+
+describe("alternative email (optional)", () => {
+  const altInput = () => {
+    const label = labelOf("Alternative Email");
+    const id = label?.getAttribute("for");
+    return (id ? el.querySelector(`#${CSS.escape(id)}`) : label?.parentElement?.querySelector("input")) as HTMLInputElement | null;
+  };
+  async function typeAlt(value: string) {
+    const input = altInput();
+    if (!input) throw new Error("no Alternative Email input");
+    const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!;
+    await act(async () => { setter.call(input, value); input.dispatchEvent(new Event("input", { bubbles: true })); });
+  }
+
+  it("is shown in the Personal step and not required", async () => {
+    await mount();
+    expect(labelOf("Alternative Email")).toBeDefined();
+    expect(isMarkedRequired("Alternative Email")).toBe(false);
+    await click("Save & Continue");
+    expect(api.patch).toHaveBeenCalledWith("/onboarding/step/0/", expect.objectContaining({ alternate_email: "" }));
+  });
+
+  it("an invalid address is refused before saving", async () => {
+    await mount();
+    await typeAlt("not-an-email");
+    await click("Save & Continue");
+    expect(text()).toContain("Please enter a valid alternative email address.");
+    expect(api.patch).not.toHaveBeenCalled();
+  });
+
+  it("the candidate's own sign-in email is refused, whatever the case", async () => {
+    await mount();
+    await typeAlt("CANDIDATE@test.com");
+    await click("Save & Continue");
+    expect(text()).toContain("Alternative email must be different from your primary email.");
+    expect(api.patch).not.toHaveBeenCalled();
+  });
+
+  it("shows the server's message when the address belongs to another employee", async () => {
+    api.patch.mockRejectedValue({ message: "This email address is already associated with another employee.",
+                                  data: { alternate_email: ["This email address is already associated with another employee."] } });
+    await mount();
+    await typeAlt("someone.else@test.com");
+    await click("Save & Continue");
+    expect(text()).toContain("This email address is already associated with another employee.");
+    expect(api.patch).toHaveBeenCalledWith("/onboarding/step/0/", expect.objectContaining({ alternate_email: "someone.else@test.com" }));
   });
 });
 
@@ -276,5 +326,133 @@ describe("progress and submission", () => {
     profile = state({ onboarding_status: "submitted", locked: true });
     await mount();
     expect(text()).toContain("Profile Submitted!");
+  });
+});
+
+
+// ── Approval status: only a status the backend returned moves the candidate ──
+describe("awaiting approval and Check Approval Status", () => {
+  let assigned: string[];
+  const realLocation = window.location;
+  beforeEach(() => {
+    assigned = [];
+    Object.defineProperty(window, "location", {
+      configurable: true, writable: true,
+      value: { ...realLocation, assign: (u: string) => { assigned.push(u); }, replace: () => {} },
+    });
+  });
+  afterEach(() => {
+    Object.defineProperty(window, "location", { configurable: true, writable: true, value: realLocation });
+  });
+  const onboardingGets = () => api.get.mock.calls.filter(c => c[0] === "/onboarding/").length;
+
+  it("shows the awaiting screen without a Submit button once submitted", async () => {
+    profile = state({ onboarding_status: "submitted", locked: true });
+    await mount();
+    expect(text()).toContain("Profile Submitted!");
+    expect(text()).not.toContain("Submit for Approval");
+    expect(assigned).toEqual([]);
+  });
+
+  it("stays put with a pending message while HR has not approved", async () => {
+    profile = state({ onboarding_status: "submitted", locked: true });
+    await mount();
+    await click("Check Approval Status");
+    expect(el.querySelector('[data-testid="approval-status-msg"]')?.textContent)
+      .toBe("Your onboarding application is awaiting HR approval.");
+    expect(assigned).toEqual([]);
+    expect(api.refresh).not.toHaveBeenCalled();
+  });
+
+  it("never treats assessments assigned at the candidate stage as approval", async () => {
+    profile = state({ onboarding_status: "submitted", locked: true });
+    await mount();
+    await click("Check Approval Status");
+    expect(api.get.mock.calls.some(c => c[0] === "/assessments/my/")).toBe(false);
+    expect(assigned).toEqual([]);
+  });
+
+  it("on a failed status request stays on the screen with an error and never redirects", async () => {
+    profile = state({ onboarding_status: "submitted", locked: true });
+    await mount();
+    profileFails = true;
+    await click("Check Approval Status");
+    expect(el.querySelector('[data-testid="approval-status-err"]')?.textContent).toContain("Network error.");
+    expect(text()).toContain("Profile Submitted!");
+    expect(assigned).toEqual([]);
+  });
+
+  it("after HR approval renews the session, then opens the dashboard", async () => {
+    profile = state({ onboarding_status: "submitted", locked: true });
+    await mount();
+    profile = state({ onboarding_status: "complete", locked: true });
+    await click("Check Approval Status");
+    expect(api.refresh).toHaveBeenCalledTimes(1);
+    expect(assigned).toEqual(["/dashboard"]);
+    expect(auth.saved).toContain("complete");
+  });
+
+  it("does not open the dashboard if the session can't be renewed", async () => {
+    profile = state({ onboarding_status: "complete", locked: true });
+    api.refresh.mockRejectedValue({ message: "Network error." });
+    await mount();
+    expect(assigned).toEqual([]);
+    expect(el.querySelector('[data-testid="onboarding-approved"]')?.textContent).toContain("Network error.");
+  });
+
+  it("an approved candidate is never shown the wizard or Submit again", async () => {
+    profile = state({ onboarding_status: "complete", locked: true, completed_steps: [0, 1, 2, 3, 4] });
+    await mount();
+    expect(text()).not.toContain("Submit for Approval");
+    expect(assigned).toEqual(["/dashboard"]);
+  });
+
+  it("sent back for corrections: shows the wizard with HR's remarks", async () => {
+    profile = state({ onboarding_status: "submitted", locked: true });
+    await mount();
+    profile = state({ onboarding_status: "rejected", returned_remarks: "Please re-upload your PAN card." });
+    await click("Check Approval Status");
+    expect(text()).not.toContain("Profile Submitted!");
+    expect(text()).toContain("Please re-upload your PAN card.");
+    expect(assigned).toEqual([]);
+  });
+
+  const readyToSubmit = () => {
+    profile = state({ total_experience_years: "2", previous_employer: "Acme", completed_steps: [0, 1, 2, 3, 4], pan_number: "ABCDE1234F" });
+    docs = ["pan_card", "aadhaar_card", "experience_letter"].map((t, i) => ({ id: String(i), document_type: t, file_name: "f.pdf" }));
+  };
+
+  it("an already-submitted reply shows the awaiting screen, not an error", async () => {
+    readyToSubmit();
+    api.post.mockRejectedValue({ message: "Onboarding already submitted and awaiting approval.",
+                                 data: { onboarding_status: "submitted" } });
+    await mount();
+    await click("Submit for Approval");
+    expect(text()).toContain("Profile Submitted!");
+    expect(text()).not.toContain("Submit for Approval");
+  });
+
+  it("a double-click sends one submission", async () => {
+    readyToSubmit();
+    let release: () => void = () => {};
+    api.post.mockImplementation(() => new Promise(res => { release = () => res({ data: { data: { onboarding_status: "submitted" } } }); }));
+    await mount();
+    const submit = button("Submit for Approval");
+    await act(async () => { submit.click(); submit.click(); });
+    await act(async () => { release(); });
+    expect(api.post.mock.calls.filter(c => c[0] === "/onboarding/").length).toBe(1);
+    expect(text()).toContain("Profile Submitted!");
+  });
+
+  it("ignores repeated clicks while a check is in progress", async () => {
+    profile = state({ onboarding_status: "submitted", locked: true });
+    await mount();
+    const before = onboardingGets();
+    let release: () => void = () => {};
+    api.get.mockImplementationOnce(() => new Promise(res => { release = () => res({ data: { data: profile } }); }));
+    await act(async () => { button("Check Approval Status").click(); });
+    await act(async () => { buttons().find(b => b.textContent?.includes("Checking"))?.click(); });
+    await act(async () => { release(); });
+    expect(onboardingGets() - before).toBe(1);
   });
 });

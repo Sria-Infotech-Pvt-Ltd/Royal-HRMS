@@ -2,9 +2,10 @@
 
 import { useState, useEffect, useCallback, useMemo, useRef } from "react";
 import { useRouter } from "next/navigation";
-import clientApi, { markIntentionalLogout } from "@/lib/clientApi";
+import clientApi, { markIntentionalLogout, refreshSession } from "@/lib/clientApi";
 import { API } from "@/lib/api/endpoints";
 import { getStoredUser, setOnboardingStatus, clearAuth } from "@/lib/auth";
+import { alternateEmailError } from "@/lib/alternateEmail";
 import DocPreviewModal from "@/components/DocPreviewModal";
 import FaceRegistrationModal from "@/components/FaceRegistrationModal";
 import type { FaceRegistrationRequest } from "@/types/faceRegistration";
@@ -27,6 +28,7 @@ const EMPTY: ProfileForm = {
   account_holder_name: "", account_type: "",
   emergency_name: "", emergency_relationship: "", emergency_phone: "", emergency_email: "",
   pan_number: "",
+  alternate_email: "",
 };
 
 const PAN_RE = /^[A-Za-z]{5}[0-9]{4}[A-Za-z]$/;
@@ -70,6 +72,15 @@ export default function OnboardingPage() {
   const [submitted,          setSubmitted]          = useState(false);
   const [isAlreadySubmitted, setIsAlreadySubmitted] = useState(false);
   const [checkingApproval,   setCheckingApproval]   = useState(false);
+  // Result of the last "Check Approval Status" click (or why it failed).
+  const [approvalMsg,        setApprovalMsg]        = useState<string | null>(null);
+  const [approvalErr,        setApprovalErr]        = useState<string | null>(null);
+  // HR has approved (status "complete"): the portal is handing over to the app.
+  const [approved,           setApproved]           = useState(false);
+  const [approvedErr,        setApprovedErr]        = useState<string | null>(null);
+  const checkingRef  = useRef(false);
+  const submittingRef = useRef(false);
+  const leavingRef   = useRef(false);
   const [highestSaved, setHighestSaved] = useState(-1);
   const fileRefs = useRef<Record<string, HTMLInputElement | null>>({});
 
@@ -141,6 +152,28 @@ export default function OnboardingPage() {
     }).catch(() => {});
   }, []);
 
+  // HR approval is confirmed by the backend (status "complete"). The route
+  // guard reads the status from the signed access token, which still says
+  // "submitted" until it is renewed — so renew it first, then do a full
+  // navigation (the guard sends the employee on to any assigned assessments).
+  // Only ever called with a status the backend returned, never on a failure.
+  const openApprovedHome = useCallback(async () => {
+    if (leavingRef.current) return;
+    leavingRef.current = true;
+    setApproved(true);
+    setApprovedErr(null);
+    setOnboardingStatus("complete");
+    try {
+      await refreshSession();
+    } catch (err: unknown) {
+      leavingRef.current = false;
+      setApprovedErr((err as { message?: string })?.message
+        ?? "Your onboarding is approved, but we couldn't open your dashboard. Please try again.");
+      return;
+    }
+    window.location.assign("/dashboard");
+  }, []);
+
   const applyState = useCallback((d: Partial<OnboardingState>) => {
     setObState({
       onboarding_status: d.onboarding_status ?? "",
@@ -157,10 +190,11 @@ export default function OnboardingPage() {
     // The stored login copy can be stale: HR may have sent the application
     // back (or the candidate submitted elsewhere) since it was saved.
     if (d.onboarding_status) {
-      setOnboardingStatus(d.onboarding_status);
       setIsAlreadySubmitted(d.onboarding_status === "submitted");
+      if (d.onboarding_status === "complete") openApprovedHome();
+      else setOnboardingStatus(d.onboarding_status);
     }
-  }, []);
+  }, [openApprovedHome]);
 
   // Profile + requirements. `fillForm` only on the first load so a refresh
   // after saving never overwrites what the candidate is typing.
@@ -201,15 +235,9 @@ export default function OnboardingPage() {
     }
   }, [obState, firstIncomplete, steps.length]);
 
-  // When on the "waiting for approval" screen, poll assessments API.
-  // If HR has approved and assigned assessments, redirect the candidate there.
-  useEffect(() => {
-    if (!submitted && !isAlreadySubmitted) return;
-    clientApi.get(API.assessments.my).then(r => {
-      const assignments = r.data?.data?.assignments ?? [];
-      if (assignments.length > 0) router.replace("/onboarding/assessments");
-    }).catch(() => {});
-  }, [submitted, isAlreadySubmitted, router]);
+  // Moving on after approval is driven only by the onboarding status the
+  // backend returns (applyState -> openApprovedHome). Assessments assigned at
+  // the candidate stage are not an approval and never move the candidate on.
 
 
   useEffect(() => {
@@ -311,8 +339,15 @@ export default function OnboardingPage() {
   function validateStep(step: number): string | null {
     if (step <= 3) {
       const missing = missingFields(step);
-      setInvalidKeys(new Set(missing.map(c => c.field_key)));
-      return missing.length ? `Please fill in: ${missing.map(c => c.label).join(", ")}` : null;
+      // Alternative email (optional): format/length and not the sign-in
+      // email — the same rules the backend applies.
+      const altShown = stepConfigsFor(step).some(c => c.field_key === "alternate_email");
+      const altProblem = altShown ? alternateEmailError(form.alternate_email, getStoredUser()?.email) : null;
+      const bad = new Set(missing.map(c => c.field_key));
+      if (altProblem) bad.add("alternate_email");
+      setInvalidKeys(bad);
+      if (missing.length) return `Please fill in: ${missing.map(c => c.label).join(", ")}`;
+      return altProblem;
     }
     if (step === 4) {
       const { missing, panMissing } = missingDocuments();
@@ -381,7 +416,12 @@ export default function OnboardingPage() {
       refreshProgress();
       return true;
     } catch (err: unknown) {
-      setSaveErr((err as { message?: string })?.message ?? "Save failed. Please try again.");
+      const e = err as { message?: string; data?: Record<string, unknown> };
+      // Field-specific refusals (e.g. alternative email already in use) —
+      // highlight that field as well as showing the message.
+      const badKeys = Object.keys(e?.data ?? {}).filter(k => k in EMPTY);
+      if (badKeys.length) setInvalidKeys(new Set(badKeys));
+      setSaveErr(e?.message ?? "Save failed. Please try again.");
       return false;
     } finally {
       setSaving(false);
@@ -457,8 +497,24 @@ export default function OnboardingPage() {
   }
 
   async function handleSubmit() {
+    // One submission at a time: a double-click must not send it twice.
+    if (submittingRef.current) return;
+    submittingRef.current = true;
+    try {
+      await submitOnce();
+    } finally {
+      submittingRef.current = false;
+    }
+  }
+
+  async function submitOnce() {
     const ok = await saveSection();
-    if (!ok) return;
+    if (!ok) {
+      // The save may have been refused because HR already acted on the
+      // application — reload the real status so the right screen shows.
+      refreshProgress();
+      return;
+    }
     setSaving(true);
     try {
       await clientApi.post(API.onboarding.submit, {}, { timeout: 60000 });
@@ -466,7 +522,18 @@ export default function OnboardingPage() {
       setOnboardingStatus("submitted");
       setSubmitted(true);
     } catch (err: unknown) {
-      const e = err as { message?: string; data?: { step?: number } };
+      const e = err as { message?: string; data?: { step?: number; onboarding_status?: string } };
+      // Already submitted (another tab, or an earlier click that did go
+      // through): that is the awaiting-approval screen, not an error.
+      if (e?.data?.onboarding_status === "submitted") {
+        setOnboardingStatus("submitted");
+        setIsAlreadySubmitted(true);
+        return;
+      }
+      if (e?.data?.onboarding_status === "complete") {
+        openApprovedHome();
+        return;
+      }
       const message = e?.message ?? "Submission failed. Please try again.";
       // The backend names the step that still needs attention — go there and
       // mark what is missing, instead of leaving the candidate to hunt for it.
@@ -484,17 +551,58 @@ export default function OnboardingPage() {
 
   const uploadedTypes = new Set(docs.map(d => d.document_type));
 
+  // Reads the current onboarding status from the backend. Only a status the
+  // backend actually returned can move the candidate on; a failed request
+  // keeps them here with a message and never assumes approval.
   async function handleCheckApproval() {
+    if (checkingRef.current) return;
+    checkingRef.current = true;
     setCheckingApproval(true);
+    setApprovalMsg(null);
+    setApprovalErr(null);
     try {
-      const r = await clientApi.get(API.assessments.my);
-      const assignments = r.data?.data?.assignments ?? [];
-      if (assignments.length > 0) {
-        router.replace("/onboarding/assessments");
+      const r = await clientApi.get(API.onboarding.profile);
+      const d = r.data?.data ?? {};
+      const current = typeof d.onboarding_status === "string" ? d.onboarding_status : "";
+      if (!current) throw new Error("Couldn't read your approval status. Please try again.");
+      if (current === "submitted") {
+        setApprovalMsg("Your onboarding application is awaiting HR approval.");
+        applyState(d);
+      } else if (current === "complete") {
+        applyState(d);                    // -> openApprovedHome()
+      } else {
+        // Sent back for corrections (or reopened): show the wizard with the
+        // latest saved details and HR's remarks.
+        await loadProfile(true);
       }
-    } catch { /* stay on page */ } finally {
+    } catch (err: unknown) {
+      setApprovalErr((err as { message?: string })?.message
+        ?? "Couldn't check your approval status. Please try again.");
+    } finally {
+      checkingRef.current = false;
       setCheckingApproval(false);
     }
+  }
+
+  // ── Approved: handing over to the app ──────────────────────────────────────
+  if (approved) {
+    return (
+      <div style={ROOT_STYLE}>
+        <div style={{ ...CARD_STYLE, textAlign: "center", padding: "3rem 2rem", maxWidth: 480 }} data-testid="onboarding-approved">
+          <h2 style={{ fontSize: "1.4rem", fontWeight: 700, color: "var(--on-bg)", marginBottom: ".75rem" }}>Onboarding Approved</h2>
+          {approvedErr ? (
+            <>
+              <p role="alert" style={{ color: "var(--error)", lineHeight: 1.6, marginBottom: "1.5rem" }}>{approvedErr}</p>
+              <button type="button" className="btn btn-filled" onClick={() => { openApprovedHome(); }}>Try again</button>
+            </>
+          ) : (
+            <p style={{ color: "var(--on-variant)", lineHeight: 1.6 }}>
+              <i className="ti ti-loader-2 animate-spin" style={{ fontSize: 15 }} /> Opening your dashboard…
+            </p>
+          )}
+        </div>
+      </div>
+    );
   }
 
   // ── Submitted screen ───────────────────────────────────────────────────────
@@ -533,6 +641,12 @@ export default function OnboardingPage() {
               : <><i className="ti ti-refresh" style={{ fontSize: 15 }} /> Check Approval Status</>
             }
           </button>
+          {approvalMsg && (
+            <p role="status" data-testid="approval-status-msg" style={{ marginTop: "1rem", fontSize: ".85rem", color: "var(--on-variant)" }}>{approvalMsg}</p>
+          )}
+          {approvalErr && (
+            <p role="alert" data-testid="approval-status-err" style={{ marginTop: "1rem", fontSize: ".85rem", color: "var(--error)" }}>{approvalErr}</p>
+          )}
         </div>
 
         <button

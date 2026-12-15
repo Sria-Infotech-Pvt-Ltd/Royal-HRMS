@@ -82,9 +82,16 @@ def _get_user_and_schema_from_token(raw_token: str):
     connection.set_tenant(tenant)
 
     try:
-        return auth.get_user(validated), schema_name
+        user = auth.get_user(validated)
     except Exception:
         return AnonymousUser(), None
+
+    # Same rule as the REST API (core/onboarding_gate.py): no live
+    # notifications until HR approves the user's onboarding.
+    from core.onboarding_gate import onboarding_gate_exempt
+    if user.onboarding_status != user.ONBOARDING_COMPLETE and not onboarding_gate_exempt(user):
+        return AnonymousUser(), None
+    return user, schema_name
 
 
 class CookieJWTAuthMiddleware(BaseMiddleware):

@@ -29,6 +29,10 @@ def make_role(
 
 def make_user(email: str, role: Role | None = None, password: str = 'TestPass123!', **extra) -> User:
     full_name = extra.pop('full_name', 'Test User')
+    # Test users are approved employees unless a test says otherwise: until HR
+    # approves onboarding, the API answers only the onboarding portal
+    # (core/onboarding_gate.py). Onboarding tests pass onboarding_status.
+    extra.setdefault('onboarding_status', User.ONBOARDING_COMPLETE)
     return User.objects.create_user(
         email=email, password=password, full_name=full_name, role=role, **extra,
     )

@@ -42,3 +42,15 @@ export async function getSession(): Promise<SessionPayload | null> {
     return null;
   }
 }
+
+/** Second line of defence behind proxy.ts: true when the signed access token
+ *  says this user's onboarding is not yet approved by HR (superusers are
+ *  exempt, as in the proxy). No token, or no claim, is also "not approved" —
+ *  the dashboard is opened only on a confirmed "complete". */
+export async function onboardingNotApproved(): Promise<boolean> {
+  const cookieStore = await cookies();
+  const payload = accessTokenPayload(cookieStore.get("royal_access_token")?.value);
+  if (!payload) return true;
+  if (payload.is_superuser === true) return false;
+  return payload.onboarding_status !== "complete";
+}

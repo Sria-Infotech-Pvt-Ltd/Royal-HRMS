@@ -10,6 +10,7 @@ from django.contrib.auth.hashers import make_password as _make_hash
 from django.contrib.auth.models import AbstractBaseUser, BaseUserManager, PermissionsMixin
 from django.db import connection, models, transaction
 from django.db.models import F
+from django.db.models.functions import Lower
 from django.utils import timezone
 
 from core.encrypted_fields import EncryptedCharField, blind_index
@@ -1139,6 +1140,12 @@ class EmployeeProfile(models.Model):
     emergency_phone        = models.CharField(max_length=20, blank=True)
     emergency_email        = models.EmailField(blank=True)
 
+    # Contact — an additional email for reaching the employee. Contact only:
+    # never used for sign-in, password reset, OTP or notifications (those all
+    # use User.email). Unique per company, case-insensitively, and never equal
+    # to anyone's sign-in email — see set_alternate_email().
+    alternate_email        = models.EmailField(max_length=254, blank=True, default='')
+
     # Birthday wish tracking
     birthday_wish_sent_year = models.PositiveSmallIntegerField(
         null=True, blank=True,
@@ -1158,6 +1165,16 @@ class EmployeeProfile(models.Model):
 
     class Meta:
         db_table = 'hrms_employee_profiles'
+        constraints = [
+            # The database backstop for two simultaneous saves of the same
+            # address: per company (each company is its own schema),
+            # case-insensitive, blanks ignored.
+            models.UniqueConstraint(
+                Lower('alternate_email'),
+                condition=~models.Q(alternate_email=''),
+                name='uniq_profile_alternate_email_ci',
+            ),
+        ]
 
     def __str__(self) -> str:
         return f'Profile — {self.user.email}'
@@ -1261,6 +1278,97 @@ def find_conflicting_pan_profile(pan_number: str, exclude_profile_pk=None) -> 'E
     if exclude_profile_pk:
         qs = qs.exclude(pk=exclude_profile_pk)
     return qs.first()
+
+
+# ─── Alternative email ─────────────────────────────────────────────────────────
+
+ALTERNATE_EMAIL_INVALID_MESSAGE = 'Please enter a valid alternative email address.'
+ALTERNATE_EMAIL_TOO_LONG_MESSAGE = 'Email address cannot exceed 254 characters.'
+ALTERNATE_EMAIL_SAME_AS_PRIMARY_MESSAGE = 'Alternative email must be different from your primary email.'
+EMAIL_ALREADY_ASSOCIATED_MESSAGE = 'This email address is already associated with another employee.'
+
+
+def normalize_alternate_email(raw) -> str:
+    """Trimmed value, '' for blank. Raises ValueError with the message to show."""
+    value = (raw or '').strip() if isinstance(raw, str) or raw is None else str(raw).strip()
+    if not value:
+        return ''
+    if len(value) > 254:
+        raise ValueError(ALTERNATE_EMAIL_TOO_LONG_MESSAGE)
+    from django.core.exceptions import ValidationError as DjangoValidationError
+    from django.core.validators import validate_email
+    try:
+        validate_email(value)
+    except DjangoValidationError:
+        raise ValueError(ALTERNATE_EMAIL_INVALID_MESSAGE)
+    return value
+
+
+def lock_email_address(email: str) -> None:
+    """Serialise every change that sets this address (as a sign-in email or an
+    alternative email) until the current transaction ends, so a check-then-save
+    can't race another one. No-op outside a transaction."""
+    if not email or not connection.in_atomic_block:
+        return
+    with connection.cursor() as cur:
+        cur.execute('SELECT pg_advisory_xact_lock(hashtext(%s))', ['hrms-email:' + email.lower()])
+
+
+def alternate_email_conflict(email: str, user) -> str | None:
+    """Why `user` can't use `email` as their alternative email, or None.
+    Case-insensitive; this company only (each company is its own schema)."""
+    if not email:
+        return None
+    if user is not None and email.lower() == (user.email or '').lower():
+        return ALTERNATE_EMAIL_SAME_AS_PRIMARY_MESSAGE
+    user_pk = getattr(user, 'pk', None)
+    if User.objects.filter(email__iexact=email).exclude(pk=user_pk).exists():
+        return EMAIL_ALREADY_ASSOCIATED_MESSAGE
+    if EmployeeProfile.objects.filter(alternate_email__iexact=email).exclude(user_id=user_pk).exists():
+        return EMAIL_ALREADY_ASSOCIATED_MESSAGE
+    return None
+
+
+def primary_email_conflict(email: str, user=None) -> str | None:
+    """Why `email` can't become `user`'s sign-in email because of alternative
+    emails (the sign-in email itself is checked by the caller, as before)."""
+    if not email:
+        return None
+    qs = EmployeeProfile.objects.filter(alternate_email__iexact=email)
+    if user is not None and user.pk:
+        if qs.filter(user_id=user.pk).exists():
+            return 'The primary email must be different from the alternative email.'
+        qs = qs.exclude(user_id=user.pk)
+    return EMAIL_ALREADY_ASSOCIATED_MESSAGE if qs.exists() else None
+
+
+def set_alternate_email(profile, raw) -> bool:
+    """Validate and save `profile.alternate_email` safely. Returns True when it
+    changed. Raises ValueError(message) when the value is refused. '' clears it.
+
+    The check runs again under a per-address lock, and the database's unique
+    index catches anything else, so simultaneous saves can't both get the same
+    address."""
+    from django.db import IntegrityError
+    value = normalize_alternate_email(raw)
+    if value == (profile.alternate_email or ''):
+        return False
+    with transaction.atomic():
+        if value:
+            lock_email_address(value)
+            problem = alternate_email_conflict(value, profile.user)
+            if problem:
+                raise ValueError(problem)
+        profile.alternate_email = value
+        try:
+            with transaction.atomic():
+                if profile.pk:
+                    profile.save(update_fields=['alternate_email', 'updated_at'])
+                else:
+                    profile.save()
+        except IntegrityError:
+            raise ValueError(EMAIL_ALREADY_ASSOCIATED_MESSAGE)
+    return True
 
 
 # ─── Onboarding Field Configuration ────────────────────────────────────────────

@@ -16,7 +16,7 @@ function token(payload: Record<string, unknown>): string {
 
 function request(path: string, permissions: string[]): NextRequest {
   const headers = new Headers();
-  headers.set("cookie", `royal_hrms_auth=1; royal_access_token=${token({ permissions })}`);
+  headers.set("cookie", `royal_hrms_auth=1; royal_access_token=${token({ onboarding_status: "complete", assessment_status: "complete", permissions })}`);
   return new NextRequest(new URL(path, "https://hrms.example.test"), { headers });
 }
 

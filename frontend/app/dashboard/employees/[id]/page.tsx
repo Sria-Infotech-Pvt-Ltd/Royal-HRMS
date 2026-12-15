@@ -44,6 +44,7 @@ import SalaryTab from "./_components/SalaryTab";
 import PayrollTab from "./_components/PayrollTab";
 import PromotionTab from "./_components/PromotionTab";
 import AssetsTab from "./_components/AssetsTab";
+import { alternateEmailError } from "@/lib/alternateEmail";
 
 interface ApiProfile {
   date_of_birth?: string; gender?: string; marital_status?: string;
@@ -57,6 +58,7 @@ interface ApiProfile {
   bank_branch_name?: string; account_holder_name?: string; account_type?: string;
   emergency_name?: string; emergency_relationship?: string;
   emergency_phone?: string; emergency_email?: string;
+  alternate_email?: string;
   uan_number?: string; name_as_per_aadhar?: string; esi_number?: string;
   custom_field_values?: Record<string, string>;
 }
@@ -154,6 +156,7 @@ function apiToEmployee(u: ApiEmployee, documentTypeConfig: DocumentTypeConfig[] 
       nationality:   "Indian",
       loginEmail:    u.email,
       personalEmail: u.email,
+      alternateEmail: p.alternate_email || "",
       ssRole:        u.role || "employee",
       portalAccess:  "enabled",
       mobileNumber:  u.phone || "",
@@ -414,12 +417,17 @@ export default function EmployeeProfilePage({
     setJustSaved(false);
   }
   async function onSave() {
+    const altProblem = alternateEmailError(values.alternateEmail, values.loginEmail);
+    if (altProblem) {
+      setSaveError(altProblem);
+      return;
+    }
     setSaving(true);
     setSaveError(null);
     setJustSaved(false);
     setRefreshFailed(false);
     try {
-      const employeePayload = {
+      const employeePayload: Record<string, unknown> = {
         // Employment fields
         department:             values.department            || null,
         designation:            values.designation           || null,
@@ -435,50 +443,69 @@ export default function EmployeeProfilePage({
         email:                  values.loginEmail           || null,
         phone:                  values.mobileNumber         || "",
         date_of_joining:        values.dateOfJoining        || null,
+      };
+      // Profile fields: send only what was changed on this form. A field the
+      // form didn't change (or never loaded) is left out, so the backend keeps
+      // its stored value instead of overwriting it with a blank.
+      const profileFields = (v: DetailValues): Record<string, unknown> => ({
         // Personal fields
         // date_of_birth/year_of_passing/total_experience_years are the only
         // fields below backed by a nullable model column — everything else
         // is `blank=True` without `null=True`, so the serializer rejects an
         // explicit null and an empty string must be sent instead.
-        date_of_birth:          values.dateOfBirth          || null,
-        gender:                 values.gender               || "",
-        marital_status:         values.maritalStatus?.toLowerCase() || "",
-        father_name:            values.fatherName           || "",
-        blood_group:            values.bloodGroup           || "",
-        current_address:        values.currentAddress       || "",
-        permanent_address:      values.permanentAddress     || "",
+        date_of_birth: v.dateOfBirth || null,
+        gender: v.gender || "",
+        marital_status: v.maritalStatus?.toLowerCase() || "",
+        father_name: v.fatherName || "",
+        blood_group: v.bloodGroup || "",
+        current_address: v.currentAddress || "",
+        permanent_address: v.permanentAddress || "",
         // Education & experience
-        highest_qualification:  values.highestQualification || "",
-        institution:            values.institution          || "",
-        year_of_passing:        values.yearOfPassing        || null,
-        specialization:         values.specialization       || "",
-        total_experience_years: values.totalExperienceYears || null,
-        previous_employer:      values.previousEmployer     || "",
-        previous_designation:   values.previousDesignation  || "",
-        leaving_reason:         values.leavingReason        || "",
+        highest_qualification: v.highestQualification || "",
+        institution: v.institution || "",
+        year_of_passing: v.yearOfPassing || null,
+        specialization: v.specialization || "",
+        total_experience_years: v.totalExperienceYears || null,
+        previous_employer: v.previousEmployer || "",
+        previous_designation: v.previousDesignation || "",
+        leaving_reason: v.leavingReason || "",
         // Bank details
-        account_holder_name:    values.accountHolderName    || "",
-        account_type:           values.accountType          || "",
-        account_number:         values.accountNumber        || "",
-        ifsc_code:              values.ifscCode             || "",
-        bank_name:              values.bankName             || "",
-        bank_branch_name:       values.bankBranch           || "",
+        account_holder_name: v.accountHolderName || "",
+        account_type: v.accountType || "",
+        account_number: v.accountNumber || "",
+        ifsc_code: v.ifscCode || "",
+        bank_name: v.bankName || "",
+        bank_branch_name: v.bankBranch || "",
         // Emergency contact
-        emergency_name:         values.emergencyName        || "",
-        emergency_relationship: values.emergencyRelationship || "",
-        emergency_phone:        values.emergencyPhone       || "",
-        emergency_email:        values.emergencyEmail       || "",
+        emergency_name: v.emergencyName || "",
+        emergency_relationship: v.emergencyRelationship || "",
+        emergency_phone: v.emergencyPhone || "",
+        emergency_email: v.emergencyEmail || "",
+        // Contact (optional; "" clears it)
+        alternate_email: v.alternateEmail || "",
         // EPF / Statutory
-        uan_number:          values.uanNumber       || "",
-        name_as_per_aadhar:  values.nameAsPerAadhar || "",
-        esi_number:          values.esiNumber       || "",
+        uan_number: v.uanNumber || "",
+        name_as_per_aadhar: v.nameAsPerAadhar || "",
+        esi_number: v.esiNumber || "",
         // HR-created custom fields (Settings > Onboarding Fields) — this page
         // edits any category's custom fields under the same isEditing/
         // employees.edit gate as their section's built-ins.
         custom_field_values: Object.fromEntries(
-          customFieldKeys(fieldConfig).map(key => [key, values[key] ?? ""]),
+          customFieldKeys(fieldConfig).map(key => [key, v[key] ?? ""]),
         ),
-      };
+      });
+      const edited = profileFields(values), loaded = profileFields(baseValues);
+      for (const [key, value] of Object.entries(edited)) {
+        if (key === "custom_field_values") {
+          const before = loaded.custom_field_values as Record<string, unknown>;
+          const changed = Object.fromEntries(
+            Object.entries(value as Record<string, unknown>).filter(([k, val]) => val !== before[k]),
+          );
+          if (Object.keys(changed).length) employeePayload.custom_field_values = changed;
+        } else if (JSON.stringify(value) !== JSON.stringify(loaded[key])) {
+          employeePayload[key] = value;
+        }
+      }
 
       await clientApi.put(API.employees.detail(id), employeePayload);
 

@@ -11,6 +11,7 @@ export interface ProfileForm {
   emergency_name: string; emergency_relationship: string;
   emergency_phone: string; emergency_email: string;
   pan_number: string;
+  alternate_email: string;
 }
 
 // Extra keys GET /onboarding/ returns alongside the profile — what the backend

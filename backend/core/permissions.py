@@ -128,12 +128,12 @@ class HasCompletedOnboarding(BasePermission):
         user = request.user
         if not (user and user.is_authenticated):
             return False
-        # Superusers and anyone holding employees.view (system_admin, branch_admin,
-        # HR — every admin-tier role) are exempt from onboarding: they're never
-        # a new hire going through this flow themselves.
-        if user.is_superuser or (user.role and user.role.role_permissions.filter(permission__codename='employees.view').exists()):
-            return True
-        if user.role and getattr(user.role, 'can_manage_team', False):
+        # Superusers, anyone holding employees.view (system_admin, branch_admin,
+        # HR — every admin-tier role) and managers are exempt from onboarding:
+        # they're never a new hire going through this flow themselves. The same
+        # rule is used by the request-wide gate (core/onboarding_gate.py).
+        from core.onboarding_gate import onboarding_gate_exempt
+        if onboarding_gate_exempt(user):
             return True
         if user.onboarding_status != user.ONBOARDING_COMPLETE:
             return False

@@ -7,7 +7,7 @@ import time
 
 import cloudinary.utils
 from django.core import signing
-from django.db import connection
+from django.db import connection, transaction
 
 from django.contrib.auth.password_validation import validate_password
 from django.core.exceptions import ValidationError as DjangoValidationError
@@ -909,10 +909,44 @@ class EmployeeProfileSerializer(serializers.ModelSerializer):
             'account_holder_name', 'account_type',
             'emergency_name', 'emergency_relationship', 'emergency_phone', 'emergency_email',
             'uan_number', 'esi_number', 'name_as_per_aadhar', 'pan_number',
+            'alternate_email',
             'custom_field_values',
             'updated_at',
         ]
         read_only_fields = ('updated_at',)
+        # Length and format are checked by validate_alternate_email with the
+        # messages the forms show, so the model field's own checks are off.
+        extra_kwargs = {'alternate_email': {'validators': [], 'max_length': None}}
+
+    alternate_email = serializers.CharField(required=False, allow_blank=True, trim_whitespace=True)
+
+    def validate_alternate_email(self, value: str) -> str:
+        from apps.accounts.models import alternate_email_conflict, normalize_alternate_email
+        try:
+            value = normalize_alternate_email(value)
+        except ValueError as exc:
+            raise serializers.ValidationError(str(exc))
+        user = getattr(self.instance, 'user', None)
+        if value and value != getattr(self.instance, 'alternate_email', ''):
+            problem = alternate_email_conflict(value, user)
+            if problem:
+                raise serializers.ValidationError(problem)
+        return value
+
+    def update(self, instance, validated_data):
+        # The alternative email is saved under a per-address lock with the
+        # check repeated (set_alternate_email), in the same transaction as the
+        # other fields, so two simultaneous saves can't both claim it.
+        if 'alternate_email' not in validated_data:
+            return super().update(instance, validated_data)
+        from apps.accounts.models import set_alternate_email
+        new_alternate = validated_data.pop('alternate_email')
+        with transaction.atomic():
+            try:
+                set_alternate_email(instance, new_alternate)
+            except ValueError as exc:
+                raise serializers.ValidationError({'alternate_email': [str(exc)]})
+            return super().update(instance, validated_data)
 
     def validate_pan_number(self, value: str) -> str:
         if not value:
@@ -1512,6 +1546,9 @@ class MyProfileUpdateSerializer(serializers.Serializer):
     emergency_relationship = serializers.CharField(max_length=50,   required=False, allow_blank=True)
     emergency_phone        = serializers.CharField(max_length=20,   required=False, allow_blank=True)
     emergency_email        = serializers.EmailField(required=False, allow_blank=True)
+    # Format/length only here; uniqueness and "not your sign-in email" are
+    # checked against the signed-in user by MyProfileView (set_alternate_email).
+    alternate_email        = serializers.CharField(required=False, allow_blank=True, trim_whitespace=True)
     # HR-created custom fields belonging to the Emergency Contact category
     # only (self-service can't edit Personal/Education/Bank custom fields,
     # matching those categories' existing built-in fields being read-only
@@ -1533,6 +1570,13 @@ class MyProfileUpdateSerializer(serializers.Serializer):
 
     def validate_phone(self, value: str) -> str:
         return self._validate_phone_value(value, 'phone number')
+
+    def validate_alternate_email(self, value: str) -> str:
+        from apps.accounts.models import normalize_alternate_email
+        try:
+            return normalize_alternate_email(value)
+        except ValueError as exc:
+            raise serializers.ValidationError(str(exc))
 
     def validate_emergency_phone(self, value: str) -> str:
         return self._validate_phone_value(value, 'emergency contact phone number')

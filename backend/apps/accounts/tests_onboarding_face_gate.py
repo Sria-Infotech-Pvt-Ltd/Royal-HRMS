@@ -15,7 +15,7 @@ from django.urls import reverse
 from rest_framework.test import APIClient
 
 from apps.accounts.factories import make_role, make_user
-from apps.accounts.models import EmployeeDocument, EmployeeProfile
+from apps.accounts.models import EmployeeDocument, EmployeeProfile, User
 from apps.attendance.models import (
     AttendanceFaceVerificationRules,
     AttendanceSettings,
@@ -71,7 +71,8 @@ class OnboardingFaceGateTests(TestCase):
     def setUp(self):
         cache.clear()
         self.client = APIClient()
-        self.user   = make_user('onboard-face@test.com', role=make_role('employee_onboard_face'))
+        self.user   = make_user('onboard-face@test.com', role=make_role('employee_onboard_face'),
+                             onboarding_status=User.ONBOARDING_PENDING)
         _login(self.client, 'onboard-face@test.com')
         _complete_profile(self.user)
         _upload_required_documents(self.user)
