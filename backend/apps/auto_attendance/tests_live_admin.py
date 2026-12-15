@@ -56,8 +56,17 @@ class SettingsTests(LiveAdminBase):
     def test_face_flag_can_be_turned_off_and_back_on(self):
         self.root.put(BASE + 'settings/', {'faceCoversAuto': False}, format='json')
         self.assertEqual(live_bridge.write_in_punch(self.user, self.day).reason, 'FACE_POLICY_OFF')
-        self.root.put(BASE + 'settings/', {'faceCoversAuto': True}, format='json')
+        self.root.put(BASE + 'settings/', {'faceCoversAuto': True, 'faceCoversAutoReason': 'Owner approval D3'}, format='json')
         self.assertEqual(live_bridge.write_in_punch(self.user, self.day).outcome, 'WRITTEN')
+
+    def test_turning_the_face_exception_on_needs_a_recorded_reason(self):
+        self.root.put(BASE + 'settings/', {'faceCoversAuto': False}, format='json')
+        refused = self.root.put(BASE + 'settings/', {'faceCoversAuto': True}, format='json')
+        self.assertEqual((refused.status_code, refused.json()['data']['code']), (400, 'REASON_REQUIRED'))
+        self.assertEqual(live_bridge.write_in_punch(self.user, self.day).reason, 'FACE_POLICY_OFF')
+        self.root.put(BASE + 'settings/', {'faceCoversAuto': True, 'faceCoversAutoReason': 'Owner approval D3'}, format='json')
+        entry = AuditLog.objects.filter(action='auto_attendance_live_settings_changed').latest('created_at')
+        self.assertIn('Owner approval D3', str(entry.changes))
 
     def test_unknown_field_rejected(self):
         self.assertEqual(self.root.put(BASE + 'settings/', {'bogus': 1}, format='json').status_code, 400)

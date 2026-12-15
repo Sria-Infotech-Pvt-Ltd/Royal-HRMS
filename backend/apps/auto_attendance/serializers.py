@@ -125,6 +125,7 @@ class DirectCorrectionSerializer(StrictSerializer):
 class LiveSettingsSerializer(StrictSerializer):
     liveEnabled = serializers.BooleanField(required=False)
     faceCoversAuto = serializers.BooleanField(required=False)
+    faceCoversAutoReason = serializers.CharField(required=False, min_length=3, max_length=300)
 
 
 class PushTokenSerializer(StrictSerializer):

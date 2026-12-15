@@ -131,9 +131,9 @@ How long a verification stays valid is **not decided here** (default in this des
 |---|---|---|
 | D1 | Official IN time: arrival time or verification time? | **Decided by the owner (2026-12-14): the day counts from the arrival at the premises.** The face check is still required that day. The rule `live_in_time_mode` can go back to `arrival_within_window` (arrival only if the face check follows within `live_arrival_window_minutes`, else the verification time). |
 | D2 | Mid-day exits and returns, and when OUT appears | Write one IN and one OUT at day close; collapse breaks; outside time is not deducted. If HR wants outside time deducted, it needs a separate policy and the pair-writing mode (cap must allow). | **Built (2026-12-14): rule `live_break_mode` = `collapse` (default) or `pairs`; pairs are written at day close, see section 4.2a.** 
-| D3 | May a daily verification cover automatic punches? | Yes, behind an explicit flag, off by default. Without it LIVE stays off. |
+| D3 | May a daily verification cover automatic punches? | **Decided by the owner (2026-12-14): yes, one face check a day covers the day's automatic punches.** The switch stays off until an administrator turns it on; turning it on needs a recorded reason (`faceCoversAutoReason`), saved in the audit log with who and when. Without a face check that day there is still no official punch. |
 | D4 | Manual versus automatic on the same day | **Manual wins** (section 5). |
-| D5 | Face validity period | Same working day only for v1. Longer validity (the earlier multi-day idea) is a separate, riskier decision. |
+| D5 | Face validity period | **Decided by the owner (2026-12-15): same working day only.** Each day needs a new face check. This is how the code already behaves; no change was needed. |
 | D6 | Who handles drift and review days? | HR queue in the existing HR attendance area, resolved through normal corrections; no silent rewrites. |
 | D7 | Rollout | Pilot one branch, 10-20 employees, 4 weeks in SHADOW first, then LIVE for the same group. |
 | D8 | Token-in-body exception and security sign-off | A real security test and sign-off are required **before** any live employee data depends on this. |

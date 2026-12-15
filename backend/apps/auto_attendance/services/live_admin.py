@@ -31,7 +31,13 @@ def update_settings(admin, values: dict, ip_address=None) -> dict:
         base = AttendanceSettings.objects.filter(is_active=True).order_by('-created_at').first()
         if base is None:
             raise AutoApiError('ATTENDANCE_SETTINGS_MISSING', 'Attendance settings must be configured first.', 409)
+        reason = (values.get('faceCoversAutoReason') or '').strip()
+        if values['faceCoversAuto'] and len(reason) < 3:
+            # Decision D3: letting one daily face check cover automatic punches is an exception to the face rule, so it needs a recorded reason.
+            raise AutoApiError('REASON_REQUIRED', 'Give the reason for letting the daily face check cover automatic punches.', 400)
         changed['face_covers_auto'] = [not values['faceCoversAuto'], values['faceCoversAuto']]
+        if reason:
+            changed['face_covers_auto_reason'] = reason
         AttendanceFaceVerificationRules.objects.update_or_create(settings=base, defaults={'daily_verification_covers_auto': values['faceCoversAuto']})
     if changed:
         audit.record(admin, 'auto_attendance_live_settings_changed', object_id='1', changes=changed, ip_address=ip_address)

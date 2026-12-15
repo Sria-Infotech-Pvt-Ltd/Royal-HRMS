@@ -7430,3 +7430,9 @@ Tests: `tests_push.py` (22). Existing AIRA files touched: `config/settings.py` (
 
 ### Smart Geo: D1 decided (2026-12-14)
 - Owner decision: official IN time = arrival at the premises (first observed entry), day counts from then. Rule `live_in_time_mode` (default `arrival`; `arrival_within_window` restores the old window behaviour). Face check still required that day. 117 related tests pass; full regression with attestation: 1242 OK, 5 skipped.
+
+### Smart Geo: D3 decided (2026-12-14)
+- Owner decision: the daily face check covers automatic punches. The switch (`faceCoversAuto` on `PUT live settings`) is still OFF until an administrator turns it on; turning it ON now requires `faceCoversAutoReason` (400 `REASON_REQUIRED` otherwise), stored in the audit entry. The switch was not turned on in any database by this work.
+
+### Smart Geo: D5 decided (2026-12-15)
+- Owner decision: a face check is valid for the same working day only. Matches existing behaviour; docs updated, no code change.
