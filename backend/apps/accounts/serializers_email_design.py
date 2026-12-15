@@ -1,0 +1,48 @@
+from rest_framework import serializers
+
+from apps.accounts.email_layouts import DEFAULT_THEME, HEX_COLOR, DesignTheme
+from apps.accounts.models import EmailDesign
+
+
+def _hex(value: str) -> str:
+    if not HEX_COLOR.match(value or ''):
+        raise serializers.ValidationError('Use a colour like #4f46e5 (a # and six hex digits).')
+    return value.lower()
+
+
+class EmailDesignSerializer(serializers.ModelSerializer):
+    accent_color = serializers.CharField(max_length=7)
+    hero_color = serializers.CharField(max_length=7)
+    footer_note = serializers.CharField(max_length=300, required=False, allow_blank=True, default='')
+
+    class Meta:
+        model = EmailDesign
+        fields = ['accent_color', 'hero_color', 'show_title_band', 'footer_note', 'updated_at']
+        read_only_fields = ['updated_at']
+
+    def validate_accent_color(self, value: str) -> str:
+        return _hex(value)
+
+    def validate_hero_color(self, value: str) -> str:
+        return _hex(value)
+
+    def validate_footer_note(self, value: str) -> str:
+        return ' '.join(value.split())   # one line: no line breaks or runs of spaces in a mail footer
+
+    def to_theme(self) -> DesignTheme:
+        data = self.validated_data
+        return DesignTheme(accent=data['accent_color'], hero=data['hero_color'], show_band=data['show_title_band'],
+                           footer_note=data['footer_note'])
+
+
+class EmailDesignPreviewSerializer(EmailDesignSerializer):
+    """The unsaved draft the screen is showing, plus an optional real template to preview it with."""
+    template_id = serializers.IntegerField(required=False, allow_null=True)
+
+    class Meta(EmailDesignSerializer.Meta):
+        fields = EmailDesignSerializer.Meta.fields + ['template_id']
+
+
+def default_design_data() -> dict:
+    return {'accent_color': DEFAULT_THEME.accent, 'hero_color': DEFAULT_THEME.hero, 'show_title_band': DEFAULT_THEME.show_band,
+            'footer_note': '', 'updated_at': None}

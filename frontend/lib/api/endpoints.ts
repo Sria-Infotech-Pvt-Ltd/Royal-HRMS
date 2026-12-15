@@ -153,6 +153,9 @@ export const API = {
     permissionTemplateApply: (id: string) => `/settings/permission-templates/${id}/apply/`,
     emailTemplates: "/settings/email-templates/",
     resolveTemplateContext: "/settings/email-templates/resolve-context/",
+    emailDesign: "/settings/email-design/",
+    emailDesignPreview: "/settings/email-design/preview/",
+    emailDesignTestSend: "/settings/email-design/test-send/",
     approvalRules: "/settings/approval-rules/",
     assessmentConfig: "/assessments/settings/",
     onboardingFields: {

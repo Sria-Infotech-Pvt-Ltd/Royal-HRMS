@@ -1358,6 +1358,33 @@ class EmailTemplate(models.Model):
         return subject, body
 
 
+class EmailDesign(models.Model):
+    """
+    The look of every outgoing mail (accent colour, title band, footer note). One row at most, because there is one company per
+    installation. No row means the built-in Premium default (see apps.accounts.email_layouts.DEFAULT_THEME).
+    """
+    id           = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    accent_color = models.CharField(max_length=7, default='#4f46e5', help_text='Buttons, links and highlights, as #rrggbb.')
+    hero_color   = models.CharField(max_length=7, default='#1e1b4b', help_text='Dark start colour of the title band, as #rrggbb.')
+    show_title_band = models.BooleanField(default=True)
+    footer_note  = models.CharField(max_length=300, blank=True, default='')
+    created_at   = models.DateTimeField(auto_now_add=True)
+    updated_at   = models.DateTimeField(auto_now=True)
+    updated_by   = models.ForeignKey(
+                       User,
+                       on_delete=models.SET_NULL,
+                       null=True,
+                       blank=True,
+                       related_name='email_design_updates',
+                   )
+
+    class Meta:
+        db_table = 'hrms_email_design'
+
+    def __str__(self) -> str:
+        return f'Email design ({self.accent_color})'
+
+
 # ─── Email Log (system-wide) ──────────────────────────────────────────────────
 
 class EmailLog(models.Model):

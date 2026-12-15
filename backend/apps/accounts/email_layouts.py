@@ -5,6 +5,7 @@ Email clients ignore most modern CSS, so this is table based with inline styles 
 background colour fallback. utils._company_email_wrapper() delegates to premium_email_wrapper(), so every outgoing mail uses this one design.
 """
 import re
+from dataclasses import dataclass
 from html import escape
 
 BRAND = '#4f46e5'
@@ -14,15 +15,37 @@ MUTED = '#6b7280'
 LINE = '#e5e7eb'
 FONT = "-apple-system,'Segoe UI',Roboto,'Helvetica Neue',Arial,sans-serif"
 
+DEFAULT_FOOTER_NOTE = 'This is an automated message. It may contain confidential information meant only for the person it was sent to.'
+HEX_COLOR = re.compile(r'^#[0-9a-fA-F]{6}$')
+
+
+@dataclass(frozen=True)
+class DesignTheme:
+    """What an administrator can change about the mail design (stored in accounts.EmailDesign; defaults are the built-in look)."""
+    accent: str = BRAND
+    hero: str = BRAND_DARK
+    show_band: bool = True
+    footer_note: str = ''
+
+
+DEFAULT_THEME = DesignTheme()
+
+
+def _lighten(colour: str, amount: float = 0.35) -> str:
+    """Mix a #rrggbb colour towards white, for the second stop of a gradient."""
+    channels = [int(colour[i:i + 2], 16) for i in (1, 3, 5)]
+    return '#' + ''.join(f'{round(c + (255 - c) * amount):02x}' for c in channels)
+
+
 _BARE_P = re.compile(r'<p(?![^>]*\bstyle=)([^>]*)>', re.IGNORECASE)
 _BARE_A = re.compile(r'<a(?![^>]*\bstyle=)([^>]*)>', re.IGNORECASE)
 _BARE_H = re.compile(r'<(h[1-3])(?![^>]*\bstyle=)([^>]*)>', re.IGNORECASE)
 
 
-def _style_bare_tags(body: str) -> str:
+def _style_bare_tags(body: str, accent: str = BRAND) -> str:
     """Give unstyled <p>, <a> and <h1-3> in a database template body the house typography (tags that already carry a style are left alone)."""
     body = _BARE_P.sub(rf'<p style="margin:0 0 16px;font-size:15px;line-height:1.7;color:{INK};"\1>', body)
-    body = _BARE_A.sub(rf'<a style="color:{BRAND};text-decoration:underline;"\1>', body)
+    body = _BARE_A.sub(rf'<a style="color:{accent};text-decoration:underline;"\1>', body)
     return _BARE_H.sub(rf'<\1 style="margin:0 0 14px;font-size:20px;line-height:1.35;color:{INK};"\2>', body)
 
 
@@ -70,31 +93,32 @@ def _header(company_name: str, logo_url: str) -> str:
     return f'<tr><td style="padding:26px 40px 22px;">{brand}</td></tr>'
 
 
-def _hero(heading: str) -> str:
-    if not heading:
+def _hero(heading: str, theme: DesignTheme) -> str:
+    if not heading or not theme.show_band:
         return ''
     return (
-        f'<tr><td bgcolor="{BRAND_DARK}" style="background:{BRAND_DARK};background-image:linear-gradient(135deg,{BRAND_DARK} 0%,{BRAND} 100%);'
+        f'<tr><td bgcolor="{theme.hero}" style="background:{theme.hero};background-image:linear-gradient(135deg,{theme.hero} 0%,{theme.accent} 100%);'
         f'padding:34px 40px;"><div style="font-size:26px;line-height:1.25;font-weight:700;color:#ffffff;letter-spacing:-0.3px;">'
         f'{escape(heading)}</div></td></tr>'
     )
 
 
-def _footer(company_name: str, website: str, address: str) -> str:
+def _footer(company_name: str, website: str, address: str, note: str) -> str:
     details = ' &nbsp;·&nbsp; '.join(escape(part) for part in (address, website) if part)
     details_row = f'<div style="margin-top:6px;">{details}</div>' if details else ''
     return (
         f'<tr><td bgcolor="#f9fafb" style="background:#f9fafb;border-top:1px solid {LINE};padding:24px 40px;font-size:12px;'
         f'line-height:1.6;color:{MUTED};"><div style="font-weight:600;color:{INK};">{escape(company_name)}</div>{details_row}'
-        f'<div style="margin-top:12px;">This is an automated message from {escape(company_name)}. It may contain confidential '
-        f'information meant only for the person it was sent to.</div></td></tr>'
+        f'<div style="margin-top:12px;">{escape(note or DEFAULT_FOOTER_NOTE)}</div></td></tr>'
     )
 
 
 def premium_email_wrapper(body: str, company_name: str, logo_url: str, website: str, address: str,
-                          heading: str = '', preheader: str = '') -> str:
+                          heading: str = '', preheader: str = '', theme: DesignTheme = DEFAULT_THEME) -> str:
     """Wrap a template body in the premium shell. heading adds the coloured title band; preheader is the grey preview line inboxes show."""
     name = company_name or 'Aira HRMS'
+    # Stored template bodies carry the built-in indigo in their own buttons and callouts; follow the chosen accent there too.
+    body = re.sub(re.escape(BRAND), theme.accent, body, flags=re.IGNORECASE)
     hidden = (f'<div style="display:none;max-height:0;overflow:hidden;opacity:0;font-size:1px;line-height:1px;">{escape(preheader)}</div>'
               if preheader else '')
     return f"""{hidden}
@@ -102,11 +126,11 @@ def premium_email_wrapper(body: str, company_name: str, logo_url: str, website: 
 <tr><td align="center" style="padding:36px 14px;font-family:{FONT};">
   <table role="presentation" width="600" cellpadding="0" cellspacing="0" border="0" bgcolor="#ffffff"
          style="width:100%;max-width:600px;background:#ffffff;border-radius:16px;overflow:hidden;box-shadow:0 8px 30px rgba(30,27,75,0.10);">
-    <tr><td height="6" bgcolor="{BRAND}" style="height:6px;line-height:6px;font-size:6px;background:{BRAND};background-image:linear-gradient(90deg,{BRAND} 0%,#8b5cf6 100%);">&nbsp;</td></tr>
+    <tr><td height="6" bgcolor="{theme.accent}" style="height:6px;line-height:6px;font-size:6px;background:{theme.accent};background-image:linear-gradient(90deg,{theme.accent} 0%,{_lighten(theme.accent)} 100%);">&nbsp;</td></tr>
     {_header(name, logo_url)}
-    {_hero(heading)}
-    <tr><td style="padding:34px 40px 30px;font-family:{FONT};font-size:15px;line-height:1.7;color:{INK};">{_style_bare_tags(body)}</td></tr>
-    {_footer(name, website, address)}
+    {_hero(heading, theme)}
+    <tr><td style="padding:34px 40px 30px;font-family:{FONT};font-size:15px;line-height:1.7;color:{INK};">{_style_bare_tags(body, theme.accent)}</td></tr>
+    {_footer(name, website, address, theme.footer_note)}
   </table>
 </td></tr>
 </table>

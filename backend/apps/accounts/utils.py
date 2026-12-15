@@ -373,8 +373,10 @@ def _company_email_wrapper(body: str, company_name: str, logo_url: str,
                            website: str, address: str, heading: str = '', preheader: str = '') -> str:
     """Wrap an email body in the company's premium mail design (apps.accounts.email_layouts). heading is the title band."""
     from apps.accounts.email_layouts import premium_email_wrapper
+    from apps.accounts.services_email_design import load_theme
 
-    return premium_email_wrapper(body, company_name, logo_url, website, address, heading=heading, preheader=preheader)
+    return premium_email_wrapper(body, company_name, logo_url, website, address, heading=heading, preheader=preheader,
+                                 theme=load_theme())
 
 
 # Deny-list of context keys whose value must never be persisted to EmailLog —
