@@ -176,3 +176,7 @@ How long a verification stays valid is **not decided here** (default in this des
 - **Face policy exception** (D3) is the largest compliance question. It must be an explicit, recorded owner decision.
 - **Silent divergence** between automatic and manual data if rule 3 is ever bypassed; the unique link constraint and the "manual wins" check protect this, and tests must cover it.
 - **Payroll locks** (section 7) are unverified.
+
+### Decision (owner, 2026-12-15): mid-day breaks stay collapsed
+
+The day is written as one official IN and one official OUT, and the company's configured break is deducted once by the normal processor. Rule `live_break_mode` stays `collapse`. Pairs mode remains available but is **not approved**: the official processor subtracts the configured break from the paired time, so a real lunch exit would be deducted twice. Do not switch it on without a payroll-reviewed change to the processor. The punch cap of one in and one out a day needs no change in collapse mode.

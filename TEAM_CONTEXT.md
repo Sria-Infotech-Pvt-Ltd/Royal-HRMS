@@ -7436,3 +7436,6 @@ Tests: `tests_push.py` (22). Existing AIRA files touched: `config/settings.py` (
 
 ### Smart Geo: D5 decided (2026-12-15)
 - Owner decision: a face check is valid for the same working day only. Matches existing behaviour; docs updated, no code change.
+
+### Smart Geo: break rule decided (2026-12-15)
+- Owner decision: keep `live_break_mode=collapse` (one IN, one OUT, company break deducted once). Pairs mode is built but not approved: official processor (`break_minutes_from`) would deduct the break twice. No code change.
