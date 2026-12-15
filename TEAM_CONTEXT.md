@@ -7443,3 +7443,6 @@ Tests: `tests_push.py` (22). Existing AIRA files touched: `config/settings.py` (
 ### Smart Geo: consent and retention decided (2026-12-15)
 - Owner decisions: consent required (text version `v1`); exact coordinates erased after 180 days; rejected-event records deleted after 90 days. Draft wording for legal review: `backend/apps/auto_attendance/CONSENT_WORDING_DRAFT.md` (NOT approved).
 - These are administrator rules (`PUT admin/rules/`), not code defaults, and are NOT switched on in any database. Switch on only after the wording is approved: the nightly purge then starts erasing.
+
+### Smart Geo: Firebase decided (2026-12-15)
+- Owner decision: use the existing company Firebase credentials; service key kept as a file outside the repo (`AUTO_ATTENDANCE_FCM_CREDENTIALS_FILE`) with `AUTO_ATTENDANCE_FCM_PROJECT_ID`. Steps in `backend/apps/auto_attendance/PUSH_SETUP.md`. Push stays off until the `push_reminders_enabled` rule is turned on; no key was read, copied or stored by this work.
