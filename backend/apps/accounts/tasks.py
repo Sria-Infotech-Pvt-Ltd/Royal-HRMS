@@ -11,6 +11,8 @@ import logging
 
 from celery import shared_task
 
+from core.template_context import onboarding_portal_url
+
 logger = logging.getLogger(__name__)
 
 
@@ -43,7 +45,7 @@ def send_onboarding_submitted_notification_task(self, schema_name, user_id):
 
             company      = Company.objects.first()
             company_name = company.company_name if company else ''
-            portal_url   = (company.portal_url if company else '') or ''
+            portal_url   = onboarding_portal_url(company)
             email_context = {
                 'candidate_name':  submitter.full_name or submitter.email,
                 'candidate_email': submitter.email,
@@ -125,8 +127,8 @@ def send_onboarding_approved_notification_task(self, schema_name, user_id, assig
             target       = User.objects.get(pk=user_id)
             company      = Company.objects.first()
             company_name = company.company_name if company else ''
-            portal_url   = (company.portal_url if company else '') or ''
-            assessments_portal_url = f'{portal_url.rstrip("/")}/onboarding/assessments' if portal_url else ''
+            portal_url   = onboarding_portal_url(company)
+            assessments_portal_url = onboarding_portal_url(company, '/onboarding/assessments')
             assessments  = list(Assessment.objects.filter(pk__in=assigned_assessment_ids or []))
         except User.DoesNotExist:
             logger.warning(

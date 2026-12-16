@@ -22,7 +22,15 @@ from apps.accounts.models import AuditLog, Company, User
 from apps.accounts.utils import send_template_email
 from apps.tenants.utils import get_current_company_code
 from core.pagination import paginate, paginated_data
-from core.template_context import candidate_context, candidate_interview_location, company_name, universal_context
+from core.template_context import (
+    candidate_context, candidate_interview_location, company_name, onboarding_portal_url, universal_context,
+)
+
+# Login credentials are never emailed without a working link to the portal.
+_PORTAL_LINK_MISSING = (
+    'The onboarding portal link is not configured, so no login was sent. '
+    'Set the Portal URL in Settings → Company Profile, or ask the administrator to set FRONTEND_URL.'
+)
 from .models import Candidate, CandidateEmail, CandidateInterview, CandidateLog, ReferralBonus, ReferralRule
 from .serializers import (
     CandidateBulkImportRowSerializer,
@@ -1073,7 +1081,7 @@ class CandidateHRDecisionView(APIView):
 
                     company      = Company.objects.first()
                     company_name = company.company_name if company else ''
-                    portal_url   = (company.portal_url if company else '') or ''
+                    portal_url   = onboarding_portal_url(company)
                     for assessment in assigned_assessments:
                         try:
                             send_template_email(
@@ -1652,7 +1660,9 @@ class SendPortalLoginView(APIView):
 
         company      = Company.objects.first()
         company_name = company.company_name if company else ''
-        portal_url   = portal_url_override or (company.portal_url if company else '') or ''
+        portal_url   = portal_url_override or onboarding_portal_url(company)
+        if not portal_url:
+            return error(_PORTAL_LINK_MISSING)
 
         temp_password = _temp_password()
         try:
@@ -1758,7 +1768,9 @@ class ResendPortalLoginView(APIView):
 
         company      = Company.objects.first()
         company_name = company.company_name if company else ''
-        portal_url   = portal_url_override or (company.portal_url if company else '') or ''
+        portal_url   = portal_url_override or onboarding_portal_url(company)
+        if not portal_url:
+            return error(_PORTAL_LINK_MISSING)
         restoring    = not portal_user.is_active or not candidate.portal_credentials_sent
 
         temp_password = _temp_password()

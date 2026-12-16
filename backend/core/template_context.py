@@ -13,6 +13,47 @@ place.
 from datetime import date
 
 
+def _usable_portal_base(url: str) -> bool:
+    """An absolute http(s) address that a candidate can open (not a localhost default)."""
+    from urllib.parse import urlparse
+    parsed = urlparse(url or '')
+    return parsed.scheme in ('http', 'https') and bool(parsed.hostname) \
+        and parsed.hostname not in ('localhost', '127.0.0.1', '0.0.0.0')
+
+
+def onboarding_portal_url(company=None, path: str = '') -> str:
+    """
+    The link onboarding emails send candidates/employees to. One source for every such email.
+
+    - The company's own Portal URL (Settings → Company Profile) when set, plus `path`.
+    - Otherwise the application address (settings.FRONTEND_URL): `path` when given, else the
+      login page with this company's ID filled in (/login?company_code=…). Personal data such
+      as the email address is never put in the link.
+    - '' when neither is usable, so callers can refuse or warn instead of sending a blank link.
+    """
+    from urllib.parse import urlencode
+    from django.conf import settings
+    from apps.accounts.models import Company
+    from apps.tenants.utils import get_current_company_code
+
+    if company is None:
+        company = Company.objects.first()
+    custom = ((getattr(company, 'portal_url', '') or '') if company else '').strip().rstrip('/')
+    if custom and _usable_portal_base(custom):
+        return f'{custom}{path}'
+    base = (getattr(settings, 'FRONTEND_URL', '') or '').strip().rstrip('/')
+    if not _usable_portal_base(base):
+        import logging
+        logging.getLogger(__name__).warning(
+            'Onboarding portal link unavailable: set Portal URL in Settings → Company Profile '
+            'or FRONTEND_URL on the server (current FRONTEND_URL: %r).', base)
+        return ''
+    if path:
+        return f'{base}{path}'
+    code = get_current_company_code()
+    return f'{base}/login' + (f'?{urlencode({"company_code": code})}' if code else '')
+
+
 def company_name() -> str:
     from apps.accounts.models import Company
     company = Company.objects.first()
@@ -93,7 +134,7 @@ def candidate_context(candidate, actor=None) -> dict:
     # Candidate — blank (never a raw {var}) if conversion hasn't happened yet.
     employee = candidate.portal_user
     company  = Company.objects.first()
-    portal_url = (getattr(company, 'portal_url', '') or '') if company else ''
+    portal_url = onboarding_portal_url(company)
     assessment_count = candidate.assessment_assignments.filter(
         status__in=['pending', 'in_progress']
     ).count()

@@ -174,6 +174,7 @@ from core.template_context import (
     candidate_context as _candidate_template_context,
     expense_context as _expense_template_context,
     leave_request_context as _leave_request_template_context,
+    onboarding_portal_url,
     universal_context as _universal_template_context,
 )
 from rest_framework_simplejwt.exceptions import InvalidToken, TokenError
@@ -6286,7 +6287,7 @@ class OnboardingApprovalView(APIView):
 
         company      = Company.objects.first()
         company_name = company.company_name if company else ''
-        portal_url   = (company.portal_url if company else '') or ''
+        portal_url   = onboarding_portal_url(company)
 
         if decision == 'approve':
             from apps.recruitment.models import Candidate

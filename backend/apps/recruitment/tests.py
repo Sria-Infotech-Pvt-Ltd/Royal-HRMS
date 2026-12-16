@@ -4,7 +4,7 @@ from __future__ import annotations
 from decimal import Decimal
 
 from django.core.cache import cache
-from django.test import TestCase
+from django.test import TestCase, override_settings
 from django.urls import reverse
 from rest_framework.test import APIClient
 
@@ -642,6 +642,95 @@ class DuplicateEmailTests(RecruitmentPhase1Base):
         self.assertEqual(CandidateInterview.objects.get(candidate=new).round_no, 1)
 
 
+@override_settings(FRONTEND_URL='https://hrms.example.test')
+class OnboardingPortalLinkTests(RecruitmentPhase1Base):
+    """Login credentials always carry a working link to the right company's portal."""
+    SEND = 'apps.recruitment.views.send_template_email'
+
+    def setUp(self):
+        super().setUp()
+        Candidate.objects.filter(pk=self.c_north.pk).update(status=Candidate.STATUS_SELECTED)
+        self.cl = self.api(self.admin)
+
+    def _send(self, name='candidate-send-portal-login'):
+        with mock.patch(self.SEND) as sent:
+            resp = self.cl.post(reverse(name, args=[self.c_north.pk]), {}, format='json')
+        return resp, sent
+
+    def test_blank_company_portal_url_falls_back_to_the_company_login_page(self):
+        resp, sent = self._send()
+        self.assertEqual(resp.status_code, 200, resp.data)
+        url = sent.call_args.kwargs['context']['portal_url']
+        self.assertEqual(url, f'https://hrms.example.test/login?company_code={TEST_COMPANY_CODE}')
+        self.assertNotIn('nora', url)                                   # no personal data in the link
+
+    def _company(self, portal_url):
+        from apps.accounts.models import Company
+        Company.objects.update_or_create(pk=Company.objects.values_list('pk', flat=True).first(), defaults={
+            'company_name': 'Test Co', 'gstin': '', 'cin': '', 'pan': '', 'tan': '', 'address': 'A',
+            'city': 'C', 'state': 'S', 'pin_code': '560001', 'portal_url': portal_url})
+
+    def test_company_portal_url_wins_when_set(self):
+        self._company('https://careers.example.test/portal/')
+        resp, sent = self._send()
+        self.assertEqual(resp.status_code, 200, resp.data)
+        self.assertEqual(sent.call_args.kwargs['context']['portal_url'], 'https://careers.example.test/portal')
+
+    @override_settings(FRONTEND_URL='http://localhost:3000')
+    def test_no_usable_link_refuses_and_creates_nothing(self):
+        resp, sent = self._send()
+        self.assertEqual(resp.status_code, 400)
+        self.assertIn('portal link is not configured', resp.data['message'])
+        sent.assert_not_called()
+        self.assertFalse(User.objects.filter(email__iexact='nora@cand.test').exists())
+        self.c_north.refresh_from_db()
+        self.assertEqual((self.c_north.status, self.c_north.portal_credentials_sent),
+                         (Candidate.STATUS_SELECTED, False))
+
+    def test_resend_without_usable_link_keeps_the_current_password(self):
+        resp, _ = self._send()
+        self.assertEqual(resp.status_code, 200, resp.data)
+        portal_user = User.objects.get(email__iexact='nora@cand.test')
+        old_hash = portal_user.password
+        with override_settings(FRONTEND_URL='http://127.0.0.1:3000'):
+            resp, sent = self._send('candidate-resend-portal-login')
+        self.assertEqual(resp.status_code, 400)
+        sent.assert_not_called()
+        portal_user.refresh_from_db()
+        self.assertEqual(portal_user.password, old_hash)
+
+    def test_link_helper_paths_and_unusable_values(self):
+        from core.template_context import onboarding_portal_url
+        self.assertEqual(onboarding_portal_url(path='/onboarding/assessments'),
+                         'https://hrms.example.test/onboarding/assessments')
+        self._company('http://localhost:3000')                           # unusable custom value -> fallback
+        self.assertTrue(onboarding_portal_url().startswith('https://hrms.example.test/login?company_code='))
+        with override_settings(FRONTEND_URL=''):
+            self.assertEqual(onboarding_portal_url(), '')
+
+    def test_template_migration_links_only_the_default_cell(self):
+        import importlib
+        from apps.accounts.models import EmailTemplate
+        mig = importlib.import_module('apps.accounts.migrations.0109_portal_invite_clickable_link')
+        from django.apps import apps as django_apps
+        tpl, _ = EmailTemplate.objects.update_or_create(name='portal_invite', defaults={
+            'display_name': 'Portal Login Invitation', 'subject': 'S', 'is_active': True,
+            'body': f'<table><tr>{mig.PLAIN_CELL}</tr></table>'})
+        mig.make_link(django_apps, mock.Mock())
+        tpl.refresh_from_db()
+        self.assertIn('<a href="{portal_url}"', tpl.body)
+        mig.make_link(django_apps, mock.Mock())                       # idempotent
+        tpl.refresh_from_db()
+        self.assertEqual(tpl.body.count('<a href="{portal_url}"'), 1)
+        custom = '<p>Visit {portal_url} to start.</p>'
+        EmailTemplate.objects.filter(pk=tpl.pk).update(body=custom)
+        mig.make_link(django_apps, mock.Mock())                       # customised: untouched
+        tpl.refresh_from_db()
+        self.assertEqual(tpl.body, custom)
+
+
+# Production has FRONTEND_URL set to its public address; local .env files usually point at localhost.
+@override_settings(FRONTEND_URL='https://hrms.example.test')
 class PortalLoginTests(RecruitmentPhase1Base):
     SEND = 'apps.recruitment.views.send_template_email'
 

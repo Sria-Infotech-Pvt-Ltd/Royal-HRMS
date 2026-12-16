@@ -38,12 +38,13 @@ type CompanyData = {
   pin_code:       string;
   website:        string;
   official_phone: string;
+  portal_url:     string;
   updated_at?:    string;
 };
 
 type FieldErrors = Partial<Record<
   'company_name' | 'gstin' | 'cin' | 'pan' | 'tan' |
-  'address' | 'city' | 'state' | 'pin_code' | 'website' | 'official_phone',
+  'address' | 'city' | 'state' | 'pin_code' | 'website' | 'official_phone' | 'portal_url',
   string
 >>;
 
@@ -51,7 +52,7 @@ const EMPTY: CompanyData = {
   company_name: "", trade_name: "",
   gstin: "", cin: "", pan: "", tan: "",
   address: "", city: "", state: "", pin_code: "",
-  website: "", official_phone: "",
+  website: "", official_phone: "", portal_url: "",
 };
 
 // ─── Validators ───────────────────────────────────────────────────────────────
@@ -82,6 +83,8 @@ function validate(f: CompanyData): FieldErrors {
   if (f.website && !f.website.startsWith("http://") && !f.website.startsWith("https://"))
                                                            e.website        = "Must start with http:// or https://.";
   if (f.official_phone && !PHONE_RE.test(f.official_phone)) e.official_phone = "Enter a valid phone number.";
+  if (f.portal_url && !/^https?:\/\/[^\s/]+/.test(f.portal_url.trim()))
+                                                           e.portal_url     = "Must be a full address starting with http:// or https://.";
   return e;
 }
 
@@ -136,6 +139,7 @@ export default function CompanyInfoPage() {
             pin_code:       d.pin_code       ?? "",
             website:        d.website        ?? "",
             official_phone: d.official_phone ?? "",
+            portal_url:     d.portal_url     ?? "",
             logo_url:       d.logo_url       ?? null,
           });
           if (d.updated_at) setSavedAt(d.updated_at);
@@ -206,6 +210,7 @@ export default function CompanyInfoPage() {
       fd.append("pin_code",       form.pin_code.trim());
       fd.append("website",        form.website.trim());
       fd.append("official_phone", form.official_phone.trim());
+      fd.append("portal_url",     form.portal_url.trim());
 
       if (logoFile) {
         fd.append("logo", logoFile);
@@ -511,6 +516,22 @@ export default function CompanyInfoPage() {
               type="tel"
             />
             {errors.official_phone && <div className="field-error-msg">{errors.official_phone}</div>}
+          </div>
+          <div className="field-group">
+            <label className="field-label">Onboarding Portal URL</label>
+            <input
+              className={`field-input${errors.portal_url ? " field-error" : ""}`}
+              value={form.portal_url}
+              onChange={e => handleField("portal_url", e.target.value)}
+              placeholder="Leave blank to use this application's login page"
+              type="url"
+            />
+            {errors.portal_url
+              ? <div className="field-error-msg">{errors.portal_url}</div>
+              : <div style={{ fontSize: 12, color: "var(--on-variant)", marginTop: 4 }}>
+                  Link sent in onboarding emails. When blank, emails link to this application&apos;s login page
+                  with your Company ID filled in.
+                </div>}
           </div>
         </div>
       </div>

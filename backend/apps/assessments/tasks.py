@@ -17,6 +17,8 @@ import logging
 
 from celery import shared_task
 
+from core.template_context import onboarding_portal_url
+
 logger = logging.getLogger(__name__)
 
 # How far ahead of an assignment's deadline to send the one-time reminder.
@@ -60,7 +62,7 @@ def send_assessment_assignment_emails_task(self, schema_name: str, assignment_id
 
         company      = Company.objects.first()
         company_name = company.company_name if company else ''
-        portal_url   = (company.portal_url if company else '') or ''
+        portal_url   = onboarding_portal_url(company)
 
         attempted = 0
         skipped   = 0
@@ -150,7 +152,7 @@ def send_assessment_deadline_reminders(self):
 
         company      = Company.objects.first()
         company_name = company.company_name if company else ''
-        portal_url   = (company.portal_url if company else '') or ''
+        portal_url   = onboarding_portal_url(company)
 
         reminded_ids = []
         for assignment in pending:
