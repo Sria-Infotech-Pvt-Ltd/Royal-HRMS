@@ -123,12 +123,12 @@ export default function PayrollConfigPage() {
       )}
 
       {/* Tabs */}
-      <div className="flex gap-1 mb-5 p-1 rounded-xl w-fit" style={{ background: "var(--bg-mid)" }}>
+      <div className="flex gap-1 mb-5 p-1 rounded-xl w-fit max-w-full overflow-x-auto" style={{ background: "var(--bg-mid)" }}>
         {TABS.map(tabItem => (
           <button
             key={tabItem.id}
             onClick={() => setTab(tabItem.id)}
-            className={`flex items-center gap-2 px-4 py-2 rounded-lg text-[13px] font-medium transition-all ${
+            className={`flex shrink-0 items-center gap-2 whitespace-nowrap px-4 py-2 rounded-lg text-[13px] font-medium transition-all ${
               tab === tabItem.id
                 ? "bg-[var(--surface)] text-[var(--primary)] shadow font-semibold"
                 : "text-[var(--on-variant)] hover:text-[var(--on-bg)]"

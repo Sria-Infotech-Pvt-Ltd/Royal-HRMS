@@ -79,6 +79,8 @@ main, .page, .cand-page, .info-wrap { min-width: 0; max-width: 100%; }
   /* Announcement filter chips: long names wrap inside their own chip instead of overlapping the next one */
   .ann-filter-bar .btn { white-space: normal; text-align: center; line-height: 1.2; min-width: 0; flex: 1 1 calc(33% - 8px); padding-inline: 8px; }
   /* HR home KPI tiles: labels wrap instead of being cut to "Total Empl…" */
+}
+@media (max-width: 1100px) {
   [class*="tileLabel"] { white-space: normal !important; overflow: visible !important; text-overflow: clip !important; }
 }
 
