@@ -5,8 +5,8 @@ import clientApi from "@/lib/clientApi";
 import { API } from "@/lib/api/endpoints";
 import { useCurrentUser } from "@/hooks/useCurrentUser";
 import { getEffectiveBranch, isUnrestrictedUser } from "@/lib/auth";
-import { NAME_RE, POSITION_RE, sanitizeName, sanitizePosition, todayDateString } from "@/lib/candidateValidation";
-import { Branch, Candidate, InterviewMode, MODE_LABELS, RECRUITMENT_API } from "./_data";
+import { NAME_RE, POSITION_RE, sanitizeName, sanitizePosition } from "@/lib/candidateValidation";
+import { Branch, Candidate, InterviewMode, interviewSchedulePassed, istNow, MODE_LABELS, RECRUITMENT_API } from "./_data";
 import Modal from "@/components/Modal";
 
 interface Props {
@@ -19,13 +19,16 @@ interface Props {
 interface PickerEmployee { uuid: string; id: string; full_name: string }
 
 const MODE_OPTIONS: InterviewMode[] = ["in_person", "video_call", "phone"];
-const todayStr = todayDateString();
 
 export function EditCandidateModal({ candidate, branches, onClose, onSaved }: Props) {
   const user            = useCurrentUser();
   const unrestricted    = isUnrestrictedUser(user);
   const effectiveBranch = getEffectiveBranch(user);
   const myBranch        = branches.find(b => b.branch_name === effectiveBranch);
+  const todayStr        = istNow().date;
+  // An existing schedule may be corrected to when the interview actually happened (backend:
+  // CandidateUpdateSerializer.validate_interview_date); a new one cannot start in the past.
+  const correcting      = !!candidate.interview_date;
 
   const [name,           setName]           = useState<string>(candidate.name);
   const [positionApplied,setPositionApplied]= useState<string>(candidate.position_applied);
@@ -42,6 +45,9 @@ export function EditCandidateModal({ candidate, branches, onClose, onSaved }: Pr
     candidate.interview_date ? candidate.interview_date.slice(0, 16) : ""
   );
   const [interviewTime,  setInterviewTime]  = useState<string>(candidate.interview_time ?? "");
+  const scheduleChanged = interviewDate.slice(0, 10) !== (candidate.interview_date ?? "").slice(0, 10)
+    || interviewTime !== (candidate.interview_time ?? "");
+  const schedulePassed  = interviewSchedulePassed(interviewDate.slice(0, 10) || null, interviewTime || null);
   const [interviewMode,  setInterviewMode]  = useState<InterviewMode>(candidate.interview_mode ?? "in_person");
   const [meetingLink,    setMeetingLink]    = useState<string>(candidate.meeting_link ?? "");
   const [interviewer,    setInterviewer]    = useState<string>(candidate.interviewer ?? "");
@@ -84,8 +90,7 @@ export function EditCandidateModal({ candidate, branches, onClose, onSaved }: Pr
       return;
     }
     const formattedDate     = interviewDate ? interviewDate.slice(0, 10) : "";
-    const originalDate      = candidate.interview_date ? candidate.interview_date.slice(0, 10) : "";
-    if (formattedDate && formattedDate < todayStr && formattedDate !== originalDate) {
+    if (!correcting && formattedDate && formattedDate < todayStr) {
       setError("Interview date cannot be in the past.");
       return;
     }
@@ -185,13 +190,18 @@ export function EditCandidateModal({ candidate, branches, onClose, onSaved }: Pr
             <div className="field-group">
               <label className="field-label">Interview Date</label>
               <input type="date" className="field-input"
-                min={todayStr}
+                min={correcting ? undefined : todayStr}
                 value={interviewDate.slice(0, 10)}
                 onChange={e => setInterviewDate(e.target.value)}
                 suppressHydrationWarning />
-              {interviewDate && !candidate.interview_date && (
+              {interviewDate && !candidate.interview_date && !schedulePassed && (
                 <p style={{ fontSize: 11, color: "var(--info, #0284c7)", marginTop: 5, display: "flex", alignItems: "center", gap: 5 }}>
                   <i className="ti ti-mail" /> An interview invitation email will be sent to the candidate.
+                </p>
+              )}
+              {scheduleChanged && schedulePassed && (
+                <p style={{ fontSize: 11, color: "var(--on-variant)", marginTop: 5, display: "flex", alignItems: "center", gap: 5 }}>
+                  <i className="ti ti-info-circle" /> This time has already passed, so no invitation email will be sent.
                 </p>
               )}
             </div>

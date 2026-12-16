@@ -379,10 +379,10 @@ class CandidateUpdateSerializer(serializers.ModelSerializer):
         return value
 
     def validate_interview_date(self, value):
-        # Only a NEW date must not be in the past: re-saving a candidate whose interview already
-        # happened (e.g. to correct the name or phone) keeps its date and must not be refused.
-        unchanged = self.instance is not None and value == self.instance.interview_date
-        if value and not unchanged and value < timezone.localdate():
+        # Only scheduling a NEW interview must not be in the past. Once a schedule exists, HR may
+        # correct it to when the interview actually happened (e.g. held earlier than planned).
+        correcting = self.instance is not None and self.instance.interview_date is not None
+        if value and not correcting and value < timezone.localdate():
             raise serializers.ValidationError('Interview date cannot be in the past.')
         return value
 

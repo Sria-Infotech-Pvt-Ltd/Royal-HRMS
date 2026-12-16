@@ -131,6 +131,7 @@ class HRDecisionAssessmentAssignmentTests(TestCase):
 # ─── Phase 1 workflow fixes ───────────────────────────────────────────────────
 
 import datetime  # noqa: E402
+from zoneinfo import ZoneInfo  # noqa: E402
 from unittest import mock  # noqa: E402
 
 from django.core.files.uploadedfile import SimpleUploadedFile  # noqa: E402
@@ -246,6 +247,9 @@ class BulkImportScopeTests(RecruitmentPhase1Base):
 
 class StatusAndInterviewEmailTests(RecruitmentPhase1Base):
     def test_same_status_is_refused_so_no_duplicate_email(self):
+        # Selection needs an interview that has taken place.
+        Candidate.objects.filter(pk=self.c_north.pk).update(
+            interview_date=timezone.localdate() - datetime.timedelta(days=1))
         cl = self.api(self.admin)
         url = reverse('candidate-status', args=[self.c_north.pk])
         with mock.patch('apps.recruitment.views._send_candidate_email',
@@ -297,11 +301,107 @@ class StatusAndInterviewEmailTests(RecruitmentPhase1Base):
         self.assertEqual(resp.status_code, 200, resp.data)
         self.c_north.refresh_from_db()
         self.assertEqual(self.c_north.name, 'Nora Corrected')
+        # An existing schedule may be corrected to when the interview actually happened.
         other_past = (past - datetime.timedelta(days=1)).isoformat()
         resp = cl.patch(reverse('candidate-detail', args=[self.c_north.pk]),
                         {'name': 'Nora Corrected', 'position_applied': 'Engineer', 'interview_date': other_past},
                         format='json')
+        self.assertEqual(resp.status_code, 200, resp.data)
+
+    def test_new_interview_cannot_be_scheduled_in_the_past(self):
+        past = (timezone.localdate() - datetime.timedelta(days=1)).isoformat()
+        resp, queued = self._edit_date(self.c_north, past)
         self.assertGreaterEqual(resp.status_code, 400)
+        self.c_north.refresh_from_db()
+        self.assertIsNone(self.c_north.interview_date)
+        queued.assert_not_called()
+
+    def test_correcting_to_a_past_schedule_sends_no_invitation(self):
+        Candidate.objects.filter(pk=self.c_north.pk).update(
+            interview_date=timezone.localdate() + datetime.timedelta(days=3))
+        self.c_north.refresh_from_db()
+        past = (timezone.localdate() - datetime.timedelta(days=1)).isoformat()
+        resp, queued = self._edit_date(self.c_north, past)
+        self.assertEqual(resp.status_code, 200, resp.data)
+        queued.assert_not_called()
+        self.c_north.refresh_from_db()
+        self.assertEqual(self.c_north.status, Candidate.STATUS_SCREENING)  # status is not changed by the edit
+
+
+class InterviewNotYetHeldTests(RecruitmentPhase1Base):
+    """Interview Done / Selected need an interview that has taken place (IST)."""
+
+    # 2026-03-10 12:00 IST
+    NOW = datetime.datetime(2026, 3, 10, 6, 30, tzinfo=datetime.timezone.utc)
+    TODAY = datetime.date(2026, 3, 10)
+
+    def _set(self, status, date=None, time=None):
+        url = reverse('candidate-status', args=[self.c_north.pk])
+        Candidate.objects.filter(pk=self.c_north.pk).update(interview_date=date, interview_time=time)
+        cl = self.api(self.admin)
+        now_ist = self.NOW.astimezone(ZoneInfo('Asia/Kolkata'))
+        with mock.patch('apps.recruitment.views._interview_now', return_value=now_ist), \
+                mock.patch('apps.recruitment.views._send_candidate_email',
+                           return_value=CandidateEmail.STATUS_SENT) as send:
+            resp = cl.patch(url, {'status': status}, format='json')
+        return resp, send
+
+    def _assert_blocked(self, resp, send):
+        self.assertEqual(resp.status_code, 400, resp.data)
+        self.assertEqual(resp.data['data']['code'], 'interview_not_yet_held')
+        send.assert_not_called()
+        self.c_north.refresh_from_db()
+        self.assertEqual(self.c_north.status, Candidate.STATUS_SCREENING)
+        self.assertFalse(CandidateLog.objects.filter(candidate=self.c_north).exists())
+
+    def test_future_or_missing_schedule_blocks_done_and_selected(self):
+        cases = [
+            (None, None),                                          # nothing recorded
+            (self.TODAY + datetime.timedelta(days=1), None),       # tomorrow
+            (self.TODAY, datetime.time(12, 30)),                   # later today (IST)
+        ]
+        for date, time in cases:
+            for status in (Candidate.STATUS_INTERVIEW_DONE, Candidate.STATUS_SELECTED):
+                with self.subTest(date=date, time=time, status=status):
+                    self._assert_blocked(*self._set(status, date, time))
+
+    def test_error_carries_only_the_candidates_own_schedule(self):
+        resp, _ = self._set(Candidate.STATUS_INTERVIEW_DONE, self.TODAY + datetime.timedelta(days=2),
+                            datetime.time(15, 0))
+        self.assertEqual(resp.data['data'], {'code': 'interview_not_yet_held',
+                                             'interview_date': '2026-03-12', 'interview_time': '15:00'})
+
+    def test_held_interview_allows_done_and_selected(self):
+        cases = [
+            (self.TODAY, datetime.time(11, 0)),                    # earlier today (IST)
+            (self.TODAY, datetime.time(12, 0)),                    # exactly now
+            (self.TODAY, None),                                    # today, no time recorded
+            (self.TODAY - datetime.timedelta(days=1), None),       # yesterday
+        ]
+        for date, time in cases:
+            for status in (Candidate.STATUS_INTERVIEW_DONE, Candidate.STATUS_SELECTED):
+                with self.subTest(date=date, time=time, status=status):
+                    Candidate.objects.filter(pk=self.c_north.pk).update(status=Candidate.STATUS_SCREENING)
+                    resp, _ = self._set(status, date, time)
+                    self.assertEqual(resp.status_code, 200, resp.data)
+
+    def test_utc_date_differs_from_ist_date(self):
+        # 2026-03-10 20:00 UTC is already 2026-03-11 01:30 IST: an interview on the 11th at 01:00 has happened.
+        self.NOW = datetime.datetime(2026, 3, 10, 20, 0, tzinfo=datetime.timezone.utc)
+        resp, _ = self._set(Candidate.STATUS_INTERVIEW_DONE, datetime.date(2026, 3, 11), datetime.time(1, 0))
+        self.assertEqual(resp.status_code, 200, resp.data)
+
+    def test_other_statuses_ignore_the_schedule(self):
+        for status in (Candidate.STATUS_REJECTED, Candidate.STATUS_PENDING, Candidate.STATUS_SCREENING):
+            with self.subTest(status=status):
+                Candidate.objects.filter(pk=self.c_north.pk).update(status=Candidate.STATUS_INTERVIEW_SCHEDULED)
+                resp, _ = self._set(status, self.TODAY + datetime.timedelta(days=5), None)
+                self.assertEqual(resp.status_code, 200, resp.data)
+
+    def test_branch_scope_is_checked_before_the_schedule(self):
+        url = reverse('candidate-status', args=[self.c_south.pk])
+        resp = self.api(self.hr).patch(url, {'status': Candidate.STATUS_INTERVIEW_DONE}, format='json')
+        self.assertEqual(resp.status_code, 403)
 
 
 class PortalLoginTests(RecruitmentPhase1Base):

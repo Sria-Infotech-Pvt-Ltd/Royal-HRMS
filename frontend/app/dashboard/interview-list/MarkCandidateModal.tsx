@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import Modal from "@/components/Modal";
 import { API } from "@/lib/api/endpoints";
 import { buildEmailPreview, CompanyInfo, renderTemplateVars } from "@/lib/emailPreview";
-import { Candidate, EmailTemplate, MODE_LABELS, RECRUITMENT_API } from "./_data";
+import { Candidate, EmailTemplate, InterviewSchedule, MODE_LABELS, notYetHeldSchedule, RECRUITMENT_API } from "./_data";
 import clientApi from "@/lib/clientApi";
 
 interface Props {
@@ -12,9 +12,11 @@ interface Props {
   targetStatus: "selected" | "rejected";
   onClose:      () => void;
   onConfirmed:  (updated: Candidate) => void;
+  /** Server refused because the interview is not recorded or still ahead. */
+  onNotYetHeld?: (schedule: InterviewSchedule) => void;
 }
 
-export function MarkCandidateModal({ candidate, targetStatus, onClose, onConfirmed }: Props) {
+export function MarkCandidateModal({ candidate, targetStatus, onClose, onConfirmed, onNotYetHeld }: Props) {
   const isSelect = targetStatus === "selected";
 
   const [remarks,          setRemarks]          = useState("");
@@ -124,6 +126,11 @@ export function MarkCandidateModal({ candidate, targetStatus, onClose, onConfirm
 
       onConfirmed(res.data.data);
     } catch (e: unknown) {
+      const schedule = notYetHeldSchedule(e);
+      if (schedule && onNotYetHeld) {
+        onNotYetHeld(schedule);
+        return;
+      }
       const msg = (e as { response?: { data?: { message?: string } } })?.response?.data?.message;
       setApiError(msg || "Action failed.");
     } finally {

@@ -16,7 +16,11 @@ import {
   RecruitmentStats,
   fmtDate,
   initials,
+  InterviewSchedule,
+  interviewNotYetHeld,
+  interviewSchedulePassed,
   MODE_LABELS,
+  notYetHeldSchedule,
 } from "./_data";
 import { AddCandidateModal }          from "./AddCandidateModal";
 import { MarkCandidateModal }         from "./MarkCandidateModal";
@@ -51,12 +55,14 @@ function StatusDropdown({
   choices,
   onChanged,
   onMarkRequest,
+  onNotYetHeld,
   onError,
 }: {
   candidate: Candidate;
   choices: { value: CandidateStatus; label: string }[];
   onChanged: (updated: Candidate) => void;
   onMarkRequest: (candidate: Candidate, targetStatus: "selected" | "rejected") => void;
+  onNotYetHeld: (candidate: Candidate, targetStatus: CandidateStatus) => void;
   onError: (message: string) => void;
 }) {
   const [updating, setUpdating] = useState(false);
@@ -71,6 +77,13 @@ function StatusDropdown({
 
   async function handleChange(newStatus: CandidateStatus) {
     if (newStatus === candidate.status) return;
+    // Interview Done / Selected need an interview that has taken place — the select stays on
+    // the saved status while the popup offers to correct the schedule.
+    if ((newStatus === "interview_done" || newStatus === "selected")
+        && interviewNotYetHeld(candidate.interview_date, candidate.interview_time)) {
+      onNotYetHeld(candidate, newStatus);
+      return;
+    }
     // selected / rejected go through the modal (email template + preview)
     if (newStatus === "selected" || newStatus === "rejected") {
       onMarkRequest(candidate, newStatus);
@@ -81,6 +94,11 @@ function StatusDropdown({
       const res = await RECRUITMENT_API.setStatus(candidate.id, { status: newStatus });
       onChanged(res.data?.data ?? { ...candidate, status: newStatus });
     } catch (err: unknown) {
+      const schedule = notYetHeldSchedule(err);
+      if (schedule) {
+        onNotYetHeld({ ...candidate, ...schedule }, newStatus);
+        return;
+      }
       onError((err as { response?: { data?: { message?: string } } })?.response?.data?.message
         ?? "The status could not be changed. Please try again.");
     } finally {
@@ -259,6 +277,24 @@ export default function InterviewListPage() {
     } finally {
       setSendingPortal(null);
     }
+  }
+
+  // Interview Done / Selected refused because the interview is not recorded or still ahead.
+  // Cancel leaves the status as it is; the other button opens the existing edit modal.
+  function promptInterviewNotHeld(c: Candidate, target: CandidateStatus) {
+    const label = STATUS_META[target]?.label ?? target;
+    confirm({
+      title: "Interview not yet completed",
+      confirmLabel: "Edit Interview Details",
+      message: c.interview_date
+        ? <>The interview with <b>{c.name}</b> is scheduled for{" "}
+            <b>{fmtDate(c.interview_date)}{c.interview_time ? `, ${c.interview_time.slice(0, 5)}` : ""} (IST)</b>.
+            It can be marked <b>{label}</b> once it has taken place. If it was held earlier,
+            update the interview date and time first.</>
+        : <>No interview date is recorded for <b>{c.name}</b>. Add the interview details
+            before marking the candidate <b>{label}</b>.</>,
+      action: () => setEditTarget(c),
+    });
   }
 
   function confirmResend(c: Candidate) {
@@ -501,6 +537,7 @@ export default function InterviewListPage() {
                             choices={statusChoices}
                             onChanged={onStatusChanged}
                             onMarkRequest={(cand, status) => setMarkData({ candidate: cand, targetStatus: status })}
+                            onNotYetHeld={promptInterviewNotHeld}
                             onError={msg => { setPortalMsg(null); setPortalErr(msg); }}
                           />
                         )}
@@ -625,6 +662,12 @@ export default function InterviewListPage() {
           targetStatus={markData.targetStatus}
           onClose={() => setMarkData(null)}
           onConfirmed={onStatusChanged}
+          onNotYetHeld={(schedule: InterviewSchedule) => {
+            const target = markData.targetStatus;
+            const cand = { ...markData.candidate, ...schedule };
+            setMarkData(null);
+            promptInterviewNotHeld(cand, target);
+          }}
         />
       )}
       {logsFor && <LogsModal candidate={logsFor} onClose={() => setLogsFor(null)} />}
@@ -638,7 +681,8 @@ export default function InterviewListPage() {
             const nowHasDate = !!updated.interview_date;
             setCandidates(prev => prev.map(c => c.id === updated.id ? updated : c));
             setEditTarget(null);
-            if (!hadDate && nowHasDate) {
+            // No invitation goes out for a schedule that has already passed.
+            if (!hadDate && nowHasDate && !interviewSchedulePassed(updated.interview_date, updated.interview_time)) {
               showToast("Interview details saved. Invitation email sent to candidate.", "success");
             } else {
               showToast("Interview details updated.", "success");

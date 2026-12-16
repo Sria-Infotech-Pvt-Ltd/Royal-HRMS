@@ -9,6 +9,7 @@ from decimal import Decimal, InvalidOperation
 from django.core.paginator import Paginator
 from django.db import transaction
 from django.db.models import Count, Q
+from django.utils import timezone
 from django.http import HttpResponse
 from rest_framework import status
 from rest_framework.parsers import MultiPartParser
@@ -322,6 +323,38 @@ def _advance_status_on_interview_scheduled(candidate):
         candidate.save(update_fields=['status'])
 
 
+# interview_date / interview_time are naive values in IST (see _build_interview_ics).
+_INTERVIEW_TZ = 'Asia/Kolkata'
+
+
+def _interview_now():
+    from zoneinfo import ZoneInfo
+    return timezone.now().astimezone(ZoneInfo(_INTERVIEW_TZ))
+
+
+def _interview_not_yet_held(candidate):
+    """
+    True when no interview is recorded, or its date / time is still ahead (IST).
+    A date of today with no time counts as held — there is nothing to compare against.
+    """
+    if not candidate.interview_date:
+        return True
+    now = _interview_now()
+    if candidate.interview_date != now.date():
+        return candidate.interview_date > now.date()
+    return candidate.interview_time is not None and candidate.interview_time > now.time()
+
+
+def _interview_schedule_passed(candidate):
+    """True when the recorded interview date / time is already behind us (IST)."""
+    if not candidate.interview_date:
+        return False
+    now = _interview_now()
+    if candidate.interview_date != now.date():
+        return candidate.interview_date < now.date()
+    return candidate.interview_time is not None and candidate.interview_time <= now.time()
+
+
 def _fire_interview_date_emails_if_needed(candidate, old_interview_date, old_interview_time=None, old_meeting_link=None):
     """
     Fire interview scheduled emails when interview_date, interview_time, or
@@ -342,6 +375,10 @@ def _fire_interview_date_emails_if_needed(candidate, old_interview_date, old_int
         and old_meeting_link == candidate.meeting_link
     )
     if unchanged:
+        return
+    # A correction recording when an interview already took place — inviting the candidate
+    # to it now would be wrong.
+    if _interview_schedule_passed(candidate):
         return
 
     from django.db import connection
@@ -717,6 +754,19 @@ class CandidateStatusView(APIView):
         # Re-saving the same status would re-send the selection / rejection email.
         if new_status == candidate.status:
             return error(f'{candidate.name} is already {candidate.get_status_display()}.')
+        # An interview that is not recorded, or still ahead, cannot be marked done or decided on.
+        # The frontend shows the same check; `code` lets it offer "Edit Interview Details".
+        if (new_status in (Candidate.STATUS_INTERVIEW_DONE, Candidate.STATUS_SELECTED)
+                and _interview_not_yet_held(candidate)):
+            message = ('No interview date is recorded for this candidate. Add the interview details first.'
+                       if not candidate.interview_date else
+                       'The scheduled interview has not taken place yet. If it was held earlier, '
+                       'update the interview date and time first.')
+            return error(message, data={
+                'code':           'interview_not_yet_held',
+                'interview_date': candidate.interview_date.isoformat() if candidate.interview_date else None,
+                'interview_time': candidate.interview_time.strftime('%H:%M') if candidate.interview_time else None,
+            })
 
         remarks    = request.data.get('remarks', '')
         actor_name = request.user.full_name or request.user.email

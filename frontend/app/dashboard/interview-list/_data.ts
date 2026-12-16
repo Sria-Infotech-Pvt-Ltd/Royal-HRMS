@@ -182,6 +182,53 @@ export function fmtDateTime(iso: string): string {
   });
 }
 
+// ─── Interview timing ─────────────────────────────────────────────────────────
+// interview_date / interview_time are IST values; these mirror the backend's
+// _interview_not_yet_held / _interview_schedule_passed (recruitment/views.py),
+// which stay the final check.
+
+const IST_FORMAT = new Intl.DateTimeFormat("en-CA", {
+  timeZone: "Asia/Kolkata", year: "numeric", month: "2-digit", day: "2-digit",
+  hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23",
+});
+
+/** Current IST date ("YYYY-MM-DD") and time ("HH:MM:SS"). */
+export function istNow(now: Date = new Date()): { date: string; time: string } {
+  const p = Object.fromEntries(IST_FORMAT.formatToParts(now).map(x => [x.type, x.value]));
+  return { date: `${p.year}-${p.month}-${p.day}`, time: `${p.hour}:${p.minute}:${p.second}` };
+}
+
+const fullTime = (t: string) => (t.length === 5 ? `${t}:00` : t.slice(0, 8));
+
+/** No interview recorded, or it is still ahead. A date of today with no time counts as held. */
+export function interviewNotYetHeld(date: string | null, time: string | null, now?: Date): boolean {
+  if (!date) return true;
+  const ist = istNow(now);
+  const d = date.slice(0, 10);
+  if (d !== ist.date) return d > ist.date;
+  return !!time && fullTime(time) > ist.time;
+}
+
+/** The recorded interview date / time is already behind us — no invitation email goes out. */
+export function interviewSchedulePassed(date: string | null, time: string | null, now?: Date): boolean {
+  if (!date) return false;
+  const ist = istNow(now);
+  const d = date.slice(0, 10);
+  if (d !== ist.date) return d < ist.date;
+  return !!time && fullTime(time) <= ist.time;
+}
+
+export type InterviewSchedule = Pick<Candidate, "interview_date" | "interview_time">;
+
+/** The schedule from a status change refused with code "interview_not_yet_held", else null. */
+export function notYetHeldSchedule(err: unknown): InterviewSchedule | null {
+  const data = (err as { response?: { data?: { data?: { code?: string } & InterviewSchedule } } })
+    ?.response?.data?.data;
+  return data?.code === "interview_not_yet_held"
+    ? { interview_date: data.interview_date ?? null, interview_time: data.interview_time ?? null }
+    : null;
+}
+
 export function initials(name: string): string {
   return name.split(" ").map(w => w[0]).join("").toUpperCase().slice(0, 2);
 }
