@@ -24,7 +24,7 @@ from apps.attendance.tests_face_templates import REGISTERED, FaceUpgradeTestBase
 
 
 def _submit_payload(**extra) -> dict:
-    payload = {'face_embedding': REGISTERED, 'liveness_passed': True, 'consent_acknowledged': True}
+    payload = {'face_embedding': REGISTERED, 'liveness_passed': True, 'consent_acknowledged': True, 'consent_text_version': 'v2'}
     payload.update(extra)
     return payload
 

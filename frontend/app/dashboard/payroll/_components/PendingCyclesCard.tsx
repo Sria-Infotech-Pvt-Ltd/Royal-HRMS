@@ -26,7 +26,7 @@ export default function PendingCyclesCard({ pending, canResume, onResumeCycle, o
         <table>
           <thead>
             <tr>
-              <th>{t("Period")}</th><th>{t("Pay Date")}</th><th>{t("Status")}</th>
+              <th>{t("Period")}</th><th>{t("Branch")}</th><th>{t("Pay Date")}</th><th>{t("Status")}</th>
               <th>{t("L1 Approver")}</th><th>{t("Payslips")}</th><th />
             </tr>
           </thead>
@@ -35,6 +35,9 @@ export default function PendingCyclesCard({ pending, canResume, onResumeCycle, o
               <tr key={c.id} style={{ cursor: canResume ? "pointer" : "default" }} onClick={canResume ? () => onResumeCycle(c.id, c.status, c.cycle_start) : undefined}>
                 <td style={{ fontWeight: 600 }}>
                   {cyclePeriodLabel(c)}
+                </td>
+                <td style={{ fontSize: 13, color: "var(--on-variant)", whiteSpace: "nowrap" }}>
+                  <i className="ti ti-building" aria-hidden="true" style={{ marginRight: 5 }} />{c.branch_name ?? t("All branches")}
                 </td>
                 <td>{formatDate(c.pay_date)}</td>
                 <td><span className={STATUS_BADGE[c.status] ?? "badge badge-neutral"}>{STATUS_LABEL[c.status] ? t(STATUS_LABEL[c.status]) : c.status}</span></td>

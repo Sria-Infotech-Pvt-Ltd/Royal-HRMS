@@ -4,9 +4,11 @@ import { useState, useEffect, useRef } from "react";
 import { useFetch } from "@/hooks/useFetch";
 import { useT } from "@/hooks/useI18n";
 import { API } from "@/lib/api/endpoints";
-import type { PayrollSettings } from "@/types/payroll";
+import type { PayrollCycle, PayrollEmployeeSelection, PayrollSettings } from "@/types/payroll";
+import { cyclePeriodLabel } from "./payrollDashboardShared";
 import PayrollPeriodStep      from "./PayrollPeriodStep";
 import ApprovalStep           from "./ApprovalStep";
+import PayrollEmployeesStep   from "./PayrollEmployeesStep";
 import EarningsDeductionsStep from "./EarningsDeductionsStep";
 import ReimbBonusesStep       from "./ReimbBonusesStep";
 import CalculationStep        from "./CalculationStep";
@@ -16,12 +18,13 @@ import PayslipsStep           from "./PayslipsStep";
 import BankTransferStep       from "./BankTransferStep";
 
 // Maps a cycle's backend status to the wizard step key to resume at.
+// attendance_approved opens at the employee list, to choose who is calculated.
 // payslips_generated opens at earnings (not validation) so the user can
 // review existing payslips and optionally recompute to include new employees.
 const STATUS_STEP_KEY: Record<string, string> = {
   draft:               "approval",
   attendance_pending:  "approval",
-  attendance_approved: "earnings",
+  attendance_approved: "employees",
   processing:          "calc",
   payslips_generated:  "earnings",
   query_window_open:   "payslips",
@@ -59,7 +62,13 @@ export default function RunPayrollWizard({
   const t = useT();
   const { data: settings } = useFetch<PayrollSettings>(API.payroll.settings);
   const [step,    setStep]    = useState(0);
+  // The furthest step reached, by key (indices shift when settings add the optional steps). Any step up to it can be
+  // opened again from the progress bar; a step beyond it only through its predecessor's Continue, which does its work.
+  const [furthestKey, setFurthestKey] = useState("period");
   const [cycleId, setCycleId] = useState<string | null>(initialCycleId ?? null);
+  // Chosen on the Employees step, used by Earn. & Deduct.'s first calculation. null until the employee list loads.
+  const [employeeSelection, setEmployeeSelection] = useState<PayrollEmployeeSelection | null>(null);
+  const { data: cycle } = useFetch<PayrollCycle>(cycleId ? API.payroll.cycle(cycleId) : null);
   const jumped = useRef(false);
 
   const showReimb = !!(settings?.enable_reimbursements || settings?.enable_bonuses);
@@ -69,6 +78,7 @@ export default function RunPayrollWizard({
   const STEPS: StepDef[] = [
     { key: "period",     label: "Period Setup",    icon: "ti-calendar"      },
     { key: "approval",   label: "Approval",        icon: "ti-user-check"    },
+    { key: "employees",  label: "Employees",       icon: "ti-users"         },
     { key: "earnings",   label: "Earn. & Deduct.", icon: "ti-cash"          },
     ...(showReimb ? [{ key: "reimb", label: "Reimb. & Bonuses", icon: "ti-gift" }] : []),
     { key: "calc",       label: "Calculation",     icon: "ti-calculator"    },
@@ -84,14 +94,24 @@ export default function RunPayrollWizard({
     const targetKey = STATUS_STEP_KEY[initialStatus];
     if (!targetKey) return;
     const idx = STEPS.findIndex(s => s.key === targetKey);
-    if (idx >= 0) setStep(idx);
+    if (idx >= 0) {
+      setStep(idx);
+      setFurthestKey(targetKey);
+    }
     jumped.current = true;
   // eslint-disable-next-line react-hooks/exhaustive-deps -- STEPS is derived from settings, already in deps
   }, [settings]);
 
   const currentKey = STEPS[step]?.key ?? "";
-  const next = () => setStep(s => Math.min(s + 1, STEPS.length - 1));
-  const back = () => setStep(s => Math.max(s - 1, 0));
+  const furthest = Math.max(step, STEPS.findIndex(s => s.key === furthestKey));
+
+  function goTo(idx: number) {
+    const target = Math.min(Math.max(idx, 0), STEPS.length - 1);
+    setStep(target);
+    if (target > furthest) setFurthestKey(STEPS[target].key);
+  }
+  const next = () => goTo(step + 1);
+  const back = () => goTo(step - 1);
 
   function handleCycleCreated(id: string) {
     setCycleId(id);
@@ -104,8 +124,15 @@ export default function RunPayrollWizard({
       <div className="card" style={{ marginBottom: 20 }}>
         <div style={{ padding: "16px 20px" }}>
           <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 4 }}>
-            <span style={{ fontSize: 13, fontWeight: 600, color: "var(--on-bg)" }}>
+            <span style={{ display: "flex", alignItems: "center", flexWrap: "wrap", gap: 10, fontSize: 13, fontWeight: 600, color: "var(--on-bg)" }}>
               {t("Step {current} of {total} — {label}", { current: step + 1, total: STEPS.length, label: t(STEPS[step]?.label ?? "") })}
+              {cycle && (
+                <span style={{ display: "inline-flex", alignItems: "center", gap: 6, fontSize: 12, fontWeight: 600, color: "var(--primary)", background: "var(--primary-c)", borderRadius: 99, padding: "3px 10px" }}>
+                  <i className="ti ti-calendar" aria-hidden="true" />{cyclePeriodLabel(cycle)}
+                  <span aria-hidden="true">·</span>
+                  <i className="ti ti-building" aria-hidden="true" />{cycle.branch_name ?? t("All branches")}
+                </span>
+              )}
             </span>
             <button className="btn btn-ghost btn-sm" onClick={onCancel}>
               <i className="ti ti-x" /> {t("Cancel")}
@@ -113,41 +140,52 @@ export default function RunPayrollWizard({
           </div>
 
           <div style={{ display: "flex", alignItems: "center", marginTop: 14, overflowX: "auto", paddingBottom: 4 }}>
-            {STEPS.map((s, idx) => (
+            {STEPS.map((s, idx) => {
+              const isCurrent = idx === step;
+              const isDone = idx < furthest && !isCurrent;   // passed with Continue: open it again any time
+              const isReachable = idx <= furthest;
+              return (
               <div key={s.key} style={{ display: "flex", alignItems: "center", flex: idx < STEPS.length - 1 ? 1 : "none", minWidth: 0 }}>
-                <div
-                  style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 5, cursor: idx <= step ? "pointer" : "default" }}
-                  onClick={() => idx <= step && setStep(idx)}
+                <button
+                  type="button"
+                  aria-disabled={!isReachable}
+                  aria-current={isCurrent ? "step" : undefined}
+                  title={isReachable ? undefined : t("Complete the earlier steps first.")}
+                  style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 5, background: "none", border: "none", padding: 0, cursor: isReachable && !isCurrent ? "pointer" : "default" }}
+                  onClick={() => isReachable && setStep(idx)}
                 >
                   <div style={{
                     width: 34, height: 34, borderRadius: "50%",
                     display: "flex", alignItems: "center", justifyContent: "center",
                     fontSize: 13, fontWeight: 600, flexShrink: 0,
-                    background: idx < step ? "var(--success)" : idx === step ? "var(--primary)" : "var(--bg-high)",
-                    color: idx <= step ? "#fff" : "var(--on-variant)",
-                    boxShadow: idx === step ? "0 0 0 3px color-mix(in srgb, var(--brand) 20%, transparent)" : "none",
+                    background: isCurrent ? "var(--primary)" : isDone ? "var(--success)" : "var(--bg-high)",
+                    color: isCurrent || isDone ? "#fff" : isReachable ? "var(--primary)" : "var(--on-variant)",
+                    // Reached but not finished yet (the person went back from it): outlined, still clickable.
+                    border: isReachable && !isCurrent && !isDone ? "2px solid var(--primary)" : "none",
+                    boxShadow: isCurrent ? "0 0 0 3px color-mix(in srgb, var(--brand) 20%, transparent)" : "none",
                     transition: "all 0.2s",
                   }}>
-                    {idx < step
+                    {isDone
                       ? <i className="ti ti-check" style={{ fontSize: 14 }} />
                       : <i className={`ti ${s.icon}`} style={{ fontSize: 13 }} />}
                   </div>
                   <span style={{
-                    fontSize: 10, whiteSpace: "nowrap", fontWeight: idx === step ? 600 : 400,
-                    color: idx === step ? "var(--primary)" : idx < step ? "var(--success)" : "var(--outline)",
+                    fontSize: 10, whiteSpace: "nowrap", fontWeight: isCurrent ? 600 : 400,
+                    color: isCurrent || (isReachable && !isDone) ? "var(--primary)" : isDone ? "var(--success)" : "var(--outline)",
                   }}>
                     {t(s.label)}
                   </span>
-                </div>
+                </button>
                 {idx < STEPS.length - 1 && (
                   <div style={{
                     flex: 1, height: 2, marginBottom: 18, marginLeft: 6, marginRight: 6,
-                    background: idx < step ? "var(--success)" : "var(--bg-high)",
+                    background: idx < furthest ? "var(--success)" : "var(--bg-high)",
                     borderRadius: 99, transition: "background 0.3s",
                   }} />
                 )}
               </div>
-            ))}
+              );
+            })}
           </div>
         </div>
       </div>
@@ -168,8 +206,17 @@ export default function RunPayrollWizard({
       {currentKey === "approval" && cycleId && (
         <ApprovalStep cycleId={cycleId} settings={settings} onNext={next} onBack={back} />
       )}
+      {currentKey === "employees" && cycleId && (
+        <PayrollEmployeesStep
+          cycleId={cycleId}
+          selection={employeeSelection}
+          onSelectionChange={setEmployeeSelection}
+          onNext={next}
+          onBack={back}
+        />
+      )}
       {currentKey === "earnings" && cycleId && (
-        <EarningsDeductionsStep cycleId={cycleId} onNext={next} onBack={back} />
+        <EarningsDeductionsStep cycleId={cycleId} selection={employeeSelection} onNext={next} onBack={back} />
       )}
       {currentKey === "reimb" && cycleId && settings && (
         <ReimbBonusesStep

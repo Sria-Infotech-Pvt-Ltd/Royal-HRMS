@@ -26,6 +26,7 @@ from apps.voice_commands.conversation import handle_transcript
 from apps.voice_commands.conversation_clock_in_face import continue_voice_clock_punch
 from apps.voice_commands.executor_attendance import _execute_punch
 from apps.voice_commands.executor_result import ExecutionResult
+from apps.voice_commands.tests.switches_off import assistant_switches_off
 
 _FACE = 'apps.voice_commands.conversation_clock_in_face'
 
@@ -381,3 +382,15 @@ class VoiceRequiresApprovedAndActiveRegistrationTests(FaceIdTestBase):
                 self._row(status=status, is_active=is_active)
                 self.assertEqual(active_registration(self.employee) is not None, valid)
                 self.assertEqual(FaceVerificationService._resolve_active_registration(self.employee) is not None, valid)
+
+
+# No database here: the AI assistant switches (stored in the database) read as off - see switches_off.py.
+_switches_patch = assistant_switches_off()
+
+
+def setUpModule():
+    _switches_patch.start()
+
+
+def tearDownModule():
+    _switches_patch.stop()

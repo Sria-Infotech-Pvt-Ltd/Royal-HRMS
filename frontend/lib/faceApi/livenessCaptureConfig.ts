@@ -5,6 +5,7 @@ import type { RefObject } from "react";
 import { faceapi } from "@/lib/faceApi/loadModels";
 import { DETECTOR_INPUT, FAST_DETECTOR_INPUT } from "@/lib/faceApi/camera";
 import { FACE_FLOW_V2 } from "@/lib/faceApi/flowConfig";
+import { FAR_DETECTOR_INPUT } from "@/lib/faceApi/farMode";
 import { flowParams } from "@/lib/faceApi/flowParams";
 import type { LivenessMode, LivenessTracker, TurnDirection } from "@/lib/faceApi/liveness";
 import type { CapturePurpose, CaptureTelemetry } from "@/lib/faceApi/telemetry";
@@ -46,6 +47,8 @@ export const LIVENESS_EXTENDED_TIMEOUT_MS = FLOW.livenessExtendedTimeoutMs;
 // loop may drop to FAST_DETECTOR_OPTIONS on a device without WebGL or with a low detection rate (see camera.ts).
 export const DETECTOR_OPTIONS = new faceapi.TinyFaceDetectorOptions({ inputSize: DETECTOR_INPUT, scoreThreshold: 0.5 });
 export const FAST_DETECTOR_OPTIONS = new faceapi.TinyFaceDetectorOptions({ inputSize: FAST_DETECTOR_INPUT, scoreThreshold: 0.5 });
+// Preview-only "far mode" (Full-detail switch): a bigger input that still finds a small, distant face (farMode.ts).
+export const FAR_DETECTOR_OPTIONS = new faceapi.TinyFaceDetectorOptions({ inputSize: FAR_DETECTOR_INPUT, scoreThreshold: 0.5 });
 // Captured frames wider than this are downscaled before CLAHE + detection (a 640x480 camera is never touched).
 export const CAPTURE_MAX_FRAME_WIDTH = 800;
 // Detections per second are sampled over this many frames - for telemetry only (no behaviour changes).

@@ -108,6 +108,12 @@ CODE_DEFINED_PERMISSIONS = [
         'and a manager with no branch can act on nobody.',
         True,
     ),
+    (
+        'voice.assistant_tools', 'voice', 'assistant_tools',
+        'Use the AI voice assistant (asks, answers and proposes changes you confirm) when VOICE_TOOL_PLANNER is on. '
+        'Rollout switch only: it never grants any other access - every action still needs its own permission.',
+        False,
+    ),
 ]
 
 

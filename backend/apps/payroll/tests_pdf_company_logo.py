@@ -6,8 +6,9 @@ from types import SimpleNamespace
 from django.test import SimpleTestCase
 from PIL import Image
 from reportlab.pdfgen import canvas as pdfcanvas
+from reportlab.platypus import Frame
 
-from apps.payroll import services_form16_pdf, services_payslip_pdf
+from apps.payroll import services_form16_pdf, services_payslip_pdf, services_payslip_pdf_layout
 from apps.payroll.services_pdf_branding import BADGE_HEIGHT, TITLE_MIN_SIZE, TITLE_SIZE, draw_company_logo, draw_company_title
 
 
@@ -76,9 +77,21 @@ class DrawCompanyLogoTests(SimpleTestCase):
 
 class StatementHeadersTests(SimpleTestCase):
     def _header_size(self, module, company, **ctx_extra):
+        if module is services_payslip_pdf:
+            return self._payslip_header_size(company)
         c, buffer = _canvas()
         ctx = SimpleNamespace(c=c, company=company, cycle=SimpleNamespace(cycle_start=datetime.date(2026, 10, 1)), fy_label='2025-26', y=module.PAGE_H, **ctx_extra)
         module._draw_header(ctx)
+        c.showPage(); c.save()
+        return len(buffer.getvalue())
+
+    def _payslip_header_size(self, company):
+        # The payslip's header is a flowable (services_payslip_pdf_layout.header), laid out in a frame instead of drawn at fixed points.
+        services_payslip_pdf_layout.register_fonts()
+        c, buffer = _canvas()
+        document = SimpleNamespace(month_label='October 2026', pay_date='01-10-2026')
+        flowables = services_payslip_pdf_layout.header(services_payslip_pdf.company_header_details(company), document)
+        Frame(0, 0, *services_payslip_pdf.A4).addFromList(flowables, c)
         c.showPage(); c.save()
         return len(buffer.getvalue())
 

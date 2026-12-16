@@ -33,6 +33,7 @@ from apps.payroll.serializers import (
 )
 from apps.payroll.services_income_tax import estimate_monthly_tds
 from apps.payroll.services_committee import on_payroll_calculated
+from apps.payroll.services_payroll_readiness import split_by_ctc
 from apps.accounts.models import AuditLog, User
 from apps.attendance.models import AttendanceRecord, AttendanceSettings, AttendanceLateMarkRules
 from apps.branch.models import Branch
@@ -150,12 +151,9 @@ class ProcessPayrollView(APIView):
 
 
 class CycleEligibleEmployeesView(APIView):
-    """GET /payroll/cycles/<pk>/eligible-employees/ — the employee population
-    Process Payroll would consider for this cycle (before any optional
-    selection), for the frontend's employee-selection checklist. Uses the
-    exact same _eligible_employees_qs() the real processing pipeline uses,
-    so this list can never drift out of sync with what "Process Payroll"
-    actually touches. Read-only — no employee-selection state is persisted."""
+    """GET /payroll/cycles/<pk>/eligible-employees/ — who the Run Payroll employee list offers for this cycle. Starts
+    from the same _eligible_employees_qs() processing uses; `results` holds only those with a CTC in force by the cycle
+    end (nobody else can be paid), `without_ctc` the rest, so HR sees who is left out and why. Read-only."""
 
     permission_classes = [IsAuthenticated]
 
@@ -173,9 +171,10 @@ class CycleEligibleEmployeesView(APIView):
         employees = list(
             _eligible_employees_qs(cycle)
             .order_by('full_name')
-            .values('id', 'employee_id', 'full_name', 'department', 'designation')
+            .values('id', 'employee_id', 'full_name', 'department', 'designation', 'branch')
         )
-        return success('Eligible employees retrieved.', {'results': employees, 'count': len(employees)})
+        with_ctc, without_ctc = split_by_ctc(employees, cycle.cycle_end)
+        return success('Eligible employees retrieved.', {'results': with_ctc, 'count': len(with_ctc), 'without_ctc': without_ctc})
 
 
 class MarkCyclePaidView(APIView):

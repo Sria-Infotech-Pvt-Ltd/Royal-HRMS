@@ -459,6 +459,8 @@ export const API = {
     faceRegistration: {
       submit:  "/attendance/face-registration/",
       me:      "/attendance/face-registration/me/",
+      // One tap at a punch: the signed-in person agrees to the updated (v3) notice for their own Face ID.
+      acknowledgeNotice: "/attendance/face-registration/me/acknowledge-notice/",
       pending: "/attendance/face-registration/pending/",
       review:  (id: string) => `/attendance/face-registration/${id}/review/`,
 
@@ -487,6 +489,8 @@ export const API = {
     // Face ID upgrade (Dec 2026): turn challenge, capture signals, punch patterns, HR view of extra references.
     faceChallenge: "/attendance/face-challenge/",
     faceCaptureSignals: "/attendance/face-capture-signals/",
+    faceCaptureSwitches: "/attendance/face-capture-switches/",
+    faceCaptureSwitchesAdmin: "/attendance/face-capture-switches/admin/",
     faceAnomalies: (days = 7, page = 1) => `/attendance/face-anomalies/?days=${days}${page > 1 ? `&page=${page}` : ""}`,
     faceTemplates: {
       list:       (employeeUuid: string, page = 1) => `/attendance/face-templates/?employee=${encodeURIComponent(employeeUuid)}${page > 1 ? `&page=${page}` : ""}`,
@@ -511,6 +515,8 @@ export const API = {
     parse: "/voice/parse/",
     transcribeFallback: "/voice/transcribe-fallback/",
     speak: "/voice/speak/",
+    switches: "/voice/switches/",
+    switchesAdmin: "/voice/switches/admin/",
   },
 
   notifications: {
@@ -667,6 +673,7 @@ export const API = {
     // Payslips (HR)
     cyclePayslips: (cycleId: string) => `/payroll/cycles/${cycleId}/payslips/`,
     dispatchPayslips: (cycleId: string) => `/payroll/cycles/${cycleId}/payslips/dispatch/`,
+    resendPayslipEmails: (cycleId: string) => `/payroll/cycles/${cycleId}/payslips/resend-emails/`,
     expenseSummary: (cycleId: string) => `/payroll/cycles/${cycleId}/expense-summary/`,
     referralBonusSummary: (cycleId: string) => `/payroll/cycles/${cycleId}/referral-bonus-summary/`,
     payslip: (id: string) => `/payroll/payslips/${id}/`,

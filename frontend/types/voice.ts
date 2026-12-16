@@ -1,3 +1,11 @@
+// A change the AI voice assistant proposed (plan Phase 2B, backend assistant_router.payload). Nothing has run yet: it
+// runs only after the person says / taps "yes". Present only with VOICE_TOOL_PLANNER on for the person's seat.
+export interface VoiceProposal {
+  id: string;
+  tool: string;
+  summary: string;
+}
+
 export interface VoiceParseResult {
   intent: string;
   confidence: number;
@@ -38,6 +46,9 @@ export interface VoiceParseResult {
   // conversation_clarification.py) - nothing has executed yet, so a transcript that came from the mic can safely be
   // discarded and retried once through Hindi STT. False for every other turn. Drives recovery only.
   is_clarification: boolean;
+  // AI assistant answers only (plan Phase 2): absent on every other response.
+  assistant?: boolean;
+  proposal?: VoiceProposal | null;
 }
 
 export type VoiceCommandStatus = "idle" | "listening" | "processing";

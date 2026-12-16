@@ -3,7 +3,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useToast } from "@/components/ToastProvider";
 import { captureAndTranscribeViaSarvam } from "@/lib/voiceSttFallback";
-import { fetchSpeechAudio, type TtsLanguage } from "@/lib/voiceTts";
+import type { TtsLanguage } from "@/lib/voiceTts";
+import { openSpeechSource } from "@/lib/voiceStream/speechSource";
 import { createAutoListenScheduler, shouldAutoListenAfterSpeaking } from "@/lib/voiceAutoListen";
 import { shouldAttemptHindiRecovery, shouldDeferForLowConfidence } from "@/lib/voiceHindiRecovery";
 import { activeLockoutSeconds } from "@/lib/voiceLockout";
@@ -369,14 +370,16 @@ export function useVoiceCommand(isMuted: boolean, isAuthenticated: boolean) {
         }
       };
 
-      void fetchSpeechAudio(text, language).then((blob) => {
+      // openSpeechSource: the existing POST /voice/speak/ blob, or - with NEXT_PUBLIC_VOICE_STREAMING=1 - live chunks
+      // that start playing at the first one (plan Phase 2D), falling back to the blob on any streaming failure.
+      void openSpeechSource(text, language).then((source) => {
         // Superseded (or outright cancelled) while the network call was in
         // flight — cancelSpeech() already bumped the token for whatever
         // superseded this. Never start playing stale audio, and never call
         // settle() for it either: the utterance that superseded this one
         // owns dismissal timing now.
         if (utteranceTokenRef.current !== token) return;
-        if (!blob) {
+        if (!source) {
           // fetchSpeechAudio already logged the distinguishing 422/429/503/
           // 504/502/network reason — settle() here is the "fall back to the
           // existing dismiss-timer behavior so nothing hangs" half of that
@@ -389,11 +392,10 @@ export function useVoiceCommand(isMuted: boolean, isAuthenticated: boolean) {
         }
 
         try {
-          const blobUrl = URL.createObjectURL(blob);
-          const audio = new Audio(blobUrl);
+          const audio = new Audio(source.url);
           currentAudioRef.current = audio;
           const finish = () => {
-            URL.revokeObjectURL(blobUrl);
+            source.release();
             if (currentAudioRef.current === audio) currentAudioRef.current = null;
             settle();
           };
@@ -592,6 +594,7 @@ export function useVoiceCommand(isMuted: boolean, isAuthenticated: boolean) {
             transcript: displayTranscript, message, phase: "result", conversational, awaitingInput,
             resultStatus: isSuccess ? "success" : "error",
             awaitingFaceProof, faceProofTurn: faceProofTurnRef.current,
+            proposal: outcome.proposal ?? null,
           });
           appendHistory(displayTranscript, message, isSuccess ? "success" : "error");
           if (awaitingInput) {

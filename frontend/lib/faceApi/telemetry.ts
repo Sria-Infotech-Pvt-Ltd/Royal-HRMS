@@ -7,6 +7,8 @@
 import clientApi from "@/lib/clientApi";
 import { API } from "@/lib/api/endpoints";
 import { GateScoreSamples } from "@/lib/faceApi/gateScores";
+import { DistanceSamples, type DistanceSample } from "@/lib/faceApi/distanceSamples";
+import { distanceSwitches } from "@/lib/faceApi/distanceConfig";
 
 export type CapturePurpose = "verify" | "register";
 export type CaptureOutcome = "captured" | "cancelled" | "failed" | "error";
@@ -44,6 +46,7 @@ export class CaptureTelemetry {
   private turnSeen = 0;
   private flags: Record<string, unknown> = {};
   private gateScores = new GateScoreSamples();
+  private distance = new DistanceSamples();
 
   constructor(private readonly purpose: CapturePurpose, private readonly flowV2: boolean) {}
 
@@ -60,6 +63,7 @@ export class CaptureTelemetry {
     this.failureReasons = {};
     this.hintsShown = {};
     this.gateScores.clear();
+    this.distance.clear();
     this.livenessTimeouts = 0;
     this.blinkSeen = 0;
     this.turnSeen = 0;
@@ -79,6 +83,11 @@ export class CaptureTelemetry {
   }
   recordManualRetry(): void { this.manualRetries += 1; }
   recordFlag(key: string, value: unknown): void { this.flags[key] = value; }
+  /** Adds one to a numeric flag (capped), e.g. how often the full-resolution crop was used. */
+  countFlag(key: string): void {
+    const current = this.flags[key];
+    this.flags[key] = Math.min(10_000, (typeof current === "number" ? current : 0) + 1);
+  }
 
   /** One rejected frame/attempt, tagged with a short reason code. */
   recordFailure(code: string): void {
@@ -88,6 +97,12 @@ export class CaptureTelemetry {
 
   /** One still frame the capture gate judged (exactly one face found): its detector confidence and frontality. */
   recordGateScore(detectionScore: number, frontality: number): void { this.gateScores.add(detectionScore, frontality); }
+
+  /** One still frame's distance numbers (eye distance in pixels, and what each distance rule said) - plan Phase 1A. */
+  recordDistance(sample: DistanceSample): void { this.distance.add(sample); }
+
+  /** One live-preview frame the original rule called too far, and whether the pixel rule would have accepted it. */
+  recordPreviewTooFar(pixelAccepts: boolean): void { this.distance.addPreviewTooFar(pixelAccepts); }
 
   recordHint(code: string): void { this.hintsShown[code] = (this.hintsShown[code] ?? 0) + 1; }
 
@@ -101,6 +116,7 @@ export class CaptureTelemetry {
       ? Math.round((this.fpsSamples.reduce((a, b) => a + b, 0) / this.fpsSamples.length) * 10) / 10
       : null;
     const gateScores = this.gateScores.summary();
+    const distance = this.distance.summary();
     return {
       capture_session_id: this.sessionId.slice(0, 64),
       purpose: this.purpose,
@@ -120,6 +136,8 @@ export class CaptureTelemetry {
         blink_seen: this.blinkSeen,
         turn_seen: this.turnSeen,
         ...(gateScores ? { gate_scores: gateScores } : {}),
+        ...(distance ? { distance } : {}),
+        distance_switches: distanceSwitches(),
         ...this.flags,
       },
     };

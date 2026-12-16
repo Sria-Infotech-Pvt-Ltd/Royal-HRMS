@@ -134,9 +134,8 @@ class FaceVerificationService:
         fingerprint = fingerprint_embedding(submitted_embedding)
         attempt_args = (employee, source, capture_session_id, fingerprint, liveness_passed, liveness_score)
 
-        from apps.attendance.services_face_gates import annotate_attempt
+        from apps.attendance.services_face_gates import annotate_attempt, server_check_gate
         from apps.attendance.services_face_signals import take_signals
-
         # Extra signals the capture flow attached to this capture session (passive liveness, new-model descriptor);
         # read once, here, for every punch path alike - see services_face_signals.
         signals = take_signals(employee, capture_session_id)
@@ -146,13 +145,17 @@ class FaceVerificationService:
             annotate_attempt(employee, capture_session_id, started, signals)
             return spoofing_rejection
 
+        server = server_check_gate(registration, submitted_embedding, attempt_args, signals)  # plan Phase 3, switched
+        if server.outcome:
+            annotate_attempt(employee, capture_session_id, started, signals, server.fields)
+            return server.outcome
         from apps.attendance.services_face_shadow import evaluate, learn_from_confident_match
 
         shadow = evaluate(registration, signals)
         outcome = cls._match_and_record(registration, submitted_embedding, *attempt_args, shadow=shadow)
-        annotate_attempt(employee, capture_session_id, started, signals, {
+        annotate_attempt(employee, capture_session_id, started, signals, {**server.fields, **({
             'shadow_distance': shadow.distance, 'shadow_model_version': shadow.version,
-        } if shadow else None)
+        } if shadow else {})})
         if outcome.is_match:
             learn_from_confident_match(
                 employee, registration, signals, legacy_distance=outcome.anchor_distance,

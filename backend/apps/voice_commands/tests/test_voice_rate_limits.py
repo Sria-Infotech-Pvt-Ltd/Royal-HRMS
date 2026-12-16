@@ -25,6 +25,7 @@ from apps.voice_commands.language import text
 from apps.voice_commands.throttles import VoiceLLMRateThrottle, llm_fallback_allowed
 from apps.voice_commands.views_speak import VoiceSpeakView
 from apps.voice_commands.views_transcribe import VoiceTranscribeFallbackView
+from apps.voice_commands.tests.switches_off import assistant_switches_off
 
 _factory = APIRequestFactory()
 _WEBM = b'\x1a\x45\xdf\xa3' + b'fake-audio-bytes'
@@ -207,3 +208,15 @@ class LLMFallbackRateLimitTests(_Base):
             self.assertTrue(llm_fallback_allowed(self._request('open')))
             self._call(self._request('open'))
         mock_client.chat_completion.assert_called_once()
+
+
+# No database here: the AI assistant switches (stored in the database) read as off - see switches_off.py.
+_switches_patch = assistant_switches_off()
+
+
+def setUpModule():
+    _switches_patch.start()
+
+
+def tearDownModule():
+    _switches_patch.stop()

@@ -50,6 +50,7 @@ from django.test import SimpleTestCase
 from apps.voice_commands import language
 from apps.voice_commands.conversation import handle_transcript
 from apps.voice_commands.language import LANG_EN, LANG_HI, detect_language
+from apps.voice_commands.tests.switches_off import assistant_switches_off
 
 
 class DetectLanguageAmbiguityTests(SimpleTestCase):
@@ -250,3 +251,15 @@ class SttConfirmationLanguageReplayWithDetectedLanguageTests(SimpleTestCase):
         second = handle_transcript(request, 'yes')
 
         self.assertEqual(second['language'], LANG_HI)
+
+
+# No database here: the AI assistant switches (stored in the database) read as off - see switches_off.py.
+_switches_patch = assistant_switches_off()
+
+
+def setUpModule():
+    _switches_patch.start()
+
+
+def tearDownModule():
+    _switches_patch.stop()

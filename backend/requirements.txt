@@ -5,6 +5,7 @@ celery==5.4.0
 certifi==2026.6.17
 channels==4.1.0
 channels-redis==4.2.1
+websockets==15.0.1
 charset-normalizer==3.4.7
 daphne==4.1.2
 Django==5.1.15

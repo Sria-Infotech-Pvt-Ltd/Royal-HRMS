@@ -18,6 +18,7 @@ import { SectionCard, Row, ageYears, titleCase, STATUS_CHIP } from "./EmployeeDr
 import EmployeeDrawerLeaveCard from "./EmployeeDrawerLeaveCard";
 import EmployeeDrawerActions from "./EmployeeDrawerActions";
 import ApprovalAssignmentsSection from "./ApprovalAssignmentsSection";
+import EditJoiningDateControl from "./EditJoiningDateControl";
 import type { PersonnelActionRequest } from "@/types/personnelAction";
 import EmployeeDrawerAuditTrail, { type AuditTrailRow } from "./EmployeeDrawerAuditTrail";
 import WorkStatusPanel from "@/components/work-status/WorkStatusPanel";
@@ -151,9 +152,11 @@ interface Props {
   employee: Employee;
   /** "self" hides admin-only reveal-sensitive controls and shows the Leave card. */
   mode?: "admin" | "self";
+  /** Called after an inline correction here (the date of joining) saves, so the list behind refreshes. */
+  onChanged?: () => void;
 }
 
-export default function EmployeeFullRecordBody({ employee, mode = "admin" }: Props) {
+export default function EmployeeFullRecordBody({ employee, mode = "admin", onChanged }: Props) {
   const t = useT();
   const isAdmin = mode === "admin";
   const isSelf  = mode === "self";
@@ -263,7 +266,17 @@ export default function EmployeeFullRecordBody({ employee, mode = "admin" }: Pro
           <Row label={t("Position")} value={employee.designation} />
           <Row label={t("Department")} value={departmentValue} />
           <Row label={t("Work location")} value={detail?.work_location || employee.location} />
-          <Row label={t("Date of joining")} value={formatDateSlash(employee.dateOfJoining)} />
+          <Row
+            label={t("Date of joining")}
+            valueNode={isAdmin ? (
+              <EditJoiningDateControl
+                employeeCode={employee.code}
+                dateOfJoining={employee.dateOfJoining ?? ""}
+                isLocked={employee.onboardingStage === "completed"}
+                onSaved={() => { refetchAuditTrail(); onChanged?.(); }}
+              />
+            ) : formatDateSlash(employee.dateOfJoining)}
+          />
           <Row label={t("Reporting manager")} value={reportingManagerDisplay(employee.reportingManagerName || detail?.reporting_manager?.name, employee.noManagerByDesign)} />
           <Row
             label={t("Status")}

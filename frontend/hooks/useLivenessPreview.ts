@@ -3,7 +3,7 @@
 // The live preview loop of the face capture engine (useFaceLivenessCapture): detects the face on every animation
 // frame, guides the framing (readiness gate, hints, fill light), runs the liveness challenge (with the "look straight"
 // pause after the head turn and the stretched window), and hands over to the capture step once liveness passes.
-import { useCallback, type RefObject } from "react";
+import { useCallback, useRef, type RefObject } from "react";
 import { faceapi } from "@/lib/faceApi/loadModels";
 import { faceInsideGuide } from "@/lib/faceApi/guide";
 import { syncCanvasSize, drawDetectionBox, clearOverlay, OVERLAY_COLOR } from "@/lib/faceApi/overlay";
@@ -15,10 +15,55 @@ import { LOOK_STRAIGHT_HINT, type PoseSettleStatus, type PoseSettleTracker } fro
 import { isLivenessWindowOver } from "@/lib/faceApi/livenessWindow";
 import { wrongWayHint } from "@/lib/faceApi/turnChallenge";
 import type { TurnDirection } from "@/lib/faceApi/liveness";
+import type { CapturePurpose } from "@/lib/faceApi/telemetry";
 import {
-  FLOW, FPS_WINDOW_FRAMES, LIVENESS_EXTENDED_TIMEOUT_MS, LIVENESS_TIMEOUT_MS, LOW_LIGHT_FRAMES_TO_LATCH,
-  LUMINANCE_SAMPLE_EVERY_N_FRAMES, STABLE_FRAMES_TO_START_LIVENESS, type CaptureContext, type DetectionWithLandmarks,
+  assessPixelDistance, assessRatioDistance, capturePixelScale, interEyeDistance, isBoxClipped, type DistanceCode,
+} from "@/lib/faceApi/pixelGate";
+import { isAutoZoomEnabled, isPixelGateEnabled, isRoiDetectEnabled, minInterEyePixels } from "@/lib/faceApi/distanceConfig";
+import { FAR_MODE_OFF, nextFarMode, type FarModeState } from "@/lib/faceApi/farMode";
+import { isSameZoom, NO_ZOOM, stepZoom, targetZoom, zoomTransform, type ZoomState } from "@/lib/faceApi/autoZoom";
+import {
+  FAR_DETECTOR_OPTIONS, FLOW, FPS_WINDOW_FRAMES, LIVENESS_EXTENDED_TIMEOUT_MS, LIVENESS_TIMEOUT_MS, LOW_LIGHT_FRAMES_TO_LATCH,
+  LUMINANCE_SAMPLE_EVERY_N_FRAMES, STABLE_FRAMES_TO_START_LIVENESS, CAPTURE_MAX_FRAME_WIDTH, type CaptureContext,
+  type DetectionWithLandmarks,
 } from "@/lib/faceApi/livenessCaptureConfig";
+
+interface PreviewDistance {
+  ratioCode: DistanceCode | null;
+  pixelCode: DistanceCode | null;
+}
+
+/** Plan Phase 1D: one smoothing step of the preview zoom towards this face (or back to no zoom when the face is
+ *  lost). Writes the style directly - once per frame through React state would re-render the modal every frame. */
+function applyAutoZoom(
+  video: HTMLVideoElement, result: DetectionWithLandmarks | undefined, zoomRef: RefObject<ZoomState>,
+): void {
+  const layer = video.parentElement;
+  if (!layer || layer.dataset.faceZoom !== "1") return;
+  const target = result ? targetZoom(result.detection.box, { width: video.videoWidth, height: video.videoHeight }) : NO_ZOOM;
+  const next = stepZoom(zoomRef.current, target);
+  if (isSameZoom(next, zoomRef.current)) return;
+  zoomRef.current = next;
+  layer.style.transform = zoomTransform(next);
+}
+
+/** Both distance rules on one live-preview face. The eye distance is converted into the pixels the capture step will
+ *  hand the recognition network (capturePixelScale), so the preview never calls "ready" a face the capture would
+ *  then refuse as too far. */
+function previewDistance(
+  result: DetectionWithLandmarks, nativeSize: { width: number; height: number }, purpose: CapturePurpose,
+): PreviewDistance {
+  const box = result.detection.box;
+  const faceWidthRatio = nativeSize.width > 0 ? box.width / nativeSize.width : 0;
+  const scale = capturePixelScale(nativeSize.width, CAPTURE_MAX_FRAME_WIDTH, isRoiDetectEnabled());
+  const iedPx = interEyeDistance(result.landmarks.getLeftEye(), result.landmarks.getRightEye()) * scale;
+  return {
+    ratioCode: assessRatioDistance(faceWidthRatio),
+    pixelCode: assessPixelDistance({
+      iedPx, faceWidthRatio, clipped: isBoxClipped(box, nativeSize), minIedPx: minInterEyePixels(purpose),
+    }),
+  };
+}
 
 type Progress = { blink: boolean; turn: boolean };
 
@@ -49,12 +94,15 @@ interface PreviewDeps {
   turnDirectionRef: RefObject<TurnDirection | null>;
   setLowLight: (isLow: boolean) => void;
   setLivenessProgress: (progress: Progress) => void;
+  purpose: CapturePurpose;
 }
 
 export function useLivenessPreview(context: CaptureContext, refs: PreviewRefs, deps: PreviewDeps) {
   const { videoRef, canvasRef, rafRef, telemetryRef, phaseRef, livenessTrackerRef, setPhase } = context;
   const { captureAndFinish, showHint, resetProgress, maybeBoostCamera, applyLiveDetectorInput, ensureTurnChallenge } = deps;
-  const { turnDirectionRef, setLowLight, setLivenessProgress } = deps;
+  const { turnDirectionRef, setLowLight, setLivenessProgress, purpose } = deps;
+  const zoomRef = useRef<ZoomState>(NO_ZOOM);
+  const farModeRef = useRef<FarModeState>(FAR_MODE_OFF);
 
   // Ends the "look straight" pause once it has settled or timed out: records how it went, then starts the capture
   // with the liveness score taken when the challenge passed. Returns whether the preview loop should keep running.
@@ -75,13 +123,18 @@ export function useLivenessPreview(context: CaptureContext, refs: PreviewRefs, d
     const box = result.detection.box;
     let ready = true;
     if (FLOW.readinessGate) {
+      const distance = previewDistance(result, nativeSize, purpose);
+      if (distance.ratioCode === "too_far") telemetryRef.current.recordPreviewTooFar(distance.pixelCode === null);
       const readiness = assessLiveReadiness({
         faceWidthRatio: box.width / nativeSize.width,
         frontality: computeFrontality(result.landmarks.getLeftEye(), result.landmarks.getRightEye(), result.landmarks.getNose()[3]),
         detectionScore: result.detection.score,
-        insideGuide: faceInsideGuide(box, nativeSize),
+        // With auto-zoom the preview centres the face in the oval itself; "fully in frame" is the pixel rule's job.
+        insideGuide: isAutoZoomEnabled() ? undefined : faceInsideGuide(box, nativeSize),
         faceLuminance: refs.lumaRef.current?.face ?? null,
         frameLuminance: refs.lumaRef.current?.frame ?? null,
+        ...(isPixelGateEnabled() ? { distanceCode: distance.pixelCode } : {}),
+        isZoomed: isAutoZoomEnabled(),
       });
       refs.lowLightFramesRef.current = readiness.lowLight ? refs.lowLightFramesRef.current + 1 : 0;
       if (!refs.lowLightLatchedRef.current && refs.lowLightFramesRef.current >= LOW_LIGHT_FRAMES_TO_LATCH) {
@@ -105,7 +158,7 @@ export function useLivenessPreview(context: CaptureContext, refs: PreviewRefs, d
       showHint(null, null);
       setPhase("liveness_checking");
     }
-  }, [refs, showHint, setLowLight, ensureTurnChallenge, resetProgress, setPhase, telemetryRef, livenessTrackerRef]);
+  }, [refs, showHint, setLowLight, ensureTurnChallenge, resetProgress, setPhase, telemetryRef, livenessTrackerRef, purpose]);
 
   // Liveness step; returns whether the preview loop should keep running.
   const handleLiveness = useCallback((result: DetectionWithLandmarks, canvas: HTMLCanvasElement, nativeSize: { width: number; height: number }): boolean => {
@@ -155,6 +208,9 @@ export function useLivenessPreview(context: CaptureContext, refs: PreviewRefs, d
   const handleFrame = useCallback((result: DetectionWithLandmarks | undefined, canvas: HTMLCanvasElement, video: HTMLVideoElement): boolean => {
     syncCanvasSize(canvas, video);
     const currentPhase = phaseRef.current;
+    if (isAutoZoomEnabled() && (currentPhase === "detecting" || currentPhase === "liveness_checking")) {
+      applyAutoZoom(video, result, zoomRef);
+    }
     if (currentPhase === "liveness_checking") {
       refs.livenessFramesRef.current.total += 1;
       if (result) refs.livenessFramesRef.current.withFace += 1;
@@ -186,6 +242,19 @@ export function useLivenessPreview(context: CaptureContext, refs: PreviewRefs, d
     return true;
   }, [refs, phaseRef, continueAfterSettle, maybeBoostCamera, handleFraming, handleLiveness]);
 
+  // Far mode (farMode.ts): with the Full-detail switch on, a face not found for a second makes the preview look at a
+  // bigger copy of the frame until the face is big enough again. Switch off = never on. Returns whether it changed.
+  // The far-mode frames stay out of the fps sampling, so they never push the normal preview down to the 160 input.
+  const updateFarMode = useCallback((result: DetectionWithLandmarks | undefined, video: HTMLVideoElement, wasFar: boolean): boolean => {
+    const faceWidthRatio = result && video.videoWidth > 0 ? result.detection.box.width / video.videoWidth : null;
+    const next = nextFarMode(farModeRef.current, {
+      isEnabled: isRoiDetectEnabled(), phase: phaseRef.current, faceWidthRatio, now: performance.now(),
+    });
+    farModeRef.current = next;
+    if (next.isOn && !wasFar) telemetryRef.current.recordFlag("far_mode", true);
+    return next.isOn !== wasFar;
+  }, [phaseRef, telemetryRef]);
+
   const runDetectionLoop = useCallback(() => {
     const video = videoRef.current;
     const canvas = canvasRef.current;
@@ -193,11 +262,13 @@ export function useLivenessPreview(context: CaptureContext, refs: PreviewRefs, d
       rafRef.current = requestAnimationFrame(runDetectionLoop);
       return;
     }
+    const isFar = farModeRef.current.isOn;
     faceapi
-      .detectSingleFace(video, refs.liveOptionsRef.current)
+      .detectSingleFace(video, isFar ? FAR_DETECTOR_OPTIONS : refs.liveOptionsRef.current)
       .withFaceLandmarks()
       .then(result => {
-        if (FACE_FLOW_V2) {
+        if (updateFarMode(result, video, isFar)) refs.fpsTimesRef.current = []; // a mode change restarts the fps window
+        if (FACE_FLOW_V2 && !isFar) {
           // Detection rate over a sliding window: reported for diagnostics, and used to drop the PREVIEW loop to the
           // cheaper detector input on a slow device (capture-time detection is unaffected).
           const times = refs.fpsTimesRef.current;
@@ -214,7 +285,7 @@ export function useLivenessPreview(context: CaptureContext, refs: PreviewRefs, d
         return undefined;
       })
       .catch(() => { rafRef.current = requestAnimationFrame(runDetectionLoop); });
-  }, [handleFrame, applyLiveDetectorInput, refs, videoRef, canvasRef, rafRef, telemetryRef]);
+  }, [handleFrame, updateFarMode, applyLiveDetectorInput, refs, videoRef, canvasRef, rafRef, telemetryRef]);
 
   return runDetectionLoop;
 }

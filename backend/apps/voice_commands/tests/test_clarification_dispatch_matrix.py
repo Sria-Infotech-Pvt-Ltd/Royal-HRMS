@@ -47,6 +47,7 @@ from apps.voice_commands import clarification
 from apps.voice_commands.conversation import _EXPIRED_CLARIFICATION_MESSAGE, handle_transcript
 from apps.voice_commands.executor import ExecutionResult
 from apps.voice_commands.language import text
+from apps.voice_commands.tests.switches_off import assistant_switches_off
 
 _NO_MATCH_MESSAGE = "Sorry, I didn't understand that command."
 _DECLINED_MESSAGE = "Okay, is there anything else I can help you with?"
@@ -631,3 +632,15 @@ class ReportedBugLiteralTranscriptTests(SimpleTestCase):
         self.assertEqual(result['message'], 'You have been clocked in successfully.')
         self.assertFalse(result['awaiting_input'])
         self.assertTrue(result['success'])
+
+
+# No database here: the AI assistant switches (stored in the database) read as off - see switches_off.py.
+_switches_patch = assistant_switches_off()
+
+
+def setUpModule():
+    _switches_patch.start()
+
+
+def tearDownModule():
+    _switches_patch.stop()

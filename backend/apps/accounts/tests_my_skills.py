@@ -45,17 +45,17 @@ class MySkillsTests(TestCase):
         self.assertTrue(all(row['certificate_url'] for row in rows))
 
     def test_the_skill_name_is_required_and_listed_once(self):
-        self.assertEqual(self._add('   ').json()['message'], 'Enter the skill name.')
+        self.assertEqual(self._add('   ').json()['message'], 'skill_name: Enter the skill name.')
         self._add('Python')
         response = self._add('python')
         self.assertEqual(response.status_code, 400)
-        self.assertEqual(response.json()['message'], 'This skill is already on your profile.')
+        self.assertEqual(response.json()['message'], 'skill_name: This skill is already on your profile.')
 
     def test_a_certificate_follows_the_document_rules(self):
         fake = SimpleUploadedFile('certificate.pdf', b'MZ not really a pdf', content_type='application/pdf')
         self.assertEqual(self._add('Python', fake).status_code, 400)
         exe = SimpleUploadedFile('tool.exe', b'MZ' + b'0' * 100, content_type='application/x-msdownload')
-        self.assertEqual(self._add('Python', exe).json()['message'], 'Only PDF, JPG, and PNG files are allowed.')
+        self.assertEqual(self._add('Python', exe).json()['message'], 'certificate: Only PDF, JPG, and PNG files are allowed.')
         self.assertFalse(EmployeeSkill.objects.exists())
 
     def test_removes_only_their_own_skill(self):

@@ -46,6 +46,8 @@ export interface FaceRegistrationSubmitPayload {
   /** Must be true — the backend rejects the request otherwise. Confirms the
    *  employee ticked the consent notice shown before capture started. */
   consent_acknowledged: boolean;
+  /** The version of the consent notice actually displayed (lib/faceApi/consentNotice.ts): "v2" or "v3". */
+  consent_text_version: string;
   capture_frame_count?: number;
   capture_variance?:    number;
   /** Optional new recognition model descriptor (plan Phase 3) - becomes the new-model reference on approval. */
@@ -116,6 +118,8 @@ export interface FaceRegistrationHRRegisterPayload {
   /** Must be true — the backend rejects the request otherwise. Confirms HR
    *  obtained the employee's consent in person before this witnessed capture. */
   consent_acknowledged: boolean;
+  /** The version of the consent notice actually displayed (lib/faceApi/consentNotice.ts): "v2" or "v3". */
+  consent_text_version: string;
   capture_frame_count?: number;
   capture_variance?:    number;
   /** Optional new recognition model descriptor (plan Phase 3) - becomes the new-model reference on approval. */

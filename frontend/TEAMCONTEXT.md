@@ -6484,3 +6484,70 @@ Dependency: onnxruntime-web 1.30.0 (exact). Details in root TEAM_CONTEXT.md.
 Merged origin/New-AI (sign-in redesign etc.). Translation-file conflicts resolved by keeping both blocks. Frontend
 targeted checks after merge: tsc 0, eslint 0, 263 tests OK. Lock file in sync (npm ci --dry-run OK). Details in root
 TEAM_CONTEXT.md.
+
+### Face distance, voice assistant, server face check (2026-12-03/04, NOT committed)
+All behind build switches, OFF by default (exactly "1" turns one on): NEXT_PUBLIC_FACE_HD_CAMERA, NEXT_PUBLIC_FACE_ROI_DETECT,
+NEXT_PUBLIC_FACE_PIXEL_GATE, NEXT_PUBLIC_FACE_AUTO_ZOOM (+ NEXT_PUBLIC_FACE_PUNCH_MIN_IED / NEXT_PUBLIC_FACE_REGISTER_MIN_IED),
+NEXT_PUBLIC_VOICE_STREAMING, NEXT_PUBLIC_FACE_SERVER_CROP. New: lib/faceApi/{distanceConfig,pixelGate,distanceSamples,roiCrop,
+autoZoom,faceCrop,consentNotice}.ts, lib/voiceStream/*, components/VoiceProposalCard.tsx. Distance telemetry (numbers only) is
+always on. Checks: vitest 260 files / 2089 OK, tsc 0, eslint 0, build OK with all switches OFF and ON. Details in root TEAM_CONTEXT.md
+"IMPLEMENTATION REPORT - Phases 1A-3D".
+
+### In-app feature switches (2026-12-07, NOT committed)
+The Face ID upgrade and live-voice switches now come from the server at runtime (lib/runtimeSwitchStore.ts,
+lib/faceApi/runtimeSwitches.ts, lib/voiceStream/runtimeSwitch.ts); a NEXT_PUBLIC_* value baked into the build still wins
+(resolveSwitch). Admin screens: Face ID upgrades card on Settings -> Attendance Rules, new Settings -> Voice Assistant page
+(hooks/useAdminSwitches.ts, components/SwitchSettingRow.tsx, types/featureSwitches.ts). Settings now lists 17 tiles.
+Checks: tsc 0, eslint 0, vitest 2116 OK, build OK. Details in root TEAM_CONTEXT.md.
+- 2026-12-07 (later, user request): the switch screens now edit a DRAFT; nothing reaches the app until Save.
+  Attendance Rules: the page's one "Save All" / "Discard Changes" bar now sits under the Face ID upgrades card and
+  covers both (AttendanceSettings `companion` prop; the page owns useAdminSwitches). Voice Assistant: own "Discard
+  Changes" / "Save" bar, enabled only with unsaved changes. A save is one PATCH with only the changed fields = one
+  audit entry. Tests: useAdminSwitches (draft/discard/save/refused), both cards, new AttendanceSettings.test.tsx.
+- 2026-12-08: preview "far mode" under the Full-detail switch (lib/faceApi/farMode.ts + useLivenessPreview): after
+  1 s with no face the preview detector uses 416 px input until the face is >= 20% of the frame width; off = unchanged,
+  normal-distance faces never trigger it. Details and timings in root TEAM_CONTEXT.md.
+- 2026-12-08: slow camera screen fixed - switch store refresh() never waits (camera/voice no longer block on the
+  switch request); registration windows preload the face models "soon" on open. Registration: first instruction 0.6 s
+  after Start (was 24-29 s). Details in root TEAM_CONTEXT.md.
+- 2026-12-08: Punch In faster - background preload loads the small detection models at the first idle moment after
+  page load (recognition model keeps the 4 s delay). Early Punch In: first instruction 0.6 s after click (was 14.5 s).
+- 2026-12-08: registration liveness is now head turn only (no blink), like punch - user decision; see root TEAM_CONTEXT.
+
+## REVIEW FIXES (2026-12-09) - security-architect + auditor findings on the face/voice changes
+
+Status: implemented + targeted tests pass; NOT committed. Full rerun pending. User decisions (2026-12-09): F4 fix now; F5 written reason (no 2nd approver); M2 one-tap new consent; F7 90-day retention.
+
+Face (backend apps/attendance, frontend lib/faceApi + face hooks/modals):
+- M1: browser sends the consent_text_version it displayed (self + HR registration). Field optional with default v2 for deploy safety (pages loaded before the release only ever showed v2). While the server check is on, v2/missing is refused 409 {code: consent_notice_outdated, consent_text_version: v3}; the modal re-shows the v3 notice.
+- M2: new FaceRegistrationRequest.notice_acknowledged_version/_at; POST /api/attendance/face-registration/me/acknowledge-notice/ {consent_text_version: v3} (own active approved registration only, AuditLog face_notice_acknowledged, idempotent, original consent_text_version never rewritten). server_check_notice_needed on GET face-capture-switches + face-verification/status. Punch shows the v3 notice before the camera only when needed (Agree runs in background; Not now continues without crop). Until agreed the server check records status no_notice and never refuses. Voice punch shows no notice (server skips such people).
+- M3: v3 wording now says the picture is kept encrypted for at most 3 minutes for the check, then deleted, never saved to DB or logs. v3 hash re-pinned in place (v3 never shown); needs legal review.
+- L1: face_crop dropped (never cached) when mode is off or the notice is still needed.
+- L7/F2: env override record/enforce is ignored while SERVER_CHECK_SWITCHABLE=False (ERROR once); unknown override value ignored + reported (server_check_override_invalid / server_check_override_locked in admin GET); active overrides logged WARNING once.
+- F5: PATCH face switches needs `reason` (400 "Please give a reason for turning this check off.") when a switch goes on->off or server_check is lowered; stored in AuditLog changes.reason. Settings card asks for the reason on Save.
+- F6: last successfully read switch values kept per process and used on a DB read error; attempts store server_check_mode + both distance limits.
+- Migration attendance 0063_face_notice_ack_and_check_limits: 5 AddField (nullable/defaulted), schema only.
+
+Voice (apps/voice_commands, apps/notifications):
+- L2: ws_auth applies issued_before_cutoff like REST auth.
+- L3: proposal confirmation accepts only a short yes-only/no-only reply (<= 3 words); low-confidence yes re-asks. Side effect: a new command containing a yes/no word while a proposal is pending re-asks first.
+- L5: text frames > 4096 chars refused before json.loads (STT, TTS).
+- F3: assistant audit rows carry proposal_id, summary, validated arguments, confirmation_method (button/voice), cancel reason, record_id, branch. The confirmed row is written before executing; if it fails nothing runs (fail closed).
+- F7: VOICE_ASSISTANT_EVENT_RETENTION_DAYS=90; Celery beat purge-old-voice-assistant-events daily 03:40 (batches of 1000).
+- F5 (voice): optional reason recorded; no voice switch is a safeguard, so never required.
+- F2 (frontend): Face card shows effective server-check mode, server override, invalid override, locked override, and switches fixed by NEXT_PUBLIC_FACE_* build vars (read-only).
+
+Access/audit:
+- F4: nobody approves or rejects their own attendance correction at any stage/permission (services_hr_corrections); can_action false on own rows.
+- F1: audit.view holders also see branch-less face/voice switch-change audit rows (exact module/action match), nothing else widened. Viewers with no branch now see those rows only.
+
+Not done (by decision or out of scope): L4 (separate WS/HTTP budgets), L6 (shadow mode scope), F8 (HR direct registration audit row), atomic server-check write on the attempt, Django admin delete on audit/attempts. Legal review of v3 wording still needed. Security sign-off for turn-only registration still open.
+Tests (targeted): attendance face 76 + 165 + notice 12 OK; corrections/audit/voice-approval 120 OK; voice/ws 145 OK; frontend 67 + 25 + translate 10 OK; tsc clean; makemigrations --check clean; manage.py check clean.
+
+## RELEASE (2026-12-10) - face/voice + review fixes pushed to New-AI
+
+Status: committed + pushed to origin/New-AI (auto-deploys to production). Commits: beea41da (face ID + voice assistant upgrades, in-app switches, review fixes; 216 files) and 9ee390e6 (merge of teammate commits 88fcfc17 payroll deduction free limit, 8838961c Employee directly; clean, no conflicts).
+Migrations that run on deploy: attendance 0061-0063, voice_commands 0003-0004 (ours, schema only), payroll 0048 (teammate).
+Verification on merged code (private aira-test-pg DB only): next build OK (67 pages); vitest 275 files / 2205 tests OK; backend 4654 tests OK (28 skipped); 4 CI pre-checks + tsc OK. After merging the 2 newer teammate commits: pre-checks + tsc OK, apps.payroll 384 OK, frontend payroll/employees/settings/i18n/hooks 46 files / 342 tests OK, next build OK.
+Test fix: apps/accounts/tests_my_skills.py (teammate test, commit 9871f777) expected messages without the field prefix that core.responses.first_error() always adds; 3 expectations updated, behaviour unchanged.
+Still open: legal review of consent v3 wording; security sign-off for head-turn-only registration; production timing check after deploy; read "Capture gate scores" after ~1 week.

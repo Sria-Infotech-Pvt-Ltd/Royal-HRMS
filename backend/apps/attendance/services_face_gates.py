@@ -12,6 +12,7 @@ A refusal here is recorded like a failed liveness check (and counts towards the 
 from __future__ import annotations
 
 import logging
+from dataclasses import dataclass, field
 from typing import Optional
 
 from django.conf import settings
@@ -62,6 +63,38 @@ def annotate_attempt(employee, capture_session_id: str, since, signals: dict, ex
     FaceVerificationAttempt.objects.filter(
         employee=employee, capture_session_id=capture_session_id or '', created_at__gte=since,
     ).update(**fields)
+
+
+SERVER_CHECK_MESSAGE = "We couldn't verify your face this time. Please face the camera in good light and try again."
+
+
+@dataclass
+class ServerGate:
+    outcome: Optional[FaceVerificationOutcome] = None
+    fields: dict = field(default_factory=dict)
+
+
+def server_check_gate(registration, submitted_embedding, attempt_args: tuple, signals: dict) -> ServerGate:
+    """Plan Phase 3 (FACE_SERVER_CROP_CHECK): the server's own check of the capture's face picture. Off -> nothing.
+    Record -> only the numbers for the attempt row. Enforce + a failed/impossible check -> a refusal recorded like any
+    failed check (counts towards the lockout), with the normal "try again" message."""
+    from apps.attendance.services_face_server_check import evaluate
+
+    check = evaluate(registration, submitted_embedding, signals)
+    if check is None:
+        return ServerGate()
+    if not check.refused:
+        return ServerGate(fields=check.fields)
+    logger.warning('Server face check refused a punch for employee %s: status=%s', attempt_args[0].pk, check.status)
+    FaceAntiSpoofingGuard.record_attempt(
+        *attempt_args, is_match=False, distance=None, rejection_reason=FaceVerificationAttempt.REJECTION_SERVER_CHECK,
+    )
+    return ServerGate(
+        outcome=FaceVerificationOutcome(
+            required=True, embedding_provided=True, is_match=False, distance=None, rejection_message=SERVER_CHECK_MESSAGE,
+        ),
+        fields=check.fields,
+    )
 
 
 def anti_spoofing_rejection(

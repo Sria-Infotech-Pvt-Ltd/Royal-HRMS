@@ -2,11 +2,17 @@
 
 import { useRouter } from "next/navigation";
 import { useT } from "@/hooks/useI18n";
+import { useAdminSwitches } from "@/hooks/useAdminSwitches";
+import { API } from "@/lib/api/endpoints";
+import type { FaceCaptureSwitchesAdmin } from "@/types/featureSwitches";
 import AttendanceSettings from "@/app/dashboard/attendance/_components/AttendanceSettings";
+import FaceUpgradeSwitchesCard from "@/app/dashboard/attendance/_components/FaceUpgradeSwitchesCard";
 
 export default function AttendanceConfigPage() {
   const router = useRouter();
   const t = useT();
+  // The Face ID upgrade switches are a draft until the page's "Save All" (shared with the attendance rules above them).
+  const faceSwitches = useAdminSwitches<FaceCaptureSwitchesAdmin>(API.attendance.faceCaptureSwitchesAdmin);
 
   return (
     <>
@@ -22,7 +28,14 @@ export default function AttendanceConfigPage() {
         </div>
       </div>
 
-      <AttendanceSettings />
+      <AttendanceSettings
+        companion={{
+          content: <FaceUpgradeSwitchesCard switches={faceSwitches} />,
+          isBusy: faceSwitches.isSaving,
+          save: faceSwitches.save,
+          discard: faceSwitches.discard,
+        }}
+      />
     </>
   );
 }

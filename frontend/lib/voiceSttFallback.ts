@@ -1,5 +1,8 @@
 import clientApi from "@/lib/clientApi";
 import { API } from "@/lib/api/endpoints";
+import { isVoiceStreamingEnabled } from "@/lib/voiceStream/config";
+import { voiceSwitchStore } from "@/lib/voiceStream/runtimeSwitch";
+import { streamUtterance } from "@/lib/voiceStream/sttStream";
 
 export interface TranscribeFallbackResult {
   transcript: string;
@@ -110,6 +113,14 @@ const MIC_HANDOFF_SETTLE_MS = 800;
  * per Phase 3.1's own finding).
  */
 export async function captureAndTranscribeViaSarvam(): Promise<TranscribeFallbackResult | null> {
+  // Plan Phase 2D (Settings -> Voice assistant -> Live speech): stream the utterance live and stop when Sarvam has the
+  // final text. Any failure falls through to the original record-then-upload path below, unchanged. Never waits for the
+  // switch: VoiceCommandButton loads it when it mounts; until it is known (or if the server cannot answer) it is off.
+  voiceSwitchStore.refresh();
+  if (isVoiceStreamingEnabled()) {
+    const streamed = await streamUtterance("auto");
+    if (streamed) return { ...streamed, wasLanguageHinted: false };
+  }
   if (
     typeof navigator === "undefined" ||
     !navigator.mediaDevices?.getUserMedia ||

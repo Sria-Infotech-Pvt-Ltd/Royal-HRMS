@@ -44,6 +44,7 @@ export default function RecentPayrollRunsCard({ cycles, cyclesLoading, canResume
             <thead>
               <tr>
                 <th>{t("Period")}</th>
+                <th>{t("Branch")}</th>
                 <th>{t("Cycle Start")}</th>
                 <th>{t("Cycle End")}</th>
                 <th>{t("Pay Date")}</th>
@@ -62,6 +63,9 @@ export default function RecentPayrollRunsCard({ cycles, cyclesLoading, canResume
                 <tr key={c.id} style={{ cursor: handleClick ? "pointer" : "default" }} onClick={handleClick}>
                   <td style={{ fontWeight: 600, fontSize: 13 }}>
                     {cyclePeriodLabel(c)}
+                  </td>
+                  <td style={{ fontSize: 13, color: "var(--on-variant)", whiteSpace: "nowrap" }}>
+                    <i className="ti ti-building" aria-hidden="true" style={{ marginRight: 5 }} />{c.branch_name ?? t("All branches")}
                   </td>
                   <td style={{ fontSize: 13 }}>{formatDate(c.cycle_start)}</td>
                   <td style={{ fontSize: 13 }}>{formatDate(c.cycle_end)}</td>

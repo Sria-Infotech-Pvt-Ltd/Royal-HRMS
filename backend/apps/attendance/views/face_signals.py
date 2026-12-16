@@ -16,7 +16,7 @@ from rest_framework.views import APIView
 
 from core.responses import error, first_error, success
 
-from apps.attendance.services_face_signals import MAX_EMBEDDING_LENGTH, SignalsError, store_signals
+from apps.attendance.services_face_signals import MAX_EMBEDDING_LENGTH, MAX_FACE_CROP_CHARS, SignalsError, store_signals
 
 
 class FaceSignalsThrottle(UserRateThrottle):
@@ -32,6 +32,9 @@ class FaceSignalsSerializer(serializers.Serializer):
         child=serializers.FloatField(), required=False, allow_null=True, max_length=MAX_EMBEDDING_LENGTH,
     )
     shadow_model_version   = serializers.CharField(required=False, allow_blank=True, max_length=50, default='')
+    # Plan Phase 3: one small face picture for the server-side check. Dropped unless the check is on and the person agreed
+    # to its notice; otherwise held only encrypted in the cache for at most 3 minutes (services_face_signals).
+    face_crop              = serializers.CharField(required=False, allow_blank=True, max_length=MAX_FACE_CROP_CHARS, default='')
 
 
 class FaceSignalsView(APIView):

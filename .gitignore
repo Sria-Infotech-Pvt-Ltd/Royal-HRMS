@@ -70,3 +70,5 @@ frontend/e2e/.auth/
 frontend/test-results/
 frontend/playwright-report/
 frontend/e2e/.results/
+# Server-side face check model files (downloaded by manage.py face_server_models, never committed)
+backend/face_models/

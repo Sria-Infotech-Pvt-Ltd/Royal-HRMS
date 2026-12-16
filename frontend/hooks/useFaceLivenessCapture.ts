@@ -32,6 +32,7 @@ import { useTurnChallenge } from "@/hooks/useTurnChallenge";
 import { useFaceCamera } from "@/hooks/useFaceCamera";
 import { useBestFrameCapture } from "@/hooks/useBestFrameCapture";
 import { useLivenessPreview, type PreviewRefs } from "@/hooks/useLivenessPreview";
+import { faceSwitchStore } from "@/lib/faceApi/runtimeSwitches";
 
 // Re-exported: callers have always imported these types from this hook.
 export type { CaptureQualityMeta, LivenessCapturePhase } from "@/lib/faceApi/livenessCaptureConfig";
@@ -147,7 +148,7 @@ export function useFaceLivenessCapture(
   );
   const runDetectionLoop = useLivenessPreview(context, previewRefs, {
     captureAndFinish, showHint, resetProgress, maybeBoostCamera, applyLiveDetectorInput, ensureTurnChallenge,
-    turnDirectionRef: turnChallenge.directionRef, setLowLight, setLivenessProgress,
+    turnDirectionRef: turnChallenge.directionRef, setLowLight, setLivenessProgress, purpose,
   });
 
   const start = useCallback(async () => {
@@ -182,6 +183,11 @@ export function useFaceLivenessCapture(
     const modelsOutcome: Promise<unknown> = loadDetectionModels().then(() => null, (err: unknown) => err ?? new Error("models"));
     void loadRecognitionModel().catch(() => undefined);
 
+    // The in-app Face ID upgrade switches are NEVER waited for here (no latency versus production): the camera opens
+    // with the values already in the browser - fetched at login (FaceModelPreloader) and when the registration window
+    // opens - and old ones are refreshed in the background. A value that arrives later still turns on the preview
+    // switches (zoom, distance rules) for this capture; the camera size (HD) applies from the next capture.
+    faceSwitchStore.refresh();
     const isLive = await startCamera(isStale);
     if (!isLive) return;
 

@@ -20,6 +20,7 @@ from apps.voice_commands.executor import (
 )
 from apps.voice_commands.executor_approval import execute_identify_leave_approval_target
 from apps.voice_commands.executor_payroll import execute_identify_employee_payslip
+from apps.voice_commands.tests.switches_off import assistant_switches_off
 
 
 def _fake_request():
@@ -201,11 +202,17 @@ class SpeechMessagePayloadThreadingTests(SimpleTestCase):
 _gate_patch = None
 
 
+# No database here: the AI assistant switches (stored in the database) read as off - see switches_off.py.
+_switches_patch = assistant_switches_off()
+
+
 def setUpModule():
+    _switches_patch.start()
     global _gate_patch
     _gate_patch = patch('apps.voice_commands.executor.has_required_permission', return_value=True)
     _gate_patch.start()
 
 
 def tearDownModule():
+    _switches_patch.stop()
     _gate_patch.stop()

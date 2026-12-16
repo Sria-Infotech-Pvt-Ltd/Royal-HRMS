@@ -58,7 +58,7 @@ export default function EmployeeDrawer({ employee, onClose, onChanged, mode = "a
         </div>
 
         <div className="dbody">
-          <EmployeeFullRecordBody employee={employee} mode={mode} />
+          <EmployeeFullRecordBody employee={employee} mode={mode} onChanged={onChanged} />
         </div>
 
         <div className="dfoot">

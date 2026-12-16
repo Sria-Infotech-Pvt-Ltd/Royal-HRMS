@@ -227,16 +227,18 @@ def _after_commit_in_background(work) -> None:
 
 def email_dispatched_payslips(payslip_ids) -> None:
     """Email each employee their payslip with the PDF attached, one after another (a whole branch's PDFs are not rendered at
-    once). One failure is logged and recorded in EmailLog by send_template_email, and the rest still go out."""
+    once). One failure is logged and recorded in EmailLog by send_template_email, and the rest still go out. A payslip whose
+    email already went out is skipped, so a resend running beside the first send never mails anyone twice."""
     from apps.accounts.utils import send_template_email
     from apps.payroll.models import EmployeePayslip
+    from apps.payroll.services_payslip_email import is_already_emailed
     from apps.payroll.services_payslip_pdf import payslip_pdf_file
 
     company_name = _company_name()
     link = _portal_link_html(MY_PAYSLIPS_PATH, 'Open my payslips')
     for payslip in EmployeePayslip.objects.filter(pk__in=payslip_ids).select_related('employee', 'cycle'):
         employee = payslip.employee
-        if not employee.email:
+        if not employee.email or is_already_emailed(payslip):
             continue
         try:
             filename, pdf_bytes = payslip_pdf_file(payslip)
@@ -272,6 +274,14 @@ def notify_payslips_dispatched(payslip_ids) -> None:
             + (f'If anything looks wrong, raise a query by {deadline}.' if deadline else 'If anything looks wrong, raise a query.'),
             ref_id=f'payslip:{payslip.pk}', is_for_approver=False, notification_type='payslip_ready',
         )
+    if payslip_ids:
+        _after_commit_in_background(lambda: email_dispatched_payslips(payslip_ids))
+
+
+def email_payslips_again(payslip_ids) -> None:
+    """HR's "Resend emails" (views/payslip_emails.py): the dispatch email again, PDF attached, sent on a background thread
+    once the request commits."""
+    payslip_ids = list(payslip_ids)
     if payslip_ids:
         _after_commit_in_background(lambda: email_dispatched_payslips(payslip_ids))
 

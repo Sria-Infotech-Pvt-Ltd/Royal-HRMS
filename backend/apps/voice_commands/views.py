@@ -15,6 +15,9 @@ from rest_framework.response import Response
 
 from core.responses import error, success
 
+from apps.voice_commands import assistant_shadow
+from apps.voice_commands.assistant_config import is_shadow_mode
+from apps.voice_commands.clarification import get_pending
 from apps.voice_commands.conversation import handle_transcript
 from apps.voice_commands.language import LANG_EN, LANG_HI
 
@@ -109,6 +112,9 @@ class VoiceParseView(APIView):
         stt_detected_language = raw_detected_language if raw_detected_language in (LANG_EN, LANG_HI) else None
 
         lang = (request.data.get('lang') or 'en').strip() or 'en'
+        # Shadow mode compares fresh commands only. Read only in shadow mode: get_pending also refreshes the pending
+        # timeout, so with the switch off this view must not touch it (behaviour exactly as before).
+        had_pending = is_shadow_mode() and get_pending(request.user.id) is not None
         payload = handle_transcript(
             request, transcript, lang=lang,
             latitude=request.data.get('latitude'), longitude=request.data.get('longitude'),
@@ -121,4 +127,6 @@ class VoiceParseView(APIView):
             stt_detected_language=stt_detected_language,
         )
 
+        # Plan Phase 2C: VOICE_TOOL_PLANNER=shadow queues a background planner comparison; a no-op otherwise.
+        assistant_shadow.schedule(request, transcript, lang, payload, had_pending)
         return success(payload['message'], payload)

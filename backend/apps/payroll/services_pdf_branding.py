@@ -1,9 +1,10 @@
 """The company's logo on the payslip and Form 16 PDFs.
 
 Both statements are the COMPANY's documents (the employer's name leads, AIRA is named underneath as the software), so the header also
-carries the logo uploaded in Settings > Company Info. The logo sits on a small white badge, so a dark or transparent logo stays readable on
-the dark header band. It is optional by design: a missing file, an unreadable image or an unsupported format (an SVG, say) simply leaves
-the logo out, and the statement is produced exactly as before. A PDF must never fail because of a logo.
+carries the logo uploaded in Settings > Company Info. On Form 16 the logo sits on a small white badge, so a dark or transparent logo stays
+readable on its dark header band; the payslip has a white header and places the logo itself (read_company_logo). It is optional by design:
+a missing file, an unreadable image or an unsupported format (an SVG, say) simply leaves the logo out, and the statement is produced
+exactly as before. A PDF must never fail because of a logo.
 """
 from __future__ import annotations
 
@@ -24,8 +25,10 @@ GAP_AFTER_BADGE = 4 * mm
 MAX_LOGO_BYTES = 5 * 1024 * 1024   # same ceiling as every other upload in the app
 
 
-def _logo_reader(company) -> ImageReader | None:
-    """The company's uploaded logo as something reportlab can draw, or None when there is none or it cannot be read."""
+def read_company_logo(company) -> tuple[bytes, ImageReader] | None:
+    """The company's uploaded logo (Settings > Company Info), read from the app's own file storage: its bytes and a reader
+    that has already decoded it. None when there is no logo or it cannot be used (missing file, over 5 MB, not an image
+    reportlab can decode, such as an SVG)."""
     logo = getattr(company, 'logo', None)
     if not logo:
         return None
@@ -36,10 +39,16 @@ def _logo_reader(company) -> ImageReader | None:
             return None
         reader = ImageReader(BytesIO(data))
         reader.getSize()   # raises for a file reportlab cannot decode (an SVG, a corrupt image ...)
-        return reader
+        return data, reader
     except Exception:   # noqa: BLE001 - any storage or image problem means "no logo", never a failed PDF
         logger.warning('The company logo could not be added to a PDF; leaving it out.', exc_info=True)
         return None
+
+
+def _logo_reader(company) -> ImageReader | None:
+    """The company's uploaded logo as something reportlab can draw, or None when there is none or it cannot be read."""
+    logo = read_company_logo(company)
+    return logo[1] if logo else None
 
 
 TITLE_FONT = 'Helvetica-Bold'

@@ -32,7 +32,6 @@ from core.permissions import RequiresSecureTransport
 from core.responses import error, first_error, success
 
 from apps.attendance.models import (
-    FACE_CONSENT_TEXT_VERSION,
     FACE_RECOGNITION_MODEL_VERSION,
     FaceRegistrationRequest,
 )
@@ -45,6 +44,7 @@ from apps.attendance.serializers_face_registration import (
 from apps.attendance.services_face_matching import activate_registration, is_face_verification_mandatory
 from apps.attendance.services_face_policy import exempt_q
 from apps.attendance.services_face_roster import annotate_face_state, apply_face_filter, face_counts
+from apps.attendance.views.face_notice import outdated_consent_response
 from apps.attendance.views.face_registration import (
     _FEATURE_DISABLED_MESSAGE,
     _has_perm,
@@ -154,6 +154,9 @@ class FaceRegistrationHRRegisterView(APIView):
             )
 
         data = serializer.validated_data
+        outdated = outdated_consent_response(data['consent_text_version'])
+        if outdated:
+            return outdated   # HR was shown the older notice while the server face check is on
         try:
             employee = User.objects.get(pk=data['employee_uuid'], is_active=True)
         except (User.DoesNotExist, ValueError, TypeError):
@@ -170,7 +173,7 @@ class FaceRegistrationHRRegisterView(APIView):
 
         # consent_acknowledged (validated True-or-reject by the serializer)
         # confirms HR obtained the employee's consent in person before this
-        # witnessed capture — stamped server-side, same as the self-service path.
+        # witnessed capture — timestamp stamped server-side; the version is the notice HR was shown.
         with transaction.atomic():
             face_request = FaceRegistrationRequest.objects.create(
                 employee=employee,
@@ -187,7 +190,7 @@ class FaceRegistrationHRRegisterView(APIView):
                 approved_at=timezone.now(),
                 notes='Registered directly by HR.',
                 consent_given_at=timezone.now(),
-                consent_text_version=FACE_CONSENT_TEXT_VERSION,
+                consent_text_version=data['consent_text_version'],  # what the browser displayed (validated)
             )
             activate_registration(face_request)
         logger.info('Face registration for %s captured and auto-approved by %s', employee.email, request.user.email)

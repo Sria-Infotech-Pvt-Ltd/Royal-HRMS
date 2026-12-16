@@ -95,3 +95,16 @@ describe("applyFaceLockoutGuard (Decision A)", () => {
     expect(applyFaceLockoutGuard(question, 60)).toBe(question);
   });
 });
+
+describe("toProposal (plan Phase 2B)", () => {
+  it("keeps a well-formed proposal", async () => {
+    const { toProposal } = await import("./useVoiceCommand.helpers");
+    expect(toProposal({ id: "a", tool: "cancel_leave", summary: "Cancel?", extra: 1 })).toEqual({ id: "a", tool: "cancel_leave", summary: "Cancel?" });
+  });
+  it.each([null, undefined, "x", 5, {}, { id: "", tool: "t", summary: "s" }, { id: "a", tool: 1, summary: "s" }, { id: "a", tool: "t", summary: "" }])(
+    "drops a malformed proposal %#", async (raw) => {
+      const { toProposal } = await import("./useVoiceCommand.helpers");
+      expect(toProposal(raw)).toBeNull();
+    },
+  );
+});

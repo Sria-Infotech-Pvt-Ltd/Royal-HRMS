@@ -9,11 +9,14 @@ import { isRecognitionReady, loadRecognitionModel } from "@/lib/faceApi/loadMode
 import { isValidDescriptor } from "@/lib/faceApi/descriptor";
 import { assessCaptureConsistency, averageDescriptors, selectFailureMessage } from "@/lib/faceApi/qualityGate";
 import { captureBestDescriptors, type ScannedFrame } from "@/lib/faceApi/bestFrames";
-import { describeFrame, scanQualityGatedFrame, type FrameScanResult } from "@/lib/faceApi/frameScan";
+import { describeFrame, scanQualityGatedFrame, type FrameScanResult, type RoiCanvases } from "@/lib/faceApi/frameScan";
 import { captureQualityScore } from "@/lib/faceApi/captureQuality";
 import { computeCaptureExtras, hasExtraModels, type BestFrameFace, type CaptureExtras } from "@/lib/faceApi/onnx/captureExtras";
-import { hasSignals, sendCaptureSignals } from "@/lib/faceApi/onnx/sendSignals";
+import { hasSignals, sendCaptureSignals, type CaptureSignals } from "@/lib/faceApi/onnx/sendSignals";
+import { encodeFaceCrop } from "@/lib/faceApi/faceCrop";
+import { shouldSendFaceCrop } from "@/lib/faceApi/serverCheckNotice";
 import type { CapturePurpose } from "@/lib/faceApi/telemetry";
+import { isPixelGateEnabled, isRoiDetectEnabled, minInterEyePixels } from "@/lib/faceApi/distanceConfig";
 import {
   BEST_FRAME_SPARE, CAPTURE_MAX_FRAME_WIDTH, DETECTOR_OPTIONS, MAX_INTRA_CAPTURE_DISTANCE,
   MULTI_FRAME_ATTEMPTS_PER_TARGET_FRAME, MULTI_FRAME_INTERVAL_MS, sleep, type CaptureContext,
@@ -42,19 +45,28 @@ export function useBestFrameCapture(context: CaptureContext, options: BestFrameC
   const { showHint, stopCamera, failOnModels, recordModelsWait } = deps;
   // Offscreen canvas for the quality-gated capture (never the visible overlay canvas) - one per hook instance.
   const workingCanvasRef = useRef<HTMLCanvasElement | null>(null);
+  // Plan Phase 1B (NEXT_PUBLIC_FACE_ROI_DETECT): the native-resolution frame and the crop cut out of it.
+  const roiCanvasesRef = useRef<RoiCanvases | null>(null);
 
   // One cheap quality-gated scan of the current frame (detector + landmarks + gate, no recognition network). Every
   // judged face feeds the gate-score telemetry that face_clockin_report uses to pick the punch-time detection bar.
   const scanFrame = useCallback(async (): Promise<FrameScanResult> => {
     const video = videoRef.current;
-    if (!video) return { frame: null, score: 0, reasons: [], codes: [], gateSample: null, quality: 0 };
+    if (!video) return { frame: null, score: 0, reasons: [], codes: [], gateSample: null, quality: 0, distanceSample: null };
     if (!workingCanvasRef.current) workingCanvasRef.current = document.createElement("canvas");
+    if (isRoiDetectEnabled() && !roiCanvasesRef.current) {
+      roiCanvasesRef.current = { native: document.createElement("canvas"), crop: document.createElement("canvas") };
+    }
     const scanned = await scanQualityGatedFrame(video, workingCanvasRef.current, {
       normalizeLighting, minDetectionScore, maxFrameWidth: CAPTURE_MAX_FRAME_WIDTH, detectorOptions: DETECTOR_OPTIONS,
+      minIedPx: minInterEyePixels(purpose), pixelGate: isPixelGateEnabled(),
+      ...(isRoiDetectEnabled() && roiCanvasesRef.current ? { roiCanvases: roiCanvasesRef.current } : {}),
     });
     if (scanned.gateSample) telemetryRef.current.recordGateScore(scanned.gateSample.detectionScore, scanned.gateSample.frontality);
+    if (scanned.distanceSample) telemetryRef.current.recordDistance(scanned.distanceSample);
+    if (scanned.roi) telemetryRef.current.countFlag(scanned.roi === "used" ? "roi_used" : "roi_fallback");
     return scanned;
-  }, [normalizeLighting, minDetectionScore, videoRef, telemetryRef]);
+  }, [normalizeLighting, minDetectionScore, purpose, videoRef, telemetryRef]);
 
   // The big recognition model normally finishes downloading while the person is turning their head; only if it has
   // not yet do we wait for it here, with a plain notice. False when the wait failed or the session went stale.
@@ -141,18 +153,26 @@ export function useBestFrameCapture(context: CaptureContext, options: BestFrameC
     }
 
     let extras: CaptureExtras = {};
+    const extrasStartedAt = Date.now();
     if (best.face && hasExtraModels()) {
-      const extrasStartedAt = Date.now();
       extras = await computeCaptureExtras(best.face, code => telemetryRef.current.recordFailure(code));
       if (isStale()) return;
-      // Punch captures: attach the signals to this capture session on the server (web and voice punches alike).
-      if (purpose === "verify" && hasSignals(extras)) {
-        const isSent = await sendCaptureSignals(captureSessionIdRef.current, extras);
-        if (isStale()) return;
-        if (!isSent) telemetryRef.current.recordFailure("signals_not_sent");
-      }
-      telemetryRef.current.recordFlag("extras_ms", Date.now() - extrasStartedAt);
     }
+    // Plan Phase 3 (server face check on): punch captures also send one small picture of the same best frame for the
+    // server's own check - but only from someone who has agreed to the notice that describes it (serverCheckNotice.ts).
+    // Only in the signals request - never in `extras`, which goes to the callers.
+    const isCropWanted = purpose === "verify" && shouldSendFaceCrop();
+    const faceCrop = best.face && isCropWanted ? encodeFaceCrop(best.face.frame, best.face.box) : null;
+    if (isCropWanted && !faceCrop) telemetryRef.current.recordFailure("face_crop_failed");
+    const signals: CaptureSignals = faceCrop ? { ...extras, faceCrop } : extras;
+    // Punch captures: attach the signals to this capture session on the server (web and voice punches alike).
+    if (purpose === "verify" && hasSignals(signals)) {
+      const isSent = await sendCaptureSignals(captureSessionIdRef.current, signals);
+      if (isStale()) return;
+      if (!isSent) telemetryRef.current.recordFailure("signals_not_sent");
+      if (faceCrop) telemetryRef.current.recordFlag("face_crop_sent", isSent);
+    }
+    if (best.face && hasExtraModels()) telemetryRef.current.recordFlag("extras_ms", Date.now() - extrasStartedAt);
 
     telemetryRef.current.finish("captured");
     setPhase("captured");

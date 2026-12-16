@@ -8,6 +8,7 @@
 import { useEffect } from "react";
 import { useFaceVerificationStatus } from "@/hooks/useFaceVerificationStatus";
 import { scheduleFaceModelPreload } from "@/lib/faceApi/preload";
+import { faceSwitchStore } from "@/lib/faceApi/runtimeSwitches";
 
 export { START_DELAY_MS } from "@/lib/faceApi/preload";
 
@@ -16,6 +17,8 @@ export default function FaceModelPreloader() {
 
   useEffect(() => {
     if (!isMandatory) return;
+    // The in-app Face ID upgrade switches too (one small request), so the first Punch In does not wait for them.
+    void faceSwitchStore.load();
     return scheduleFaceModelPreload("background");
   }, [isMandatory]);
 

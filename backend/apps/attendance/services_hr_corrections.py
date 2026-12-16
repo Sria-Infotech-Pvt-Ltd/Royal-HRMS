@@ -88,7 +88,10 @@ def _can_approve_at_stage(user, correction: AttendanceCorrection, stage: str) ->
     Mirrors leave.py's _can_approve_at_stage — enforces that only the
     designated approver for the current stage may act, so permission alone
     cannot let someone jump the queue or act at the wrong stage.
+    Nobody acts on their own request, whatever they hold (maker-checker).
     """
+    if correction.employee_id == user.id:
+        return False
     if _has_perm(user, 'settings.edit'):
         return True
     if _is_branch_admin(user):
@@ -284,6 +287,8 @@ def _act_on_correction(correction_id: str, actioning_user, *, approve: bool, rem
         else:
             raise ValueError('Correction not found or already reviewed.')
 
+        if correction.employee_id == actioning_user.id:
+            raise PermissionError('You cannot approve or reject your own attendance correction request.')
         if not _can_approve_at_stage(actioning_user, correction, stage):
             raise PermissionError(
                 f'You are not authorised to act on this request at the {stage.upper()} stage.'

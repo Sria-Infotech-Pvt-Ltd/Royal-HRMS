@@ -13,10 +13,12 @@ from rest_framework.test import APIClient
 
 from apps.accounts.factories import make_role, make_user
 from apps.accounts.models import EmployeeProfile
-from apps.payroll.models import EmployeeSalaryConfig, SalaryStructure
+from apps.payroll.models import EmployeeSalaryConfig, SalaryComponent, SalaryComponentRevision, SalaryStructure
 from apps.payroll.services_payroll_readiness import (
-    BLOCKER_NO_BANK, BLOCKER_NO_SALARY, BLOCKER_NO_STRUCTURE, BLOCKER_NOT_EFFECTIVE, payroll_readiness, payroll_employees,
+    BLOCKER_NO_BANK, BLOCKER_NO_SALARY, BLOCKER_NO_STRUCTURE, BLOCKER_NOT_EFFECTIVE, BLOCKER_STRUCTURE_NOT_IN_EFFECT,
+    payroll_readiness, payroll_employees,
 )
+from apps.payroll.services_salary_structure import component_fields
 
 TODAY = datetime.date.today()
 YESTERDAY = TODAY - datetime.timedelta(days=1)
@@ -34,9 +36,14 @@ class SalarySetupBase(TestCase):
         cache.clear()
         self.admin = make_user('ss-admin@test.com', is_superuser=True)
         self.client = _api(self.admin)
-        # Exactly one default structure, so every employee has a structure unless a test removes it.
+        # Exactly one default structure, so every employee has a structure unless a test removes it. It has a component
+        # in effect (no revisions: in force since always), as a structure payroll can use must.
         SalaryStructure.objects.update(is_default=False)
         self.structure = SalaryStructure.objects.create(name='Salary setup test default', is_default=True)
+        SalaryComponent.objects.create(
+            structure=self.structure, name='Basic', component_type=SalaryComponent.TYPE_EARNING,
+            calculation_type=SalaryComponent.CALC_PCT_CTC, value=Decimal('100'), order=0,
+        )
         self.employees = []
 
     def employee(self, n, bank=True, ctc=None, effective=YESTERDAY, **extra):
@@ -176,6 +183,17 @@ class PayrollReadyDefinitionTests(SalarySetupBase):
         config.save(update_fields=['salary_structure'])
         self.assertEqual(self.blockers(user)[0], [])  # the record's own structure resolves it
 
+    def test_a_structure_whose_components_all_start_later_blocks_until_they_take_effect(self):
+        # A new component defaults to the next pay cycle; until then payroll skips everyone on the structure, so they are not ready.
+        user = self.employee(1, ctc=600000)
+        basic = self.structure.components.get()
+        revision = SalaryComponentRevision.objects.create(component=basic, effective_from=TOMORROW, configuration=component_fields(basic))
+        self.assertEqual(self.blockers(user)[:2], ([BLOCKER_STRUCTURE_NOT_IN_EFFECT], False))
+        self.assertEqual(self.summary()['blocked_by']['no_salary_structure'], 1)
+        revision.effective_from = YESTERDAY
+        revision.save(update_fields=['effective_from'])
+        self.assertEqual(self.blockers(user)[:2], ([], True))
+
 
 class HireRecordTests(SalarySetupBase):
     def test_a_salary_set_at_hire_shows_as_configured_without_assigning_ctc(self):
@@ -235,6 +253,19 @@ class SavingTests(SalarySetupBase):
         self.assertEqual(records.count(), 2)
         self.assertEqual(records.filter(is_active=True).count(), 1)
         self.assertEqual(records.get(is_active=True).annual_ctc, Decimal('650000'))
+
+    def test_correcting_only_the_date_moves_the_current_record_and_the_row_shows_it(self):
+        # What Salary Setup's Edit dialog sends when only Effective From changed: the record's own date is corrected.
+        user = self.employee(1)
+        self._save(user, '600000')
+        record = EmployeeSalaryConfig.objects.get(employee=user)
+        new_date = (TODAY - datetime.timedelta(days=40)).isoformat()
+        resp = self.client.put(reverse('employee-salary-detail', args=[record.pk]), {'effective_from': new_date}, format='json')
+        self.assertEqual(resp.status_code, 200, resp.data)
+        self.assertEqual(EmployeeSalaryConfig.objects.filter(employee=user).count(), 1)
+        row = self.get('salary-setup-list', search=user.employee_id).data['data']['results'][0]
+        self.assertEqual(row['salary']['effective_from'], new_date)
+        self.assertEqual(row['salary']['annual_ctc'], '600000.00')
 
     def test_a_different_structure_is_a_change(self):
         user = self.employee(1)

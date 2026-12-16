@@ -8,6 +8,12 @@ export const PREFERRED_VIDEO: MediaTrackConstraints = {
   facingMode: "user", width: { ideal: 640 }, height: { ideal: 480 }, frameRate: { ideal: 30 },
 };
 const PLAIN_VIDEO: MediaTrackConstraints = { facingMode: "user" };
+/** NEXT_PUBLIC_FACE_HD_CAMERA (plan Phase 1B): 1280x720 gives twice the pixels on a face at the same distance, so a
+ *  face can be roughly twice as far away. Capture frames are still reduced to CAPTURE_MAX_FRAME_WIDTH for the first
+ *  detection pass; the full resolution is used by the region-of-interest crop (roiCrop.ts). */
+export const HD_VIDEO: MediaTrackConstraints = {
+  facingMode: "user", width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 30 },
+};
 
 /** Live-preview detector input: 224 normally; 160 (cheaper) without WebGL or when detection runs below LOW_FPS. */
 export const DETECTOR_INPUT = 224;
@@ -24,18 +30,23 @@ export interface CameraBoostState {
 }
 
 /**
- * Asks for the front camera. With the capture flow V2 on, the preferred 640x480@30 request is tried first and a
- * camera that refuses it (OverconstrainedError) falls back to the plain request; any other error (permission denied,
- * camera busy) is thrown unchanged so the caller can tell them apart.
+ * Asks for the front camera. With the capture flow V2 on, the preferred 640x480@30 request is tried first (preceded by
+ * 1280x720 when `hd` is on) and a camera that refuses a request (OverconstrainedError) falls back to the next one and
+ * finally to the plain request; any other error (permission denied, camera busy) is thrown unchanged so the caller can
+ * tell them apart. HD is only ever asked for with V2 on - the V2-off path stays exactly the original.
  */
-export async function openFaceCamera(mediaDevices: MediaDevices, flowV2: boolean): Promise<MediaStream> {
+export async function openFaceCamera(mediaDevices: MediaDevices, flowV2: boolean, hd = false): Promise<MediaStream> {
   if (!flowV2) return mediaDevices.getUserMedia({ video: PLAIN_VIDEO });
-  try {
-    return await mediaDevices.getUserMedia({ video: PREFERRED_VIDEO });
-  } catch (err: unknown) {
-    if ((err as { name?: string } | null)?.name !== "OverconstrainedError") throw err;
-    return mediaDevices.getUserMedia({ video: PLAIN_VIDEO });
+  const requests = hd ? [HD_VIDEO, PREFERRED_VIDEO] : [PREFERRED_VIDEO];
+  for (const video of requests) {
+    try {
+      return await mediaDevices.getUserMedia({ video });
+    } catch (err: unknown) {
+      // Only an error type check - nothing is asserted about the error's shape beyond an optional name.
+      if ((err as { name?: string } | null)?.name !== "OverconstrainedError") throw err;
+    }
   }
+  return mediaDevices.getUserMedia({ video: PLAIN_VIDEO });
 }
 
 /**

@@ -129,3 +129,28 @@ describe("assessFrameQuality detection bar (punch-time may be lower; registratio
     expect(assessFrameQuality({ ...GOOD_METRICS, detectionScore: 0.75, frontality: 0.5 }, 0.7).codes).toEqual(["not_frontal"]);
   });
 });
+
+describe("assessFrameQuality - pixel distance rule override (plan Phase 1)", () => {
+  const good: FrameQualityMetrics = { detectionScore: 0.95, faceWidthRatio: 0.4, frontality: 0.95, meanLuminance: 120 };
+
+  it("without an override, the original share-of-frame limits apply unchanged", () => {
+    expect(assessFrameQuality({ ...good, faceWidthRatio: 0.1 }).codes).toEqual(["too_far"]);
+    expect(assessFrameQuality({ ...good, faceWidthRatio: 0.8 }).codes).toEqual(["too_close"]);
+    expect(assessFrameQuality(good).passed).toBe(true);
+  });
+
+  it("a null pixel verdict accepts a face that is a small share of the frame", () => {
+    const result = assessFrameQuality({ ...good, faceWidthRatio: 0.1, distanceCode: null });
+    expect(result.passed).toBe(true);
+  });
+
+  it("the pixel verdict alone decides too far / too close", () => {
+    expect(assessFrameQuality({ ...good, distanceCode: "too_far" }).codes).toEqual(["too_far"]);
+    expect(assessFrameQuality({ ...good, distanceCode: "too_close" }).codes).toEqual(["too_close"]);
+  });
+
+  it("every other check still applies with the override", () => {
+    const result = assessFrameQuality({ ...good, distanceCode: null, detectionScore: 0.5, meanLuminance: 20 });
+    expect(result.codes).toEqual(["detection_low", "too_dark"]);
+  });
+});

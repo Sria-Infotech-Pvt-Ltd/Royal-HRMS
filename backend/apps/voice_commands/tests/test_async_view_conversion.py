@@ -56,6 +56,7 @@ from apps.voice_commands.clarification import clear_pending, get_pending, set_pe
 from apps.voice_commands.views import VoiceParseView
 from apps.voice_commands.views_speak import VoiceSpeakView
 from apps.voice_commands.views_transcribe import VoiceTranscribeFallbackView
+from apps.voice_commands.tests.switches_off import assistant_switches_off
 
 _api_request_factory = APIRequestFactory()
 
@@ -291,3 +292,15 @@ class ConcurrentRequestsDoNotBlockEachOtherTests(SimpleTestCase):
             'the fast request was delayed by the slow request — a dedicated-thread '
             'boundary was not actually isolating the two requests.',
         )
+
+
+# No database here: the AI assistant switches (stored in the database) read as off - see switches_off.py.
+_switches_patch = assistant_switches_off()
+
+
+def setUpModule():
+    _switches_patch.start()
+
+
+def tearDownModule():
+    _switches_patch.stop()

@@ -29,6 +29,9 @@ export interface FrameQualityMetrics {
    *  improves LOCAL contrast; it can't invent detail that was never
    *  captured in a badly underexposed sensor read). */
   meanLuminance: number;
+  /** Set only when the pixel distance rule is on (distanceConfig.isPixelGateEnabled, pixelGate.ts): its verdict then
+   *  replaces the faceWidthRatio limits below. Left undefined, the original share-of-frame limits apply unchanged. */
+  distanceCode?: "too_far" | "too_close" | null;
 }
 
 export interface QualityGateResult {
@@ -79,10 +82,13 @@ export function assessFrameQuality(
   if (metrics.detectionScore < minDetectionScore) {
     add('detection_low', 'Face detection confidence too low — hold still and make sure your face is unobstructed.');
   }
-  if (metrics.faceWidthRatio < QUALITY_THRESHOLDS.MIN_FACE_WIDTH_RATIO) {
+  const isPixelRule = metrics.distanceCode !== undefined;
+  const isTooFar = isPixelRule ? metrics.distanceCode === 'too_far' : metrics.faceWidthRatio < QUALITY_THRESHOLDS.MIN_FACE_WIDTH_RATIO;
+  const isTooClose = isPixelRule ? metrics.distanceCode === 'too_close' : metrics.faceWidthRatio > QUALITY_THRESHOLDS.MAX_FACE_WIDTH_RATIO;
+  if (isTooFar) {
     add('too_far', 'Face too far from the camera — move closer.');
   }
-  if (metrics.faceWidthRatio > QUALITY_THRESHOLDS.MAX_FACE_WIDTH_RATIO) {
+  if (isTooClose) {
     add('too_close', 'Face too close to the camera — move back a little.');
   }
   if (metrics.frontality < QUALITY_THRESHOLDS.MIN_FRONTALITY) {

@@ -188,7 +188,7 @@ class SubmissionNotificationTests(_Scenario):
         AttendanceFaceVerificationRules.objects.update_or_create(settings=settings, defaults={'is_mandatory': True})
         FaceRegistrationRequest.objects.all().delete()
         response = _as(self.employee).post(reverse('face-registration-submit'), {
-            'face_embedding': [0.1, 0.2, 0.3, 0.4], 'liveness_passed': True, 'liveness_score': 0.95, 'consent_acknowledged': True,
+            'face_embedding': [0.1, 0.2, 0.3, 0.4], 'liveness_passed': True, 'liveness_score': 0.95, 'consent_acknowledged': True, 'consent_text_version': 'v2',
         }, format='json')
         self.assertEqual(response.status_code, 201, response.data)
         self.assertEqual(self._notes(self.assigned_hr).count(), 1)

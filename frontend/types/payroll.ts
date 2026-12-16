@@ -168,6 +168,24 @@ export interface EligibleEmployee {
   full_name: string;
   department: string;
   designation: string;
+  /** Company Code (branch) name. */
+  branch: string;
+  /** The CTC payroll calculates from; only on employees in `results`. */
+  annual_ctc?: string;
+}
+
+/** GET payroll/cycles/<id>/eligible-employees/: `results` are the employees with a CTC in force by the cycle end, the
+ *  only people a run can pay; `without_ctc` are the rest of the cycle's employees, shown as not included. */
+export interface EligibleEmployeesResponse {
+  results: EligibleEmployee[];
+  count: number;
+  without_ctc: EligibleEmployee[];
+}
+
+/** The Run Payroll wizard's employee choice: the employee codes to calculate, out of `total` with a CTC. */
+export interface PayrollEmployeeSelection {
+  codes: ReadonlySet<string>;
+  total: number;
 }
 
 export interface PayrollCycle {
@@ -273,6 +291,25 @@ export interface EmployeePayslip {
   open_query_count: number;
   created_at: string;
   updated_at: string;
+  /** Only on a cycle's payslip list (the Payslips step); null until the payslip is dispatched. */
+  email_status?: PayslipEmailStatus | null;
+  /** The mail server's reason, when the email failed. */
+  email_error?: string;
+  email_attempted_at?: string | null;
+}
+
+/** Whether a dispatched payslip's email went out: sent, refused by the mail server, still going out, never tried
+ *  (to be resent), or the employee has no email address. */
+export type PayslipEmailStatus = "sent" | "failed" | "sending" | "not_sent" | "no_email";
+
+/** A cycle's dispatched payslips counted per email status, with the mail server's reason for the latest refusal. */
+export interface PayslipEmailSummary {
+  sent: number;
+  failed: number;
+  sending: number;
+  not_sent: number;
+  no_email: number;
+  latest_error: string;
 }
 
 export interface PayslipQuery {

@@ -1,6 +1,6 @@
 import clientApi from "@/lib/clientApi";
 import { API } from "@/lib/api/endpoints";
-import type { VoiceParseResult } from "@/types/voice";
+import type { VoiceParseResult, VoiceProposal } from "@/types/voice";
 import { voiceLockoutNotice } from "@/lib/voiceLockout";
 import { acquirePunchPosition, isGeoPermissionDenied } from "@/lib/geolocation";
 import { READING_MS_PER_WORD, MIN_READING_TIME_MS, LOCATION_UNSUPPORTED_MESSAGE, LOCATION_PERMISSION_DENIED_MESSAGE, LOCATION_UNAVAILABLE_MESSAGE } from "./useVoiceCommand.constants";
@@ -48,7 +48,16 @@ export async function postVoiceParse(transcript: string, lang: string, extra?: V
     result: data?.result,
     language: data?.language === "hi" ? "hi" : "en",
     isClarification: !!data?.is_clarification,
+    proposal: toProposal(data?.proposal),
   };
+}
+
+/** Only a well-formed proposal is shown (the Confirm button must always refer to a real server-side proposal). */
+export function toProposal(raw: unknown): VoiceProposal | null {
+  if (!raw || typeof raw !== "object") return null;
+  const { id, tool, summary } = raw as Record<string, unknown>;
+  if (typeof id !== "string" || !id || typeof tool !== "string" || typeof summary !== "string" || !summary) return null;
+  return { id, tool, summary };
 }
 
 // Decision A: while a valid local face lockout is active, a face-proof turn must NOT open the camera. The server has

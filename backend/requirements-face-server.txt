@@ -1,0 +1,6 @@
+# Optional - only for the server-side face check (TEAM_CONTEXT plan Phase 3, FACE_SERVER_CROP_CHECK).
+# Kept out of requirements.txt on purpose: the normal deploy must never depend on a native wheel being available.
+# Install on the server when enabling the check:   pip install -r requirements-face-server.txt
+# then download the model files:                   python manage.py face_server_models
+dlib-bin==20.0.1.post1    # Boost Software License; prebuilt wheels, no compiler needed
+numpy==2.4.6              # BSD

@@ -6,11 +6,14 @@
 // Only call it once you know the person will be asked for a face (Face ID mandatory for them): organisations with
 // Face ID off must never pay the ~7 MB.
 //
-// Normal (`"background"`) priority waits for the page's `load` event and then START_DELAY_MS more, then an idle
-// moment (capped at IDLE_CAP_MS): on a slow connection the dashboard's own requests get the bandwidth first.
+// Normal (`"background"`) priority works in two steps. As soon as the page's `load` event has fired and the browser
+// is idle, the SMALL detector + landmark models (~0.56 MB) are loaded and warmed - they are what the camera screen
+// needs before it can show anything, so a Punch In clicked right after the dashboard opens no longer waits for them.
+// The LARGE recognition model (~6.4 MB, needed only at the final capture step) follows START_DELAY_MS later at an
+// idle moment (capped at IDLE_CAP_MS): on a slow connection the dashboard's own requests get the bandwidth first.
 // `"soon"` is for a screen where the face step is the next thing the person does: it skips the delay. A "soon" call
 // while a "background" one is waiting upgrades the pending timer instead of adding a second one.
-import { getModelLoadState, loadFaceApiModels } from "./loadModels";
+import { getModelLoadState, loadDetectionModels, loadFaceApiModels } from "./loadModels";
 
 export type PreloadPriority = "background" | "soon";
 
@@ -36,19 +39,26 @@ function run(): void {
   void loadFaceApiModels().catch(() => undefined);
 }
 
-function whenIdle(): () => void {
+function runDetection(): void {
+  // Errors are swallowed here too: the full preload, or the capture flow itself, tries again.
+  void loadDetectionModels().catch(() => undefined);
+}
+
+function whenIdle(task: () => void = run): () => void {
   if (typeof window.requestIdleCallback === "function") {
-    const id = window.requestIdleCallback(run, { timeout: IDLE_CAP_MS });
+    const id = window.requestIdleCallback(task, { timeout: IDLE_CAP_MS });
     return () => window.cancelIdleCallback(id);
   }
-  const id = window.setTimeout(run, SOON_FALLBACK_MS);
+  const id = window.setTimeout(task, SOON_FALLBACK_MS);
   return () => window.clearTimeout(id);
 }
 
 function scheduleBackground(): () => void {
   let cancelInner: () => void = noop;
+  let cancelDetection: () => void = noop;
   let delayTimer: number | undefined;
   const afterLoad = () => {
+    cancelDetection = whenIdle(runDetection);
     delayTimer = window.setTimeout(() => { cancelInner = whenIdle(); }, START_DELAY_MS);
   };
   if (document.readyState === "complete") afterLoad();
@@ -56,6 +66,7 @@ function scheduleBackground(): () => void {
   return () => {
     window.removeEventListener("load", afterLoad);
     if (delayTimer !== undefined) window.clearTimeout(delayTimer);
+    cancelDetection();
     cancelInner();
   };
 }
@@ -67,7 +78,9 @@ function scheduleBackground(): () => void {
 export function scheduleFaceModelPreload(priority: PreloadPriority = "background"): () => void {
   if (typeof window === "undefined") return noop;
   const state = getModelLoadState();
-  if (state === "loading" || state === "ready") return noop;
+  // "loading" with a preload still pending = only the small models are in (the background step above): a "soon" call
+  // must still be able to bring the large one forward.
+  if (state === "ready" || (state === "loading" && !scheduled)) return noop;
 
   if (!scheduled) {
     scheduled = { refs: 0, priority, cancel: priority === "soon" ? whenIdle() : scheduleBackground() };

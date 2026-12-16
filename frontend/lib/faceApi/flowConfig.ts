@@ -4,11 +4,14 @@
 //
 // Defaults to ON. Set NEXT_PUBLIC_FACE_FLOW_V2=0 at build time to fall back to
 // the previous behaviour without a code change. Deliberately does NOT cover
-// anything security-relevant: the liveness requirement (blink AND head turn at
-// registration, head turn at punch), the per-frame quality gate, the
+// anything security-relevant: the liveness requirement (a head turn at
+// registration and at punch), the per-frame quality gate, the
 // multi-frame consistency check and the backend match threshold behave
 // identically with the switch on or off. Model loading, the wake lock and
 // telemetry are performance/diagnostic plumbing and are not switched either.
+import { resolveSwitch } from "@/lib/runtimeSwitchStore";
+import { faceSwitchStore } from "./runtimeSwitches";
+
 export const FACE_FLOW_V2: boolean = process.env.NEXT_PUBLIC_FACE_FLOW_V2 !== "0";
 
 // Model-loading reliability layer (lib/faceApi/loadModels.ts): observable load state, recognition download
@@ -47,6 +50,16 @@ export function verifyMinDetectionScore(raw: string | undefined = process.env.NE
 // Directed head turn for Punch In / Punch Out (plan Phase 2): the server names "left" or "right" per capture session
 // and only a turn that way passes (lib/faceApi/turnChallenge.ts, liveness.ts). OFF unless NEXT_PUBLIC_FACE_DIRECTED_TURN
 // is exactly "1". Switch this on first, then the server's FACE_DIRECTED_TURN_CHALLENGE (which refuses punches without).
+// Server-side face check (plan Phase 3): a punch capture also sends one small face picture with its capture signals.
+// Follows the ONE in-app "Server face check" control (the server answers `server_crop` = record or enforce), so the
+// picture, the server's check and the consent wording always switch together. A NEXT_PUBLIC_FACE_SERVER_CROP value baked
+// into the build still overrides it ("1" = on).
+export function isServerCropEnabled(
+  raw: string | undefined = process.env.NEXT_PUBLIC_FACE_SERVER_CROP, runtime: boolean = faceSwitchStore.get().serverCrop,
+): boolean {
+  return resolveSwitch(raw, runtime);
+}
+
 export function isDirectedTurnEnabled(raw: string | undefined = process.env.NEXT_PUBLIC_FACE_DIRECTED_TURN): boolean {
   return raw === "1";
 }

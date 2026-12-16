@@ -142,6 +142,8 @@ class PayrollStatusProcessingTests(TestCase):
         result = _run_payroll_processing(self.cycle)
         self.assertEqual(self._payslip_employees(), {'PST001'})   # no all-zero payslip is kept for PST002
         self.assertTrue(any('PST002' in name and 'no salary components in effect' in name for name in result['skipped']))
+        # The reason says when the components do start, so HR knows which Effective From date to correct.
+        self.assertTrue(any('PST002' in name and 'they take effect from 2027-01-01' in name for name in result['skipped']))
 
     def test_an_employee_made_active_again_is_calculated(self):
         EmployeePayrollStatus.objects.create(employee=self.left_out, is_payroll_active=False)

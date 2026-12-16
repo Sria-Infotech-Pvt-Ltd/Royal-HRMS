@@ -23,7 +23,7 @@ const FILTERS: { value: SalarySetupFilter; label: string }[] = [
 
 export default function SalarySetupTab() {
   const t = useT();
-  const { list, summary, search, setSearch, status, changeStatus, page, setPage, save, setPayrollActive } = useSalarySetup();
+  const { list, summary, search, setSearch, status, changeStatus, page, setPage, save, correctEffectiveFrom, setPayrollActive } = useSalarySetup();
   const canEdit = usePermission("payroll.edit");
   const { data: structures } = useFetch<SalaryStructureListItem[]>(API.payroll.structures);
   const [editing, setEditing] = useState<SalarySetupRow | null>(null);
@@ -44,6 +44,9 @@ export default function SalarySetupTab() {
     const messages: string[] = [];
     if (changes.payrollActive !== null) messages.push(await setPayrollActive(editing.uuid, changes.payrollActive));
     if (changes.salary) messages.push((await save({ employee: editing.uuid, ...changes.salary })).message);
+    if (changes.correctedEffectiveFrom && editing.salary) {
+      messages.push(await correctEffectiveFrom(editing.salary.id, changes.correctedEffectiveFrom));
+    }
     setEditing(null);
     flash(messages.join(" "));
   }

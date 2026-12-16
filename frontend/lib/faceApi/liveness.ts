@@ -10,12 +10,13 @@
 // don't depend on how close the camera is.
 //
 // Which of them must be seen depends on the mode:
-//   - "blink_and_turn" (default, used for REGISTRATION): BOTH are required. A
+//   - "blink_and_turn" (the hook default; no screen uses it since Dec 2026): BOTH are required. A
 //     single successful action never passes. A static photo held up to the
 //     camera and tilted reproduces a head turn's landmark delta just as well
 //     as a real head does, with no genuine 3D motion; a held photo cannot
 //     blink, so requiring both closes that bypass.
-//   - "turn_only" (used for PUNCH IN / PUNCH OUT): a head turn alone passes.
+//   - "turn_only" (PUNCH IN / PUNCH OUT, and REGISTRATION since the Dec 2026 product decision): a head turn alone
+//     passes. Registration accepted the weaker check knowingly (see TEAM_CONTEXT, 2026-12-08).
 //     This is the quick daily check; the face is also matched against the
 //     registered reference, which is the stronger control at punch time.
 import type { FaceLandmarks68 } from "face-api.js";

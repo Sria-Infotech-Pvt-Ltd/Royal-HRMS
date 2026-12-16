@@ -120,3 +120,77 @@ class VoiceCapabilityInvocation(models.Model):
 
     def __str__(self):
         return f'{self.capability_id} by {self.user_id} (permitted={self.was_permitted})'
+
+
+class VoiceAssistantEvent(models.Model):
+    """
+    One row per AI voice-assistant step (TEAM_CONTEXT plan Phase 2): a proposal made / confirmed / cancelled / expired,
+    an action executed or failed, a read answer, a hand-off to the existing rule flow, or a shadow-mode comparison
+    with the rule engine. Append-only. The transcript is NEVER stored - only a keyed hash (HMAC with SECRET_KEY), so
+    shadow comparisons can be grouped without keeping what anyone said. Security events still go to AuditLog too.
+    """
+    EVENT_PROPOSED = 'proposed'
+    EVENT_CONFIRMED = 'confirmed'
+    EVENT_CANCELLED = 'cancelled'
+    EVENT_EXECUTED = 'executed'
+    EVENT_FAILED = 'failed'
+    EVENT_ANSWERED = 'answered'
+    EVENT_HANDOFF = 'handoff'
+    EVENT_SHADOW = 'shadow'
+    EVENTS = [
+        (EVENT_PROPOSED, 'Proposed'), (EVENT_CONFIRMED, 'Confirmed'), (EVENT_CANCELLED, 'Cancelled'),
+        (EVENT_EXECUTED, 'Executed'), (EVENT_FAILED, 'Failed'), (EVENT_ANSWERED, 'Answered'),
+        (EVENT_HANDOFF, 'Handed off'), (EVENT_SHADOW, 'Shadow comparison'),
+    ]
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    user = models.ForeignKey(
+        'accounts.User', on_delete=models.SET_NULL, null=True, blank=True, related_name='voice_assistant_events',
+    )
+    event = models.CharField(max_length=12, choices=EVENTS)
+    tool = models.CharField(max_length=64, blank=True, default='')
+    intent = models.CharField(max_length=64, blank=True, default='')
+    success = models.BooleanField(null=True, blank=True)
+    # Shadow comparisons: what the rule engine did vs what the planner would have picked.
+    rule_intent = models.CharField(max_length=64, blank=True, default='')
+    planner_tools = models.JSONField(default=list, blank=True)
+    agreed = models.BooleanField(null=True, blank=True)
+    latency_ms = models.PositiveIntegerField(null=True, blank=True)
+    language = models.CharField(max_length=8, blank=True, default='')
+    transcript_hash = models.CharField(max_length=64, blank=True, default='', db_index=True)
+    created_at = models.DateTimeField(auto_now_add=True, db_index=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        db_table = 'voice_commands_assistant_events'
+        ordering = ['-created_at']
+
+    def __str__(self):
+        return f'{self.event} {self.tool or self.intent} by {self.user_id}'
+
+
+class VoiceAssistantSwitches(models.Model):
+    """In-app switches for the AI voice assistant (Settings -> Voice assistant). One row; everything defaults to OFF.
+
+    assistant_mode: off | shadow | on (validated in views_switches; no `choices=`, see scripts/check_no_new_choices.py).
+    'on' still applies only to people whose seat holds voice.assistant_tools. The server's VOICE_TOOL_PLANNER /
+    VOICE_STREAMING_ENABLED environment variables win when they are set (emergency override) - see assistant_switches.py.
+    """
+    MODE_OFF = 'off'
+    MODE_SHADOW = 'shadow'
+    MODE_ON = 'on'
+    MODES = (MODE_OFF, MODE_SHADOW, MODE_ON)
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    singleton = models.BooleanField(default=True, unique=True, editable=False)
+    assistant_mode = models.CharField(max_length=10, default=MODE_OFF)
+    streaming = models.BooleanField(default=False, help_text='Live speech-to-text / text-to-speech over WebSockets.')
+    updated_by = models.ForeignKey('accounts.User', on_delete=models.SET_NULL, null=True, blank=True, related_name='+')
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        db_table = 'voice_commands_assistant_switches'
+
+    def __str__(self):
+        return f'Voice assistant: mode={self.assistant_mode} streaming={self.streaming}'

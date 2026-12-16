@@ -9,7 +9,7 @@ from __future__ import annotations
 from django.contrib.auth import get_user_model
 from rest_framework import serializers
 
-from apps.attendance.models import FaceRegistrationRequest
+from apps.attendance.models import FACE_CONSENT_TEXT_VERSION, KNOWN_CONSENT_TEXT_VERSIONS, FaceRegistrationRequest
 
 User = get_user_model()
 
@@ -95,13 +95,19 @@ class FaceRegistrationSubmitSerializer(_CaptureQualityFieldsMixin):
     result the frontend produced — never a raw image. consent_acknowledged
     confirms the employee ticked the consent notice shown before capture
     started (FaceRegistrationModal) — the view stamps the actual
-    consent_given_at timestamp and consent_text_version server-side from
-    this boolean, never trusting a client-supplied timestamp.
+    consent_given_at timestamp server-side from this boolean, never trusting
+    a client-supplied timestamp. consent_text_version is the notice version
+    the browser displayed, stored as sent once validated.
     """
     face_embedding       = serializers.ListField(child=serializers.FloatField(), allow_empty=False)
     liveness_passed      = serializers.BooleanField()
     liveness_score       = serializers.FloatField(required=False, allow_null=True, default=None)
     consent_acknowledged = serializers.BooleanField(validators=[_validate_consent_acknowledged])
+    # The version of the notice the browser actually DISPLAYED (frontend lib/faceApi/consentNotice.ts); only the known
+    # versions are accepted. The view refuses v2 while the server face check is on (services_face_notice).
+    # Optional for deploy safety: a page loaded before this release sends no version and only ever showed v2.
+    consent_text_version = serializers.ChoiceField(choices=KNOWN_CONSENT_TEXT_VERSIONS, required=False,
+                                                   default=FACE_CONSENT_TEXT_VERSION)
 
 
 class FaceRegistrationHRRegisterSerializer(_CaptureQualityFieldsMixin):
@@ -120,6 +126,11 @@ class FaceRegistrationHRRegisterSerializer(_CaptureQualityFieldsMixin):
     liveness_passed      = serializers.BooleanField()
     liveness_score       = serializers.FloatField(required=False, allow_null=True, default=None)
     consent_acknowledged = serializers.BooleanField(validators=[_validate_consent_acknowledged])
+    # The version of the notice the browser actually DISPLAYED (frontend lib/faceApi/consentNotice.ts); only the known
+    # versions are accepted. The view refuses v2 while the server face check is on (services_face_notice).
+    # Optional for deploy safety: a page loaded before this release sends no version and only ever showed v2.
+    consent_text_version = serializers.ChoiceField(choices=KNOWN_CONSENT_TEXT_VERSIONS, required=False,
+                                                   default=FACE_CONSENT_TEXT_VERSION)
 
 
 class FaceRegistrationDecisionSerializer(serializers.Serializer):

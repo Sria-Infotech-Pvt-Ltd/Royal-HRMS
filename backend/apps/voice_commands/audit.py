@@ -129,7 +129,24 @@ def log_clarification_outcome(request, clarification_type: str, outcome: str) ->
     })
 
 
-def _record(request, action: str, changes: dict) -> None:
+def write_strict(request, action: str, changes: dict, branch: str = '') -> None:
+    """
+    Writes one AuditLog row and RAISES on failure. For evidence that must
+    exist before something runs (an AI-assistant change's confirmation -
+    assistant_events.record_confirmed); every other caller uses _record.
+    `branch` is the acting employee's branch ('' = none), so branch-scoped
+    auditors see the row.
+    """
+    user = getattr(request, 'user', None)
+    if user is None or not getattr(user, 'is_authenticated', False):
+        raise PermissionError('An audit row needs a signed-in user.')
+    AuditLog.objects.create(
+        user=user, action=action, module=MODULE, changes=changes,
+        ip_address=get_client_ip(request), branch=branch or '',
+    )
+
+
+def _record(request, action: str, changes: dict, branch: str = '') -> None:
     user = getattr(request, 'user', None)
     if user is None or not getattr(user, 'is_authenticated', False):
         return  # VoiceParseView is IsAuthenticated-only; defensive only.
@@ -140,10 +157,7 @@ def _record(request, action: str, changes: dict) -> None:
     # otherwise-normal permission-denied/no-match response into a 500 — the
     # caller still gets their answer either way.
     try:
-        AuditLog.objects.create(
-            user=user, action=action, module=MODULE, changes=changes,
-            ip_address=get_client_ip(request),
-        )
+        write_strict(request, action, changes, branch=branch)
         _check_anomaly(request, user)
     except Exception:
         logger.exception(

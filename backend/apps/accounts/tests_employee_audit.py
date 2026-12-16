@@ -188,3 +188,54 @@ class AuditLogNullActorAndTargetTests(TestCase):
         self.assertEqual(trail.status_code, 200, trail.data)
         actions = {row['action'] for row in trail.data['data']}
         self.assertIn('sensitive_reveal', actions)
+
+
+class SwitchAuditVisibilityTests(TestCase):
+    """audit.view holders without settings.edit also see the branch-less Face ID / voice switch-change rows, and no
+    other branch-less row and no other branch's row."""
+
+    def setUp(self):
+        from apps.attendance import services_face_switches as face_switches
+        from apps.voice_commands import assistant_switches as voice_switches
+
+        self.client = APIClient()
+        actor = make_user('switch-actor@test.com', branch='Mumbai HQ')
+
+        def log(action, module, branch=''):
+            return AuditLog.objects.create(user=actor, action=action, module=module, branch=branch)
+
+        self.face = log(face_switches.AUDIT_ACTION, face_switches.AUDIT_MODULE)
+        self.voice = log(voice_switches.AUDIT_ACTION, voice_switches.AUDIT_MODULE, branch=None)
+        self.own_branch = log('employee_updated', 'employees', branch='Pune')
+        self.company_wide = log('settings_updated', 'settings')
+        self.other_branch = log('employee_updated', 'employees', branch='Mumbai HQ')
+        # Same action name under another module, and a switch row stamped with another branch: neither is the exception.
+        self.lookalike = log(face_switches.AUDIT_ACTION, 'settings')
+        self.switch_other_branch = log(face_switches.AUDIT_ACTION, face_switches.AUDIT_MODULE, branch='Mumbai HQ')
+
+    def _visible_ids(self, user, **params):
+        self.client.force_authenticate(user=user)
+        response = self.client.get(reverse('audit-log-list'), params)
+        self.assertEqual(response.status_code, 200, response.data)
+        return {str(row['id']) for row in response.data['data']['results']}
+
+    def test_audit_viewer_sees_switch_rows_and_own_branch_only(self):
+        viewer = make_user('switch-viewer@test.com', role=make_role('switch_viewer', permission_codenames=['audit.view']), branch='Pune')
+        visible = self._visible_ids(viewer)
+        self.assertEqual(visible, {str(row.id) for row in (self.face, self.voice, self.own_branch)})
+
+    def test_audit_viewer_without_branch_sees_only_switch_rows(self):
+        viewer = make_user('switch-nobranch@test.com', role=make_role('switch_nobranch', permission_codenames=['audit.view']))
+        self.assertEqual(self._visible_ids(viewer), {str(self.face.id), str(self.voice.id)})
+
+    def test_filters_still_apply_to_switch_rows(self):
+        viewer = make_user('switch-filter@test.com', role=make_role('switch_filter', permission_codenames=['audit.view']), branch='Pune')
+        self.assertEqual(self._visible_ids(viewer, module='voice'), {str(self.voice.id)})
+
+    def test_settings_edit_holder_still_sees_everything(self):
+        admin = make_user('switch-admin@test.com', role=make_role('switch_admin', permission_codenames=['audit.view', 'settings.edit']))
+        self.assertEqual(len(self._visible_ids(admin, page_size=100)), AuditLog.objects.count())
+
+    def test_without_audit_view_is_forbidden(self):
+        self.client.force_authenticate(user=make_user('switch-none@test.com', branch='Pune'))
+        self.assertEqual(self.client.get(reverse('audit-log-list')).status_code, 403)

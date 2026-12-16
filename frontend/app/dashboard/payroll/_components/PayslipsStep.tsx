@@ -2,13 +2,16 @@
 
 import { useState } from "react";
 import { useFetch } from "@/hooks/useFetch";
+import { useRefetchWhileBusy } from "@/hooks/useRefetchWhileBusy";
+import { useResendPayslipEmails } from "@/hooks/useResendPayslipEmails";
 import { useT } from "@/hooks/useI18n";
 import clientApi from "@/lib/clientApi";
 import { API } from "@/lib/api/endpoints";
 import { formatDate } from "@/lib/formatDate";
 import ConfirmModal from "@/components/ConfirmModal";
-import type { EmployeePayslip, PayrollCycle } from "@/types/payroll";
+import type { EmployeePayslip, PayrollCycle, PayslipEmailSummary } from "@/types/payroll";
 import { formatPayAmount as fmt } from "@/lib/formatMoney";
+import { PayslipEmailBadge, PayslipEmailNotice } from "./PayslipEmails";
 
 interface Props {
   cycleId: string;
@@ -16,7 +19,8 @@ interface Props {
   onBack: () => void;
 }
 
-interface PagedResponse<T> { results: T[]; count: number; }
+// email_summary counts the whole cycle's dispatched payslips, not only this page.
+interface PagedResponse<T> { results: T[]; count: number; email_summary?: PayslipEmailSummary; }
 
 type SlipStatus = EmployeePayslip["status"];
 
@@ -38,6 +42,9 @@ export default function PayslipsStep({ cycleId, onNext, onBack }: Props) {
   const [dispatching, setDispatching] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const [showConfirm, setShowConfirm] = useState(false);
+  const emailSummary = payslipPage?.email_summary;
+  useRefetchWhileBusy((emailSummary?.sending ?? 0) > 0, refetch);
+  const { resend, isResending, resendError } = useResendPayslipEmails(cycleId, refetch);
 
   const payslips  = payslipPage?.results ?? [];
   const totalNet  = payslips.reduce((s, p) => s + Number(p.net_pay), 0);
@@ -107,7 +114,10 @@ export default function PayslipsStep({ cycleId, onNext, onBack }: Props) {
           </div>
         )}
 
-        {loading ? (
+        <PayslipEmailNotice summary={emailSummary} isResending={isResending} resendError={resendError} onResend={resend} />
+
+        {/* Only the first load shows the spinner: the list refetches while emails go out. */}
+        {loading && !payslipPage ? (
           <div style={{ padding: "32px", textAlign: "center", color: "var(--on-variant)" }}>
             <i className="ti ti-loader-2 animate-spin" style={{ fontSize: 24 }} />
           </div>
@@ -121,6 +131,7 @@ export default function PayslipsStep({ cycleId, onNext, onBack }: Props) {
                   <th style={{ textAlign: "right" }}>{t("Deductions")}</th>
                   <th style={{ textAlign: "right" }}>{t("Net Salary")}</th>
                   <th>{t("Status")}</th>
+                  <th>{t("Email")}</th>
                   <th>{t("Sent At")}</th>
                 </tr>
               </thead>
@@ -148,6 +159,7 @@ export default function PayslipsStep({ cycleId, onNext, onBack }: Props) {
                           {t(style.label)}
                         </span>
                       </td>
+                      <td><PayslipEmailBadge status={p.email_status} error={p.email_error} /></td>
                       <td style={{ fontSize: 11, color: "var(--on-variant)" }}>
                         {p.sent_at
                           ? new Date(p.sent_at).toLocaleString("en-IN", { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" })
@@ -164,7 +176,7 @@ export default function PayslipsStep({ cycleId, onNext, onBack }: Props) {
                     <td style={{ textAlign: "right", fontWeight: 700 }}>{fmt(payslips.reduce((s, p) => s + Number(p.gross_earnings), 0))}</td>
                     <td style={{ textAlign: "right", fontWeight: 700, color: "var(--error)" }}>{fmt(payslips.reduce((s, p) => s + Number(p.total_deductions), 0))}</td>
                     <td style={{ textAlign: "right", fontWeight: 800, color: "var(--success)", fontSize: 15 }}>{fmt(totalNet)}</td>
-                    <td colSpan={2} />
+                    <td colSpan={3} />
                   </tr>
                 </tfoot>
               )}
