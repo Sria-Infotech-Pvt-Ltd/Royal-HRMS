@@ -1431,6 +1431,7 @@ class OnboardingApprovalSerializer(serializers.ModelSerializer):
     candidate_id     = serializers.SerializerMethodField()
     position_applied = serializers.SerializerMethodField()
     branch           = serializers.SerializerMethodField()
+    nominees         = serializers.SerializerMethodField()
 
     class Meta:
         model  = User
@@ -1439,7 +1440,7 @@ class OnboardingApprovalSerializer(serializers.ModelSerializer):
             'role_name', 'role_display', 'employee_id', 'date_of_joining',
             'onboarding_status', 'date_joined',
             'candidate_id', 'position_applied',
-            'profile', 'documents',
+            'profile', 'documents', 'nominees',
         ]
 
     def _candidate(self, obj):
@@ -1461,6 +1462,10 @@ class OnboardingApprovalSerializer(serializers.ModelSerializer):
         if cand and cand.branch:
             return cand.branch.branch_name
         return ''
+
+    def get_nominees(self, obj):
+        from apps.accounts.nominees import serialize
+        return [serialize(n) for n in obj.nominees.all()]   # prefetched by the approvals views
 
 
 # ─── My Profile (authenticated employee view) ─────────────────────────────────

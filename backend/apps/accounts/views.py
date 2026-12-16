@@ -4672,10 +4672,16 @@ def _step_configs(step: int) -> list:
     return OnboardingFieldConfigCacheService.get_for_step(step)
 
 
+# Settings rows that switch a whole section on/off or make it required, with no
+# EmployeeProfile column behind them (e.g. Nominee Details, saved through
+# apps/accounts/nominees.py). Never read from or written to the profile.
+_SECTION_SETTING_KEYS = frozenset({'nominee_details'})
+
+
 def _step_all_field_keys(step: int) -> frozenset:
     if step == 4:
         return _STEP_4_FIELDS
-    return frozenset(c.field_key for c in _step_configs(step))
+    return frozenset(c.field_key for c in _step_configs(step)) - _SECTION_SETTING_KEYS
 
 
 def _step_required_configs(step: int) -> list:
@@ -4715,6 +4721,9 @@ def _step_file_field_keys(step: int) -> frozenset:
 
 
 def _field_value(profile, config: 'OnboardingFieldConfig'):
+    if config.field_key == 'nominee_details':
+        from apps.accounts.models import EmployeeNominee
+        return EmployeeNominee.objects.filter(user=profile.user).exists() or None
     if config.is_custom:
         if config.field_type == OnboardingFieldConfig.TYPE_FILE:
             from apps.accounts.models import CustomFieldFileValue
@@ -5224,6 +5233,12 @@ class OnboardingView(APIView):
                     f'{", ".join(missing)}.',
                     data={'step': step, 'missing': missing},
                 )
+
+        from apps.accounts import nominees as _nominees
+        nominee_problem = _nominees.submit_problem(request.user)
+        if nominee_problem:
+            return error(f'{nominee_problem} (Emergency & Nominee) before submitting.',
+                         data={'step': 3, 'missing': [nominee_problem]})
 
         missing_docs = _missing_required_docs(request.user)
         if missing_docs:
@@ -6590,6 +6605,7 @@ class OnboardingApprovalView(APIView):
             .select_related('role', 'profile')
             .prefetch_related('employee_documents')
             .prefetch_related('custom_field_files')
+            .prefetch_related('nominees')
             .order_by('date_joined')
         )
         role = request.user.role
@@ -6640,6 +6656,7 @@ class OnboardingApprovalView(APIView):
                 .select_related('role', 'profile')
                 .prefetch_related('employee_documents')
                 .prefetch_related('custom_field_files')
+                .prefetch_related('nominees')
                 .get(pk=user_id)
             )
         except User.DoesNotExist:

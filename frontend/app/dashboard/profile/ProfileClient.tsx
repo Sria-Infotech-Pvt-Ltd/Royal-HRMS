@@ -22,6 +22,8 @@ import type { CustomFieldFileValue, OnboardingFieldConfig, OnboardingFieldConfig
 import { alternateEmailError } from "@/lib/alternateEmail";
 import { ExperienceRecordsList } from "@/components/ExperienceRecordsEditor";
 import type { ExperienceRecord } from "@/lib/experienceRecords";
+import { NomineeRecordsList } from "@/components/NomineeRecordsEditor";
+import { NOMINEE_SETTING_KEY, type NomineeRecord } from "@/lib/nomineeRecords";
 
 // The signed-in employee's own previous-experience records (read-only here;
 // HR edits them on Employee Details).
@@ -29,6 +31,25 @@ function MyExperience() {
   const { data, loading } = useFetch<{ experiences: ExperienceRecord[] }>(API.employees.myExperiences);
   if (loading && !data) return <p style={{ fontSize: ".85rem", color: "var(--on-variant)" }}>Loading…</p>;
   return <ExperienceRecordsList records={data?.experiences ?? []} />;
+}
+
+// The signed-in employee's own nominees (read-only; HR edits them on Employee
+// Details). Shown when the company uses Nominee Details, or when HR has added
+// nominees for this employee anyway.
+function MyNominees({ shown }: { shown: boolean }) {
+  const { data, loading } = useFetch<{ nominees: NomineeRecord[] }>(API.employees.myNominees);
+  const records = data?.nominees ?? [];
+  if (!shown && records.length === 0) return null;
+  return (
+    <div className="card mb-16" data-testid="my-nominees">
+      <SectionHeader icon="ti-users" title="Nominee Details" />
+      <div className="card-body">
+        {loading && !data
+          ? <p style={{ fontSize: ".85rem", color: "var(--on-variant)" }}>Loading…</p>
+          : <NomineeRecordsList records={records} />}
+      </div>
+    </div>
+  );
 }
 
 interface ProfileSub {
@@ -690,6 +711,8 @@ export default function ProfileClient({ session }: { session: SessionPayload }) 
               )}
             </div>
           </div>
+
+          <MyNominees shown={isBuiltinVisible(fieldConfig, 3, NOMINEE_SETTING_KEY)} />
         </div>
       </div>
       )}

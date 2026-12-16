@@ -24,19 +24,19 @@ const USER: ApprovalUser = {
 let el: HTMLDivElement, root: Root;
 const onAction = vi.fn();
 
-function Harness() {
+function Harness({ user = USER }: { user?: ApprovalUser }) {
   const [remarks, setRemarks] = useState("");
   return (
-    <OnboardingDrawer user={USER} remarks={remarks} acting={false} actionErr={null}
+    <OnboardingDrawer user={user} remarks={remarks} acting={false} actionErr={null}
       onRemarksChange={setRemarks} onAction={onAction} onClose={() => {}} />
   );
 }
 
-async function mount() {
+async function mount(user: ApprovalUser = USER) {
   el = document.createElement("div");
   document.body.appendChild(el);
   root = createRoot(el);
-  await act(async () => { root.render(<Harness />); });
+  await act(async () => { root.render(<Harness user={user} />); });
 }
 afterEach(() => { act(() => root.unmount()); el.remove(); onAction.mockReset(); });
 
@@ -69,5 +69,27 @@ describe("Send Back for Corrections", () => {
     expect(el.querySelector('[data-testid="remarks-error"]')).toBeNull();
     await act(async () => { sendBack().click(); });
     expect(onAction).toHaveBeenCalledWith("u1", "reject");
+  });
+});
+
+describe("Nominee Details in the review", () => {
+  const nominee = {
+    id: 1, full_name: "Asha Rao", relationship: "spouse", date_of_birth: "1990-04-02", gender: "female",
+    phone: "", address: "", nomination_type: "pf", nomination_type_other: "", percentage: "60.50",
+    guardian_name: "", guardian_relationship: "", guardian_phone: "",
+  };
+
+  it("lists the candidate's nominees", async () => {
+    await mount({ ...USER, nominees: [nominee] });
+    const list = el.querySelector('[data-testid="nominee-list"]')?.textContent ?? "";
+    expect(el.textContent).toContain("Nominee Details (1)");
+    expect(list).toContain("Asha Rao");
+    expect(list).toContain("Spouse");
+    expect(list).toContain("PF · 60.5%");
+  });
+
+  it("says when none were added", async () => {
+    await mount({ ...USER, nominees: [] });
+    expect(el.textContent).toContain("No nominees added.");
   });
 });

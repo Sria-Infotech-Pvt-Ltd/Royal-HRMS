@@ -58,5 +58,5 @@ export const ONBOARDING_STEP_LABELS: Record<number, string> = {
   0: "Personal Information",
   1: "Education & Experience",
   2: "Bank Details",
-  3: "Emergency Contact",
+  3: "Emergency & Nominee",
 };

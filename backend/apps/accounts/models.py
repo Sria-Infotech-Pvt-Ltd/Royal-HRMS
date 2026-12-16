@@ -1416,7 +1416,7 @@ class OnboardingFieldConfig(models.Model):
         (STEP_PERSONAL,  'Personal Information'),
         (STEP_EDUCATION, 'Education & Experience'),
         (STEP_BANK,      'Bank Details'),
-        (STEP_EMERGENCY, 'Emergency Contact'),
+        (STEP_EMERGENCY, 'Emergency & Nominee'),
     ]
 
     field_key  = models.CharField(max_length=64, unique=True)
@@ -1727,3 +1727,44 @@ class EmployeeExperience(models.Model):
 
     def __str__(self) -> str:
         return f'{self.employer} ({self.designation})' if self.designation else self.employer
+
+
+class EmployeeNominee(models.Model):
+    """One nominee for one nomination type. An employee may have up to 10.
+
+    Same pattern as EmployeeExperience: filled during onboarding and kept on the same
+    user account through send-back, resubmission and approval; HR maintains it later
+    from the Employee Profile (apps/accounts/nominees.py). Only full_name is required.
+    """
+    RELATIONSHIP_CHOICES = [
+        ('spouse', 'Spouse'), ('father', 'Father'), ('mother', 'Mother'), ('son', 'Son'),
+        ('daughter', 'Daughter'), ('brother', 'Brother'), ('sister', 'Sister'), ('other', 'Other'),
+    ]
+    TYPE_CHOICES = [
+        ('pf', 'PF'), ('gratuity', 'Gratuity'), ('insurance', 'Insurance'), ('other', 'Other'),
+    ]
+
+    user                  = models.ForeignKey(User, on_delete=models.CASCADE, related_name='nominees')
+    full_name             = models.CharField(max_length=150)
+    relationship          = models.CharField(max_length=20, choices=RELATIONSHIP_CHOICES, blank=True)
+    date_of_birth         = models.DateField(null=True, blank=True)
+    gender                = models.CharField(max_length=10, choices=EmployeeProfile.GENDER_CHOICES, blank=True)
+    phone                 = models.CharField(max_length=20, blank=True)
+    address               = models.TextField(blank=True)
+    nomination_type       = models.CharField(max_length=20, choices=TYPE_CHOICES, blank=True)
+    nomination_type_other = models.CharField(max_length=100, blank=True)
+    percentage            = models.DecimalField(max_digits=5, decimal_places=2, null=True, blank=True)
+    guardian_name         = models.CharField(max_length=150, blank=True)
+    guardian_relationship = models.CharField(max_length=50, blank=True)
+    guardian_phone        = models.CharField(max_length=20, blank=True)
+    order                 = models.PositiveSmallIntegerField(default=0)
+    created_at            = models.DateTimeField(auto_now_add=True)
+    updated_at            = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        db_table = 'hrms_employee_nominees'
+        ordering = ['order', 'id']
+        indexes = [models.Index(fields=['user', 'order'], name='emp_nominee_user_order_idx')]
+
+    def __str__(self) -> str:
+        return self.full_name

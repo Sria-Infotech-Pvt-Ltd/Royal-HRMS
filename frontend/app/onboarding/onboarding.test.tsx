@@ -230,6 +230,76 @@ describe("freshers and experienced candidates", () => {
   });
 });
 
+describe("nominee details (Emergency & Nominee step)", () => {
+  const blankNominee = {
+    full_name: "", relationship: "", date_of_birth: null, gender: "", phone: "", address: "",
+    nomination_type: "", nomination_type_other: "", percentage: null,
+    guardian_name: "", guardian_relationship: "", guardian_phone: "",
+  };
+  function setup(required: boolean, nominees: unknown[] = []) {
+    profile = state({ total_experience_years: "2", completed_steps: [0, 1, 2] });   // opens on step 4 (index 3)
+    const base = api.get.getMockImplementation()!;
+    api.get.mockImplementation((url: string) => {
+      if (url === "/onboarding/field-config/") {
+        return Promise.resolve({ data: { data: { ...FIELDS, "3": [field("nominee_details", "Nominee Details", 3, { required })] } } });
+      }
+      if (url === "/onboarding/nominees/") return Promise.resolve({ data: { data: { nominees } } });
+      return base(url);
+    });
+    // Like the API: a nominee save answers with the saved list.
+    api.put.mockImplementation((url: string, body: { nominees?: unknown[] }) => Promise.resolve({
+      data: { data: url === "/onboarding/nominees/" ? { nominees: body.nominees } : { experiences: [] } },
+    }));
+  }
+  const editor = () => el.querySelector('[data-testid="nominee-editor"]');
+  const nomineeHeader = () => editor()?.querySelector(".field-label")?.textContent ?? "";
+
+  it("is optional by default, shown in the renamed step, and not rendered as a text field", async () => {
+    setup(false);
+    await mount();
+    expect(text()).toContain("Emergency & Nominee");
+    expect(editor()).not.toBeNull();
+    expect(nomineeHeader()).not.toContain("*");
+    expect(labelOf("Nominee Details")).toBeUndefined();        // the settings row has no input of its own
+    await click("Save & Continue");
+    expect(api.put).toHaveBeenCalledWith("/onboarding/nominees/", { nominees: [], draft: false });
+    expect(api.patch).toHaveBeenCalledWith("/onboarding/step/3/", expect.not.objectContaining({ nominee_details: expect.anything() }));
+  });
+
+  it("a draft keeps a nominee without a name; Save & Continue asks for the name", async () => {
+    setup(false, [{ ...blankNominee, relationship: "father" }]);
+    await mount();
+    await click("Save Draft");
+    expect(api.put).toHaveBeenCalledWith("/onboarding/nominees/", {
+      nominees: [expect.objectContaining({ full_name: "", relationship: "father" })], draft: true,
+    });
+    api.put.mockClear(); api.patch.mockClear();
+    await click("Save & Continue");
+    expect(text()).toContain("Nominee 1: Full name is required.");
+    expect(api.put).not.toHaveBeenCalled();
+    expect(api.patch).not.toHaveBeenCalled();
+  });
+
+  it("when required in settings, at least one nominee is needed", async () => {
+    setup(true);
+    await mount();
+    expect(nomineeHeader()).toContain("*");
+    await click("Save & Continue");
+    expect(text()).toContain("Please fill in: Nominee Details");
+    expect(api.put).not.toHaveBeenCalled();
+  });
+
+  it("shows optional guardian fields only for a minor nominee", async () => {
+    const minorDob = `${new Date().getFullYear() - 5}-01-01`;
+    setup(false, [{ ...blankNominee, full_name: "Adult", date_of_birth: "1980-01-01" },
+                  { ...blankNominee, full_name: "Child", date_of_birth: minorDob }]);
+    await mount();
+    expect(el.querySelectorAll('[data-testid="nominee-guardian"]').length).toBe(1);
+    await click("Save & Continue");
+    expect(api.put).toHaveBeenCalledWith("/onboarding/nominees/", expect.objectContaining({ draft: false }));
+  });
+});
+
 describe("documents", () => {
   beforeEach(() => { profile = state({ total_experience_years: "2", completed_steps: [0, 1, 2, 3] }); });
 

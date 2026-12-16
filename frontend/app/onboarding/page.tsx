@@ -18,6 +18,10 @@ import { ExperienceRecordsEditor } from "@/components/ExperienceRecordsEditor";
 import {
   EXPERIENCE_FIELD_KEYS, experiencePayload, experienceProblem, type ExperienceRecord,
 } from "@/lib/experienceRecords";
+import { NomineeRecordsEditor } from "@/components/NomineeRecordsEditor";
+import {
+  NOMINEE_SETTING_KEY, nomineePayload, nomineeProblem, type NomineeRecord,
+} from "@/lib/nomineeRecords";
 
 // Previous employer / designation / reason for leaving are entered as a list
 // of experience records (PUT /onboarding/experiences/); the backend copies
@@ -49,7 +53,7 @@ const STEPS = [
   { label: "Personal",               shortLabel: "Personal",   icon: "ti-user"          },
   { label: "Education & Experience", shortLabel: "Education",  icon: "ti-school"        },
   { label: "Bank Details",           shortLabel: "Bank",       icon: "ti-building-bank" },
-  { label: "Emergency Contact",      shortLabel: "Emergency",  icon: "ti-urgent"        },
+  { label: "Emergency & Nominee",    shortLabel: "Emergency",  icon: "ti-urgent"        },
   { label: "Documents",              shortLabel: "Documents",  icon: "ti-files"         },
 ];
 
@@ -104,6 +108,7 @@ export default function OnboardingPage() {
   // every other useFetch-backed list in this app.
   const [fieldConfig, setFieldConfig] = useState<OnboardingFieldConfigByStep>({});
   const [experiences, setExperiences] = useState<ExperienceRecord[]>([]);
+  const [nominees, setNominees] = useState<NomineeRecord[]>([]);
   const [customValues, setCustomValues] = useState<Record<string, string>>({});
   const [customFileValues, setCustomFileValues] = useState<CustomFieldFileValue[]>([]);
   // Per-company configurable document types (Settings > Onboarding Fields >
@@ -264,6 +269,9 @@ export default function OnboardingPage() {
     clientApi.get(API.onboarding.experiences).then(r => {
       setExperiences(r.data?.data?.experiences ?? []);
     }).catch(() => {});
+    clientApi.get(API.onboarding.nominees).then(r => {
+      setNominees(r.data?.data?.nominees ?? []);
+    }).catch(() => {});
     clientApi.get(API.onboarding.documents).then(r => {
       setDocs(r.data?.data ?? []);
     }).catch(() => {});
@@ -337,6 +345,10 @@ export default function OnboardingPage() {
   }
   const experienceShown = stepConfigsFor(1).some(c => isExperienceKey(c.field_key));
   const experienceRequired = stepConfigsFor(1).some(c => c.field_key === "previous_employer" && c.required);
+  // Nominee Details is one Onboarding Settings row (step 3) for the whole list
+  // (PUT /onboarding/nominees/); it has no profile column of its own.
+  const nomineeShown = stepConfigsFor(3).some(c => c.field_key === NOMINEE_SETTING_KEY);
+  const nomineeRequired = stepConfigsFor(3).some(c => c.field_key === NOMINEE_SETTING_KEY && c.required);
 
   function missingFields(step: number) {
     return stepConfigsFor(step)
@@ -351,6 +363,7 @@ export default function OnboardingPage() {
         }
         const value = c.is_custom ? customValues[c.field_key]
           : isExperienceKey(c.field_key) ? experienceFieldValue(c.field_key)
+          : c.field_key === NOMINEE_SETTING_KEY ? (nomineePayload(nominees).length ? "added" : "")
           : form[c.field_key as keyof ProfileForm];
         // Number-typed profile fields (e.g. year_of_passing) come back from
         // GET /onboarding/ as a raw JSON number, not a string — String(...)
@@ -382,9 +395,11 @@ export default function OnboardingPage() {
       if (altProblem) bad.add("alternate_email");
       const xpProblem = step === 1 && experienceShown ? experienceProblem(experiences) : null;
       if (xpProblem) bad.add("previous_employer");
+      const nomProblem = step === 3 && nomineeShown ? nomineeProblem(nominees) : null;
+      if (nomProblem) bad.add(NOMINEE_SETTING_KEY);
       setInvalidKeys(bad);
       if (missing.length) return `Please fill in: ${missing.map(c => c.label).join(", ")}`;
-      return altProblem ?? xpProblem;
+      return altProblem ?? xpProblem ?? nomProblem;
     }
     if (step === 4) {
       const { missing, panMissing } = missingDocuments();
@@ -452,6 +467,14 @@ export default function OnboardingPage() {
           API.onboarding.experiences, { experiences: experiencePayload(experiences) },
         );
         setExperiences(saved.data?.data?.experiences ?? []);
+      }
+      // Nominees are saved before the step (its required check counts them).
+      // Drafts may keep a nominee without a name; Save & Next may not.
+      if (tab === 3 && nomineeShown) {
+        const saved = await clientApi.put<{ data: { nominees: NomineeRecord[] } }>(
+          API.onboarding.nominees, { nominees: nomineePayload(nominees), draft },
+        );
+        setNominees(saved.data?.data?.nominees ?? []);
       }
       const res = await clientApi.patch<{ success: boolean; message: string }>(
         API.onboarding.profileStep(tab), { ...stepForm, ...customForStep },
@@ -895,7 +918,8 @@ export default function OnboardingPage() {
 
           {tab <= 3 && (
             <DynamicStepFields
-              configs={tab === 1 ? stepConfigsFor(1).filter(c => !isExperienceKey(c.field_key)) : stepConfigsFor(tab)}
+              configs={tab === 1 ? stepConfigsFor(1).filter(c => !isExperienceKey(c.field_key))
+                : stepConfigsFor(tab).filter(c => c.field_key !== NOMINEE_SETTING_KEY)}
               invalidKeys={invalidKeys}
               form={form}
               customValues={customValues}
@@ -915,6 +939,15 @@ export default function OnboardingPage() {
               disabled={saving}
               required={experienceRequired}
               invalid={invalidKeys.has("previous_employer")}
+            />
+          )}
+          {tab === 3 && nomineeShown && (
+            <NomineeRecordsEditor
+              records={nominees}
+              onChange={next => { setNominees(next); setInvalidKeys(prev => { const n = new Set(prev); n.delete(NOMINEE_SETTING_KEY); return n; }); }}
+              disabled={saving}
+              required={nomineeRequired}
+              invalid={invalidKeys.has(NOMINEE_SETTING_KEY)}
             />
           )}
           {tab === 1 && stepConfigsFor(1).some(c => c.field_key === "total_experience_years") && (

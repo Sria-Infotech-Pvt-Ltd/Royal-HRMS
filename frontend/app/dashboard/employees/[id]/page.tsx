@@ -44,6 +44,7 @@ import SalaryTab from "./_components/SalaryTab";
 import PayrollTab from "./_components/PayrollTab";
 import PromotionTab from "./_components/PromotionTab";
 import ExperiencePanel from "./_components/ExperiencePanel";
+import NomineePanel from "./_components/NomineePanel";
 import AssetsTab from "./_components/AssetsTab";
 import { alternateEmailError } from "@/lib/alternateEmail";
 
@@ -815,6 +816,7 @@ export default function EmployeeProfilePage({
               onCancel={onCancel}
             />
             {sectionId === "education" && <ExperiencePanel employeeId={id} canEdit={canEdit} />}
+            {sectionId === "emergency" && <NomineePanel employeeId={id} canEdit={canEdit} />}
           </div>
         </div>
       ) : tab === "salary" ? (

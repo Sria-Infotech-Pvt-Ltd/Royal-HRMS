@@ -71,6 +71,7 @@ from apps.accounts.views import (
 from apps.accounts.views_profile_photo import ProfilePhotoView
 from apps.accounts.views_id_card import EmployeeIdCardView, IdCardReferencePdfView, IdCardSettingsView
 from apps.accounts.views_experience import EmployeeExperienceView, MyExperienceView, OnboardingExperienceView
+from apps.accounts.nominees import EmployeeNomineeView, MyNomineeView, OnboardingNomineeView
 
 urlpatterns = [
     # Auth
@@ -93,9 +94,11 @@ urlpatterns = [
     path('employees/me/',                                        MyProfileView.as_view(),                name='my-profile'),
     path('employees/me/photo/',                                  ProfilePhotoView.as_view(),             name='my-profile-photo'),
     path('employees/me/experiences/',                            MyExperienceView.as_view(),             name='my-experiences'),
+    path('employees/me/nominees/',                               MyNomineeView.as_view(),                name='my-nominees'),
     path('employees/hrs/',                                       HRListView.as_view(),                   name='employee-hr-list'),
     path('employees/managers/',                                  ManagerListView.as_view(),              name='employee-manager-list'),
     path('employees/<str:employee_id>/experiences/',              EmployeeExperienceView.as_view(),       name='employee-experiences'),
+    path('employees/<str:employee_id>/nominees/',                 EmployeeNomineeView.as_view(),          name='employee-nominees'),
     path('employees/<str:employee_id>/promotions/',               EmployeePromotionHistoryView.as_view(), name='employee-promotion-history'),
     path('employees/<str:employee_id>/reporting-manager/',       EmployeeReportingManagerView.as_view(), name='employee-reporting-manager'),
     path('employees/<str:employee_id>/approval-matrix/',         EmployeeApprovalMatrixView.as_view(),   name='employee-approval-matrix'),
@@ -109,6 +112,7 @@ urlpatterns = [
     # Onboarding (self-service wizard — unified view)
     path('onboarding/',                              OnboardingView.as_view(),         name='onboarding'),
     path('onboarding/experiences/',                  OnboardingExperienceView.as_view(), name='onboarding-experiences'),
+    path('onboarding/nominees/',                     OnboardingNomineeView.as_view(),  name='onboarding-nominees'),
     path('onboarding/step/<int:step>/',              OnboardingView.as_view(),         name='onboarding-step'),
     path('onboarding/documents/',                    EmployeeDocumentView.as_view(),   name='onboarding-documents'),
     path('onboarding/documents/<str:doc_id>/',       EmployeeDocumentView.as_view(),   name='onboarding-document-detail'),

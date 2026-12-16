@@ -5,6 +5,8 @@ import clientApi from "@/lib/clientApi";
 import { API } from "@/lib/api/endpoints";
 import DocPreviewModal from "@/components/DocPreviewModal";
 import Modal from "@/components/Modal";
+import { NomineeRecordsList } from "@/components/NomineeRecordsEditor";
+import type { NomineeRecord } from "@/lib/nomineeRecords";
 
 interface OnboardingDocument { id: number; document_type_display: string; file_name: string; file_url?: string; file_size?: number; }
 
@@ -32,6 +34,7 @@ export interface ApprovalUser {
   candidate_id?: number | null;
   profile: ProfileData | null;
   documents: OnboardingDocument[];
+  nominees?: NomineeRecord[];
 }
 
 interface ApiDept       { id: number; name: string; }
@@ -304,6 +307,12 @@ export default function OnboardingDrawer({ user, remarks, acting, actionErr, onR
                 <Row label="Phone"        value={user.profile.emergency_phone} />
               </Section>
             </>
+          )}
+
+          {user.nominees !== undefined && (
+            <Section title={`Nominee Details (${user.nominees.length})`}>
+              <NomineeRecordsList records={user.nominees} emptyText="No nominees added." />
+            </Section>
           )}
 
           <Section title={`Documents (${user.documents.length})`}>
