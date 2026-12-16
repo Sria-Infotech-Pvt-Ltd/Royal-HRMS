@@ -2,23 +2,35 @@
 The salary slip PDF for new-engine slips: company branding (logo + name, "Powered by AIRA"), the employee's work details,
 earnings and deductions side by side, totals, net pay and net pay in words. No bank, identity or contact details are printed.
 A shadow slip (made beside live payroll, never paid) carries a "SHADOW - NOT FOR PAYMENT" mark on every page.
-Same palette as the existing payslip (services_payslip_pdf), so both look like one family.
+Same palette as the payslip PDF, so both look like one family (the colours live here so the two can be restyled separately).
 """
 from __future__ import annotations
 
+from decimal import Decimal
 from io import BytesIO
 
+from reportlab.lib import colors
 from reportlab.lib.pagesizes import A4
 from reportlab.lib.units import mm
 from reportlab.pdfgen import canvas as pdfcanvas
 
 from apps.accounts.models import Company
-from apps.payroll.services_payslip_pdf import GREY, INK, LAVENDER, LINE, NAVY_DARK, NET_PAY_BAND, _inr
 from apps.payroll.services_pdf_branding import draw_company_logo, draw_company_title
 
 PAGE_W, PAGE_H = A4
 MARGIN = 16 * mm
 COLUMN_W = (PAGE_W - 2 * MARGIN - 8 * mm) / 2
+
+NAVY_DARK = colors.HexColor('#141B3C')
+LAVENDER = colors.HexColor('#EEF0FB')
+INK = colors.HexColor('#1A1A2E')
+GREY = colors.HexColor('#767A94')
+LINE = colors.HexColor('#E3E5F2')
+NET_PAY_BAND = colors.HexColor('#241E52')
+
+
+def _inr(amount) -> str:
+    return f'{Decimal(amount or 0):,.2f}'
 
 
 def _header(c, slip, company) -> float:
