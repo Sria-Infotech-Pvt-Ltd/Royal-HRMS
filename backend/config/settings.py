@@ -611,6 +611,9 @@ FACE_SHADOW_REJECT_BAND       = env.float('FACE_SHADOW_REJECT_BAND', default=0.0
 FACE_SHADOW_ENROL_MAX_SPREAD  = env.float('FACE_SHADOW_ENROL_MAX_SPREAD', default=0.9)
 # Phase 4 - minimum capture quality (0-1) for a new registration; 0 = record the score only.
 FACE_REGISTRATION_MIN_QUALITY = env.float('FACE_REGISTRATION_MIN_QUALITY', default=0.0)
+# Length of the main face descriptor (128 for face-api.js). 0 = any length is accepted; set it once every client is confirmed
+# to send that size, and a wrong-sized descriptor is refused at registration and punch (services_face_descriptor).
+FACE_EMBEDDING_DIMENSION = env.int('FACE_EMBEDDING_DIMENSION', default=0)
 # Server-side face check from one small face picture per punch (TEAM_CONTEXT plan Phase 3, services_face_server_check).
 #   off     - nothing happens (default);
 #   record  - the picture is checked and the distances are written on the attempt row; never decides;

@@ -138,7 +138,10 @@ def anti_spoofing_rejection(
             distance=None, rejection_message=_ATTEMPT_CAP_MESSAGE, blocked=True,
             retry_after_seconds=FaceAntiSpoofingGuard.seconds_until_unblocked(employee, source),
         )
-    if FaceAntiSpoofingGuard.check_replay(employee, fingerprint, capture_session_id):
+    if (
+        FaceAntiSpoofingGuard.check_replay(employee, fingerprint, capture_session_id)
+        or FaceAntiSpoofingGuard.is_evidence_consumed(employee, fingerprint)  # already authorised a punch, whatever the session
+    ):
         FaceAntiSpoofingGuard.record_attempt(
             employee, source, capture_session_id, fingerprint, liveness_passed, liveness_score,
             is_match=False, distance=None, rejection_reason=FaceVerificationAttempt.REJECTION_REPLAY,

@@ -29,7 +29,7 @@ from rest_framework.views import APIView
 
 from core.pagination import paginate, paginated_data
 from core.permissions import RequiresSecureTransport
-from core.responses import error, first_error, success
+from core.responses import error, first_error, get_client_ip, success
 
 from apps.attendance.models import (
     FACE_RECOGNITION_MODEL_VERSION,
@@ -42,7 +42,7 @@ from apps.attendance.serializers_face_registration import (
     FaceRosterEmployeeSerializer,
 )
 from apps.attendance.services_face_matching import activate_registration, is_face_verification_mandatory
-from apps.attendance.services_face_policy import exempt_q
+from apps.attendance.services_face_policy import active_registration, exempt_q
 from apps.attendance.services_face_roster import annotate_face_state, apply_face_filter, face_counts
 from apps.attendance.views.face_notice import outdated_consent_response
 from apps.attendance.views.face_registration import (
@@ -125,6 +125,23 @@ class FaceRegistrationEmployeeStatusView(APIView):
         )
 
 
+_SELF_REGISTER_MESSAGE = (
+    'You cannot register your own Face ID on this screen. Ask another approver to register it, or use Register My Face '
+    'on your Profile page if your organisation allows it.'
+)
+
+
+def _audit_hr_registration(request: Request, employee, face_request, replaced_active: bool, reason: str) -> None:
+    """Who registered whose face, when, whether it replaced a working Face ID, and why (no face data)."""
+    from apps.accounts.models import AuditLog
+
+    AuditLog.objects.create(
+        user=request.user, action='face_registered_by_hr', module='attendance', object_id=str(face_request.pk),
+        branch=getattr(employee, 'branch', '') or '', ip_address=get_client_ip(request),
+        changes={'employee_id': str(employee.pk), 'replaced_active_face_id': replaced_active, 'reason': reason},
+    )
+
+
 class FaceRegistrationHRRegisterView(APIView):
     """
     POST /api/attendance/face-registration/register/
@@ -161,6 +178,10 @@ class FaceRegistrationHRRegisterView(APIView):
             employee = User.objects.get(pk=data['employee_uuid'], is_active=True)
         except (User.DoesNotExist, ValueError, TypeError):
             return error('Employee not found.', http_status=status.HTTP_404_NOT_FOUND)
+        if employee.pk == request.user.pk:
+            # A second person must witness and register it: otherwise an approver could give themselves a Face ID with
+            # no review, which the review endpoint forbids for everyone else ("nobody reviews their own request").
+            return error(_SELF_REGISTER_MESSAGE, http_status=status.HTTP_403_FORBIDDEN)
 
         # Same rule as the self-service submit path — an HR witness present
         # in person is not a substitute for the capture's own liveness/motion
@@ -174,6 +195,8 @@ class FaceRegistrationHRRegisterView(APIView):
         # consent_acknowledged (validated True-or-reject by the serializer)
         # confirms HR obtained the employee's consent in person before this
         # witnessed capture — timestamp stamped server-side; the version is the notice HR was shown.
+        reason = (data.get('reason') or '').strip()
+        replaced_active = active_registration(employee) is not None
         with transaction.atomic():
             face_request = FaceRegistrationRequest.objects.create(
                 employee=employee,
@@ -188,12 +211,13 @@ class FaceRegistrationHRRegisterView(APIView):
                 status=FaceRegistrationRequest.STATUS_APPROVED,
                 approved_by=request.user,
                 approved_at=timezone.now(),
-                notes='Registered directly by HR.',
+                notes=('Registered directly by HR. ' + reason).strip(),
                 consent_given_at=timezone.now(),
                 consent_text_version=data['consent_text_version'],  # what the browser displayed (validated)
             )
             activate_registration(face_request)
-        logger.info('Face registration for %s captured and auto-approved by %s', employee.email, request.user.email)
+            _audit_hr_registration(request, employee, face_request, replaced_active, reason)
+        logger.info('Face registration for %s captured and auto-approved by %s', employee.pk, request.user.pk)
 
         return success(
             'Face ID registered successfully.',

@@ -17,6 +17,7 @@ import hashlib
 from datetime import timedelta
 from typing import Optional
 
+from django.core.cache import cache
 from django.utils import timezone
 
 from apps.attendance.models import FaceVerificationAttempt
@@ -33,6 +34,12 @@ ATTEMPT_CAP_WINDOW_SECONDS = 900   # 15 minutes
 # How long a byte-identical embedding stays "recently seen" for
 # duplicate-submission (replay) detection across capture sessions.
 REPLAY_WINDOW_SECONDS = 300   # 5 minutes
+
+# Evidence that has already authorised a punch can never authorise another. A fresh live capture never produces a
+# byte-identical descriptor, so a repeat is a resend, however it is labelled; kept for a day in the cache (Redis in
+# production), well past any retry. A cache outage degrades to the 5-minute database check above, never to a refusal.
+CONSUMED_EVIDENCE_SECONDS = 86400
+_CONSUMED_KEY = 'face-evidence-used:{employee}:{fingerprint}'
 
 # Smart Geo Attendance's daily face verification records its attempts under this source. It has its OWN failed-attempt
 # count (same limit and window), so failures there can never lock a normal punch, and failures at a normal punch can
@@ -105,6 +112,19 @@ class FaceAntiSpoofingGuard:
         if capture_session_id:
             query = query.exclude(capture_session_id=capture_session_id)
         return query.exists()
+
+    @staticmethod
+    def is_evidence_consumed(employee, fingerprint: str) -> bool:
+        """True when this exact descriptor has already authorised a punch for this employee (any session)."""
+        return bool(cache.get(_CONSUMED_KEY.format(employee=employee.pk, fingerprint=fingerprint)))
+
+    @staticmethod
+    def consume_embedding(employee, embedding: Optional[list]) -> None:
+        """Marks the descriptor as spent. Call only once the punch (or daily verification) it authorised is saved."""
+        if not embedding:
+            return
+        key = _CONSUMED_KEY.format(employee=employee.pk, fingerprint=fingerprint_embedding(embedding))
+        cache.set(key, 1, timeout=CONSUMED_EVIDENCE_SECONDS)
 
     @staticmethod
     def record_attempt(

@@ -65,6 +65,12 @@ class _CaptureQualityFieldsMixin(serializers.Serializer):
             )
         return value
 
+    def validate_face_embedding(self, value):
+        # NaN, infinity, all-zero or absurd values are refused before anything is stored (services_face_descriptor).
+        from apps.attendance.services_face_descriptor import validate_descriptor
+
+        return validate_descriptor(value)
+
     def validate_shadow_embedding(self, value):
         if not value:
             return None
@@ -122,6 +128,8 @@ class FaceRegistrationHRRegisterSerializer(_CaptureQualityFieldsMixin):
     server-side timestamp handling as the self-service path.
     """
     employee_uuid        = serializers.CharField()
+    # Optional why-note kept in the audit entry; optional so the existing HR screen keeps working unchanged.
+    reason               = serializers.CharField(required=False, allow_blank=True, default='', max_length=300)
     face_embedding       = serializers.ListField(child=serializers.FloatField(), allow_empty=False)
     liveness_passed      = serializers.BooleanField()
     liveness_score       = serializers.FloatField(required=False, allow_null=True, default=None)

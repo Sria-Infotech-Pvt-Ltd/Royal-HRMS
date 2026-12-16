@@ -130,7 +130,11 @@ def activate(employee, *, challenge_id: str, fingerprint: str, signature: str, c
     registry, device = _check_device_proof(employee, fingerprint, challenge_id, signature, identity)
     _check_location(employee, eligibility, capture)
     _verify_face(employee, capture, is_secure)
-    return _store(employee, registry, device, eligibility, working_date, ip_address)
+    result = _store(employee, registry, device, eligibility, working_date, ip_address)
+    from apps.attendance.services_face_antispoofing import FaceAntiSpoofingGuard
+
+    FaceAntiSpoofingGuard.consume_embedding(employee, capture.get('face_embedding'))  # spent: it cannot verify another day
+    return result
 
 
 def _store(employee, registry, device, eligibility, working_date, ip_address) -> dict:

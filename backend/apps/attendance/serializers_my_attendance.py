@@ -76,6 +76,13 @@ class PunchWriteSerializer(serializers.Serializer):
     browser         = serializers.CharField(max_length=500,  required=False, allow_blank=True, default='')
     operating_system = serializers.CharField(max_length=200, required=False, allow_blank=True, default='')
 
+    def validate_face_embedding(self, value):
+        if value is None:
+            return value
+        from apps.attendance.services_face_descriptor import validate_descriptor
+
+        return validate_descriptor(value)
+
     def validate(self, attrs: dict) -> dict:
         lat = attrs.get('latitude')
         lon = attrs.get('longitude')

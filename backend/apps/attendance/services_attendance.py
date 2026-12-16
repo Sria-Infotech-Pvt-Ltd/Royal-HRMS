@@ -17,6 +17,7 @@ from datetime import date, datetime, time, timedelta
 from typing import Optional
 from zoneinfo import ZoneInfo
 
+from django.contrib.auth import get_user_model
 from django.db import transaction
 from django.utils import timezone
 
@@ -140,6 +141,30 @@ class PunchService:
     """
 
     @classmethod
+    def _check_punch_sequence(cls, employee, today, punch_type: str) -> None:
+        """Raises ValueError (user-facing) when this punch would break the In/Out order or the daily punch cap.
+
+        PunchRulesPolicy.max_punch_count is admin-editable and validated (punch_mode='single' forces it to 1)."""
+        if punch_type == AttendancePunch.PUNCH_IN and cls._is_clocked_in(employee, today):
+            raise ValueError(
+                'You are already clocked in. Please clock out before clocking in again.'
+            )
+        if punch_type == AttendancePunch.PUNCH_OUT and not cls._is_clocked_in(employee, today):
+            raise ValueError(
+                'You are not currently clocked in. Please clock in first.'
+            )
+        daily_cap = cls.daily_punch_cap()
+        if daily_cap is not None:
+            today_punch_count = AttendancePunch.objects.filter(
+                employee=employee, punched_at__date=today,
+            ).count()
+            if today_punch_count >= daily_cap:
+                raise ValueError(
+                    f'You have reached the maximum number of punches for today '
+                    f'({daily_cap}).'
+                )
+
+    @classmethod
     def record_punch(cls, employee, punch_data: dict) -> AttendancePunch:
         """
         Unified entry point for Clock In and Clock Out.
@@ -169,6 +194,7 @@ class PunchService:
         face-verification failure.
         """
         from apps.attendance.services_geofencing import GeofencingService
+        from apps.attendance.services_face_antispoofing import FaceAntiSpoofingGuard
         from apps.attendance.services_face_matching import FaceVerificationBlockedError, FaceVerificationService
 
         now        = timezone.now()
@@ -183,33 +209,11 @@ class PunchService:
         if blocked:
             raise ValueError(blocked)
 
-        # ── Consecutive punch validation ──────────────────────────────────────
-        if punch_type == AttendancePunch.PUNCH_IN and cls._is_clocked_in(employee, today):
-            raise ValueError(
-                'You are already clocked in. Please clock out before clocking in again.'
-            )
-        if punch_type == AttendancePunch.PUNCH_OUT and not cls._is_clocked_in(employee, today):
-            raise ValueError(
-                'You are not currently clocked in. Please clock in first.'
-            )
-
-        # ── Daily punch-count cap ─────────────────────────────────────────────
-        # PunchRulesPolicy.max_punch_count was fully modeled, admin-editable,
-        # and validated (punch_mode='single' forces it to 1 — see
-        # serializers.py) but never actually read here, so the setting had no
-        # effect regardless of what an admin configured. Checked before the
-        # geofence/face-verification work below, since there's no point doing
-        # either for a punch that's going to be rejected anyway.
-        daily_cap = cls.daily_punch_cap()
-        if daily_cap is not None:
-            today_punch_count = AttendancePunch.objects.filter(
-                employee=employee, punched_at__date=today,
-            ).count()
-            if today_punch_count >= daily_cap:
-                raise ValueError(
-                    f'You have reached the maximum number of punches for today '
-                    f'({daily_cap}).'
-                )
+        # ── Consecutive punch validation and daily punch-count cap ────────────
+        # Checked before the geofence/face-verification work below, since there's no point doing either for a punch
+        # that's going to be rejected anyway. Checked AGAIN under a per-employee lock just before the punch is saved
+        # (see below), so two simultaneous requests cannot both pass.
+        cls._check_punch_sequence(employee, today, punch_type)
 
         # ── Geofence validation ───────────────────────────────────────────────
         # Runs BEFORE face verification (matches apps/voice_commands
@@ -247,6 +251,11 @@ class PunchService:
 
         # ── Persist punch with full audit trail ───────────────────────────────
         with transaction.atomic():
+            # Serialise this employee's punches and re-check the order and cap now that nobody else can slip one in: the
+            # checks above ran before the (slower) geofence and face work, so two simultaneous requests could both pass them.
+            # Failed face attempts were already saved outside this block, so the lockout still counts them.
+            get_user_model().objects.select_for_update().filter(pk=employee.pk).first()
+            cls._check_punch_sequence(employee, today, punch_type)
             punch = AttendancePunch.objects.create(
                 employee=employee,
                 branch=geo.branch,
@@ -273,6 +282,9 @@ class PunchService:
                 _audit_punch_without_face(punch, employee)
 
         if face.required and face.is_match:
+            # This face evidence has now authorised a punch: it can never authorise another (replayed request, or an IN
+            # capture reused for the OUT). Marked only after the punch is saved, so a failed save can be retried.
+            FaceAntiSpoofingGuard.consume_embedding(employee, punch_data.get('face_embedding'))
             # A very confident, live, in-geofence punch may become an extra face reference (off unless
             # FACE_AUTO_TEMPLATE_LEARNING is on; never raises - see services_face_templates).
             from apps.attendance.services_face_templates import learn_from_verified_punch

@@ -76,6 +76,13 @@ class ActivateSerializer(StrictSerializer):
     liveness_score = serializers.FloatField(required=False, allow_null=True, default=None)
     capture_session_id = serializers.CharField(required=False, allow_blank=True, default='', max_length=64)
 
+    def validate_face_embedding(self, value):
+        if value is None:
+            return value
+        from apps.attendance.services_face_descriptor import validate_descriptor
+
+        return validate_descriptor(value)
+
 
 class RecoverySerializer(StrictSerializer):
     workingDate = serializers.DateField()
