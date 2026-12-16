@@ -138,7 +138,7 @@ from django.core.files.uploadedfile import SimpleUploadedFile  # noqa: E402
 from django.utils import timezone  # noqa: E402
 
 from apps.accounts.models import User  # noqa: E402
-from apps.recruitment.models import CandidateEmail, CandidateLog  # noqa: E402
+from apps.recruitment.models import CandidateEmail, CandidateInterview, CandidateLog  # noqa: E402
 
 REC_PERMS = ['recruitment.view', 'recruitment.create', 'recruitment.edit', 'recruitment.delete',
              'recruitment.approve']
@@ -402,6 +402,244 @@ class InterviewNotYetHeldTests(RecruitmentPhase1Base):
         url = reverse('candidate-status', args=[self.c_south.pk])
         resp = self.api(self.hr).patch(url, {'status': Candidate.STATUS_INTERVIEW_DONE}, format='json')
         self.assertEqual(resp.status_code, 403)
+
+
+class InterviewRoundsTests(RecruitmentPhase1Base):
+    """Several interview rounds on one candidate; earlier rounds are never overwritten."""
+    QUEUE = 'apps.recruitment.tasks.send_interview_scheduled_emails_task.apply_async'
+
+    def setUp(self):
+        super().setUp()
+        self.cl = self.api(self.admin)
+        self.past = timezone.localdate() - datetime.timedelta(days=1)
+        self.future = timezone.localdate() + datetime.timedelta(days=4)
+
+    def _call(self, method, url, body):
+        with mock.patch(self.QUEUE) as queued, self.captureOnCommitCallbacks(execute=True):
+            resp = getattr(self.cl, method)(url, body, format='json')
+        return resp, queued
+
+    def _schedule_first_round_and_mark_done(self):
+        resp, _ = self._call('patch', reverse('candidate-detail', args=[self.c_north.pk]),
+                             {'interview_date': self.future.isoformat(), 'interview_time': '10:00'})
+        self.assertEqual(resp.status_code, 200, resp.data)
+        # The interview has taken place.
+        Candidate.objects.filter(pk=self.c_north.pk).update(interview_date=self.past,
+                                                            status=Candidate.STATUS_INTERVIEW_DONE)
+        CandidateInterview.objects.filter(candidate=self.c_north).update(interview_date=self.past)
+
+    def _next(self, **body):
+        body.setdefault('interview_date', self.future.isoformat())
+        return self._call('post', reverse('candidate-interviews', args=[self.c_north.pk]), body)
+
+    def test_first_schedule_starts_round_one_and_reschedule_updates_it(self):
+        resp, queued = self._call('patch', reverse('candidate-detail', args=[self.c_north.pk]),
+                                  {'interview_date': self.future.isoformat(), 'interview_time': '10:00'})
+        self.assertEqual(resp.status_code, 200, resp.data)
+        queued.assert_called_once()
+        rnd = CandidateInterview.objects.get(candidate=self.c_north)
+        self.assertEqual((rnd.round_no, rnd.interview_date, rnd.created_by), (1, self.future, self.admin))
+
+        later = self.future + datetime.timedelta(days=1)
+        resp, queued = self._call('patch', reverse('candidate-detail', args=[self.c_north.pk]),
+                                  {'interview_date': later.isoformat()})
+        queued.assert_called_once()                      # one invitation for the new date
+        self.assertEqual(CandidateInterview.objects.filter(candidate=self.c_north).count(), 1)
+        self.assertEqual(CandidateInterview.objects.get(candidate=self.c_north).interview_date, later)
+        self.assertTrue(CandidateLog.objects.filter(candidate=self.c_north, title='Interview rescheduled').exists())
+
+    def test_next_round_needs_interview_done(self):
+        resp, queued = self._next()
+        self.assertEqual(resp.status_code, 400)
+        queued.assert_not_called()
+
+    def test_schedule_next_interview_keeps_the_previous_round(self):
+        self._schedule_first_round_and_mark_done()
+        resp, queued = self._next(interview_time='15:30', interview_mode='video_call',
+                                  meeting_link='https://meet.example.test/r2',
+                                  previous_result='passed', previous_feedback='Strong basics',
+                                  previous_remarks='Move to technical round')
+        self.assertEqual(resp.status_code, 200, resp.data)
+        queued.assert_called_once()                      # exactly one invitation for round 2
+
+        r1, r2 = CandidateInterview.objects.filter(candidate=self.c_north).order_by('round_no')
+        self.assertEqual((r1.interview_date, r1.result, r1.feedback, r1.remarks, r1.is_closed),
+                         (self.past, 'passed', 'Strong basics', 'Move to technical round', True))
+        self.assertEqual((r2.round_no, r2.interview_date, r2.interview_mode, r2.is_closed),
+                         (2, self.future, 'video_call', False))
+        self.c_north.refresh_from_db()
+        self.assertEqual(self.c_north.status, Candidate.STATUS_INTERVIEW_SCHEDULED)
+        self.assertEqual(len(resp.data['data']['interviews']), 2)
+        self.assertEqual(Candidate.objects.filter(email__iexact='nora@cand.test').count(), 1)
+
+        # Editing now changes round 2 only.
+        self._call('patch', reverse('candidate-detail', args=[self.c_north.pk]),
+                   {'interview_time': '16:00'})
+        r1.refresh_from_db()
+        r2.refresh_from_db()
+        self.assertEqual((r1.interview_date, r1.interview_time), (self.past, datetime.time(10, 0)))
+        self.assertEqual(r2.interview_time, datetime.time(16, 0))
+
+    def test_next_round_cannot_be_in_the_past_and_branch_scope_applies(self):
+        self._schedule_first_round_and_mark_done()
+        resp, queued = self._next(interview_date=(self.past - datetime.timedelta(days=1)).isoformat())
+        self.assertGreaterEqual(resp.status_code, 400)
+        queued.assert_not_called()
+        south = reverse('candidate-interviews', args=[self.c_south.pk])
+        self.assertEqual(self.api(self.hr).post(south, {'interview_date': self.future.isoformat()},
+                                                format='json').status_code, 403)
+        self.assertEqual(self.api(self.hr).get(south).status_code, 403)
+
+    def test_round_outcome_can_be_recorded(self):
+        self._schedule_first_round_and_mark_done()
+        rnd = CandidateInterview.objects.get(candidate=self.c_north)
+        url = reverse('candidate-interview-round', args=[self.c_north.pk, rnd.pk])
+        resp = self.cl.patch(url, {'result': 'on_hold', 'feedback': 'Good', 'remarks': 'Check notice period'},
+                             format='json')
+        self.assertEqual(resp.status_code, 200, resp.data)
+        rnd.refresh_from_db()
+        self.assertEqual((rnd.result, rnd.feedback, rnd.remarks), ('on_hold', 'Good', 'Check notice period'))
+        self.assertEqual(self.cl.patch(url, {'result': 'excellent'}, format='json').status_code, 422)
+        other = reverse('candidate-interview-round', args=[self.c_south.pk, rnd.pk])
+        self.assertEqual(self.cl.patch(other, {'result': 'passed'}, format='json').status_code, 404)
+
+    def test_interview_done_check_still_applies_to_the_new_round(self):
+        self._schedule_first_round_and_mark_done()
+        self._next()
+        url = reverse('candidate-status', args=[self.c_north.pk])
+        resp = self.cl.patch(url, {'status': 'interview_done'}, format='json')
+        self.assertEqual(resp.status_code, 400)
+        self.assertEqual(resp.data['data']['code'], 'interview_not_yet_held')
+
+    def test_migration_copies_existing_interviews_without_inventing_outcomes(self):
+        import importlib
+        from django.apps import apps as django_apps
+        migration = importlib.import_module('apps.recruitment.migrations.0015_candidate_interview_rounds')
+        Candidate.objects.filter(pk=self.c_north.pk).update(interview_date=self.past, interviewer=self.hr,
+                                                            status=Candidate.STATUS_INTERVIEW_DONE)
+        migration.copy_existing_interviews(django_apps, mock.Mock())
+        rnd = CandidateInterview.objects.get(candidate=self.c_north)
+        self.assertEqual((rnd.round_no, rnd.interview_date, rnd.interviewer, rnd.position_applied),
+                         (1, self.past, self.hr, 'Engineer'))
+        self.assertEqual((rnd.result, rnd.feedback, rnd.remarks, rnd.created_by, rnd.is_closed),
+                         ('', '', '', None, False))
+        self.assertFalse(CandidateInterview.objects.filter(candidate=self.c_south).exists())  # no date, no round
+
+
+class ReopenCandidateTests(RecruitmentPhase1Base):
+    QUEUE = 'apps.recruitment.tasks.send_interview_scheduled_emails_task.apply_async'
+
+    def setUp(self):
+        super().setUp()
+        self.past = timezone.localdate() - datetime.timedelta(days=2)
+        Candidate.objects.filter(pk=self.c_north.pk).update(status=Candidate.STATUS_REJECTED,
+                                                            interview_date=self.past)
+        CandidateInterview.objects.create(candidate=self.c_north, round_no=1, position_applied='Engineer',
+                                          interview_date=self.past, result='failed')
+        self.url = reverse('candidate-reopen', args=[self.c_north.pk])
+
+    def test_reopen_starts_a_new_application_and_keeps_history(self):
+        resp = self.api(self.admin).post(self.url, {'position_applied': 'Analyst', 'branch': self.south.pk,
+                                                    'remarks': 'Applied again'}, format='json')
+        self.assertEqual(resp.status_code, 200, resp.data)
+        self.c_north.refresh_from_db()
+        self.assertEqual((self.c_north.status, self.c_north.position_applied, self.c_north.branch,
+                          self.c_north.interview_date),
+                         (Candidate.STATUS_PENDING, 'Analyst', self.south, None))
+        r1 = CandidateInterview.objects.get(candidate=self.c_north)
+        self.assertEqual((r1.is_closed, r1.result, r1.position_applied, r1.interview_date),
+                         (True, 'failed', 'Engineer', self.past))
+        log = CandidateLog.objects.get(candidate=self.c_north, title='Application reopened')
+        self.assertIn('Engineer (Rec North), Rejected', log.description)
+        self.assertIn('Analyst (Rec South)', log.description)
+        self.assertEqual(Candidate.objects.filter(email__iexact='nora@cand.test').count(), 1)
+
+        # Scheduling the new application starts round 2 and invites once; round 1 stays as it was.
+        future = (timezone.localdate() + datetime.timedelta(days=3)).isoformat()
+        cl = self.api(self.admin)
+        with mock.patch(self.QUEUE) as queued, self.captureOnCommitCallbacks(execute=True):
+            resp = cl.patch(reverse('candidate-detail', args=[self.c_north.pk]),
+                            {'interview_date': future}, format='json')
+        self.assertEqual(resp.status_code, 200, resp.data)
+        queued.assert_called_once()
+        self.assertEqual(list(CandidateInterview.objects.filter(candidate=self.c_north)
+                              .order_by('round_no').values_list('round_no', 'is_closed', 'position_applied')),
+                         [(1, True, 'Engineer'), (2, False, 'Analyst')])
+        # A new application's first interview cannot be in the past.
+        Candidate.objects.filter(pk=self.c_north.pk).update(interview_date=None)
+        CandidateInterview.objects.filter(candidate=self.c_north, round_no=2).delete()
+        resp = cl.patch(reverse('candidate-detail', args=[self.c_north.pk]),
+                        {'interview_date': self.past.isoformat()}, format='json')
+        self.assertGreaterEqual(resp.status_code, 400)
+
+    def test_branch_user_reopens_only_in_own_branch(self):
+        resp = self.api(self.hr).post(self.url, {'position_applied': 'Analyst', 'branch': self.south.pk},
+                                      format='json')
+        self.assertEqual(resp.status_code, 200, resp.data)
+        self.c_north.refresh_from_db()
+        self.assertEqual(self.c_north.branch, self.north)       # branch cannot be moved by branch HR
+        Candidate.objects.filter(pk=self.c_south.pk).update(status=Candidate.STATUS_REJECTED)
+        self.assertEqual(self.api(self.hr).post(reverse('candidate-reopen', args=[self.c_south.pk]), {},
+                                                format='json').status_code, 403)
+
+    def test_only_rejected_without_portal_login(self):
+        Candidate.objects.filter(pk=self.c_north.pk).update(status=Candidate.STATUS_INTERVIEW_DONE)
+        self.assertEqual(self.api(self.admin).post(self.url, {}, format='json').status_code, 400)
+        portal = make_user('nora.portal@cand.test', onboarding_status=User.ONBOARDING_PENDING)
+        Candidate.objects.filter(pk=self.c_north.pk).update(status=Candidate.STATUS_REJECTED, portal_user=portal)
+        resp = self.api(self.admin).post(self.url, {}, format='json')
+        self.assertEqual(resp.status_code, 400)
+        self.c_north.refresh_from_db()
+        self.assertEqual(self.c_north.status, Candidate.STATUS_REJECTED)
+
+    def test_needs_recruitment_edit(self):
+        viewer = make_user('rec.viewer@test.com', role=make_role('rec_viewer', permission_codenames=['recruitment.view']),
+                           employee_id='RV1')
+        self.assertEqual(self.api(viewer).post(self.url, {}, format='json').status_code, 403)
+
+
+class DuplicateEmailTests(RecruitmentPhase1Base):
+    def _add(self, user, email):
+        return self.api(user).post(reverse('candidate-list-create'), {
+            'name': 'Second Entry', 'email': email, 'position_applied': 'Engineer', 'branch': self.south.pk,
+        }, format='json')
+
+    def test_message_names_no_one_and_link_only_with_access(self):
+        resp = self._add(self.hr, 'SAM@Cand.Test')                # case-insensitive match, other branch
+        self.assertEqual(resp.status_code, 400)
+        text = str(resp.data)
+        for leaked in ('Sam South', 'Screening', 'Engineer (', 'Rec South'):
+            self.assertNotIn(leaked, text)
+        self.assertEqual(resp.data['data']['code'], 'duplicate_email')
+        self.assertNotIn('existing_candidate_id', resp.data['data'])
+
+        resp = self._add(self.admin, 'sam@cand.test')
+        self.assertEqual(resp.data['data']['existing_candidate_id'], self.c_south.pk)
+        self.assertEqual(Candidate.objects.filter(email__iexact='sam@cand.test').count(), 1)
+
+    def test_referral_reveals_nothing(self):
+        employee = make_user('plain.employee@test.com', role=make_role('plain_emp', permission_codenames=[]),
+                             employee_id='PE1')
+        resp = self.api(employee).post(reverse('referral-list-create'), {
+            'name': 'Sam Again', 'email': 'Sam@cand.test', 'position_applied': 'Engineer',
+        }, format='json')
+        self.assertEqual(resp.status_code, 400)
+        self.assertNotIn('Sam South', str(resp.data))
+        self.assertNotIn('Screening', str(resp.data))
+        self.assertEqual(Candidate.objects.filter(email__iexact='sam@cand.test').count(), 1)
+
+    def test_bulk_import_is_case_insensitive_and_starts_round_one(self):
+        Candidate.objects.filter(pk=self.c_south.pk).update(email='Sam@Cand.Test')   # legacy mixed case
+        future = (timezone.localdate() + datetime.timedelta(days=3)).isoformat()
+        header = 'name,email,phone,position_applied,branch_name,interview_date,interview_mode,notes\n'
+        body = header + f'Sam Dup,sam@cand.test,,Engineer,Rec South,{future},,\n' \
+                        f'New Person,new.person@cand.test,,Engineer,Rec South,{future},,\n'
+        upload = SimpleUploadedFile('c.csv', body.encode(), content_type='text/csv')
+        resp = self.api(self.admin).post(reverse('candidate-bulk-import'), {'file': upload}, format='multipart')
+        self.assertEqual(resp.data['data']['skipped'], 1, resp.data)
+        self.assertEqual(Candidate.objects.filter(email__iexact='sam@cand.test').count(), 1)
+        new = Candidate.objects.get(email='new.person@cand.test')
+        self.assertEqual(CandidateInterview.objects.get(candidate=new).round_no, 1)
 
 
 class PortalLoginTests(RecruitmentPhase1Base):

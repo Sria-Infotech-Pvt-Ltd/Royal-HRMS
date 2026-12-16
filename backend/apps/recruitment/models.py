@@ -113,6 +113,64 @@ class CandidateLog(models.Model):
         return f'{self.candidate.name} — {self.title}'
 
 
+class CandidateInterview(models.Model):
+    """
+    One interview round. The candidate's own interview_* fields stay the current
+    (latest open) round so existing screens, emails and checks keep working; this
+    table keeps every round, including those of an earlier application.
+
+    is_closed: the round is finished — a later round was scheduled, or the
+    application was reopened. Closed rounds are never overwritten by edits.
+    result '' means no result was recorded (e.g. rounds copied by the migration).
+    """
+    RESULT_NOT_RECORDED = ''
+    RESULT_PENDING      = 'pending'
+    RESULT_PASSED       = 'passed'
+    RESULT_FAILED       = 'failed'
+    RESULT_ON_HOLD      = 'on_hold'
+    RESULT_NO_SHOW      = 'no_show'
+    RESULT_CHOICES = [
+        (RESULT_NOT_RECORDED, 'Not recorded'),
+        (RESULT_PENDING,      'Awaiting result'),
+        (RESULT_PASSED,       'Passed'),
+        (RESULT_FAILED,       'Not cleared'),
+        (RESULT_ON_HOLD,      'On hold'),
+        (RESULT_NO_SHOW,      'No show'),
+    ]
+
+    candidate        = models.ForeignKey(Candidate, on_delete=models.CASCADE, related_name='interviews')
+    round_no         = models.PositiveSmallIntegerField()
+    position_applied = models.CharField(max_length=200, blank=True)
+    interview_date   = models.DateField(null=True, blank=True)
+    interview_time   = models.TimeField(null=True, blank=True)
+    interviewer      = models.ForeignKey(
+                           settings.AUTH_USER_MODEL, on_delete=models.SET_NULL,
+                           null=True, blank=True, related_name='candidate_interview_rounds',
+                       )
+    interview_mode   = models.CharField(max_length=20, choices=Candidate.MODE_CHOICES, blank=True)
+    meeting_link     = models.URLField(max_length=500, blank=True)
+    result           = models.CharField(max_length=20, choices=RESULT_CHOICES, blank=True, default=RESULT_PENDING)
+    feedback         = models.TextField(blank=True)
+    remarks          = models.TextField(blank=True)
+    is_closed        = models.BooleanField(default=False)
+    created_by       = models.ForeignKey(
+                           settings.AUTH_USER_MODEL, on_delete=models.SET_NULL,
+                           null=True, blank=True, related_name='candidate_interview_rounds_created',
+                       )
+    created_at       = models.DateTimeField(auto_now_add=True)
+    updated_at       = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        db_table = 'hrms_candidate_interviews'
+        ordering = ['round_no']
+        constraints = [
+            models.UniqueConstraint(fields=['candidate', 'round_no'], name='uniq_candidate_interview_round'),
+        ]
+
+    def __str__(self):
+        return f'{self.candidate.name} — round {self.round_no}'
+
+
 class CandidateEmail(models.Model):
     STATUS_SENT   = 'sent'
     STATUS_FAILED = 'failed'

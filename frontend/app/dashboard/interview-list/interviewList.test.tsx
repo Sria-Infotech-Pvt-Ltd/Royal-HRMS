@@ -19,7 +19,8 @@ vi.mock("@/components/Modal", () => ({
     <div data-testid="modal">{title}{children}{footer}</div>,
 }));
 vi.mock("./EditCandidateModal", () => ({
-  EditCandidateModal: ({ candidate }: { candidate: { name: string } }) => <div data-testid="edit-modal">{candidate.name}</div>,
+  EditCandidateModal: ({ candidate, purpose }: { candidate: { name: string }; purpose?: string }) =>
+    <div data-testid="edit-modal" data-purpose={purpose ?? "edit"}>{candidate.name}</div>,
 }));
 vi.mock("./MarkCandidateModal", () => ({
   MarkCandidateModal: () => <div data-testid="mark-modal" />,
@@ -27,7 +28,11 @@ vi.mock("./MarkCandidateModal", () => ({
 
 import { API } from "@/lib/api/endpoints";
 import InterviewListPage from "./page";
-import { interviewNotYetHeld, interviewSchedulePassed, istNow, type Candidate } from "./_data";
+import {
+  existingCandidateId, interviewNotYetHeld, interviewSchedulePassed, istNow,
+  type Candidate, type CandidateInterviewRound,
+} from "./_data";
+import { LogsModal } from "./LogsModal";
 
 const DAY = 86_400_000;
 const istDate = (offsetDays: number) => istNow(new Date(Date.now() + offsetDays * DAY)).date;
@@ -165,5 +170,155 @@ describe("interview timing helpers (IST)", () => {
     expect(interviewSchedulePassed("2026-03-10", null, NOON_IST)).toBe(false);
     expect(interviewSchedulePassed("2026-03-10", "12:30:00", NOON_IST)).toBe(false);
     expect(interviewSchedulePassed("2026-03-11", null, NOON_IST)).toBe(false);
+  });
+});
+
+// ─── Interview rounds and reapplication ───────────────────────────────────────
+
+const editModal = () => el.querySelector('[data-testid="edit-modal"]') as HTMLElement | null;
+
+describe("Interview List — next round and reopen actions", () => {
+  it("Interview Done offers Next Interview on the same candidate", async () => {
+    await mount(candidate({ status: "interview_done", interview_date: istDate(-1) }));
+    await act(async () => { button("Next Interview")!.click(); });
+    expect(editModal()?.dataset.purpose).toBe("next_round");
+    expect(api.patch).not.toHaveBeenCalled();
+  });
+
+  it("choosing Interview Scheduled after Interview Done opens Schedule Next Interview", async () => {
+    await mount(candidate({ status: "interview_done", interview_date: istDate(-1) }));
+    await choose("interview_scheduled");
+    expect(editModal()?.dataset.purpose).toBe("next_round");
+    expect(api.patch).not.toHaveBeenCalled();
+    expect(statusSelect().value).toBe("interview_done");
+  });
+
+  it("a rejected candidate is taken back into the pipeline only through Reopen", async () => {
+    await mount(candidate({ status: "rejected", interview_date: istDate(-3) }));
+    expect(button("Reopen")).toBeDefined();
+    await choose("pending");
+    expect(editModal()?.dataset.purpose).toBe("reopen");
+    expect(api.patch).not.toHaveBeenCalled();
+  });
+
+  it("Reopen is not offered once a portal login exists", async () => {
+    await mount(candidate({ status: "rejected", portal_user: "p1", portal_credentials_sent: true }));
+    expect(button("Reopen")).toBeUndefined();
+  });
+});
+
+describe("Schedule Next Interview / Reopen forms", () => {
+  async function renderEdit(c: Candidate, purpose: "next_round" | "reopen") {
+    const { EditCandidateModal } = await vi.importActual<typeof import("./EditCandidateModal")>("./EditCandidateModal");
+    api.get.mockResolvedValue({ data: { data: { results: [] } } });
+    el = document.createElement("div");
+    document.body.appendChild(el);
+    root = createRoot(el);
+    const onSaved = vi.fn();
+    await act(async () => {
+      root.render(<EditCandidateModal candidate={c} branches={[{ id: 3, branch_name: "North", branch_code: "N", status: "active" }]}
+        purpose={purpose} onClose={() => {}} onSaved={onSaved} />);
+    });
+    return onSaved;
+  }
+  function setValue(node: HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement, value: string) {
+    const proto = Object.getPrototypeOf(node);
+    Object.getOwnPropertyDescriptor(proto, "value")!.set!.call(node, value);
+    node.dispatchEvent(new Event(node instanceof HTMLSelectElement ? "change" : "input", { bubbles: true }));
+  }
+
+  it("next round starts empty and sends the new schedule with the current round's outcome", async () => {
+    const done = candidate({ status: "interview_done", interview_date: istDate(-1), interview_time: "10:00:00" });
+    const onSaved = await renderEdit(done, "next_round");
+    const date = el.querySelector('input[type="date"]') as HTMLInputElement;
+    expect(date.value).toBe("");                                   // previous round is not overwritten
+    expect(el.textContent).not.toContain("Full Name");
+    api.post.mockResolvedValue({ data: { data: { ...done, status: "interview_scheduled" } } });
+    await act(async () => {
+      setValue(date, istDate(3));
+      setValue(el.querySelector("select") as HTMLSelectElement, "passed");
+      setValue(el.querySelector("textarea") as HTMLTextAreaElement, "Clear communicator");
+    });
+    await act(async () => { button("Schedule Interview")!.click(); });
+    expect(api.post).toHaveBeenCalledWith(API.recruitment.interviews(7), expect.objectContaining({
+      interview_date: istDate(3), previous_result: "passed", previous_feedback: "Clear communicator",
+    }));
+    expect(onSaved).toHaveBeenCalled();
+  });
+
+  it("next round refuses a past date without calling the server", async () => {
+    await renderEdit(candidate({ status: "interview_done", interview_date: istDate(-1) }), "next_round");
+    await act(async () => { setValue(el.querySelector('input[type="date"]') as HTMLInputElement, istDate(-2)); });
+    await act(async () => { button("Schedule Interview")!.click(); });
+    expect(api.post).not.toHaveBeenCalled();
+    expect(el.textContent).toContain("cannot be in the past");
+  });
+
+  it("reopen sends the new position and branch; no interview fields are shown", async () => {
+    const rejected = candidate({ status: "rejected", branch: 3 });
+    const onSaved = await renderEdit(rejected, "reopen");
+    expect(el.querySelector('input[type="date"]')).toBeNull();
+    api.post.mockResolvedValue({ data: { data: { ...rejected, status: "pending" } } });
+    const position = Array.from(el.querySelectorAll("input")).find(i => i.value === "Engineer") as HTMLInputElement;
+    await act(async () => { setValue(position, "Analyst"); });
+    await act(async () => { button("Reopen Application")!.click(); });
+    expect(api.post).toHaveBeenCalledWith(API.recruitment.reopen(7),
+      { position_applied: "Analyst", branch: 3, remarks: "" });
+    expect(onSaved).toHaveBeenCalled();
+  });
+});
+
+describe("Interview History", () => {
+  const round = (over: Partial<CandidateInterviewRound>): CandidateInterviewRound => ({
+    id: 1, round_no: 1, position_applied: "Engineer", interview_date: "2026-03-02", interview_time: "10:00:00",
+    interviewer: null, interviewer_name: "", interview_mode: "in_person", interview_mode_display: "In-Person",
+    meeting_link: "", result: "passed", result_display: "Passed", feedback: "Strong basics", remarks: "",
+    is_closed: true, created_by_name: "", created_at: "", updated_at: "a", ...over,
+  });
+
+  async function renderHistory(canEdit: boolean) {
+    el = document.createElement("div");
+    document.body.appendChild(el);
+    root = createRoot(el);
+    const c = { ...candidate({ status: "interview_scheduled" }), logs: [], interviews: [
+      round({}),
+      round({ id: 2, round_no: 2, interview_date: "2026-03-09", result: "pending", result_display: "Awaiting result",
+              feedback: "", is_closed: false }),
+    ] };
+    await act(async () => { root.render(<LogsModal candidate={c} canEdit={canEdit} onClose={() => {}} />); });
+  }
+
+  it("shows every round, newest first, with the earlier round's outcome kept", async () => {
+    await renderHistory(false);
+    const cards = Array.from(el.querySelectorAll('[data-testid^="round-"]')).map(n => n.getAttribute("data-testid"));
+    expect(cards).toEqual(["round-2", "round-1"]);
+    expect(el.textContent).toContain("Strong basics");
+    expect(button("Record Outcome")).toBeUndefined();            // view-only without recruitment.edit
+  });
+
+  it("HR can record a round's outcome", async () => {
+    await renderHistory(true);
+    api.patch.mockResolvedValue({ data: { data: round({ id: 2, round_no: 2, result: "on_hold", result_display: "On hold",
+                                                        is_closed: false, updated_at: "b" }) } });
+    const card = el.querySelector('[data-testid="round-2"]') as HTMLElement;
+    await act(async () => { (card.querySelector("button") as HTMLButtonElement).click(); });
+    await act(async () => { setValue(card.querySelector("select") as HTMLSelectElement, "on_hold"); });
+    await act(async () => { button("Save Outcome")!.click(); });
+    expect(api.patch).toHaveBeenCalledWith(API.recruitment.interviewRound(7, 2),
+      { result: "on_hold", feedback: "", remarks: "" });
+    expect(el.textContent).toContain("On hold");
+  });
+
+  function setValue(node: HTMLSelectElement, value: string) {
+    Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, "value")!.set!.call(node, value);
+    node.dispatchEvent(new Event("change", { bubbles: true }));
+  }
+});
+
+describe("duplicate email", () => {
+  it("offers the existing candidate only when the server sent its id", () => {
+    expect(existingCandidateId({ response: { data: { data: { code: "duplicate_email", existing_candidate_id: 12 } } } })).toBe(12);
+    expect(existingCandidateId({ response: { data: { data: { code: "duplicate_email" } } } })).toBeNull();
+    expect(existingCandidateId(new Error("network"))).toBeNull();
   });
 });

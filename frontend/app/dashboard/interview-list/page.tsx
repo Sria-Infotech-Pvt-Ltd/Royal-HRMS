@@ -30,6 +30,8 @@ import { CandidateBulkImportModal }   from "./CandidateBulkImportModal";
 
 // ─── Tiny helpers ─────────────────────────────────────────────────────────────
 
+type EditPurpose = "edit" | "next_round" | "reopen";
+
 const STATUS_META: Record<CandidateStatus, { label: string; cls: string; icon: string }> = {
   pending:              { label: "Pending",            cls: "badge-neutral", icon: "ti-clock" },
   screening:            { label: "Screening",          cls: "badge-info",    icon: "ti-eye" },
@@ -56,6 +58,7 @@ function StatusDropdown({
   onChanged,
   onMarkRequest,
   onNotYetHeld,
+  onEditRequest,
   onError,
 }: {
   candidate: Candidate;
@@ -63,6 +66,7 @@ function StatusDropdown({
   onChanged: (updated: Candidate) => void;
   onMarkRequest: (candidate: Candidate, targetStatus: "selected" | "rejected") => void;
   onNotYetHeld: (candidate: Candidate, targetStatus: CandidateStatus) => void;
+  onEditRequest: (candidate: Candidate, purpose: EditPurpose) => void;
   onError: (message: string) => void;
 }) {
   const [updating, setUpdating] = useState(false);
@@ -77,6 +81,17 @@ function StatusDropdown({
 
   async function handleChange(newStatus: CandidateStatus) {
     if (newStatus === candidate.status) return;
+    // Another interview after Interview Done is a new round, and taking a rejected candidate back
+    // into the pipeline is a reapplication — both keep the earlier rounds in Interview History.
+    if (candidate.status === "interview_done" && newStatus === "interview_scheduled") {
+      onEditRequest(candidate, "next_round");
+      return;
+    }
+    if (candidate.status === "rejected"
+        && (newStatus === "pending" || newStatus === "screening" || newStatus === "interview_scheduled")) {
+      onEditRequest(candidate, "reopen");
+      return;
+    }
     // Interview Done / Selected need an interview that has taken place — the select stays on
     // the saved status while the popup offers to correct the schedule.
     if ((newStatus === "interview_done" || newStatus === "selected")
@@ -163,6 +178,26 @@ export default function InterviewListPage() {
   const [portalMsg,     setPortalMsg]     = useState<string | null>(null);
   const [portalErr,     setPortalErr]     = useState<string | null>(null);
   const [editTarget,    setEditTarget]    = useState<Candidate | null>(null);
+  const [editPurpose,   setEditPurpose]   = useState<EditPurpose>("edit");
+
+  function openEdit(c: Candidate, purpose: EditPurpose = "edit") {
+    setEditPurpose(purpose);
+    setEditTarget(c);
+  }
+
+  // Duplicate email on Add: show that candidate (list filtered to it, with its history).
+  async function openExistingCandidate(id: number) {
+    setShowAdd(false);
+    try {
+      const res = await RECRUITMENT_API.detail(id);
+      const existing = res.data.data;
+      setSearch(existing.email);
+      fetchAll(existing.email, statusFilter, branchFilter, 1);
+      setLogsFor(existing);
+    } catch {
+      showToast("The existing candidate could not be opened.", "error");
+    }
+  }
 
   const searchRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const initialFetchDone = useRef(false);
@@ -293,7 +328,7 @@ export default function InterviewListPage() {
             update the interview date and time first.</>
         : <>No interview date is recorded for <b>{c.name}</b>. Add the interview details
             before marking the candidate <b>{label}</b>.</>,
-      action: () => setEditTarget(c),
+      action: () => openEdit(c),
     });
   }
 
@@ -523,7 +558,7 @@ export default function InterviewListPage() {
 
                         {/* Edit — update interview details; not applicable once converted to an employee */}
                         {canEditRec && c.status !== "converted" && (
-                          <button className="btn btn-ghost btn-sm" onClick={() => setEditTarget(c)} suppressHydrationWarning
+                          <button className="btn btn-ghost btn-sm" onClick={() => openEdit(c)} suppressHydrationWarning
                             style={c.referral_by !== null && (!c.branch || !c.interview_date) ? { color: "var(--warn)" } : undefined}>
                             <i className="ti ti-pencil" />
                             {c.referral_by !== null && (!c.branch || !c.interview_date) ? " Set Details" : " Edit"}
@@ -538,8 +573,23 @@ export default function InterviewListPage() {
                             onChanged={onStatusChanged}
                             onMarkRequest={(cand, status) => setMarkData({ candidate: cand, targetStatus: status })}
                             onNotYetHeld={promptInterviewNotHeld}
+                            onEditRequest={openEdit}
                             onError={msg => { setPortalMsg(null); setPortalErr(msg); }}
                           />
+                        )}
+
+                        {/* Interview Done: next round on the same candidate */}
+                        {canEditRec && c.status === "interview_done" && (
+                          <button className="btn btn-ghost btn-sm" onClick={() => openEdit(c, "next_round")} suppressHydrationWarning>
+                            <i className="ti ti-calendar-plus" /> Next Interview
+                          </button>
+                        )}
+
+                        {/* Rejected: reapplication on the same record (not once a portal login exists) */}
+                        {canEditRec && c.status === "rejected" && !c.portal_user && !c.portal_credentials_sent && (
+                          <button className="btn btn-ghost btn-sm" onClick={() => openEdit(c, "reopen")} suppressHydrationWarning>
+                            <i className="ti ti-refresh" /> Reopen
+                          </button>
                         )}
 
                         {/* Selected: send onboarding portal login */}
@@ -649,7 +699,8 @@ export default function InterviewListPage() {
       </div>
 
       {/* Modals */}
-      {showAdd && <AddCandidateModal onClose={() => setShowAdd(false)} onSaved={onCandidateAdded} />}
+      {showAdd && <AddCandidateModal onClose={() => setShowAdd(false)} onSaved={onCandidateAdded}
+        onOpenExisting={openExistingCandidate} />}
       {showBulkImport && (
         <CandidateBulkImportModal
           onClose={() => setShowBulkImport(false)}
@@ -670,17 +721,24 @@ export default function InterviewListPage() {
           }}
         />
       )}
-      {logsFor && <LogsModal candidate={logsFor} onClose={() => setLogsFor(null)} />}
+      {logsFor && <LogsModal candidate={logsFor} canEdit={canEditRec} onClose={() => setLogsFor(null)} />}
       {editTarget && (
         <EditCandidateModal
           candidate={editTarget}
           branches={branches}
+          purpose={editPurpose}
           onClose={() => setEditTarget(null)}
           onSaved={updated => {
-            const hadDate = !!editTarget.interview_date;
+            const hadDate = !!editTarget.interview_date && editPurpose === "edit";
             const nowHasDate = !!updated.interview_date;
             setCandidates(prev => prev.map(c => c.id === updated.id ? updated : c));
             setEditTarget(null);
+            if (editPurpose === "reopen") {
+              showToast("Application reopened. Schedule the new interview with Edit.", "success");
+              fetchAll(search, statusFilter, branchFilter, page);
+              return;
+            }
+            if (editPurpose === "next_round") fetchAll(search, statusFilter, branchFilter, page);
             // No invitation goes out for a schedule that has already passed.
             if (!hadDate && nowHasDate && !interviewSchedulePassed(updated.interview_date, updated.interview_time)) {
               showToast("Interview details saved. Invitation email sent to candidate.", "success");

@@ -6,7 +6,10 @@ import { API } from "@/lib/api/endpoints";
 import { useCurrentUser } from "@/hooks/useCurrentUser";
 import { getEffectiveBranch, isUnrestrictedUser } from "@/lib/auth";
 import { NAME_RE, POSITION_RE, sanitizeName, sanitizePosition } from "@/lib/candidateValidation";
-import { Branch, Candidate, InterviewMode, interviewSchedulePassed, istNow, MODE_LABELS, RECRUITMENT_API } from "./_data";
+import {
+  Branch, Candidate, INTERVIEW_RESULT_LABELS, InterviewMode, InterviewResult, interviewSchedulePassed, istNow,
+  MODE_LABELS, RECRUITMENT_API,
+} from "./_data";
 import Modal from "@/components/Modal";
 
 interface Props {
@@ -14,13 +17,18 @@ interface Props {
   branches:  Branch[];
   onClose:   () => void;
   onSaved:   (updated: Candidate) => void;
+  /** edit: candidate + current round · next_round: Schedule Next Interview · reopen: Reopen / Reapply */
+  purpose?:  "edit" | "next_round" | "reopen";
 }
 
 interface PickerEmployee { uuid: string; id: string; full_name: string }
 
 const MODE_OPTIONS: InterviewMode[] = ["in_person", "video_call", "phone"];
+const RESULT_OPTIONS: InterviewResult[] = ["passed", "failed", "on_hold", "no_show", "pending"];
+const errMessage = (err: unknown, fallback: string) =>
+  (err as { response?: { data?: { message?: string } } })?.response?.data?.message ?? fallback;
 
-export function EditCandidateModal({ candidate, branches, onClose, onSaved }: Props) {
+export function EditCandidateModal({ candidate, branches, onClose, onSaved, purpose = "edit" }: Props) {
   const user            = useCurrentUser();
   const unrestricted    = isUnrestrictedUser(user);
   const effectiveBranch = getEffectiveBranch(user);
@@ -28,7 +36,9 @@ export function EditCandidateModal({ candidate, branches, onClose, onSaved }: Pr
   const todayStr        = istNow().date;
   // An existing schedule may be corrected to when the interview actually happened (backend:
   // CandidateUpdateSerializer.validate_interview_date); a new one cannot start in the past.
-  const correcting      = !!candidate.interview_date;
+  const correcting      = purpose === "edit" && !!candidate.interview_date;
+  // The next round starts empty; the current round's details stay in Interview History.
+  const fresh           = purpose === "next_round";
 
   const [name,           setName]           = useState<string>(candidate.name);
   const [positionApplied,setPositionApplied]= useState<string>(candidate.position_applied);
@@ -42,15 +52,18 @@ export function EditCandidateModal({ candidate, branches, onClose, onSaved }: Pr
     }
   }, [unrestricted, candidate.branch, myBranch]);
   const [interviewDate,  setInterviewDate]  = useState<string>(
-    candidate.interview_date ? candidate.interview_date.slice(0, 16) : ""
+    !fresh && candidate.interview_date ? candidate.interview_date.slice(0, 16) : ""
   );
-  const [interviewTime,  setInterviewTime]  = useState<string>(candidate.interview_time ?? "");
+  const [interviewTime,  setInterviewTime]  = useState<string>(fresh ? "" : candidate.interview_time ?? "");
   const scheduleChanged = interviewDate.slice(0, 10) !== (candidate.interview_date ?? "").slice(0, 10)
     || interviewTime !== (candidate.interview_time ?? "");
   const schedulePassed  = interviewSchedulePassed(interviewDate.slice(0, 10) || null, interviewTime || null);
   const [interviewMode,  setInterviewMode]  = useState<InterviewMode>(candidate.interview_mode ?? "in_person");
-  const [meetingLink,    setMeetingLink]    = useState<string>(candidate.meeting_link ?? "");
-  const [interviewer,    setInterviewer]    = useState<string>(candidate.interviewer ?? "");
+  const [meetingLink,    setMeetingLink]    = useState<string>(fresh ? "" : candidate.meeting_link ?? "");
+  const [interviewer,    setInterviewer]    = useState<string>(fresh ? "" : candidate.interviewer ?? "");
+  const [prevResult,     setPrevResult]     = useState<InterviewResult | "">("");
+  const [feedback,       setFeedback]       = useState("");
+  const [remarks,        setRemarks]        = useState("");
   const [employees,      setEmployees]      = useState<PickerEmployee[]>([]);
   const [saving,         setSaving]         = useState(false);
   const [error,          setError]          = useState("");
@@ -65,7 +78,62 @@ export function EditCandidateModal({ candidate, branches, onClose, onSaved }: Pr
       .catch(() => {/* non-blocking — user can still save without an interviewer */});
   }, []);
 
+  async function submit(call: () => Promise<{ data: { data: Candidate } }>, fallback: string) {
+    setSaving(true);
+    setError("");
+    try {
+      onSaved((await call()).data.data);
+    } catch (err: unknown) {
+      setError(errMessage(err, fallback));
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  // Reopen / Reapply: same candidate record; earlier rounds and the rejection stay in history.
+  function handleReopen() {
+    const pos = positionApplied.trim();
+    if (!pos || !POSITION_RE.test(pos)) {
+      setError("Enter the position applied — letters, spaces and & / . - only.");
+      return;
+    }
+    if (unrestricted && !branch) {
+      setError("Please select a branch.");
+      return;
+    }
+    return submit(() => RECRUITMENT_API.reopen(candidate.id, {
+      position_applied: pos,
+      branch:           branch ? Number(branch) : null,
+      remarks:          remarks.trim(),
+    }), "Failed to reopen the application.");
+  }
+
+  // Schedule Next Interview: closes the current round with its outcome and starts the next one.
+  function handleNextRound() {
+    const date = interviewDate.slice(0, 10);
+    if (!date) {
+      setError("Select the interview date.");
+      return;
+    }
+    if (date < todayStr) {
+      setError("Interview date cannot be in the past.");
+      return;
+    }
+    return submit(() => RECRUITMENT_API.scheduleNext(candidate.id, {
+      interview_date: date,
+      interview_time: interviewTime || null,
+      interview_mode: interviewMode,
+      meeting_link:   interviewMode === "video_call" ? meetingLink.trim() : "",
+      interviewer:    interviewer || null,
+      ...(prevResult ? { previous_result: prevResult } : {}),
+      ...(feedback.trim() ? { previous_feedback: feedback.trim() } : {}),
+      ...(remarks.trim() ? { previous_remarks: remarks.trim() } : {}),
+    }), "Failed to schedule the next interview.");
+  }
+
   async function handleSave() {
+    if (purpose === "reopen") return handleReopen();
+    if (purpose === "next_round") return handleNextRound();
     const trimmedName = name.trim();
     const trimmedPosition = positionApplied.trim();
     if (!trimmedName || !trimmedPosition) {
@@ -137,7 +205,10 @@ export function EditCandidateModal({ candidate, branches, onClose, onSaved }: Pr
     <Modal
       title={
         <div>
-          <div className="modal-title">Edit Interview Details</div>
+          <div className="modal-title">
+            {purpose === "next_round" ? "Schedule Next Interview"
+              : purpose === "reopen" ? "Reopen / Reapply" : "Edit Interview Details"}
+          </div>
           <p style={{ fontSize: 12, color: "var(--on-variant)", margin: "2px 0 0" }}>{candidate.email}</p>
         </div>
       }
@@ -148,8 +219,14 @@ export function EditCandidateModal({ candidate, branches, onClose, onSaved }: Pr
           <button className="btn btn-ghost" onClick={onClose} suppressHydrationWarning>
             Cancel
           </button>
-          <button className="btn btn-filled" onClick={handleSave} disabled={saving || !branch || !name.trim() || !positionApplied.trim()} suppressHydrationWarning>
-            {saving ? <><i className="ti ti-loader-2 spin" /> Saving…</> : <><i className="ti ti-device-floppy" /> Save Changes</>}
+          <button className="btn btn-filled" onClick={handleSave} suppressHydrationWarning
+            disabled={saving || (purpose === "next_round" ? !interviewDate
+              : purpose === "reopen" ? !positionApplied.trim() || (unrestricted && !branch)
+              : !branch || !name.trim() || !positionApplied.trim())}>
+            {saving ? <><i className="ti ti-loader-2 spin" /> Saving…</>
+              : purpose === "next_round" ? <><i className="ti ti-calendar-plus" /> Schedule Interview</>
+              : purpose === "reopen" ? <><i className="ti ti-refresh" /> Reopen Application</>
+              : <><i className="ti ti-device-floppy" /> Save Changes</>}
           </button>
         </>
       }
@@ -160,17 +237,49 @@ export function EditCandidateModal({ candidate, branches, onClose, onSaved }: Pr
             </div>
           )}
 
+          {purpose === "reopen" && (
+            <div className="alert alert-info mb-16">
+              <i className="ti ti-info-circle" />
+              <div>The candidate returns to <b>Pending</b> on the same record. The previous application,
+                rejection and interview rounds stay in Interview History. Schedule the new interview with Edit.</div>
+            </div>
+          )}
+
+          {purpose !== "next_round" && (
           <div className="form-row cols-2">
+            {purpose === "edit" && (
             <div className="field-group">
               <label className="field-label">Full Name *</label>
               <input className="field-input" value={name} onChange={e => setName(sanitizeName(e.target.value))} suppressHydrationWarning />
             </div>
+            )}
             <div className="field-group">
               <label className="field-label">Position Applied *</label>
               <input className="field-input" value={positionApplied} onChange={e => setPositionApplied(sanitizePosition(e.target.value))} suppressHydrationWarning />
             </div>
           </div>
+          )}
 
+          {purpose === "next_round" && (
+            <div className="settings-card mb-16">
+              <div className="settings-card-title mb-8">Outcome of the current round</div>
+              <div className="field-group">
+                <label className="field-label">Result</label>
+                <select className="field-input field-select" value={prevResult}
+                  onChange={e => setPrevResult(e.target.value as InterviewResult | "")} suppressHydrationWarning>
+                  <option value="">— Keep as recorded —</option>
+                  {RESULT_OPTIONS.map(r => <option key={r} value={r}>{INTERVIEW_RESULT_LABELS[r]}</option>)}
+                </select>
+              </div>
+              <div className="field-group">
+                <label className="field-label">Feedback</label>
+                <textarea className="field-input" rows={2} maxLength={2000} value={feedback}
+                  onChange={e => setFeedback(e.target.value)} suppressHydrationWarning />
+              </div>
+            </div>
+          )}
+
+          {purpose !== "next_round" && (
           <div className="field-group mb-16">
             <label className="field-label">Branch <span style={{ color: "var(--error)" }}>*</span></label>
             {unrestricted ? (
@@ -185,6 +294,9 @@ export function EditCandidateModal({ candidate, branches, onClose, onSaved }: Pr
               <input className="field-input" value={effectiveBranch} disabled readOnly suppressHydrationWarning />
             )}
           </div>
+          )}
+
+          {purpose !== "reopen" && (<>
 
           <div className="form-row cols-2">
             <div className="field-group">
@@ -194,12 +306,12 @@ export function EditCandidateModal({ candidate, branches, onClose, onSaved }: Pr
                 value={interviewDate.slice(0, 10)}
                 onChange={e => setInterviewDate(e.target.value)}
                 suppressHydrationWarning />
-              {interviewDate && !candidate.interview_date && !schedulePassed && (
+              {interviewDate && (fresh || !candidate.interview_date) && !schedulePassed && (
                 <p style={{ fontSize: 11, color: "var(--info, #0284c7)", marginTop: 5, display: "flex", alignItems: "center", gap: 5 }}>
                   <i className="ti ti-mail" /> An interview invitation email will be sent to the candidate.
                 </p>
               )}
-              {scheduleChanged && schedulePassed && (
+              {!fresh && scheduleChanged && schedulePassed && (
                 <p style={{ fontSize: 11, color: "var(--on-variant)", marginTop: 5, display: "flex", alignItems: "center", gap: 5 }}>
                   <i className="ti ti-info-circle" /> This time has already passed, so no invitation email will be sent.
                 </p>
@@ -245,6 +357,15 @@ export function EditCandidateModal({ candidate, branches, onClose, onSaved }: Pr
               ))}
             </select>
           </div>
+          </>)}
+
+          {purpose !== "edit" && (
+            <div className="field-group">
+              <label className="field-label">{purpose === "reopen" ? "Remarks" : "Remarks on the current round"}</label>
+              <textarea className="field-input" rows={2} maxLength={2000} value={remarks}
+                onChange={e => setRemarks(e.target.value)} suppressHydrationWarning />
+            </div>
+          )}
     </Modal>
   );
 }

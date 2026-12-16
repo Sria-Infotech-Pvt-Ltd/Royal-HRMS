@@ -3,7 +3,9 @@ import re
 from django.utils import timezone
 from rest_framework import serializers
 
-from .models import Candidate, CandidateEmail, CandidateLog, ReferralBonus, ReferralRule
+from .models import Candidate, CandidateEmail, CandidateInterview, CandidateLog, ReferralBonus, ReferralRule
+
+DUPLICATE_EMAIL_MESSAGE = 'A candidate with this email address already exists.'
 
 _PHONE_RE    = re.compile(r'^\+?[0-9]{10,15}$')
 _NAME_RE     = re.compile(r"^[A-Za-z][A-Za-z .'-]*$")
@@ -71,11 +73,62 @@ class CandidateListSerializer(serializers.ModelSerializer):
         return obj.branch.branch_name if obj.branch else ''
 
 
+class CandidateInterviewSerializer(serializers.ModelSerializer):
+    interviewer_name    = serializers.SerializerMethodField()
+    created_by_name     = serializers.SerializerMethodField()
+    result_display      = serializers.CharField(source='get_result_display', read_only=True)
+    interview_mode_display = serializers.CharField(source='get_interview_mode_display', read_only=True)
+
+    class Meta:
+        model  = CandidateInterview
+        fields = [
+            'id', 'round_no', 'position_applied', 'interview_date', 'interview_time',
+            'interviewer', 'interviewer_name', 'interview_mode', 'interview_mode_display', 'meeting_link',
+            'result', 'result_display', 'feedback', 'remarks', 'is_closed',
+            'created_by_name', 'created_at', 'updated_at',
+        ]
+        read_only_fields = fields
+
+    def get_interviewer_name(self, obj):
+        return (obj.interviewer.full_name or obj.interviewer.email) if obj.interviewer else ''
+
+    def get_created_by_name(self, obj):
+        return (obj.created_by.full_name or obj.created_by.email) if obj.created_by else ''
+
+
+class CandidateInterviewOutcomeSerializer(serializers.Serializer):
+    """Result / feedback / remarks HR records for a round."""
+    result   = serializers.ChoiceField(choices=CandidateInterview.RESULT_CHOICES, required=False)
+    feedback = serializers.CharField(required=False, allow_blank=True, max_length=2000)
+    remarks  = serializers.CharField(required=False, allow_blank=True, max_length=2000)
+
+
+class CandidateNextRoundSerializer(serializers.ModelSerializer):
+    """Schedule Next Interview: the new round's schedule (a new interview — never in the past)."""
+
+    class Meta:
+        model  = Candidate
+        fields = ['interview_date', 'interview_time', 'interviewer', 'interview_mode', 'meeting_link']
+        extra_kwargs = {
+            'interview_date': {'required': True, 'allow_null': False},
+            'interview_time': {'required': False, 'allow_null': True},
+            'interviewer':    {'required': False, 'allow_null': True},
+            'interview_mode': {'required': False},
+            'meeting_link':   {'required': False, 'allow_blank': True},
+        }
+
+    def validate_interview_date(self, value):
+        if value < timezone.localdate():
+            raise serializers.ValidationError('Interview date cannot be in the past.')
+        return value
+
+
 class CandidateDetailSerializer(CandidateListSerializer):
-    logs = CandidateLogSerializer(many=True, read_only=True)
+    logs       = CandidateLogSerializer(many=True, read_only=True)
+    interviews = CandidateInterviewSerializer(many=True, read_only=True)
 
     class Meta(CandidateListSerializer.Meta):
-        fields = CandidateListSerializer.Meta.fields + ['logs']
+        fields = CandidateListSerializer.Meta.fields + ['logs', 'interviews']
 
 
 class CandidateCreateSerializer(serializers.ModelSerializer):
@@ -109,12 +162,10 @@ class CandidateCreateSerializer(serializers.ModelSerializer):
         value = value.strip().lower()
         if not value:
             raise serializers.ValidationError('Email address is required.')
-        existing = Candidate.objects.filter(email__iexact=value).first()
-        if existing:
-            raise serializers.ValidationError(
-                f'A candidate with this email already exists: {existing.name} '
-                f'({existing.get_status_display()} for {existing.position_applied}).'
-            )
+        # One candidate per email address. The message names no one: it reaches referring
+        # employees and HR of other branches. The view adds a link for users who may open it.
+        if Candidate.objects.filter(email__iexact=value).exists():
+            raise serializers.ValidationError(DUPLICATE_EMAIL_MESSAGE, code='duplicate_email')
         return value
 
     def validate_phone(self, value: str) -> str:

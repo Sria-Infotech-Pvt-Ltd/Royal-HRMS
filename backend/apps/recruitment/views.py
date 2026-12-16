@@ -23,13 +23,16 @@ from apps.accounts.utils import send_template_email
 from apps.tenants.utils import get_current_company_code
 from core.pagination import paginate, paginated_data
 from core.template_context import candidate_context, candidate_interview_location, company_name, universal_context
-from .models import Candidate, CandidateEmail, CandidateLog, ReferralBonus, ReferralRule
+from .models import Candidate, CandidateEmail, CandidateInterview, CandidateLog, ReferralBonus, ReferralRule
 from .serializers import (
     CandidateBulkImportRowSerializer,
     CandidateCreateSerializer,
     CandidateDetailSerializer,
     CandidateEmailSerializer,
+    CandidateInterviewOutcomeSerializer,
+    CandidateInterviewSerializer,
     CandidateListSerializer,
+    CandidateNextRoundSerializer,
     CandidateUpdateSerializer,
     ReferralBonusSerializer,
     ReferralRuleSerializer,
@@ -355,6 +358,74 @@ def _interview_schedule_passed(candidate):
     return candidate.interview_time is not None and candidate.interview_time <= now.time()
 
 
+# ─── Interview rounds ─────────────────────────────────────────────────────────
+# The candidate's interview_* fields are the current round; CandidateInterview keeps
+# every round. Only the open (not closed) round follows edits to the candidate.
+
+def _round_values(candidate):
+    return {
+        'position_applied': candidate.position_applied or '',
+        'interview_date':   candidate.interview_date,
+        'interview_time':   candidate.interview_time,
+        'interviewer_id':   candidate.interviewer_id,
+        'interview_mode':   candidate.interview_mode or '',
+        'meeting_link':     candidate.meeting_link or '',
+    }
+
+
+def _open_round(candidate):
+    return candidate.interviews.filter(is_closed=False).order_by('-round_no').first()
+
+
+def _next_round_no(candidate):
+    last = candidate.interviews.order_by('-round_no').values_list('round_no', flat=True).first()
+    return (last or 0) + 1
+
+
+def _sync_current_round(candidate, user=None):
+    """
+    Mirror the candidate's interview details into its open round, or start a round when an
+    interview is scheduled and none is open. Closed rounds are never changed.
+    """
+    values = _round_values(candidate)
+    current = _open_round(candidate)
+    if current is None:
+        if candidate.interview_date is None:
+            return None
+        return CandidateInterview.objects.create(
+            candidate=candidate, round_no=_next_round_no(candidate), created_by=user, **values,
+        )
+    changed = [f for f, v in values.items() if getattr(current, f) != v]
+    if changed:
+        for f in changed:
+            setattr(current, f, values[f])
+        current.save(update_fields=changed + ['updated_at'])
+    return current
+
+
+def _fmt_schedule(date, time):
+    if not date:
+        return 'not scheduled'
+    return f"{date.strftime('%d %b %Y')}{time.strftime(', %H:%M') if time else ''}"
+
+
+def _log_schedule_change(candidate, old_date, old_time, user):
+    """Record a first schedule or a reschedule of the current round in the activity log."""
+    if (old_date, old_time) == (candidate.interview_date, candidate.interview_time):
+        return
+    current = _open_round(candidate)
+    label = f'Round {current.round_no}' if current else 'Interview'
+    actor = user.full_name or user.email
+    if old_date is None:
+        title, desc = 'Interview scheduled', f'{label}: {_fmt_schedule(candidate.interview_date, candidate.interview_time)}.'
+    else:
+        title = 'Interview rescheduled'
+        desc = (f'{label}: {_fmt_schedule(old_date, old_time)} → '
+                f'{_fmt_schedule(candidate.interview_date, candidate.interview_time)}.')
+    CandidateLog.objects.create(candidate=candidate, log_type=CandidateLog.TYPE_INFO,
+                                title=title, description=f'{desc} By {actor}.')
+
+
 def _fire_interview_date_emails_if_needed(candidate, old_interview_date, old_interview_time=None, old_meeting_link=None):
     """
     Fire interview scheduled emails when interview_date, interview_time, or
@@ -403,6 +474,23 @@ def _fire_interview_date_emails_if_needed(candidate, old_interview_date, old_int
 
 
 # ─── Candidate List + Create ──────────────────────────────────────────────────
+
+def _with_existing_candidate_link(user, errors, data):
+    """
+    Add the existing candidate's id to a duplicate-email error, only for a user who may open
+    that candidate (same check as viewing it). Nobody gets the candidate's name or status here.
+    """
+    out = dict(errors)
+    email_errors = errors.get('email') or []
+    if not any(getattr(e, 'code', '') == 'duplicate_email' for e in email_errors):
+        return out
+    out['code'] = 'duplicate_email'
+    existing = Candidate.objects.select_related('branch').filter(
+        email__iexact=(data.get('email') or '').strip()).first()
+    if existing and _has_perm(user, 'recruitment.view') and _can_access_candidate(user, existing):
+        out['existing_candidate_id'] = existing.pk
+    return out
+
 
 class CandidateListCreateView(APIView):
     permission_classes = [IsAuthenticated]
@@ -467,11 +555,13 @@ class CandidateListCreateView(APIView):
 
         serializer = CandidateCreateSerializer(data=data)
         if not serializer.is_valid():
-            return error(first_error(serializer.errors), data=serializer.errors)
+            return error(first_error(serializer.errors),
+                         data=_with_existing_candidate_link(request.user, serializer.errors, data))
 
         with transaction.atomic():
             candidate = serializer.save(added_by=request.user)
             _advance_status_on_interview_scheduled(candidate)
+            _sync_current_round(candidate, request.user)
 
             CandidateLog.objects.create(
                 candidate=candidate,
@@ -606,6 +696,8 @@ class CandidateDetailView(APIView):
             return error('Failed to update candidate. Please try again.',
                          http_status=status.HTTP_500_INTERNAL_SERVER_ERROR)
         _advance_status_on_interview_scheduled(updated)
+        _sync_current_round(updated, request.user)
+        _log_schedule_change(updated, old_interview_date, old_interview_time, request.user)
         AuditLog.objects.create(
             user=request.user, action='candidate_updated', module='recruitment',
             object_id=str(updated.pk),
@@ -646,6 +738,8 @@ class CandidateDetailView(APIView):
             return error('Failed to update candidate. Please try again.',
                          http_status=status.HTTP_500_INTERNAL_SERVER_ERROR)
         _advance_status_on_interview_scheduled(updated)
+        _sync_current_round(updated, request.user)
+        _log_schedule_change(updated, old_interview_date, old_interview_time, request.user)
         AuditLog.objects.create(
             user=request.user, action='candidate_updated', module='recruitment',
             object_id=str(updated.pk),
@@ -1733,6 +1827,206 @@ class ResendPortalLoginView(APIView):
 
 
 
+# ─── Interview rounds and reapplication ───────────────────────────────────────
+
+def _locked_candidate(request, pk, perm='recruitment.edit'):
+    """(candidate, None) locked for update, or (None, error response). Same gates as editing."""
+    if not _has_perm(request.user, perm):
+        return None, error(_DENIED, http_status=status.HTTP_403_FORBIDDEN)
+    try:
+        qs = Candidate.objects.select_related('branch')
+        if perm == 'recruitment.edit':
+            qs = qs.select_for_update(of=('self',))
+        candidate = qs.get(pk=pk)
+    except Candidate.DoesNotExist:
+        return None, error('Candidate not found.', http_status=status.HTTP_404_NOT_FOUND)
+    if not _can_access_candidate(request.user, candidate):
+        return None, error(_DENIED, http_status=status.HTTP_403_FORBIDDEN)
+    return candidate, None
+
+
+def _actor(request):
+    return request.user.full_name or request.user.email
+
+
+class CandidateInterviewRoundsView(APIView):
+    """
+    GET  — every interview round of the candidate (Interview History).
+    POST — Schedule Next Interview: only after Interview Done. Closes the current round with
+           the outcome HR records, starts the next round on the same candidate (no new
+           candidate, account or onboarding record) and sends the usual invitation once.
+    """
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request, pk):
+        candidate, err = _locked_candidate(request, pk, perm='recruitment.view')
+        if err:
+            return err
+        rounds = candidate.interviews.select_related('interviewer', 'created_by')
+        return success('Interview rounds.', data=CandidateInterviewSerializer(rounds, many=True).data)
+
+    @transaction.atomic
+    def post(self, request, pk):
+        candidate, err = _locked_candidate(request, pk)
+        if err:
+            return err
+        if candidate.status != Candidate.STATUS_INTERVIEW_DONE:
+            return error('The next interview can be scheduled once the current one is marked Interview Done.')
+
+        schedule = CandidateNextRoundSerializer(data=request.data)
+        if not schedule.is_valid():
+            return error(first_error(schedule.errors), data=schedule.errors,
+                         http_status=status.HTTP_422_UNPROCESSABLE_ENTITY)
+        outcome = CandidateInterviewOutcomeSerializer(data={
+            k: request.data[f'previous_{k}'] for k in ('result', 'feedback', 'remarks')
+            if f'previous_{k}' in request.data
+        })
+        if not outcome.is_valid():
+            return error(first_error(outcome.errors), data=outcome.errors,
+                         http_status=status.HTTP_422_UNPROCESSABLE_ENTITY)
+
+        previous = _sync_current_round(candidate, request.user)
+        if previous is not None:
+            for field, value in outcome.validated_data.items():
+                setattr(previous, field, value)
+            previous.is_closed = True
+            previous.save()
+
+        v = schedule.validated_data
+        mode = v.get('interview_mode') or candidate.interview_mode or Candidate.MODE_IN_PERSON
+        candidate.interview_date = v['interview_date']
+        candidate.interview_time = v.get('interview_time')
+        candidate.interviewer    = v.get('interviewer')
+        candidate.interview_mode = mode
+        candidate.meeting_link   = (v.get('meeting_link') or '') if mode == Candidate.MODE_VIDEO_CALL else ''
+        candidate.status         = Candidate.STATUS_INTERVIEW_SCHEDULED
+        candidate.save(update_fields=['interview_date', 'interview_time', 'interviewer', 'interview_mode',
+                                      'meeting_link', 'status', 'updated_at'])
+        new_round = _sync_current_round(candidate, request.user)
+
+        prev_text = ''
+        if previous is not None:
+            prev_text = f'Round {previous.round_no} closed ({previous.get_result_display()}). '
+        CandidateLog.objects.create(
+            candidate=candidate, log_type=CandidateLog.TYPE_INFO,
+            title=f'Round {new_round.round_no} interview scheduled',
+            description=(f'{prev_text}Round {new_round.round_no}: '
+                         f'{_fmt_schedule(candidate.interview_date, candidate.interview_time)}. By {_actor(request)}.'),
+        )
+        AuditLog.objects.create(
+            user=request.user, action='candidate_next_interview', module='recruitment',
+            object_id=str(candidate.pk),
+            changes={'round': new_round.round_no, 'interview_date': str(candidate.interview_date),
+                     'interview_time': str(candidate.interview_time or ''),
+                     'previous_result': previous.result if previous else None},
+            branch=candidate.branch.branch_name if candidate.branch else '',
+            ip_address=get_client_ip(request),
+        )
+        # A new round always notifies (the old values belong to the previous round).
+        _fire_interview_date_emails_if_needed(candidate, old_interview_date=None)
+        return success(f'Round {new_round.round_no} interview scheduled.',
+                       data=CandidateDetailSerializer(candidate).data)
+
+
+class CandidateInterviewRoundDetailView(APIView):
+    """PATCH — record the result, feedback and remarks of one round."""
+    permission_classes = [IsAuthenticated]
+
+    @transaction.atomic
+    def patch(self, request, pk, round_id):
+        candidate, err = _locked_candidate(request, pk)
+        if err:
+            return err
+        if candidate.status == Candidate.STATUS_CONVERTED:
+            return error('Cannot edit a candidate who has already been converted to an employee.')
+        try:
+            rnd = candidate.interviews.get(pk=round_id)
+        except CandidateInterview.DoesNotExist:
+            return error('Interview round not found.', http_status=status.HTTP_404_NOT_FOUND)
+        outcome = CandidateInterviewOutcomeSerializer(data=request.data)
+        if not outcome.is_valid():
+            return error(first_error(outcome.errors), data=outcome.errors,
+                         http_status=status.HTTP_422_UNPROCESSABLE_ENTITY)
+        if not outcome.validated_data:
+            return error('Nothing to update.')
+        for field, value in outcome.validated_data.items():
+            setattr(rnd, field, value)
+        rnd.save()
+        CandidateLog.objects.create(
+            candidate=candidate, log_type=CandidateLog.TYPE_INFO,
+            title=f'Round {rnd.round_no} outcome recorded',
+            description=f'Result: {rnd.get_result_display()}. By {_actor(request)}.',
+        )
+        return success('Interview round updated.', data=CandidateInterviewSerializer(rnd).data)
+
+
+class CandidateReopenView(APIView):
+    """
+    POST — Reopen / Reapply a rejected candidate on the same record: earlier rounds are kept
+    (closed), the previous application and rejection are written to the activity log, and the
+    candidate starts again at Pending with no interview scheduled. Not available once a portal
+    login exists, so a candidate can never get a second account or onboarding record.
+    """
+    permission_classes = [IsAuthenticated]
+
+    @transaction.atomic
+    def post(self, request, pk):
+        candidate, err = _locked_candidate(request, pk)
+        if err:
+            return err
+        if candidate.status != Candidate.STATUS_REJECTED:
+            return error('Only rejected candidates can be reopened.')
+        if candidate.portal_user_id or candidate.portal_credentials_sent:
+            return error('This candidate already has a portal login, so the application cannot be reopened.')
+
+        data, branch_err = _scoped_candidate_branch(request, required=False)
+        if branch_err:
+            return branch_err
+        changes = {'position_applied': data.get('position_applied') or candidate.position_applied}
+        if 'branch' in data:
+            changes['branch'] = data.get('branch')
+        ser = CandidateUpdateSerializer(candidate, data=changes, partial=True)
+        if not ser.is_valid():
+            return error(first_error(ser.errors), data=ser.errors,
+                         http_status=status.HTTP_422_UNPROCESSABLE_ENTITY)
+        remarks = (request.data.get('remarks') or '').strip()
+        if len(remarks) > 2000:
+            return error('Remarks must be 2000 characters or fewer.')
+
+        _sync_current_round(candidate, request.user)
+        candidate.interviews.filter(is_closed=False).update(is_closed=True, updated_at=timezone.now())
+
+        prev_position = candidate.position_applied
+        prev_branch   = candidate.branch.branch_name if candidate.branch else 'no branch'
+        new_branch    = ser.validated_data.get('branch', candidate.branch)
+        candidate.position_applied = ser.validated_data['position_applied']
+        candidate.branch           = new_branch
+        candidate.status           = Candidate.STATUS_PENDING
+        candidate.interview_date   = None
+        candidate.interview_time   = None
+        candidate.interviewer      = None
+        candidate.meeting_link     = ''
+        candidate.save(update_fields=['position_applied', 'branch', 'status', 'interview_date',
+                                      'interview_time', 'interviewer', 'meeting_link', 'updated_at'])
+
+        new_branch_name = new_branch.branch_name if new_branch else 'no branch'
+        CandidateLog.objects.create(
+            candidate=candidate, log_type=CandidateLog.TYPE_INFO, title='Application reopened',
+            description=(f'Previous application: {prev_position} ({prev_branch}), Rejected. '
+                         f'New application: {candidate.position_applied} ({new_branch_name}). '
+                         f'By {_actor(request)}.' + (f' Remarks: {remarks}' if remarks else '')),
+        )
+        AuditLog.objects.create(
+            user=request.user, action='candidate_reopened', module='recruitment',
+            object_id=str(candidate.pk),
+            changes={'from_position': prev_position, 'to_position': candidate.position_applied,
+                     'from_branch': prev_branch, 'to_branch': new_branch_name, 'remarks': remarks},
+            branch=new_branch_name if new_branch else '',
+            ip_address=get_client_ip(request),
+        )
+        return success('Application reopened.', data=CandidateDetailSerializer(candidate).data)
+
+
 # ─── Referrals ────────────────────────────────────────────────────────────────
 
 class ReferralListCreateView(APIView):
@@ -2223,7 +2517,8 @@ class CandidateBulkImportView(APIView):
                 branch_map[b.branch_code.strip().lower()] = b
 
         # Pre-load existing emails + phones for DB-level duplicate detection.
-        existing_emails: set = set(Candidate.objects.values_list('email', flat=True))
+        # Case-insensitive, like manual entry and referrals (row emails are lower-cased).
+        existing_emails: set = {e.lower() for e in Candidate.objects.values_list('email', flat=True)}
         existing_phones: set = set(
             Candidate.objects
             .exclude(phone='')
@@ -2322,6 +2617,10 @@ class CandidateBulkImportView(APIView):
         if to_create:
             with transaction.atomic():
                 Candidate.objects.bulk_create(to_create)
+                CandidateInterview.objects.bulk_create([
+                    CandidateInterview(candidate=c, round_no=1, created_by=request.user, **_round_values(c))
+                    for c in to_create if c.interview_date
+                ])
                 created_count = len(to_create)
                 created_rows  = to_create_meta
 

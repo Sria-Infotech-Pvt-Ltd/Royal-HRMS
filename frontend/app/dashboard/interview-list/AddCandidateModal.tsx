@@ -9,19 +9,21 @@ import {
   NAME_RE, POSITION_RE, PHONE_RE,
   sanitizeName, sanitizePosition, sanitizePhone, todayDateString,
 } from "@/lib/candidateValidation";
-import { Branch, Candidate, InterviewMode, RECRUITMENT_API } from "./_data";
+import { Branch, Candidate, existingCandidateId, InterviewMode, RECRUITMENT_API } from "./_data";
 import Modal from "@/components/Modal";
 
 interface Props {
   onClose: () => void;
   onSaved: (c: Candidate) => void;
+  /** Duplicate email: open the existing candidate (offered only when the server allows it). */
+  onOpenExisting?: (candidateId: number) => void;
 }
 
 interface PickerEmployee { uuid: string; id: string; full_name: string }
 
 const todayStr = todayDateString();
 
-export function AddCandidateModal({ onClose, onSaved }: Props) {
+export function AddCandidateModal({ onClose, onSaved, onOpenExisting }: Props) {
   const user            = useCurrentUser();
   const unrestricted    = isUnrestrictedUser(user);
   const effectiveBranch = getEffectiveBranch(user);
@@ -39,6 +41,7 @@ export function AddCandidateModal({ onClose, onSaved }: Props) {
   const [employees, setEmployees] = useState<PickerEmployee[]>([]);
   const [saving,    setSaving]    = useState(false);
   const [error,     setError]     = useState("");
+  const [existingId, setExistingId] = useState<number | null>(null);
 
   // Fetch active branches for the dropdown using branch app URL
   useEffect(() => {
@@ -107,6 +110,7 @@ export function AddCandidateModal({ onClose, onSaved }: Props) {
     }
     setSaving(true);
     setError("");
+    setExistingId(null);
     try {
       const res = await RECRUITMENT_API.create({
         ...form,
@@ -117,6 +121,7 @@ export function AddCandidateModal({ onClose, onSaved }: Props) {
     } catch (e: unknown) {
       const msg = (e as { response?: { data?: { message?: string } } })?.response?.data?.message;
       setError(msg || "Failed to add candidate.");
+      setExistingId(existingCandidateId(e));
     } finally {
       setSaving(false);
     }
@@ -136,7 +141,21 @@ export function AddCandidateModal({ onClose, onSaved }: Props) {
         </>
       }
     >
-          {error && <div className="alert alert-error mb-16"><i className="ti ti-alert-circle" /><div>{error}</div></div>}
+          {error && (
+            <div className="alert alert-error mb-16">
+              <i className="ti ti-alert-circle" />
+              <div>
+                {error}
+                {existingId !== null && onOpenExisting && (
+                  <div style={{ marginTop: 6 }}>
+                    <button type="button" className="btn btn-ghost btn-sm" onClick={() => onOpenExisting(existingId)}>
+                      <i className="ti ti-external-link" /> Open Existing Candidate
+                    </button>
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
 
           <div className="form-row cols-2">
             <div className="field-group">

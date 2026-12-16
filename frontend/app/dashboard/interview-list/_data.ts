@@ -33,6 +33,30 @@ export interface CandidateLog {
   created_at:  string;
 }
 
+export type InterviewResult = "" | "pending" | "passed" | "failed" | "on_hold" | "no_show";
+
+/** One interview round (Interview History). */
+export interface CandidateInterviewRound {
+  id:                     number;
+  round_no:               number;
+  position_applied:       string;
+  interview_date:         string | null;
+  interview_time:         string | null;
+  interviewer:            string | null;
+  interviewer_name:       string;
+  interview_mode:         InterviewMode | "";
+  interview_mode_display: string;
+  meeting_link:           string;
+  result:                 InterviewResult;
+  result_display:         string;
+  feedback:               string;
+  remarks:                string;
+  is_closed:              boolean;
+  created_by_name:        string;
+  created_at:             string;
+  updated_at:             string;
+}
+
 export interface Branch {
   id:          number;
   branch_name: string;
@@ -69,6 +93,7 @@ export interface Candidate {
   created_at:               string;
   updated_at:               string;
   logs?:                    CandidateLog[];
+  interviews?:              CandidateInterviewRound[];
   documents?:               CandidateDocument[];
 }
 
@@ -158,6 +183,18 @@ export const RECRUITMENT_API = {
     clientApi.post<{ message: string }>(API.recruitment.resendPortalLogin(id)),
   sendEmail: (id: number, body: { template_name: string; extra_context?: Record<string, string> }) =>
     clientApi.post<{ success: boolean; message: string; data: null }>(API.recruitment.sendEmail(id), body),
+  interviews: (id: number) =>
+    clientApi.get<{ data: CandidateInterviewRound[] }>(API.recruitment.interviews(id)),
+  scheduleNext: (id: number, body: {
+    interview_date: string; interview_time: string | null; interview_mode: InterviewMode;
+    meeting_link: string; interviewer: string | null;
+    previous_result?: InterviewResult; previous_feedback?: string; previous_remarks?: string;
+  }) =>
+    clientApi.post<{ data: Candidate }>(API.recruitment.interviews(id), body),
+  updateRound: (id: number, roundId: number, body: { result?: InterviewResult; feedback?: string; remarks?: string }) =>
+    clientApi.patch<{ data: CandidateInterviewRound }>(API.recruitment.interviewRound(id, roundId), body),
+  reopen: (id: number, body: { position_applied: string; branch: number | null; remarks: string }) =>
+    clientApi.post<{ data: Candidate }>(API.recruitment.reopen(id), body),
   update: (id: number, body: Partial<Pick<Candidate, "name" | "branch" | "interview_date" | "interview_time" | "interview_mode" | "meeting_link" | "interviewer" | "position_applied" | "notes">> & { extra_context?: Record<string, string> }) =>
     clientApi.patch<{ data: Candidate }>(API.recruitment.detail(id), body),
 };
@@ -227,6 +264,22 @@ export function notYetHeldSchedule(err: unknown): InterviewSchedule | null {
   return data?.code === "interview_not_yet_held"
     ? { interview_date: data.interview_date ?? null, interview_time: data.interview_time ?? null }
     : null;
+}
+
+export const INTERVIEW_RESULT_LABELS: Record<InterviewResult, string> = {
+  "":      "Not recorded",
+  pending: "Awaiting result",
+  passed:  "Passed",
+  failed:  "Not cleared",
+  on_hold: "On hold",
+  no_show: "No show",
+};
+
+/** Id of the existing candidate in a duplicate-email refusal — sent only to users who may open it. */
+export function existingCandidateId(err: unknown): number | null {
+  const data = (err as { response?: { data?: { data?: { existing_candidate_id?: number } } } })
+    ?.response?.data?.data;
+  return typeof data?.existing_candidate_id === "number" ? data.existing_candidate_id : null;
 }
 
 export function initials(name: string): string {
