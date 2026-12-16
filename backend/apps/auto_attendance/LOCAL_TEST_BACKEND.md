@@ -36,6 +36,26 @@ The debug build allows plain http only to `localhost` and `10.0.2.2`. Debug-mode
 
 The app builds `<host>/api/attendance/auto/`. Quick check from the computer: `curl -s http://localhost:8000/api/attendance/auto/config/` should answer `401` (it needs a sign-in), not "connection refused".
 
+## 2b. Sharing your backend with a phone on another machine (secure tunnel)
+
+Use this when the mobile developer is not on the same computer. A tunnel tool gives your local backend a temporary https address; the app uses that address instead of `localhost`. https needs no cleartext exception.
+
+**Before opening any tunnel**
+- The throwaway database must hold only synthetic `@example.com` people. Never tunnel a real database.
+- The helper creates a demo admin whose password is written in `.claude/skills/run-aira-hrms/SKILL.md`. Anyone who learns the tunnel address and reads that file could sign in as a superuser. Change that admin's password (and the demo employee's) to new values before the tunnel is opened, or delete the demo admin once step 3 is done.
+- Open the tunnel only while testing, and close it when you stop. The address is the only protection, so do not post it anywhere public.
+
+**Steps**
+1. Install a tunnel tool you trust (a Cloudflare- or ngrok-style tunnel to `http://localhost:8000`) and start it first. It prints an https address such as `https://something.example-tunnel.net`.
+2. Debug-mode Django only accepts `localhost`, `127.0.0.1` and `[::1]` as host names, so add the tunnel's host name. Start (or restart) the backend with it:
+   `export ALLOWED_HOSTS=localhost,<tunnel-host-name-without-https>` (then the exports and `setup.sh` from step 1).
+   Free tunnels often give a new host name each session, so repeat this whenever the address changes.
+3. Check from any machine: `curl -s https://<tunnel-address>/api/attendance/auto/config/` should answer `401`, not an error page.
+4. Give the mobile developer the https address (not any password). The app's debug build takes it as its backend address (the mobile team adds a debug-only way to set this).
+5. Stop the tunnel when testing ends.
+
+The app still signs in with the normal AIRA login of the demo employee, and enrolment still needs a one-time code from step 4.
+
 ## 3. Create the demo setup (one time)
 Run this in the backend's Django shell, in the same environment as step 1 (for the helper's environment: `cd backend && <venv python> manage.py shell`, with the same exports). Replace the placeholders. The branch coordinates are where the emulator's mock location will be.
 
