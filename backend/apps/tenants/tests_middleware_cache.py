@@ -19,10 +19,12 @@ apps.tenants.middleware behavior test.
 """
 from __future__ import annotations
 
+from contextlib import contextmanager
 from unittest.mock import patch
 
 from django.db import connection
 from django.test import RequestFactory, TestCase
+from django.test.utils import CaptureQueriesContext
 from django_tenants.utils import get_public_schema_name, schema_context
 from rest_framework_simplejwt.tokens import AccessToken
 
@@ -31,6 +33,12 @@ from apps.tenants.models import ALL_MODULES, MODULE_LEAVE, MODULE_PAYROLL, Clien
 from apps.tenants.signals import invalidate_client_cache_on_save
 from config.test_runner import TEST_COMPANY_CODE
 from core.cache_service import TenantClientCacheService
+
+
+def _middleware():
+    """Django middleware takes get_response; only process_request() is
+    exercised here, so a no-op is enough."""
+    return TenantSchemaMiddleware(lambda request: None)
 
 
 def _token_for_schema(schema_name: str) -> str:
@@ -43,6 +51,19 @@ def _request_for_schema(schema_name: str, path: str = '/api/employees/'):
     req = RequestFactory().get(path)
     req.COOKIES['royal_access_token'] = _token_for_schema(schema_name)
     return req
+
+
+@contextmanager
+def _assert_client_lookups(test, expected: int):
+    """Asserts the number of database lookups (SELECTs), ignoring the
+    `SET search_path` statement django-tenants issues whenever
+    TenantClientCacheService.get() enters its own public schema_context.
+    That statement is a schema switch, not a lookup, and is not what these
+    tests are about (a cache hit issues neither)."""
+    with CaptureQueriesContext(connection) as ctx:
+        yield
+    lookups = [q['sql'] for q in ctx.captured_queries if not q['sql'].lstrip().upper().startswith('SET ')]
+    test.assertEqual(len(lookups), expected, lookups)
 
 
 class TenantClientCacheServiceTests(TestCase):
@@ -59,7 +80,7 @@ class TenantClientCacheServiceTests(TestCase):
 
     def test_first_lookup_hits_db(self):
         with schema_context(get_public_schema_name()):
-            with self.assertNumQueries(1):
+            with _assert_client_lookups(self, 1):
                 result = TenantClientCacheService.get(self.client_obj.schema_name)
         self.assertIsNotNone(result)
         self.assertEqual(result.schema_name, self.client_obj.schema_name)
@@ -82,10 +103,10 @@ class TenantClientCacheServiceTests(TestCase):
 
     def test_unknown_schema_returns_none_and_is_never_cached(self):
         with schema_context(get_public_schema_name()):
-            with self.assertNumQueries(1):
+            with _assert_client_lookups(self, 1):
                 self.assertIsNone(TenantClientCacheService.get('no_such_schema_xyz'))
             # Not cached — a repeat lookup hits the DB again too, same as today.
-            with self.assertNumQueries(1):
+            with _assert_client_lookups(self, 1):
                 self.assertIsNone(TenantClientCacheService.get('no_such_schema_xyz'))
 
     def test_inactive_client_not_returned(self):
@@ -167,12 +188,19 @@ class TenantClientCacheInvalidationTests(TestCase):
 
     def test_delete_invalidates_cache(self):
         with schema_context(get_public_schema_name()):
-            throwaway = Client.objects.create(
+            # Only the cache invalidation on delete is under test, so no real
+            # schema is created: provisioning one runs every tenant migration
+            # inside this test's transaction, which Postgres refuses (pending
+            # FK trigger events from hrms.0013's seed rows when accounts.0045
+            # alters the same table) and leaves the connection unusable.
+            throwaway = Client(
                 schema_name='tenant_throwaway_delete_test',
                 company_code='THROWAWAYDEL',
                 company_name='Throwaway Delete Test Co',
                 enabled_modules=[], is_active=True,
             )
+            throwaway.auto_create_schema = False
+            throwaway.save()
             Domain.objects.create(domain='throwawaydel.internal', tenant=throwaway, is_primary=True)
             TenantClientCacheService.get(throwaway.schema_name)  # populate
             key = TenantClientCacheService._key(throwaway.schema_name)
@@ -196,12 +224,12 @@ class TenantSchemaMiddlewareBehaviorTests(TestCase):
 
     def test_no_cookie_leaves_connection_on_public(self):
         req = RequestFactory().get('/api/employees/')
-        TenantSchemaMiddleware().process_request(req)
+        _middleware().process_request(req)
         self.assertEqual(connection.schema_name, get_public_schema_name())
 
     def test_unknown_schema_leaves_connection_on_public(self):
         req = _request_for_schema('no_such_schema_xyz')
-        resp = TenantSchemaMiddleware().process_request(req)
+        resp = _middleware().process_request(req)
         self.assertIsNone(resp)
         self.assertEqual(connection.schema_name, get_public_schema_name())
 
@@ -210,7 +238,7 @@ class TenantSchemaMiddlewareBehaviorTests(TestCase):
         self.client_obj.save(update_fields=['is_active'])
         try:
             req = _request_for_schema(self.client_obj.schema_name)
-            resp = TenantSchemaMiddleware().process_request(req)
+            resp = _middleware().process_request(req)
             self.assertIsNone(resp)
             self.assertEqual(connection.schema_name, get_public_schema_name())
         finally:
@@ -219,17 +247,17 @@ class TenantSchemaMiddlewareBehaviorTests(TestCase):
 
     def test_valid_active_schema_activates_tenant(self):
         req = _request_for_schema(self.client_obj.schema_name)
-        resp = TenantSchemaMiddleware().process_request(req)
+        resp = _middleware().process_request(req)
         self.assertIsNone(resp)
         self.assertEqual(connection.schema_name, self.client_obj.schema_name)
 
     def test_second_request_same_schema_still_activates_correctly_from_cache(self):
         req1 = _request_for_schema(self.client_obj.schema_name)
-        TenantSchemaMiddleware().process_request(req1)
+        _middleware().process_request(req1)
         self.assertEqual(connection.schema_name, self.client_obj.schema_name)
 
         req2 = _request_for_schema(self.client_obj.schema_name)
-        TenantSchemaMiddleware().process_request(req2)
+        _middleware().process_request(req2)
         self.assertEqual(connection.schema_name, self.client_obj.schema_name)
 
     def test_module_gated_path_still_enforced_off_a_cached_client(self):
@@ -238,7 +266,7 @@ class TenantSchemaMiddlewareBehaviorTests(TestCase):
         # first (DB) and second (cache) lookup.
         for _ in range(2):
             req = _request_for_schema(self.client_obj.schema_name, path='/api/payroll/cycles/')
-            resp = TenantSchemaMiddleware().process_request(req)
+            resp = _middleware().process_request(req)
             self.assertIsNone(resp)
 
 
@@ -251,20 +279,41 @@ class TenantClientCacheIsolationTests(TestCase):
 
     @classmethod
     def setUpClass(cls):
-        super().setUpClass()
+        # The second real schema is provisioned BEFORE TestCase opens its
+        # class-level transaction (super().setUpClass()), the way the test
+        # runner provisions the main test company: its migrations then commit
+        # one by one, as in production. Inside the transaction Postgres
+        # refuses accounts.0045's ALTER TABLE on hrms_approval_workflow_rules
+        # (pending FK trigger events from hrms.0013's seed rows).
         cls.tenant_a = Client.objects.get(company_code=TEST_COMPANY_CODE)
         with schema_context(get_public_schema_name()):
-            cls.tenant_b, created = Client.objects.get_or_create(
-                company_code='ISOTEST',
-                defaults=dict(
-                    schema_name='tenant_isotest',
-                    company_name='Isolation Test Co',
-                    enabled_modules=[MODULE_PAYROLL],
-                    is_active=True,
-                ),
+            stale = Client.objects.filter(company_code='ISOTEST').first()
+            if stale:                       # left over from an interrupted --keepdb run
+                stale.delete(force_drop=True)
+            cls.tenant_b = Client.objects.create(
+                company_code='ISOTEST', schema_name='tenant_isotest', company_name='Isolation Test Co',
+                enabled_modules=[MODULE_PAYROLL], is_active=True,
             )
-            if created:
-                Domain.objects.create(domain='isotest.internal', tenant=cls.tenant_b, is_primary=True)
+            Domain.objects.create(domain='isotest.internal', tenant=cls.tenant_b, is_primary=True)
+        connection.set_tenant(cls.tenant_a)
+        try:
+            super().setUpClass()
+        except Exception:
+            cls._drop_tenant_b()
+            raise
+
+    @classmethod
+    def tearDownClass(cls):
+        try:
+            super().tearDownClass()
+        finally:
+            cls._drop_tenant_b()
+
+    @classmethod
+    def _drop_tenant_b(cls):
+        with schema_context(get_public_schema_name()):
+            cls.tenant_b.delete(force_drop=True)
+        connection.set_tenant(cls.tenant_a)
 
     def setUp(self):
         TenantClientCacheService.invalidate(self.tenant_a.schema_name)
@@ -290,13 +339,13 @@ class TenantClientCacheIsolationTests(TestCase):
 
     def test_full_middleware_request_activates_correct_tenant_only(self):
         req_a = _request_for_schema(self.tenant_a.schema_name)
-        TenantSchemaMiddleware().process_request(req_a)
+        _middleware().process_request(req_a)
         self.assertEqual(connection.schema_name, self.tenant_a.schema_name)
 
         req_b = _request_for_schema(self.tenant_b.schema_name)
-        TenantSchemaMiddleware().process_request(req_b)
+        _middleware().process_request(req_b)
         self.assertEqual(connection.schema_name, self.tenant_b.schema_name)
         # And back again, both now served from cache.
         req_a2 = _request_for_schema(self.tenant_a.schema_name)
-        TenantSchemaMiddleware().process_request(req_a2)
+        _middleware().process_request(req_a2)
         self.assertEqual(connection.schema_name, self.tenant_a.schema_name)

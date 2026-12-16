@@ -129,6 +129,7 @@ export const API = {
   employees: {
     list: "/employees/",
     stats: "/employees/stats/",
+    export: "/employees/export/",
     hrList: "/employees/hrs/",
     managerList: "/employees/managers/",
     me: "/employees/me/",
@@ -137,6 +138,8 @@ export const API = {
     promotions: (id: string) => `/employees/${id}/promotions/`,
     profile: (id: string) => `/employees/${id}/profile/`,
     reportingManager: (id: string) => `/employees/${id}/reporting-manager/`,
+    experiences: (id: string) => `/employees/${id}/experiences/`,
+    myExperiences: "/employees/me/experiences/",
     hr: (id: string) => `/employees/${id}/hr/`,
     approvalMatrix: (id: string) => `/employees/${id}/approval-matrix/`,
     documents: (id: string) => `/employees/${id}/documents/`,
@@ -217,6 +220,7 @@ export const API = {
   onboarding: {
     profile: "/onboarding/",
     profileStep: (step: number) => `/onboarding/step/${step}/`,
+    experiences: "/onboarding/experiences/",
     fieldConfig: "/onboarding/field-config/",
     documentTypeConfig: "/onboarding/document-type-config/",
     documents: "/onboarding/documents/",

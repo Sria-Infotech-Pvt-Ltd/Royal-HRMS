@@ -10,7 +10,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
-const api = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn(), patch: vi.fn(), delete: vi.fn(), refresh: vi.fn() }));
+const api = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn(), patch: vi.fn(), put: vi.fn(), delete: vi.fn(), refresh: vi.fn() }));
 vi.mock("@/lib/clientApi", () => ({ default: api, markIntentionalLogout: () => {}, refreshSession: api.refresh }));
 const auth = vi.hoisted(() => ({ status: "draft" as string, saved: [] as string[] }));
 vi.mock("@/lib/auth", () => ({
@@ -81,6 +81,7 @@ beforeEach(() => {
     return Promise.resolve({ data: { data: body[url] ?? null } });
   });
   api.patch.mockResolvedValue({ data: { success: true } });
+  api.put.mockResolvedValue({ data: { data: { experiences: [] } } });
   api.refresh.mockResolvedValue(undefined);
 });
 
@@ -110,6 +111,8 @@ async function click(label: string) { await act(async () => { button(label).clic
 const labelOf = (name: string) => Array.from(el.querySelectorAll("label")).find(l => l.textContent?.startsWith(name));
 const isMarkedRequired = (name: string) => labelOf(name)?.textContent?.includes("*") ?? false;
 const progress = () => el.querySelector('[data-testid="onboarding-progress"]')?.textContent;
+// Previous employer is entered through the multi-record experience editor.
+const experienceHeader = () => el.querySelector('[data-testid="experience-editor"] .field-label')?.textContent ?? "";
 const stepTitle = () => el.querySelector('[aria-current="step"]')?.textContent ?? "";
 
 describe("rules shared with the backend", () => {
@@ -208,18 +211,22 @@ describe("freshers and experienced candidates", () => {
   it("drops the previous-employer requirement for a fresher (0 years)", async () => {
     profile = state({ total_experience_years: "0", completed_steps: [0] });
     await mount();                                           // opens on the first incomplete step (Education)
-    expect(isMarkedRequired("Previous Employer")).toBe(false);
+    expect(experienceHeader()).toContain("Previous Experience");
+    expect(experienceHeader()).not.toContain("*");
     expect(el.querySelector('[data-testid="fresher-hint"]')).not.toBeNull();
     await click("Save & Continue");
+    expect(api.put).toHaveBeenCalledWith("/onboarding/experiences/", { experiences: [] });
     expect(api.patch).toHaveBeenCalledWith("/onboarding/step/1/", expect.anything());
   });
 
   it("keeps it required for experienced candidates", async () => {
     profile = state({ total_experience_years: "3", completed_steps: [0] });
     await mount();
-    expect(isMarkedRequired("Previous Employer")).toBe(true);
+    expect(experienceHeader()).toContain("*");
     await click("Save & Continue");
     expect(text()).toContain("Previous Employer is required.");
+    expect(api.put).not.toHaveBeenCalled();
+    expect(api.patch).not.toHaveBeenCalled();
   });
 });
 
@@ -317,9 +324,15 @@ describe("progress and submission", () => {
     auth.status = "submitted";                // stale login copy
     profile = state({ onboarding_status: "rejected", returned_remarks: "Upload a clearer Aadhaar copy." });
     await mount();
-    expect(el.querySelector('[data-testid="returned-banner"]')?.textContent).toContain("Upload a clearer Aadhaar copy.");
+    // Status screen first (also after a refresh or a new login) ...
+    expect(el.querySelector('[data-testid="sent-back-screen"]')?.textContent).toContain("Sent Back for Corrections");
+    expect(el.querySelector('[data-testid="sent-back-remarks"]')?.textContent).toBe("Upload a clearer Aadhaar copy.");
     expect(text()).not.toContain("Profile Submitted!");
     expect(auth.saved).toContain("rejected");
+    // ... then Make Corrections opens the wizard, remarks still visible.
+    await click("Make Corrections");
+    expect(el.querySelector('[data-testid="returned-banner"]')?.textContent).toContain("Upload a clearer Aadhaar copy.");
+    expect(el.querySelector('[data-testid="sent-back-screen"]')).toBeNull();
   });
 
   it("shows the under-review screen while HR is reviewing", async () => {
@@ -442,6 +455,67 @@ describe("awaiting approval and Check Approval Status", () => {
     await act(async () => { release(); });
     expect(api.post.mock.calls.filter(c => c[0] === "/onboarding/").length).toBe(1);
     expect(text()).toContain("Profile Submitted!");
+  });
+
+  it("submit, HR sends back, Check Approval: the Sent Back screen appears in the same session", async () => {
+    readyToSubmit();
+    api.post.mockResolvedValue({ data: { data: { onboarding_status: "submitted" } } });
+    await mount();
+    await click("Submit for Approval");
+    expect(text()).toContain("Profile Submitted!");
+    profile = { ...profile, onboarding_status: "rejected", locked: false,
+                returned_remarks: "Please upload a clear PAN card document." };
+    await click("Check Approval Status");
+    expect(el.querySelector('[data-testid="sent-back-screen"]')).not.toBeNull();
+    expect(el.querySelector('[data-testid="sent-back-remarks"]')?.textContent).toBe("Please upload a clear PAN card document.");
+    expect(text()).not.toContain("Profile Submitted!");
+    expect(assigned).toEqual([]);
+  });
+
+  it("Make Corrections keeps saved details and documents, and resubmitting returns to the awaiting screen", async () => {
+    readyToSubmit();
+    profile = { ...profile, onboarding_status: "rejected", returned_remarks: "Update your previous employment." };
+    await mount();
+    await click("Make Corrections");
+    expect(el.querySelector('[data-testid="returned-banner"]')?.textContent).toContain("Update your previous employment.");
+    expect(progress()).toContain("100% complete");          // saved steps and documents still count
+    expect(api.delete).not.toHaveBeenCalled();
+    api.post.mockResolvedValue({ data: { data: { onboarding_status: "submitted" } } });
+    await click("Submit for Approval");
+    expect(text()).toContain("Profile Submitted!");
+    expect(el.querySelector('[data-testid="sent-back-screen"]')).toBeNull();
+    expect(assigned).toEqual([]);
+  });
+
+  it("a second send-back shows the new remarks on the status screen again", async () => {
+    readyToSubmit();
+    profile = { ...profile, onboarding_status: "rejected", returned_remarks: "First note." };
+    await mount();
+    await click("Make Corrections");
+    api.post.mockResolvedValue({ data: { data: { onboarding_status: "submitted" } } });
+    await click("Submit for Approval");
+    profile = { ...profile, onboarding_status: "rejected", returned_remarks: "Second note." };
+    await click("Check Approval Status");
+    expect(el.querySelector('[data-testid="sent-back-remarks"]')?.textContent).toBe("Second note.");
+  });
+
+  it("Check Approval on the Sent Back screen: a failure shows an error and stays", async () => {
+    profile = state({ onboarding_status: "rejected", returned_remarks: "Fix PAN." });
+    await mount();
+    profileFails = true;
+    await click("Check Approval Status");
+    expect(el.querySelector('[data-testid="approval-status-err"]')?.textContent).toContain("Network error.");
+    expect(el.querySelector('[data-testid="sent-back-screen"]')).not.toBeNull();
+    expect(assigned).toEqual([]);
+  });
+
+  it("Check Approval on the Sent Back screen after HR approves opens the dashboard", async () => {
+    profile = state({ onboarding_status: "rejected", returned_remarks: "Fix PAN." });
+    await mount();
+    profile = state({ onboarding_status: "complete", locked: true });
+    await click("Check Approval Status");
+    expect(api.refresh).toHaveBeenCalledTimes(1);
+    expect(assigned).toEqual(["/dashboard"]);
   });
 
   it("ignores repeated clicks while a check is in progress", async () => {

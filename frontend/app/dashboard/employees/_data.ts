@@ -188,9 +188,8 @@ export const PROFILE_SECTIONS: ProfileSection[] = [
       { key: "institution",          label: "Institution / University", type: "text",   full: true, placeholder: "College or university name" },
       { key: "yearOfPassing",        label: "Year of Passing",         type: "text",    placeholder: "e.g. 2020" },
       { key: "totalExperienceYears", label: "Total Experience (yrs)",  type: "text",    placeholder: "e.g. 3.5" },
-      { key: "previousEmployer",     label: "Previous Employer",       type: "text",    placeholder: "Company name (if any)" },
-      { key: "previousDesignation",  label: "Previous Designation",    type: "text",    placeholder: "Job title (if any)" },
-      { key: "leavingReason",        label: "Reason for Leaving",      type: "textarea", full: true, placeholder: "Optional" },
+      // Previous employer / designation / reason for leaving: multiple
+      // records, shown and edited in ExperiencePanel below this section.
     ],
   },
   {

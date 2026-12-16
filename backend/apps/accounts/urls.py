@@ -42,6 +42,7 @@ from apps.accounts.views import (
     DocumentDetailView,
     DocumentListCreateView,
     DocumentStatsView,
+    EmployeeExportView,
     EmployeeListCreateView,
     EmployeeStatsView,
     LoginView,
@@ -69,6 +70,7 @@ from apps.accounts.views import (
 )
 from apps.accounts.views_profile_photo import ProfilePhotoView
 from apps.accounts.views_id_card import EmployeeIdCardView, IdCardReferencePdfView, IdCardSettingsView
+from apps.accounts.views_experience import EmployeeExperienceView, MyExperienceView, OnboardingExperienceView
 
 urlpatterns = [
     # Auth
@@ -83,14 +85,17 @@ urlpatterns = [
     # Employees
     path('employees/',                                           EmployeeListCreateView.as_view(),       name='employee-list-create'),
     path('employees/stats/',                                     EmployeeStatsView.as_view(),             name='employee-stats'),
+    path('employees/export/',                                    EmployeeExportView.as_view(),            name='employee-export'),
     path('employees/bulk-import/',                               EmployeeBulkImportView.as_view(),       name='employee-bulk-import'),
     path('employees/bulk-import/sample/',                        EmployeeBulkImportSampleView.as_view(), name='employee-bulk-import-sample'),
     path('employees/notice-period/import/',                     NoticePeriodImportView.as_view(),       name='notice-period-import'),
     path('employees/notice-period/import/sample/',              NoticePeriodImportSampleView.as_view(), name='notice-period-import-sample'),
     path('employees/me/',                                        MyProfileView.as_view(),                name='my-profile'),
     path('employees/me/photo/',                                  ProfilePhotoView.as_view(),             name='my-profile-photo'),
+    path('employees/me/experiences/',                            MyExperienceView.as_view(),             name='my-experiences'),
     path('employees/hrs/',                                       HRListView.as_view(),                   name='employee-hr-list'),
     path('employees/managers/',                                  ManagerListView.as_view(),              name='employee-manager-list'),
+    path('employees/<str:employee_id>/experiences/',              EmployeeExperienceView.as_view(),       name='employee-experiences'),
     path('employees/<str:employee_id>/promotions/',               EmployeePromotionHistoryView.as_view(), name='employee-promotion-history'),
     path('employees/<str:employee_id>/reporting-manager/',       EmployeeReportingManagerView.as_view(), name='employee-reporting-manager'),
     path('employees/<str:employee_id>/approval-matrix/',         EmployeeApprovalMatrixView.as_view(),   name='employee-approval-matrix'),
@@ -103,6 +108,7 @@ urlpatterns = [
 
     # Onboarding (self-service wizard — unified view)
     path('onboarding/',                              OnboardingView.as_view(),         name='onboarding'),
+    path('onboarding/experiences/',                  OnboardingExperienceView.as_view(), name='onboarding-experiences'),
     path('onboarding/step/<int:step>/',              OnboardingView.as_view(),         name='onboarding-step'),
     path('onboarding/documents/',                    EmployeeDocumentView.as_view(),   name='onboarding-documents'),
     path('onboarding/documents/<str:doc_id>/',       EmployeeDocumentView.as_view(),   name='onboarding-document-detail'),

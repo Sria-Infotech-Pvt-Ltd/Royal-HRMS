@@ -6,6 +6,8 @@ import clientApi from "@/lib/clientApi";
 import { API } from "@/lib/api/endpoints";
 import { getStoredUser } from "@/lib/auth";
 import { usePermission } from "@/hooks/usePermission";
+import { useCurrentUser } from "@/hooks/useCurrentUser";
+import { canExportEmployees } from "@/lib/employeeExport";
 import {
   fullName,
   initials,
@@ -19,6 +21,7 @@ import Avatar from "./_components/Avatar";
 import StatusBadge from "./_components/StatusBadge";
 import AddEmployeeModal  from "./_components/AddEmployeeModal";
 import BulkImportModal  from "./_components/BulkImportModal";
+import ExportEmployeesModal from "./_components/ExportEmployeesModal";
 import BranchFilterSelect from "@/components/BranchFilterSelect";
 import Modal from "@/components/Modal";
 
@@ -96,6 +99,9 @@ export default function EmployeesPage() {
 
   const canCreate = usePermission("employees.create");
   const canEdit   = usePermission("employees.edit");
+  // Export needs employees.view + employees.export (settings.edit grants both,
+  // as on the backend). Row checkboxes only exist to feed the export.
+  const canExport = canExportEmployees(useCurrentUser());
 
   const [isAdmin,    setIsAdmin]    = useState(false);
   const [isManager,  setIsManager]  = useState(false);
@@ -112,6 +118,11 @@ export default function EmployeesPage() {
   const [showImport,  setShowImport]  = useState(false);
   const [toggling,    setToggling]    = useState<string | null>(null);
   const [statusConfirm, setStatusConfirm] = useState<Employee | null>(null);
+  const [showExport,  setShowExport]  = useState(false);
+  // Employee IDs ticked for export. Kept while paging through the same
+  // results; cleared when the search or any filter changes, so a selection
+  // never mixes rows from different result sets.
+  const [selected,    setSelected]    = useState<Set<string>>(() => new Set());
   const [page,        setPage]        = useState(1);
   const [totalPages,  setTotalPages]  = useState(1);
   const [totalCount,  setTotalCount]  = useState(0);
@@ -164,6 +175,28 @@ export default function EmployeesPage() {
   }, []);
 
   useEffect(() => { fetchStats(branch); }, [branch, fetchStats]);
+
+  useEffect(() => { setSelected(new Set()); }, [branch, dept, status, search]);
+
+  const pageIds = useMemo(() => employees.map(e => e.id), [employees]);
+  const pageAllSelected  = pageIds.length > 0 && pageIds.every(id => selected.has(id));
+  const pageSomeSelected = pageIds.some(id => selected.has(id));
+
+  function toggleRow(id: string) {
+    setSelected(prev => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id); else next.add(id);
+      return next;
+    });
+  }
+
+  function togglePage(on: boolean) {
+    setSelected(prev => {
+      const next = new Set(prev);
+      pageIds.forEach(id => { if (on) next.add(id); else next.delete(id); });
+      return next;
+    });
+  }
 
   function handleSearch(val: string) {
     setSearch(val);
@@ -248,6 +281,13 @@ export default function EmployeesPage() {
               suppressHydrationWarning
             />
           </div>
+          {canExport && (
+            <button onClick={() => setShowExport(true)} suppressHydrationWarning
+              className="btn btn-ghost" style={{ display: "flex", alignItems: "center", gap: 6 }}>
+              <i className="ti ti-file-spreadsheet" style={{ fontSize: 15 }} />
+              Export
+            </button>
+          )}
           {canCreate && (
             <>
               <button onClick={() => setShowImport(true)} suppressHydrationWarning
@@ -325,6 +365,21 @@ export default function EmployeesPage() {
         </select>
       </div>
 
+      {/* ── Selection bar (export) ── */}
+      {canExport && selected.size > 0 && (
+        <div className="flex items-center gap-3 mb-3 text-[13px]" role="status">
+          <span className="font-medium text-[var(--on-bg)]">
+            {selected.size} employee{selected.size === 1 ? "" : "s"} selected
+          </span>
+          <button className="btn btn-ghost btn-sm" onClick={() => setSelected(new Set())} suppressHydrationWarning>
+            Clear Selection
+          </button>
+          <button className="btn btn-ghost btn-sm" onClick={() => setShowExport(true)} suppressHydrationWarning>
+            <i className="ti ti-file-spreadsheet" /> Export Selected
+          </button>
+        </div>
+      )}
+
       {/* ── Table ── */}
       <div className="bg-white rounded-xl border border-[var(--outline-v)] overflow-hidden">
         {loading ? (
@@ -346,6 +401,18 @@ export default function EmployeesPage() {
             <table className="w-full border-collapse min-w-[900px]">
               <thead>
                 <tr className="bg-[var(--bg-low)] border-b border-[var(--outline-v)]">
+                  {canExport && (
+                    <th className="pl-5 py-3" style={{ width: 36 }}>
+                      <input
+                        type="checkbox"
+                        aria-label="Select all employees on this page"
+                        checked={pageAllSelected}
+                        ref={el => { if (el) el.indeterminate = pageSomeSelected && !pageAllSelected; }}
+                        onChange={e => togglePage(e.target.checked)}
+                        disabled={pageIds.length === 0}
+                      />
+                    </th>
+                  )}
                   {["Employee", "Branch", "Department", "Role", "Date of Joining", "Status", "Actions"].map(h => (
                     <th key={h}
                       className="text-left text-[11px] font-semibold uppercase tracking-wide text-[var(--on-variant)] px-5 py-3 whitespace-nowrap">
@@ -357,7 +424,7 @@ export default function EmployeesPage() {
               <tbody>
                 {employees.length === 0 ? (
                   <tr>
-                    <td colSpan={7} className="px-5 py-14 text-center">
+                    <td colSpan={canExport ? 8 : 7} className="px-5 py-14 text-center">
                       <i className="ti ti-users-group text-4xl text-[var(--outline)] block mb-3" />
                       <p className="text-[13px] text-[var(--on-variant)]">No employees match your filters.</p>
                     </td>
@@ -366,6 +433,16 @@ export default function EmployeesPage() {
                   employees.map(e => (
                     <tr key={e.id} onClick={() => open(e.id)}
                       className="border-b border-[var(--outline-v)] last:border-0 hover:bg-[var(--bg-low)] transition-colors cursor-pointer">
+                      {canExport && (
+                        <td className="pl-5 py-3.5" onClick={ev => ev.stopPropagation()}>
+                          <input
+                            type="checkbox"
+                            aria-label={`Select ${fullName(e)}`}
+                            checked={selected.has(e.id)}
+                            onChange={() => toggleRow(e.id)}
+                          />
+                        </td>
+                      )}
                       <td className="px-5 py-3.5">
                         <div className="flex items-center gap-3">
                           <Avatar text={initials(e.firstName, e.lastName)} size={38} color={avatarColor(e.department)} />
@@ -477,6 +554,15 @@ export default function EmployeesPage() {
             setShowModal(false);
             fetchEmployees(search, 1);
           }}
+        />
+      )}
+
+      {/* ── Export Modal ── */}
+      {showExport && (
+        <ExportEmployeesModal
+          selectedIds={Array.from(selected)}
+          filters={{ search, branch, dept, status }}
+          onClose={() => setShowExport(false)}
         />
       )}
 

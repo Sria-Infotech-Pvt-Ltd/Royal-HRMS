@@ -43,6 +43,7 @@ import { AttendanceTab } from "./_components/AttendanceTab";
 import SalaryTab from "./_components/SalaryTab";
 import PayrollTab from "./_components/PayrollTab";
 import PromotionTab from "./_components/PromotionTab";
+import ExperiencePanel from "./_components/ExperiencePanel";
 import AssetsTab from "./_components/AssetsTab";
 import { alternateEmailError } from "@/lib/alternateEmail";
 
@@ -466,9 +467,9 @@ export default function EmployeeProfilePage({
         year_of_passing: v.yearOfPassing || null,
         specialization: v.specialization || "",
         total_experience_years: v.totalExperienceYears || null,
-        previous_employer: v.previousEmployer || "",
-        previous_designation: v.previousDesignation || "",
-        leaving_reason: v.leavingReason || "",
+        // previous_employer / previous_designation / leaving_reason are not
+        // sent: they mirror the first Previous Experience record, which is
+        // saved by ExperiencePanel (PUT /employees/<id>/experiences/).
         // Bank details
         account_holder_name: v.accountHolderName || "",
         account_type: v.accountType || "",
@@ -813,6 +814,7 @@ export default function EmployeeProfilePage({
               onSave={onSave}
               onCancel={onCancel}
             />
+            {sectionId === "education" && <ExperiencePanel employeeId={id} canEdit={canEdit} />}
           </div>
         </div>
       ) : tab === "salary" ? (

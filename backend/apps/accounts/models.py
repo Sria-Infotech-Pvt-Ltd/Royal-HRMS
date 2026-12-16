@@ -1700,3 +1700,30 @@ class EmailTemplateAttachment(models.Model):
 
     def __str__(self) -> str:
         return self.filename
+
+
+class EmployeeExperience(models.Model):
+    """One previous-employment record. An employee may have any number.
+
+    The first record (lowest `order`) is also kept in EmployeeProfile's
+    previous_employer / previous_designation / leaving_reason, so the
+    onboarding required-field and fresher rules, and older clients that still
+    read or write those single fields, keep working unchanged
+    (see apps/accounts/experience.py)."""
+    user           = models.ForeignKey(User, on_delete=models.CASCADE, related_name='experiences')
+    employer       = models.CharField(max_length=200)
+    designation    = models.CharField(max_length=200, blank=True)
+    from_date      = models.DateField(null=True, blank=True)
+    to_date        = models.DateField(null=True, blank=True)
+    leaving_reason = models.TextField(blank=True)
+    order          = models.PositiveSmallIntegerField(default=0)
+    created_at     = models.DateTimeField(auto_now_add=True)
+    updated_at     = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        db_table = 'hrms_employee_experiences'
+        ordering = ['order', 'id']
+        indexes = [models.Index(fields=['user', 'order'], name='emp_experience_user_order_idx')]
+
+    def __str__(self) -> str:
+        return f'{self.employer} ({self.designation})' if self.designation else self.employer

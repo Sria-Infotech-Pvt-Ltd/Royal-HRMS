@@ -32,6 +32,29 @@ export async function downloadBlobFile(
   }
 }
 
+/** Same as downloadBlobFile, for endpoints that take a JSON body (POST) —
+ *  e.g. the Employee export, whose selection can be too long for a URL.
+ *  Errors carry the backend's message (clientApi reads JSON out of blob errors). */
+export async function postDownloadBlobFile(
+  url:      string,
+  body:     unknown,
+  filename: string,
+): Promise<DownloadFileResult> {
+  try {
+    const response = await clientApi.post(url, body, { responseType: "blob", timeout: 120000 });
+    const blobUrl = URL.createObjectURL(new Blob([response.data]));
+    const link = document.createElement("a");
+    link.href = blobUrl;
+    link.download = filename;
+    link.click();
+    URL.revokeObjectURL(blobUrl);
+    return { success: true };
+  } catch (err: unknown) {
+    const message = (err as { message?: string })?.message ?? "Failed to download file.";
+    return { success: false, message };
+  }
+}
+
 /** Payslip PDF (private storage, served only through the authenticated API). */
 export function downloadPayslipPdf(
   payslip: { id: string; employee_id_code?: string | null; cycle_start: string },

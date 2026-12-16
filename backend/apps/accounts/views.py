@@ -3061,6 +3061,77 @@ class CompanyFinancialYearView(APIView):
 
 # ─── Employee List / Create ───────────────────────────────────────────────────
 
+EMPLOYEE_SCOPE_ALL    = 'all'
+EMPLOYEE_SCOPE_TEAM   = 'team'
+EMPLOYEE_SCOPE_BRANCH = 'branch'
+EMPLOYEE_SCOPE_NONE   = 'none'
+
+
+def _employee_scope_kind(user, widen_for_own_separation: bool = False) -> str:
+    """The one access rule for employee data — Employees list, stats,
+    Employee Details (and everything using _employee_out_of_branch_scope),
+    and the Excel export:
+    - Managers (role.can_manage_team): their direct reports ('team').
+    - Branch-restricted roles (Branch Admin): own branch; none without one.
+    - Company-wide (settings.edit, superuser): everyone ('all').
+    - Anyone else with a branch: own branch.
+    - Anyone else without a branch: everyone only with employees.view_all
+      (explicit company-wide access, migration 0108), otherwise nobody.
+      Before 0108 this case got everyone implicitly."""
+    role = user.role
+    if role and role.can_manage_team and not widen_for_own_separation:
+        return EMPLOYEE_SCOPE_TEAM
+    branch = (user.branch or '').strip()
+    if is_branch_restricted(user):
+        return EMPLOYEE_SCOPE_BRANCH if branch else EMPLOYEE_SCOPE_NONE
+    if _has_perm(user, 'settings.edit'):
+        return EMPLOYEE_SCOPE_ALL
+    if branch:
+        return EMPLOYEE_SCOPE_BRANCH
+    return EMPLOYEE_SCOPE_ALL if _has_perm(user, 'employees.view_all') else EMPLOYEE_SCOPE_NONE
+
+
+def _scope_employee_queryset(qs, user, widen_for_own_separation: bool = False):
+    """Applies _employee_scope_kind to a User queryset."""
+    kind = _employee_scope_kind(user, widen_for_own_separation)
+    if kind == EMPLOYEE_SCOPE_TEAM:
+        return qs.filter(reporting_manager=user)
+    if kind == EMPLOYEE_SCOPE_BRANCH:
+        return qs.filter(branch=user.branch)
+    if kind == EMPLOYEE_SCOPE_NONE:
+        return qs.none()
+    return qs
+
+
+def _filter_employee_queryset(qs, params):
+    """Employees-list filters (search, department, branch, status). Returns
+    (queryset, error_message); error_message is '' when the filters are valid."""
+    search       = (params.get('search', '') or '').strip()
+    dept         = (params.get('department', '') or '').strip()
+    branch_param = (params.get('branch', '') or '').strip()
+    status_param = (params.get('status', '') or '').strip()
+    if search:
+        qs = qs.filter(
+            Q(full_name__icontains=search) |
+            Q(email__icontains=search)     |
+            Q(employee_id__icontains=search)
+        )
+    if dept:
+        qs = qs.filter(department=dept)
+    if branch_param:
+        qs = qs.filter(branch=branch_param)
+    if status_param:
+        if status_param == 'inactive':
+            qs = qs.filter(is_active=False)
+        elif status_param == 'active':
+            qs = qs.filter(is_active=True, must_change_password=False)
+        elif status_param == 'onboarding':
+            qs = qs.filter(is_active=True, must_change_password=True)
+        else:
+            return qs, 'status must be one of: active, onboarding, inactive.'
+    return qs, ''
+
+
 class EmployeeListCreateView(APIView):
     permission_classes = [IsAuthenticated]
 
@@ -3095,44 +3166,18 @@ class EmployeeListCreateView(APIView):
         # else's team.
         from apps.hrms.models import SEP_REJECTED, SeparationRequest
 
-        role = request.user.role
         own_sep_request_id = request.query_params.get('own_separation_request', '').strip()
         widen_for_own_separation = bool(own_sep_request_id) and SeparationRequest.objects.filter(
             id=own_sep_request_id, employee=request.user,
         ).exclude(status=SEP_REJECTED).exists()
 
-        if role and role.can_manage_team and not widen_for_own_separation:
-            qs = qs.filter(reporting_manager=request.user)
-        elif is_branch_restricted(request.user) and not (request.user.branch or '').strip():
-            qs = qs.none()                    # Branch Admin without a branch: no employees, never everyone
-        elif not _has_perm(request.user, 'settings.edit') and request.user.branch:
-            qs = qs.filter(branch=request.user.branch)
+        qs = _scope_employee_queryset(qs, request.user, widen_for_own_separation)
         if widen_for_own_separation:
             qs = qs.exclude(reporting_manager=request.user)
 
-        search       = request.query_params.get('search', '').strip()
-        dept         = request.query_params.get('department', '').strip()
-        branch_param = request.query_params.get('branch', '').strip()
-        status_param = request.query_params.get('status', '').strip()
-        if search:
-            qs = qs.filter(
-                Q(full_name__icontains=search) |
-                Q(email__icontains=search)     |
-                Q(employee_id__icontains=search)
-            )
-        if dept:
-            qs = qs.filter(department=dept)
-        if branch_param:
-            qs = qs.filter(branch=branch_param)
-        if status_param:
-            if status_param == 'inactive':
-                qs = qs.filter(is_active=False)
-            elif status_param == 'active':
-                qs = qs.filter(is_active=True, must_change_password=False)
-            elif status_param == 'onboarding':
-                qs = qs.filter(is_active=True, must_change_password=True)
-            else:
-                return error('status must be one of: active, onboarding, inactive.')
+        qs, filter_error = _filter_employee_queryset(qs, request.query_params)
+        if filter_error:
+            return error(filter_error)
 
         # Used to check "does anyone currently report to this person, or have
         # them as HR" before a caller re-roles/re-branches them elsewhere —
@@ -3482,6 +3527,210 @@ class EmployeeListCreateView(APIView):
         )
 
 
+class EmployeeExportView(APIView):
+    """Employee Data Excel export.
+
+    GET  /api/employees/export/  — field catalogue for the export popup.
+    POST /api/employees/export/  — {"scope": "selected"|"filtered"|"all",
+                                    "employee_ids": [...],   # scope=selected only
+                                    "filters": {...},        # scope=filtered only
+                                    "fields": [...]}         # catalogue keys
+    Requires employees.view AND employees.export. Which employees are visible is
+    decided by _scope_employee_queryset (same as the Employees list); sensitive
+    columns (date of birth, addresses, statutory, bank) also need
+    employees.edit — the same permission that shows statutory details on the
+    Employee Details page — and PAN/UAN/ESI/account numbers are always masked.
+    Custom onboarding fields (non-file) are offered as columns; experience
+    fields go to a "Previous Experience" sheet, one row per record. POST is
+    limited per user (EmployeeExportRateThrottle) and to MAX_EXPORT_ROWS rows.
+    """
+    permission_classes = [IsAuthenticated]
+
+    def get_throttles(self):
+        # Per-user export limit on POST only; the catalogue (GET) keeps the
+        # default throttles.
+        throttles = super().get_throttles()
+        if self.request.method == 'POST':
+            from apps.accounts.throttles import EmployeeExportRateThrottle
+            throttles.append(EmployeeExportRateThrottle())
+        return throttles
+
+    _DENIED = 'You do not have permission to export employee data.'
+    _NO_SCOPE = ('Employee export is not available for your account because it is not '
+                 'assigned to a branch and has no company-wide employee access. '
+                 'Please contact your administrator.')
+    _ALLOWED_KEYS = {'scope', 'employee_ids', 'filters', 'fields'}
+    _FILTER_KEYS = {'search', 'department', 'branch', 'status'}
+    _SCOPES = ('selected', 'filtered', 'all')
+    _ENCRYPTED_PROFILE_FIELDS = (
+        'account_number', 'ifsc_code', 'name_as_per_aadhar',
+        'uan_number', 'esi_number', 'pan_number',
+    )
+
+    @staticmethod
+    def _can_export(user) -> bool:
+        return _has_perm(user, 'employees.view') and _has_perm(user, 'employees.export')
+
+    @staticmethod
+    def _has_export_scope(user) -> bool:
+        """False when the shared rule gives this user no employees because
+        they have no branch and no company-wide access (employees.view_all) —
+        answered with a clear 403 instead of an empty file. A Branch Admin
+        without a branch also lands here."""
+        return _employee_scope_kind(user) != EMPLOYEE_SCOPE_NONE
+
+    def get(self, request):
+        from apps.accounts.employee_export import MAX_EXPORT_ROWS, field_catalogue
+        if not self._can_export(request.user):
+            return error(self._DENIED, http_status=status.HTTP_403_FORBIDDEN)
+        can_view_sensitive = _has_perm(request.user, 'employees.edit')
+        return success('Export fields retrieved.', data={
+            'groups':             field_catalogue(can_view_sensitive),
+            'max_rows':           MAX_EXPORT_ROWS,
+            'can_view_sensitive': can_view_sensitive,
+        })
+
+    def post(self, request):
+        from apps.accounts.employee_export import (
+            MAX_EXPORT_ROWS, all_fields, build_workbook, ordered_fields,
+        )
+        user = request.user
+        if not self._can_export(user):
+            return error(self._DENIED, http_status=status.HTTP_403_FORBIDDEN)
+        if not self._has_export_scope(user):
+            return error(self._NO_SCOPE, http_status=status.HTTP_403_FORBIDDEN)
+
+        body = request.data
+        if not isinstance(body, dict):
+            return error('Invalid export request.')
+        unknown_keys = sorted(set(body.keys()) - self._ALLOWED_KEYS)
+        if unknown_keys:
+            return error(f'Unknown parameters: {", ".join(unknown_keys)}.')
+
+        scope = body.get('scope')
+        if scope not in self._SCOPES:
+            return error('scope must be one of: selected, filtered, all.')
+
+        # ── Fields ────────────────────────────────────────────────────────
+        fields = body.get('fields')
+        if not isinstance(fields, list) or not fields:
+            return error('Select at least one field to export.')
+        if not all(isinstance(f, str) for f in fields):
+            return error('fields must be a list of field names.')
+        catalogue = all_fields()                    # built-in + this company's custom onboarding fields
+        fields_by_key = {f.key: f for f in catalogue}
+        unknown_fields = sorted({f for f in fields if f not in fields_by_key})
+        if unknown_fields:
+            return error(f'Unknown fields: {", ".join(unknown_fields)}.')
+        if not _has_perm(user, 'employees.edit'):
+            restricted = [fields_by_key[f].label for f in dict.fromkeys(fields) if fields_by_key[f].sensitive]
+            if restricted:
+                return error(
+                    'You do not have permission to export these fields: ' + ', '.join(restricted) + '.',
+                    http_status=status.HTTP_403_FORBIDDEN,
+                )
+        export_fields = ordered_fields(fields, catalogue)
+
+        # ── Scope-specific parameters ────────────────────────────────────
+        employee_ids = body.get('employee_ids')
+        filters = body.get('filters')
+        if scope != 'selected' and employee_ids not in (None, []):
+            return error('employee_ids can only be used with scope "selected".')
+        if scope != 'filtered' and filters not in (None, {}):
+            return error('filters can only be used with scope "filtered".')
+
+        qs = (
+            User.objects
+            .select_related('role', 'profile', 'reporting_manager', 'hr', 'reporting_approver')
+            .filter(is_active__in=[True, False])
+            .exclude(employee_id='')     # portal candidates have no employee_id until onboarding is approved
+        )
+        # Only decrypt the encrypted profile columns that were asked for.
+        requested = {f.key for f in export_fields}
+        qs = qs.defer(*[f'profile__{name}' for name in self._ENCRYPTED_PROFILE_FIELDS if name not in requested])
+        if any(f.sheet == 'experience' for f in export_fields):
+            qs = qs.prefetch_related('experiences')   # one query for every employee's records
+        qs = _scope_employee_queryset(qs, user)
+
+        requested_count = None
+        safe_filters = {}
+        if scope == 'selected':
+            # Never fall back to "everyone": an empty/missing selection is an error.
+            if not isinstance(employee_ids, list) or not employee_ids:
+                return error('Select at least one employee to export.')
+            if len(employee_ids) > MAX_EXPORT_ROWS:
+                return error(
+                    f'You can export at most {MAX_EXPORT_ROWS} employees at a time. '
+                    'Please select fewer employees.'
+                )
+            if not all(isinstance(i, str) and i.strip() and len(i) <= 50 for i in employee_ids):
+                return error('employee_ids must be a list of employee IDs.')
+            ids = {i.strip() for i in employee_ids}
+            requested_count = len(ids)
+            qs = qs.filter(employee_id__in=ids)   # anything outside the user's scope is simply not found
+        elif scope == 'filtered':
+            if filters is None:
+                filters = {}
+            if not isinstance(filters, dict):
+                return error('filters must be an object.')
+            unknown_filters = sorted(set(filters.keys()) - self._FILTER_KEYS)
+            if unknown_filters:
+                return error(f'Unknown filters: {", ".join(unknown_filters)}.')
+            if not all(isinstance(v, str) and len(v) <= 200 for v in filters.values()):
+                return error('Filter values must be text.')
+            qs, filter_error = _filter_employee_queryset(qs, filters)
+            if filter_error:
+                return error(filter_error)
+            # Department/branch/status are organisational, not personal. The
+            # search text may be a person's name, so only its use is recorded.
+            safe_filters = {
+                k: filters[k].strip() for k in ('department', 'branch', 'status')
+                if (filters.get(k) or '').strip()
+            }
+            if (filters.get('search') or '').strip():
+                safe_filters['search_applied'] = True
+
+        row_count = qs.count()
+        if row_count == 0:
+            if scope == 'selected':
+                return error('None of the selected employees are available for export.')
+            return error('No employees match the export criteria.')
+        if row_count > MAX_EXPORT_ROWS:
+            return error(
+                f'This export has {row_count} employees, more than the limit of {MAX_EXPORT_ROWS}. '
+                'Please narrow the filters and try again.'
+            )
+
+        content = build_workbook(qs.order_by('employee_id').iterator(chunk_size=500), export_fields)
+
+        # Audited only once the file has been built. No employee data here.
+        AuditLog.objects.create(
+            user=user,
+            action='employees_exported',
+            module='employees',
+            changes={
+                'scope':           scope,
+                'fields':          [f.key for f in export_fields],
+                'filters':         safe_filters,
+                'requested_count': requested_count,
+                'row_count':       row_count,
+                'format':          'xlsx',
+            },
+            ip_address=get_client_ip(request) or None,
+            branch=user.branch or '',
+        )
+        logger.info('Employee export by %s: scope=%s rows=%s', user.pk, scope, row_count)
+
+        filename = f'employees_export_{timezone.localtime():%Y%m%d_%H%M}.xlsx'
+        response = HttpResponse(
+            content,
+            content_type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+        )
+        response['Content-Disposition'] = f'attachment; filename="{filename}"'
+        response['Cache-Control'] = 'no-store'
+        return response
+
+
 class EmployeeStatsView(APIView):
     """
     Dashboard counts for the Employees page header cards.
@@ -3498,14 +3747,8 @@ class EmployeeStatsView(APIView):
 
         base_qs = User.objects.filter(is_active__in=[True, False]).exclude(employee_id='')
 
-        # Same scope as the employee list and detail views.
-        role = request.user.role
-        if role and role.can_manage_team:
-            base_qs = base_qs.filter(reporting_manager=request.user)
-        elif is_branch_restricted(request.user) and not (request.user.branch or '').strip():
-            base_qs = base_qs.none()          # Branch Admin without a branch: no employee data
-        elif not _has_perm(request.user, 'settings.edit') and request.user.branch:
-            base_qs = base_qs.filter(branch=request.user.branch)
+        # Same scope as the employee list, detail views and export.
+        base_qs = _scope_employee_queryset(base_qs, request.user)
 
         # branch_names/department_names always come from base_qs (ignores the
         # branch filter below) so the branch dropdown never shrinks to just
@@ -3559,18 +3802,45 @@ def _employee_out_of_branch_scope(requesting_user, employee) -> bool:
     approval time) — fall back to the source candidate's branch so HR can
     still see/act on their own branch's pending submissions.
     """
-    role = requesting_user.role
-    if role and role.can_manage_team:
+    kind = _employee_scope_kind(requesting_user)     # same rule as the list and export
+    if kind == EMPLOYEE_SCOPE_TEAM:
         return employee.reporting_manager_id != requesting_user.id
-    if is_branch_restricted(requesting_user) and not (requesting_user.branch or '').strip():
-        return True                           # Branch Admin without a branch: no employees
-    if not _has_perm(requesting_user, 'settings.edit') and requesting_user.branch:
+    if kind == EMPLOYEE_SCOPE_NONE:
+        return True                           # no branch and no company-wide access: no employees
+    if kind == EMPLOYEE_SCOPE_BRANCH:
         employee_branch = employee.branch
         if not employee_branch:
             candidate = employee.candidate_portal.first()
             if candidate and candidate.branch:
                 employee_branch = candidate.branch.branch_name
         return employee_branch != requesting_user.branch
+    return False
+
+
+def _onboarding_out_of_scope(requesting_user, target) -> bool:
+    """Scope for onboarding review (approve, send back, view an application)
+    — kept as it was before employees.view_all, so the stricter employee-data
+    rule above never takes onboarding approval away from authorised HR:
+    - Managers: their direct reports only.
+    - Branch Admin without a branch: nobody.
+    - Anyone else without settings.edit but with a branch: own branch (a
+      not-yet-approved candidate's branch comes from their Candidate record).
+    - Otherwise (settings.edit, or an onboarding.approve holder without a
+      branch, exactly as before): the whole company.
+    The onboarding.approve permission itself is checked by the caller."""
+    role = requesting_user.role
+    if role and role.can_manage_team:
+        return target.reporting_manager_id != requesting_user.id
+    branch = (requesting_user.branch or '').strip()
+    if is_branch_restricted(requesting_user) and not branch:
+        return True
+    if not _has_perm(requesting_user, 'settings.edit') and branch:
+        target_branch = target.branch
+        if not target_branch:
+            candidate = target.candidate_portal.first()
+            if candidate and candidate.branch:
+                target_branch = candidate.branch.branch_name
+        return target_branch != requesting_user.branch
     return False
 
 
@@ -5956,7 +6226,7 @@ class OnboardingApprovalView(APIView):
         except User.DoesNotExist:
             return error('User not found.', http_status=status.HTTP_404_NOT_FOUND)
 
-        if _employee_out_of_branch_scope(request.user, target):
+        if _onboarding_out_of_scope(request.user, target):
             return error('User not found.', http_status=status.HTTP_404_NOT_FOUND)
 
         if target.onboarding_status != User.ONBOARDING_SUBMITTED:
@@ -5984,6 +6254,12 @@ class OnboardingApprovalView(APIView):
         req_pan_number         = (request.data.get('pan_number')          or '').strip()
         if decision not in ('approve', 'reject'):
             return error('decision must be "approve" or "reject".')
+        # Sending back for corrections must tell the employee what to correct:
+        # the remarks are shown on their portal and in the email.
+        remarks = (remarks or '').strip() if isinstance(remarks, str) else ''
+        if decision == 'reject' and not remarks:
+            return error('Please enter remarks telling the employee what to correct before sending it back.',
+                         data={'field': 'remarks'})
         if decision == 'approve':
             if not req_department:
                 return error('Department is required to approve onboarding.')
@@ -6322,6 +6598,8 @@ class OnboardingApprovalView(APIView):
             # their direct reports; everyone else is scoped to their own branch.
             if role and role.can_manage_team:
                 qs = qs.filter(reporting_manager=request.user)
+            elif is_branch_restricted(request.user) and not (request.user.branch or '').strip():
+                qs = qs.none()                # Branch Admin without a branch: no applications
             elif request.user.branch:
                 # A submitted candidate who hasn't been approved yet has no
                 # User.branch (that's only copied over from the linked
@@ -6366,7 +6644,7 @@ class OnboardingApprovalView(APIView):
         except User.DoesNotExist:
             return error('User not found.', http_status=status.HTTP_404_NOT_FOUND)
 
-        if _employee_out_of_branch_scope(request.user, target):
+        if _onboarding_out_of_scope(request.user, target):
             return error('User not found.', http_status=status.HTTP_404_NOT_FOUND)
 
         candidates_by_user = {
@@ -6660,6 +6938,7 @@ _WORKFLOW_ORDER = [
     ApprovalWorkflowRule.WORKFLOW_LEAVE,
     ApprovalWorkflowRule.WORKFLOW_EXPENSE,
     ApprovalWorkflowRule.WORKFLOW_ATTENDANCE_CORRECTION,
+    ApprovalWorkflowRule.WORKFLOW_WFH,
 ]
 
 
@@ -6677,10 +6956,23 @@ def _ensure_default_rules():
         rp = RolePermission.objects.filter(permission=perm, role__is_active=True).select_related('role').first()
         if rp:
             hr_role = rp.role
-    ApprovalWorkflowRule.objects.bulk_create([
+    rules = [
         ApprovalWorkflowRule(workflow_type=wf, l1_approver_role=manager_role, l2_approver_role=hr_role)
-        for wf in missing
-    ])
+        for wf in missing if wf != ApprovalWorkflowRule.WORKFLOW_WFH
+    ]
+    if ApprovalWorkflowRule.WORKFLOW_WFH in missing:
+        # A company without a WFH rule (normally seeded by accounts/0088 as a
+        # copy of its Leave rule) gets the same copy, so WFH routes the way the
+        # company already routes leave. Only ever creates a missing rule —
+        # an existing one is never changed.
+        leave = (ApprovalWorkflowRule.objects.filter(workflow_type=ApprovalWorkflowRule.WORKFLOW_LEAVE).first()
+                 or next((r for r in rules if r.workflow_type == ApprovalWorkflowRule.WORKFLOW_LEAVE), None))
+        rules.append(ApprovalWorkflowRule(
+            workflow_type=ApprovalWorkflowRule.WORKFLOW_WFH,
+            l1_approver_role=leave.l1_approver_role if leave else manager_role,
+            l2_approver_role=leave.l2_approver_role if leave else hr_role,
+        ))
+    ApprovalWorkflowRule.objects.bulk_create(rules)
 
 
 def _serialize_rule(rule: ApprovalWorkflowRule) -> dict:
@@ -6733,7 +7025,7 @@ class ApprovalWorkflowRuleView(APIView):
 
 # ─── Employee Approval Matrix ─────────────────────────────────────────────────
 
-def _resolve_rule_approver(role, employee):
+def _resolve_rule_approver(role, employee, approve_perm: str = 'leave.approve'):
     """Resolve a Role FK to the actual User approver for a given employee.
 
     Roles with can_manage_team=True resolve via employee.reporting_manager;
@@ -6756,9 +7048,15 @@ def _resolve_rule_approver(role, employee):
         return None
     else:
         hr_user = getattr(employee, 'hr', None)
-        if hr_user and _has_perm(hr_user, 'leave.approve'):
+        if hr_user and _has_perm(hr_user, approve_perm):
             return hr_user
         return None
+
+
+def _rule_approve_perm(rule: ApprovalWorkflowRule) -> str:
+    """The permission an HR-type approver needs for this workflow (display
+    check only — routing itself is services_approval.resolve_approval_chain)."""
+    return 'wfh.approve' if rule.workflow_type == ApprovalWorkflowRule.WORKFLOW_WFH else 'leave.approve'
 
 
 def _build_matrix_row(rule: ApprovalWorkflowRule, override, employee=None) -> dict:
@@ -6766,7 +7064,7 @@ def _build_matrix_row(rule: ApprovalWorkflowRule, override, employee=None) -> di
     if override and override.l1_override:
         l1_id, l1_name, l1_is_override = str(override.l1_override.id), override.l1_override.full_name, True
     else:
-        l1_user = _resolve_rule_approver(rule.l1_approver_role, employee) if employee else None
+        l1_user = _resolve_rule_approver(rule.l1_approver_role, employee, _rule_approve_perm(rule)) if employee else None
         l1_id   = str(l1_user.id) if l1_user else None
         l1_name = l1_user.full_name if l1_user else None
         l1_is_override = False
@@ -6774,7 +7072,7 @@ def _build_matrix_row(rule: ApprovalWorkflowRule, override, employee=None) -> di
     if override and override.l2_override:
         l2_id, l2_name, l2_is_override = str(override.l2_override.id), override.l2_override.full_name, True
     else:
-        l2_user = _resolve_rule_approver(rule.l2_approver_role, employee) if employee else None
+        l2_user = _resolve_rule_approver(rule.l2_approver_role, employee, _rule_approve_perm(rule)) if employee else None
         l2_id   = str(l2_user.id) if l2_user else None
         l2_name = l2_user.full_name if l2_user else None
         l2_is_override = False

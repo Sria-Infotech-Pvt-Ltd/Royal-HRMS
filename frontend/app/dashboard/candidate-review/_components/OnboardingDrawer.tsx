@@ -72,6 +72,7 @@ function Section({ title, children }: { title: string; children: React.ReactNode
 }
 
 export default function OnboardingDrawer({ user, remarks, acting, actionErr, onRemarksChange, onAction, onClose }: Props) {
+  const [remarksErr, setRemarksErr] = useState<string | null>(null);
   const [showAssign, setShowAssign] = useState(false);
   const [depts,      setDepts]      = useState<ApiDept[]>([]);
   const [desigs,     setDesigs]     = useState<ApiDesig[]>([]);
@@ -224,7 +225,13 @@ export default function OnboardingDrawer({ user, remarks, acting, actionErr, onR
           <button
             className="btn btn-ghost"
             style={{ color: "var(--error)", borderColor: "var(--error)" }}
-            onClick={() => onAction(user.id, "reject")}
+            onClick={() => {
+              // The employee is shown these remarks; sending back without
+              // saying what to correct is refused (the backend checks too).
+              if (!remarks.trim()) { setRemarksErr("Enter remarks telling the employee what to correct before sending it back."); return; }
+              setRemarksErr(null);
+              onAction(user.id, "reject");
+            }}
             disabled={acting}
           >
             {acting ? "…" : "Send Back for Corrections"}
@@ -328,14 +335,17 @@ export default function OnboardingDrawer({ user, remarks, acting, actionErr, onR
           </Section>
 
           <div className="field-group" style={{ marginTop: "1rem" }}>
-            <label className="field-label">Remarks (optional)</label>
+            <label className="field-label" htmlFor="onboarding-remarks">Remarks (required to send back for corrections)</label>
             <textarea
+              id="onboarding-remarks"
               className="field-input"
               rows={3}
               value={remarks}
-              onChange={e => onRemarksChange(e.target.value)}
-              placeholder="Notes for the employee or for record…"
+              onChange={e => { onRemarksChange(e.target.value); if (remarksErr && e.target.value.trim()) setRemarksErr(null); }}
+              placeholder="What should the employee correct? (shown to the employee)"
+              aria-invalid={remarksErr ? true : undefined}
             />
+            {remarksErr && <div className="field-error-msg" role="alert" data-testid="remarks-error">{remarksErr}</div>}
           </div>
 
           {/* Assign dept/designation — revealed on approve click */}

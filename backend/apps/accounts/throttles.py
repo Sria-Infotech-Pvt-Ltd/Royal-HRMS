@@ -1,4 +1,4 @@
-from rest_framework.throttling import AnonRateThrottle
+from rest_framework.throttling import AnonRateThrottle, UserRateThrottle
 
 
 class CompanyScopedAnonRateThrottle(AnonRateThrottle):
@@ -38,3 +38,20 @@ class ForgotPasswordRateThrottle(CompanyScopedAnonRateThrottle):
 
 class OTPVerifyRateThrottle(CompanyScopedAnonRateThrottle):
     scope = 'otp_verify'
+
+
+class EmployeeExportRateThrottle(UserRateThrottle):
+    """Per-user limit on Employee Excel exports (POST /api/employees/export/).
+
+    Rate is set here rather than in settings so it needs no configuration
+    change. The key includes the tenant schema, so two companies' users can
+    never share a bucket even if ids were to collide."""
+    scope = 'employee_export'
+    rate = '20/hour'
+
+    def get_cache_key(self, request, view):
+        if not (request.user and request.user.is_authenticated):
+            return None
+        from django.db import connection
+        schema = getattr(connection, 'schema_name', '') or ''
+        return self.cache_format % {'scope': self.scope, 'ident': f'{schema}:{request.user.pk}'}

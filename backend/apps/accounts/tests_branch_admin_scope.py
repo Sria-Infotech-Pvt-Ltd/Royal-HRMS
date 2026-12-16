@@ -22,7 +22,10 @@ class BranchAdminScopeTests(TestCase):
         self.ba_role.can_manage_branch = True
         self.ba_role.save()
         sys_role = make_role('sys_scope_test', permission_codenames=['settings.edit', 'employees.view', 'org_chart.view'])
-        hr_role = make_role('hr_scope_test', permission_codenames=['employees.view', 'onboarding.approve'])
+        # HR Admin as migration 0108 leaves it: explicit company-wide access
+        # (employees.view_all) applies when the user has no branch.
+        hr_role = make_role('hr_scope_test', permission_codenames=['employees.view', 'onboarding.approve',
+                                                                   'employees.view_all'])
         mgr_role = make_role('mgr_scope_test', can_manage_team=True)
         emp_role = make_role('emp_scope_test')
         kw = {'onboarding_status': 'complete'}
@@ -103,7 +106,27 @@ class BranchAdminScopeTests(TestCase):
 
     def test_system_admin_and_hr_admin_unchanged(self):
         self.assertTrue({'EA1', 'EB1'} <= self.ids('sys.scope@test.com'))
-        self.assertTrue({'EA1', 'EB1'} <= self.ids('hr.scope@test.com'))      # HR with no branch: company-wide, as before
+        self.assertTrue({'EA1', 'EB1'} <= self.ids('hr.scope@test.com'))      # HR, no branch, view_all: company-wide
+
+    # Company-wide access must be explicit (employees.view_all, migration 0108)
+    def test_branchless_user_without_view_all_sees_no_employees(self):
+        role = make_role('viewer_scope_test', permission_codenames=['employees.view', 'employees.edit'])
+        make_user('viewer.scope@test.com', role=role, branch='', employee_id='VW1', onboarding_status='complete')
+        self.assertEqual(self.ids('viewer.scope@test.com'), set())
+        c = self.client_for('viewer.scope@test.com')
+        self.assertEqual(c.get(reverse('employee-stats')).data['data']['total'], 0)
+        self.assertEqual(c.get(reverse('employee-detail', args=['EA1'])).status_code, 404)
+        self.assertEqual(c.get(reverse('employee-experiences', args=['EA1'])).status_code, 404)
+
+    def test_view_all_does_not_widen_a_user_with_a_branch(self):
+        role = make_role('hr_branch_scope_test', permission_codenames=['employees.view', 'employees.view_all'])
+        make_user('hrb.scope@test.com', role=role, branch='Alpha', employee_id='HRB1', onboarding_status='complete')
+        ids = self.ids('hrb.scope@test.com')
+        self.assertIn('EA1', ids)
+        self.assertNotIn('EB1', ids)
+        c = self.client_for('hrb.scope@test.com')
+        self.assertEqual(c.get(reverse('employee-detail', args=['EB1'])).status_code, 404)
+        self.assertEqual(c.get(reverse('employee-detail', args=['EA1'])).status_code, 200)
 
     # Org chart
     def test_org_chart_own_branch_only(self):

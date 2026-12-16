@@ -46,7 +46,7 @@ const ALL_NAV: NavEntry[] = [
   { id: "expenses", icon: "ti-wallet", label: "Expenses", path: "/dashboard/expenses", permission: "expenses.view" },
 
   { section: "HR Ops" },
-  { id: "approvals", icon: "ti-checks", label: "Approvals", path: "/dashboard/approvals", permission: ["leave.approve", "expenses.approve"] },
+  { id: "approvals", icon: "ti-checks", label: "Approvals", path: "/dashboard/approvals", permission: ["leave.approve", "expenses.approve", "wfh.approve"] },
   // permission: null — every employee can create/view their own request here,
   // not just Manager/HR; the page itself scopes what each viewer sees.
   { id: "separation", icon: "ti-logout", label: "Separation & Exit", path: "/dashboard/separation", permission: null },

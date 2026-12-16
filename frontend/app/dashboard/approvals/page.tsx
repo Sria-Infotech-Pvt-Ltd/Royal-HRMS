@@ -15,7 +15,7 @@ type Section = "approvals" | "attendance" | "face_registration" | "cancellations
 export default function ApprovalsPage() {
   const user = useCurrentUser();
   const [section, setSection] = useState<Section>("approvals");
-  const canApprove      = useAnyPermission("leave.approve", "expenses.approve", "attendance.create", "separation.approve");
+  const canApprove      = useAnyPermission("leave.approve", "expenses.approve", "wfh.approve", "attendance.create", "separation.approve");
   const faceOn          = useHasModule("face_attendance");
   const attendanceOn    = useHasModule("attendance");
   const canApproveFace  = usePermission("facial_recognition.approve") && faceOn;

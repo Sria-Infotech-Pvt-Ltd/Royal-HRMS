@@ -31,3 +31,18 @@ def on_company_change(sender, instance, **kwargs):
     from core.cache_service import CompanyCacheService, FinancialYearCacheService
     FinancialYearCacheService.invalidate()
     CompanyCacheService.invalidate()
+
+
+@receiver(post_save, sender='accounts.EmployeeProfile')
+def on_employee_profile_saved(sender, instance, raw=False, **kwargs):
+    """Keep the first EmployeeExperience record in step when the single
+    previous-employer fields are written through an older path (profile
+    serializers, mobile app). Writes made by the experience API itself use
+    queryset.update(), so they never come back through here."""
+    if raw:
+        return
+    from apps.accounts.experience import sync_first_record_from_profile
+    try:
+        sync_first_record_from_profile(instance)
+    except Exception:
+        logger.exception('Experience sync failed for profile %s', instance.pk)

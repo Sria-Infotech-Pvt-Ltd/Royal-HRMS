@@ -269,7 +269,7 @@ function ModuleBlock({
               checked={selectedCodenames.includes(perm.codename)}
               onChange={() => onToggleCodename(perm.codename)}
             />
-            {perm.action.charAt(0).toUpperCase() + perm.action.slice(1)}
+            {perm.action === "view_all" ? "View all (company-wide)" : perm.action.charAt(0).toUpperCase() + perm.action.slice(1)}
           </label>
         ))}
       </div>

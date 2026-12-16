@@ -28,7 +28,7 @@ const ROUTE_PERMISSIONS: Record<string, string | string[]> = {
   "/dashboard/payroll": "payroll.view",
   "/dashboard/leave": "leave.view",
   "/dashboard/expenses": "expenses.view",
-  "/dashboard/approvals": ["leave.approve", "expenses.approve"],
+  "/dashboard/approvals": ["leave.approve", "expenses.approve", "wfh.approve"],
   // /dashboard/separation intentionally absent — every employee can create
   // and view their own separation request, not just Manager/HR (same
   // self-service reasoning as my-payslip/my-attendance above). The page

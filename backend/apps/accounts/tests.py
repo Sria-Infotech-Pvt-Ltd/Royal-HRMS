@@ -193,16 +193,29 @@ class PasswordResetFlowTests(TestCase):
         """Regression test: validate_email() used to raise a ValidationError
         for unknown/inactive emails, which fails the field BEFORE the view's
         own "same response either way" branch can run — so an unknown email
-        got a distinct 400 while a known one got a 200. Both must now pass
-        field validation identically; only serializer.context differs.
-        """
-        known = ForgotPasswordSerializer(data={'email': 'reset@test.com'})
-        unknown = ForgotPasswordSerializer(data={'email': 'nobody-registered@test.com'})
+        got a distinct 400 while a known one got a 200.
 
-        self.assertTrue(known.is_valid())
-        self.assertTrue(unknown.is_valid())
-        self.assertIn('user', known.context)
-        self.assertNotIn('user', unknown.context)
+        Since a9a6d205 the serializer only checks the request's shape
+        (company_code is required, so the view can open that company's
+        schema) and the account lookup happens in the view. Both emails must
+        pass validation identically and get an identical API response.
+        """
+        known = ForgotPasswordSerializer(data={'company_code': TEST_COMPANY_CODE, 'email': 'reset@test.com'})
+        unknown = ForgotPasswordSerializer(data={'company_code': TEST_COMPANY_CODE,
+                                                 'email': 'nobody-registered@test.com'})
+        self.assertTrue(known.is_valid(), known.errors)
+        self.assertTrue(unknown.is_valid(), unknown.errors)
+        self.assertNotIn('user', known.context)          # no lookup at serializer level any more
+
+        responses = []
+        with patch('apps.accounts.views.send_otp_email'):        # no SMTP in tests
+            for email in ('reset@test.com', 'nobody-registered@test.com'):
+                cache.clear()                                    # forgot-password throttle
+                resp = self.client.post(reverse('forgot-password'),
+                                        {'company_code': TEST_COMPANY_CODE, 'email': email}, format='json')
+                responses.append((resp.status_code, resp.data['message']))
+        self.assertEqual(responses[0], responses[1])
+        self.assertEqual(responses[0], (200, 'OTP sent to your email address. It is valid for 10 minutes.'))
 
     def test_forgot_password_view_returns_identical_response_for_unknown_email(self):
         # The known-user path additionally tries to send a real OTP email,

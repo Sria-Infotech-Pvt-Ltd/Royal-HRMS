@@ -91,3 +91,17 @@ describe("session-check helpers", () => {
     expect(shouldStopRetrying(1_000, 20_000)).toBe(false);
   });
 });
+
+describe("proxy: Approvals page", () => {
+  const withPerms = (permissions: string[]) => candidate("complete", { permissions });
+  it("opens for a WFH-only approver", () => {
+    expect(where(proxy(req("/dashboard/approvals", withPerms(["wfh.approve"]))))).toBeNull();
+  });
+  it("still opens for leave and expense approvers", () => {
+    expect(where(proxy(req("/dashboard/approvals", withPerms(["leave.approve"]))))).toBeNull();
+    expect(where(proxy(req("/dashboard/approvals", withPerms(["expenses.approve"]))))).toBeNull();
+  });
+  it("stays closed without an approve permission", () => {
+    expect(where(proxy(req("/dashboard/approvals", withPerms(["wfh.create"]))))).toBe("/dashboard");
+  });
+});

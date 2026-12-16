@@ -14,6 +14,16 @@ import type { DocumentTypeConfig } from "@/types/documentTypeConfig";
 import type { ProfileForm, OnboardingState } from "./_types";
 import { isFresherValue, faceRegistrationUsable } from "./_types";
 import DynamicStepFields from "./_components/DynamicStepFields";
+import { ExperienceRecordsEditor } from "@/components/ExperienceRecordsEditor";
+import {
+  EXPERIENCE_FIELD_KEYS, experiencePayload, experienceProblem, type ExperienceRecord,
+} from "@/lib/experienceRecords";
+
+// Previous employer / designation / reason for leaving are entered as a list
+// of experience records (PUT /onboarding/experiences/); the backend copies
+// the first record into those three profile fields, so required-field and
+// fresher rules work on them unchanged.
+const isExperienceKey = (key: string) => (EXPERIENCE_FIELD_KEYS as readonly string[]).includes(key);
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 
@@ -69,8 +79,12 @@ export default function OnboardingPage() {
   const [uploading,    setUploading]    = useState<string | null>(null);
   const [panErr,       setPanErr]       = useState<string | null>(null);
   const [panSaving,    setPanSaving]    = useState(false);
-  const [submitted,          setSubmitted]          = useState(false);
+  // "Submitted — awaiting HR" comes only from the backend status (load, Check
+  // Approval Status, or a successful submit), never from a separate local flag.
   const [isAlreadySubmitted, setIsAlreadySubmitted] = useState(false);
+  // Sent back for corrections: false shows the status screen with HR's
+  // remarks; "Make Corrections" sets it and opens the wizard.
+  const [correcting,         setCorrecting]         = useState(false);
   const [checkingApproval,   setCheckingApproval]   = useState(false);
   // Result of the last "Check Approval Status" click (or why it failed).
   const [approvalMsg,        setApprovalMsg]        = useState<string | null>(null);
@@ -89,6 +103,7 @@ export default function OnboardingPage() {
   // a step until its config arrives, same "nothing to show yet" behavior as
   // every other useFetch-backed list in this app.
   const [fieldConfig, setFieldConfig] = useState<OnboardingFieldConfigByStep>({});
+  const [experiences, setExperiences] = useState<ExperienceRecord[]>([]);
   const [customValues, setCustomValues] = useState<Record<string, string>>({});
   const [customFileValues, setCustomFileValues] = useState<CustomFieldFileValue[]>([]);
   // Per-company configurable document types (Settings > Onboarding Fields >
@@ -191,6 +206,7 @@ export default function OnboardingPage() {
     // back (or the candidate submitted elsewhere) since it was saved.
     if (d.onboarding_status) {
       setIsAlreadySubmitted(d.onboarding_status === "submitted");
+      if (d.onboarding_status !== "rejected") setCorrecting(false);
       if (d.onboarding_status === "complete") openApprovedHome();
       else setOnboardingStatus(d.onboarding_status);
     }
@@ -198,24 +214,27 @@ export default function OnboardingPage() {
 
   // Profile + requirements. `fillForm` only on the first load so a refresh
   // after saving never overwrites what the candidate is typing.
+  const fillFormFrom = useCallback((d: Record<string, unknown>) => {
+    setForm(prev => ({ ...prev, ...Object.fromEntries(
+      Object.keys(EMPTY).map(k => [k, (d[k] as string | undefined) ?? ""])
+    ) }));
+    setCustomValues(
+      Object.fromEntries(
+        Object.entries((d.custom_field_values ?? {}) as Record<string, unknown>)
+          .map(([k, v]) => [k, v == null ? "" : String(v)]),
+      ),
+    );
+  }, []);
+
   const loadProfile = useCallback((fillForm: boolean) => {
     return clientApi.get(API.onboarding.profile).then(r => {
       const d = r.data?.data ?? {};
-      if (fillForm) {
-        setForm(prev => ({ ...prev, ...Object.fromEntries(
-          Object.keys(EMPTY).map(k => [k, d[k] ?? ""])
-        ) }));
-        setCustomValues(
-          Object.fromEntries(
-            Object.entries(d.custom_field_values ?? {}).map(([k, v]) => [k, v == null ? "" : String(v)]),
-          ),
-        );
-      }
+      if (fillForm) fillFormFrom(d);
       applyState(d);
     }).catch((err: unknown) => {
       setStateError((err as { message?: string })?.message ?? "Couldn't load your onboarding details.");
     });
-  }, [applyState]);
+  }, [applyState, fillFormFrom]);
 
   const refreshProgress = useCallback(() => { loadProfile(false); }, [loadProfile]);
 
@@ -242,6 +261,9 @@ export default function OnboardingPage() {
 
   useEffect(() => {
     loadProfile(true);
+    clientApi.get(API.onboarding.experiences).then(r => {
+      setExperiences(r.data?.data?.experiences ?? []);
+    }).catch(() => {});
     clientApi.get(API.onboarding.documents).then(r => {
       setDocs(r.data?.data ?? []);
     }).catch(() => {});
@@ -305,6 +327,17 @@ export default function OnboardingPage() {
   }
 
   // Required fields of a step that are still empty — keys and labels.
+  // The first experience record stands in for the three single fields.
+  function experienceFieldValue(key: string): string {
+    const first = experiencePayload(experiences)[0];
+    if (!first) return "";
+    if (key === "previous_employer") return first.employer;
+    if (key === "previous_designation") return first.designation;
+    return first.leaving_reason;
+  }
+  const experienceShown = stepConfigsFor(1).some(c => isExperienceKey(c.field_key));
+  const experienceRequired = stepConfigsFor(1).some(c => c.field_key === "previous_employer" && c.required);
+
   function missingFields(step: number) {
     return stepConfigsFor(step)
       .filter(c => c.required)
@@ -316,7 +349,9 @@ export default function OnboardingPage() {
         if (c.field_type === "file") {
           return !customFileValues.some(v => v.field_key === c.field_key);
         }
-        const value = c.is_custom ? customValues[c.field_key] : form[c.field_key as keyof ProfileForm];
+        const value = c.is_custom ? customValues[c.field_key]
+          : isExperienceKey(c.field_key) ? experienceFieldValue(c.field_key)
+          : form[c.field_key as keyof ProfileForm];
         // Number-typed profile fields (e.g. year_of_passing) come back from
         // GET /onboarding/ as a raw JSON number, not a string — String(...)
         // makes this check work for a typed string and a loaded number alike
@@ -345,9 +380,11 @@ export default function OnboardingPage() {
       const altProblem = altShown ? alternateEmailError(form.alternate_email, getStoredUser()?.email) : null;
       const bad = new Set(missing.map(c => c.field_key));
       if (altProblem) bad.add("alternate_email");
+      const xpProblem = step === 1 && experienceShown ? experienceProblem(experiences) : null;
+      if (xpProblem) bad.add("previous_employer");
       setInvalidKeys(bad);
       if (missing.length) return `Please fill in: ${missing.map(c => c.label).join(", ")}`;
-      return altProblem;
+      return altProblem ?? xpProblem;
     }
     if (step === 4) {
       const { missing, panMissing } = missingDocuments();
@@ -402,10 +439,22 @@ export default function OnboardingPage() {
       stepConfigs.filter(c => c.is_custom && c.field_type !== "file").map(c => [c.field_key, customValues[c.field_key] ?? ""]),
     );
 
+    // The experience list is saved first (it sets the three single fields);
+    // those fields are left out of the step PATCH so it can't overwrite them.
+    const stepForm = Object.fromEntries(Object.entries(form).filter(([k]) => !isExperienceKey(k)));
+
     setSaving(true);
     try {
+      if (tab === 1 && experienceShown) {
+        const xpProblem = experienceProblem(experiences);
+        if (xpProblem) { setSaveErr(xpProblem); setInvalidKeys(new Set(["previous_employer"])); return false; }
+        const saved = await clientApi.put<{ data: { experiences: ExperienceRecord[] } }>(
+          API.onboarding.experiences, { experiences: experiencePayload(experiences) },
+        );
+        setExperiences(saved.data?.data?.experiences ?? []);
+      }
       const res = await clientApi.patch<{ success: boolean; message: string }>(
-        API.onboarding.profileStep(tab), { ...form, ...customForStep },
+        API.onboarding.profileStep(tab), { ...stepForm, ...customForStep },
       );
       if (res.data?.success === false) {
         setSaveErr(res.data.message ?? "Please fill in all required fields.");
@@ -520,7 +569,11 @@ export default function OnboardingPage() {
       await clientApi.post(API.onboarding.submit, {}, { timeout: 60000 });
       setHighestSaved(steps.length - 1);
       setOnboardingStatus("submitted");
-      setSubmitted(true);
+      setObState(prev => (prev ? { ...prev, onboarding_status: "submitted", locked: true } : prev));
+      setApprovalMsg(null);
+      setApprovalErr(null);
+      setCorrecting(false);
+      setIsAlreadySubmitted(true);
     } catch (err: unknown) {
       const e = err as { message?: string; data?: { step?: number; onboarding_status?: string } };
       // Already submitted (another tab, or an earlier click that did go
@@ -571,9 +624,12 @@ export default function OnboardingPage() {
       } else if (current === "complete") {
         applyState(d);                    // -> openApprovedHome()
       } else {
-        // Sent back for corrections (or reopened): show the wizard with the
-        // latest saved details and HR's remarks.
-        await loadProfile(true);
+        // Sent back for corrections (or reopened): the latest saved details
+        // and HR's remarks, from this same response. "rejected" shows the
+        // Sent Back for Corrections screen; anything else, the wizard.
+        fillFormFrom(d);
+        applyState(d);
+        if (current === "rejected") setCorrecting(false);
       }
     } catch (err: unknown) {
       setApprovalErr((err as { message?: string })?.message
@@ -605,8 +661,67 @@ export default function OnboardingPage() {
     );
   }
 
+  // ── Sent back for corrections ──────────────────────────────────────────────
+  if (obState?.onboarding_status === "rejected" && !correcting) {
+    return (
+      <div style={ROOT_STYLE}>
+        <div style={{ ...CARD_STYLE, padding: "2.5rem 2rem", maxWidth: 520 }} data-testid="sent-back-screen">
+          <div style={{ fontSize: ".75rem", fontWeight: 600, letterSpacing: ".05em", textTransform: "uppercase", color: "var(--on-variant)", marginBottom: ".35rem" }}>
+            Onboarding Application Status
+          </div>
+          <h2 style={{ fontSize: "1.4rem", fontWeight: 700, color: "var(--warning, var(--on-bg))", marginBottom: ".75rem" }}>
+            Sent Back for Corrections
+          </h2>
+          <p style={{ color: "var(--on-variant)", lineHeight: 1.6, marginBottom: "1.25rem" }}>
+            Your onboarding application has been reviewed by HR and requires some corrections before approval.
+          </p>
+          <div style={{ background: "var(--bg-low)", border: "1px solid var(--outline-v)", borderRadius: 8, padding: ".85rem 1rem", marginBottom: "1.5rem" }}>
+            <div style={{ fontWeight: 700, fontSize: ".85rem", marginBottom: ".35rem" }}>HR Remarks</div>
+            <div data-testid="sent-back-remarks" style={{ whiteSpace: "pre-wrap", lineHeight: 1.55 }}>
+              {obState.returned_remarks || "HR did not add remarks. Please contact HR to find out what needs to be corrected."}
+            </div>
+          </div>
+          <div style={{ display: "flex", gap: ".75rem", flexWrap: "wrap" }}>
+            <button type="button" className="btn btn-filled" onClick={() => { setApprovalMsg(null); setApprovalErr(null); setCorrecting(true); }}>
+              <i className="ti ti-edit" style={{ fontSize: 15 }} /> Make Corrections
+            </button>
+            <button type="button" className="btn" onClick={handleCheckApproval} disabled={checkingApproval}>
+              {checkingApproval
+                ? <><i className="ti ti-loader-2 animate-spin" style={{ fontSize: 15 }} /> Checking…</>
+                : <><i className="ti ti-refresh" style={{ fontSize: 15 }} /> Check Approval Status</>}
+            </button>
+          </div>
+          {approvalErr && (
+            <p role="alert" data-testid="approval-status-err" style={{ marginTop: "1rem", fontSize: ".85rem", color: "var(--error)" }}>{approvalErr}</p>
+          )}
+        </div>
+        <button
+          onClick={handleLogout}
+          disabled={loggingOut}
+          type="button"
+          style={{
+            position: "fixed", bottom: 24, right: 24, zIndex: 100,
+            display: "flex", alignItems: "center", gap: 7,
+            padding: "10px 18px", borderRadius: 10,
+            border: "1.5px solid var(--outline-v)",
+            background: "#fff",
+            boxShadow: "0 2px 12px rgba(0,0,0,0.10)",
+            cursor: loggingOut ? "not-allowed" : "pointer",
+            fontSize: ".84rem", fontWeight: 500,
+            color: "var(--on-variant)",
+          }}
+        >
+          {loggingOut
+            ? <><i className="ti ti-loader-2 animate-spin" style={{ fontSize: 15 }} /> Logging out…</>
+            : <><i className="ti ti-logout" style={{ fontSize: 15 }} /> Logout</>
+          }
+        </button>
+      </div>
+    );
+  }
+
   // ── Submitted screen ───────────────────────────────────────────────────────
-  if (submitted || isAlreadySubmitted) {
+  if (isAlreadySubmitted) {
     return (
       <div style={ROOT_STYLE}>
         <div style={{ ...CARD_STYLE, textAlign: "center", padding: "3rem 2rem", maxWidth: 480 }}>
@@ -780,7 +895,7 @@ export default function OnboardingPage() {
 
           {tab <= 3 && (
             <DynamicStepFields
-              configs={stepConfigsFor(tab)}
+              configs={tab === 1 ? stepConfigsFor(1).filter(c => !isExperienceKey(c.field_key)) : stepConfigsFor(tab)}
               invalidKeys={invalidKeys}
               form={form}
               customValues={customValues}
@@ -791,6 +906,15 @@ export default function OnboardingPage() {
               fileUploadError={fileUploadError}
               onCustomFileUpload={handleCustomFileUpload}
               onCustomFileDelete={handleCustomFileDelete}
+            />
+          )}
+          {tab === 1 && experienceShown && (
+            <ExperienceRecordsEditor
+              records={experiences}
+              onChange={next => { setExperiences(next); setInvalidKeys(prev => { const n = new Set(prev); n.delete("previous_employer"); return n; }); }}
+              disabled={saving}
+              required={experienceRequired}
+              invalid={invalidKeys.has("previous_employer")}
             />
           )}
           {tab === 1 && stepConfigsFor(1).some(c => c.field_key === "total_experience_years") && (

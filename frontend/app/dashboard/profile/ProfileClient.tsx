@@ -20,6 +20,16 @@ import DocPreviewModal from "@/components/DocPreviewModal";
 import { formatNoticePeriod } from "@/lib/noticePeriod";
 import type { CustomFieldFileValue, OnboardingFieldConfig, OnboardingFieldConfigByStep } from "@/types/onboardingFieldConfig";
 import { alternateEmailError } from "@/lib/alternateEmail";
+import { ExperienceRecordsList } from "@/components/ExperienceRecordsEditor";
+import type { ExperienceRecord } from "@/lib/experienceRecords";
+
+// The signed-in employee's own previous-experience records (read-only here;
+// HR edits them on Employee Details).
+function MyExperience() {
+  const { data, loading } = useFetch<{ experiences: ExperienceRecord[] }>(API.employees.myExperiences);
+  if (loading && !data) return <p style={{ fontSize: ".85rem", color: "var(--on-variant)" }}>Loading…</p>;
+  return <ExperienceRecordsList records={data?.experiences ?? []} />;
+}
 
 interface ProfileSub {
   date_of_birth:          string | null;
@@ -759,12 +769,15 @@ export default function ProfileClient({ session }: { session: SessionPayload }) 
           </div>
           <div className="form-row cols-2">
             {isBuiltinVisible(fieldConfig, 1, "total_experience_years") && <ReadField label="Experience (yrs)"  value={p?.total_experience_years} />}
-            {isBuiltinVisible(fieldConfig, 1, "previous_employer")      && <ReadField label="Previous Employer" value={p?.previous_employer} />}
           </div>
-          <div className="form-row cols-2">
-            {isBuiltinVisible(fieldConfig, 1, "previous_designation") && <ReadField label="Previous Role"  value={p?.previous_designation} />}
-            {isBuiltinVisible(fieldConfig, 1, "leaving_reason")       && <ReadField label="Leaving Reason" value={p?.leaving_reason} />}
-          </div>
+          {(isBuiltinVisible(fieldConfig, 1, "previous_employer")
+            || isBuiltinVisible(fieldConfig, 1, "previous_designation")
+            || isBuiltinVisible(fieldConfig, 1, "leaving_reason")) && (
+            <div style={{ marginBottom: 12 }}>
+              <div className="field-label" style={{ marginBottom: 6 }}>Previous Experience</div>
+              <MyExperience />
+            </div>
+          )}
           {textCustomFieldsFor(fieldConfig, 1).map(c => (
             <ReadField key={c.field_key} label={c.label} value={p?.custom_field_values?.[c.field_key]} />
           ))}
