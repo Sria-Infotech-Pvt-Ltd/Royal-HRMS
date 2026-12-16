@@ -16,7 +16,7 @@ You are building the phone side (Flutter UI + native Kotlin Android worker) of *
 
 ### 2. Conventions
 - Base path: `{API_BASE}/api/attendance/auto/`. Use `localhost` style hosts in local dev, never `127.0.0.1`.
-- Every response is `{ "success": bool, "message": str, "data": ... }`. Errors have `data.code` (stable, machine-readable) and `data.retryable`. Branch on `code`, never on `message`.
+- Every response is `{ "status": "success" | "error", "message": str, "data": ... }` (there is NO `success` boolean; this is the project-wide envelope, checked against the running backend). Success has `"status": "success"` and an HTTP 2xx code. A failure has `"status": "error"` and an HTTP 4xx/5xx code. Errors have `data.code` (stable, machine-readable) and `data.retryable`. Branch on `code`, never on `message`.
 - Employee endpoints use the normal AIRA login: `Authorization: Bearer <access token>` (the same token the rest of the Flutter app uses).
 - Upload endpoint uses a separate device credential: `Authorization: AiraDevice <token>` (section 5). The upload worker must never hold the employee's login token.
 - Dates and times: the server decides the working date and the verification time. Never send them. Event times are device UTC milliseconds.
