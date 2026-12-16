@@ -262,3 +262,12 @@ class AdminListTests(LiveAdminBase):
         self.assertEqual(self.root.get(BASE + 'admin/attestation/').json()['data']['results'], [])
         self.assertEqual(len(self.root.get(BASE + 'admin/attestation/?status=VERIFIED').json()['data']['results']), 1)
         self.assertEqual(self.plain.get(BASE + 'admin/attestation/').status_code, 403)
+
+
+@CONFIGURED
+class ConfigRecoveryWindowTests(DeviceFlowBase):
+    def test_config_tells_the_phone_how_far_back_a_correction_may_go(self):
+        self.addCleanup(rules.clear_cache)
+        self.assertEqual(self.session.get(BASE + 'config/').json()['data']['recovery'], {'lookbackDays': 31})
+        save_rules(recovery_lookback_days=10)
+        self.assertEqual(self.session.get(BASE + 'config/').json()['data']['recovery'], {'lookbackDays': 10})

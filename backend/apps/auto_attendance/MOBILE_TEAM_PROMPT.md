@@ -120,6 +120,8 @@ Success is HTTP 201 and `data` is a request object:
 
 After approval, the day's summary is recalculated within a few minutes. Refresh `today/` or `summaries/` to show it. If the employee is on LIVE mode, official attendance may differ from the corrected summary until HR resolves it; show the server's `officialAttendanceNotice` and do not promise an official change.
 
+Note: `config/` returns `recovery: { lookbackDays }`, the number of days back a correction may be requested (a server rule, 31 by default). Use it in the `INVALID_DATE` message and to limit the date picker.
+
 ### 12. Location consent
 The server can require the employee to accept location consent before Smart Geo runs. It is a server rule (off until an administrator turns it on), so always read the state and never assume.
 

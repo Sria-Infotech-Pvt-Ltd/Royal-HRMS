@@ -7,7 +7,7 @@ from rest_framework.views import APIView
 
 from apps.auto_attendance import serializers
 from apps.auto_attendance.models import AutoCorrectionRequest, AutoDailySummary
-from apps.auto_attendance.services import admin_ops, consent, daily_activation, employee_state, geofence, recovery, reminders
+from apps.auto_attendance.services import admin_ops, consent, daily_activation, employee_state, geofence, recovery, reminders, rules
 from apps.auto_attendance.services.config import FeatureUnavailable, require_feature_enabled, runtime_identity
 from apps.auto_attendance.services.device_lifecycle import translate_feature_error
 from apps.auto_attendance.services.eligibility import current_row
@@ -44,6 +44,7 @@ class ConfigView(APIView):
                        'latitude': float(version.latitude), 'longitude': float(version.longitude), 'radiusMeters': version.radius_meters,
                        'timezone': version.timezone},
             'reminders': reminders.reminder_policy(),
+            'recovery': {'lookbackDays': rules.get('recovery_lookback_days')},
             'officialAttendanceNotice': employee_state.official_notice(row.mode), 'consent': consent.view(request.user),
         })
 
