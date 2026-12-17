@@ -3,6 +3,23 @@
 // not yet confirmed to be RIGHT. needsReview.test.ts keeps every listed text present in all 12 languages.
 
 export const NEEDS_REVIEW: Record<string, { drafted: string; texts: string[] }> = {
+  "internship": {
+    drafted: "2026-12-17",
+    texts: [
+    "Ending soon",
+    "Convert to employee",
+    "End internship",
+    "Ends {date}",
+    "Set internship period",
+    "Internships needing a decision",
+    "Nothing happens automatically. Decide for each intern.",
+    "Convert this intern to an employee? Their offer letter and internship completion letter will be emailed to them.",
+    "End this internship? A completion letter and a termination letter will be emailed to them.",
+    "Internship length in months (1 to {max})",
+    "Enter a whole number of months between 1 and {max}.",
+    "No internship period is set for this intern yet.",
+    ],
+  },
   "org-unit-deactivate": {
     drafted: "2026-12-11",
     texts: [

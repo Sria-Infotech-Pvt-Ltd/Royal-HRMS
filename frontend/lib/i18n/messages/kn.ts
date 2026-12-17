@@ -8371,4 +8371,17 @@ export const KANNADA: Readonly<Record<string, string>> = {
   "Bank Remittance": "ಬ್ಯಾಂಕ್ ಪಾವತಿ ಪಟ್ಟಿ",
   "Tax Deduction Summary": "ತೆರಿಗೆ ಕಡಿತ ಸಾರಾಂಶ",
   "Attendance vs Payment Days": "ಹಾಜರಾತಿ vs ಪಾವತಿ ದಿನಗಳು",
+  // Internship: period, convert to employee, end internship
+  "Ending soon": "ಶೀಘ್ರದಲ್ಲೇ ಮುಗಿಯುತ್ತದೆ",
+  "Convert to employee": "ಉದ್ಯೋಗಿಯಾಗಿ ಪರಿವರ್ತಿಸಿ",
+  "End internship": "ಇಂಟರ್ನ್‌ಶಿಪ್ ಮುಗಿಸಿ",
+  "Ends {date}": "{date}ರಂದು ಮುಗಿಯುತ್ತದೆ",
+  "Set internship period": "ಇಂಟರ್ನ್‌ಶಿಪ್ ಅವಧಿ ಹೊಂದಿಸಿ",
+  "Internships needing a decision": "ನಿರ್ಧಾರ ಬೇಕಾದ ಇಂಟರ್ನ್‌ಶಿಪ್‌ಗಳು",
+  "Nothing happens automatically. Decide for each intern.": "ಏನೂ ತಾನಾಗಿ ನಡೆಯುವುದಿಲ್ಲ. ಪ್ರತಿ ಇಂಟರ್ನ್‌ಗೆ ನೀವೇ ನಿರ್ಧರಿಸಿ.",
+  "Convert this intern to an employee? Their offer letter and internship completion letter will be emailed to them.": "ಈ ಇಂಟರ್ನ್ ಅನ್ನು ಉದ್ಯೋಗಿಯಾಗಿ ಪರಿವರ್ತಿಸಬೇಕೆ? ಅವರಿಗೆ ಆಫರ್ ಲೆಟರ್ ಮತ್ತು ಇಂಟರ್ನ್‌ಶಿಪ್ ಪೂರ್ಣಗೊಂಡ ಪತ್ರವನ್ನು ಇಮೇಲ್ ಮೂಲಕ ಕಳುಹಿಸಲಾಗುವುದು.",
+  "End this internship? A completion letter and a termination letter will be emailed to them.": "ಈ ಇಂಟರ್ನ್‌ಶಿಪ್ ಮುಗಿಸಬೇಕೆ? ಅವರಿಗೆ ಪೂರ್ಣಗೊಂಡ ಪತ್ರ ಮತ್ತು ಸೇವಾ ಅಂತ್ಯ ಪತ್ರವನ್ನು ಇಮೇಲ್ ಮೂಲಕ ಕಳುಹಿಸಲಾಗುವುದು.",
+  "Internship length in months (1 to {max})": "ಇಂಟರ್ನ್‌ಶಿಪ್ ಅವಧಿ ತಿಂಗಳುಗಳಲ್ಲಿ (1 ರಿಂದ {max})",
+  "Enter a whole number of months between 1 and {max}.": "1 ರಿಂದ {max} ನಡುವಿನ ಪೂರ್ಣ ಸಂಖ್ಯೆಯ ತಿಂಗಳುಗಳನ್ನು ನಮೂದಿಸಿ.",
+  "No internship period is set for this intern yet.": "ಈ ಇಂಟರ್ನ್‌ಗೆ ಇನ್ನೂ ಇಂಟರ್ನ್‌ಶಿಪ್ ಅವಧಿ ಹೊಂದಿಸಿಲ್ಲ.",
 };

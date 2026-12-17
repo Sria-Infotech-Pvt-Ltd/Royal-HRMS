@@ -11,6 +11,9 @@ from apps.accounts.views_onboarding_status import (
 from apps.accounts.views_external_api import ExternalEmployeeBasicListView, ExternalEmployeeDetailView
 from apps.accounts.views.security import SignOutEveryoneView
 from apps.accounts.views.email_design import EmailDesignPreviewView, EmailDesignTestSendView, EmailDesignView
+from apps.accounts.views.internship import (
+    InternshipAttentionListView, InternshipConvertView, InternshipEndView, InternshipPeriodView,
+)
 from apps.accounts.views_personnel_actions import (
     ActionRequestApproveView,
     ActionRequestCancelView,
@@ -248,6 +251,10 @@ urlpatterns = [
     path('employees/<str:employee_id>/photo/',                   EmployeePhotoView.as_view(),             name='employee-photo'),
     path('employees/<str:employee_id>/custom-file-fields/',      EmployeeCustomFieldFileValueView.as_view(), name='employee-custom-file-fields'),
     path('employees/<str:employee_id>/reveal-sensitive/',        EmployeeRevealSensitiveView.as_view(),  name='employee-reveal-sensitive'),
+    path('employees/internships/attention/',                      InternshipAttentionListView.as_view(),  name='internship-attention'),
+    path('employees/<str:employee_id>/internship/period/',        InternshipPeriodView.as_view(),         name='internship-period'),
+    path('employees/<str:employee_id>/internship/convert/',       InternshipConvertView.as_view(),        name='internship-convert'),
+    path('employees/<str:employee_id>/internship/end/',           InternshipEndView.as_view(),            name='internship-end'),
     path('employees/<str:employee_id>/confirm/',                  EmployeeConfirmView.as_view(),          name='employee-confirm'),
     path('employees/<str:employee_id>/bank-change/<str:decision>/', EmployeeBankChangeReviewView.as_view(), name='employee-bank-change-review'),
     path('employees/<str:employee_id>/edit-draft/',               EmployeeEditDraftView.as_view(),        name='employee-edit-draft'),

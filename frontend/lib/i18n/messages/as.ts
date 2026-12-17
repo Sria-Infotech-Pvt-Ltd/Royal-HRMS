@@ -8371,4 +8371,17 @@ export const ASSAMESE: Readonly<Record<string, string>> = {
   "Bank Remittance": "বেংক পেমেণ্ট তালিকা",
   "Tax Deduction Summary": "কৰ কৰ্তনৰ সাৰাংশ",
   "Attendance vs Payment Days": "উপস্থিতি বনাম পৰিশোধৰ দিন",
+  // Internship: period, convert to employee, end internship
+  "Ending soon": "সোনকালে শেষ হ'ব",
+  "Convert to employee": "কৰ্মচাৰীলৈ ৰূপান্তৰ কৰক",
+  "End internship": "ইণ্টাৰ্নশ্বিপ শেষ কৰক",
+  "Ends {date}": "{date}ত শেষ হয়",
+  "Set internship period": "ইণ্টাৰ্নশ্বিপৰ সময়সীমা নিৰ্ধাৰণ কৰক",
+  "Internships needing a decision": "সিদ্ধান্তৰ অপেক্ষাত থকা ইণ্টাৰ্নশ্বিপ",
+  "Nothing happens automatically. Decide for each intern.": "নিজে নিজে একো নহয়। প্ৰতিজন ইণ্টাৰ্নৰ বাবে আপুনি সিদ্ধান্ত লওক।",
+  "Convert this intern to an employee? Their offer letter and internship completion letter will be emailed to them.": "এই ইণ্টাৰ্নক কৰ্মচাৰীলৈ ৰূপান্তৰ কৰিবনে? তেওঁক অফাৰ লেটাৰ আৰু ইণ্টাৰ্নশ্বিপ সম্পূৰ্ণৰ চিঠি ইমেইলেৰে পঠোৱা হ'ব।",
+  "End this internship? A completion letter and a termination letter will be emailed to them.": "এই ইণ্টাৰ্নশ্বিপ শেষ কৰিবনে? তেওঁক সম্পূৰ্ণৰ চিঠি আৰু সেৱা সমাপ্তিৰ চিঠি ইমেইলেৰে পঠোৱা হ'ব।",
+  "Internship length in months (1 to {max})": "ইণ্টাৰ্নশ্বিপৰ সময়সীমা মাহত (1 ৰ পৰা {max})",
+  "Enter a whole number of months between 1 and {max}.": "1 ৰ পৰা {max}ৰ ভিতৰত মাহৰ এটা পূৰ্ণ সংখ্যা লিখক।",
+  "No internship period is set for this intern yet.": "এই ইণ্টাৰ্নৰ বাবে এতিয়াও ইণ্টাৰ্নশ্বিপৰ সময়সীমা নিৰ্ধাৰণ কৰা হোৱা নাই।",
 };

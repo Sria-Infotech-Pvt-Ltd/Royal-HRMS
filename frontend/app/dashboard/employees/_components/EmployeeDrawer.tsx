@@ -6,6 +6,7 @@ import { fullName, initials, avatarColor, type Employee } from "../_data";
 import Avatar from "./Avatar";
 import EmployeeFullRecordBody from "./EmployeeFullRecordBody";
 import EditRecordModal from "./EditRecordModal";
+import InternshipPeriodControl from "./InternshipPeriodControl";
 import { useT } from "@/hooks/useI18n";
 import { usePermission } from "@/hooks/usePermission";
 
@@ -58,6 +59,7 @@ export default function EmployeeDrawer({ employee, onClose, onChanged, mode = "a
         </div>
 
         <div className="dbody">
+          {isAdmin && <InternshipPeriodControl employee={employee} onChanged={onChanged} />}
           <EmployeeFullRecordBody employee={employee} mode={mode} onChanged={onChanged} />
         </div>
 

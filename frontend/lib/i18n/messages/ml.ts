@@ -8371,4 +8371,17 @@ export const MALAYALAM: Readonly<Record<string, string>> = {
   "Bank Remittance": "ബാങ്ക് പേയ്‌മെന്റ് പട്ടിക",
   "Tax Deduction Summary": "നികുതി കിഴിവ് സംഗ്രഹം",
   "Attendance vs Payment Days": "ഹാജർ vs ശമ്പള ദിനങ്ങൾ",
+  // Internship: period, convert to employee, end internship
+  "Ending soon": "ഉടൻ അവസാനിക്കും",
+  "Convert to employee": "ജീവനക്കാരനായി മാറ്റുക",
+  "End internship": "ഇന്റേൺഷിപ്പ് അവസാനിപ്പിക്കുക",
+  "Ends {date}": "{date}-ന് അവസാനിക്കും",
+  "Set internship period": "ഇന്റേൺഷിപ്പ് കാലാവധി നിശ്ചയിക്കുക",
+  "Internships needing a decision": "തീരുമാനം ആവശ്യമുള്ള ഇന്റേൺഷിപ്പുകൾ",
+  "Nothing happens automatically. Decide for each intern.": "സ്വയം ഒന്നും സംഭവിക്കില്ല. ഓരോ ഇന്റേണിനും നിങ്ങൾ തീരുമാനിക്കുക.",
+  "Convert this intern to an employee? Their offer letter and internship completion letter will be emailed to them.": "ഈ ഇന്റേണിനെ ജീവനക്കാരനായി മാറ്റണോ? അവർക്ക് ഓഫർ ലെറ്ററും ഇന്റേൺഷിപ്പ് പൂർത്തീകരണ കത്തും ഇമെയിലായി അയയ്ക്കും.",
+  "End this internship? A completion letter and a termination letter will be emailed to them.": "ഈ ഇന്റേൺഷിപ്പ് അവസാനിപ്പിക്കണോ? അവർക്ക് പൂർത്തീകരണ കത്തും സേവനാവസാന കത്തും ഇമെയിലായി അയയ്ക്കും.",
+  "Internship length in months (1 to {max})": "ഇന്റേൺഷിപ്പ് കാലാവധി മാസങ്ങളിൽ (1 മുതൽ {max} വരെ)",
+  "Enter a whole number of months between 1 and {max}.": "1 മുതൽ {max} വരെയുള്ള പൂർണ്ണസംഖ്യയായി മാസങ്ങൾ നൽകുക.",
+  "No internship period is set for this intern yet.": "ഈ ഇന്റേണിന് ഇതുവരെ ഇന്റേൺഷിപ്പ് കാലാവധി നിശ്ചയിച്ചിട്ടില്ല.",
 };

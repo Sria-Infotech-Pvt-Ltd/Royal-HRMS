@@ -8371,4 +8371,17 @@ export const TAMIL: Readonly<Record<string, string>> = {
   "Bank Remittance": "வங்கிப் பணம் செலுத்தும் பட்டியல்",
   "Tax Deduction Summary": "வரி பிடித்த சுருக்கம்",
   "Attendance vs Payment Days": "வருகை vs ஊதிய நாட்கள்",
+  // Internship: period, convert to employee, end internship
+  "Ending soon": "விரைவில் முடிகிறது",
+  "Convert to employee": "ஊழியராக மாற்றவும்",
+  "End internship": "இன்டர்ன்ஷிப்பை முடிக்கவும்",
+  "Ends {date}": "{date} அன்று முடிகிறது",
+  "Set internship period": "இன்டர்ன்ஷிப் காலத்தை அமைக்கவும்",
+  "Internships needing a decision": "முடிவு தேவைப்படும் இன்டர்ன்ஷிப்புகள்",
+  "Nothing happens automatically. Decide for each intern.": "தானாக எதுவும் நடக்காது. ஒவ்வொரு இன்டர்னுக்கும் நீங்களே முடிவு செய்யுங்கள்.",
+  "Convert this intern to an employee? Their offer letter and internship completion letter will be emailed to them.": "இந்த இன்டர்னை ஊழியராக மாற்றவா? அவருக்கு வேலை வாய்ப்புக் கடிதமும் இன்டர்ன்ஷிப் நிறைவுக் கடிதமும் மின்னஞ்சலில் அனுப்பப்படும்.",
+  "End this internship? A completion letter and a termination letter will be emailed to them.": "இந்த இன்டர்ன்ஷிப்பை முடிக்கவா? அவருக்கு நிறைவுக் கடிதமும் பணி முடிவுக் கடிதமும் மின்னஞ்சலில் அனுப்பப்படும்.",
+  "Internship length in months (1 to {max})": "இன்டர்ன்ஷிப் காலம் மாதங்களில் (1 முதல் {max} வரை)",
+  "Enter a whole number of months between 1 and {max}.": "1 முதல் {max} வரை முழு எண்ணாக மாதங்களை உள்ளிடவும்.",
+  "No internship period is set for this intern yet.": "இந்த இன்டர்னுக்கு இன்டர்ன்ஷிப் காலம் இன்னும் அமைக்கப்படவில்லை.",
 };

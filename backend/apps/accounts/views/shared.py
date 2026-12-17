@@ -230,6 +230,7 @@ def _custom_field_file_dict(v) -> dict:
 
 
 from apps.accounts.services_lifecycle_status import lifecycle_summary  # noqa: E402  (kept beside its only user)
+from apps.accounts.services_internship import internship_summary  # noqa: E402  (kept beside its only user)
 
 
 def _covering_placements(prefetched):
@@ -499,6 +500,7 @@ def _employee_dict(user: User, page_cache: dict | None = None) -> dict:
         'custom_file_fields': custom_file_fields,
         'onboarding_status':  user.onboarding_status,
         'employment_status':  user.employment_status,
+        'internship':         internship_summary(user),
         'confirmation_date':  user.confirmation_date.isoformat() if user.confirmation_date else None,
         'last_working_day':   active_separation.proposed_last_working_day.isoformat() if active_separation else None,
         'org_unit_name':        org_unit_name,

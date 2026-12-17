@@ -8371,4 +8371,17 @@ export const TELUGU: Readonly<Record<string, string>> = {
   "Bank Remittance": "బ్యాంక్ చెల్లింపు జాబితా",
   "Tax Deduction Summary": "పన్ను మినహాయింపు సారాంశం",
   "Attendance vs Payment Days": "హాజరు vs చెల్లింపు రోజులు",
+  // Internship: period, convert to employee, end internship
+  "Ending soon": "త్వరలో ముగుస్తుంది",
+  "Convert to employee": "ఉద్యోగిగా మార్చండి",
+  "End internship": "ఇంటర్న్‌షిప్‌ను ముగించండి",
+  "Ends {date}": "{date}న ముగుస్తుంది",
+  "Set internship period": "ఇంటర్న్‌షిప్ కాలాన్ని సెట్ చేయండి",
+  "Internships needing a decision": "నిర్ణయం అవసరమైన ఇంటర్న్‌షిప్‌లు",
+  "Nothing happens automatically. Decide for each intern.": "ఏదీ ఆటోమేటిక్‌గా జరగదు. ప్రతి ఇంటర్న్‌కు మీరే నిర్ణయించండి.",
+  "Convert this intern to an employee? Their offer letter and internship completion letter will be emailed to them.": "ఈ ఇంటర్న్‌ను ఉద్యోగిగా మార్చాలా? వారికి ఆఫర్ లెటర్, ఇంటర్న్‌షిప్ పూర్తి లేఖ ఇమెయిల్ ద్వారా పంపబడతాయి.",
+  "End this internship? A completion letter and a termination letter will be emailed to them.": "ఈ ఇంటర్న్‌షిప్‌ను ముగించాలా? వారికి పూర్తి లేఖ, ఉద్యోగ ముగింపు లేఖ ఇమెయిల్ ద్వారా పంపబడతాయి.",
+  "Internship length in months (1 to {max})": "ఇంటర్న్‌షిప్ వ్యవధి నెలల్లో (1 నుండి {max} వరకు)",
+  "Enter a whole number of months between 1 and {max}.": "1 నుండి {max} మధ్య పూర్ణ సంఖ్యలో నెలలను నమోదు చేయండి.",
+  "No internship period is set for this intern yet.": "ఈ ఇంటర్న్‌కు ఇంకా ఇంటర్న్‌షిప్ కాలం సెట్ చేయలేదు.",
 };

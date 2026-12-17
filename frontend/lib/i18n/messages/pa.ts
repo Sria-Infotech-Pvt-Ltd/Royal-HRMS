@@ -8371,4 +8371,17 @@ export const PUNJABI: Readonly<Record<string, string>> = {
   "Bank Remittance": "ਬੈਂਕ ਭੁਗਤਾਨ ਸੂਚੀ",
   "Tax Deduction Summary": "ਟੈਕਸ ਕਟੌਤੀ ਸਾਰ",
   "Attendance vs Payment Days": "ਹਾਜ਼ਰੀ ਬਨਾਮ ਭੁਗਤਾਨ ਦਿਨ",
+  // Internship: period, convert to employee, end internship
+  "Ending soon": "ਜਲਦੀ ਖ਼ਤਮ ਹੋ ਰਹੀ ਹੈ",
+  "Convert to employee": "ਕਰਮਚਾਰੀ ਵਿੱਚ ਬਦਲੋ",
+  "End internship": "ਇੰਟਰਨਸ਼ਿਪ ਖ਼ਤਮ ਕਰੋ",
+  "Ends {date}": "{date} ਨੂੰ ਖ਼ਤਮ ਹੁੰਦੀ ਹੈ",
+  "Set internship period": "ਇੰਟਰਨਸ਼ਿਪ ਦੀ ਮਿਆਦ ਤੈਅ ਕਰੋ",
+  "Internships needing a decision": "ਫ਼ੈਸਲੇ ਦੀ ਉਡੀਕ ਵਾਲੀਆਂ ਇੰਟਰਨਸ਼ਿਪਾਂ",
+  "Nothing happens automatically. Decide for each intern.": "ਆਪਣੇ-ਆਪ ਕੁਝ ਨਹੀਂ ਹੁੰਦਾ। ਹਰ ਇੰਟਰਨ ਲਈ ਤੁਸੀਂ ਫ਼ੈਸਲਾ ਕਰੋ।",
+  "Convert this intern to an employee? Their offer letter and internship completion letter will be emailed to them.": "ਕੀ ਇਸ ਇੰਟਰਨ ਨੂੰ ਕਰਮਚਾਰੀ ਵਿੱਚ ਬਦਲਣਾ ਹੈ? ਉਨ੍ਹਾਂ ਨੂੰ ਆਫ਼ਰ ਲੈਟਰ ਅਤੇ ਇੰਟਰਨਸ਼ਿਪ ਪੂਰੀ ਹੋਣ ਦੀ ਚਿੱਠੀ ਈਮੇਲ ਰਾਹੀਂ ਭੇਜੀ ਜਾਵੇਗੀ।",
+  "End this internship? A completion letter and a termination letter will be emailed to them.": "ਕੀ ਇਹ ਇੰਟਰਨਸ਼ਿਪ ਖ਼ਤਮ ਕਰਨੀ ਹੈ? ਉਨ੍ਹਾਂ ਨੂੰ ਪੂਰੀ ਹੋਣ ਦੀ ਚਿੱਠੀ ਅਤੇ ਸੇਵਾ ਸਮਾਪਤੀ ਦੀ ਚਿੱਠੀ ਈਮੇਲ ਰਾਹੀਂ ਭੇਜੀ ਜਾਵੇਗੀ।",
+  "Internship length in months (1 to {max})": "ਇੰਟਰਨਸ਼ਿਪ ਦੀ ਮਿਆਦ ਮਹੀਨਿਆਂ ਵਿੱਚ (1 ਤੋਂ {max})",
+  "Enter a whole number of months between 1 and {max}.": "1 ਤੋਂ {max} ਵਿਚਕਾਰ ਮਹੀਨਿਆਂ ਦੀ ਪੂਰੀ ਸੰਖਿਆ ਦਰਜ ਕਰੋ।",
+  "No internship period is set for this intern yet.": "ਇਸ ਇੰਟਰਨ ਲਈ ਹਾਲੇ ਇੰਟਰਨਸ਼ਿਪ ਦੀ ਮਿਆਦ ਤੈਅ ਨਹੀਂ ਕੀਤੀ ਗਈ।",
 };

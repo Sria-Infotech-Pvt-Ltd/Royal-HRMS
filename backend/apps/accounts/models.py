@@ -366,6 +366,17 @@ class User(AbstractBaseUser, PermissionsMixin):
                                   default=EMPLOYMENT_STATUS_PROBATION,
                               )
     confirmation_date       = models.DateField(null=True, blank=True)
+    # Internship: HR picks the length (in months) for each intern; the end date is the joining date plus that. The outcome stays blank
+    # while the internship runs and is set once by HR (never automatically): 'converted' (made an employee) or 'ended' (not continuing).
+    INTERNSHIP_OUTCOME_CONVERTED = 'converted'
+    INTERNSHIP_OUTCOME_ENDED     = 'ended'
+    INTERNSHIP_OUTCOME_CHOICES   = [
+        (INTERNSHIP_OUTCOME_CONVERTED, 'Converted to employee'),
+        (INTERNSHIP_OUTCOME_ENDED,     'Internship ended'),
+    ]
+    internship_period_months = models.PositiveSmallIntegerField(null=True, blank=True)
+    internship_outcome       = models.CharField(max_length=20, blank=True, choices=INTERNSHIP_OUTCOME_CHOICES)
+    internship_outcome_date  = models.DateField(null=True, blank=True)
     failed_login_attempts   = models.PositiveSmallIntegerField(default=0)
     locked_until            = models.DateTimeField(null=True, blank=True)
     last_login_ip           = models.GenericIPAddressField(null=True, blank=True)

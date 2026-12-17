@@ -8371,4 +8371,17 @@ export const BENGALI: Readonly<Record<string, string>> = {
   "Bank Remittance": "ব্যাংক পেমেন্ট তালিকা",
   "Tax Deduction Summary": "কর কর্তনের সারসংক্ষেপ",
   "Attendance vs Payment Days": "উপস্থিতি বনাম পরিশোধের দিন",
+  // Internship: period, convert to employee, end internship
+  "Ending soon": "শীঘ্রই শেষ হবে",
+  "Convert to employee": "কর্মচারীতে রূপান্তর করুন",
+  "End internship": "ইন্টার্নশিপ শেষ করুন",
+  "Ends {date}": "{date}-এ শেষ",
+  "Set internship period": "ইন্টার্নশিপের সময়কাল নির্ধারণ করুন",
+  "Internships needing a decision": "সিদ্ধান্তের অপেক্ষায় ইন্টার্নশিপ",
+  "Nothing happens automatically. Decide for each intern.": "নিজে থেকে কিছু হয় না। প্রতিটি ইন্টার্নের জন্য আপনি সিদ্ধান্ত নিন।",
+  "Convert this intern to an employee? Their offer letter and internship completion letter will be emailed to them.": "এই ইন্টার্নকে কর্মচারীতে রূপান্তর করবেন? তাঁকে অফার লেটার ও ইন্টার্নশিপ সমাপ্তির চিঠি ইমেলে পাঠানো হবে।",
+  "End this internship? A completion letter and a termination letter will be emailed to them.": "এই ইন্টার্নশিপ শেষ করবেন? তাঁকে সমাপ্তির চিঠি ও চাকরি অবসানের চিঠি ইমেলে পাঠানো হবে।",
+  "Internship length in months (1 to {max})": "ইন্টার্নশিপের সময়কাল মাসে (১ থেকে {max})",
+  "Enter a whole number of months between 1 and {max}.": "১ থেকে {max}-এর মধ্যে মাসের একটি পূর্ণসংখ্যা লিখুন।",
+  "No internship period is set for this intern yet.": "এই ইন্টার্নের জন্য এখনও ইন্টার্নশিপের সময়কাল ঠিক করা হয়নি।",
 };

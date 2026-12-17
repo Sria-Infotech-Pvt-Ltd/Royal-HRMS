@@ -8371,4 +8371,17 @@ export const ODIA: Readonly<Record<string, string>> = {
   "Bank Remittance": "ବ୍ୟାଙ୍କ ପେମେଣ୍ଟ ତାଲିକା",
   "Tax Deduction Summary": "କର କଟଣା ସାରାଂଶ",
   "Attendance vs Payment Days": "ଉପସ୍ଥିତି ବନାମ ଦେୟ ଦିନ",
+  // Internship: period, convert to employee, end internship
+  "Ending soon": "ଶୀଘ୍ର ଶେଷ ହେବ",
+  "Convert to employee": "କର୍ମଚାରୀରେ ପରିବର୍ତ୍ତନ କରନ୍ତୁ",
+  "End internship": "ଇଣ୍ଟର୍ନସିପ୍ ଶେଷ କରନ୍ତୁ",
+  "Ends {date}": "{date}ରେ ଶେଷ ହେବ",
+  "Set internship period": "ଇଣ୍ଟର୍ନସିପ୍ ଅବଧି ସ୍ଥିର କରନ୍ତୁ",
+  "Internships needing a decision": "ନିଷ୍ପତ୍ତି ଆବଶ୍ୟକ ଥିବା ଇଣ୍ଟର୍ନସିପ୍",
+  "Nothing happens automatically. Decide for each intern.": "ନିଜେ ନିଜେ କିଛି ହୁଏ ନାହିଁ। ପ୍ରତ୍ୟେକ ଇଣ୍ଟର୍ନ ପାଇଁ ଆପଣ ନିଷ୍ପତ୍ତି ନିଅନ୍ତୁ।",
+  "Convert this intern to an employee? Their offer letter and internship completion letter will be emailed to them.": "ଏହି ଇଣ୍ଟର୍ନଙ୍କୁ କର୍ମଚାରୀରେ ପରିବର୍ତ୍ତନ କରିବେ? ସେମାନଙ୍କୁ ଅଫର୍ ଲେଟର୍ ଓ ଇଣ୍ଟର୍ନସିପ୍ ସମାପ୍ତି ପତ୍ର ଇମେଲ୍ ଯୋଗେ ପଠାଯିବ।",
+  "End this internship? A completion letter and a termination letter will be emailed to them.": "ଏହି ଇଣ୍ଟର୍ନସିପ୍ ଶେଷ କରିବେ? ସେମାନଙ୍କୁ ସମାପ୍ତି ପତ୍ର ଓ ସେବା ସମାପ୍ତି ପତ୍ର ଇମେଲ୍ ଯୋଗେ ପଠାଯିବ।",
+  "Internship length in months (1 to {max})": "ଇଣ୍ଟର୍ନସିପ୍ ଅବଧି ମାସରେ (1 ରୁ {max})",
+  "Enter a whole number of months between 1 and {max}.": "1 ରୁ {max} ମଧ୍ୟରେ ମାସର ପୂର୍ଣ୍ଣ ସଂଖ୍ୟା ଲେଖନ୍ତୁ।",
+  "No internship period is set for this intern yet.": "ଏହି ଇଣ୍ଟର୍ନ ପାଇଁ ଏପର୍ଯ୍ୟନ୍ତ ଇଣ୍ଟର୍ନସିପ୍ ଅବଧି ସ୍ଥିର ହୋଇନାହିଁ।",
 };

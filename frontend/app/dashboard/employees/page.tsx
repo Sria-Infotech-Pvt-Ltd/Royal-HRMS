@@ -23,6 +23,7 @@ import HireEmployeeModal from "./_components/HireEmployeeModal";
 import BulkImportModal from "./_components/EmployeeImportModal";
 import EmployeeDrawer from "./_components/EmployeeDrawer";
 import AppraisalBanner from "./_components/AppraisalBanner";
+import InternshipBanner from "./_components/InternshipBanner";
 
 const STATUS_FILTERS: { value: "all" | EmployeeStatusFilter; label: string }[] = [
   { value: "all",            label: "All Statuses"   },
@@ -118,6 +119,7 @@ function EmployeesPageInner() {
       <EmployeeStatCards stats={emp.stats} />
 
       <AppraisalBanner />
+      <InternshipBanner onChanged={emp.refetchAll} />
 
       <section className="panel">
         <div className="panel-h">

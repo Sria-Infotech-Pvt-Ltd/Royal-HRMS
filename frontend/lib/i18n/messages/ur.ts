@@ -8371,4 +8371,17 @@ export const URDU: Readonly<Record<string, string>> = {
   "Bank Remittance": "بینک ادائیگی کی فہرست",
   "Tax Deduction Summary": "ٹیکس کٹوتی کا خلاصہ",
   "Attendance vs Payment Days": "حاضری بمقابلہ ادائیگی کے دن",
+  // Internship: period, convert to employee, end internship
+  "Ending soon": "جلد ختم ہو رہی ہے",
+  "Convert to employee": "ملازم میں تبدیل کریں",
+  "End internship": "انٹرن شپ ختم کریں",
+  "Ends {date}": "{date} کو ختم ہوتی ہے",
+  "Set internship period": "انٹرن شپ کی مدت مقرر کریں",
+  "Internships needing a decision": "فیصلے کے منتظر انٹرن شپس",
+  "Nothing happens automatically. Decide for each intern.": "خود بخود کچھ نہیں ہوتا۔ ہر انٹرن کے لیے آپ خود فیصلہ کریں۔",
+  "Convert this intern to an employee? Their offer letter and internship completion letter will be emailed to them.": "کیا اس انٹرن کو ملازم میں تبدیل کریں؟ انہیں آفر لیٹر اور انٹرن شپ مکمل ہونے کا خط ای میل کے ذریعے بھیجا جائے گا۔",
+  "End this internship? A completion letter and a termination letter will be emailed to them.": "کیا یہ انٹرن شپ ختم کریں؟ انہیں تکمیل کا خط اور ملازمت ختم ہونے کا خط ای میل کے ذریعے بھیجا جائے گا۔",
+  "Internship length in months (1 to {max})": "انٹرن شپ کی مدت مہینوں میں (1 سے {max})",
+  "Enter a whole number of months between 1 and {max}.": "1 سے {max} کے درمیان مہینوں کی پوری تعداد درج کریں۔",
+  "No internship period is set for this intern yet.": "اس انٹرن کے لیے ابھی انٹرن شپ کی مدت مقرر نہیں کی گئی۔",
 };

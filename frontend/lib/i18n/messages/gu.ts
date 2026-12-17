@@ -8371,4 +8371,17 @@ export const GUJARATI: Readonly<Record<string, string>> = {
   "Bank Remittance": "બેંક ચુકવણી યાદી",
   "Tax Deduction Summary": "કર કપાતનો સારાંશ",
   "Attendance vs Payment Days": "હાજરી વિ. ચુકવણી દિવસો",
+  // Internship: period, convert to employee, end internship
+  "Ending soon": "જલ્દી પૂર્ણ થાય છે",
+  "Convert to employee": "કર્મચારી તરીકે બદલો",
+  "End internship": "ઇન્ટર્નશિપ પૂર્ણ કરો",
+  "Ends {date}": "{date}એ પૂર્ણ થાય છે",
+  "Set internship period": "ઇન્ટર્નશિપની અવધિ નક્કી કરો",
+  "Internships needing a decision": "નિર્ણય જરૂરી હોય તેવી ઇન્ટર્નશિપ",
+  "Nothing happens automatically. Decide for each intern.": "કંઈ આપમેળે થતું નથી. દરેક ઇન્ટર્ન માટે તમે નિર્ણય લો.",
+  "Convert this intern to an employee? Their offer letter and internship completion letter will be emailed to them.": "આ ઇન્ટર્નને કર્મચારી તરીકે બદલવા છે? તેમને ઑફર લેટર અને ઇન્ટર્નશિપ પૂર્ણતા પત્ર ઇમેઇલથી મોકલવામાં આવશે.",
+  "End this internship? A completion letter and a termination letter will be emailed to them.": "આ ઇન્ટર્નશિપ પૂર્ણ કરવી છે? તેમને પૂર્ણતા પત્ર અને સેવા સમાપ્તિ પત્ર ઇમેઇલથી મોકલવામાં આવશે.",
+  "Internship length in months (1 to {max})": "ઇન્ટર્નશિપની અવધિ મહિનામાં (1 થી {max})",
+  "Enter a whole number of months between 1 and {max}.": "1 થી {max} વચ્ચે મહિનાઓની પૂર્ણ સંખ્યા દાખલ કરો.",
+  "No internship period is set for this intern yet.": "આ ઇન્ટર્ન માટે હજુ ઇન્ટર્નશિપ અવધિ નક્કી કરી નથી.",
 };

@@ -8371,4 +8371,17 @@ export const MARATHI: Readonly<Record<string, string>> = {
   "Bank Remittance": "बँक पेमेंट यादी",
   "Tax Deduction Summary": "कर कपात सारांश",
   "Attendance vs Payment Days": "उपस्थिती विरुद्ध देय दिवस",
+  // Internship: period, convert to employee, end internship
+  "Ending soon": "लवकरच संपत आहे",
+  "Convert to employee": "कर्मचारी म्हणून रूपांतर करा",
+  "End internship": "इंटर्नशिप संपवा",
+  "Ends {date}": "{date} रोजी संपते",
+  "Set internship period": "इंटर्नशिपचा कालावधी ठरवा",
+  "Internships needing a decision": "निर्णय आवश्यक असलेल्या इंटर्नशिप",
+  "Nothing happens automatically. Decide for each intern.": "काहीही आपोआप होत नाही. प्रत्येक इंटर्नसाठी तुम्ही निर्णय घ्या.",
+  "Convert this intern to an employee? Their offer letter and internship completion letter will be emailed to them.": "या इंटर्नचे कर्मचारी म्हणून रूपांतर करायचे? त्यांना ऑफर लेटर आणि इंटर्नशिप पूर्णत्व पत्र ईमेलने पाठवले जाईल.",
+  "End this internship? A completion letter and a termination letter will be emailed to them.": "ही इंटर्नशिप संपवायची? त्यांना पूर्णत्व पत्र आणि सेवा समाप्ती पत्र ईमेलने पाठवले जाईल.",
+  "Internship length in months (1 to {max})": "इंटर्नशिपचा कालावधी महिन्यांत (1 ते {max})",
+  "Enter a whole number of months between 1 and {max}.": "1 ते {max} दरम्यानची महिन्यांची पूर्ण संख्या टाका.",
+  "No internship period is set for this intern yet.": "या इंटर्नसाठी अजून इंटर्नशिप कालावधी ठरवलेला नाही.",
 };
