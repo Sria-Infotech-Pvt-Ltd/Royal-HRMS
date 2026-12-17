@@ -2,8 +2,8 @@
 
 import { useT } from "@/hooks/useI18n"
 import type { BlockProps, LayoutBlock } from "@/types/emailLayout"
-import { AlignField, ChoiceField, ColourField, NumberField, TextField, ToggleField } from "./fields"
-import RichTextField from "./RichTextField"
+import { AlignField, ChoiceField, ColourField, NumberField, TextField, ToggleField } from "@/components/builder/fields"
+import RichTextField from "@/components/builder/RichTextField"
 
 interface Props {
   block: LayoutBlock

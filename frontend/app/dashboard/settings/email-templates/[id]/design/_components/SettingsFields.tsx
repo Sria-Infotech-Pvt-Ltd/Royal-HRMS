@@ -2,7 +2,7 @@
 
 import { useT } from "@/hooks/useI18n"
 import type { LayoutSettings } from "@/types/emailLayout"
-import { ChoiceField, ColourField, NumberField } from "./fields"
+import { ChoiceField, ColourField, NumberField } from "@/components/builder/fields"
 
 interface Props {
   settings: LayoutSettings

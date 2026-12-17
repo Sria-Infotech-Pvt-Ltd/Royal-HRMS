@@ -7862,3 +7862,8 @@ Still open: legal review of consent v3 wording; security sign-off for head-turn-
 - Route `/dashboard/settings/email-templates/[id]/design` (frontend/app/.../[id]/design): palette, structure list (drag/arrows), live server preview (light/dark, desktop/phone), inspector, undo/redo, Save, "Use this design" switch. Entry: "Design layout" icon on each template card.
 - Hooks `useEmailLayoutEditor`, `useEmailLayoutPreview`; types `types/emailLayout.ts`; block defaults `lib/emailLayoutBlocks.ts`. New strings drafted in 12 languages (needsReview group "internship").
 - Next: Phase 3 themes + reusable blocks (new migration), Phase 4 version history UI / test send.
+
+### PDF letter designer (Settings → Letters (PDF))
+- Backend (commit 0e9ef70f): models `LetterPageDesign` (banner/footer images, footer columns, margins, font), `LetterTemplate` (+ versions); engine `letter_blocks.py` (checks), `letter_pdf.py` + `letter_page.py` (reportlab), `services_letter.py`; API under `/settings/letters/*` (templates, duplicate, versions/restore, PDF preview, page-designs + image upload). Migrations 0238 (tables) and 0239 (starter offer / appointment / relieving letters). Letters are archived, never deleted. Preview uses made-up values only.
+- Frontend: `/dashboard/settings/letters` (letters list + page designs tabs) and `/dashboard/settings/letters/[id]` (block editor + live PDF preview). Shared field components moved to `components/builder/`.
+- Still to do: attach the PDF to the internship offer mail (and other internship letters); salary table from real payroll data (`salary_rows` in the letter context); versions UI; issue-a-letter button on the employee record.

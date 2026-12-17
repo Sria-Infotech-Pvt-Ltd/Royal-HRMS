@@ -27,6 +27,7 @@ const OWN_BACK_PREFIXES = [
   "/dashboard/settings/employee-code",
   "/dashboard/settings/holiday-calendar",
   "/dashboard/settings/leave-policy",
+  "/dashboard/settings/letters",
   "/dashboard/settings/notifications",
   "/dashboard/settings/onboarding-fields",
   "/dashboard/settings/payroll-config",

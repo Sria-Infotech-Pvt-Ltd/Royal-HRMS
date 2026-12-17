@@ -1,0 +1,55 @@
+"use client"
+
+import { useParams, useRouter } from "next/navigation"
+import { useToast } from "@/components/ToastProvider"
+import { useFetch } from "@/hooks/useFetch"
+import { useT } from "@/hooks/useI18n"
+import { useLetterEditor } from "@/hooks/useLetterEditor"
+import { useLetterPreview } from "@/hooks/useLetterPreview"
+import { API } from "@/lib/api/endpoints"
+import type { PageDesign } from "@/types/letter"
+import LetterBlockFields from "./_components/LetterBlockFields"
+import LetterBlockList from "./_components/LetterBlockList"
+import LetterToolbar from "./_components/LetterToolbar"
+
+export default function LetterEditorPage() {
+  const t = useT()
+  const router = useRouter()
+  const { showToast } = useToast()
+  const { id } = useParams<{ id: string }>()
+  const editor = useLetterEditor(id)
+  const designs = useFetch<PageDesign[]>(API.settings.letterPageDesigns)
+  const preview = useLetterPreview(id, editor.data, editor.pageDesignId)
+
+  async function save() {
+    const outcome = await editor.save()
+    showToast(outcome.isOk ? t("Letter saved.") : outcome.message || t("Could not save the letter."), outcome.isOk ? "success" : "error")
+  }
+
+  if (editor.isLoading) return <div style={{ padding: 24 }}>{t("Loading…")}</div>
+  if (editor.loadError || !editor.data || !editor.letter) return <div role="alert" style={{ padding: 24 }}>{editor.loadError || t("Could not load the letter.")}</div>
+
+  const variables = editor.letter.variables.map(item => item.key)
+  return (
+    <div style={{ padding: 16 }}>
+      <style>{`.letter-grid{display:grid;grid-template-columns:minmax(260px,300px) minmax(0,1fr) minmax(260px,320px);gap:14px;align-items:start}@media(max-width:1024px){.letter-grid{grid-template-columns:minmax(0,1fr)}}`}</style>
+      <LetterToolbar name={editor.name} isDirty={editor.isDirty} isBusy={editor.isBusy} isActive={editor.isActive} pageDesignId={editor.pageDesignId}
+        designs={designs.data ?? []} onBack={() => router.push("/dashboard/settings/letters")} onName={editor.setName}
+        onActive={editor.setActive} onDesign={editor.setPageDesignId} onSave={save} />
+      <div className="letter-grid">
+        <LetterBlockList blocks={editor.data.blocks} selectedId={editor.selectedId} onSelect={editor.setSelectedId} onAdd={type => editor.addBlock(type)}
+          onMove={editor.moveBlock} onDuplicate={editor.duplicateBlock} onRemove={editor.removeBlock} />
+        <div style={{ background: "var(--surface-v, #f1f2f6)", borderRadius: 12, padding: 12, minHeight: 480 }}>
+          {preview.error ? <div role="alert" style={{ color: "var(--error)", fontSize: 13 }}>{preview.error}</div>
+            : <iframe title={t("Letter preview")} src={preview.url ? `${preview.url}#toolbar=0` : undefined}
+                style={{ width: "100%", height: "calc(100vh - 190px)", minHeight: 520, border: "1px solid var(--outline-v)", borderRadius: 8, background: "#fff", opacity: preview.isLoading ? 0.6 : 1 }} />}
+        </div>
+        <aside className="card" aria-label={t("Properties")} style={{ padding: 16, alignSelf: "start", maxHeight: "calc(100vh - 150px)", overflowY: "auto" }}>
+          {editor.selectedBlock
+            ? <LetterBlockFields block={editor.selectedBlock} variables={variables} onChange={patch => editor.updateProps(editor.selectedBlock?.id ?? "", patch)} />
+            : <div style={{ fontSize: 13, color: "var(--on-variant)" }}>{t("Select a block to edit it.")}</div>}
+        </aside>
+      </div>
+    </div>
+  )
+}

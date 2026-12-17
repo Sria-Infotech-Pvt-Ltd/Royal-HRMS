@@ -16,10 +16,10 @@ afterEach(() => { cleanup(); window.localStorage.clear(); });
 
 describe("settings list", () => {
   it("keeps all seventeen settings and the pages they open", () => {
-    expect(SETTINGS_ITEMS).toHaveLength(17);
+    expect(SETTINGS_ITEMS).toHaveLength(18);
     expect(SETTINGS_ITEMS.find(item => item.id === "leave-policy")?.route).toBe("/dashboard/settings/leave-policy");
     expect(SETTINGS_ITEMS.find(item => item.id === "access")?.route).toBe("/dashboard/settings/access");
-    expect(new Set(SETTINGS_ITEMS.map(item => item.route)).size).toBe(17);
+    expect(new Set(SETTINGS_ITEMS.map(item => item.route)).size).toBe(18);
     expect(SETTINGS_ITEMS.find(item => item.id === "voice-assistant")?.route).toBe("/dashboard/settings/voice-assistant");
   });
   it("finds by every typed word in the name or the description, within a category", () => {
@@ -29,7 +29,7 @@ describe("settings list", () => {
     expect(filterSettings(SETTINGS_ITEMS, "leave types", "all").map(item => item.id)).toEqual(["leave-policy"]);
   });
   it("counts what is left in each category after a search", () => {
-    expect(countByCategory(SETTINGS_ITEMS, "")).toEqual({ all: 17, company: 3, modules: 9, comm: 3, system: 2 });
+    expect(countByCategory(SETTINGS_ITEMS, "")).toEqual({ all: 18, company: 3, modules: 9, comm: 4, system: 2 });
     expect(countByCategory(SETTINGS_ITEMS, "sync").all).toBe(1);
   });
 });
@@ -37,9 +37,9 @@ describe("settings list", () => {
 describe("the Settings page", () => {
   it("shows the four numbers and every setting, grouped under a heading for each category", () => {
     render(<SettingsPage />);
-    expect(screen.getAllByTestId("kpi").map(node => node.textContent)).toEqual(["CONFIGURED:17", "ACCESS SEATS:5", "AUTOMATIONS:—", "AUDIT EVENTS:102"]);
+    expect(screen.getAllByTestId("kpi").map(node => node.textContent)).toEqual(["CONFIGURED:18", "ACCESS SEATS:5", "AUTOMATIONS:—", "AUDIT EVENTS:102"]);
     for (const heading of ["Company", "Modules", "Communication", "System"]) expect(screen.getByRole("heading", { name: heading })).toBeTruthy();
-    expect(screen.getAllByRole("link")).toHaveLength(17);
+    expect(screen.getAllByRole("link")).toHaveLength(18);
     expect(within(screen.getByRole("region", { name: "Modules" })).getAllByRole("link")).toHaveLength(9);
   });
 

@@ -4,7 +4,7 @@ import { useT } from "@/hooks/useI18n"
 import { blockLabel } from "@/lib/emailLayoutBlocks"
 import type { BlockProps, LayoutBlock, LayoutSettings } from "@/types/emailLayout"
 import BlockFields from "./BlockFields"
-import { ColourField, NumberField, ToggleField } from "./fields"
+import { ColourField, NumberField, ToggleField } from "@/components/builder/fields"
 import SettingsFields from "./SettingsFields"
 
 interface Props {

@@ -1,0 +1,64 @@
+export type LetterBlockType = "meta" | "heading" | "paragraph" | "section" | "details" | "table" | "salary_table" | "signature" | "acceptance" | "divider" | "spacer" | "page_break"
+
+export type LetterProps = Record<string, unknown>
+
+export interface LetterBlock {
+  id: string
+  type: LetterBlockType
+  props: LetterProps
+}
+
+export interface LetterData {
+  blocks: LetterBlock[]
+}
+
+export interface LetterSummary {
+  id: string
+  code: string
+  name: string
+  letter_type: string
+  letter_type_label: string
+  is_active: boolean
+  version: number
+  page_design_id: string | null
+  updated_at: string
+}
+
+export interface LetterVariable {
+  key: string
+  label: string
+}
+
+export interface LetterDetail extends LetterSummary {
+  data: LetterData
+  block_types: LetterBlockType[]
+  variables: LetterVariable[]
+}
+
+export interface FooterColumn {
+  title: string
+  lines: string[]
+}
+
+export interface PageDesign {
+  id: string
+  name: string
+  banner_url: string | null
+  banner_height_mm: number
+  banner_first_page_only: boolean
+  footer_url: string | null
+  footer_columns: FooterColumn[]
+  footer_bg: string
+  footer_text: string
+  footer_height_mm: number
+  font: "sans" | "serif"
+  font_size: number
+  margin_side_mm: number
+  show_page_number: boolean
+  is_default: boolean
+}
+
+export interface LetterListPayload {
+  results: LetterSummary[]
+  count: number
+}
