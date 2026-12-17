@@ -8384,4 +8384,6 @@ export const TELUGU: Readonly<Record<string, string>> = {
   "Internship length in months (1 to {max})": "ఇంటర్న్‌షిప్ వ్యవధి నెలల్లో (1 నుండి {max} వరకు)",
   "Enter a whole number of months between 1 and {max}.": "1 నుండి {max} మధ్య పూర్ణ సంఖ్యలో నెలలను నమోదు చేయండి.",
   "No internship period is set for this intern yet.": "ఈ ఇంటర్న్‌కు ఇంకా ఇంటర్న్‌షిప్ కాలం సెట్ చేయలేదు.",
+  "Registered address (from Company settings)": "నమోదిత చిరునామా (కంపెనీ సెట్టింగ్‌ల నుండి)",
+  "Edit in Company settings": "కంపెనీ సెట్టింగ్‌లలో మార్చండి",
 };

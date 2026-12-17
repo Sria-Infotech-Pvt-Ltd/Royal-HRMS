@@ -8384,4 +8384,6 @@ export const ODIA: Readonly<Record<string, string>> = {
   "Internship length in months (1 to {max})": "ଇଣ୍ଟର୍ନସିପ୍ ଅବଧି ମାସରେ (1 ରୁ {max})",
   "Enter a whole number of months between 1 and {max}.": "1 ରୁ {max} ମଧ୍ୟରେ ମାସର ପୂର୍ଣ୍ଣ ସଂଖ୍ୟା ଲେଖନ୍ତୁ।",
   "No internship period is set for this intern yet.": "ଏହି ଇଣ୍ଟର୍ନ ପାଇଁ ଏପର୍ଯ୍ୟନ୍ତ ଇଣ୍ଟର୍ନସିପ୍ ଅବଧି ସ୍ଥିର ହୋଇନାହିଁ।",
+  "Registered address (from Company settings)": "ପଞ୍ଜିକୃତ ଠିକଣା (କମ୍ପାନୀ ସେଟିଂସରୁ)",
+  "Edit in Company settings": "କମ୍ପାନୀ ସେଟିଂସରେ ବଦଳାନ୍ତୁ",
 };

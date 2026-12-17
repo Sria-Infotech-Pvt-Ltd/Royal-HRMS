@@ -3,7 +3,9 @@
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import clientApi from "@/lib/clientApi";
-import { API } from "@/lib/api/endpoints";
+import { API } from "@/lib/api/endpoints"
+import { registeredOfficeAddress } from "@/lib/companyAddress";
+;
 import { buildEmailPreview, type CompanyInfo } from "@/lib/emailPreview";
 import EditTemplateModal from "./_components/EditTemplateModal";
 import BirthdayWishesCard from "./_components/BirthdayWishesCard";
@@ -20,15 +22,11 @@ const FALLBACK_META = { label: "Other", color: "var(--on-variant)", icon: "ti-ta
 interface BrandingForm {
   company_name:   string;
   website:        string;
-  address:        string;
-  city:           string;
-  state:          string;
-  pin_code:       string;
   official_phone: string;
 }
 
 const EMPTY_BRANDING: BrandingForm = {
-  company_name: "", website: "", address: "", city: "", state: "", pin_code: "", official_phone: "",
+  company_name: "", website: "", official_phone: "",
 };
 
 export default function EmailTemplatesPage() {
@@ -70,10 +68,6 @@ export default function EmailTemplatesPage() {
         setBrandingForm({
           company_name:   data.company_name   ?? "",
           website:        data.website        ?? "",
-          address:        data.address        ?? "",
-          city:           data.city           ?? "",
-          state:          data.state          ?? "",
-          pin_code:       data.pin_code       ?? "",
           official_phone: data.official_phone ?? "",
         });
       }
@@ -117,10 +111,6 @@ export default function EmailTemplatesPage() {
       const fd = new FormData();
       fd.append("company_name",   brandingForm.company_name);
       fd.append("website",        brandingForm.website);
-      fd.append("address",        brandingForm.address);
-      fd.append("city",           brandingForm.city);
-      fd.append("state",          brandingForm.state);
-      fd.append("pin_code",       brandingForm.pin_code);
       fd.append("official_phone", brandingForm.official_phone);
       if (logoFile) fd.append("logo", logoFile, logoFile.name);
 
@@ -131,10 +121,6 @@ export default function EmailTemplatesPage() {
         setBrandingForm({
           company_name:   updated.company_name   ?? "",
           website:        updated.website        ?? "",
-          address:        updated.address        ?? "",
-          city:           updated.city           ?? "",
-          state:          updated.state          ?? "",
-          pin_code:       updated.pin_code       ?? "",
           official_phone: updated.official_phone ?? "",
         });
       }
@@ -165,17 +151,13 @@ export default function EmailTemplatesPage() {
       setBrandingForm({
         company_name:   company.company_name   ?? "",
         website:        company.website        ?? "",
-        address:        company.address        ?? "",
-        city:           company.city           ?? "",
-        state:          company.state          ?? "",
-        pin_code:       company.pin_code       ?? "",
         official_phone: company.official_phone ?? "",
       });
     }
   }
 
   // Derived footer text (mirrors emailPreview.ts)
-  const footerAddr   = [company?.address, company?.city, company?.state, company?.pin_code].filter(Boolean).join(", ");
+  const footerAddr   = registeredOfficeAddress(company);
   const footerParts  = [footerAddr, company?.website].filter(Boolean);
   const footerText   = footerParts.join("  |  ") || company?.company_name || "—";
   const currentLogo  = logoPreview ?? company?.logo_url ?? company?.logo ?? "";
@@ -366,10 +348,6 @@ export default function EmailTemplatesPage() {
                 ["company_name",   "Company Name",   "text"],
                 ["website",        "Website URL",    "text"],
                 ["official_phone", "Phone",          "tel"],
-                ["address",        "Address",        "text"],
-                ["city",           "City",           "text"],
-                ["state",          "State",          "text"],
-                ["pin_code",       "PIN Code",       "text"],
               ] as [keyof BrandingForm, string, string][]).map(([field, label, type]) => (
                 <div key={field}>
                   <label style={{ fontSize: 12, fontWeight: 500, color: "var(--on-variant)", display: "block", marginBottom: 5 }}>{t(label)}</label>
@@ -382,6 +360,17 @@ export default function EmailTemplatesPage() {
                   />
                 </div>
               ))}
+            </div>
+
+            {/* The footer address is the company's registered office: it is changed in Settings > Company, never here. */}
+            <div style={{ marginTop: 16 }}>
+              <label style={{ fontSize: 12, fontWeight: 500, color: "var(--on-variant)", display: "block", marginBottom: 5 }}>{t("Registered address (from Company settings)")}</label>
+              <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, flexWrap: "wrap", fontSize: 13 }}>
+                <span>{footerAddr || "—"}</span>
+                <button className="btn btn-ghost btn-sm" onClick={() => router.push("/dashboard/settings/company")} suppressHydrationWarning>
+                  {t("Edit in Company settings")}
+                </button>
+              </div>
             </div>
 
             <div style={{ display: "flex", gap: 8, marginTop: 18, justifyContent: "flex-end" }}>

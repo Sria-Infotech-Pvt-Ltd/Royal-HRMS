@@ -21,7 +21,7 @@ describe("shouldShowBackButton", () => {
   });
 
   it("is off on every Settings sub-page that draws its own Back, but on for the Settings home and Leave credit rules", () => {
-    for (const path of ["/dashboard/settings/audit", "/dashboard/settings/smtp", "/dashboard/settings/company", "/dashboard/settings/leave-policy"]) {
+    for (const path of ["/dashboard/settings/audit", "/dashboard/settings/smtp", "/dashboard/settings/email-design", "/dashboard/settings/company", "/dashboard/settings/leave-policy"]) {
       expect(shouldShowBackButton(path), path).toBe(false);
     }
     for (const path of ["/dashboard/settings", "/dashboard/settings/leave-credit-rules"]) {

@@ -8384,4 +8384,6 @@ export const MALAYALAM: Readonly<Record<string, string>> = {
   "Internship length in months (1 to {max})": "ഇന്റേൺഷിപ്പ് കാലാവധി മാസങ്ങളിൽ (1 മുതൽ {max} വരെ)",
   "Enter a whole number of months between 1 and {max}.": "1 മുതൽ {max} വരെയുള്ള പൂർണ്ണസംഖ്യയായി മാസങ്ങൾ നൽകുക.",
   "No internship period is set for this intern yet.": "ഈ ഇന്റേണിന് ഇതുവരെ ഇന്റേൺഷിപ്പ് കാലാവധി നിശ്ചയിച്ചിട്ടില്ല.",
+  "Registered address (from Company settings)": "രജിസ്റ്റർ ചെയ്ത വിലാസം (കമ്പനി ക്രമീകരണങ്ങളിൽ നിന്ന്)",
+  "Edit in Company settings": "കമ്പനി ക്രമീകരണങ്ങളിൽ മാറ്റുക",
 };

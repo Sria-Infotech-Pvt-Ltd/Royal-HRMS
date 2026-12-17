@@ -8384,4 +8384,6 @@ export const GUJARATI: Readonly<Record<string, string>> = {
   "Internship length in months (1 to {max})": "ઇન્ટર્નશિપની અવધિ મહિનામાં (1 થી {max})",
   "Enter a whole number of months between 1 and {max}.": "1 થી {max} વચ્ચે મહિનાઓની પૂર્ણ સંખ્યા દાખલ કરો.",
   "No internship period is set for this intern yet.": "આ ઇન્ટર્ન માટે હજુ ઇન્ટર્નશિપ અવધિ નક્કી કરી નથી.",
+  "Registered address (from Company settings)": "નોંધાયેલ સરનામું (કંપની સેટિંગ્સમાંથી)",
+  "Edit in Company settings": "કંપની સેટિંગ્સમાં બદલો",
 };

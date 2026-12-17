@@ -7817,3 +7817,8 @@ Still open: legal review of consent v3 wording; security sign-off for head-turn-
 - Convert (`.../internship/convert/`): intern becomes Permanent on probation, emails the offer letter + completion letter. End (`.../internship/end/`): emails the completion letter + termination letter; the account is NOT deactivated (use Separation for that). Each letter is sent on its own; a failure is reported and logged, never marked sent.
 - Letters are editable email templates `internship_offer_letter`, `internship_completion_letter`, `internship_employment_offer`, `internship_termination_letter`. Code: `services_internship.py`, `views/internship.py`, `tests_internship.py`; frontend `InternshipBanner`, `InternshipPeriodControl`, `hooks/useInternship.ts`.
 - Not done: employee code does not change on conversion (Intern -> Permanent keeps the same ID); letters are email text only, no PDF; wording needs HR/legal review; translations in `needsReview.ts` ("internship").
+
+## Email footer address + Email Design Back (2026-12-17)
+- Footer address of every mail = the Company's REGISTERED office (Settings > Company), one line, each place once (`utils.registered_office_address`, mirrored by `frontend/lib/companyAddress.ts`). The communication address is never used.
+- Settings > Email Templates > "Email Header & Footer" no longer edits address/city/state/PIN (it was a second way to change the registered address); it shows the address read-only with a button to Company settings. Logo, name, website, phone stay editable there.
+- Email Design now draws its own Back button (to Settings) like the other Settings pages, instead of the shared history-based one.

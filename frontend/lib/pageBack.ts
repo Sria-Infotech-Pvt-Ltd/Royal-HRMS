@@ -22,6 +22,7 @@ const OWN_BACK_PREFIXES = [
   "/dashboard/settings/attendance-config",
   "/dashboard/settings/audit",
   "/dashboard/settings/company",
+  "/dashboard/settings/email-design",
   "/dashboard/settings/email-templates",
   "/dashboard/settings/employee-code",
   "/dashboard/settings/holiday-calendar",

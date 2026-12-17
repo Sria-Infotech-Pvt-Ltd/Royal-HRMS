@@ -8384,4 +8384,6 @@ export const URDU: Readonly<Record<string, string>> = {
   "Internship length in months (1 to {max})": "انٹرن شپ کی مدت مہینوں میں (1 سے {max})",
   "Enter a whole number of months between 1 and {max}.": "1 سے {max} کے درمیان مہینوں کی پوری تعداد درج کریں۔",
   "No internship period is set for this intern yet.": "اس انٹرن کے لیے ابھی انٹرن شپ کی مدت مقرر نہیں کی گئی۔",
+  "Registered address (from Company settings)": "رجسٹرڈ پتہ (کمپنی کی ترتیبات سے)",
+  "Edit in Company settings": "کمپنی کی ترتیبات میں تبدیل کریں",
 };

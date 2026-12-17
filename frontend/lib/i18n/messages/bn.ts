@@ -8384,4 +8384,6 @@ export const BENGALI: Readonly<Record<string, string>> = {
   "Internship length in months (1 to {max})": "ইন্টার্নশিপের সময়কাল মাসে (১ থেকে {max})",
   "Enter a whole number of months between 1 and {max}.": "১ থেকে {max}-এর মধ্যে মাসের একটি পূর্ণসংখ্যা লিখুন।",
   "No internship period is set for this intern yet.": "এই ইন্টার্নের জন্য এখনও ইন্টার্নশিপের সময়কাল ঠিক করা হয়নি।",
+  "Registered address (from Company settings)": "নিবন্ধিত ঠিকানা (কোম্পানি সেটিংস থেকে)",
+  "Edit in Company settings": "কোম্পানি সেটিংসে পরিবর্তন করুন",
 };

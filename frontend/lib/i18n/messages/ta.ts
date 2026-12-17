@@ -8384,4 +8384,6 @@ export const TAMIL: Readonly<Record<string, string>> = {
   "Internship length in months (1 to {max})": "இன்டர்ன்ஷிப் காலம் மாதங்களில் (1 முதல் {max} வரை)",
   "Enter a whole number of months between 1 and {max}.": "1 முதல் {max} வரை முழு எண்ணாக மாதங்களை உள்ளிடவும்.",
   "No internship period is set for this intern yet.": "இந்த இன்டர்னுக்கு இன்டர்ன்ஷிப் காலம் இன்னும் அமைக்கப்படவில்லை.",
+  "Registered address (from Company settings)": "பதிவு செய்யப்பட்ட முகவரி (நிறுவன அமைப்புகளிலிருந்து)",
+  "Edit in Company settings": "நிறுவன அமைப்புகளில் மாற்றவும்",
 };

@@ -6,6 +6,8 @@ export const NEEDS_REVIEW: Record<string, { drafted: string; texts: string[] }> 
   "internship": {
     drafted: "2026-12-17",
     texts: [
+    "Registered address (from Company settings)",
+    "Edit in Company settings",
     "Ending soon",
     "Convert to employee",
     "End internship",

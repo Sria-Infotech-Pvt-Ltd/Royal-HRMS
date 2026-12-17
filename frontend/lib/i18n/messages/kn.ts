@@ -8384,4 +8384,6 @@ export const KANNADA: Readonly<Record<string, string>> = {
   "Internship length in months (1 to {max})": "ಇಂಟರ್ನ್‌ಶಿಪ್ ಅವಧಿ ತಿಂಗಳುಗಳಲ್ಲಿ (1 ರಿಂದ {max})",
   "Enter a whole number of months between 1 and {max}.": "1 ರಿಂದ {max} ನಡುವಿನ ಪೂರ್ಣ ಸಂಖ್ಯೆಯ ತಿಂಗಳುಗಳನ್ನು ನಮೂದಿಸಿ.",
   "No internship period is set for this intern yet.": "ಈ ಇಂಟರ್ನ್‌ಗೆ ಇನ್ನೂ ಇಂಟರ್ನ್‌ಶಿಪ್ ಅವಧಿ ಹೊಂದಿಸಿಲ್ಲ.",
+  "Registered address (from Company settings)": "ನೋಂದಾಯಿತ ವಿಳಾಸ (ಕಂಪನಿ ಸೆಟ್ಟಿಂಗ್‌ಗಳಿಂದ)",
+  "Edit in Company settings": "ಕಂಪನಿ ಸೆಟ್ಟಿಂಗ್‌ಗಳಲ್ಲಿ ಬದಲಿಸಿ",
 };

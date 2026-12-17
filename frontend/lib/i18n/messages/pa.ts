@@ -8384,4 +8384,6 @@ export const PUNJABI: Readonly<Record<string, string>> = {
   "Internship length in months (1 to {max})": "ਇੰਟਰਨਸ਼ਿਪ ਦੀ ਮਿਆਦ ਮਹੀਨਿਆਂ ਵਿੱਚ (1 ਤੋਂ {max})",
   "Enter a whole number of months between 1 and {max}.": "1 ਤੋਂ {max} ਵਿਚਕਾਰ ਮਹੀਨਿਆਂ ਦੀ ਪੂਰੀ ਸੰਖਿਆ ਦਰਜ ਕਰੋ।",
   "No internship period is set for this intern yet.": "ਇਸ ਇੰਟਰਨ ਲਈ ਹਾਲੇ ਇੰਟਰਨਸ਼ਿਪ ਦੀ ਮਿਆਦ ਤੈਅ ਨਹੀਂ ਕੀਤੀ ਗਈ।",
+  "Registered address (from Company settings)": "ਰਜਿਸਟਰਡ ਪਤਾ (ਕੰਪਨੀ ਸੈਟਿੰਗਾਂ ਤੋਂ)",
+  "Edit in Company settings": "ਕੰਪਨੀ ਸੈਟਿੰਗਾਂ ਵਿੱਚ ਬਦਲੋ",
 };

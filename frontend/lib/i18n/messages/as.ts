@@ -8384,4 +8384,6 @@ export const ASSAMESE: Readonly<Record<string, string>> = {
   "Internship length in months (1 to {max})": "ইণ্টাৰ্নশ্বিপৰ সময়সীমা মাহত (1 ৰ পৰা {max})",
   "Enter a whole number of months between 1 and {max}.": "1 ৰ পৰা {max}ৰ ভিতৰত মাহৰ এটা পূৰ্ণ সংখ্যা লিখক।",
   "No internship period is set for this intern yet.": "এই ইণ্টাৰ্নৰ বাবে এতিয়াও ইণ্টাৰ্নশ্বিপৰ সময়সীমা নিৰ্ধাৰণ কৰা হোৱা নাই।",
+  "Registered address (from Company settings)": "পঞ্জীয়নভুক্ত ঠিকনা (কোম্পানী ছেটিংছৰ পৰা)",
+  "Edit in Company settings": "কোম্পানী ছেটিংছত সলনি কৰক",
 };

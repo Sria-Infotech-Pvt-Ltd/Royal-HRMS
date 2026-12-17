@@ -1,5 +1,6 @@
 "use client"
 
+import { useRouter } from "next/navigation"
 import LoadingState from "@/components/LoadingState"
 import { useToast } from "@/components/ToastProvider"
 import { useT } from "@/hooks/useI18n"
@@ -9,6 +10,7 @@ import EmailDesignPreview from "./_components/EmailDesignPreview"
 
 export default function EmailDesignPage() {
   const t = useT()
+  const router = useRouter()
   const { showToast } = useToast()
   const design = useEmailDesign()
 
@@ -23,6 +25,11 @@ export default function EmailDesignPage() {
         <div>
           <div className="page-title">{t("Email Design")}</div>
           <div className="page-sub">{t("Choose how every outgoing email looks. Your company logo, name and address are added automatically.")}</div>
+        </div>
+        <div className="page-actions">
+          <button className="btn btn-ghost" onClick={() => router.push("/dashboard/settings")}>
+            <i className="ti ti-arrow-left" /> {t("Back")}
+          </button>
         </div>
       </div>
       {design.isLoading && <LoadingState label={t("Loading the email design…")} fullHeight />}

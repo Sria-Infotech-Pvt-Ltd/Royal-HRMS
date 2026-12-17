@@ -8384,4 +8384,6 @@ export const MARATHI: Readonly<Record<string, string>> = {
   "Internship length in months (1 to {max})": "इंटर्नशिपचा कालावधी महिन्यांत (1 ते {max})",
   "Enter a whole number of months between 1 and {max}.": "1 ते {max} दरम्यानची महिन्यांची पूर्ण संख्या टाका.",
   "No internship period is set for this intern yet.": "या इंटर्नसाठी अजून इंटर्नशिप कालावधी ठरवलेला नाही.",
+  "Registered address (from Company settings)": "नोंदणीकृत पत्ता (कंपनी सेटिंग्जमधून)",
+  "Edit in Company settings": "कंपनी सेटिंग्जमध्ये बदला",
 };

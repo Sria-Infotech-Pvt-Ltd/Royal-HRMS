@@ -352,6 +352,21 @@ def send_test_email(recipient_email: str, smtp_config: dict) -> None:
     msg.send(fail_silently=False)
 
 
+def registered_office_address(company) -> str:
+    """The company's registered office on one line, for the footer of every email: Settings > Company address, city, state and PIN.
+    Split at commas first so a place typed into two fields prints once ("Hyderabad, Telangana" + city "Hyderabad" gives one
+    "Hyderabad"). Never the communication address: the footer always shows the registered office."""
+    seen: set[str] = set()
+    parts: list[str] = []
+    for field in (company.address, company.city, company.state, company.pin_code):
+        for token in (field or '').split(','):
+            text = token.strip()
+            if text and text.lower() not in seen:
+                seen.add(text.lower())
+                parts.append(text)
+    return ', '.join(parts)
+
+
 def _get_company_branding() -> tuple[str, str, str, str]:
     """Return (company_name, logo_url, website, address) from the singleton Company row."""
     from apps.accounts.models import Company  # avoid circular import
@@ -363,10 +378,7 @@ def _get_company_branding() -> tuple[str, str, str, str]:
     company_name = company.company_name
     logo_url     = company.logo.url if company.logo else ''
     website      = company.website
-    address      = ', '.join(
-        p for p in [company.address, company.city, company.state, company.pin_code] if p
-    )
-    return company_name, logo_url, website, address
+    return company_name, logo_url, website, registered_office_address(company)
 
 
 def _company_email_wrapper(body: str, company_name: str, logo_url: str,
