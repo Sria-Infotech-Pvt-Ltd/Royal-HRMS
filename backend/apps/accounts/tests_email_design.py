@@ -178,3 +178,62 @@ class EmailShellPreviewTests(TestCase):
     def test_it_needs_a_signed_in_user_and_a_text_body(self):
         self.assertEqual(APIClient().post('/api/settings/email-templates/shell-preview/', {'body': 'x'}, format='json').status_code, 401)
         self.assertEqual(self.client.post('/api/settings/email-templates/shell-preview/', {'body': 5}, format='json').status_code, 400)
+
+
+class EmailHeaderOptionsTests(TestCase):
+    """Logo position and size, header style, company name beside the logo, and the divider."""
+
+    LOGO = 'https://example.com/logo.png'
+
+    def header(self, **options) -> str:
+        from apps.accounts.email_layouts import DesignTheme, _header
+        return _header('Test Co', self.LOGO, DesignTheme(**options))
+
+    def test_the_default_header_is_unchanged_in_spirit_left_medium_white(self):
+        html = self.header()
+        self.assertIn('align="left"', html)
+        self.assertIn('height="40"', html)
+        self.assertIn('background:#ffffff', html)
+        self.assertNotIn('border-bottom', html)
+
+    def test_position_follows_the_choice_and_falls_back_to_left(self):
+        self.assertIn('align="center"', self.header(logo_position='center'))
+        self.assertIn('text-align:right', self.header(logo_position='right'))
+        self.assertIn('align="left"', self.header(logo_position='diagonal'))
+
+    def test_size_changes_the_logo_height(self):
+        self.assertIn('height="32"', self.header(logo_size='small'))
+        self.assertIn('height="56"', self.header(logo_size='large'))
+
+    def test_a_coloured_header_puts_the_logo_on_a_white_chip_with_light_text(self):
+        html = self.header(header_style='accent', accent='#c2410c', show_company_name=True)
+        self.assertIn('background:#c2410c', html)
+        self.assertIn('border-radius:10px', html)
+        self.assertIn('color:#ffffff', html)
+
+    def test_company_name_beside_the_logo_and_the_divider_are_optional(self):
+        self.assertNotIn('>Test Co</span>', self.header())
+        self.assertIn('>Test Co</span>', self.header(show_company_name=True))
+        self.assertIn('border-bottom:1px solid', self.header(show_header_divider=True))
+
+    def test_without_a_logo_the_name_is_shown_in_the_chosen_position(self):
+        from apps.accounts.email_layouts import DesignTheme, _header
+        html = _header('Test Co', '', DesignTheme(logo_position='center'))
+        self.assertIn('>Test Co</span>', html)
+        self.assertIn('align="center"', html)
+
+    def test_options_save_validate_and_reach_the_preview(self):
+        admin = make_user('hdr_admin@example.com', employee_id='HA1', role=make_role('hdr_admin', permission_codenames=['settings.edit']))
+        client = APIClient()
+        client.force_authenticate(user=admin)
+        bad = client.put(reverse('email-design'), {**DRAFT, 'logo_position': 'diagonal'}, format='json')
+        self.assertEqual(bad.status_code, 400)
+        good = {**DRAFT, 'logo_position': 'center', 'logo_size': 'large', 'header_style': 'dark', 'show_company_name': True, 'show_header_divider': True}
+        self.assertEqual(client.put(reverse('email-design'), good, format='json').status_code, 200)
+        row = EmailDesign.objects.first()
+        self.assertEqual((row.logo_position, row.logo_size, row.header_style, row.show_company_name, row.show_header_divider),
+                         ('center', 'large', 'dark', True, True))
+        self.assertEqual(load_theme().logo_position, 'center')
+        preview = client.post(reverse('email-design-preview'), good, format='json')
+        self.assertEqual(preview.status_code, 200)
+        self.assertIn('align="center"', preview.data['data']['html'])

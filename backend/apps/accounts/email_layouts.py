@@ -18,6 +18,10 @@ FONT = "-apple-system,'Segoe UI',Roboto,'Helvetica Neue',Arial,sans-serif"
 DEFAULT_FOOTER_NOTE = 'This is an automated message. It may contain confidential information meant only for the person it was sent to.'
 HEX_COLOR = re.compile(r'^#[0-9a-fA-F]{6}$')
 
+LOGO_POSITIONS = ('left', 'center', 'right')
+LOGO_SIZES = {'small': (32, 140), 'medium': (40, 200), 'large': (56, 260)}   # height, max width in px
+HEADER_STYLES = ('white', 'tinted', 'accent', 'dark')
+
 
 @dataclass(frozen=True)
 class DesignTheme:
@@ -26,6 +30,11 @@ class DesignTheme:
     hero: str = BRAND_DARK
     show_band: bool = True
     footer_note: str = ''
+    logo_position: str = 'left'          # left | center | right
+    logo_size: str = 'medium'            # small | medium | large
+    header_style: str = 'white'          # white | tinted | accent | dark
+    show_company_name: bool = False      # company name beside the logo
+    show_header_divider: bool = False    # thin line under the header
 
 
 DEFAULT_THEME = DesignTheme()
@@ -85,12 +94,43 @@ def email_callout(text: str, tone: str = 'info', accent: str = BRAND, tint: str 
     )
 
 
-def _header(company_name: str, logo_url: str) -> str:
+def _header_background(theme: DesignTheme) -> tuple[str, str]:
+    """(background colour, text colour on it) for the chosen header style."""
+    if theme.header_style == 'accent':
+        return theme.accent, '#ffffff'
+    if theme.header_style == 'dark':
+        return theme.hero, '#ffffff'
+    if theme.header_style == 'tinted':
+        return _lighten(theme.accent, 0.92), BRAND_DARK
+    return '#ffffff', BRAND_DARK
+
+
+def _logo_image(company_name: str, logo_url: str, theme: DesignTheme, on_colour: bool) -> str:
+    height, max_width = LOGO_SIZES.get(theme.logo_size, LOGO_SIZES['medium'])
+    image = (f'<img src="{escape(logo_url, quote=True)}" alt="{escape(company_name)}" height="{height}" '
+             f'style="display:block;height:{height}px;max-width:{max_width}px;border:0;" />')
+    if not on_colour:
+        return image
+    # On a coloured header the logo sits on a white chip, so a dark or non-transparent logo stays readable.
+    return f'<table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr><td bgcolor="#ffffff" style="background:#ffffff;border-radius:10px;padding:6px 10px;">{image}</td></tr></table>'
+
+
+def _header(company_name: str, logo_url: str, theme: DesignTheme = DEFAULT_THEME) -> str:
+    background, text = _header_background(theme)
+    on_colour = theme.header_style in ('accent', 'dark')
+    name_html = (f'<span style="font-size:{18 if logo_url else 20}px;font-weight:700;letter-spacing:-0.2px;color:{text};">'
+                 f'{escape(company_name)}</span>')
+    cells = []
     if logo_url:
-        brand = f'<img src="{escape(logo_url, quote=True)}" alt="{escape(company_name)}" height="40" style="display:block;height:40px;max-width:200px;border:0;" />'
+        cells.append(f'<td valign="middle">{_logo_image(company_name, logo_url, theme, on_colour)}</td>')
+        if theme.show_company_name:
+            cells.append(f'<td valign="middle" style="padding-left:12px;">{name_html}</td>')
     else:
-        brand = f'<span style="font-size:20px;font-weight:700;letter-spacing:-0.2px;color:{BRAND_DARK};">{escape(company_name)}</span>'
-    return f'<tr><td style="padding:26px 40px 22px;">{brand}</td></tr>'
+        cells.append(f'<td valign="middle">{name_html}</td>')
+    position = theme.logo_position if theme.logo_position in LOGO_POSITIONS else 'left'
+    border = f'border-bottom:1px solid {LINE};' if theme.show_header_divider else ''
+    return (f'<tr><td align="{position}" bgcolor="{background}" style="background:{background};{border}padding:26px 40px 22px;text-align:{position};">'
+            f'<table role="presentation" align="{position}" cellpadding="0" cellspacing="0" border="0"><tr>{"".join(cells)}</tr></table></td></tr>')
 
 
 def _hero(heading: str, theme: DesignTheme) -> str:
@@ -130,7 +170,7 @@ def premium_email_wrapper(body: str, company_name: str, logo_url: str, website: 
   <table role="presentation" width="600" cellpadding="0" cellspacing="0" border="0" bgcolor="#ffffff"
          style="width:100%;max-width:600px;background:#ffffff;border-radius:16px;overflow:hidden;box-shadow:0 8px 30px rgba(30,27,75,0.10);">
     <tr><td height="6" bgcolor="{theme.accent}" style="height:6px;line-height:6px;font-size:6px;background:{theme.accent};background-image:linear-gradient(90deg,{theme.accent} 0%,{_lighten(theme.accent)} 100%);">&nbsp;</td></tr>
-    {_header(name, logo_url)}
+    {_header(name, logo_url, theme)}
     {_hero(heading, theme)}
     <tr><td style="padding:34px 40px 30px;font-family:{FONT};font-size:15px;line-height:1.7;color:{INK};">{_style_bare_tags(body, theme.accent)}</td></tr>
     {_footer(name, website, address, theme.footer_note)}

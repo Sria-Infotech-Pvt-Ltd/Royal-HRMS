@@ -8,7 +8,10 @@ import type { EmailDesign, EmailDesignDraft, EmailDesignPreviewResult } from "@/
 const PREVIEW_DELAY_MS = 300
 const HEX_COLOR = /^#[0-9a-fA-F]{6}$/
 export const FOOTER_NOTE_MAX = 300
-export const BUILT_IN_DESIGN: EmailDesignDraft = { accent_color: "#4f46e5", hero_color: "#1e1b4b", show_title_band: true, footer_note: "" }
+export const BUILT_IN_DESIGN: EmailDesignDraft = {
+  accent_color: "#4f46e5", hero_color: "#1e1b4b", show_title_band: true, footer_note: "",
+  logo_position: "left", logo_size: "medium", header_style: "white", show_company_name: false, show_header_divider: false,
+}
 
 export interface TemplateOption { id: number; label: string }
 
@@ -31,7 +34,12 @@ function listTemplateOptions(raw: unknown): TemplateOption[] {
 }
 
 function toDraft(saved: EmailDesign): EmailDesignDraft {
-  return { accent_color: saved.accent_color, hero_color: saved.hero_color, show_title_band: saved.show_title_band, footer_note: saved.footer_note }
+  return {
+    accent_color: saved.accent_color, hero_color: saved.hero_color, show_title_band: saved.show_title_band, footer_note: saved.footer_note,
+    logo_position: saved.logo_position ?? BUILT_IN_DESIGN.logo_position, logo_size: saved.logo_size ?? BUILT_IN_DESIGN.logo_size,
+    header_style: saved.header_style ?? BUILT_IN_DESIGN.header_style, show_company_name: saved.show_company_name ?? false,
+    show_header_divider: saved.show_header_divider ?? false,
+  }
 }
 
 /**

@@ -6,6 +6,17 @@ export const NEEDS_REVIEW: Record<string, { drafted: string; texts: string[] }> 
   "internship": {
     drafted: "2026-12-17",
     texts: [
+    "Logo position",
+    "Logo size",
+    "Left",
+    "Centre",
+    "Right",
+    "Large",
+    "White",
+    "Soft tint",
+    "Header style",
+    "Show the company name next to the logo",
+    "Show a line under the header",
     "Customize emails, their look (colours, title band, footer) and birthday wishes",
     "Registered address (from Company settings)",
     "Edit in Company settings",

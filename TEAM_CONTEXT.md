@@ -7839,3 +7839,7 @@ Still open: legal review of consent v3 wording; security sign-off for head-turn-
 ## Email Design merged into Email Templates (2026-12-17)
 - Settings now has ONE card, "Email Templates", with two tabs: Templates (the wording of each email) and Email Design (colours, title band, footer note + live preview). `?tab=design` opens the second tab.
 - `/dashboard/settings/email-design` is now only a redirect to that tab (old links keep working). The editor is `email-design/_components/EmailDesignPanel.tsx`; the Settings card list has 17 entries again.
+
+## Email Design: header options (2026-12-17)
+- New options in Settings > Email Templates > Email Design tab: logo position (left/centre/right), logo size (small/medium/large), header style (white / soft tint / accent / dark), company name beside the logo, divider line under the header. Stored on `EmailDesign` (migration 0236; applied to hrms_dev), drawn by `email_layouts._header`, used by every sent mail, preview and test mail.
+- On an accent or dark header the logo sits on a white chip so a dark or non-transparent logo stays readable. Translations for the new labels are machine-drafted (needsReview "internship" group).

@@ -1379,6 +1379,12 @@ class EmailDesign(models.Model):
     hero_color   = models.CharField(max_length=7, default='#1e1b4b', help_text='Dark start colour of the title band, as #rrggbb.')
     show_title_band = models.BooleanField(default=True)
     footer_note  = models.CharField(max_length=300, blank=True, default='')
+    # Header: where the logo sits, how big it is, what the header is coloured, and two extras. See email_layouts.
+    logo_position       = models.CharField(max_length=10, default='left')
+    logo_size           = models.CharField(max_length=10, default='medium')
+    header_style        = models.CharField(max_length=10, default='white')
+    show_company_name   = models.BooleanField(default=False)
+    show_header_divider = models.BooleanField(default=False)
     created_at   = models.DateTimeField(auto_now_add=True)
     updated_at   = models.DateTimeField(auto_now=True)
     updated_by   = models.ForeignKey(

@@ -3,6 +3,7 @@
 import { useT } from "@/hooks/useI18n"
 import { FOOTER_NOTE_MAX, type TemplateOption } from "@/hooks/useEmailDesign"
 import type { EmailDesignDraft } from "@/types/emailDesign"
+import EmailDesignHeaderOptions from "./EmailDesignHeaderOptions"
 
 interface EmailDesignFormProps {
   draft: EmailDesignDraft
@@ -45,6 +46,7 @@ export default function EmailDesignForm(props: EmailDesignFormProps) {
   const { draft, onChange } = props
   return (
     <section className="card" aria-label={t("Design")} style={{ padding: 20, display: "grid", gap: 6, alignContent: "start" }}>
+      <EmailDesignHeaderOptions draft={draft} onChange={onChange} />
       <ColourField label={t("Accent colour")} hint={t("Buttons, links and highlights.")} value={draft.accent_color} onChange={value => onChange({ accent_color: value })} />
       <ColourField label={t("Title band colour")} hint={t("The dark start colour of the title band.")} value={draft.hero_color} onChange={value => onChange({ hero_color: value })} />
       <label style={{ display: "flex", alignItems: "center", gap: 10, fontSize: 14, margin: "6px 0 10px" }}>
