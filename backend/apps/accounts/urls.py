@@ -15,6 +15,10 @@ from apps.accounts.views.email_shell_preview import EmailShellPreviewView
 from apps.accounts.views.email_layout import (
     EmailLayoutPreviewView, EmailLayoutVersionDetailView, EmailLayoutVersionsView, EmailLayoutView,
 )
+from apps.accounts.views.letter_page_designs import PageDesignDetailView, PageDesignImageView, PageDesignListView
+from apps.accounts.views.letters import (
+    LetterDuplicateView, LetterPreviewView, LetterTemplateDetailView, LetterTemplateListView, LetterVersionDetailView, LetterVersionsView,
+)
 from apps.accounts.views.internship import (
     InternshipAttentionListView, InternshipConvertView, InternshipEndView, InternshipPeriodView,
 )
@@ -427,6 +431,16 @@ urlpatterns = [
     path('settings/email-templates/<int:pk>/layout/versions/', EmailLayoutVersionsView.as_view(), name='email-layout-versions'),
     path('settings/email-templates/<int:pk>/layout/versions/<int:number>/', EmailLayoutVersionDetailView.as_view(), name='email-layout-version'),
     path('settings/email-templates/<int:pk>/layout/versions/<int:number>/restore/', EmailLayoutVersionDetailView.as_view(), name='email-layout-version-restore'),
+    path('settings/letters/templates/',                 LetterTemplateListView.as_view(),      name='letter-templates'),
+    path('settings/letters/templates/<uuid:pk>/',       LetterTemplateDetailView.as_view(),    name='letter-template'),
+    path('settings/letters/templates/<uuid:pk>/duplicate/', LetterDuplicateView.as_view(),     name='letter-template-duplicate'),
+    path('settings/letters/templates/<uuid:pk>/versions/', LetterVersionsView.as_view(),       name='letter-template-versions'),
+    path('settings/letters/templates/<uuid:pk>/versions/<int:number>/', LetterVersionDetailView.as_view(), name='letter-template-version'),
+    path('settings/letters/templates/<uuid:pk>/versions/<int:number>/restore/', LetterVersionDetailView.as_view(), name='letter-template-version-restore'),
+    path('settings/letters/preview/',                   LetterPreviewView.as_view(),           name='letter-preview'),
+    path('settings/letters/page-designs/',              PageDesignListView.as_view(),          name='letter-page-designs'),
+    path('settings/letters/page-designs/<uuid:pk>/',    PageDesignDetailView.as_view(),        name='letter-page-design'),
+    path('settings/letters/page-designs/<uuid:pk>/image/', PageDesignImageView.as_view(),      name='letter-page-design-image'),
     path('settings/email-templates/shell-preview/',     EmailShellPreviewView.as_view(),       name='email-template-shell-preview'),
     path('settings/email-templates/resolve-context/',   ResolveTemplateVariablesView.as_view(), name='email-template-resolve-context'),
     path('settings/email-design/',                      EmailDesignView.as_view(),             name='email-design'),

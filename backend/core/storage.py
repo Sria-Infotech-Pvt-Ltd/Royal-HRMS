@@ -255,3 +255,8 @@ def company_logo_upload_path(instance, filename) -> str:
     # Same reasoning as profile_photo_upload_path — a company logo is
     # intentionally public (shown pre-login) via PublicCompanyBrandingView.
     return f'company/{filename}'
+
+
+def letter_page_image_upload_path(instance, filename) -> str:
+    # The banner and footer band printed on every letter page. They are company branding (not personal data), like the company logo.
+    return f'letters/{filename}'

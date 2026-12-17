@@ -3235,3 +3235,6 @@ from .models_import_job import EmployeeImportJob, EmployeeImportJobError  # noqa
 
 # A template's own block-built email design, and its saved versions (additive) — see models_email_layout.py.
 from .models_email_layout import EmailLayout, EmailLayoutVersion  # noqa: E402,F401
+
+# PDF letters: page designs, letter templates and their versions (additive) — see models_letter.py.
+from .models_letter import LetterPageDesign, LetterTemplate, LetterTemplateVersion  # noqa: E402,F401
