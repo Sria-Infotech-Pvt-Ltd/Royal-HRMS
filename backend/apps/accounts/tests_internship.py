@@ -118,6 +118,31 @@ class InternshipActionTests(TestCase):
         self.assertIn('Test Intern', mail.outbox[0].body)
         self.assertNotIn('{employee_name}', mail.outbox[0].body)
 
+    def test_each_letter_email_carries_its_pdf(self):
+        from django.core import mail
+        with mock.patch(SMTP, outbox_connection):
+            _api(self.hr).post(self.url('end'), {}, format='json')
+        for message in mail.outbox:
+            self.assertEqual(len(message.attachments), 1)
+            name, content, mime = message.attachments[0]
+            self.assertEqual(mime, 'application/pdf')
+            self.assertTrue(content.startswith(b'%PDF'))
+
+    def test_an_archived_pdf_letter_is_not_attached(self):
+        from django.core import mail
+        from apps.accounts.models import LetterTemplate
+        LetterTemplate.objects.filter(code='internship-completion-letter').update(is_active=False)
+        with mock.patch(SMTP, outbox_connection):
+            _api(self.hr).post(self.url('end'), {}, format='json')
+        self.assertEqual(sorted(len(m.attachments) for m in mail.outbox), [0, 1])
+
+    def test_a_pdf_that_cannot_be_drawn_stops_that_mail_and_is_reported(self):
+        from django.core import mail
+        with mock.patch(SMTP, outbox_connection), mock.patch('apps.accounts.services_internship.letter_for_employee', side_effect=RuntimeError('boom')):
+            response = _api(self.hr).post(self.url('end'), {}, format='json')
+        self.assertEqual(len(mail.outbox), 0)
+        self.assertEqual([letter['is_sent'] for letter in response.data['data']['letters']], [False, False])
+
     def test_a_closed_internship_cannot_be_decided_twice(self):
         with mock.patch(SEND):
             _api(self.hr).post(self.url('end'), {}, format='json')

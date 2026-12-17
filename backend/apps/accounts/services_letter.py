@@ -138,7 +138,7 @@ def effective_design(template: LetterTemplate):
 
 def draw_pdf(template: LetterTemplate, context: dict, data: dict | None = None, design=None) -> bytes:
     """The letter as a PDF. `data` is a draft not yet saved (the editor's live preview); by default the saved wording is used."""
-    clean = normalise_data(data) if data is not None else template.data
+    clean = normalise_data(data if data is not None else template.data)   # also fills in defaults for wording stored before a setting existed
     return render_letter_pdf(clean, design or effective_design(template), context, title=template.name)
 
 

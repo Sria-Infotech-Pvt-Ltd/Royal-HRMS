@@ -109,3 +109,11 @@ class LetterApiTests(TestCase):
         self.assertEqual(created.json()['data']['footer_bg'], '#0b2a5b')
         dupe = self.client.post('/api/settings/letters/page-designs/', {'name': 'A'}, format='json')
         self.assertEqual(dupe.status_code, 400)
+
+
+class StarterLetterTests(TestCase):
+    def test_every_starter_letter_draws(self):
+        starters = LetterTemplate.objects.all()
+        self.assertGreaterEqual(starters.count(), 7)
+        for template in starters:
+            self.assertTrue(draw_pdf(template, sample_context()).startswith(b'%PDF'), template.code)

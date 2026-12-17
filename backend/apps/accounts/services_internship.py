@@ -13,7 +13,8 @@ from datetime import date
 from dateutil.relativedelta import relativedelta
 from django.utils import timezone
 
-from apps.accounts.models import Company, User
+from apps.accounts.models import Company, LetterTemplate, User
+from apps.accounts.services_letter import letter_for_employee
 from apps.accounts.utils import send_template_email
 from core.date_utils import format_date_display
 
@@ -32,6 +33,15 @@ LETTER_OFFER = 'internship_offer_letter'
 LETTER_COMPLETION = 'internship_completion_letter'
 LETTER_EMPLOYMENT_OFFER = 'internship_employment_offer'
 LETTER_TERMINATION = 'internship_termination_letter'
+
+
+# The PDF letter (Settings > Letters (PDF)) attached to each internship email. A letter that is archived or missing is simply not attached.
+PDF_LETTER_CODES = {
+    LETTER_OFFER: 'internship-offer-letter',
+    LETTER_COMPLETION: 'internship-completion-letter',
+    LETTER_EMPLOYMENT_OFFER: 'internship-employment-offer',
+    LETTER_TERMINATION: 'internship-termination-letter',
+}
 
 
 class InternshipError(ValueError):
@@ -111,6 +121,21 @@ def _context(user: User, effective_date: date) -> dict:
     }
 
 
+def _pdf_attachments(user: User, email_template: str, effective_date: date) -> list[tuple[str, bytes, str]]:
+    """The PDF that goes with this email: [] when HR has no active PDF letter for it; a drawing failure raises, so the mail is reported as
+    not sent instead of going out without the letter HR expects."""
+    code = PDF_LETTER_CODES.get(email_template)
+    if not code or not LetterTemplate.objects.filter(code=code, is_active=True).exists():
+        return []
+    extra = {
+        'designation': user.designation or 'Intern', 'internship_start': format_date_display(user.date_of_joining, '%d %B %Y'),
+        'internship_end': format_date_display(internship_end_date(user), '%d %B %Y'), 'period_months': str(user.internship_period_months or ''),
+        'last_working_date': format_date_display(effective_date, '%d %B %Y'),
+    }
+    file_name, pdf = letter_for_employee(code, user, extra=extra)
+    return [(file_name, pdf, 'application/pdf')]
+
+
 def _send_letters(user: User, template_names: list[str], effective_date: date, acting_user) -> list[LetterResult]:
     """Send each letter on its own: one that fails is reported and does not stop the others, and a letter counts as sent only when the
     mail really went out (send_template_email raises otherwise and records the failure in the email log)."""
@@ -118,7 +143,8 @@ def _send_letters(user: User, template_names: list[str], effective_date: date, a
     results: list[LetterResult] = []
     for name in template_names:
         try:
-            send_template_email(user.email, name, context, module='accounts', triggered_by=acting_user)
+            attachments = _pdf_attachments(user, name, effective_date)
+            send_template_email(user.email, name, context, extra_attachments=attachments, module='accounts', triggered_by=acting_user)
             results.append(LetterResult(name, True))
         except Exception as exc:  # noqa: BLE001 - the failure is recorded in the email log and shown to HR, never swallowed silently
             logger.error('Internship letter %s could not be sent to employee %s: %s', name, user.employee_id, exc)

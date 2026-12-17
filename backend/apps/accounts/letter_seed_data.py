@@ -53,10 +53,46 @@ RELIEVING = {'blocks': [
     {'id': 'b4', 'type': 'signature', 'props': {'lines': ['Yours sincerely,', 'Human Resources', '{company_name}'], 'align': 'left', 'space_mm': 14}},
 ]}
 
+
+def _internship(title, body_html, closing=('Sincerely,', 'For {company_name}', 'Human Resources')):
+    return {'blocks': [
+        _meta(),
+        {'id': 'b2', 'type': 'heading', 'props': {'text': title, 'size': 'lg'}},
+        {'id': 'b3', 'type': 'paragraph', 'props': {'html': '<p>Dear <b>{employee_name}</b>,</p>' + body_html}},
+        {'id': 'b4', 'type': 'signature', 'props': {'lines': list(closing), 'align': 'left', 'space_mm': 16}},
+    ]}
+
+
+INTERNSHIP_OFFER = _internship('INTERNSHIP OFFER LETTER',
+    '<p>We are pleased to offer you an internship as <b>{designation}</b> at <b>{company_name}</b> for a period of '
+    '<b>{period_months} months</b>, from <b>{internship_start}</b> to <b>{internship_end}</b>.</p>'
+    '<p>During the internship you will work with your reporting manager <b>{manager_name}</b> at {location}. '
+    'Your performance will be reviewed towards the end of the period, and the company will then decide on the next step.</p>'
+    '<p>This internship does not guarantee employment. We wish you a rewarding learning experience.</p>')
+
+INTERNSHIP_COMPLETION = _internship('INTERNSHIP COMPLETION LETTER',
+    '<p>This is to certify that <b>{employee_name}</b> was an intern at <b>{company_name}</b> as <b>{designation}</b> from '
+    '<b>{internship_start}</b> to <b>{last_working_date}</b>.</p>'
+    '<p>We thank you for your contribution during this period and wish you every success.</p>')
+
+INTERNSHIP_EMPLOYMENT_OFFER = _internship('OFFER OF EMPLOYMENT',
+    '<p>Congratulations! Following the completion of your internship, we are pleased to offer you employment as '
+    '<b>{designation}</b> with <b>{company_name}</b>, effective <b>{last_working_date}</b>.</p>'
+    '<p>Your appointment letter, with the terms of your employment, will follow. Welcome to the {company_name} family!</p>')
+
+INTERNSHIP_TERMINATION = _internship('INTERNSHIP TERMINATION LETTER',
+    '<p>This letter confirms that your internship as <b>{designation}</b> with <b>{company_name}</b> ends on '
+    '<b>{last_working_date}</b>, and that the company will not be offering you employment after the internship.</p>'
+    '<p>We thank you for your time with us and wish you well in your career.</p>')
+
 STARTERS = [
     ('offer-letter', 'Offer letter', 'offer', OFFER),
     ('appointment-letter', 'Appointment letter', 'appointment', APPOINTMENT),
     ('relieving-letter', 'Relieving letter', 'relieving', RELIEVING),
+    ('internship-offer-letter', 'Internship offer letter', 'internship', INTERNSHIP_OFFER),
+    ('internship-completion-letter', 'Internship completion letter', 'internship', INTERNSHIP_COMPLETION),
+    ('internship-employment-offer', 'Offer of employment (after internship)', 'internship', INTERNSHIP_EMPLOYMENT_OFFER),
+    ('internship-termination-letter', 'Internship termination letter', 'internship', INTERNSHIP_TERMINATION),
 ]
 
 DEFAULT_FOOTER = [
