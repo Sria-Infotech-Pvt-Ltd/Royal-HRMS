@@ -189,10 +189,11 @@ class UpdatePayslipReimbBonusDecimalTests(TestCase):
         self.assertEqual(self.payslip.bonus, Decimal('999.99'))
 
     def test_lop_days_as_json_float_does_not_crash(self):
+        # Phase 2: LOP is no longer edited here (Payroll Days) — a clean 400, never a 500, nothing changed.
         resp = self.client.patch(self._url(), {'lop_days': 1.5}, format='json')
-        self.assertEqual(resp.status_code, 200, resp.data)
+        self.assertEqual(resp.status_code, 400, resp.data)
         self.payslip.refresh_from_db()
-        self.assertEqual(self.payslip.lop_days, Decimal('1.5'))
+        self.assertEqual(self.payslip.lop_days, Decimal('0'))
 
     def test_invalid_reimbursements_returns_clean_validation_error_not_500(self):
         resp = self.client.patch(self._url(), {'reimbursements': 'not-a-number'}, format='json')

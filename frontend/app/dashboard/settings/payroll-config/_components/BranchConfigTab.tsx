@@ -4,7 +4,10 @@ import { useState } from "react";
 import { useFetch } from "@/hooks/useFetch";
 import clientApi from "@/lib/clientApi";
 import { API } from "@/lib/api/endpoints";
-import { SALARY_DAYS_BASIS_LABELS, type BranchPayrollConfig, type SalaryDaysBasis, type SalaryStructureListItem } from "@/types/payroll";
+import {
+  EARNED_ROUNDING_LABELS, PRORATION_METHOD_LABELS, SALARY_DAYS_BASIS_LABELS, type BranchPayrollConfig, type EarnedRounding,
+  type ProrationMethod, type SalaryDaysBasis, type SalaryStructureListItem,
+} from "@/types/payroll";
 
 interface BranchOption { id: string; branch_name: string; branch_code: string; state_name: string; }
 interface PagedResponse<T> { results: T[]; count: number; }
@@ -295,6 +298,38 @@ export default function BranchConfigTab() {
                   the cycle start to end date (28–31 for a calendar month). <strong>Fixed 30 days</strong>: always 30.
                   Employees without LOP get their full monthly salary under every option. Applies to payroll computed or
                   recomputed after saving; paid and closed payroll never changes.
+                </div>
+              </div>
+
+              {/* Salary proration: gross-based LOP (default) or component-wise earned salary */}
+              <div className="flex flex-col gap-2 pt-3 border-t border-[var(--outline-v)]">
+                <div className="text-[13px] font-semibold" style={{ color: "var(--on-bg)" }}>Salary Proration</div>
+                <div style={{ maxWidth: 320 }}>
+                  <select className="field-input" aria-label="Salary proration method" value={current.proration_method ?? "gross_lop"}
+                    onChange={e => set("proration_method", e.target.value as ProrationMethod)}>
+                    {(Object.keys(PRORATION_METHOD_LABELS) as ProrationMethod[]).map(k => (
+                      <option key={k} value={k}>{PRORATION_METHOD_LABELS[k]}{k === "gross_lop" ? " (default)" : ""}</option>
+                    ))}
+                  </select>
+                </div>
+                {(current.proration_method ?? "gross_lop") === "component_earned" && (
+                  <div style={{ maxWidth: 320 }}>
+                    <label className="text-[12px]" style={{ color: "var(--on-variant)" }}>Rounding of each earned component</label>
+                    <select className="field-input" aria-label="Earned component rounding" value={current.earned_rounding ?? "none"}
+                      onChange={e => set("earned_rounding", e.target.value as EarnedRounding)}>
+                      {(Object.keys(EARNED_ROUNDING_LABELS) as EarnedRounding[]).map(k => (
+                        <option key={k} value={k}>{EARNED_ROUNDING_LABELS[k]}{k === "none" ? " (default)" : ""}</option>
+                      ))}
+                    </select>
+                  </div>
+                )}
+                <div className="text-[11px]" style={{ color: "var(--on-variant)" }}>
+                  <strong>Gross-based LOP</strong>: components are paid at their monthly amount and LOP / days outside
+                  employment are one deduction (current method). <strong>Component-wise earned salary</strong>: each
+                  component is paid as monthly amount × pay days ÷ month days (Salary Days Basis above), and Gross is the
+                  sum of the earned components — LOP is shown for reference, not deducted again. Components marked
+                  &ldquo;not prorated&rdquo; are paid in full. Monthly CTC and components are unchanged. PF / ESI / PT stay
+                  on their current basis. Applies to payroll computed or recomputed after saving.
                 </div>
               </div>
 

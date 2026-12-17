@@ -6,6 +6,7 @@ import { API } from "@/lib/api/endpoints";
 import clientApi from "@/lib/clientApi";
 import Modal from "@/components/Modal";
 import PersonPicker from "./PersonPicker";
+import PayrollDaysPanel from "./PayrollDaysPanel";
 import { AttendanceGaps, type AttendanceGap } from "@/app/dashboard/approvals/_components/AttendanceApprovalTab";
 import AttendanceGatePanel, { type AttendanceGateInfo } from "@/app/dashboard/approvals/_components/AttendanceGatePanel";
 import type { PayrollCycle, PayrollSettings, ManagerApprovalStatus } from "@/types/payroll";
@@ -58,6 +59,7 @@ export default function ApprovalStep({ cycleId, settings, onNext, onBack }: Prop
   const anyOne            = configured && info?.l1_condition === "any";
 
   function refetchAll() { refetchCycle(); refetchMgrs(); refetchSummary(); }
+  const [showDays, setShowDays] = useState(false);
 
   if (cycleLoading || mgrsLoading) {
     return (
@@ -95,6 +97,19 @@ export default function ApprovalStep({ cycleId, settings, onNext, onBack }: Prop
         <AttendanceGaps gaps={attSummary?.attendance_gaps} />
         <AttendanceGatePanel cycleId={cycleId} gate={attSummary?.attendance_gate} cycleStatus={cycle?.status}
           onChanged={refetchAll} />
+
+        {/* Payroll Days: LOP / pay days entered by HR (manual or Excel) replace the
+            attendance LOP for this run — e.g. when attendance is kept outside HRMS. */}
+        <div style={{ marginBottom: 20 }}>
+          <button className="btn btn-outline btn-sm" onClick={() => setShowDays(v => !v)} aria-expanded={showDays}>
+            <i className="ti ti-calendar-stats" /> {showDays ? "Hide" : "Payroll days"} (LOP / pay days per employee)
+          </button>
+          {showDays && (
+            <div style={{ marginTop: 12 }}>
+              <PayrollDaysPanel cycleId={cycleId} onChanged={refetchAll} />
+            </div>
+          )}
+        </div>
 
         {/* ── L1 section ─────────────────────────────────────────────────── */}
         <div style={{ marginBottom: 24 }}>

@@ -109,10 +109,11 @@ class ConfirmSalaryTransferView(APIView):
         if batch.status == SalaryTransferBatch.STATUS_CONFIRMED:
             return error("This cycle's salary transfer has already been confirmed.")
 
-        from apps.payroll.services_payslip_checks import zero_gross_message, zero_gross_payslips
-        invalid = zero_gross_payslips(cycle)
-        if invalid:
-            return error(zero_gross_message(invalid), data={'zero_gross': invalid})
+        from apps.payroll.services_payslip_checks import payment_blocker
+        from apps.payroll.views.cycles import payslip_amount_payable
+        blocked = payment_blocker(cycle)
+        if blocked:
+            return error(blocked[0], data=blocked[1])
 
         payslips = list(
             cycle.payslips.select_related('employee', 'employee__profile')
@@ -142,7 +143,7 @@ class ConfirmSalaryTransferView(APIView):
                     account_number=payslip.employee.profile.account_number,
                     ifsc_code=payslip.employee.profile.ifsc_code,
                     bank_name=payslip.employee.profile.bank_name,
-                    amount=payslip.net_pay,
+                    amount=payslip_amount_payable(payslip),   # Final Payable; Net Pay on older payslips
                 )
                 for payslip in payslips
             ]

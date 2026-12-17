@@ -33,6 +33,16 @@ class Fixture(SalaryFixtureMixin, TestCase):
         process_payroll_cycle(cycle)
         return cycle
 
+    def set_lop(self, cycle, employee, days):
+        """Phase 2: LOP entered in Payroll Days (approvals reset → re-approved), then Recompute."""
+        from apps.payroll.models import PayrollCycle
+        resp = self.api.put(reverse('payroll-days-detail', args=[cycle.pk, employee.pk]),
+                            {'lop_days': str(days), 'reason': 'Test: LOP days entered by HR'}, format='json')
+        self.assertEqual(resp.status_code, 200, resp.data)
+        PayrollCycle.objects.filter(pk=cycle.pk).update(status=PayrollCycle.STATUS_ATTENDANCE_APPROVED)
+        cycle.refresh_from_db()
+        process_payroll_cycle(cycle)
+
     def edit(self, payslip, body):
         return self.api.patch(reverse('payslip-reimb-bonus', kwargs={'pk': payslip.pk}), body, format='json')
 
@@ -88,7 +98,7 @@ class LopEditTests(Fixture):
         cycle = self.run_cycle()
         slip = self.payslip(cycle, self.emp_a)
         self.assertEqual(self.edit(slip, {'bonus': '10000'}).status_code, 200)
-        self.assertEqual(self.edit(self.payslip(cycle, self.emp_a), {'lop_days': '2'}).status_code, 200)
+        self.set_lop(cycle, self.emp_a, 2)
         p = self.payslip(cycle, self.emp_a)
         expected = (self.components(p) / p.total_working_days * 2).quantize(CENT)
         self.assertEqual(p.lop_deduction, expected)
@@ -103,7 +113,7 @@ class LopEditTests(Fixture):
         self.assertGreater(slip.esi_employer, 0)
         self.assertEqual(slip.esi_employee, D('0'))
 
-        self.assertEqual(self.edit(slip, {'lop_days': '16'}).status_code, 200)
+        self.set_lop(cycle, self.emp_a, 16)
         p = self.payslip(cycle, self.emp_a)
         statutory = StatutoryConfig.objects.get(state=self.state)
         self.assertEqual(p.esi_employee, (self.components(p) * statutory.esi_employee_rate / 100).quantize(CENT))
@@ -112,7 +122,7 @@ class LopEditTests(Fixture):
     def test_pf_pt_lwf_unchanged_by_lop_edit(self):
         cycle = self.run_cycle()
         slip = self.payslip(cycle, self.emp_a)
-        self.assertEqual(self.edit(slip, {'lop_days': '3'}).status_code, 200)
+        self.set_lop(cycle, self.emp_a, 3)
         p = self.payslip(cycle, self.emp_a)
         self.assertEqual((p.pf_employee, p.pt_deduction, p.lwf_employee),
                          (slip.pf_employee, slip.pt_deduction, slip.lwf_employee))

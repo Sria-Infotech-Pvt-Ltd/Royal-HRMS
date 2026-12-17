@@ -51,6 +51,7 @@ class ComponentSpec:
     order: int = 0
     is_taxable: bool = True
     is_enabled: bool = True
+    prorate: bool = True            # component-wise proration: reduced for LOP / not-employed days
     source_component_id: object = None
     amount: Decimal = ZERO          # filled by calculate()
 
@@ -63,13 +64,14 @@ def specs_from_structure(components) -> list[ComponentSpec]:
     return [ComponentSpec(
         name=c.name, component_type=c.component_type, calculation_type=c.calculation_type, role=c.role,
         value=c.value, order=c.order, is_taxable=c.is_taxable, is_enabled=c.is_active, source_component_id=c.id,
+        prorate=getattr(c, 'prorate', True),
     ) for c in components]
 
 
 def specs_from_config(config: EmployeeSalaryConfig) -> list[ComponentSpec]:
     return [ComponentSpec(
         name=c.name, component_type=c.component_type, calculation_type=c.calculation_type, role=c.role,
-        value=c.value, order=c.order, is_taxable=c.is_taxable, is_enabled=c.is_enabled,
+        value=c.value, order=c.order, is_taxable=c.is_taxable, is_enabled=c.is_enabled, prorate=getattr(c, 'prorate', True),
         source_component_id=c.source_component_id,
     ) for c in config.components.all()]
 
@@ -274,7 +276,7 @@ def parse_components(raw) -> tuple[list[ComponentSpec], list[str]]:
         specs.append(ComponentSpec(
             name=name, component_type=ctype, calculation_type=calc, role=role, value=value or ZERO,
             order=order, is_taxable=bool(item.get('is_taxable', True)), is_enabled=bool(item.get('is_enabled', True)),
-            source_component_id=source,
+            source_component_id=source, prorate=item.get('prorate', True) is not False,
         ))
     if errors:
         return specs, errors
@@ -332,7 +334,7 @@ def summary(specs: list[ComponentSpec], annual_ctc: Decimal) -> dict:
             'source_component': str(s.source_component_id) if s.source_component_id else None,
             'name': s.name, 'component_type': s.component_type, 'calculation_type': s.calculation_type,
             'role': s.role, 'value': str(s.value), 'order': s.order, 'is_taxable': s.is_taxable,
-            'is_enabled': s.is_enabled, 'monthly_amount': str(q(s.amount)), 'annual_amount': str(q(s.amount * 12)),
+            'is_enabled': s.is_enabled, 'prorate': s.prorate, 'monthly_amount': str(q(s.amount)), 'annual_amount': str(q(s.amount * 12)),
         } for s in sorted(specs, key=lambda s: s.order)],
         'totals': {
             'annual_ctc': str(q(annual_ctc)), 'monthly_ctc': str(q(monthly_ctc)),
@@ -387,7 +389,7 @@ def _snapshot_rows(config, specs):
         salary_config=config, source_component_id=s.source_component_id, name=s.name,
         component_type=s.component_type, calculation_type=s.calculation_type, role=s.role, value=s.value,
         monthly_amount=s.amount.quantize(Decimal('0.01')), is_taxable=s.is_taxable, is_enabled=s.is_enabled,
-        order=s.order,
+        order=s.order, prorate=s.prorate,
     ) for s in specs]
 
 

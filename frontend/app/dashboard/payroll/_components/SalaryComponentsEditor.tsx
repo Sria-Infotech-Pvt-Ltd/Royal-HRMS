@@ -110,6 +110,15 @@ export default function SalaryComponentsEditor({
                       onChange={e => set(i, { calculation_type: e.target.value as SalaryComponentInput["calculation_type"] })}>
                       {Object.entries(CALCULATION_LABEL).map(([v, l]) => <option key={v} value={v}>{l}</option>)}
                     </select>
+                    {!deduction && (
+                      <label style={{ display: "flex", alignItems: "center", gap: 4, fontSize: 11, marginTop: 4, color: "var(--on-variant)" }}
+                        title="Component-wise earned salary branches: paid × pay days ÷ month days. Off = paid in full.">
+                        <input type="checkbox" checked={r.prorate !== false} disabled={disabled}
+                          aria-label={`Prorate ${r.name || "component"} for pay days`}
+                          onChange={e => set(i, { prorate: e.target.checked })} />
+                        Prorate for pay days
+                      </label>
+                    )}
                   </td>
                   <td style={CELL}>
                     <div style={{ position: "relative" }}>
@@ -153,7 +162,8 @@ export default function SalaryComponentsEditor({
         </button>
         <span style={{ fontSize: 11.5, color: "var(--on-variant)" }}>
           Template components can be switched off; components you add here can be removed.
-          Deductions are marked in red.
+          Deductions are marked in red. &ldquo;Prorate for pay days&rdquo; applies only to branches on component-wise
+          earned salary.
         </span>
       </div>
     </div>

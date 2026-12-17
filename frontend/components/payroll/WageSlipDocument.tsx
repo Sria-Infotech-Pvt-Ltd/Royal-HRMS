@@ -8,7 +8,7 @@
 
 import type { PayslipCompanyHeader } from "@/types/payroll";
 import type { PayslipCompany } from "@/components/payroll/PayslipDocument";
-import { wageSlipModel, wageSlipPeriodLabel, type PayslipAmounts } from "@/lib/payslipLayout";
+import { monthDays, paidDays, wageSlipModel, wageSlipPeriodLabel, type PayslipAmounts, type PayslipDayBreakdown } from "@/lib/payslipLayout";
 
 export interface WageSlipData extends PayslipAmounts {
   cycle_start: string;
@@ -19,6 +19,7 @@ export interface WageSlipData extends PayslipAmounts {
   designation: string;
   total_working_days: number;
   lop_days: string;
+  day_breakdown?: PayslipDayBreakdown | null;
   principal_employer_name: string;
   company_header: PayslipCompanyHeader | null;
   uan_display: string | null;
@@ -38,7 +39,7 @@ export default function WageSlipDocument({ slip, company }: {
   const address = header ? [header.address, header.city, header.state, header.pin_code].filter(Boolean).join(", ") : "";
   const model = wageSlipModel(slip, slip.fixed_deduction_rows ?? []);
   const lopDays = Number(slip.lop_days ?? 0);
-  const paidDays = Number(slip.total_working_days ?? 0) - lopDays;
+  const paid = paidDays(slip);
 
   const left: [string, string][] = [
     ["EMPLOYEE CODE", slip.employee_id_code || "—"],
@@ -49,8 +50,8 @@ export default function WageSlipDocument({ slip, company }: {
   const right: [string, string][] = [
     ...(slip.uan_display !== null ? [["PF / UAN", slip.uan_display || "—"] as [string, string]] : []),
     ...(slip.esic_display !== null ? [["ESIC NO.", slip.esic_display || "—"] as [string, string]] : []),
-    ["MONTH DAYS", String(slip.total_working_days ?? 0)],
-    ["PRESENT", String(paidDays)],
+    ["MONTH DAYS", String(monthDays(slip))],
+    ["PRESENT", String(paid)],
     ["LOP DAYS", String(lopDays)],
   ];
   const infoRows = Math.max(left.length, right.length);

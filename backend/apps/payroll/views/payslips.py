@@ -18,13 +18,11 @@ from apps.payroll.models import (
     EmployeePayslip,
     PayslipQuery,
     PayrollSettings,
-    StatutoryConfig,
 )
 from apps.payroll.notifications import notify_query_raised, notify_query_resolved
 from apps.payroll.serializers import EmployeePayslipSerializer, PayslipQuerySerializer
 from apps.payroll.views.cycles import (
-    _is_admin, component_gross, esi_employee_share, payslip_lop_deducted, payslip_salary_days,
-    recompute_payslip_totals,
+    _is_admin, recompute_payslip_totals,
 )
 from apps.payroll.services_payroll_approval import (
     cycle_in_scope, employee_branch_in_scope, payroll_branch_ids,
@@ -201,55 +199,17 @@ class UpdatePayslipReimbBonusView(APIView):
             updated_fields.append('bonus')
 
         if 'lop_days' in request.data:
-            try:
-                payslip.lop_days = Decimal(str(request.data['lop_days']))
-            except (InvalidOperation, TypeError, ValueError):
-                return error('lop_days must be a valid number.')
-            # Per-day rate on the salary components only, as in processing —
-            # never on a bonus / reimbursement already added to gross.
-            # Divisor saved with this payslip (its Salary Days Basis when computed).
-            gross = component_gross(payslip)
-            divisor = payslip_salary_days(payslip)[1]
-            per_day = gross / divisor if divisor else 0
-            # LOP deduction setting saved with the payslip: off = recorded, not deducted.
-            payslip.lop_deduction = per_day * payslip.lop_days if payslip_lop_deducted(payslip) else Decimal('0')
-            # PF, PT and LWF don't depend on LOP days; the employee ESI share
-            # does (daily-wage exemption), so it is re-evaluated — with the ESI
-            # rules of the state the payslip was computed for, not the
-            # employee's current branch (see _payslip_statutory).
-            if payslip.esi_employer:
-                statutory, branch_name = _payslip_statutory(payslip)
-                if statutory is None:
-                    return error(
-                        f"LOP can't be changed accurately: no statutory (ESI) settings were found for the state of "
-                        f"branch '{branch_name or 'not set'}' this payslip was computed for. Set them up in "
-                        'Payroll Config → Statutory, or Recompute the payroll run.')
-                payslip.esi_employee = esi_employee_share(payslip, statutory)
-            else:
-                payslip.esi_employee = Decimal('0')      # ESI did not apply when computed (unchanged rule)
-            updated_fields.extend(['lop_days', 'lop_deduction', 'esi_employee'])
+            # Retired: payroll LOP days are set with the payroll-days override
+            # (kept through Recompute, audited, resets approvals) — one path only.
+            return error('LOP days are no longer changed here. Use Payroll Days in the payroll run '
+                         '(PUT /payroll/cycles/<cycle id>/payroll-days/<employee id>/) with a reason.')
 
         recompute_payslip_totals(payslip)
-        updated_fields.extend(['gross_earnings', 'total_deductions', 'net_pay'])
+        updated_fields.extend(['gross_earnings', 'total_deductions', 'net_pay', 'final_payable'])
 
         payslip.save(update_fields=list(set(updated_fields)))
         logger.info('Payslip %s reimb/bonus updated by %s', pk, request.user.email)
         return success('Payslip updated.', EmployeePayslipSerializer(payslip).data)
-
-
-def _payslip_statutory(payslip):
-    """(StatutoryConfig or None, branch name) for the branch the payslip was
-    computed for: the run's branch for a branch run (a stored link, safe if the
-    branch is renamed), else the branch saved on the payslip, and only then the
-    employee's current branch."""
-    branch = payslip.cycle.branch if payslip.cycle.branch_id else None
-    if branch is None:
-        name = (payslip.identity_snapshot or {}).get('branch') or payslip.employee.branch
-        branch = Branch.objects.filter(branch_name=name).select_related('state').first() if name else None
-        if branch is None:
-            return None, name
-    statutory = StatutoryConfig.objects.filter(state=branch.state).first() if branch.state_id else None
-    return statutory, branch.branch_name
 
 
 class ExpenseSummaryForCycleView(APIView):
@@ -379,6 +339,11 @@ class DispatchPayslipsView(APIView):
             return error(_REAPPROVAL_MESSAGE, http_status=409)
         if cycle.status != PayrollCycle.STATUS_PAYSLIPS_GENERATED:
             return error('Payslips must be generated before dispatching.')
+        # Never finalise a payslip with a negative Net Pay (or ₹0 against a CTC).
+        from apps.payroll.services_payslip_checks import payment_blocker
+        blocked = payment_blocker(cycle)
+        if blocked:
+            return error(blocked[0], data=blocked[1])
 
         settings_obj = PayrollSettings.objects.first()
         window_hours = settings_obj.employee_query_window_hours if settings_obj else 24

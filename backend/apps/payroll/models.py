@@ -288,6 +288,10 @@ class SalaryComponent(models.Model):
     )
     role = models.CharField(max_length=20, choices=ROLE_CHOICES, default=ROLE_OTHER)
     is_taxable = models.BooleanField(default=True)
+    # Component-wise proration (Branch Config → Salary proration = component-wise):
+    # reduced to the earned amount for the pay days. Off: always paid in full.
+    # Has no effect under the default gross-based LOP deduction.
+    prorate = models.BooleanField(default=True, help_text='Reduce for LOP / days not employed (component-wise proration).')
     is_active = models.BooleanField(default=True)
     order = models.PositiveSmallIntegerField(default=0)
     created_at = models.DateTimeField(auto_now_add=True)
@@ -378,6 +382,30 @@ class BranchPayrollConfig(models.Model):
         default=True,
         help_text='Deduct salary for LOP days. Off: LOP is recorded but not deducted.',
     )
+    # How LOP / days not employed reduce pay. Gross-based (default, existing
+    # branches): monthly gross less one LOP line and one not-employed line.
+    # Component-wise: each component paid for the pay days (Earned = Monthly x
+    # Pay Days / Month Calculation Days), components with prorate off in full;
+    # no LOP / not-employed deduction line. Day basis: salary_days_basis above.
+    PRORATION_GROSS_LOP = 'gross_lop'
+    PRORATION_COMPONENT = 'component_earned'
+    PRORATION_CHOICES = [
+        (PRORATION_GROSS_LOP, 'Gross-based LOP deduction'),
+        (PRORATION_COMPONENT, 'Component-wise earned salary'),
+    ]
+    proration_method = models.CharField(max_length=20, choices=PRORATION_CHOICES, default=PRORATION_GROSS_LOP)
+    # Whole-rupee rounding of each earned component (component-wise proration only).
+    ROUND_NONE = 'none'
+    ROUND_NEAREST = 'nearest'
+    ROUND_UP = 'up'
+    ROUND_DOWN = 'down'
+    ROUNDING_CHOICES = [
+        (ROUND_NONE, 'No whole-rupee rounding'),
+        (ROUND_NEAREST, 'Nearest rupee'),
+        (ROUND_UP, 'Round up'),
+        (ROUND_DOWN, 'Round down'),
+    ]
+    earned_rounding = models.CharField(max_length=10, choices=ROUNDING_CHOICES, default=ROUND_NONE)
 
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
@@ -491,6 +519,7 @@ class EmployeeSalaryComponent(models.Model):
     # from calculation_type + value + the revision's CTC.
     monthly_amount = models.DecimalField(max_digits=12, decimal_places=2, default=0)
     is_taxable = models.BooleanField(default=True)
+    prorate = models.BooleanField(default=True, help_text='Reduce for LOP / days not employed (component-wise proration).')
     is_enabled = models.BooleanField(default=True)
     order = models.PositiveSmallIntegerField(default=0)
     created_at = models.DateTimeField(auto_now_add=True)
@@ -715,6 +744,17 @@ class EmployeePayslip(models.Model):
     total_deductions = models.DecimalField(max_digits=10, decimal_places=2, default=0)
     net_pay = models.DecimalField(max_digits=10, decimal_places=2, default=0)
 
+    # Monthly vs earned salary (null / empty on payslips computed before these existed):
+    # [{"name", "role", "monthly", "earned", "prorate"}] per earning component.
+    earned_components = models.JSONField(default=list, blank=True)
+    monthly_gross = models.DecimalField(max_digits=10, decimal_places=2, null=True, blank=True)
+    earned_gross = models.DecimalField(max_digits=10, decimal_places=2, null=True, blank=True)
+    # Earned components + employer PF / ESI / LWF (excludes reimbursements, one-time
+    # bonus, additions and arrears — shown separately).
+    earned_ctc = models.DecimalField(max_digits=10, decimal_places=2, null=True, blank=True)
+    # Amount paid to the employee. Null on older payslips: Net Pay applies (a saved 0 is 0).
+    final_payable = models.DecimalField(max_digits=10, decimal_places=2, null=True, blank=True)
+
     # Saved at processing so the payslip keeps its original look and details
     # after later changes. Blank / empty on payslips processed before these
     # existed (the API then falls back to live values).
@@ -745,6 +785,44 @@ class EmployeePayslip(models.Model):
 
     def __str__(self):
         return f'{self.employee.full_name} – {self.cycle.cycle_start}'
+
+
+class PayrollDaysOverride(models.Model):
+    """HR's payroll LOP days for one employee in one cycle, replacing the LOP
+    calculated from attendance, leave and late marks (never added to it). Kept
+    apart from the payslip so it exists before processing and survives Recompute.
+    Attendance records are never changed. Deleting the row = Reset to attendance."""
+
+    ENTERED_LOP = 'lop_days'
+    ENTERED_PAY_DAYS = 'pay_days'
+    ENTERED_CHOICES = [(ENTERED_LOP, 'LOP days'), (ENTERED_PAY_DAYS, 'Pay days')]
+    SOURCE_MANUAL = 'manual'
+    SOURCE_IMPORT = 'import'
+    SOURCE_CHOICES = [(SOURCE_MANUAL, 'Manual'), (SOURCE_IMPORT, 'Imported')]
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    cycle = models.ForeignKey(PayrollCycle, on_delete=models.CASCADE, related_name='days_overrides')
+    employee = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name='+')
+    entered_as = models.CharField(max_length=10, choices=ENTERED_CHOICES)
+    # The value HR entered (LOP days or pay days), in half-day steps.
+    entered_value = models.DecimalField(max_digits=5, decimal_places=1)
+    # LOP days at entry (from the entered value and the eligible days then).
+    lop_days = models.DecimalField(max_digits=5, decimal_places=1)
+    eligible_days_at_entry = models.DecimalField(max_digits=5, decimal_places=1, null=True, blank=True)
+    attendance_lop_at_entry = models.DecimalField(max_digits=5, decimal_places=1, null=True, blank=True)
+    reason = models.TextField()
+    source = models.CharField(max_length=10, choices=SOURCE_CHOICES, default=SOURCE_MANUAL)
+    created_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, related_name='+')
+    updated_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, related_name='+')
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        db_table = 'payroll_days_overrides'
+        unique_together = [('cycle', 'employee')]
+
+    def __str__(self):
+        return f'{self.cycle_id} › {self.employee_id}: {self.entered_as} {self.entered_value}'
 
 
 class PayslipQuery(models.Model):

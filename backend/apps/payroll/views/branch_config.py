@@ -16,10 +16,12 @@ _WORKING = BranchPayrollConfig.SALARY_DAYS_WORKING
 
 
 def _calc_settings(config):
-    """(Salary Days Basis, LOP deduction) — what payslips are computed with."""
+    """(Salary Days Basis, LOP deduction, proration method, rounding) — what payslips are computed with."""
     if config is None:
-        return (_WORKING, True)
-    return (config.salary_days_basis or _WORKING, config.lop_deduction_enabled is not False)
+        return (_WORKING, True, BranchPayrollConfig.PRORATION_GROSS_LOP, BranchPayrollConfig.ROUND_NONE)
+    return (config.salary_days_basis or _WORKING, config.lop_deduction_enabled is not False,
+            config.proration_method or BranchPayrollConfig.PRORATION_GROSS_LOP,
+            config.earned_rounding or BranchPayrollConfig.ROUND_NONE)
 
 
 def _recompute_notice(branch, before, after):

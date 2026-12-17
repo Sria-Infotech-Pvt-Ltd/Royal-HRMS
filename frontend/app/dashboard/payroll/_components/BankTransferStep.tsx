@@ -5,6 +5,7 @@ import { useFetch } from "@/hooks/useFetch";
 import clientApi from "@/lib/clientApi";
 import { API } from "@/lib/api/endpoints";
 import type { EmployeePayslip, PayrollCycle, SalaryTransferStatus } from "@/types/payroll";
+import { amountPayable } from "@/lib/payslipLayout";
 
 interface Props {
   cycleId: string;
@@ -30,7 +31,8 @@ export default function BankTransferStep({ cycleId, onNext, onBack }: Props) {
   const [confirmErr, setConfirmErr] = useState<string | null>(null);
 
   const payslips = payslipPage?.results ?? [];
-  const totalNet = payslips.reduce((s, p) => s + Number(p.net_pay), 0);
+  // Amount transferred: Final Payable (Net Pay on payslips from before it existed) — as the bank file.
+  const totalNet = payslips.reduce((s, p) => s + amountPayable(p), 0);
   const isPaid   = cycle?.status === "paid" || cycle?.status === "closed";
   const transferConfirmed = transferStatus?.batch_status === "confirmed";
 
@@ -190,7 +192,7 @@ export default function BankTransferStep({ cycleId, onNext, onBack }: Props) {
                   </td>
                   <td style={{ fontSize: 13 }}>{p.department || "—"}</td>
                   <td style={{ fontSize: 13 }}>{p.branch || "—"}</td>
-                  <td style={{ textAlign: "right", fontWeight: 700, color: "var(--success)", fontSize: 14 }}>{fmt(p.net_pay)}</td>
+                  <td style={{ textAlign: "right", fontWeight: 700, color: "var(--success)", fontSize: 14 }}>{fmt(amountPayable(p))}</td>
                   <td>
                     <span className={`badge ${p.status === "paid" ? "badge-success" : "badge-info"}`}>
                       {p.status.charAt(0).toUpperCase() + p.status.slice(1)}

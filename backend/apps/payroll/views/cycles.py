@@ -1,7 +1,7 @@
 import logging
 from collections import defaultdict
 from datetime import date
-from decimal import Decimal
+from decimal import ROUND_HALF_UP, Decimal
 
 from django.db import transaction
 from django.db.models import Q
@@ -41,6 +41,7 @@ from apps.payroll.services_payroll_approval import (
     l1_condition, l1_is_complete, l2_approvers, overlapping_cycles, payroll_branch_ids, requires_l2,
     seed_configured_approvals, approval_status, payroll_rules_apply,
 )
+from apps.payroll import services_earned_salary as earned_salary
 from apps.payroll.services_salary_components import (
     applicable_configs, calculate, resolve_template_structure, specs_for_revision, specs_from_structure,
 )
@@ -60,8 +61,19 @@ _PAYSLIP_FIELDS = [
     'lop_deduction', 'pf_wage_base', 'pf_employee', 'pf_employer', 'esi_employee', 'esi_employer',
     'pt_deduction', 'lwf_employee', 'lwf_employer', 'adjustments_earning',
     'adjustments_deduction', 'total_deductions', 'net_pay', 'status',
+    'earned_components', 'monthly_gross', 'earned_gross', 'earned_ctc', 'final_payable',
     'template', 'adjustment_items', 'identity_snapshot',
 ]
+
+
+def paise(value) -> Decimal:
+    """An amount rounded to paise, half away from zero — how PostgreSQL rounds
+    a value saved into a 2-decimal column, so the saved figure is unchanged."""
+    return Decimal(str(value or 0)).quantize(Decimal('0.01'), rounding=ROUND_HALF_UP)
+
+
+def _paise_sum(values) -> Decimal:
+    return sum((paise(v) for v in values), Decimal('0.00'))
 
 
 class PayrollAlreadyProcessing(Exception):
@@ -107,7 +119,7 @@ def _compute_employee_payslip(
     salary_config, components, branch_config, statutory, adjustments, structure,
     total_working_days, lop_days=Decimal('0'), cycle_month=None,
     esi_covered_earlier_this_period=False, salary_days=None, not_employed_days=None,
-    lop_deduction_enabled=True,
+    lop_deduction_enabled=True, proration_method=None, earned_rounding=None,
 ) -> dict:
     """
     Pure calculation for one employee — byte-identical formulas to the
@@ -156,6 +168,23 @@ def _compute_employee_payslip(
     if not lop_deduction_enabled:
         # Branch Config → LOP deduction off: LOP days stay recorded, nothing is deducted.
         lop_deduction = Decimal('0')
+
+    # Monthly vs earned components (services_earned_salary). Month Calculation Days =
+    # the Salary Days Basis divisor; Pay Days = that less days not employed and LOP
+    # (LOP only when the branch deducts it).
+    rows = earned_salary.monthly_rows(components)
+    component_wise = proration_method == BranchPayrollConfig.PRORATION_COMPONENT
+    pay_days = max(Decimal(str(lop_divisor or 0)) - Decimal(str(not_employed_days or 0))
+                   - (Decimal(str(lop_days)) if lop_deduction_enabled else Decimal('0')), Decimal('0'))
+    if component_wise:
+        rows = earned_salary.component_earned(rows, pay_days, lop_divisor, earned_rounding)
+        # Proration is inside the earned amounts: no LOP / not-employed deduction line.
+        if PRORATION_LABEL in other_deductions:
+            component_deductions -= Decimal(str(other_deductions.pop(PRORATION_LABEL)))
+        lop_deduction = Decimal('0')
+    else:
+        rows = earned_salary.allocated_earned(
+            rows, paise(lop_deduction) + paise(other_deductions.get(PRORATION_LABEL, 0)))
 
     # PF: use branch config if present, else statutory defaults (12%/12%, Rs.15,000 ceiling)
     pf_applicable = branch_config.pf_applicable if branch_config is not None else True
@@ -228,11 +257,34 @@ def _compute_employee_payslip(
         Decimal('0'),
     )
 
+    # Stored figures reconcile exactly: every amount is rounded to paise (as the
+    # database stores it) and the totals are built from those rounded parts, so
+    # Gross Earnings - Total Deductions = Net Pay to the paisa. The statutory
+    # and LOP bases above stay the component gross, unchanged.
+    m = paise
+    basic, hra, special_allowance = m(basic), m(hra), m(special_allowance)
+    other_earnings = {name: float(m(amount)) for name, amount in breakdown.other_earnings.items()}
+    other_deductions = {name: float(m(Decimal(str(amount)))) for name, amount in other_deductions.items()}
+    lop_deduction, pf_wage_base = m(lop_deduction), m(pf_wage_base)
+    pf_employee, pf_employer = m(pf_employee), m(pf_employer)
+    esi_employee, esi_employer, pt = m(esi_employee), m(esi_employer), m(pt)
+    lwf_employee, lwf_employer = m(lwf_employee), m(lwf_employer)
+    adj_earning, adj_deduction = m(adj_earning), m(adj_deduction)
+
+    monthly_gross = basic + hra + special_allowance + _paise_sum(other_earnings.values())
+    earned_gross = sum((r['earned'] for r in rows), Decimal('0.00'))
+    # Gross Earnings: the salary paid for the month plus additions / arrears (one-time
+    # adjustments) — the same total the reimbursement & bonus step and
+    # re-processing already save (recompute_payslip_totals), so an addition
+    # is counted once, in gross, whichever path saved the payslip. Gross-based
+    # proration: the monthly components (LOP is a deduction line); component-wise:
+    # the earned components (no LOP line).
+    gross_earnings = (earned_gross if component_wise else monthly_gross) + adj_earning
     total_deductions = (
         lop_deduction + pf_employee + esi_employee + pt + lwf_employee + adj_deduction
-        + component_deductions
+        + _paise_sum(other_deductions.values())
     )
-    net_pay = gross + adj_earning - total_deductions
+    net_pay = gross_earnings - total_deductions
 
     return {
         'salary_structure':      structure,
@@ -245,7 +297,7 @@ def _compute_employee_payslip(
         'other_deductions':      other_deductions,
         'reimbursements':        Decimal('0'),  # populated in wizard reimbursements step
         'bonus':                 Decimal('0'),  # populated in wizard bonuses step
-        'gross_earnings':        gross,
+        'gross_earnings':        gross_earnings,
         'total_working_days':    total_working_days,
         'lop_days':              lop_days,
         'lop_deduction':         lop_deduction,
@@ -261,6 +313,13 @@ def _compute_employee_payslip(
         'adjustments_deduction': adj_deduction,
         'total_deductions':      total_deductions,
         'net_pay':               net_pay,
+        'earned_components':     earned_salary.as_json(rows),
+        'monthly_gross':         monthly_gross,
+        'earned_gross':          earned_gross,
+        # Earned salary + employer PF / ESI / LWF. One-time bonus, reimbursements,
+        # additions and arrears are shown separately (not in Earned CTC).
+        'earned_ctc':            earned_gross + pf_employer + esi_employer + lwf_employer,
+        'final_payable':         net_pay,       # no withholding: the amount paid is Net Pay
         'status':                EmployeePayslip.STATUS_DRAFT,
     }
 
@@ -564,6 +623,8 @@ class PayrollDays:
                 'employment_to': end.isoformat(), 'not_employed_days': not_employed,
                 'attendance_lop_days': str(sum(att.values(), Decimal('0'))),
                 'leave_lop_days': str(sum(leave.values(), Decimal('0'))), 'late_lop_days': str(late),
+                'day_counts': attendance_day_counts(inside, start, end, weekly_off=lambda d: self.weekly_off(emp, d),
+                                                    holidays=self.holidays(emp.branch), leave_lop=leave),
             },
         }
 
@@ -623,6 +684,63 @@ def attendance_gaps(cycle, employees) -> list:
     return rows
 
 
+class CycleAttendance:
+    """Daily attendance, late-mark rules and (new rules) leave / employment data for
+    a cycle's employees, bulk-loaded once. days() gives each employee's payroll
+    days exactly as processing uses them — shared by processing and the
+    payroll-days screen, so the two never disagree."""
+
+    def __init__(self, cycle, employees, default_working_days=None):
+        if default_working_days is None:
+            settings_obj = PayrollSettings.objects.first()
+            default_working_days = settings_obj.default_working_days_per_month if settings_obj else 26
+        self.cycle, self.default_working_days = cycle, default_working_days
+        att_settings = (AttendanceSettings.objects.select_related('late_mark_rules').filter(is_active=True).first())
+        self.late_mark_rules = getattr(att_settings, 'late_mark_rules', None) if att_settings else None
+        self.status = defaultdict(dict)
+        self.absent, self.half, self.working = defaultdict(int), defaultdict(int), defaultdict(int)
+        self.late_dates = defaultdict(list)
+        for rec in AttendanceRecord.objects.filter(
+            employee_id__in=[e.id for e in employees], date__range=(cycle.cycle_start, cycle.cycle_end),
+        ).only('employee_id', 'status', 'date', 'late_excused'):
+            self.status[rec.employee_id][rec.date] = rec.status
+            if rec.status not in _NON_WORKING_STATUSES:
+                self.working[rec.employee_id] += 1
+            if rec.status == AttendanceRecord.STATUS_ABSENT:
+                self.absent[rec.employee_id] += 1
+            elif rec.status == AttendanceRecord.STATUS_HALF_DAY:
+                self.half[rec.employee_id] += 1
+            elif rec.status == AttendanceRecord.STATUS_LATE and not rec.late_excused:
+                # "Late (Excused)" — an approved late-arrival justification — is
+                # not a late mark. Pending / rejected justifications stay late.
+                self.late_dates[rec.employee_id].append(rec.date)
+        # New rules (Payroll Settings → LOP & proration rules from): bulk-loaded once.
+        self.payroll_days = PayrollDays(cycle, employees) if payroll_rules_apply(cycle) else None
+
+    def has_records(self, employee) -> bool:
+        return bool(self.status.get(employee.id))
+
+    def days(self, employee, branch_config) -> dict:
+        """{working_days, lop_days (calculated), salary_days_basis, salary_days,
+        not_employed_days (None under the original rules), snapshot}."""
+        cycle = self.cycle
+        statuses = self.status.get(employee.id, {})
+        if self.payroll_days is not None:
+            d = self.payroll_days.days_for(employee, branch_config, statuses,
+                                           self.late_dates.get(employee.id, ()), self.late_mark_rules)
+            return {**d, 'snapshot': dict(d['snapshot'])}
+        late_lop = late_mark_lop_days(self.late_dates.get(employee.id, ()), self.late_mark_rules)
+        lop = Decimal(self.absent.get(employee.id, 0)) + Decimal(self.half.get(employee.id, 0)) * Decimal('0.5') + late_lop
+        # Actual working days from attendance records; else PayrollSettings.default_working_days_per_month.
+        working = self.working.get(employee.id) or self.default_working_days
+        # The employee's branch decides the LOP divisor — the same in branch and
+        # company-wide runs, whoever processes them.
+        basis, salary_days = salary_days_for(branch_config, cycle, working)
+        return {'working_days': working, 'lop_days': lop, 'salary_days_basis': basis, 'salary_days': salary_days,
+                'not_employed_days': None,
+                'snapshot': {'day_counts': attendance_day_counts(statuses, cycle.cycle_start, cycle.cycle_end)}}
+
+
 def _run_payroll_processing(cycle: PayrollCycle, selected_employee_codes=None) -> dict:
     """The actual fetch/compute/write work, split out of process_payroll_cycle()
     only so the claim-revert-on-failure logic above can wrap it cleanly.
@@ -668,15 +786,6 @@ def _run_payroll_processing(cycle: PayrollCycle, selected_employee_codes=None) -
     for adj in PayrollAdjustment.objects.filter(employee_id__in=employee_ids, month=adj_month):
         adjustments_by_employee[adj.employee_id].append(adj)
 
-    # ── Load attendance LOP rules from settings ───────────────────────────
-    att_settings = (
-        AttendanceSettings.objects
-        .select_related('late_mark_rules')
-        .filter(is_active=True)
-        .first()
-    )
-    late_mark_rules = getattr(att_settings, 'late_mark_rules', None) if att_settings else None
-
     # ── Bulk fetch: ESI coverage earlier in the current contribution period ──
     period_start, _period_end = _esi_contribution_period(cycle.cycle_start)
     esi_covered_earlier_ids = set(
@@ -691,29 +800,10 @@ def _run_payroll_processing(cycle: PayrollCycle, selected_employee_codes=None) -
         .distinct()
     )
 
-    # ── Bulk fetch: daily attendance for LOP calculation ──────────────────
-    _NON_WORKING = _NON_WORKING_STATUSES
-    status_by_emp:         dict = defaultdict(dict)
-    absent_count_by_emp:   dict = defaultdict(int)
-    half_day_count_by_emp: dict = defaultdict(int)
-    late_dates_by_emp:     dict = defaultdict(list)
-    working_days_by_emp:   dict = defaultdict(int)
-
-    for rec in AttendanceRecord.objects.filter(
-        employee_id__in=employee_ids,
-        date__range=(cycle.cycle_start, cycle.cycle_end),
-    ).only('employee_id', 'status', 'date', 'late_excused'):
-        status_by_emp[rec.employee_id][rec.date] = rec.status
-        if rec.status not in _NON_WORKING:
-            working_days_by_emp[rec.employee_id] += 1
-        if rec.status == AttendanceRecord.STATUS_ABSENT:
-            absent_count_by_emp[rec.employee_id] += 1
-        elif rec.status == AttendanceRecord.STATUS_HALF_DAY:
-            half_day_count_by_emp[rec.employee_id] += 1
-        elif rec.status == AttendanceRecord.STATUS_LATE and not rec.late_excused:
-            # "Late (Excused)" — an approved late-arrival justification — is
-            # not a late mark. Pending / rejected justifications stay late.
-            late_dates_by_emp[rec.employee_id].append(rec.date)
+    # ── Bulk fetch: daily attendance, LOP rules and payroll-days overrides ──
+    attendance = CycleAttendance(cycle, employees, default_working_days)
+    from apps.payroll.services_payroll_days import overrides_by_employee, resolve_override
+    overrides = overrides_by_employee(cycle)
 
     # ── Per-distinct-structure / per-distinct-state caches ──────────────────
     # (was: structure.components.filter(...) and StatutoryConfig.objects.filter(...)
@@ -735,9 +825,6 @@ def _run_payroll_processing(cycle: PayrollCycle, selected_employee_codes=None) -
         if state.id not in statutory_cache:
             statutory_cache[state.id] = StatutoryConfig.objects.filter(state=state).first()
         return statutory_cache[state.id]
-
-    # New rules (Payroll Settings → LOP & proration rules from): bulk-loaded once.
-    payroll_days = PayrollDays(cycle, employees) if payroll_rules_apply(cycle) else None
 
     computed = {}   # employee_id -> payslip fields dict
     skipped = []
@@ -765,25 +852,28 @@ def _run_payroll_processing(cycle: PayrollCycle, selected_employee_codes=None) -
         statutory = _statutory_for(branch_obj.state) if branch_obj else None
         adjustments = adjustments_by_employee.get(employee.id, [])
 
-        absent_days  = Decimal(absent_count_by_emp.get(employee.id, 0))
-        half_days    = Decimal(half_day_count_by_emp.get(employee.id, 0))
-        # Late marks → LOP per Attendance Settings → Late Mark Rules (0 if disabled)
-        late_lop     = late_mark_lop_days(late_dates_by_emp.get(employee.id, ()), late_mark_rules)
-        emp_lop      = absent_days + (half_days * Decimal('0.5')) + late_lop
-        # Use actual working days from attendance records; fall back to
-        # PayrollSettings.default_working_days_per_month if no records
-        emp_working_days = working_days_by_emp.get(employee.id) or default_working_days
-        # The employee's branch decides the LOP divisor — the same in branch and
-        # company-wide runs, whoever processes them.
-        days_basis, salary_days = salary_days_for(branch_config, cycle, emp_working_days)
-        not_employed_days, rule_snapshot = None, {}
-        if payroll_days is not None:
-            d = payroll_days.days_for(employee, branch_config, status_by_emp.get(employee.id, {}),
-                                      late_dates_by_emp.get(employee.id, ()), late_mark_rules)
-            emp_working_days, emp_lop = d['working_days'], d['lop_days']
-            days_basis, salary_days = d['salary_days_basis'], d['salary_days']
-            not_employed_days, rule_snapshot = d['not_employed_days'], d['snapshot']
+        d = attendance.days(employee, branch_config)
+        emp_working_days, emp_lop = d['working_days'], d['lop_days']
+        days_basis, salary_days = d['salary_days_basis'], d['salary_days']
+        not_employed_days, rule_snapshot = d['not_employed_days'], d['snapshot']
+        # HR's payroll-days override replaces the calculated LOP (attendance, leave
+        # and late marks) — never added to it. Kept through Recompute.
+        override = overrides.get(employee.id)
+        rule_snapshot['attendance_lop_total'] = str(emp_lop)
+        rule_snapshot['lop_source'] = 'attendance'
+        if override is not None:
+            eligible = Decimal(str(salary_days)) - Decimal(str(not_employed_days or 0))
+            lop, problem = resolve_override(override, eligible)
+            if problem:
+                skipped.append(f'{employee.full_name} ({problem})')
+                continue
+            emp_lop = lop
+            rule_snapshot.update({'lop_source': override.source, 'override_id': str(override.id),
+                                  'override_entered_as': override.entered_as,
+                                  'override_entered_value': str(override.entered_value)})
         lop_on = getattr(branch_config, 'lop_deduction_enabled', True) is not False
+        method = getattr(branch_config, 'proration_method', '') or BranchPayrollConfig.PRORATION_GROSS_LOP
+        rounding = getattr(branch_config, 'earned_rounding', '') or BranchPayrollConfig.ROUND_NONE
         computed[employee.id] = _compute_employee_payslip(
             salary_config, components, branch_config, statutory, adjustments, structure,
             lop_days=emp_lop,
@@ -793,6 +883,7 @@ def _run_payroll_processing(cycle: PayrollCycle, selected_employee_codes=None) -
             salary_days=salary_days,
             not_employed_days=not_employed_days,
             lop_deduction_enabled=lop_on,
+            proration_method=method, earned_rounding=rounding,
         )
         computed[employee.id].update(_payslip_copies(
             employee, branch_config, adjustments, company_header, company_template,
@@ -801,7 +892,7 @@ def _run_payroll_processing(cycle: PayrollCycle, selected_employee_codes=None) -
         # the branch's current setting.
         computed[employee.id]['identity_snapshot'].update(
             {'salary_days_basis': days_basis, 'salary_days': salary_days, 'lop_deduction_enabled': lop_on,
-             **rule_snapshot})
+             'proration_method': method, 'earned_rounding': rounding, **rule_snapshot})
 
     # ── Write phase: bulk_create + bulk_update instead of update_or_create per employee ──
     with transaction.atomic():
@@ -840,7 +931,13 @@ def _run_payroll_processing(cycle: PayrollCycle, selected_employee_codes=None) -
     # here and refused at transfer confirmation / mark-paid (services_payslip_checks).
     names = {e.id: e.full_name for e in employees}
     zero_gross = [names[eid] for eid, f in computed.items() if f['gross_earnings'] <= 0 and f['net_pay'] <= 0 and f['annual_ctc'] > 0]
-    return {'created_count': len(computed), 'skipped': skipped, 'zero_gross': zero_gross}
+    # Deductions above earnings: reported here, refused at dispatch / transfer / mark-paid.
+    # From the saved payslips (re-processing keeps reimbursements / bonus in the totals).
+    saved_net = {p.employee_id: p.net_pay for p in to_create + to_update}
+    negative_net = sorted(f'{e.full_name} ({e.employee_id or "no ID"})' for e in employees
+                          if saved_net.get(e.id, 0) < 0)
+    return {'created_count': len(computed), 'skipped': skipped, 'zero_gross': zero_gross,
+            'negative_net': negative_net}
 
 
 _NON_WORKING_STATUSES = frozenset({AttendanceRecord.STATUS_WEEKLY_OFF, AttendanceRecord.STATUS_HOLIDAY})
@@ -872,6 +969,87 @@ def payslip_lop_deducted(payslip) -> bool:
     return (payslip.identity_snapshot or {}).get('lop_deduction_enabled', True) is not False
 
 
+_DAY_COUNT_KEYS = ('present', 'late', 'half_day', 'absent', 'weekly_off', 'holiday', 'on_leave', 'incomplete',
+                   'no_record')
+
+
+def attendance_day_counts(statuses, start, end, weekly_off=None, holidays=(), leave_lop=None) -> dict:
+    """Display-only counts of the attendance between `start` and `end` (the
+    employment period inside the cycle), saved with the payslip at processing.
+    Nothing here feeds LOP — that stays PayrollDays / the original counting.
+      present     present + late records (late is also counted on its own)
+      paid_leave  leave days on working days, less the leave LOP on those dates
+      no_record   days without an attendance record that are not a known
+                  weekly off / holiday (weekly offs and holidays without a
+                  record are counted as such when the schedule is known)."""
+    from datetime import timedelta
+    counts = dict.fromkeys(_DAY_COUNT_KEYS, 0)
+    paid_leave = Decimal('0')
+    d = start
+    while d <= end:
+        s = statuses.get(d)
+        off = bool(weekly_off and weekly_off(d))
+        hol = d in holidays
+        if s is None:
+            key = 'weekly_off' if off else 'holiday' if hol else 'no_record'
+            counts[key] += 1
+        elif s == AttendanceRecord.STATUS_LATE:
+            counts['present'] += 1
+            counts['late'] += 1
+        elif s in counts:
+            counts[s] += 1
+        if s == AttendanceRecord.STATUS_ON_LEAVE and not off and not hol:
+            unpaid = min(Decimal('1'), (leave_lop or {}).get(d, Decimal('0')))
+            paid_leave += Decimal('1') - unpaid
+        d += timedelta(days=1)
+    counts['paid_leave'] = str(paid_leave)
+    return counts
+
+
+def _days(value) -> str:
+    """Days as plain text without trailing zeros: 30, 24.5."""
+    return format(Decimal(str(value)).normalize(), 'f')
+
+
+def payslip_day_breakdown(payslip) -> dict:
+    """The payroll days of a saved payslip, under the Salary Days Basis saved
+    with it (Branch Config → Salary Days Basis when it was computed):
+      salary_days   the LOP divisor — calendar days of the cycle, 30, or the
+                    working days (+ not-employed days under the LOP rules)
+      eligible_days salary days less days outside employment (joining / last day)
+      paid_days     eligible days less LOP days (LOP not deducted when the
+                    branch's LOP deduction was off)
+    Read only — computed from stored figures; nothing is recalculated."""
+    snap = payslip.identity_snapshot or {}
+    basis, salary_days = payslip_salary_days(payslip)
+    salary_days = Decimal(str(salary_days or 0))
+    lop = Decimal(str(payslip.lop_days or 0))
+    not_employed = Decimal(str(snap.get('not_employed_days') or 0))
+    lop_deducted = payslip_lop_deducted(payslip)
+    eligible = max(salary_days - not_employed, Decimal('0'))
+    paid = max(eligible - (lop if lop_deducted else Decimal('0')), Decimal('0'))
+    split = {k: (_days(snap[k]) if snap.get(k) is not None else None)
+             for k in ('attendance_lop_days', 'leave_lop_days', 'late_lop_days')}
+    return {
+        'salary_days_basis': basis,
+        'salary_days': _days(salary_days),
+        'working_days': payslip.total_working_days,
+        'not_employed_days': _days(not_employed),
+        'eligible_days': _days(eligible),
+        'lop_days': _days(lop),
+        'lop_deducted': lop_deducted,
+        'paid_days': _days(paid),
+        'employment_from': snap.get('employment_from'),
+        'employment_to': snap.get('employment_to'),
+        'lop_split': split if any(v is not None for v in split.values()) else None,
+        # Saved by processing from this release on; None for older payslips (Recompute a draft run to fill it).
+        'attendance': snap.get('day_counts'),
+        # attendance / manual / import (payroll-days override); LOP calculated from attendance.
+        'lop_source': snap.get('lop_source') or 'attendance',
+        'attendance_lop_days': _days(snap['attendance_lop_total']) if snap.get('attendance_lop_total') else None,
+    }
+
+
 def component_gross(payslip) -> Decimal:
     """Monthly salary components only (no bonus, reimbursements or additions) —
     the base processing uses for LOP, ESI and PT."""
@@ -884,15 +1062,35 @@ def recompute_payslip_totals(payslip) -> None:
     (the wizard's reimbursement & bonus step, and re-processing afterwards).
     Gross then includes reimbursements, bonus and additions; net is unchanged
     in meaning: everything earned minus everything deducted."""
+    # Built from paise-rounded parts (as saved) so the three totals reconcile exactly.
+    payslip.lop_deduction = paise(payslip.lop_deduction)
+    payslip.esi_employee = paise(payslip.esi_employee)
+    components = (paise(payslip.basic) + paise(payslip.hra) + paise(payslip.special_allowance)
+                  + _paise_sum((payslip.other_earnings or {}).values()))
+    if payslip_component_wise(payslip):
+        components = paise(payslip.earned_gross)     # proration is inside the earned amounts
     payslip.gross_earnings = (
-        component_gross(payslip) + payslip.reimbursements + payslip.bonus + payslip.adjustments_earning
+        components + paise(payslip.reimbursements) + paise(payslip.bonus) + paise(payslip.adjustments_earning)
     )
-    other_deductions = sum((Decimal(str(v)) for v in (payslip.other_deductions or {}).values()), Decimal('0'))
     payslip.total_deductions = (
-        payslip.lop_deduction + payslip.pf_employee + payslip.esi_employee + payslip.pt_deduction
-        + payslip.lwf_employee + payslip.adjustments_deduction + other_deductions
+        payslip.lop_deduction + paise(payslip.pf_employee) + payslip.esi_employee + paise(payslip.pt_deduction)
+        + paise(payslip.lwf_employee) + paise(payslip.adjustments_deduction)
+        + _paise_sum((payslip.other_deductions or {}).values())
     )
     payslip.net_pay = payslip.gross_earnings - payslip.total_deductions
+    payslip.final_payable = payslip.net_pay          # no withholding yet
+
+
+def payslip_component_wise(payslip) -> bool:
+    """Computed with component-wise earned salary (saved with the payslip)."""
+    return ((payslip.identity_snapshot or {}).get('proration_method') == BranchPayrollConfig.PRORATION_COMPONENT
+            and payslip.earned_gross is not None)
+
+
+def payslip_amount_payable(payslip) -> Decimal:
+    """What is paid to the employee: Final Payable when saved (a saved 0 stays 0),
+    else Net Pay (payslips from before Final Payable existed)."""
+    return payslip.net_pay if payslip.final_payable is None else payslip.final_payable
 
 
 def esi_employee_share(payslip, statutory) -> Decimal:
@@ -1620,7 +1818,7 @@ class ProcessPayrollView(APIView):
         return success(
             f"Payroll processed. {result['created_count']} payslips generated.",
             {'payslip_count': result['created_count'], 'skipped': result['skipped'],
-             'zero_gross': result.get('zero_gross', [])},
+             'zero_gross': result.get('zero_gross', []), 'negative_net': result.get('negative_net', [])},
         )
 
 
@@ -1651,9 +1849,12 @@ def _salary_issues(cycle: PayrollCycle, employees) -> list:
     has_results = EmployeePayslip.objects.filter(cycle=cycle).exists()
     changed = _salary_changed(cycle, employees, applicable, payslips)
     working = BranchPayrollConfig.SALARY_DAYS_WORKING
-    basis_now = {name: (basis or working, lop is not False) for name, basis, lop in BranchPayrollConfig.objects.filter(
+    gross, no_round = BranchPayrollConfig.PRORATION_GROSS_LOP, BranchPayrollConfig.ROUND_NONE
+    basis_now = {name: (basis or working, lop is not False, method or gross, rounding or no_round)
+                 for name, basis, lop, method, rounding in BranchPayrollConfig.objects.filter(
         branch__branch_name__in={e.branch for e in employees if e.id in with_payslip},
-    ).values_list('branch__branch_name', 'salary_days_basis', 'lop_deduction_enabled')} if with_payslip else {}
+    ).values_list('branch__branch_name', 'salary_days_basis', 'lop_deduction_enabled', 'proration_method',
+                  'earned_rounding')} if with_payslip else {}
     later_start: dict = {}
     for emp_id, eff in (EmployeeSalaryConfig.objects
                         .filter(employee_id__in=ids, is_active=True, effective_from__gt=cycle.cycle_end)
@@ -1669,8 +1870,9 @@ def _salary_issues(cycle: PayrollCycle, employees) -> list:
             continue
         if cfg is not None and e.id in with_payslip:
             snap = payslips[e.id]['identity_snapshot'] or {}
-            used = (snap.get('salary_days_basis') or working, snap.get('lop_deduction_enabled', True) is not False)
-            if used != basis_now.get(e.branch, (working, True)):
+            used = (snap.get('salary_days_basis') or working, snap.get('lop_deduction_enabled', True) is not False,
+                    snap.get('proration_method') or gross, snap.get('earned_rounding') or no_round)
+            if used != basis_now.get(e.branch, (working, True, gross, no_round)):
                 issues.append({'id': str(e.id), 'employee_id': e.employee_id or '', 'full_name': e.full_name or '',
                                'effective_from': None, 'reason': 'days_basis_changed'})
                 continue
@@ -1810,10 +2012,10 @@ class MarkCyclePaidView(APIView):
         ]:
             return error('Cycle must have payslips generated before marking as paid.')
 
-        from apps.payroll.services_payslip_checks import zero_gross_message, zero_gross_payslips
-        invalid = zero_gross_payslips(cycle)
-        if invalid:
-            return error(zero_gross_message(invalid), data={'zero_gross': invalid})
+        from apps.payroll.services_payslip_checks import payment_blocker
+        blocked = payment_blocker(cycle)
+        if blocked:
+            return error(blocked[0], data=blocked[1])
 
         # Dual-confirmation gate: money only moves once the employee side
         # (every payslip acknowledged/resolved) AND the employer side (this

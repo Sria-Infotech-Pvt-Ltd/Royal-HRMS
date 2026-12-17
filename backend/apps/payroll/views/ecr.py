@@ -9,7 +9,10 @@ from rest_framework.permissions import IsAuthenticated
 from core.responses import error
 from core.permissions import has_perm as _has_perm
 from apps.payroll.models import PayrollCycle, EmployeePayslip, PayrollSettings, BranchPayrollConfig
-from apps.payroll.views.cycles import _is_admin, payslip_lop_deducted, payslip_salary_days
+from apps.payroll.views.cycles import (
+    _is_admin, component_gross, payslip_amount_payable, payslip_component_wise, payslip_day_breakdown,
+    payslip_lop_deducted, payslip_salary_days,
+)
 from apps.branch.models import Branch
 
 logger = logging.getLogger(__name__)
@@ -486,6 +489,25 @@ def _ordered_keys(payslips, attr) -> list:
     return seen
 
 
+_LOP_SOURCE_LABELS = {'attendance': 'Attendance', 'manual': 'Manual (payroll days)', 'import': 'Imported (payroll days)'}
+
+
+def _earned_names(payslips) -> list:
+    seen = []
+    for p in payslips:
+        for row in (p.earned_components or []):
+            if row.get('name') not in seen:
+                seen.append(row.get('name'))
+    return seen
+
+
+def _earned(p, name):
+    for row in (p.earned_components or []):
+        if row.get('name') == name:
+            return _dec(row.get('earned'))
+    return None if not p.earned_components else _ZERO
+
+
 def register_columns(payslips) -> list:
     """(group, header, kind, getter) for every column; kind: text / days / money."""
     def ident(key):
@@ -513,11 +535,19 @@ def register_columns(payslips) -> list:
          else 'Current (not recorded at payroll time)'),
         ('Attendance', 'Working Days', 'days', lambda p: Decimal(p.total_working_days or 0)),
         ('Attendance', 'LOP Days', 'days', lambda p: _dec(p.lop_days)),
-        ('Attendance', 'Paid Days', 'days', lambda p: max(Decimal(p.total_working_days or 0) - _dec(p.lop_days), _ZERO)),
+        # Under the saved Salary Days Basis (calendar / 30 / working days), less days
+        # outside employment and LOP — see payslip_day_breakdown.
+        ('Attendance', 'Paid Days', 'days', lambda p: Decimal(payslip_day_breakdown(p)['paid_days'])),
         # The LOP divisor saved with the payslip (Salary Days Basis when computed).
         ('Attendance', 'Salary Days Basis', 'text', lambda p: _DAYS_BASIS_LABELS.get(payslip_salary_days(p)[0], '')),
         ('Attendance', 'Salary Days (LOP divisor)', 'days', lambda p: Decimal(payslip_salary_days(p)[1] or 0)),
         ('Attendance', 'LOP Deducted', 'text', lambda p: 'Yes' if payslip_lop_deducted(p) else 'No (branch setting)'),
+        ('Attendance', 'Not Employed Days', 'days', lambda p: Decimal(payslip_day_breakdown(p)['not_employed_days'])),
+        ('Attendance', 'Eligible Days', 'days', lambda p: Decimal(payslip_day_breakdown(p)['eligible_days'])),
+        ('Attendance', 'LOP Source', 'text', lambda p: _LOP_SOURCE_LABELS.get(
+            (p.identity_snapshot or {}).get('lop_source') or 'attendance', '')),
+        ('Attendance', 'Salary Proration', 'text', lambda p: 'Component-wise earned' if payslip_component_wise(p)
+         else 'Gross-based LOP'),
         ('Salary', 'Annual CTC', 'money', lambda p: _dec(p.annual_ctc)),
         ('Salary', 'Monthly CTC', 'money', lambda p: _dec(p.monthly_ctc)),
         ('Earnings', 'Basic', 'money', lambda p: _dec(p.basic)),
@@ -526,11 +556,19 @@ def register_columns(payslips) -> list:
     ]
     cols += [('Earnings', name, 'money', (lambda n: lambda p: _dec((p.other_earnings or {}).get(n)))(name))
              for name in earn]
+    # Earned for the pay days, per component (saved at processing; blank on older payslips).
+    earned_names = _earned_names(payslips)
+    cols += [('Earned (for pay days)', name, 'money', (lambda n: lambda p: _earned(p, n))(name)) for name in earned_names]
+    if earned_names:
+        cols.append(('Earned (for pay days)', 'Earned Gross', 'money',
+                     lambda p: None if p.earned_gross is None else _dec(p.earned_gross)))
     cols += [
         ('Earnings', 'Bonus', 'money', lambda p: _dec(p.bonus)),
         ('Earnings', 'Reimbursements', 'money', lambda p: _dec(p.reimbursements)),
         ('Earnings', 'Additions / Arrears', 'money', lambda p: _dec(p.adjustments_earning)),
         ('Earnings', 'Gross Earnings', 'money', lambda p: _dec(p.gross_earnings)),
+        ('Earnings', 'Monthly Gross (components)', 'money', lambda p: _dec(p.monthly_gross) if p.monthly_gross is not None
+         else _dec(component_gross(p))),
         ('Employee Deductions', 'LOP Deduction', 'money', lambda p: _dec(p.lop_deduction)),
         ('Employee Deductions', 'PF (Employee)', 'money', lambda p: _dec(p.pf_employee)),
         ('Employee Deductions', 'ESI (Employee)', 'money', lambda p: _dec(p.esi_employee)),
@@ -543,11 +581,17 @@ def register_columns(payslips) -> list:
         ('Employee Deductions', 'Other Deductions (Adjustments)', 'money', lambda p: _dec(p.adjustments_deduction)),
         ('Employee Deductions', 'Total Deductions', 'money', lambda p: _dec(p.total_deductions)),
         ('Net', 'Net Payable', 'money', lambda p: _dec(p.net_pay)),
+        # Amount paid (bank transfer): Final Payable; Net Pay on payslips from before it existed.
+        ('Net', 'Final Payable', 'money', lambda p: _dec(payslip_amount_payable(p))),
         ('Employer Contributions (not deducted)', 'PF (Employer)', 'money', lambda p: _dec(p.pf_employer)),
         ('Employer Contributions (not deducted)', 'ESI (Employer)', 'money', lambda p: _dec(p.esi_employer)),
         ('Employer Contributions (not deducted)', 'LWF (Employer)', 'money', lambda p: _dec(p.lwf_employer)),
         ('Employer Contributions (not deducted)', 'Total Employer Contribution', 'money',
          lambda p: _dec(p.pf_employer) + _dec(p.esi_employer) + _dec(p.lwf_employer)),
+        ('Employer Contributions (not deducted)', 'Total PF (Employee + Employer)', 'money',
+         lambda p: _dec(p.pf_employee) + _dec(p.pf_employer)),
+        ('CTC', 'Configured Monthly CTC', 'money', lambda p: _dec(p.monthly_ctc)),
+        ('CTC', 'Earned CTC', 'money', lambda p: None if p.earned_ctc is None else _dec(p.earned_ctc)),
         ('Status', 'Payslip Status', 'text', lambda p: p.get_status_display()),
     ]
     return cols
@@ -647,6 +691,8 @@ def build_register_xlsx(cycle, payslips, *, generated_by: str = '') -> bytes:
             value = get(p)
             if kind == 'text':
                 _register_text(c, value)
+            elif value is None:
+                c.value = None                  # not saved on this (older) payslip — blank, not 0
             else:
                 totals[i] += value
                 c.value = float(value)
@@ -804,6 +850,19 @@ def _component_rows(slip) -> list:
     return [r for i, r in enumerate(rows) if i == 0 or r[1] != 0]
 
 
+_EARNED_ROLE_LABELS = {'basic': 'Basic', 'hra': 'HRA', 'special_allowance': 'Special Allowance'}
+
+
+def _earned_rows(slip):
+    """Component-wise earned salary: [(label, monthly, earned)] as saved with the payslip;
+    None for the gross-based LOP deduction or payslips from before earned amounts were saved."""
+    rows = slip.get('earned_components') or []
+    if slip.get('proration_method') != 'component_earned' or not rows:
+        return None
+    return [(_EARNED_ROLE_LABELS.get(r.get('role'), r.get('name', '')), _num(r.get('monthly')), _num(r.get('earned')))
+            for r in rows]
+
+
 def _split_lop(actuals: list, lop: float) -> list:
     total = sum(actuals)
     if total <= 0:
@@ -831,15 +890,21 @@ def _additions_outside_gross(slip) -> bool:
     additions = _num(slip.get('adjustments_earning'))
     if not additions:
         return False
-    inside = (sum(a for _, a in _component_rows(slip)) + _num(slip.get('bonus')) + _num(slip.get('reimbursements'))
-              + additions)
+    saved = _earned_rows(slip)
+    components = sum(e for _, _, e in saved) if saved else sum(a for _, a in _component_rows(slip))
+    inside = components + _num(slip.get('bonus')) + _num(slip.get('reimbursements')) + additions
     return abs(_num(slip.get('gross_earnings')) - inside) > 0.5
 
 
 def _wage_slip_model(slip) -> dict:
-    components = _component_rows(slip)
-    earned = _split_lop([a for _, a in components], _num(slip.get('lop_deduction')))
-    earnings = [(label, _round(a), earned[i]) for i, (label, a) in enumerate(components)]
+    saved = _earned_rows(slip)
+    if saved:      # component-wise earned salary: the saved amounts, unrounded
+        components = [(label, monthly) for label, monthly, _ in saved]
+        earnings = [(label, monthly, earned) for label, monthly, earned in saved]
+    else:
+        components = _component_rows(slip)
+        earned = _split_lop([a for _, a in components], _num(slip.get('lop_deduction')))
+        earnings = [(label, _round(a), earned[i]) for i, (label, a) in enumerate(components)]
     if _num(slip.get('bonus')):
         earnings.append(('Bonus', None, _num(slip.get('bonus'))))
     if _num(slip.get('reimbursements')):
@@ -855,7 +920,8 @@ def _wage_slip_model(slip) -> dict:
             deductions.append((label, 0.0))
             present.add(label.lower())
     return {'earnings': earnings, 'deductions': deductions, 'totals': {
-        'actual': _round(sum(a for _, a in components)), 'earned': sum(e[2] for e in earnings),
+        'actual': round(sum(a for _, a in components), 2) if saved else _round(sum(a for _, a in components)),
+        'earned': round(sum(e[2] for e in earnings), 2),
         'deductions': _num(slip.get('total_deductions')) - _num(slip.get('lop_deduction')),
         'net': _num(slip.get('net_pay'))}}
 
@@ -960,15 +1026,18 @@ def _standard_story(slip, header, company):
     basis = slip.get('salary_days_basis')
     lop_basis = (f"{slip.get('salary_days')} calendar days" if basis == 'calendar_days'
                  else '30 days' if basis == 'fixed_30' else '')
+    saved = _earned_rows(slip)
     if lop_days > 0:
         lop_sub = ('recorded, not deducted' if slip.get('lop_deduction_enabled') is False
+                   else 'earned salary for the days paid' if saved
                    else f'{_inr(lop_amt)} deducted' + (f' · per day = monthly salary ÷ {lop_basis}' if lop_basis else ''))
     else:
         lop_sub = 'no LOP'
     working = _num(slip.get('total_working_days'))
     fmt_days = lambda d: _indian(d, 1) if d % 1 else str(int(d))
     att = [(fmt_days(working), 'Working Days', _fmt_month(slip['cycle_start']), '#1b1f2a'),
-           (fmt_days(working - lop_days), 'Paid Days', 'days credited', _PS_SUCCESS),
+           (fmt_days(_num((slip.get('day_breakdown') or {}).get('paid_days', working - lop_days))),
+            'Paid Days', 'days credited', _PS_SUCCESS),
            (fmt_days(lop_days if lop_days > 0 else 0), 'Loss of Pay', lop_sub,
             _PS_ERROR if lop_days > 0 else _PS_OUTLINE)]
     at = Table([[[P(v, 15, c, bold, 1), P(l, 7.5, _PS_VARIANT, align=1), P(s, 6.5, _PS_OUTLINE, align=1)]
@@ -980,9 +1049,13 @@ def _standard_story(slip, header, company):
 
     additions = _adjustment_rows(slip, 'earning')
     separate = _additions_outside_gross(slip)
-    earn = [('Basic Salary', slip.get('basic')), ('House Rent Allowance (HRA)', slip.get('hra')),
-            ('Special Allowance', slip.get('special_allowance')), ('Bonus', slip.get('bonus'))]
-    earn += list((slip.get('other_earnings') or {}).items())
+    if saved:      # component-wise earned salary: each component as earned for the pay days
+        names = {'Basic': 'Basic Salary', 'HRA': 'House Rent Allowance (HRA)'}
+        earn = [(names.get(label, label), earned) for label, _, earned in saved] + [('Bonus', slip.get('bonus'))]
+    else:
+        earn = [('Basic Salary', slip.get('basic')), ('House Rent Allowance (HRA)', slip.get('hra')),
+                ('Special Allowance', slip.get('special_allowance')), ('Bonus', slip.get('bonus'))]
+        earn += list((slip.get('other_earnings') or {}).items())
     if not separate:
         earn += additions
     ded = [('Provident Fund (PF)', slip.get('pf_employee')), ('ESI', slip.get('esi_employee')),

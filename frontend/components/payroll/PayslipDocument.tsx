@@ -5,7 +5,7 @@
 // only; nothing is recalculated here. Zero amounts are hidden from the
 // breakdown rows (as before) but totals always show, including ₹0.
 
-import { additionsOutsideGross, adjustmentRows, type AdjustmentItem } from "@/lib/payslipLayout";
+import { additionsOutsideGross, adjustmentRows, earnedRows, paidDays, type AdjustmentItem, type PayslipDayBreakdown, type SavedEarnedComponent } from "@/lib/payslipLayout";
 
 export interface PayslipDocData {
   cycle_start: string;
@@ -20,6 +20,7 @@ export interface PayslipDocData {
   gross_earnings: string;
   total_working_days: number;
   lop_days: string;
+  day_breakdown?: PayslipDayBreakdown | null;
   lop_deduction: string;
   /** LOP divisor saved with the payslip (absent on older payslips: working days). */
   salary_days_basis?: string;
@@ -36,6 +37,9 @@ export interface PayslipDocData {
   adjustment_items?: AdjustmentItem[];
   total_deductions: string;
   net_pay: string;
+  /** Component-wise earned salary: earned amounts saved per component (no LOP line). */
+  earned_components?: SavedEarnedComponent[];
+  proration_method?: string;
 }
 
 export interface PayslipCompany {
@@ -108,6 +112,9 @@ export default function PayslipDocument({
   const additions = adjustmentRows(slip, "earning");
   const additionsSeparate = additionsOutsideGross(slip);
   const additionsTotal = additions.reduce((a, r) => a + r.amount, 0);
+  // Component-wise earned salary: each component as earned for the pay days.
+  const earned = earnedRows(slip);
+  const EARNED_LABELS: Record<string, string> = { Basic: "Basic Salary", HRA: "House Rent Allowance (HRA)" };
   const companyAddress = company
     ? [company.address, company.city, company.state, company.pin_code].filter(Boolean).join(", ")
     : "";
@@ -158,7 +165,7 @@ export default function PayslipDocument({
       <div className="flex items-center mx-6 mt-5 mb-5 rounded-xl overflow-hidden border" style={{ borderColor: "var(--outline-v)" }}>
         {[
           { label: "Working Days", value: slip.total_working_days, color: "var(--on-bg)", sub: fmtMonth(slip.cycle_start) },
-          { label: "Paid Days", value: slip.total_working_days - lopDays, color: "var(--success)", sub: "days credited" },
+          { label: "Paid Days", value: paidDays(slip), color: "var(--success)", sub: "days credited" },
           {
             label: "Loss of Pay",
             value: lopDays > 0 ? lopDays : 0,
@@ -166,6 +173,7 @@ export default function PayslipDocument({
             sub: lopDays > 0
               ? slip.lop_deduction_enabled === false
                 ? "recorded, not deducted"
+                : earned ? "earned salary for the days paid"
                 : `${INR(lopAmt)} deducted${lopBasis ? ` · per day = monthly salary ÷ ${lopBasis}` : ""}`
               : "no LOP",
           },
@@ -186,13 +194,22 @@ export default function PayslipDocument({
             <span className="text-xs font-bold uppercase tracking-wider" style={{ color: "var(--success)" }}>Earnings</span>
           </div>
           <div className="px-4 py-2">
-            <EarningRow label="Basic Salary"               value={slip.basic} />
-            <EarningRow label="House Rent Allowance (HRA)" value={slip.hra} />
-            <EarningRow label="Special Allowance"          value={slip.special_allowance} />
-            <EarningRow label="Bonus"                      value={slip.bonus} />
-            {Object.entries(slip.other_earnings ?? {}).map(([name, amt]) => (
-              <EarningRow key={name} label={name} value={amt} />
-            ))}
+            {earned ? (
+              <>
+                {earned.map(r => <EarningRow key={r.label} label={EARNED_LABELS[r.label] ?? r.label} value={r.earned} />)}
+                <EarningRow label="Bonus" value={slip.bonus} />
+              </>
+            ) : (
+              <>
+                <EarningRow label="Basic Salary"               value={slip.basic} />
+                <EarningRow label="House Rent Allowance (HRA)" value={slip.hra} />
+                <EarningRow label="Special Allowance"          value={slip.special_allowance} />
+                <EarningRow label="Bonus"                      value={slip.bonus} />
+                {Object.entries(slip.other_earnings ?? {}).map(([name, amt]) => (
+                  <EarningRow key={name} label={name} value={amt} />
+                ))}
+              </>
+            )}
             {!additionsSeparate && additions.map((r, i) => (
               <EarningRow key={`add-${i}`} label={r.label} value={r.amount} />
             ))}

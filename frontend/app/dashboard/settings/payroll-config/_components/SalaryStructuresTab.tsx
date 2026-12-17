@@ -25,6 +25,8 @@ interface ComponentFormState {
   calculation_type: "percentage_of_ctc" | "percentage_of_basic" | "fixed";
   value: string;
   is_taxable: boolean;
+  /** Paid × pay days ÷ month days under component-wise earned salary; off = full monthly amount. */
+  prorate: boolean;
   order: string;
   /** "" = decided from the name on the server (Basic / HRA / Special Allowance), as before. */
   role: "" | "basic" | "hra" | "special_allowance" | "other";
@@ -32,7 +34,7 @@ interface ComponentFormState {
 
 const EMPTY_COMP: ComponentFormState = {
   name: "", component_type: "earning", calculation_type: "percentage_of_ctc",
-  value: "", is_taxable: true, order: "0", role: "",
+  value: "", is_taxable: true, prorate: true, order: "0", role: "",
 };
 
 export default function SalaryStructuresTab() {
@@ -111,6 +113,7 @@ export default function SalaryStructuresTab() {
         calculation_type: compForm.calculation_type,
         value: compForm.value,
         is_taxable: compForm.is_taxable,
+        prorate: compForm.prorate,
         order: Number(compForm.order),
         ...(compForm.role ? { role: compForm.role } : {}),
       });
@@ -130,6 +133,17 @@ export default function SalaryStructuresTab() {
     try {
       await clientApi.put(API.payroll.component(selectedId, comp.id), { is_active: !comp.is_active });
       refetchDetail();
+    } catch {
+      flash("Failed to update component.");
+    }
+  }
+
+  async function toggleProrate(comp: SalaryComponent) {
+    if (!selectedId) return;
+    try {
+      await clientApi.put(API.payroll.component(selectedId, comp.id), { prorate: comp.prorate === false });
+      refetchDetail();
+      flash("Component updated. Applies to salaries assigned from this structure afterwards.");
     } catch {
       flash("Failed to update component.");
     }
@@ -242,7 +256,7 @@ export default function SalaryStructuresTab() {
                 <table className="w-full text-sm">
                   <thead>
                     <tr className="bg-gray-50 border-b border-gray-200">
-                      {["Component", "Type", "Calc", "Value", "Taxable", "Order", "Status", ""].map(h => (
+                      {["Component", "Type", "Calc", "Value", "Taxable", "Prorated", "Order", "Status", ""].map(h => (
                         <th key={h} className="text-left text-[11px] font-semibold text-gray-500 uppercase tracking-wider px-4 py-3 whitespace-nowrap">{h}</th>
                       ))}
                     </tr>
@@ -263,6 +277,11 @@ export default function SalaryStructuresTab() {
                             : `${comp.value}%`}
                         </td>
                         <td className="px-4 py-3 text-[12px] text-gray-500">{comp.is_taxable ? "Yes" : "No"}</td>
+                        <td className="px-4 py-3 text-[12px] text-gray-500">
+                          <input type="checkbox" checked={comp.prorate !== false} onChange={() => toggleProrate(comp)}
+                            aria-label={`Prorate ${comp.name} for pay days`}
+                            title="Component-wise earned salary: paid × pay days ÷ month days. Off = paid in full." />
+                        </td>
                         <td className="px-4 py-3 text-[12px] text-gray-500">{comp.order}</td>
                         <td className="px-4 py-3">
                           <button
@@ -277,7 +296,7 @@ export default function SalaryStructuresTab() {
                     ))}
                     {components.length === 0 && (
                       <tr>
-                        <td colSpan={8} className="px-4 py-8 text-center text-gray-400 text-sm">No components yet — click &quot;Add Component&quot; above</td>
+                        <td colSpan={9} className="px-4 py-8 text-center text-gray-400 text-sm">No components yet — click &quot;Add Component&quot; above</td>
                       </tr>
                     )}
                   </tbody>
@@ -416,6 +435,18 @@ export default function SalaryStructuresTab() {
                 className="rounded"
               />
               <label htmlFor="is-taxable" className="text-[13px] text-gray-700 cursor-pointer">Taxable</label>
+            </div>
+            <div className="flex items-center gap-2 py-1">
+              <input
+                id="comp-prorate"
+                type="checkbox"
+                checked={compForm.prorate}
+                onChange={e => setCompForm(p => ({ ...p, prorate: e.target.checked }))}
+                className="rounded"
+              />
+              <label htmlFor="comp-prorate" className="text-[13px] text-gray-700 cursor-pointer">
+                Prorate for pay days (component-wise earned salary branches)
+              </label>
             </div>
           </div>
           <div className="flex items-center justify-end gap-2 mt-4">

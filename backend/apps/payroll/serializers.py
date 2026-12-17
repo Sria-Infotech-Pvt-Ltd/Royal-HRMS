@@ -182,6 +182,7 @@ class SalaryComponentSerializer(serializers.ModelSerializer):
             'role',
             'value',
             'is_taxable',
+            'prorate',
             'is_active',
             'order',
             'created_at',
@@ -247,6 +248,8 @@ class BranchPayrollConfigSerializer(serializers.ModelSerializer):
             'principal_employer_name',
             'salary_days_basis',
             'lop_deduction_enabled',
+            'proration_method',
+            'earned_rounding',
             'created_at',
             'updated_at',
         ]
@@ -264,7 +267,7 @@ class EmployeeSalaryComponentSerializer(serializers.ModelSerializer):
         model = EmployeeSalaryComponent
         fields = [
             'id', 'source_component', 'name', 'component_type', 'calculation_type', 'role', 'value',
-            'monthly_amount', 'annual_amount', 'is_taxable', 'is_enabled', 'order',
+            'monthly_amount', 'annual_amount', 'is_taxable', 'prorate', 'is_enabled', 'order',
         ]
         read_only_fields = fields
 
@@ -424,6 +427,10 @@ class EmployeePayslipSerializer(serializers.ModelSerializer):
     salary_days_basis = serializers.SerializerMethodField()
     salary_days = serializers.SerializerMethodField()
     lop_deduction_enabled = serializers.SerializerMethodField()
+    day_breakdown = serializers.SerializerMethodField()
+    # What is paid: Final Payable, or Net Pay on payslips from before it existed.
+    amount_payable = serializers.SerializerMethodField()
+    proration_method = serializers.SerializerMethodField()
     # The access-checked download path (never the private file's own link); None for drafts.
     payslip_pdf = serializers.SerializerMethodField()
     # Masked / hidden per PayrollSettings, server-side.
@@ -462,6 +469,7 @@ class EmployeePayslipSerializer(serializers.ModelSerializer):
             'salary_days_basis',
             'salary_days',
             'lop_deduction_enabled',
+            'day_breakdown',
             'uan_display',
             'esic_display',
             'fixed_deduction_rows',
@@ -494,6 +502,13 @@ class EmployeePayslipSerializer(serializers.ModelSerializer):
             'adjustment_items',
             'total_deductions',
             'net_pay',
+            'earned_components',
+            'monthly_gross',
+            'earned_gross',
+            'earned_ctc',
+            'final_payable',
+            'amount_payable',
+            'proration_method',
             'status',
             'payslip_pdf',
             'sent_at',
@@ -509,6 +524,7 @@ class EmployeePayslipSerializer(serializers.ModelSerializer):
             'gross_earnings', 'lop_deduction', 'total_deductions', 'net_pay', 'other_deductions',
             'status', 'payslip_pdf', 'sent_at', 'query_deadline', 'paid_at',
             'open_query_count', 'created_at', 'updated_at', 'adjustment_items',
+            'earned_components', 'monthly_gross', 'earned_gross', 'earned_ctc', 'final_payable',
         ]
 
     def _identity(self, obj, key, live):
@@ -554,6 +570,17 @@ class EmployeePayslipSerializer(serializers.ModelSerializer):
 
     def get_payslip_pdf(self, obj):
         return None if obj.status == EmployeePayslip.STATUS_DRAFT else f'/payroll/payslips/{obj.pk}/pdf/'
+
+    def get_amount_payable(self, obj):
+        from apps.payroll.views.cycles import payslip_amount_payable
+        return str(payslip_amount_payable(obj))
+
+    def get_proration_method(self, obj):
+        return (obj.identity_snapshot or {}).get('proration_method') or BranchPayrollConfig.PRORATION_GROSS_LOP
+
+    def get_day_breakdown(self, obj):
+        from apps.payroll.views.cycles import payslip_day_breakdown
+        return payslip_day_breakdown(obj)
 
     def get_lop_deduction_enabled(self, obj):
         from apps.payroll.views.cycles import payslip_lop_deducted

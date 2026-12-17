@@ -586,6 +586,11 @@ export const API = {
     cycleEcrText: (id: string) => `/payroll/cycles/${id}/ecr-text/`,
     cycleEsic:    (id: string) => `/payroll/cycles/${id}/esic/`,
     cycleRegister: (id: string) => `/payroll/cycles/${id}/register/`,
+    /** Payroll Days: manual LOP / pay days per employee (replaces the attendance LOP for the run). */
+    payrollDays: (id: string) => `/payroll/cycles/${id}/payroll-days/`,
+    payrollDaysDetail: (id: string, employeeId: string) => `/payroll/cycles/${id}/payroll-days/${employeeId}/`,
+    payrollDaysImport: (id: string) => `/payroll/cycles/${id}/payroll-days/import/`,
+    payrollDaysTemplate: (id: string) => `/payroll/cycles/${id}/payroll-days/import/template/`,
 
     // Payslips (HR)
     cyclePayslips: (cycleId: string) => `/payroll/cycles/${cycleId}/payslips/`,

@@ -194,7 +194,7 @@ def plan(rows: list[dict], *, in_scope, replace_same_date: bool) -> list[dict]:
                 specs, errors = parse_components([{
                     'name': c.name, 'component_type': c.component_type, 'calculation_type': SalaryComponent.CALC_FIXED,
                     'role': c.role, 'value': str(amounts.get(c.pk, 0)), 'order': c.order, 'is_taxable': c.is_taxable,
-                    'is_enabled': bool(amounts.get(c.pk)), 'source_component': str(c.pk),
+                    'prorate': c.prorate, 'is_enabled': bool(amounts.get(c.pk)), 'source_component': str(c.pk),
                 } for c in by_name.values()])
                 problems.extend(errors)
 

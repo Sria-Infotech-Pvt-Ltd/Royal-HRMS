@@ -21,14 +21,14 @@ export function toInputs(rows: SalaryPreviewRow[]): SalaryComponentInput[] {
   return rows.map(r => ({
     source_component: r.source_component, name: r.name, component_type: r.component_type,
     calculation_type: r.calculation_type, role: r.role, value: r.value, order: r.order,
-    is_taxable: r.is_taxable, is_enabled: r.is_enabled,
+    is_taxable: r.is_taxable, prorate: r.prorate !== false, is_enabled: r.is_enabled,
   }));
 }
 
 export function blankComponent(order: number): SalaryComponentInput {
   return {
     source_component: null, name: "", component_type: "allowance", calculation_type: "fixed",
-    role: "other", value: "0", order, is_taxable: true, is_enabled: true,
+    role: "other", value: "0", order, is_taxable: true, prorate: true, is_enabled: true,
   };
 }
 

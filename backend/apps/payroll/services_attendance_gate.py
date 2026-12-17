@@ -144,6 +144,13 @@ def snapshot(cycle) -> dict:
     employees = payroll_population(cycle)
     gaps = cycle_gaps(cycle, employees)
     pending = pending_corrections(cycle, employees)
+    # A payroll-days override replaces that employee's attendance-based LOP, so their
+    # missing / incomplete days and pending corrections no longer block payroll.
+    from apps.payroll.models import PayrollDaysOverride
+    covered = {str(i) for i in PayrollDaysOverride.objects.filter(cycle=cycle).values_list('employee_id', flat=True)}
+    if covered:
+        gaps = [g for g in gaps if g['employee_uuid'] not in covered]
+        pending = [p for p in pending if p['employee_uuid'] not in covered]
     totals = {**gap_totals(gaps), 'pending_corrections': sum(p['pending_count'] for p in pending)}
     return {'gaps': gaps, 'pending': pending, 'totals': totals, 'fingerprint': attendance_fingerprint(cycle),
             'employee_ids': [e.id for e in employees]}

@@ -103,9 +103,10 @@ class SnapshotTests(Fixture):
         self.branch_config.principal_employer_name = 'Client Site Ltd'
         self.branch_config.save()
         _, slip = self.processed()
-        # Same figures as before this change (35000 gross; PF 1800, PT 200, LWF 10).
+        # Same net as before; Gross Earnings now includes the arrear (35000 + 500; PF 1800, PT 200, LWF 10).
         self.assertEqual((slip.gross_earnings, slip.adjustments_earning, slip.adjustments_deduction),
-                         (D('35000.00'), D('500.00'), D('150.00')))
+                         (D('35500.00'), D('500.00'), D('150.00')))
+        self.assertEqual(slip.net_pay, slip.gross_earnings - slip.total_deductions)
         self.assertEqual(slip.net_pay, D('35000') + D('500') - (D('1800') + D('200') + D('10') + D('150')))
         self.assertEqual(slip.template, 'wage_slip')
         self.assertEqual({(i['label'], i['type'], i['amount']) for i in slip.adjustment_items},

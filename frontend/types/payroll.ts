@@ -1,3 +1,5 @@
+import type { PayslipDayBreakdown } from "@/lib/payslipLayout";
+
 export type PayslipTemplate = "standard" | "wage_slip";
 /** Divisor of the per-day salary for LOP (Payroll Config → Branch Config). */
 export type SalaryDaysBasis = "working_days" | "calendar_days" | "fixed_30";
@@ -6,6 +8,30 @@ export const SALARY_DAYS_BASIS_LABELS: Record<SalaryDaysBasis, string> = {
   calendar_days: "Calendar days",
   fixed_30: "Fixed 30 days",
 };
+
+/** How LOP / days outside employment reduce salary (Branch Config). */
+export type ProrationMethod = "gross_lop" | "component_earned";
+export const PRORATION_METHOD_LABELS: Record<ProrationMethod, string> = {
+  gross_lop: "Gross-based LOP deduction",
+  component_earned: "Component-wise earned salary",
+};
+/** Rounding of each earned component (component-wise earned salary only). */
+export type EarnedRounding = "none" | "nearest" | "up" | "down";
+export const EARNED_ROUNDING_LABELS: Record<EarnedRounding, string> = {
+  none: "No rounding (paise)",
+  nearest: "Nearest rupee",
+  up: "Round up to the rupee",
+  down: "Round down to the rupee",
+};
+
+/** One component of a payslip: monthly amount and the amount earned for the pay days. */
+export interface EarnedComponent {
+  name: string;
+  role: string;
+  monthly: string;
+  earned: string;
+  prorate: boolean;
+}
 
 export type AutoCycleMode = "" | "company" | "branch";
 export const AUTO_CYCLE_MODE_LABELS: Record<AutoCycleMode, string> = {
@@ -52,6 +78,8 @@ export interface SalaryComponent {
   role: SalaryComponentRole;
   value: string;
   is_taxable: boolean;
+  /** Paid in proportion to pay days under component-wise earned salary (default on). Off = full monthly amount. */
+  prorate?: boolean;
   is_active: boolean;
   order: number;
   created_at: string;
@@ -72,6 +100,8 @@ export interface EmployeeSalaryComponent {
   monthly_amount: string;
   annual_amount: string;
   is_taxable: boolean;
+  /** Paid in proportion to pay days under component-wise earned salary. */
+  prorate?: boolean;
   is_enabled: boolean;
   order: number;
 }
@@ -136,6 +166,8 @@ export interface BranchPayrollConfig {
   salary_days_basis: SalaryDaysBasis;
   /** Off: LOP is recorded and shown but not deducted from salary. */
   lop_deduction_enabled: boolean;
+  proration_method?: ProrationMethod;
+  earned_rounding?: EarnedRounding;
   created_at: string;
   updated_at: string;
 }
@@ -176,6 +208,7 @@ export interface SalaryComponentInput {
   value: string;
   order: number;
   is_taxable: boolean;
+  prorate?: boolean;
   is_enabled: boolean;
 }
 
@@ -216,6 +249,8 @@ export interface ProcessPayrollResult {
   skipped: string[];
   /** Employees whose payslip came to ₹0 gross and net although a CTC is set. */
   zero_gross?: string[];
+  /** Employees whose deductions exceed earnings (Net Pay below ₹0) — blocked from dispatch / transfer / paid. */
+  negative_net?: string[];
 }
 
 export interface EligibleEmployee {
@@ -362,6 +397,8 @@ export interface EmployeePayslip {
   salary_days_basis?: SalaryDaysBasis;
   salary_days?: number;
   lop_deduction_enabled?: boolean;
+  /** Payroll days under the saved Salary Days Basis (display only). */
+  day_breakdown?: PayslipDayBreakdown | null;
   /** Masked / hidden by the server per Payroll Settings → Payslip. */
   uan_display: string | null;
   esic_display: string | null;
@@ -397,6 +434,16 @@ export interface EmployeePayslip {
   adjustment_items: PayslipAdjustmentItem[];
   total_deductions: string;
   net_pay: string;
+  /** Saved at processing (null on older payslips). Component-wise branches: earned amounts make up gross. */
+  earned_components?: EarnedComponent[];
+  monthly_gross?: string | null;
+  earned_gross?: string | null;
+  /** Earned gross + employer PF / ESI / LWF (additions, bonus and reimbursements excluded). */
+  earned_ctc?: string | null;
+  final_payable?: string | null;
+  /** Amount paid: Final Payable, or Net Pay on payslips from before it existed. */
+  amount_payable?: string;
+  proration_method?: ProrationMethod;
   status: "draft" | "sent" | "acknowledged" | "queried" | "resolved" | "paid";
   payslip_pdf: string | null;
   sent_at: string | null;

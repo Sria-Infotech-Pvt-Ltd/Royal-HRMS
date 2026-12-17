@@ -1,6 +1,9 @@
 from django.urls import path
 
 from apps.payroll.views.analytics import PayrollCostSummaryView, BranchPayrollBreakdownView
+from apps.payroll.views.payroll_days import (
+    PayrollDaysDetailView, PayrollDaysImportView, PayrollDaysListView, PayrollDaysTemplateView,
+)
 from apps.payroll.views.approval_config import (
     BatchProcessPayrollView,
     MyPayrollScopeView,
@@ -149,6 +152,12 @@ urlpatterns = [
     path('cycles/<uuid:pk>/manager-approvals/', ManagerAttendanceApprovalListView.as_view(), name='payroll-manager-approvals'),
     path('cycles/<uuid:pk>/process/', ProcessPayrollView.as_view(), name='payroll-process'),
     path('cycles/<uuid:pk>/eligible-employees/', CycleEligibleEmployeesView.as_view(), name='payroll-cycle-eligible-employees'),
+    path('cycles/<uuid:pk>/payroll-days/', PayrollDaysListView.as_view(), name='payroll-days'),
+    path('cycles/<uuid:pk>/payroll-days/import/', PayrollDaysImportView.as_view(), name='payroll-days-import'),
+    path('cycles/<uuid:pk>/payroll-days/import/template/', PayrollDaysTemplateView.as_view(),
+         name='payroll-days-template'),
+    path('cycles/<uuid:pk>/payroll-days/<uuid:employee_pk>/', PayrollDaysDetailView.as_view(),
+         name='payroll-days-detail'),
     path('cycles/<uuid:pk>/mark-paid/', MarkCyclePaidView.as_view(), name='payroll-mark-paid'),
     path('cycles/<uuid:pk>/cancel/', CancelPayrollCycleView.as_view(), name='payroll-cancel-cycle'),
     path('cycles/<uuid:cycle_pk>/ecr/', CycleECRDownloadView.as_view(), name='payroll-cycle-ecr'),

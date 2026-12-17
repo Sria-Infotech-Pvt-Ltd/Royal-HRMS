@@ -743,7 +743,9 @@ class PayrollRegisterExportTests(SalaryFixtureMixin, TestCase):
 
 
 class PayslipLopEditStatutoryTests(SalaryFixtureMixin, TestCase):
-    """LOP edited on a draft payslip: ESI rules of the state the payslip was computed for."""
+    """The in-place LOP edit on a draft payslip is retired (Phase 2): LOP is entered in Payroll
+    Days and applied by Recompute, which recalculates statutory amounts the normal way. The old
+    edit-time statutory recalculation therefore no longer exists; the endpoint refuses LOP."""
 
     def setUp(self):
         self.make_fixtures()
@@ -756,35 +758,37 @@ class PayslipLopEditStatutoryTests(SalaryFixtureMixin, TestCase):
     def lop(self, days):
         return self.api.patch(reverse('payslip-reimb-bonus', args=[self.slip.pk]), {'lop_days': days}, format='json')
 
-    def test_uses_the_payroll_branch_state_not_the_current_branch(self):
-        other_state = State.objects.create(name='NoStatState', code='NS1')
-        other_city = City.objects.create(name='NoStatCity', state=other_state)
-        Branch.objects.create(branch_code='NSBR', branch_name='NoStatBranch', status=Branch.STATUS_ACTIVE,
-                              state=other_state, city=other_city)
-        self.emp_b.branch = 'NoStatBranch'                                     # moved after computation
-        self.emp_b.save(update_fields=['branch'])
-        before = self.payslip(self.jan, self.emp_b)
-        self.assertEqual(self.lop(2).status_code, 200)
-        after = self.payslip(self.jan, self.emp_b)
-        self.assertEqual(after.esi_employee, before.esi_employee)              # was reset to 0 before the fix
-        self.assertGreater(after.esi_employee, 0)
-        self.assertEqual((after.esi_employer, after.pf_employee, after.pt_deduction, after.lwf_employee),
-                         (before.esi_employer, before.pf_employee, before.pt_deduction, before.lwf_employee))
-        self.assertEqual(after.lop_days, D('2.0'))
-
-    def test_missing_statutory_settings_refuse_instead_of_zeroing_esi(self):
-        StatutoryConfig.objects.filter(state=self.state).delete()
+    def test_lop_is_refused_here_and_nothing_changes(self):
         before = self.payslip(self.jan, self.emp_b)
         resp = self.lop(2)
         self.assertEqual(resp.status_code, 400)
-        self.assertIn("can't be changed accurately", resp.data['message'])
+        self.assertIn('Payroll Days', resp.data['message'])
         after = self.payslip(self.jan, self.emp_b)
-        self.assertEqual((after.lop_days, after.esi_employee, after.net_pay),
-                         (before.lop_days, before.esi_employee, before.net_pay))
+        self.assertEqual((after.lop_days, after.lop_deduction, after.esi_employee, after.net_pay),
+                         (before.lop_days, before.lop_deduction, before.esi_employee, before.net_pay))
+
+    def test_payroll_days_then_recompute_keeps_esi_of_the_run_state(self):
+        before = self.payslip(self.jan, self.emp_b)
+        self.assertEqual(set_payroll_days(self.api, self.jan, self.emp_b, 2).status_code, 200)
+        PayrollCycle.objects.filter(pk=self.jan.pk).update(status=PayrollCycle.STATUS_ATTENDANCE_APPROVED)   # approvals reset: re-approved
+        self.jan.refresh_from_db()
+        process_payroll_cycle(self.jan)
+        after = self.payslip(self.jan, self.emp_b)
+        self.assertEqual(after.lop_days, D('2.0'))
+        self.assertGreater(after.esi_employee, 0)
+        self.assertEqual(after.pf_employee, before.pf_employee)
+        self.assertEqual(after.net_pay, after.gross_earnings - after.total_deductions)
 
     def test_published_payslips_are_not_edited(self):
         EmployeePayslip.objects.filter(pk=self.slip.pk).update(status=EmployeePayslip.STATUS_SENT)
         self.assertEqual(self.lop(1).status_code, 400)
+
+
+def set_payroll_days(api, cycle, employee, lop_days):
+    """Payroll Days (Phase 2): LOP entered by HR for the run; applied on Recompute."""
+    from django.urls import reverse
+    return api.put(reverse('payroll-days-detail', args=[cycle.pk, employee.pk]),
+                   {'lop_days': str(lop_days), 'reason': 'Test: LOP days entered by HR'}, format='json')
 
 
 class BackfillCommandTests(SalaryFixtureMixin, TestCase):
@@ -1089,18 +1093,20 @@ class SalaryDaysBasisTests(SalaryFixtureMixin, TestCase):
         process_payroll_cycle(jan)
         self.basis(BranchPayrollConfig.SALARY_DAYS_FIXED_30)                     # changed afterwards
         slip = self.payslip(jan, self.emp_b)
+        # Phase 2: the payslip's in-place LOP edit is retired (nothing changes) ...
         resp = self.api.patch(reverse('payslip-reimb-bonus', args=[slip.pk]), {'lop_days': 2}, format='json')
-        self.assertEqual(resp.status_code, 200, resp.data)
+        self.assertEqual(resp.status_code, 400)
+        self.assertEqual(self.payslip(jan, self.emp_b).lop_deduction, slip.lop_deduction)
+        # ... LOP is entered in Payroll Days and Recompute applies the branch's current basis.
+        self.assertEqual(set_payroll_days(self.api, jan, self.emp_b, 2).status_code, 200)
+        PayrollCycle.objects.filter(pk=jan.pk).update(status=PayrollCycle.STATUS_ATTENDANCE_APPROVED)   # approvals reset: re-approved
+        jan.refresh_from_db()
+        process_payroll_cycle(jan)
         slip.refresh_from_db()
-        self.assertEqual(slip.lop_deduction, D('903.23'))                        # 14000 / 31 x 2, not / 30
-        self.assertEqual((resp.data['data']['salary_days_basis'], resp.data['data']['salary_days']),
-                         ('calendar_days', 31))
-        self.assertGreater(slip.esi_employee, 0)                                 # daily-wage check on working days
-        # A payslip computed before the setting existed: its working days, as before.
-        EmployeePayslip.objects.filter(pk=slip.pk).update(identity_snapshot={})
-        self.api.patch(reverse('payslip-reimb-bonus', args=[slip.pk]), {'lop_days': 1}, format='json')
-        slip.refresh_from_db()
-        self.assertEqual(slip.lop_deduction, (D('14000') / slip.total_working_days).quantize(D('0.01')))
+        self.assertEqual(slip.lop_deduction, D('933.33'))                        # 14000 / 30 x 2
+        self.assertEqual((slip.identity_snapshot['salary_days_basis'], slip.identity_snapshot['salary_days']),
+                         ('fixed_30', 30))
+        self.assertGreater(slip.esi_employee, 0)
 
     def test_change_needs_recompute_for_open_runs_and_never_touches_paid_ones(self):
         start, end = datetime.date(2026, 1, 1), datetime.date(2026, 1, 31)
@@ -1168,7 +1174,8 @@ class SalaryDaysBasisTests(SalaryFixtureMixin, TestCase):
         col = {h: i for i, h in enumerate(rows[head])}
         sca = next(r for r in rows[head + 1:] if r[col['Employee ID']] == 'SCA')
         self.assertEqual((sca[col['Salary Days Basis']], sca[col['Salary Days (LOP divisor)']],
-                          sca[col['Working Days']], sca[col['Paid Days']]), ('Calendar days', 31, 27, 26))
+                          sca[col['Working Days']], sca[col['Paid Days']]), ('Calendar days', 31, 27, 30))
+        # Paid Days follows the saved basis: 31 calendar days - 1 LOP (was working days - LOP).
 
 
 class LopAndProrationRulesTests(SalaryFixtureMixin, TestCase):
@@ -1290,13 +1297,18 @@ class LopAndProrationRulesTests(SalaryFixtureMixin, TestCase):
         a = self.payslip(jan, self.emp_a)
         # LOP: 6th 1 + 15th,16th 2 + 20th 0.5 + 27th 0.5 = 4.0; per day 35000 / 31
         self.assertEqual((a.lop_days, a.lop_deduction), (D('4.0'), D('4516.13')))
-        # Manual LOP edit uses the saved divisor (31); Recompute restores the computed LOP.
-        resp = self.api.patch(reverse('payslip-reimb-bonus', args=[a.pk]), {'lop_days': 5}, format='json')
-        self.assertEqual(resp.status_code, 200, resp.data)
-        a.refresh_from_db()
+        # LOP entered in Payroll Days replaces the computed LOP (divisor 31) on Recompute; once
+        # reset, Recompute restores the computed LOP.
+        self.assertEqual(set_payroll_days(self.api, jan, self.emp_a, 5).status_code, 200)
+        PayrollCycle.objects.filter(pk=jan.pk).update(status=PayrollCycle.STATUS_PAYSLIPS_GENERATED)
+        jan.refresh_from_db()
+        process_payroll_cycle(jan)
+        a = self.payslip(jan, self.emp_a)
         self.assertEqual(a.lop_deduction, D('5645.16'))
         self.assertEqual(a.net_pay, a.gross_earnings - a.total_deductions)
-        PayrollCycle.objects.filter(pk=jan.pk).update(status=PayrollCycle.STATUS_PAYSLIPS_GENERATED)
+        self.api.delete(reverse('payroll-days-detail', args=[jan.pk, self.emp_a.pk]),
+                        {'reason': 'Test: back to attendance'}, format='json')
+        PayrollCycle.objects.filter(pk=jan.pk).update(status=PayrollCycle.STATUS_ATTENDANCE_APPROVED)   # approvals reset: re-approved
         jan.refresh_from_db()
         process_payroll_cycle(jan)
         self.assertEqual(self.payslip(jan, self.emp_a).lop_deduction, D('4516.13'))
@@ -1432,16 +1444,15 @@ class LopAndProrationRulesTests(SalaryFixtureMixin, TestCase):
         j = self.payslip(jan, joiner)
         self.assertEqual(D(str(j.other_deductions[PRORATION_LABEL])).quantize(D('0.01')), D('16851.85'))
         self.assertEqual(j.lop_deduction, D('0.00'))
-        # Manual LOP edit keeps the saved setting; Recompute too.
-        resp = self.api.patch(reverse('payslip-reimb-bonus', args=[a.pk]), {'lop_days': 4}, format='json')
-        self.assertEqual((resp.status_code, resp.data['data']['lop_deduction_enabled']), (200, False))
-        a.refresh_from_db()
-        self.assertEqual((a.lop_days, a.lop_deduction), (D('4.0'), D('0.00')))
-        self.assertEqual(a.net_pay, a.gross_earnings - a.total_deductions)
+        # LOP entered in Payroll Days is recorded, still not deducted (branch setting), through Recompute.
+        self.assertEqual(set_payroll_days(self.api, jan, self.emp_a, 4).status_code, 200)
         PayrollCycle.objects.filter(pk=jan.pk).update(status=PayrollCycle.STATUS_PAYSLIPS_GENERATED)
         jan.refresh_from_db()
         process_payroll_cycle(jan)
-        self.assertEqual(self.payslip(jan, self.emp_a).lop_deduction, D('0.00'))
+        a = self.payslip(jan, self.emp_a)
+        self.assertEqual((a.lop_days, a.lop_deduction, a.identity_snapshot['lop_deduction_enabled']),
+                         (D('4.0'), D('0.00'), False))
+        self.assertEqual(a.net_pay, a.gross_earnings - a.total_deductions)
         # Switching it back on: Recompute notice and a run warning; nothing recomputed by itself.
         resp = self.api.put(reverse('branch-config-detail', args=[self.branch_config.pk]),
                             {'lop_deduction_enabled': True}, format='json')
@@ -1449,7 +1460,8 @@ class LopAndProrationRulesTests(SalaryFixtureMixin, TestCase):
         self.assertEqual(self.payslip(jan, self.emp_a).lop_deduction, D('0.00'))
         self.assertIn(('SCA', 'days_basis_changed'), self.issues(jan))
         process_payroll_cycle(jan)
-        self.assertEqual(self.payslip(jan, self.emp_a).lop_deduction, D('3888.89'))
+        # The 4 LOP days entered in Payroll Days are kept through Recompute: now deducted.
+        self.assertEqual(self.payslip(jan, self.emp_a).lop_deduction, D('5185.19'))         # 35000 / 27 x 4
 
     def test_lop_switch_applies_to_branch_runs_and_before_the_rollout_too(self):
         from apps.attendance.models import AttendanceRecord

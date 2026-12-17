@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
-  additionsOutsideGross, adjustmentRows, componentRows, splitLop, wageSlipModel, wageSlipPeriodLabel,
-  type PayslipAmounts,
+  additionsOutsideGross, adjustmentRows, amountPayable, componentRows, earnedRows, monthDays, paidDays, splitLop, wageSlipModel,
+  wageSlipPeriodLabel, type PayslipAmounts, type PayslipDayBreakdown,
 } from "./payslipLayout";
 
 const base: PayslipAmounts = {
@@ -76,5 +76,71 @@ describe("wageSlipPeriodLabel", () => {
   });
   it("custom period", () => {
     expect(wageSlipPeriodLabel("2026-08-24", "2026-09-22")).toBe("WAGES SLIP FOR THE PERIOD 24 AUG-26 TO 22 SEP-26");
+  });
+});
+
+describe("payroll days follow the saved Salary Days Basis", () => {
+  const breakdown = (over: Partial<PayslipDayBreakdown>): PayslipDayBreakdown => ({
+    salary_days_basis: "calendar_days", salary_days: "30", working_days: 18, not_employed_days: "10",
+    eligible_days: "20", lop_days: "2", lop_deducted: true, paid_days: "18", employment_from: "2026-11-11",
+    employment_to: "2026-11-30", lop_split: null, attendance: null, ...over,
+  });
+  it("calendar basis: month days are the cycle days and paid days exclude not-employed days and LOP", () => {
+    const slip = { total_working_days: 18, lop_days: "2", day_breakdown: breakdown({}) };
+    expect(monthDays(slip)).toBe(30);
+    expect(paidDays(slip)).toBe(18);
+  });
+  it("fixed 30 basis", () => {
+    const slip = { total_working_days: 26, lop_days: "1", day_breakdown: breakdown({
+      salary_days_basis: "fixed_30", salary_days: "30", not_employed_days: "0", eligible_days: "30", paid_days: "29" }) };
+    expect([monthDays(slip), paidDays(slip)]).toEqual([30, 29]);
+  });
+  it("older responses without the breakdown keep working days minus LOP", () => {
+    expect(paidDays({ total_working_days: 25, lop_days: "1.5" })).toBe(23.5);
+    expect(monthDays({ total_working_days: 25, lop_days: "1.5" })).toBe(25);
+  });
+});
+
+// Phase 2 — component-wise earned salary (invented figures).
+describe("component-wise earned salary", () => {
+  const earnedSlip: PayslipAmounts = {
+    ...base, basic: "15000.00", hra: "9000.00", special_allowance: "0.00",
+    other_earnings: { Bonus: 1250, "Other Allowance": 4750 }, lop_deduction: "0.00",
+    gross_earnings: "29350.00", pf_employee: "0.00", lwf_employee: "0.00", total_deductions: "200.00",
+    adjustments_earning: "350.00", adjustment_items: [{ type: "addition", label: "Extra Work Pay", amount: "350.00" }],
+    net_pay: "29150.00", proration_method: "component_earned",
+    earned_components: [
+      { name: "Basic", role: "basic", monthly: "15000.00", earned: "14500.00", prorate: true },
+      { name: "HRA", role: "hra", monthly: "9000.00", earned: "8700.00", prorate: true },
+      { name: "Bonus", role: "other", monthly: "1250.00", earned: "1208.00", prorate: true },
+      { name: "Other Allowance", role: "other", monthly: "4750.00", earned: "4592.00", prorate: true },
+    ],
+  };
+
+  it("earnedRows uses the saved amounts only for component-wise payslips", () => {
+    expect(earnedRows(earnedSlip)?.map(r => [r.label, r.earned])).toEqual(
+      [["Basic", 14500], ["HRA", 8700], ["Bonus", 1208], ["Other Allowance", 4592]]);
+    expect(earnedRows({ ...earnedSlip, proration_method: "gross_lop" })).toBeNull();
+    expect(earnedRows({ ...earnedSlip, earned_components: [] })).toBeNull();
+  });
+
+  it("wage slip shows monthly as Actual and the saved earned amounts, reconciling to net", () => {
+    const m = wageSlipModel(earnedSlip);
+    expect(m.earnings.slice(0, 4).map(e => [e.label, e.actual, e.earned])).toEqual(
+      [["Basic", 15000, 14500], ["HRA", 9000, 8700], ["Bonus", 1250, 1208], ["Other Allowance", 4750, 4592]]);
+    expect(m.totals.actual).toBe(30000);
+    expect(m.totals.earned).toBe(29350);                       // earned 29,000 + addition 350 = saved gross
+    expect(m.totals.earned - m.totals.deductions).toBe(m.totals.net);
+  });
+
+  it("additions are inside the saved gross", () => {
+    expect(additionsOutsideGross(earnedSlip)).toBe(false);
+  });
+
+  it("amountPayable: Final Payable, Net Pay for older payslips, and a saved 0 stays 0", () => {
+    expect(amountPayable({ net_pay: "100.00", amount_payable: "80.00" })).toBe(80);
+    expect(amountPayable({ net_pay: "100.00", final_payable: null })).toBe(100);
+    expect(amountPayable({ net_pay: "100.00" })).toBe(100);
+    expect(amountPayable({ net_pay: "100.00", final_payable: "0.00" })).toBe(0);
   });
 });

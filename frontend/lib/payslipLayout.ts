@@ -8,6 +8,10 @@
 // components in proportion, rounded to rupees, with any rounding difference
 // put on the largest component — so the Earning column always totals
 // exactly the full components minus the saved LOP.
+//
+// Branches on component-wise earned salary save each component's earned
+// amount with the payslip (earned_components) and deduct no LOP line: those
+// saved amounts are shown as they are.
 
 export interface AdjustmentItem {
   type: "addition" | "deduction" | "arrear";
@@ -34,7 +38,12 @@ export interface PayslipAmounts {
   adjustment_items?: AdjustmentItem[];
   total_deductions: string;
   net_pay: string;
+  earned_components?: SavedEarnedComponent[];
+  proration_method?: string;
 }
+
+/** A component as saved with the payslip: monthly amount and earned for the pay days. */
+export interface SavedEarnedComponent { name: string; role: string; monthly: string; earned: string; prorate: boolean }
 
 export interface AmountRow { label: string; amount: number }
 export interface WageSlipEarning { label: string; actual: number | null; earned: number }
@@ -53,6 +62,18 @@ export function componentRows(slip: PayslipAmounts): AmountRow[] {
     ...Object.entries(slip.other_earnings ?? {}).map(([label, amount]) => ({ label, amount: num(amount) })),
   ];
   return rows.filter((r, i) => i === 0 || r.amount !== 0);
+}
+
+const ROLE_LABELS: Record<string, string> = { basic: "Basic", hra: "HRA", special_allowance: "Special Allowance" };
+
+/** Component-wise earned salary: the saved monthly / earned amounts per component
+ *  (labels as in componentRows). null when the payslip used the gross-based LOP
+ *  deduction, or was computed before earned amounts were saved. */
+export function earnedRows(slip: PayslipAmounts): { label: string; monthly: number; earned: number }[] | null {
+  if (slip.proration_method !== "component_earned" || !slip.earned_components?.length) return null;
+  return slip.earned_components.map(c => ({
+    label: ROLE_LABELS[c.role] ?? c.name, monthly: num(c.monthly), earned: num(c.earned),
+  }));
 }
 
 /** Split `lop` across `actuals` (rupees). Sum = round(sum(actuals) - lop), never below 0. */
@@ -87,7 +108,9 @@ export function adjustmentRows(slip: PayslipAmounts, kind: "earning" | "deductio
 export function additionsOutsideGross(slip: PayslipAmounts): boolean {
   const additions = num(slip.adjustments_earning);
   if (!additions) return false;
-  const components = componentRows(slip).reduce((a, r) => a + r.amount, 0);
+  const saved = earnedRows(slip);
+  const components = saved ? saved.reduce((a, r) => a + r.earned, 0)
+    : componentRows(slip).reduce((a, r) => a + r.amount, 0);
   const inside = components + num(slip.bonus) + num(slip.reimbursements) + additions;
   return Math.abs(num(slip.gross_earnings) - inside) > 0.5;
 }
@@ -99,10 +122,12 @@ export interface WageSlipModel {
 }
 
 export function wageSlipModel(slip: PayslipAmounts, fixedRows: string[] = []): WageSlipModel {
-  const components = componentRows(slip);
-  const earnedParts = splitLop(components.map(r => r.amount), num(slip.lop_deduction));
+  const saved = earnedRows(slip);
+  const components = saved ? saved.map(r => ({ label: r.label, amount: r.monthly })) : componentRows(slip);
+  const earnedParts = saved ? saved.map(r => r.earned)
+    : splitLop(components.map(r => r.amount), num(slip.lop_deduction));
   const earnings: WageSlipEarning[] = components.map((r, i) => ({
-    label: r.label, actual: Math.round(r.amount), earned: earnedParts[i],
+    label: r.label, actual: saved ? r.amount : Math.round(r.amount), earned: earnedParts[i],
   }));
   if (num(slip.bonus)) earnings.push({ label: "Bonus", actual: null, earned: num(slip.bonus) });
   if (num(slip.reimbursements)) earnings.push({ label: "Reimbursement", actual: null, earned: num(slip.reimbursements) });
@@ -128,13 +153,65 @@ export function wageSlipModel(slip: PayslipAmounts, fixedRows: string[] = []): W
     earnings,
     deductions,
     totals: {
-      actual: Math.round(components.reduce((a, r) => a + r.amount, 0)),
-      earned: earnings.reduce((a, e) => a + e.earned, 0),
+      actual: saved ? round2(components.reduce((a, r) => a + r.amount, 0)) : Math.round(components.reduce((a, r) => a + r.amount, 0)),
+      earned: round2(earnings.reduce((a, e) => a + e.earned, 0)),
       // LOP is already taken out of the Earning column, so not repeated here.
       deductions: num(slip.total_deductions) - num(slip.lop_deduction),
       net: num(slip.net_pay),
     },
   };
+}
+
+/** Payroll days saved with a payslip (server: payslip_day_breakdown) — all
+ *  under the branch's Salary Days Basis when the payslip was computed. */
+export interface PayslipDayBreakdown {
+  salary_days_basis: string;
+  /** LOP divisor: calendar days of the cycle, 30, or working days (+ not-employed days). */
+  salary_days: string;
+  working_days: number;
+  not_employed_days: string;
+  /** Salary days less days outside employment. */
+  eligible_days: string;
+  lop_days: string;
+  lop_deducted: boolean;
+  /** Eligible days less LOP (when LOP is deducted). */
+  paid_days: string;
+  employment_from: string | null;
+  employment_to: string | null;
+  /** "manual" / "import": LOP set in Payroll Days (replaces the attendance LOP); else "attendance". */
+  lop_source?: "attendance" | "manual" | "import";
+  /** The attendance-calculated LOP when Payroll Days replaced it. */
+  attendance_lop_days?: string | null;
+  lop_split: { attendance_lop_days: string | null; leave_lop_days: string | null; late_lop_days: string | null } | null;
+  /** Attendance counts saved at processing; null on payslips computed before they were saved. */
+  attendance: Record<"present" | "late" | "half_day" | "absent" | "weekly_off" | "holiday" | "on_leave"
+    | "incomplete" | "no_record", number> & { paid_leave: string } | null;
+}
+
+interface DaysSource {
+  total_working_days: number;
+  lop_days: string;
+  day_breakdown?: PayslipDayBreakdown | null;
+}
+
+/** Paid days under the saved basis; older API responses without the
+ *  breakdown fall back to working days − LOP (their original basis). */
+export function paidDays(slip: DaysSource): number {
+  if (slip.day_breakdown) return num(slip.day_breakdown.paid_days);
+  return Math.max(0, num(slip.total_working_days) - num(slip.lop_days));
+}
+
+/** Days the month is paid on (the LOP divisor) under the saved basis. */
+export function monthDays(slip: DaysSource): number {
+  return slip.day_breakdown ? num(slip.day_breakdown.salary_days) : num(slip.total_working_days);
+}
+
+const round2 = (n: number) => Math.round(n * 100) / 100;
+
+/** Amount paid (bank transfer): Final Payable; Net Pay on older payslips. A saved 0 stays 0. */
+export function amountPayable(slip: { net_pay: string; final_payable?: string | null; amount_payable?: string }): number {
+  if (slip.amount_payable !== undefined && slip.amount_payable !== null) return num(slip.amount_payable);
+  return slip.final_payable === null || slip.final_payable === undefined ? num(slip.net_pay) : num(slip.final_payable);
 }
 
 const MONTHS = ["JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"];

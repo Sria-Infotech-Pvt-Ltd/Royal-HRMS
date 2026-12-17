@@ -1,10 +1,13 @@
 "use client";
 
-import { Fragment, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import { useFetch } from "@/hooks/useFetch";
 import clientApi from "@/lib/clientApi";
 import { API } from "@/lib/api/endpoints";
-import type { EligibleEmployee, EmployeePayslip, ProcessPayrollResult, SalaryIssue } from "@/types/payroll";
+import type { EligibleEmployee, EmployeePayslip, PayrollCycle, ProcessPayrollResult, SalaryIssue } from "@/types/payroll";
+import PayrollAdjustments from "./PayrollAdjustments";
+import PayrollReviewTable from "./PayrollReviewTable";
+import PayrollDaysPanel from "./PayrollDaysPanel";
 
 interface Props {
   cycleId: string;
@@ -131,8 +134,8 @@ function SalaryIssues({ issues, cycleEnd, computed, included }: {
         <div className="alert alert-warn" style={{ alignItems: "flex-start", textAlign: "left" }}>
           <i className="ti ti-refresh-alert" />
           <span>
-            <strong>Salary Days Basis or LOP deduction setting changed for the branch after this payroll was
-            computed.</strong> LOP still uses the previous setting. Recompute payroll to apply it: {who(daysBasis)}.
+            <strong>Salary Days Basis, LOP deduction, salary proration method or earned-salary rounding changed for
+            the branch after this payroll was computed.</strong> The payslips still use the previous setting. Recompute payroll to apply it: {who(daysBasis)}.
           </span>
         </div>
       )}
@@ -153,10 +156,17 @@ export default function EarningsDeductionsStep({ cycleId, onNext, onBack }: Prop
   const [processing, setProcessing] = useState(false);
   const [processed, setProcessed]   = useState(false);
   const [processErr, setProcessErr] = useState<string | null>(null);
-  const [expanded, setExpanded]     = useState<string | null>(null);
   // Employees flagged before the last successful (Re)compute, to confirm who got included.
   const [flaggedBefore, setFlaggedBefore] = useState<SalaryIssue[] | null>(null);
   const [zeroGross, setZeroGross]   = useState<string[]>([]);
+  // Adjustments added / deleted in this step since the last (Re)compute.
+  const [adjustmentsChanged, setAdjustmentsChanged] = useState(false);
+  const [showAdjustments, setShowAdjustments] = useState(false);
+  const [showDays, setShowDays] = useState(false);
+  const [daysChanged, setDaysChanged] = useState(false);
+  const { data: cycle } = useFetch<PayrollCycle>(API.payroll.cycle(cycleId));
+  // Processing reads adjustments for the month of the cycle start.
+  const payrollMonth = cycle?.cycle_start ? cycle.cycle_start.slice(0, 7) : null;
 
   // Always fetch payslips — if they already exist (cycle previously computed), show results directly.
   const { data: payslipPage, loading, refetch } =
@@ -218,6 +228,8 @@ export default function EarningsDeductionsStep({ cycleId, onNext, onBack }: Prop
         : undefined;
       const res = await clientApi.post<{ data: ProcessPayrollResult }>(API.payroll.processCycle(cycleId), body);
       setZeroGross(res.data.data.zero_gross ?? []);
+      setAdjustmentsChanged(false);
+      setDaysChanged(false);
       setFlaggedBefore(salaryIssues);
       setProcessed(true);
       refetch();
@@ -234,6 +246,10 @@ export default function EarningsDeductionsStep({ cycleId, onNext, onBack }: Prop
   const totalGross = payslips.reduce((s, p) => s + Number(p.gross_earnings), 0);
   const totalDed   = payslips.reduce((s, p) => s + Number(p.total_deductions), 0);
   const totalNet   = payslips.reduce((s, p) => s + Number(p.net_pay), 0);
+  const totalPayable = payslips.reduce((s, p) => s + Number(p.amount_payable ?? p.net_pay), 0);
+  const negativeNet = payslips.filter(p => Number(p.net_pay) < 0);
+  // Draft-stage only: the same rule that allows Recompute (backend-enforced).
+  const editable = eligibleData?.recompute_allowed !== false;
 
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
@@ -330,36 +346,98 @@ export default function EarningsDeductionsStep({ cycleId, onNext, onBack }: Prop
             </div>
           )}
           <SalaryIssues issues={salaryIssues} cycleEnd={eligibleData?.cycle_end ?? ""} computed included={includedNow} />
+          {negativeNet.length > 0 && (
+            <div className="alert alert-error" style={{ alignItems: "flex-start" }}>
+              <i className="ti ti-alert-circle" />
+              <span>
+                <strong>Negative net pay</strong> — deductions exceed earnings for {negativeNet.length} employee
+                {negativeNet.length > 1 ? "s" : ""}: {negativeNet.map(p => `${p.employee_name}${p.employee_id_code ? ` (${p.employee_id_code})` : ""}`).join(", ")}.
+                Review their payroll days and deductions, then Recompute. Payslips can&apos;t be dispatched, the salary
+                transfer confirmed or the cycle marked paid until this is fixed.
+              </span>
+            </div>
+          )}
+          {daysChanged && (
+            <div className="alert alert-info" style={{ alignItems: "flex-start" }}>
+              <i className="ti ti-refresh-alert" />
+              <span>Payroll days changed. If attendance approvals were reset, get them approved again; then
+                <strong> Recompute</strong> to apply the days to the payslips below.</span>
+            </div>
+          )}
+          {adjustmentsChanged && (
+            <div className="alert alert-info" style={{ alignItems: "flex-start" }}>
+              <i className="ti ti-refresh-alert" />
+              <span>Adjustments changed. <strong>Recompute</strong> to apply them to the payslips below.</span>
+            </div>
+          )}
 
           {/* Summary row */}
           <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: 16 }}>
             <div className="stat-card">
-              <div className="stat-label">Total Gross</div>
+              <div className="stat-label">Total Gross Earnings</div>
               <div className="stat-value" style={{ color: "var(--primary)" }}>{fmt(totalGross)}</div>
               <div className="stat-sub">{payslips.length} employees</div>
             </div>
             <div className="stat-card">
               <div className="stat-label">Total Deductions</div>
               <div className="stat-value" style={{ color: "var(--error)" }}>{fmt(totalDed)}</div>
-              <div className="stat-sub">PF + ESI + PT + LWF</div>
+              <div className="stat-sub">LOP + statutory + other deductions</div>
             </div>
             <div className="stat-card">
               <div className="stat-label">Net Payable</div>
               <div className="stat-value" style={{ color: "var(--success)" }}>{fmt(totalNet)}</div>
-              <div className="stat-sub">Gross − Deductions</div>
+              <div className="stat-sub">Gross − Deductions{negativeNet.length > 0 ? ` · ${negativeNet.length} negative` : ""}
+                {Math.abs(totalPayable - totalNet) >= 0.005 ? ` · Final payable ${fmt(totalPayable)}` : ""}</div>
             </div>
           </div>
 
-          {/* Earnings table */}
+          {/* Additions / arrears / deductions for this payroll month — the existing
+              Payroll Adjustments feature and API, shown inside the run. */}
+          {showAdjustments && payrollMonth && (
+            <div className="card">
+              <div className="card-header">
+                <div className="card-title"><i className="ti ti-adjustments-alt" /> Adjustments for this run</div>
+              </div>
+              <div className="card-body">
+                <div style={{ fontSize: 12, color: "var(--on-variant)", marginBottom: 12 }}>
+                  Additions and arrears are added to Gross Earnings; deductions to Total Deductions. Changes apply to the
+                  payslips when you Recompute{editable ? "" : " — this run is past the draft stage, so it is read-only here"}.
+                </div>
+                <PayrollAdjustments fixedMonth={payrollMonth} editable={editable}
+                  onChanged={() => setAdjustmentsChanged(true)} />
+              </div>
+            </div>
+          )}
+
+          {showDays && (
+            <div className="card">
+              <div className="card-header">
+                <div className="card-title"><i className="ti ti-calendar-stats" /> Payroll days for this run</div>
+              </div>
+              <div className="card-body">
+                <PayrollDaysPanel cycleId={cycleId} onChanged={() => { setDaysChanged(true); refetchEligible(); }} />
+              </div>
+            </div>
+          )}
+
+          {/* Payroll review */}
           <div className="card">
             <div className="card-header">
-              <div className="card-title"><i className="ti ti-cash" /> Earnings Breakdown</div>
+              <div className="card-title"><i className="ti ti-cash" /> Payroll Review</div>
               <div style={{ display: "flex", gap: 8 }}>
                 <button className="btn btn-outline btn-sm" onClick={runProcess} disabled={processing}>
                   {processing
                     ? <><i className="ti ti-loader-2 animate-spin" /> Recomputing…</>
                     : <><i className="ti ti-calculator" /> Recompute</>}
                 </button>
+                <button className="btn btn-outline btn-sm" onClick={() => setShowDays(v => !v)} aria-expanded={showDays}>
+                  <i className="ti ti-calendar-stats" /> {showDays ? "Hide" : ""} Payroll days
+                </button>
+                {payrollMonth && (
+                  <button className="btn btn-outline btn-sm" onClick={() => setShowAdjustments(v => !v)} aria-expanded={showAdjustments}>
+                    <i className="ti ti-adjustments-alt" /> {showAdjustments ? "Hide" : "Earnings / deductions"} adjustments
+                  </button>
+                )}
                 <button className="btn btn-outline btn-sm" onClick={() => { refetch(); refetchEligible(); }} disabled={processing}>
                   <i className="ti ti-refresh" /> Refresh
                 </button>
@@ -378,118 +456,8 @@ export default function EarningsDeductionsStep({ cycleId, onNext, onBack }: Prop
                 <i className="ti ti-loader-2 animate-spin" style={{ fontSize: 24 }} />
               </div>
             ) : (
-              <div className="table-wrap">
-                <table>
-                  <thead>
-                    <tr>
-                      <th>Employee</th>
-                      <th style={{ textAlign: "right" }}>Basic</th>
-                      <th style={{ textAlign: "right" }}>HRA</th>
-                      <th style={{ textAlign: "right" }}>Spl. Allow.</th>
-                      <th style={{ textAlign: "right" }}>LOP Days</th>
-                      <th style={{ textAlign: "right", color: "var(--success)" }}>Gross</th>
-                      <th style={{ textAlign: "right", color: "var(--error)" }}>Deductions</th>
-                      <th style={{ textAlign: "right", color: "var(--success)" }}>Net Pay</th>
-                      <th />
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {payslips.map(p => {
-                      const isOpen = expanded === p.id;
-                      return (
-                        <Fragment key={p.id}>
-                          <tr style={{ cursor: "pointer" }} onClick={() => setExpanded(isOpen ? null : p.id)}>
-                            <td>
-                              <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-                                <div style={{ width: 30, height: 30, borderRadius: "50%", background: "var(--primary)", color: "#fff", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 11, fontWeight: 700 }}>
-                                  {p.employee_name.charAt(0)}
-                                </div>
-                                <div>
-                                  <div style={{ fontWeight: 600, fontSize: 13 }}>{p.employee_name}</div>
-                                  <div style={{ fontSize: 11, color: "var(--on-variant)" }}>
-                                    {p.department} · {p.branch}
-                                    {p.structure_name && (
-                                      <span style={{ marginLeft: 6, color: "var(--outline)" }}>· {p.structure_name}</span>
-                                    )}
-                                  </div>
-                                </div>
-                              </div>
-                            </td>
-                            <td style={{ textAlign: "right", fontSize: 13 }}>{fmt(p.basic)}</td>
-                            <td style={{ textAlign: "right", fontSize: 13 }}>{fmt(p.hra)}</td>
-                            <td style={{ textAlign: "right", fontSize: 13 }}>{fmt(p.special_allowance)}</td>
-                            <td style={{ textAlign: "right", fontSize: 13, color: Number(p.lop_days) > 0 ? "var(--error)" : "var(--on-variant)" }}>
-                              {Number(p.lop_days) > 0 ? p.lop_days : "—"}
-                            </td>
-                            <td style={{ textAlign: "right", fontWeight: 700, color: "var(--success)" }}>{fmt(p.gross_earnings)}</td>
-                            <td style={{ textAlign: "right", fontWeight: 600, color: "var(--error)" }}>{fmt(p.total_deductions)}</td>
-                            <td style={{ textAlign: "right", fontWeight: 700, color: "var(--success)", fontSize: 14 }}>{fmt(p.net_pay)}</td>
-                            <td>
-                              <i className={`ti ${isOpen ? "ti-chevron-up" : "ti-chevron-down"}`} style={{ color: "var(--outline)" }} />
-                            </td>
-                          </tr>
-                          {isOpen && (
-                            <tr key={`${p.id}-detail`} style={{ background: "var(--bg-low)" }}>
-                              <td colSpan={9} style={{ padding: "0" }}>
-                                <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 0, padding: "16px 20px" }}>
-                                  {/* Deduction detail */}
-                                  <div>
-                                    <div style={{ fontSize: 11, fontWeight: 700, color: "var(--on-variant)", textTransform: "uppercase", letterSpacing: "0.04em", marginBottom: 8 }}>Statutory Deductions</div>
-                                    {[
-                                      ["PF (Employee)", p.pf_employee],
-                                      ["ESI (Employee)", p.esi_employee],
-                                      ["Professional Tax", p.pt_deduction],
-                                      ["LWF (Employee)", p.lwf_employee],
-                                      ["LOP Deduction", p.lop_deduction],
-                                      ...Object.entries(p.other_deductions ?? {}).map(([name, amt]) => [name, String(amt)]),
-                                    ].map(([label, val]) => Number(val) > 0 && (
-                                      <div key={label as string} style={{ display: "flex", justifyContent: "space-between", marginBottom: 4, fontSize: 13 }}>
-                                        <span style={{ color: "var(--on-variant)" }}>- {label}</span>
-                                        <span style={{ color: "var(--error)" }}>{fmt(val as string)}</span>
-                                      </div>
-                                    ))}
-                                  </div>
-                                  {/* Employer contributions */}
-                                  <div style={{ paddingLeft: 20, borderLeft: "1px solid var(--outline-v)" }}>
-                                    <div style={{ fontSize: 11, fontWeight: 700, color: "var(--on-variant)", textTransform: "uppercase", letterSpacing: "0.04em", marginBottom: 8 }}>Employer Contributions</div>
-                                    {[
-                                      ["PF (Employer)", p.pf_employer],
-                                      ["ESI (Employer)", p.esi_employer],
-                                      ["LWF (Employer)", p.lwf_employer],
-                                    ].map(([label, val]) => Number(val) > 0 && (
-                                      <div key={label as string} style={{ display: "flex", justifyContent: "space-between", marginBottom: 4, fontSize: 13 }}>
-                                        <span style={{ color: "var(--on-variant)" }}>{label}</span>
-                                        <span style={{ color: "var(--info)" }}>{fmt(val as string)}</span>
-                                      </div>
-                                    ))}
-                                    <div style={{ marginTop: 12, padding: "8px 12px", background: "rgba(27,138,107,0.06)", borderRadius: "var(--radius)" }}>
-                                      <div style={{ fontSize: 11, color: "var(--on-variant)" }}>Net Pay Payable</div>
-                                      <div style={{ fontWeight: 800, fontSize: 18, color: "var(--success)" }}>{fmt(p.net_pay)}</div>
-                                    </div>
-                                  </div>
-                                </div>
-                              </td>
-                            </tr>
-                          )}
-                        </Fragment>
-                      );
-                    })}
-                    {payslips.length > 0 && (
-                      <tr style={{ background: "var(--bg-low)" }}>
-                        <td style={{ fontWeight: 700 }}>Total</td>
-                        <td style={{ textAlign: "right", fontWeight: 600 }}>{fmt(payslips.reduce((s, p) => s + Number(p.basic), 0))}</td>
-                        <td style={{ textAlign: "right", fontWeight: 600 }}>{fmt(payslips.reduce((s, p) => s + Number(p.hra), 0))}</td>
-                        <td style={{ textAlign: "right", fontWeight: 600 }}>{fmt(payslips.reduce((s, p) => s + Number(p.special_allowance), 0))}</td>
-                        <td />
-                        <td style={{ textAlign: "right", fontWeight: 700, color: "var(--success)" }}>{fmt(totalGross)}</td>
-                        <td style={{ textAlign: "right", fontWeight: 700, color: "var(--error)" }}>{fmt(totalDed)}</td>
-                        <td style={{ textAlign: "right", fontWeight: 700, color: "var(--success)" }}>{fmt(totalNet)}</td>
-                        <td />
-                      </tr>
-                    )}
-                  </tbody>
-                </table>
-
+              <div>
+                <PayrollReviewTable payslips={payslips} />
                 {payslips.length === 0 && !loading && (
                   <div style={{ padding: "32px", textAlign: "center", color: "var(--on-variant)", fontSize: 13 }}>
                     No payslips found. Employees may be missing CTC or salary structure.

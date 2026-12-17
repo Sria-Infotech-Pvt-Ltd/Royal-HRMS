@@ -52,12 +52,24 @@ function getPageNumbers(current: number, total: number): (number | "…")[] {
   return pages;
 }
 
-export default function PayrollAdjustments() {
-  const canEdit = usePermission("payroll.edit");
-  const today   = new Date();
+interface Props {
+  /** Inside a Payroll Run: the run's payroll month ("YYYY-MM", the month of the
+   *  cycle start — the month processing reads adjustments for). Hides the
+   *  month picker. Omitted on the Adjustments tab (behaviour unchanged). */
+  fixedMonth?: string;
+  /** False once the run's payslips are past draft: list only, no add / import / delete. */
+  editable?: boolean;
+  /** Called after an adjustment is added, imported or deleted. */
+  onChanged?: () => void;
+}
 
-  const [month,     setMonth]     = useState(MONTHS[today.getMonth()]);
-  const [year,      setYear]      = useState(String(today.getFullYear()));
+export default function PayrollAdjustments({ fixedMonth, editable = true, onChanged }: Props = {}) {
+  const canEdit = usePermission("payroll.edit") && editable;
+  const today   = new Date();
+  const [fixedYear, fixedMonthNo] = (fixedMonth ?? "").split("-");
+
+  const [month,     setMonth]     = useState(fixedMonth ? MONTHS[Number(fixedMonthNo) - 1] : MONTHS[today.getMonth()]);
+  const [year,      setYear]      = useState(fixedMonth ? fixedYear : String(today.getFullYear()));
   const [page,      setPage]      = useState(1);
   const [showAdd,   setShowAdd]   = useState(false);
   const [saving,    setSaving]    = useState(false);
@@ -101,13 +113,14 @@ export default function PayrollAdjustments() {
         refetch();
       }
       setSaveMsg("Adjustment deleted.");
+      onChanged?.();
     } catch {
       setErrMsg("Failed to delete adjustment.");
     }
   }
 
   return (
-    <div style={{ marginTop: 24 }}>
+    <div style={{ marginTop: fixedMonth ? 0 : 24 }}>
       {saveMsg && (
         <div className="alert alert-success" style={{ marginBottom: 16 }}>
           {saveMsg}
@@ -124,6 +137,11 @@ export default function PayrollAdjustments() {
 
       {/* Controls */}
       <div style={{ display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap", marginBottom: 20 }}>
+        {fixedMonth ? (
+          <span style={{ fontSize: 13, color: "var(--on-variant)" }}>
+            Payroll month: <strong>{month} {year}</strong>
+          </span>
+        ) : (
         <div style={{ display: "flex", gap: 8 }}>
           <select className="field-input" style={{ width: 130 }} value={month} onChange={e => changeMonth(e.target.value)}>
             {MONTHS.map(m => <option key={m}>{m}</option>)}
@@ -132,6 +150,7 @@ export default function PayrollAdjustments() {
             {["2024","2025","2026","2027"].map(y => <option key={y}>{y}</option>)}
           </select>
         </div>
+        )}
 
         <div style={{ marginLeft: "auto", display: "flex", gap: 8, flexWrap: "wrap" }}>
           {canEdit && (
@@ -244,7 +263,7 @@ export default function PayrollAdjustments() {
           month={param}
           monthLabel={`${month} ${year}`}
           onClose={() => setShowImport(false)}
-          onImported={() => { reloadFromPageOne(); setSaveMsg(""); }}
+          onImported={() => { reloadFromPageOne(); setSaveMsg(""); onChanged?.(); }}
         />
       )}
 
@@ -262,6 +281,7 @@ export default function PayrollAdjustments() {
               reloadFromPageOne();
               setShowAdd(false);
               setSaveMsg("Adjustment added.");
+              onChanged?.();
             } catch (err: unknown) {
               const msg = (err as { response?: { data?: { message?: string } } })?.response?.data?.message ?? "Failed to save.";
               setAddErr(msg);
