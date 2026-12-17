@@ -50,10 +50,24 @@ def _latest_event_type(employee_id, working_date) -> str | None:
     return event.event_type if event else None
 
 
+def has_official_face_punch(employee_id, working_date) -> bool:
+    """True when the employee already made a face-verified punch of their own today (web, mobile or voice).
+
+    It only stops the reminders. It is NOT the Smart Geo daily check: that one also proves the registered phone and the place, so
+    an official punch never authorizes the phone and never changes what Smart Geo records. Punches written by Smart Geo itself
+    (source 'geo') are left out, so the bridge can never silence its own reminder.
+    """
+    from apps.attendance.models import AttendancePunch
+
+    return AttendancePunch.objects.filter(employee_id=employee_id, punched_at__date=working_date, face_verified=True).exclude(source='geo').exists()
+
+
 def _is_pending(summary: AutoDailySummary, today) -> bool:
     """Arrival observed, no daily verification, employee currently believed inside (leaving cancels; returning resumes)."""
     if summary.first_observed_at is None or AutoDailyAuthorization.objects.filter(employee_id=summary.employee_id, working_date=today).exists():
         return False
+    if has_official_face_punch(summary.employee_id, today):
+        return False   # they already proved their face through a normal punch today: do not keep asking
     return _latest_event_type(summary.employee_id, today) == 'CHECK_IN'
 
 

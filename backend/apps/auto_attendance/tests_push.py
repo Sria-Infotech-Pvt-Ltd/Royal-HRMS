@@ -138,6 +138,47 @@ class ReminderJobTests(DayFixture):
         self.run_at(30)
         self.assertEqual(self.sender.calls, [])
 
+    def official_punch(self, *, face_verified=True, source='mobile', hour=9, minute=2):
+        from apps.attendance.models import AttendancePunch
+
+        return AttendancePunch.objects.create(employee=self.user, punch_type='IN', punched_at=self.at(hour, minute), source=source, face_verified=face_verified)
+
+    def test_stops_once_they_punched_in_with_their_face_the_normal_way(self):
+        self.official_punch()
+        self.run_at(30)
+        self.assertEqual(self.sender.calls, [])
+        self.assertFalse(AutoPushLog.objects.exists())
+
+    def test_a_punch_without_a_face_check_or_one_written_by_smart_geo_does_not_stop_it(self):
+        self.official_punch(face_verified=False)
+        self.official_punch(source='geo', hour=9, minute=3)
+        self.run_at(30)
+        self.assertEqual(len(self.sender.calls), 1)
+
+    def test_a_face_punch_of_another_day_or_another_employee_does_not_stop_it(self):
+        from apps.attendance.models import AttendancePunch
+
+        yesterday = self.at(9, 2) - timedelta(days=1)
+        AttendancePunch.objects.create(employee=self.user, punch_type='IN', punched_at=yesterday, source='mobile', face_verified=True)
+        self.run_at(30)
+        self.assertEqual(len(self.sender.calls), 1)
+
+    def test_the_official_punch_never_counts_as_the_smart_geo_daily_check(self):
+        from apps.auto_attendance.services import employee_state
+
+        self.official_punch()
+        self.assertFalse(AutoDailyAuthorization.objects.exists())
+        with mock.patch.object(employee_state, 'not_applicable_reason', return_value=None):
+            view = employee_state.today_view(self.user)
+        self.assertTrue(view['officialFaceVerifiedToday'])
+        self.assertIsNone(view['dailyAuthorization'])
+        self.assertNotEqual(view['attendance'], 'VERIFIED_INSIDE')
+
+    def test_today_view_says_false_without_a_face_punch(self):
+        from apps.auto_attendance.services import employee_state
+
+        self.assertFalse(employee_state.today_view(self.user)['officialFaceVerifiedToday'])
+
     def test_stops_when_the_employee_has_left(self):
         self.add_event('CHECK_OUT', 8, 55)
         self.run_at(30)

@@ -6,6 +6,7 @@ from apps.auto_attendance.services.daily_activation import authorization_view, w
 from apps.auto_attendance.services.device_lifecycle import get_registry, status_view
 from apps.auto_attendance.services import consent, geofence, rules
 from apps.auto_attendance.services.eligibility import current_row
+from apps.auto_attendance.services.reminders import has_official_face_punch
 from apps.auto_attendance.services.work_day import not_applicable_reason
 
 
@@ -61,7 +62,7 @@ def today_view(employee) -> dict:
         attendance = 'GEOFENCE_NOT_CONFIGURED'  # the branch has no active fence: no verification is asked for, nobody is marked absent
     return {
         'feature': 'ENABLED', 'mode': eligibility.mode, 'monitoringBranchId': eligibility.monitoring_branch_id, 'device': device,
-        'workingDate': working_date.isoformat(), 'attendance': attendance,
+        'workingDate': working_date.isoformat(), 'attendance': attendance, 'officialFaceVerifiedToday': has_official_face_punch(employee.pk, working_date),
         'dailyAuthorization': authorization_view(auth) if auth else None, 'monitoring': monitoring_view(employee.pk, working_date),
         'summary': _summary_brief(summary), 'serverTime': timezone.now(),
         'officialAttendanceNotice': official_notice(eligibility.mode), 'consent': consent.view(employee),

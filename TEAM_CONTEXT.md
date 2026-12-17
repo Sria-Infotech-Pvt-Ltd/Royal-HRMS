@@ -7498,6 +7498,14 @@ Tests: `tests_push.py` (22). Existing AIRA files touched: `config/settings.py` (
 ### Smart Geo: local test backend script (2026-12-16)
 - `backend/apps/auto_attendance/LOCAL_TEST_BACKEND.md`: how to start a throwaway backend (via `.claude/skills/run-aira-hrms/setup.sh`), let the phone reach it (`adb reverse`), create the demo branch/employee/enrolment code, and a 13-step demo. Written from the code, NOT yet run start to finish. Face check, official attendance, push and real attestation cannot be demonstrated yet.
 
+### Smart Geo: stop nagging after a normal face punch (2026-12-17)
+- Found on the real phone: an employee who already punched in with face verification (normal Punch In, 09:02) kept seeing "A daily check is needed" and kept getting push reminders, because only Smart Geo's own daily check clears that state.
+- Change: `has_official_face_punch()` in `auto_attendance/services/reminders.py` (a face-verified punch of the employee's own today, source `geo` excluded). `_is_pending` now returns False when it is true, which stops both the push reminders and the server escalation. `today/` gains `officialFaceVerifiedToday` (bool) in `services/employee_state.py`.
+- Deliberately NOT done: the official punch does not create a daily authorization and does not change `attendance` (still VERIFICATION_PENDING). The daily check also proves the registered phone and the place; a manual punch proves the face only.
+- Tests: 5 new in `tests_push.py`; whole `apps.auto_attendance` suite 498 tests OK (REDIS_URL empty, FCM settings blanked).
+- Mobile team to show different card wording when `officialFaceVerifiedToday` is true. Live only after the server restart.
+- Real-phone push results (2026-12-17): Firebase project `geo-attendance-cfff0` matches the app; push reached the phone in about 2 s with the screen off; with the app open Android shows no banner (card refreshes silently). Logout verified on the server: push address deleted and registration suspended. Open owner decision: visible banner while the app is open. Terminated and screen-on background tests still to do.
+
 ## IMPLEMENTATION PLAN - Face distance fix, voice tool-calling assistant, server face check (approved 2026-12-03)
 Status: PLAN ONLY - nothing below is built. Mark each step implemented-and-tested / implemented-untested / partial /
 not started / blocked as work happens. Order: Phase 1 (face distance) -> Phase 2 (voice) -> Phase 3 (server face check).
