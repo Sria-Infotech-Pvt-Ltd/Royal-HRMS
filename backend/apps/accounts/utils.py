@@ -381,6 +381,19 @@ def _get_company_branding() -> tuple[str, str, str, str]:
     return company_name, logo_url, website, registered_office_address(company)
 
 
+def _active_layout(template):
+    """The template's own block-built design when one is turned on, else None."""
+    from apps.accounts.services_email_layout import active_layout
+
+    return active_layout(template)
+
+
+def _draw_layout(layout, context: dict, trailer_html: str) -> str:
+    from apps.accounts.services_email_layout import draw
+
+    return draw(layout.data, context, trailer_html=trailer_html)
+
+
 def _company_email_wrapper(body: str, company_name: str, logo_url: str,
                            website: str, address: str, heading: str = '', preheader: str = '') -> str:
     """Wrap an email body in the company's premium mail design (apps.accounts.email_layouts). heading is the title band."""
@@ -462,11 +475,19 @@ def send_template_email(
 
     subject, html_body = tpl.render(context)
     contact_html = hr_contact_block(*hr_contact) if hr_contact else ''
-    html_body = _company_email_wrapper(html_body + contact_html, *_get_company_branding(), heading=subject)
+    layout = _active_layout(tpl)
+    if layout is not None:
+        # The template has its own block-built design (Email Templates > Design layout): it replaces the company-wide shell.
+        html_body = _draw_layout(layout, context, contact_html)
+    else:
+        html_body = _company_email_wrapper(html_body + contact_html, *_get_company_branding(), heading=subject)
 
     # Redacted copy of the same content, for the log row only — never sent.
     log_subject, log_body = tpl.render(log_context)
-    log_body = _company_email_wrapper(log_body + contact_html, *_get_company_branding(), heading=log_subject)
+    if layout is not None:
+        log_body = _draw_layout(layout, log_context, contact_html)
+    else:
+        log_body = _company_email_wrapper(log_body + contact_html, *_get_company_branding(), heading=log_subject)
 
     attachment_names = [att.filename for att in tpl.attachments.all()]
     attachment_names += [a[0] for a in (extra_attachments or [])]

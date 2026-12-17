@@ -7843,3 +7843,17 @@ Still open: legal review of consent v3 wording; security sign-off for head-turn-
 ## Email Design: header options (2026-12-17)
 - New options in Settings > Email Templates > Email Design tab: logo position (left/centre/right), logo size (small/medium/large), header style (white / soft tint / accent / dark), company name beside the logo, divider line under the header. Stored on `EmailDesign` (migration 0236; applied to hrms_dev), drawn by `email_layouts._header`, used by every sent mail, preview and test mail.
 - On an accent or dark header the logo sits on a white chip so a dark or non-transparent logo stays readable. Translations for the new labels are machine-drafted (needsReview "internship" group).
+
+## DD-MM-YYYY everywhere (2026-12-17, local commit on feature/payroll-engine, not pushed)
+- Screens: ~45 display sites now use `formatDate` / `formatDateTime` (`lib/formatDate.ts`) instead of `toLocaleDateString` / raw ISO, incl. all payroll-setup tables. Weekday headings read "Tuesday, 17-11-2026".
+- Inputs: every native `<input type="date">` (access card, report filters, payroll setup, salary components, org move) is now `components/shared/DateInput` (types DD-MM-YYYY, ISO value). `DateInput` got an `ariaLabel` prop.
+- Backend human text: letters, Form 16, login-lock mail, onboarding link expiry, face-policy message, report-delivery mail, payslip dispatch message and `core/template_context.py` placeholders now print DD-MM-YYYY. API/JSON fields stay ISO.
+- Left as is on purpose: month-year labels ("April 2026"), weekday-only labels, compact calendar tiles/badges ("12 Apr"), week ranges, notification one-liners with `%d %b`. `Company.date_format` (payslip PDF date setting) still lets a company pick another format.
+- e2e: `fillDate(locator, iso)` in `e2e/helpers.ts` types DD-MM-YYYY into the date fields; specs that read dates off the screen were updated.
+
+## Email builder, phase 1 of 4: engine (2026-12-17)
+- Goal: HR designs a whole email from blocks, per template, with themes, reusable blocks, dark/phone preview and version history. Phases: 1 engine (this), 2 builder screen, 3 themes + reusable blocks, 4 version history UI / dark+phone preview polish / test send.
+- Data: `EmailLayout` (one per template: `data` = {settings, blocks}, `is_active`, `version`) and `EmailLayoutVersion` (migration 0237, NOT yet applied to hrms_dev). A template with an active layout is sent in it (`utils.send_template_email` -> `services_email_layout.draw`); otherwise the company-wide Email Design wraps its plain body exactly as before.
+- Block types: header, heading, text, image, button, details, divider, spacer, columns, callout, footer. Code: `email_blocks.py` (renderer, shared by preview and real sends), `email_blocks_safe.py` (colour/number/link checks, rich-text allow-list; stdlib only, no bleach), `services_email_layout.py`, `views/email_layout.py`.
+- API: GET/PUT `settings/email-templates/<id>/layout/`, POST `settings/email-templates/layout-preview/` ({template_id, data, mode light|dark}), GET `.../layout/versions/`, GET/POST `.../layout/versions/<n>/` and `.../restore/`. Same permission as Email Templates (CanManageRoles).
+- Safety: values filled into a design are escaped; links must be https/http/mailto/tel after variables are filled (a variable can never become javascript:); images https only; colours #rrggbb; sizes clamped; max 60 blocks.

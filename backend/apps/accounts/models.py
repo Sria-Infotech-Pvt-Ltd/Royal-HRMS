@@ -3232,3 +3232,6 @@ from .models_import_invite import EmployeeImportInvite  # noqa: E402,F401
 
 # Durable background job for a bulk employee import, with its row-level errors (additive) — see models_import_job.py.
 from .models_import_job import EmployeeImportJob, EmployeeImportJobError  # noqa: E402,F401
+
+# A template's own block-built email design, and its saved versions (additive) — see models_email_layout.py.
+from .models_email_layout import EmailLayout, EmailLayoutVersion  # noqa: E402,F401

@@ -12,6 +12,9 @@ from apps.accounts.views_external_api import ExternalEmployeeBasicListView, Exte
 from apps.accounts.views.security import SignOutEveryoneView
 from apps.accounts.views.email_design import EmailDesignPreviewView, EmailDesignTestSendView, EmailDesignView
 from apps.accounts.views.email_shell_preview import EmailShellPreviewView
+from apps.accounts.views.email_layout import (
+    EmailLayoutPreviewView, EmailLayoutVersionDetailView, EmailLayoutVersionsView, EmailLayoutView,
+)
 from apps.accounts.views.internship import (
     InternshipAttentionListView, InternshipConvertView, InternshipEndView, InternshipPeriodView,
 )
@@ -419,6 +422,11 @@ urlpatterns = [
     path('settings/email-templates/',              EmailTemplateListCreateView.as_view(), name='email-template-list'),
     path('settings/email-templates/<int:pk>/',     EmailTemplateDetailView.as_view(),     name='email-template-detail'),
     path('settings/email-templates/<int:pk>/preview/', EmailTemplatePreviewView.as_view(), name='email-template-preview'),
+    path('settings/email-templates/layout-preview/',    EmailLayoutPreviewView.as_view(),      name='email-layout-preview'),
+    path('settings/email-templates/<int:pk>/layout/',   EmailLayoutView.as_view(),             name='email-layout'),
+    path('settings/email-templates/<int:pk>/layout/versions/', EmailLayoutVersionsView.as_view(), name='email-layout-versions'),
+    path('settings/email-templates/<int:pk>/layout/versions/<int:number>/', EmailLayoutVersionDetailView.as_view(), name='email-layout-version'),
+    path('settings/email-templates/<int:pk>/layout/versions/<int:number>/restore/', EmailLayoutVersionDetailView.as_view(), name='email-layout-version-restore'),
     path('settings/email-templates/shell-preview/',     EmailShellPreviewView.as_view(),       name='email-template-shell-preview'),
     path('settings/email-templates/resolve-context/',   ResolveTemplateVariablesView.as_view(), name='email-template-resolve-context'),
     path('settings/email-design/',                      EmailDesignView.as_view(),             name='email-design'),
