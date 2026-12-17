@@ -62,3 +62,29 @@ export interface LetterListPayload {
   results: LetterSummary[]
   count: number
 }
+
+export interface IssuableLetter {
+  code: string
+  name: string
+  letter_type: string
+}
+
+export interface IssuedLetterRow {
+  id: string
+  name: string
+  version: number
+  issued_at: string
+  issued_by: string
+  emailed_to: string
+}
+
+export interface EmployeeLettersPayload {
+  available: IssuableLetter[]
+  results: IssuedLetterRow[]
+  count: number
+}
+
+export interface IssueOutcome {
+  isOk: boolean
+  message: string
+}

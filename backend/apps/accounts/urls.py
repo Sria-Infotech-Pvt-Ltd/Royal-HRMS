@@ -16,6 +16,9 @@ from apps.accounts.views.email_layout import (
     EmailLayoutPreviewView, EmailLayoutVersionDetailView, EmailLayoutVersionsView, EmailLayoutView,
 )
 from apps.accounts.views.letter_page_designs import PageDesignDetailView, PageDesignImageView, PageDesignListView
+from apps.accounts.views.letter_issue import (
+    EmployeeIssuedLetterView, EmployeeLetterIssueView, EmployeeLetterPreviewView, EmployeeLettersView,
+)
 from apps.accounts.views.letters import (
     LetterDuplicateView, LetterPreviewView, LetterTemplateDetailView, LetterTemplateListView, LetterVersionDetailView, LetterVersionsView,
 )
@@ -242,6 +245,10 @@ urlpatterns = [
     path('employees/me/employment-letter/',                      MyEmploymentLetterPdfView.as_view(),    name='my-employment-letter-pdf'),
     path('employees/hrs/',                                       HRListView.as_view(),                   name='employee-hr-list'),
     path('employees/managers/',                                  ManagerListView.as_view(),              name='employee-manager-list'),
+    path('employees/<str:employee_id>/letters/',                  EmployeeLettersView.as_view(),          name='employee-letters'),
+    path('employees/<str:employee_id>/letters/issued/<uuid:issued_id>/', EmployeeIssuedLetterView.as_view(),   name='employee-issued-letter'),
+    path('employees/<str:employee_id>/letters/<slug:code>/preview/', EmployeeLetterPreviewView.as_view(),     name='employee-letter-preview'),
+    path('employees/<str:employee_id>/letters/<slug:code>/issue/', EmployeeLetterIssueView.as_view(),         name='employee-letter-issue'),
     path('employees/<str:employee_id>/promotions/',               EmployeePromotionHistoryView.as_view(), name='employee-promotion-history'),
     path('employees/<str:employee_id>/action-requests/',          EmployeeActionRequestsView.as_view(), name='employee-action-requests'),
     path('action-requests/',                                      ActionRequestListView.as_view(),      name='action-request-list'),

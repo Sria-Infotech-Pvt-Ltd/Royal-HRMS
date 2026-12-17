@@ -62,6 +62,10 @@ export const API = {
   },
 
   employees: {
+    letters: (id: string) => `/employees/${id}/letters/`,
+    letterPreview: (id: string, code: string) => `/employees/${id}/letters/${code}/preview/`,
+    letterIssue: (id: string, code: string) => `/employees/${id}/letters/${code}/issue/`,
+    issuedLetter: (id: string, issuedId: string) => `/employees/${id}/letters/issued/${issuedId}/`,
     editDraft: (id: string) => `/employees/${id}/edit-draft/`,
     editDraftResume: (id: string) => `/employees/${id}/edit-draft/resume/`,
     list: "/employees/",

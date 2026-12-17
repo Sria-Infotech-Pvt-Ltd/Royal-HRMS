@@ -81,3 +81,26 @@ class LetterTemplateVersion(models.Model):
 
     def __str__(self) -> str:
         return f'{self.template_id} v{self.number}'
+
+
+class IssuedLetter(models.Model):
+    """A letter given to one employee. The PDF is kept exactly as it was issued, so editing the letter's wording or design later never
+    changes it. It holds personal data (and, for offer/appointment letters, salary), so it is only ever served to people allowed to issue letters."""
+    id             = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    employee       = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name='issued_letters')
+    template       = models.ForeignKey(LetterTemplate, on_delete=models.SET_NULL, null=True, blank=True, related_name='issued')
+    letter_name    = models.CharField(max_length=150)
+    template_version = models.PositiveIntegerField(default=1)
+    file_name      = models.CharField(max_length=200)
+    pdf            = models.BinaryField()
+    emailed_to     = models.EmailField(blank=True)
+    issued_by      = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, related_name='+')
+    created_at     = models.DateTimeField(auto_now_add=True)
+    updated_at     = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        db_table = 'hrms_issued_letters'
+        ordering = ['-created_at']
+
+    def __str__(self) -> str:
+        return f'{self.letter_name} to {self.employee_id}'

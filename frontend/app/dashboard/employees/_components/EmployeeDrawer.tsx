@@ -7,6 +7,7 @@ import Avatar from "./Avatar";
 import EmployeeFullRecordBody from "./EmployeeFullRecordBody";
 import EditRecordModal from "./EditRecordModal";
 import InternshipPeriodControl from "./InternshipPeriodControl";
+import IssueLetterModal from "./IssueLetterModal";
 import { useT } from "@/hooks/useI18n";
 import { usePermission } from "@/hooks/usePermission";
 
@@ -34,6 +35,7 @@ export default function EmployeeDrawer({ employee, onClose, onChanged, mode = "a
   const canEditRecord = usePermission("employees.edit");
   const mouseDownOnOverlay = useRef(false);
   const [editOpen, setEditOpen] = useState(false);
+  const [letterOpen, setLetterOpen] = useState(false);
 
   return (
     <div
@@ -75,6 +77,11 @@ export default function EmployeeDrawer({ employee, onClose, onChanged, mode = "a
             </>
           )}
           {isAdmin && canEditRecord && (
+            <button className="rvbtn" onClick={() => setLetterOpen(true)}>
+              <i className="ti ti-file-text" /> {t("Issue letter")}
+            </button>
+          )}
+          {isAdmin && canEditRecord && (
             <button className="rvbtn pri" onClick={() => setEditOpen(true)}>
               {t("Edit full record")}
             </button>
@@ -82,6 +89,7 @@ export default function EmployeeDrawer({ employee, onClose, onChanged, mode = "a
         </div>
       </div>
 
+      {letterOpen && <IssueLetterModal employeeId={employee.id} employeeName={fullName(employee)} employeeEmail={employee.email} onClose={() => setLetterOpen(false)} />}
       {editOpen && <EditRecordModal employee={employee} onClose={() => setEditOpen(false)} onChanged={onChanged} />}
     </div>
   );
