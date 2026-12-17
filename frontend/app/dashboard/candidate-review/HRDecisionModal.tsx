@@ -2,7 +2,8 @@
 
 import { useEffect, useState } from "react";
 import { API } from "@/lib/api/endpoints";
-import { buildEmailPreview, CompanyInfo, renderTemplateVars } from "@/lib/emailPreview";
+import { CompanyInfo, renderTemplateVars } from "@/lib/emailPreview";
+import { useEmailShellPreview } from "@/hooks/useEmailShellPreview";
 import { Candidate, EmailTemplate, RECRUITMENT_API } from "../interview-list/_data";
 import clientApi from "@/lib/clientApi";
 import Modal from "@/components/Modal";
@@ -104,11 +105,8 @@ export function HRDecisionModal({ candidate, decision, onClose, onDone }: Props)
     };
   }
 
-  function previewHtml(): string {
-    if (!selectedTemplate) return "";
-    const body = renderTemplateVars(selectedTemplate.body, previewVars());
-    return buildEmailPreview(body, company);
-  }
+  const previewBody = selectedTemplate ? renderTemplateVars(selectedTemplate.body, previewVars()) : "";
+  const previewHtml = useEmailShellPreview(previewBody, company);
 
   async function handleConfirm() {
     setSaving(true);
@@ -272,7 +270,7 @@ export function HRDecisionModal({ candidate, decision, onClose, onDone }: Props)
                 {renderTemplateVars(selectedTemplate.subject, previewVars())}
               </div>
               <iframe
-                srcDoc={previewHtml()}
+                srcDoc={previewHtml}
                 sandbox="allow-same-origin"
                 style={{
                   width: "100%",

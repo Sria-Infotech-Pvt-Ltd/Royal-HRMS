@@ -156,3 +156,25 @@ class SavedDesignReachesRealMailTests(TestCase):
         self.assertEqual(premium_email_wrapper('<p>x</p>', 'Acme', '', '', '', heading='Hi'),
                          premium_email_wrapper('<p>x</p>', 'Acme', '', '', '', heading='Hi', theme=DEFAULT_THEME))
         self.assertIn('#4f46e5', premium_email_wrapper('<p>x</p>', 'Acme', '', '', '', heading='Hi'))
+
+
+class EmailShellPreviewTests(TestCase):
+    """The template-picker previews use the saved design, not a screen-side copy."""
+
+    def setUp(self):
+        self.user = make_user('shell_preview@example.com', employee_id='SP1')
+        self.client = APIClient()
+        self.client.force_authenticate(user=self.user)
+
+    def test_the_saved_accent_colour_shows_up_in_the_preview(self):
+        EmailDesign.objects.create(accent_color='#c2410c', hero_color='#1e1b4b', show_title_band=True, footer_note='Saved footer note')
+        response = self.client.post('/api/settings/email-templates/shell-preview/', {'body': '<p>Hello</p>', 'heading': 'Hi'}, format='json')
+        self.assertEqual(response.status_code, 200)
+        html = response.data['data']['html']
+        self.assertIn('#c2410c', html)
+        self.assertIn('Saved footer note', html)
+        self.assertIn('<p', html)
+
+    def test_it_needs_a_signed_in_user_and_a_text_body(self):
+        self.assertEqual(APIClient().post('/api/settings/email-templates/shell-preview/', {'body': 'x'}, format='json').status_code, 401)
+        self.assertEqual(self.client.post('/api/settings/email-templates/shell-preview/', {'body': 5}, format='json').status_code, 400)

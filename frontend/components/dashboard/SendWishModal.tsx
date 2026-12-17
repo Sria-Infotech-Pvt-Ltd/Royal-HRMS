@@ -4,7 +4,8 @@ import { useEffect, useState } from "react";
 import { useT } from "@/hooks/useI18n";
 import clientApi from "@/lib/clientApi";
 import { API } from "@/lib/api/endpoints";
-import { buildEmailPreview, CompanyInfo, normalizeExtraContext, renderTemplateVars } from "@/lib/emailPreview";
+import { CompanyInfo, normalizeExtraContext, renderTemplateVars } from "@/lib/emailPreview";
+import { useEmailShellPreview } from "@/hooks/useEmailShellPreview";
 import Modal from "@/components/Modal";
 
 interface WishTemplate {
@@ -110,10 +111,8 @@ export function SendWishModal({
     return renderTemplateVars(selectedTemplate.subject, employeeVars());
   }
 
-  function previewHtml(): string {
-    if (!selectedTemplate) return "";
-    return buildEmailPreview(renderTemplateVars(selectedTemplate.body, employeeVars()), company);
-  }
+  const previewBody = selectedTemplate ? renderTemplateVars(selectedTemplate.body, employeeVars()) : "";
+  const previewHtml = useEmailShellPreview(previewBody, company);
 
   async function handleConfirm() {
     if (!selectedTemplate) return;
@@ -224,7 +223,7 @@ export function SendWishModal({
                 <strong>{t("Subject:")}</strong> {previewSubject()}
               </div>
               <iframe
-                srcDoc={previewHtml()}
+                srcDoc={previewHtml}
                 sandbox="allow-same-origin"
                 style={{
                   width: "100%", height: 340,

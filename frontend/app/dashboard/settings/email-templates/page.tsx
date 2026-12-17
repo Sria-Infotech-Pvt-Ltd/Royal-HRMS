@@ -6,7 +6,8 @@ import clientApi from "@/lib/clientApi";
 import { API } from "@/lib/api/endpoints"
 import { registeredOfficeAddress } from "@/lib/companyAddress";
 ;
-import { buildEmailPreview, type CompanyInfo } from "@/lib/emailPreview";
+import { type CompanyInfo } from "@/lib/emailPreview";
+import { useEmailShellPreview } from "@/hooks/useEmailShellPreview";
 import EditTemplateModal from "./_components/EditTemplateModal";
 import BirthdayWishesCard from "./_components/BirthdayWishesCard";
 import Modal from "@/components/Modal";
@@ -40,7 +41,7 @@ export default function EmailTemplatesPage() {
 
   const [editing,        setEditing]        = useState<ApiEmailTemplate | null | "add">(null);
   const [viewing,        setViewing]        = useState<ApiEmailTemplate | null>(null);
-  const [previewHtml,    setPreviewHtml]    = useState<string | null>(null);
+  const [previewBody,    setPreviewBody]    = useState<string | null>(null);
   const [previewLoading, setPreviewLoading] = useState(false);
 
   const [company, setCompany] = useState<CompanyInfo | null>(null);
@@ -160,6 +161,7 @@ export default function EmailTemplatesPage() {
   const footerAddr   = registeredOfficeAddress(company);
   const footerParts  = [footerAddr, company?.website].filter(Boolean);
   const footerText   = footerParts.join("  |  ") || company?.company_name || "—";
+  const previewHtml  = useEmailShellPreview(previewBody ?? viewing?.body ?? "", company);
   const currentLogo  = logoPreview ?? company?.logo_url ?? company?.logo ?? "";
 
   // ── Template CRUD ───────────────────────────────────────────────────────────
@@ -222,14 +224,14 @@ export default function EmailTemplatesPage() {
 
   async function openPreview(template: ApiEmailTemplate) {
     setViewing(template);
-    setPreviewHtml(null);
+    setPreviewBody(null);
     setPreviewLoading(true);
     try {
       const res  = await clientApi.get(emailTemplatePreview(template.id));
       const body = res.data.data?.preview ?? res.data?.preview ?? template.body;
-      setPreviewHtml(buildEmailPreview(body, company));
+      setPreviewBody(body);
     } catch {
-      setPreviewHtml(buildEmailPreview(template.body, company));
+      setPreviewBody(template.body);
     } finally {
       setPreviewLoading(false);
     }
@@ -527,7 +529,7 @@ export default function EmailTemplatesPage() {
             </div>
           ) : (
             <iframe
-              srcDoc={previewHtml ?? buildEmailPreview(viewing.body, company)}
+              srcDoc={previewHtml}
               sandbox="allow-same-origin"
               style={{ width: "100%", height: 420, border: "1px solid var(--outline-v)", borderRadius: "var(--radius)", display: "block" }}
               title={t("Email preview")}

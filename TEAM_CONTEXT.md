@@ -7822,3 +7822,8 @@ Still open: legal review of consent v3 wording; security sign-off for head-turn-
 - Footer address of every mail = the Company's REGISTERED office (Settings > Company), one line, each place once (`utils.registered_office_address`, mirrored by `frontend/lib/companyAddress.ts`). The communication address is never used.
 - Settings > Email Templates > "Email Header & Footer" no longer edits address/city/state/PIN (it was a second way to change the registered address); it shows the address read-only with a button to Company settings. Logo, name, website, phone stay editable there.
 - Email Design now draws its own Back button (to Settings) like the other Settings pages, instead of the shared history-based one.
+
+## Template previews now follow the saved Email Design (2026-12-17)
+- Cause of "I customised the design but templates did not change": the real sent mail used the saved design, but every template PREVIEW (Settings > Email Templates, approval / candidate / interview / wish dialogs) was drawn in the browser by `lib/emailPreview.ts` with a fixed look.
+- Now `POST /settings/email-templates/shell-preview/` (`views/email_shell_preview.py`) wraps the body with the real shell + saved design; `hooks/useEmailShellPreview.ts` calls it (falls back to the old on-screen look while loading / if it fails). `buildEmailPreview` remains only as that fallback.
+- Not changed: the small "Header / Footer" mock-up boxes at the top of Settings > Email Templates still use a fixed colour.

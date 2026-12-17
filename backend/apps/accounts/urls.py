@@ -11,6 +11,7 @@ from apps.accounts.views_onboarding_status import (
 from apps.accounts.views_external_api import ExternalEmployeeBasicListView, ExternalEmployeeDetailView
 from apps.accounts.views.security import SignOutEveryoneView
 from apps.accounts.views.email_design import EmailDesignPreviewView, EmailDesignTestSendView, EmailDesignView
+from apps.accounts.views.email_shell_preview import EmailShellPreviewView
 from apps.accounts.views.internship import (
     InternshipAttentionListView, InternshipConvertView, InternshipEndView, InternshipPeriodView,
 )
@@ -418,6 +419,7 @@ urlpatterns = [
     path('settings/email-templates/',              EmailTemplateListCreateView.as_view(), name='email-template-list'),
     path('settings/email-templates/<int:pk>/',     EmailTemplateDetailView.as_view(),     name='email-template-detail'),
     path('settings/email-templates/<int:pk>/preview/', EmailTemplatePreviewView.as_view(), name='email-template-preview'),
+    path('settings/email-templates/shell-preview/',     EmailShellPreviewView.as_view(),       name='email-template-shell-preview'),
     path('settings/email-templates/resolve-context/',   ResolveTemplateVariablesView.as_view(), name='email-template-resolve-context'),
     path('settings/email-design/',                      EmailDesignView.as_view(),             name='email-design'),
     path('settings/email-design/preview/',              EmailDesignPreviewView.as_view(),      name='email-design-preview'),

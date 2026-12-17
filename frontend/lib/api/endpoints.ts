@@ -156,6 +156,7 @@ export const API = {
     permissionTemplateDetail: (id: string) => `/settings/permission-templates/${id}/`,
     permissionTemplateApply: (id: string) => `/settings/permission-templates/${id}/apply/`,
     emailTemplates: "/settings/email-templates/",
+    emailTemplateShellPreview: "/settings/email-templates/shell-preview/",
     resolveTemplateContext: "/settings/email-templates/resolve-context/",
     emailDesign: "/settings/email-design/",
     emailDesignPreview: "/settings/email-design/preview/",

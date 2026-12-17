@@ -2,7 +2,8 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { API } from "@/lib/api/endpoints";
-import { buildEmailPreview, CompanyInfo, renderTemplateVars } from "@/lib/emailPreview";
+import { CompanyInfo, renderTemplateVars } from "@/lib/emailPreview";
+import { useEmailShellPreview } from "@/hooks/useEmailShellPreview";
 import { EmailTemplate, RECRUITMENT_API } from "../interview-list/_data";
 import clientApi from "@/lib/clientApi";
 import { useCurrentUser } from "@/hooks/useCurrentUser";
@@ -146,10 +147,8 @@ export function ApprovalModal({
     return { ...autoContext, ...extraVars };
   }
 
-  function previewHtml(): string {
-    if (!selectedTemplate) return "";
-    return buildEmailPreview(renderTemplateVars(selectedTemplate.body, previewVars()), company);
-  }
+  const previewBody = selectedTemplate ? renderTemplateVars(selectedTemplate.body, previewVars()) : "";
+  const previewHtml = useEmailShellPreview(previewBody, company);
 
   const hasUnfilledVars = Object.values(extraVars).some(v => !v.trim());
 
@@ -263,7 +262,7 @@ export function ApprovalModal({
                     {renderTemplateVars(selectedTemplate.subject, previewVars())}
                   </div>
                   <iframe
-                    srcDoc={previewHtml()}
+                    srcDoc={previewHtml}
                     sandbox="allow-same-origin"
                     style={{ width: "100%", height: 320, border: "1px solid var(--outline-v)", borderRadius: 6, display: "block" }}
                     title={t("Email preview")}

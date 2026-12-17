@@ -3,7 +3,8 @@
 import { useEffect, useState } from "react";
 import Modal from "@/components/Modal";
 import { API } from "@/lib/api/endpoints";
-import { buildEmailPreview, CompanyInfo, renderTemplateVars } from "@/lib/emailPreview";
+import { CompanyInfo, renderTemplateVars } from "@/lib/emailPreview";
+import { useEmailShellPreview } from "@/hooks/useEmailShellPreview";
 import { Candidate, EmailTemplate, MODE_LABELS, RECRUITMENT_API } from "./_data";
 import clientApi from "@/lib/clientApi";
 import { useT } from "@/hooks/useI18n";
@@ -101,11 +102,8 @@ export function MarkCandidateModal({ candidate, targetStatus, onClose, onConfirm
     return renderTemplateVars(selectedTemplate.subject, candidateVars());
   }
 
-  function previewHtml(): string {
-    if (!selectedTemplate) return "";
-    const body = renderTemplateVars(selectedTemplate.body, candidateVars());
-    return buildEmailPreview(body, company);
-  }
+  const previewBody = selectedTemplate ? renderTemplateVars(selectedTemplate.body, candidateVars()) : "";
+  const previewHtml = useEmailShellPreview(previewBody, company);
 
   async function handleConfirm() {
     setSaving(true);
@@ -211,7 +209,7 @@ export function MarkCandidateModal({ candidate, targetStatus, onClose, onConfirm
             <strong>{t("Subject:")}</strong> {previewSubject()}
           </div>
           <iframe
-            srcDoc={previewHtml()}
+            srcDoc={previewHtml}
             sandbox="allow-same-origin"
             style={{
               width: "100%",
