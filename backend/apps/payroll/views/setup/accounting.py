@@ -138,7 +138,7 @@ class JournalReverseView(EntryView):
 
 
 class JournalExportView(EntryView):
-    """GET .../journals/<id>/export/?format_key=csv|json (not ?format: DRF reserves it)."""
+    """GET .../journals/<id>/export/?as=csv|json (not ?format: DRF reserves it)."""
     read_needs = ('payroll.view',)
 
     def get(self, request, pk):

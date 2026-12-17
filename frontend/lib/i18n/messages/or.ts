@@ -8365,4 +8365,9 @@ export const ODIA: Readonly<Record<string, string>> = {
   "The server asks for this check, but it is not released yet, so it stays off.": "ସର୍ଭର ଏହି ଯାଞ୍ଚ ଚାହେଁ, କିନ୍ତୁ ଏହା ଏପର୍ଯ୍ୟନ୍ତ ଜାରି ହୋଇନାହିଁ, ତେଣୁ ବନ୍ଦ ରହେ।",
   "Fixed by the app build: always on.": "ଆପ୍ ବିଲ୍ଡ ଦ୍ୱାରା ସ୍ଥିର: ସର୍ବଦା ଚାଲୁ।",
   "Fixed by the app build: always off.": "ଆପ୍ ବିଲ୍ଡ ଦ୍ୱାରା ସ୍ଥିର: ସର୍ବଦା ବନ୍ଦ।",
+  "Payroll Register": "ବେତନ ରେଜିଷ୍ଟର",
+  "Salary Component Summary": "ବେତନ ଉପାଦାନ ସାରାଂଶ",
+  "Bank Remittance": "ବ୍ୟାଙ୍କ ପେମେଣ୍ଟ ତାଲିକା",
+  "Tax Deduction Summary": "କର କଟଣା ସାରାଂଶ",
+  "Attendance vs Payment Days": "ଉପସ୍ଥିତି ବନାମ ଦେୟ ଦିନ",
 };

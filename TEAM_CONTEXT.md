@@ -7799,3 +7799,14 @@ Migrations that run on deploy: attendance 0061-0063, voice_commands 0003-0004 (o
 Verification on merged code (private aira-test-pg DB only): next build OK (67 pages); vitest 275 files / 2205 tests OK; backend 4654 tests OK (28 skipped); 4 CI pre-checks + tsc OK. After merging the 2 newer teammate commits: pre-checks + tsc OK, apps.payroll 384 OK, frontend payroll/employees/settings/i18n/hooks 46 files / 342 tests OK, next build OK.
 Test fix: apps/accounts/tests_my_skills.py (teammate test, commit 9871f777) expected messages without the field prefix that core.responses.first_error() always adds; 3 expectations updated, behaviour unchanged.
 Still open: legal review of consent v3 wording; security sign-off for head-turn-only registration; production timing check after deploy; read "Capture gate scores" after ~1 week.
+
+## Payroll Phase 5 close-out and bulk-import probation fix (2026-12-17, committed locally on feature/payroll-engine, not pushed)
+
+- **Phase 5 tests all green:** browser 113/113 (15 spec files, each run alone on restarted servers; the all-in-one run degrades the Next.js test server), backend
+  apps.payroll + apps.accounts 2090 run / 0 failed / 22 skipped. Report: `docs/payroll/TEST_REPORT.md`; samples: `docs/payroll/PHASE5_SAMPLES.md`; handoff: `docs/payroll/PAYROLL_PROGRESS.md` section 12.
+- **Product bug found by the Hindi visual test and fixed:** the 5 report names on the Payroll reports screen were never translated (`ReportsTab.tsx`, now 12 languages). Open: report column headings come from the server in English.
+- **Test fixes:** `visual.spec.ts` (refresh the saved sign-in, save it back), `exploratory.spec.ts` (a real second tab), `make_report.py` (sections for every spec), `bugs.json`.
+- **Bulk import probation bug (separate commit):** imported people were all put on probation because the import never set `employment_status` (model default = probation). Now the template has
+  optional columns Employment Status (Probation/Confirmed, blank = Confirmed) and Confirmation Date, validated, with tests. People imported BEFORE this fix are still on probation: use the Confirmation action or a one-off script.
+- **Gotchas:** `hrms_e2e` was dropped twice by other sessions/cleanups (recreate + migrate + `e2e_payroll_data load`); the shared index may hold another session's staged files (build commits from a temporary `GIT_INDEX_FILE`); other sessions commit to this branch while you work (check `git branch --show-current` and `git log` first).
+- Phase 6 (cut-over) and Phase 7 not started; need the owner's explicit approval. Do not push without an explicit yes.

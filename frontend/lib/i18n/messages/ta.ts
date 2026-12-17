@@ -8365,4 +8365,9 @@ export const TAMIL: Readonly<Record<string, string>> = {
   "The server asks for this check, but it is not released yet, so it stays off.": "சர்வர் இந்தச் சரிபார்ப்பைக் கேட்கிறது, ஆனால் இது இன்னும் வெளியிடப்படவில்லை, எனவே நிறுத்தப்பட்டே இருக்கும்.",
   "Fixed by the app build: always on.": "செயலி உருவாக்கத்தால் நிர்ணயிக்கப்பட்டது: எப்போதும் இயக்கத்தில்.",
   "Fixed by the app build: always off.": "செயலி உருவாக்கத்தால் நிர்ணயிக்கப்பட்டது: எப்போதும் நிறுத்தத்தில்.",
+  "Payroll Register": "சம்பளப் பதிவேடு",
+  "Salary Component Summary": "சம்பளக் கூறுகள் சுருக்கம்",
+  "Bank Remittance": "வங்கிப் பணம் செலுத்தும் பட்டியல்",
+  "Tax Deduction Summary": "வரி பிடித்த சுருக்கம்",
+  "Attendance vs Payment Days": "வருகை vs ஊதிய நாட்கள்",
 };

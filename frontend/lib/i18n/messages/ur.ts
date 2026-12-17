@@ -8365,4 +8365,9 @@ export const URDU: Readonly<Record<string, string>> = {
   "The server asks for this check, but it is not released yet, so it stays off.": "سرور یہ جانچ مانگتا ہے، لیکن یہ ابھی جاری نہیں ہوئی، اس لیے بند رہتی ہے۔",
   "Fixed by the app build: always on.": "ایپ بلڈ کے ذریعے مقرر: ہمیشہ آن۔",
   "Fixed by the app build: always off.": "ایپ بلڈ کے ذریعے مقرر: ہمیشہ بند۔",
+  "Payroll Register": "تنخواہ رجسٹر",
+  "Salary Component Summary": "تنخواہ کے اجزا کا خلاصہ",
+  "Bank Remittance": "بینک ادائیگی کی فہرست",
+  "Tax Deduction Summary": "ٹیکس کٹوتی کا خلاصہ",
+  "Attendance vs Payment Days": "حاضری بمقابلہ ادائیگی کے دن",
 };

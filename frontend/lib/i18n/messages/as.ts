@@ -8365,4 +8365,9 @@ export const ASSAMESE: Readonly<Record<string, string>> = {
   "The server asks for this check, but it is not released yet, so it stays off.": "চাৰ্ভাৰে এই পৰীক্ষা বিচাৰে, কিন্তু ই এতিয়াও মুকলি কৰা হোৱা নাই, সেয়ে বন্ধ হৈ থাকে।",
   "Fixed by the app build: always on.": "এপ বিল্ডে নিৰ্ধাৰণ কৰিছে: সদায় অন।",
   "Fixed by the app build: always off.": "এপ বিল্ডে নিৰ্ধাৰণ কৰিছে: সদায় বন্ধ।",
+  "Payroll Register": "দৰমহা পঞ্জীয়ন",
+  "Salary Component Summary": "দৰমহাৰ উপাদানৰ সাৰাংশ",
+  "Bank Remittance": "বেংক পেমেণ্ট তালিকা",
+  "Tax Deduction Summary": "কৰ কৰ্তনৰ সাৰাংশ",
+  "Attendance vs Payment Days": "উপস্থিতি বনাম পৰিশোধৰ দিন",
 };

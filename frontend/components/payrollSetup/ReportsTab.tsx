@@ -11,19 +11,21 @@ import { API } from "@/lib/api/endpoints";
 import type { ReportData } from "@/types/payrollAccounting";
 import styles from "./setup.module.css";
 
-const REPORTS = [
-  { key: "register", label: "Payroll Register" },
-  { key: "components", label: "Salary Component Summary" },
-  { key: "bank", label: "Bank Remittance" },
-  { key: "tax", label: "Tax Deduction Summary" },
-  { key: "attendance", label: "Attendance vs Payment Days" },
-] as const;
+type ReportKey = "register" | "components" | "bank" | "tax" | "attendance";
 
 const NO_FILTERS = { period_start: "", period_end: "", branch: "", department: "", designation: "" };
 
 export default function ReportsTab() {
   const t = useT();
-  const [key, setKey] = useState<(typeof REPORTS)[number]["key"]>("register");
+  const [key, setKey] = useState<ReportKey>("register");
+  // Each name is passed straight to the translate function (not looked up through a variable) so the language check can see it.
+  const reports: { key: ReportKey; label: string }[] = [
+    { key: "register", label: t("Payroll Register") },
+    { key: "components", label: t("Salary Component Summary") },
+    { key: "bank", label: t("Bank Remittance") },
+    { key: "tax", label: t("Tax Deduction Summary") },
+    { key: "attendance", label: t("Attendance vs Payment Days") },
+  ];
   const [filters, setFilters] = useState(NO_FILTERS);
   const query = new URLSearchParams(Object.entries(filters).filter(([, value]) => value)).toString();
   const { data, loading, error } = useFetch<ReportData>(`${API.payroll.setup.report(key)}${query ? `?${query}` : ""}`);
@@ -39,7 +41,7 @@ export default function ReportsTab() {
   return (
     <div>
       <div className="seg" role="group" aria-label={t("Reports")} style={{ flexWrap: "wrap", marginBottom: 12 }}>
-        {REPORTS.map(item => <button key={item.key} type="button" aria-pressed={key === item.key} onClick={() => setKey(item.key)}>{t(item.label)}</button>)}
+        {reports.map(item => <button key={item.key} type="button" aria-pressed={key === item.key} onClick={() => setKey(item.key)}>{item.label}</button>)}
       </div>
       <div className={styles.toolbar}>
         {date("period_start", t("Period from"))}{date("period_end", t("Period to"))}

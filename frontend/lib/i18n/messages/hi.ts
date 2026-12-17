@@ -8365,4 +8365,9 @@ export const HINDI: Readonly<Record<string, string>> = {
   "The server asks for this check, but it is not released yet, so it stays off.": "सर्वर यह जाँच माँगता है, लेकिन यह अभी जारी नहीं हुई है, इसलिए बंद रहती है।",
   "Fixed by the app build: always on.": "ऐप बिल्ड द्वारा तय: हमेशा चालू।",
   "Fixed by the app build: always off.": "ऐप बिल्ड द्वारा तय: हमेशा बंद।",
+  "Payroll Register": "पेरोल रजिस्टर",
+  "Salary Component Summary": "वेतन घटक सारांश",
+  "Bank Remittance": "बैंक भुगतान सूची",
+  "Tax Deduction Summary": "कर कटौती सारांश",
+  "Attendance vs Payment Days": "उपस्थिति बनाम भुगतान दिन",
 };

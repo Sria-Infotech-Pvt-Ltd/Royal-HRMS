@@ -16,5 +16,17 @@
     "description": "Test tooling, not product: saved logins went stale during long runs (access tokens last 15 minutes and direct API calls do not renew them), and two overlapping test runs on one database corrupted each other. Fixed in the test helpers (sign in again every 8 minutes) and by running one suite at a time.",
     "steps": "Run the browser suite for more than 15 minutes.",
     "fixed": "Yes (test helpers)."
+  },
+  {
+    "severity": "low",
+    "description": "On the Payroll reports screen the five report names (Payroll Register, Salary Component Summary, Bank Remittance, Tax Deduction Summary, Attendance vs Payment Days) stayed in English in every other language, because they were translated through a variable the language check cannot see.",
+    "steps": "Set the language to Hindi, open Payroll setup > Reports: the five report buttons are in English. Found by the visual spec 'in Hindi no tab shows untranslated interface text'.",
+    "fixed": "Yes. Each name is now passed straight to the translate function and has a wording in all 12 languages (ReportsTab.tsx)."
+  },
+  {
+    "severity": "low",
+    "description": "OPEN: the column headings and totals labels inside the five reports come from the server in English, so they are not translated in other languages.",
+    "steps": "Set the language to Hindi, load slips, open any report: the table headings are English.",
+    "fixed": "No. Needs a translation map for the server's column labels; decision pending."
   }
 ]

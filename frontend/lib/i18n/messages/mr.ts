@@ -8365,4 +8365,9 @@ export const MARATHI: Readonly<Record<string, string>> = {
   "The server asks for this check, but it is not released yet, so it stays off.": "सर्व्हर ही तपासणी मागतो, पण ती अजून जारी झालेली नाही, म्हणून बंद राहते.",
   "Fixed by the app build: always on.": "अ‍ॅप बिल्डने निश्चित: नेहमी चालू.",
   "Fixed by the app build: always off.": "अ‍ॅप बिल्डने निश्चित: नेहमी बंद.",
+  "Payroll Register": "पगार नोंदवही",
+  "Salary Component Summary": "पगार घटक सारांश",
+  "Bank Remittance": "बँक पेमेंट यादी",
+  "Tax Deduction Summary": "कर कपात सारांश",
+  "Attendance vs Payment Days": "उपस्थिती विरुद्ध देय दिवस",
 };

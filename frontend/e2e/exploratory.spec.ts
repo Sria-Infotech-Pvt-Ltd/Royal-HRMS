@@ -52,7 +52,7 @@ test("refreshing the page keeps the entry; the browser Back button leaves the sc
 
 test("two tabs: cancelling in one, then pressing Create slips in the other, is refused politely", async ({ as }) => {
   const first = await as("admin");
-  const second = await as("admin");
+  const second = await first.context().newPage();         // a real second tab: tabs share one set of cookies (a second browser context would hold a stale copy of the rotated refresh token)
   for (const page of [first, second]) { await openEntryTab(page); await page.locator("tbody tr").first().click(); await expect(page.getByText("Prepared by")).toBeVisible(); }
   // Make a fresh draft situation: cancel from the first tab, which frees nothing else.
   await first.getByRole("button", { name: "Cancel entry" }).click();
@@ -71,7 +71,7 @@ test("two tabs: cancelling in one, then pressing Create slips in the other, is r
 
 test("two tabs editing the same component: the later save wins without a warning (observation)", async ({ as }) => {
   const first = await as("admin");
-  const second = await as("admin");
+  const second = await first.context().newPage();         // a real second tab: tabs share one set of cookies (a second browser context would hold a stale copy of the rotated refresh token)
   for (const page of [first, second]) { await openSetup(page, "Salary components"); await page.getByText("Bonus", { exact: true }).first().click(); }
   await first.getByLabel("Name").fill("Bonus from tab one");
   await first.getByRole("button", { name: "Save", exact: true }).click();

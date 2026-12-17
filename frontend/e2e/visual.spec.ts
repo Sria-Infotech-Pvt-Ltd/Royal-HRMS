@@ -3,14 +3,26 @@
 // never translated.
 import { mkdirSync } from "node:fs";
 import path from "node:path";
-import type { Page } from "@playwright/test";
-import { expect, openSetup, test } from "./helpers";
+import type { Browser, BrowserContext, Page } from "@playwright/test";
+import { ensureLogin, expect, openSetup, test } from "./helpers";
 
 const TABS = ["Salary components", "Salary structures", "Assignments", "Payroll periods", "Income tax slabs", "Salary slips", "Payroll entry", "Tax inputs",
   "Additional salary", "Shadow comparison", "CTC conversion", "Settings"];
 const SHOTS = path.resolve(__dirname, ".results", "shots");
 const SIZES = { desktop: { width: 1440, height: 900 }, phone: { width: 390, height: 844 } } as const;
+const AUTH_FILE = path.resolve(__dirname, ".auth", "admin.json");
 const slug = (text: string): string => text.toLowerCase().replace(/[^a-z0-9]+/g, "-");
+
+/** A fresh admin session for one test: signs in again when the saved login is old, and the newest tokens are saved when the test ends. */
+async function adminContext(browser: Browser, viewport: { width: number; height: number }): Promise<BrowserContext> {
+  await ensureLogin(browser, "admin");
+  return browser.newContext({ storageState: AUTH_FILE, viewport });
+}
+
+async function closeAndSave(context: BrowserContext): Promise<void> {
+  await context.storageState({ path: AUTH_FILE }).catch(() => undefined);
+  await context.close();
+}
 
 async function openTab(page: Page, tab: string): Promise<void> {
   if (page.viewportSize()!.width < 600) {
@@ -39,7 +51,7 @@ for (const theme of ["light", "dark"] as const) {
   for (const [sizeName, viewport] of Object.entries(SIZES)) {
     test(`every tab looks right in ${theme} mode at ${sizeName} width`, async ({ browser }) => {
       mkdirSync(SHOTS, { recursive: true });
-      const context = await browser.newContext({ storageState: path.resolve(__dirname, ".auth", "admin.json"), viewport });
+      const context = await adminContext(browser, viewport);
       await context.addInitScript(value => localStorage.setItem("aira-theme", value), JSON.stringify({ mode: theme, accent: "royal", style: "classic", custom: {} }));
       const page = await context.newPage();
       const wrong: string[] = [];
@@ -50,14 +62,14 @@ for (const theme of ["light", "dark"] as const) {
         expect(await page.evaluate(() => document.documentElement.getAttribute("data-theme"))).toBe(theme);
         wrong.push(...(await problems(page)).map(item => `${tab}: ${item}`));
       }
-      await context.close();
+      await closeAndSave(context);
       expect(wrong).toEqual([]);
     });
   }
 }
 
 test("in Hindi no tab shows untranslated interface text", async ({ browser }) => {
-  const context = await browser.newContext({ storageState: path.resolve(__dirname, ".auth", "admin.json"), viewport: SIZES.desktop });
+  const context = await adminContext(browser, SIZES.desktop);
   await context.addInitScript(() => localStorage.setItem("aira-language", "hi"));
   const page = await context.newPage();
   const english: string[] = [];
@@ -73,6 +85,6 @@ test("in Hindi no tab shows untranslated interface text", async ({ browser }) =>
       if (/^[A-Za-z][A-Za-z0-9 ,.'’()/&:+%-]{3,}$/.test(text) && !/^(E2E|BASIC|HRA|SPECIAL|PF|BONUS|SAL|TDS|CSV|PDF)/.test(text)) english.push(`${tab}: ${text}`);
     }
   }
-  await context.close();
+  await closeAndSave(context);
   expect([...new Set(english)]).toEqual([]);
 });

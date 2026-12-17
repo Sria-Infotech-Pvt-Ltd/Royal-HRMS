@@ -8365,4 +8365,9 @@ export const PUNJABI: Readonly<Record<string, string>> = {
   "The server asks for this check, but it is not released yet, so it stays off.": "ਸਰਵਰ ਇਹ ਜਾਂਚ ਮੰਗਦਾ ਹੈ, ਪਰ ਇਹ ਅਜੇ ਜਾਰੀ ਨਹੀਂ ਹੋਈ, ਇਸ ਲਈ ਬੰਦ ਰਹਿੰਦੀ ਹੈ।",
   "Fixed by the app build: always on.": "ਐਪ ਬਿਲਡ ਵੱਲੋਂ ਤੈਅ: ਹਮੇਸ਼ਾ ਚਾਲੂ।",
   "Fixed by the app build: always off.": "ਐਪ ਬਿਲਡ ਵੱਲੋਂ ਤੈਅ: ਹਮੇਸ਼ਾ ਬੰਦ।",
+  "Payroll Register": "ਤਨਖ਼ਾਹ ਰਜਿਸਟਰ",
+  "Salary Component Summary": "ਤਨਖ਼ਾਹ ਹਿੱਸਿਆਂ ਦਾ ਸਾਰ",
+  "Bank Remittance": "ਬੈਂਕ ਭੁਗਤਾਨ ਸੂਚੀ",
+  "Tax Deduction Summary": "ਟੈਕਸ ਕਟੌਤੀ ਸਾਰ",
+  "Attendance vs Payment Days": "ਹਾਜ਼ਰੀ ਬਨਾਮ ਭੁਗਤਾਨ ਦਿਨ",
 };

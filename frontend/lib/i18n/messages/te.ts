@@ -8365,4 +8365,9 @@ export const TELUGU: Readonly<Record<string, string>> = {
   "The server asks for this check, but it is not released yet, so it stays off.": "సర్వర్ ఈ తనిఖీని కోరుతోంది, కానీ ఇది ఇంకా విడుదల కాలేదు, కాబట్టి ఆఫ్‌లోనే ఉంటుంది.",
   "Fixed by the app build: always on.": "యాప్ బిల్డ్ ద్వారా స్థిరం: ఎల్లప్పుడూ ఆన్.",
   "Fixed by the app build: always off.": "యాప్ బిల్డ్ ద్వారా స్థిరం: ఎల్లప్పుడూ ఆఫ్.",
+  "Payroll Register": "పేరోల్ రిజిస్టర్",
+  "Salary Component Summary": "జీతం భాగాల సారాంశం",
+  "Bank Remittance": "బ్యాంక్ చెల్లింపు జాబితా",
+  "Tax Deduction Summary": "పన్ను మినహాయింపు సారాంశం",
+  "Attendance vs Payment Days": "హాజరు vs చెల్లింపు రోజులు",
 };

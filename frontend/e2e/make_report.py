@@ -17,6 +17,8 @@ SCREEN = {
     "smoke": "Smoke", "masters": "Masters (components, structures, assignments, periods, slabs, settings, additional salary)",
     "entry": "Payroll entry (bulk run)", "slips": "Salary slips and payslip PDF", "tax": "Income tax (Phase 4)", "roles": "Roles and server-side permissions",
     "visual": "Looks: light/dark, desktop/phone, translations", "exploratory": "Exploratory pass",
+    "taxslab": "Income tax slabs", "opening": "Opening balances (go-live)", "proofs": "Tax proofs", "shadow": "Shadow comparison and CTC conversion",
+    "accounting": "Accounting: GL mapping, journal, payment, reversal", "bank": "Bank transfer file", "reports": "Payroll reports and exports",
 }
 
 

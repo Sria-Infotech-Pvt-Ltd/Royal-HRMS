@@ -1,6 +1,6 @@
 # Payroll engine (new) - progress and handoff
 
-Last updated: 2026-12-02. Branch: `feature/payroll-engine` (never merged INTO `New-AI`; `New-AI` WAS merged into it on 2026-12-02). Phases 1 to 4 are done and were pushed to GitHub on 2026-12-02 at the owner's request; Phase 5 (accounting, bank files, opening balances, reports) is in progress and was committed as a work-in-progress checkpoint. The 2026-12-01 rule below ("no push until full testing is complete") was overridden by the owner's explicit instruction to push.
+Last updated: 2026-12-17 (Phase 5 close-out: all tests green, see section 12). Branch: `feature/payroll-engine` (never merged INTO `New-AI`; `New-AI` WAS merged into it on 2026-12-02). Phases 1 to 4 are done and were pushed to GitHub on 2026-12-02 at the owner's request; Phase 5 (accounting, bank files, opening balances, reports) was built and, on 2026-12-17, fully tested (section 12); it waits for the owner's review. Phases 6 and 7 have not started. The 2026-12-01 rule below ("no push until full testing is complete") was overridden by the owner's explicit instruction to push.
 **WORKING RULES (owner, 2026-12-01): No push until full testing is complete. The user pushes manually. Claude does all testing
 (including human-style UI testing) and commits locally only, as checkpoints after each completed fix set and phase. No merges without asking.**
 Rule from the owner: **do not merge any other branch into `feature/payroll-engine` without asking first**, and stop after each phase with a 4-part summary (built / tests / assumptions and questions / deviations).
@@ -231,3 +231,30 @@ for large employee counts, progress status, per-employee error reporting.
 - Shadow comparison: the TDS line is compared with live payroll's income_tax column like any other component (default map income_tax -> TDS). Live tax is a flat estimate
   (gross x 12, FY2026-27 constants), so expect differences; they are listed and flagged.
 - Tests: tests_tax_calc (13), tests_slip_tax (16), tests_tax_inputs_api (5); browser: e2e/tax.spec.ts. Run: see docs/payroll/E2E_README.md.
+
+## 12. Phase 5 close-out (2026-12-17)
+
+Built (details in the earlier sections and in `docs/payroll/TEST_REPORT.md`): follow-ups to Phase 4 (opening balances import with maker-checker and
+a validation report, the go-live test, the shadow TDS "Expected" section, regime-lock override with a mandatory reason and audit), then Phase 5: GL mapping
+that blocks posting when accounts are missing, accrual on submit, payment entry, reversal on cancel, journal export through an adapter (CSV/JSON),
+bank file templates (generic NEFT CSV, masked account numbers, payroll.approve + audit), five reports with filters and CSV/Excel export (payroll.view),
+and the reconciliation register. Sample outputs: `docs/payroll/PHASE5_SAMPLES.md`.
+
+**Tests (all on fictional data):** browser 113 of 113 passed (15 spec files, each run alone on restarted servers), backend `apps.payroll` + `apps.accounts`
+2090 run, 0 failed, 22 skipped; vitest i18n 11 of 11.
+
+**Bugs found and fixed in the close-out:** five report names were not translated in any language (they were translated through a variable the language
+check cannot see) - fixed in `ReportsTab.tsx` with wording in all 12 languages. Test-setup problems fixed: `visual.spec.ts` reused an out-of-date saved
+sign-in; `exploratory.spec.ts` simulated "two tabs" with two separate browser sessions (a stale rotated refresh token), now a real second tab.
+Doc fix: the journal export parameter is `?as=csv|json`.
+
+**Open item:** the column headings and totals labels inside the five reports come from the server in English (not translated).
+
+**Observation for the owner:** the reconciliation flags a mismatch (journal pays everyone, the bank file can only pay people with bank details) until a
+person without bank details gets them; that is intended and the register says so.
+
+**How to run reliably:** do NOT run all 113 browser tests in one go on a slow machine; the Next.js test server degrades after about an hour. Run one spec file at a
+time and restart both test servers between files (see `docs/payroll/E2E_README.md`). `hrms_e2e` can disappear (local database cleanups); recreate it, migrate and
+run `e2e_payroll_data load`.
+
+**Next (needs the owner's go-ahead):** Phase 6 (payroll.approve role and audit, self-service, email, cut-over from the live engine) and Phase 7 (statutory rule packs).
