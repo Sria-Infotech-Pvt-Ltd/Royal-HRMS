@@ -74,6 +74,9 @@ def _create_one(importer: User, result: RowResult, ip_address: str | None) -> Us
         branch=result.branch_name,
         phone=_digits(values.get('phone', '')),
         employee_type=result.employee_type,
+        # Not left to the model default (probation): the file says whether the person is on probation or already confirmed.
+        employment_status=result.employment_status,
+        confirmation_date=result.confirmation_date,
         date_of_joining=result.date_of_joining,
         must_change_password=True,
         onboarding_status=User.ONBOARDING_PENDING,

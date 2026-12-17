@@ -8365,6 +8365,7 @@ export const URDU: Readonly<Record<string, string>> = {
   "The server asks for this check, but it is not released yet, so it stays off.": "سرور یہ جانچ مانگتا ہے، لیکن یہ ابھی جاری نہیں ہوئی، اس لیے بند رہتی ہے۔",
   "Fixed by the app build: always on.": "ایپ بلڈ کے ذریعے مقرر: ہمیشہ آن۔",
   "Fixed by the app build: always off.": "ایپ بلڈ کے ذریعے مقرر: ہمیشہ بند۔",
+  "Employment Status: leave it blank for existing employees (Confirmed). Write Probation only for someone still serving probation.": "ملازمت کی حیثیت: موجودہ ملازمین کے لیے خالی چھوڑیں (مستقل)۔ صرف اسی کے لیے Probation لکھیں جو ابھی آزمائشی مدت میں ہو۔",
   "Payroll Register": "تنخواہ رجسٹر",
   "Salary Component Summary": "تنخواہ کے اجزا کا خلاصہ",
   "Bank Remittance": "بینک ادائیگی کی فہرست",

@@ -8365,6 +8365,7 @@ export const KANNADA: Readonly<Record<string, string>> = {
   "The server asks for this check, but it is not released yet, so it stays off.": "ಸರ್ವರ್ ಈ ಪರಿಶೀಲನೆಯನ್ನು ಕೇಳುತ್ತದೆ, ಆದರೆ ಇದು ಇನ್ನೂ ಬಿಡುಗಡೆಯಾಗಿಲ್ಲ, ಆದ್ದರಿಂದ ಆಫ್ ಆಗಿಯೇ ಇರುತ್ತದೆ.",
   "Fixed by the app build: always on.": "ಆ್ಯಪ್ ಬಿಲ್ಡ್‌ನಿಂದ ನಿಗದಿ: ಯಾವಾಗಲೂ ಆನ್.",
   "Fixed by the app build: always off.": "ಆ್ಯಪ್ ಬಿಲ್ಡ್‌ನಿಂದ ನಿಗದಿ: ಯಾವಾಗಲೂ ಆಫ್.",
+  "Employment Status: leave it blank for existing employees (Confirmed). Write Probation only for someone still serving probation.": "ಉದ್ಯೋಗ ಸ್ಥಿತಿ: ಈಗಾಗಲೇ ಕೆಲಸ ಮಾಡುತ್ತಿರುವವರಿಗೆ ಖಾಲಿ ಬಿಡಿ (ದೃಢೀಕೃತ). ಇನ್ನೂ ಪ್ರೊಬೇಷನ್‌ನಲ್ಲಿರುವವರಿಗೆ ಮಾತ್ರ Probation ಎಂದು ಬರೆಯಿರಿ.",
   "Payroll Register": "ವೇತನ ನೋಂದಣಿ",
   "Salary Component Summary": "ವೇತನ ಘಟಕಗಳ ಸಾರಾಂಶ",
   "Bank Remittance": "ಬ್ಯಾಂಕ್ ಪಾವತಿ ಪಟ್ಟಿ",

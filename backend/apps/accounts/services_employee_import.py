@@ -63,6 +63,8 @@ COLUMNS: tuple[Column, ...] = (
     Column('org_unit', 'Org Unit', True, 'Exact name of an existing org unit. Pick from the dropdown.', 'Software Services'),
     Column('position', 'Position', True, 'Exact title of an active position inside that org unit (see the Lists sheet for valid pairs).', 'Software Engineer'),
     Column('employee_type', 'Employment Type', False, 'Permanent, Contract, Freelancer, Consultant, Part-Time, Temporary or Intern. Blank means Permanent.', 'Permanent'),
+    Column('employment_status', 'Employment Status', False, 'Probation or Confirmed. Blank means Confirmed, because people who already work for you are not on probation. Use Probation only for someone who is still serving a probation period.', 'Confirmed'),
+    Column('confirmation_date', 'Confirmation Date', False, 'YYYY-MM-DD, the day the person was confirmed. Only for Confirmed staff; optional.', '2025-05-10'),
     Column('phone', 'Mobile Number', False, '10 digits, optionally with +91 or 91 and spaces or hyphens.', '9876543210', is_core=False),
     Column('reporting_manager', 'Reporting Manager Employee ID', False, 'Employee ID of an existing, active manager. Leave blank to use the org chart. Not allowed for manager positions.', '10000004'),
     Column('personal_email', 'Personal Email', False, 'A valid personal email address.', 'asha@example.com', is_core=False),
@@ -183,6 +185,8 @@ class RowResult:
     position: Position | None = None
     manager: User | None = None
     employee_type: str = 'Permanent'
+    employment_status: str = 'confirmed'            # blank in the file means confirmed: bulk import loads people who already work here
+    confirmation_date: datetime.date | None = None
     date_of_joining: datetime.date | None = None
     date_of_birth: datetime.date | None = None
 
@@ -342,6 +346,7 @@ def _validate_one(lookups: _Lookups, row: int, values: dict) -> RowResult:
             result.errors.append('Employment Type must be Permanent, Contract, Freelancer, Consultant, Part-Time, Temporary or Intern.')
         else:
             result.employee_type = canonical
+    _check_employment_status(values, result)
     if values.get('branch'):
         _check_branch(lookups, values['branch'], result)
     if values.get('org_unit') and values.get('position'):
@@ -349,6 +354,29 @@ def _validate_one(lookups: _Lookups, row: int, values: dict) -> RowResult:
     _check_manager(lookups, values.get('reporting_manager', ''), result)
     _check_optional_text(values, result)
     return result
+
+
+def _check_employment_status(values: dict, result: RowResult) -> None:
+    """Employment Status is Probation or Confirmed (blank = Confirmed). A Confirmation Date only makes sense for a confirmed person."""
+    raw_status = values.get('employment_status', '').strip().lower()
+    if raw_status in ('', 'confirmed'):
+        result.employment_status = User.EMPLOYMENT_STATUS_CONFIRMED
+    elif raw_status == 'probation':
+        result.employment_status = User.EMPLOYMENT_STATUS_PROBATION
+    else:
+        result.errors.append('Employment Status must be Probation or Confirmed (leave it blank for Confirmed).')
+        return
+    raw_date = values.get('confirmation_date', '')
+    if not raw_date:
+        return
+    if result.employment_status == User.EMPLOYMENT_STATUS_PROBATION:
+        result.errors.append('Confirmation Date must be blank for someone on Probation.')
+        return
+    result.confirmation_date = _iso_date(raw_date)
+    if result.confirmation_date is None:
+        result.errors.append('Confirmation Date must be a real date written as YYYY-MM-DD.')
+    elif result.date_of_joining and result.confirmation_date < result.date_of_joining:
+        result.errors.append('Confirmation Date cannot be before the Date of Joining.')
 
 
 def _mark_in_file_duplicates(results: list[RowResult]) -> None:

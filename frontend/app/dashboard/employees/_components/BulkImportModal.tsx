@@ -179,6 +179,7 @@ export default function BulkImportModal({ onClose, onSuccess }: Props) {
               <li>{t("Accepted formats:")} <strong>.csv</strong>, <strong>.xlsx</strong> {t("(max 5 MB)")}</li>
               <li>{t("Required columns: First Name, Last Name, Work Email, Org Unit, Position, Company Code, Date of Joining")}</li>
               <li>{t("Optional columns: Phone, Employee Type, Gender, DOB, Blood Group, Address")}</li>
+              <li>{t("Employment Status: leave it blank for existing employees (Confirmed). Write Probation only for someone still serving probation.")}</li>
             </ul>
             <div style={{ display: "flex", gap: 8, marginTop: 10 }}>
               <button className="btn btn-ghost btn-sm" onClick={() => handleDownloadSample("csv")} disabled={!!sampleDownloading} suppressHydrationWarning>

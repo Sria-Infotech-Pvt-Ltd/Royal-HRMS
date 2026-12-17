@@ -8365,6 +8365,7 @@ export const ASSAMESE: Readonly<Record<string, string>> = {
   "The server asks for this check, but it is not released yet, so it stays off.": "চাৰ্ভাৰে এই পৰীক্ষা বিচাৰে, কিন্তু ই এতিয়াও মুকলি কৰা হোৱা নাই, সেয়ে বন্ধ হৈ থাকে।",
   "Fixed by the app build: always on.": "এপ বিল্ডে নিৰ্ধাৰণ কৰিছে: সদায় অন।",
   "Fixed by the app build: always off.": "এপ বিল্ডে নিৰ্ধাৰণ কৰিছে: সদায় বন্ধ।",
+  "Employment Status: leave it blank for existing employees (Confirmed). Write Probation only for someone still serving probation.": "নিযুক্তিৰ অৱস্থা: বৰ্তমান কৰ্মচাৰীৰ বাবে খালী ৰাখক (নিশ্চিত)। যিজন এতিয়াও প্ৰবেশনত আছে কেৱল তেওঁৰ বাবে Probation লিখক।",
   "Payroll Register": "দৰমহা পঞ্জীয়ন",
   "Salary Component Summary": "দৰমহাৰ উপাদানৰ সাৰাংশ",
   "Bank Remittance": "বেংক পেমেণ্ট তালিকা",

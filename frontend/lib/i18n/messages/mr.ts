@@ -8365,6 +8365,7 @@ export const MARATHI: Readonly<Record<string, string>> = {
   "The server asks for this check, but it is not released yet, so it stays off.": "सर्व्हर ही तपासणी मागतो, पण ती अजून जारी झालेली नाही, म्हणून बंद राहते.",
   "Fixed by the app build: always on.": "अ‍ॅप बिल्डने निश्चित: नेहमी चालू.",
   "Fixed by the app build: always off.": "अ‍ॅप बिल्डने निश्चित: नेहमी बंद.",
+  "Employment Status: leave it blank for existing employees (Confirmed). Write Probation only for someone still serving probation.": "नोकरीची स्थिती: सध्याच्या कर्मचाऱ्यांसाठी रिकामे ठेवा (पुष्टी झालेले). जो अजून परिविक्षाधीन आहे त्यांच्यासाठीच Probation लिहा.",
   "Payroll Register": "पगार नोंदवही",
   "Salary Component Summary": "पगार घटक सारांश",
   "Bank Remittance": "बँक पेमेंट यादी",

@@ -8365,6 +8365,7 @@ export const MALAYALAM: Readonly<Record<string, string>> = {
   "The server asks for this check, but it is not released yet, so it stays off.": "സെർവർ ഈ പരിശോധന ആവശ്യപ്പെടുന്നു, പക്ഷേ ഇത് ഇതുവരെ പുറത്തിറക്കിയിട്ടില്ല, അതിനാൽ ഓഫായി തുടരും.",
   "Fixed by the app build: always on.": "ആപ്പ് ബിൽഡ് നിശ്ചയിച്ചത്: എപ്പോഴും ഓൺ.",
   "Fixed by the app build: always off.": "ആപ്പ് ബിൽഡ് നിശ്ചയിച്ചത്: എപ്പോഴും ഓഫ്.",
+  "Employment Status: leave it blank for existing employees (Confirmed). Write Probation only for someone still serving probation.": "ജോലി നില: ഇപ്പോൾ ജോലി ചെയ്യുന്നവർക്ക് ഒഴിച്ചിടുക (സ്ഥിരീകരിച്ചത്). ഇപ്പോഴും പ്രൊബേഷനിൽ ഉള്ളവർക്ക് മാത്രം Probation എന്ന് എഴുതുക.",
   "Payroll Register": "ശമ്പള രജിസ്റ്റർ",
   "Salary Component Summary": "ശമ്പള ഘടകങ്ങളുടെ സംഗ്രഹം",
   "Bank Remittance": "ബാങ്ക് പേയ്‌മെന്റ് പട്ടിക",

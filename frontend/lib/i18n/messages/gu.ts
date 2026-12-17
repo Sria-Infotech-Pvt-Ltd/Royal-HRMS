@@ -8365,6 +8365,7 @@ export const GUJARATI: Readonly<Record<string, string>> = {
   "The server asks for this check, but it is not released yet, so it stays off.": "સર્વર આ તપાસ માંગે છે, પરંતુ તે હજી જારી થઈ નથી, તેથી બંધ રહે છે.",
   "Fixed by the app build: always on.": "ઍપ બિલ્ડ દ્વારા નક્કી: હંમેશાં ચાલુ.",
   "Fixed by the app build: always off.": "ઍપ બિલ્ડ દ્વારા નક્કી: હંમેશાં બંધ.",
+  "Employment Status: leave it blank for existing employees (Confirmed). Write Probation only for someone still serving probation.": "રોજગાર સ્થિતિ: હાલના કર્મચારીઓ માટે ખાલી રાખો (પુષ્ટિ થયેલ). જે હજુ પ્રોબેશનમાં હોય તેમના માટે જ Probation લખો.",
   "Payroll Register": "પગાર રજિસ્ટર",
   "Salary Component Summary": "પગાર ઘટકોનો સારાંશ",
   "Bank Remittance": "બેંક ચુકવણી યાદી",

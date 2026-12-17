@@ -8365,6 +8365,7 @@ export const BENGALI: Readonly<Record<string, string>> = {
   "The server asks for this check, but it is not released yet, so it stays off.": "সার্ভার এই যাচাই চায়, কিন্তু এটি এখনও চালু করা হয়নি, তাই বন্ধ থাকে।",
   "Fixed by the app build: always on.": "অ্যাপ বিল্ড দ্বারা নির্ধারিত: সবসময় চালু।",
   "Fixed by the app build: always off.": "অ্যাপ বিল্ড দ্বারা নির্ধারিত: সবসময় বন্ধ।",
+  "Employment Status: leave it blank for existing employees (Confirmed). Write Probation only for someone still serving probation.": "কর্মসংস্থানের অবস্থা: বর্তমান কর্মীদের জন্য ফাঁকা রাখুন (নিশ্চিত)। যিনি এখনও প্রবেশনে আছেন শুধু তাঁর জন্য Probation লিখুন।",
   "Payroll Register": "বেতন রেজিস্টার",
   "Salary Component Summary": "বেতন উপাদানের সারসংক্ষেপ",
   "Bank Remittance": "ব্যাংক পেমেন্ট তালিকা",

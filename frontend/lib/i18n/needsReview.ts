@@ -199,6 +199,7 @@ export const NEEDS_REVIEW: Record<string, { drafted: string; texts: string[] }> 
     "Bank Remittance",
     "Tax Deduction Summary",
     "Attendance vs Payment Days",
+    "Employment Status: leave it blank for existing employees (Confirmed). Write Probation only for someone still serving probation.",
     "Rotate left",
     "Rotate right",
     "Crop shape",

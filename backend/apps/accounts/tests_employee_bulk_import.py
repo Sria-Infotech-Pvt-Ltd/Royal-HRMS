@@ -115,7 +115,7 @@ class TemplateTests(_ImportCase):
         headers = ' ' + ' '.join(str(c.value).lower() for c in workbook['Employees'][1])
         for forbidden in ('password', ' pan', 'aadhaar', 'bank', 'ifsc', 'uan', 'ctc', 'salary', 'face', 'token', 'key'):
             self.assertNotIn(forbidden, headers)
-        self.assertEqual(len(workbook['Employees'].data_validations.dataValidation), 5)
+        self.assertEqual(len(workbook['Employees'].data_validations.dataValidation), 6)
 
     def test_branch_list_is_limited_for_non_admin_and_full_for_admin(self):
         def listed(user):
@@ -132,7 +132,7 @@ class TemplateTests(_ImportCase):
         former = make_user('lists_former@test.com', employee_id='LH002', branch=self.hyd.branch_name)
         Placement.objects.create(position=self.seats[3], employee=former, effective_from='2020-01-01', effective_to='2021-01-01')  # ended: vacant
         workbook = openpyxl.load_workbook(io.BytesIO(self.client_for(self.hr).get(TEMPLATE).content))
-        pairs = {(row[6].value, row[7].value) for row in workbook['Lists'].iter_rows(min_row=2, max_col=8) if row[7].value}
+        pairs = {(row[7].value, row[8].value) for row in workbook['Lists'].iter_rows(min_row=2, max_col=9) if row[8].value}
         self.assertIn(('Import Unit', 'Analyst 1'), pairs)          # never held by anyone: vacant
         self.assertIn(('Import Unit', 'Analyst 3'), pairs)          # held in the past, free now: vacant
         self.assertNotIn(('Import Unit', 'Analyst 2'), pairs)       # held today: not offered
@@ -299,6 +299,46 @@ class BranchRestrictionTests(_ImportCase):
         self.assertIn('does not match an existing employee', ' '.join(ghost))
         lead_row = self.row(1, position='Team Lead', reporting_manager=self.hyd_manager.employee_id)
         self.assertIn('Managers do not have a reporting manager', ' '.join(self.preview(self.hr, [lead_row]).json()['data']['rows'][0]['errors']))
+
+
+class EmploymentStatusTests(_ImportCase):
+    """People who already work for the company are not on probation; only a row that says Probation is."""
+
+    def _status(self, email):
+        return User.objects.get(email=email).employment_status
+
+    def test_blank_status_means_confirmed_not_probation(self):
+        with mock.patch(INVITE):
+            response = self.commit(self.hr, [self.row(1)])
+        self.assertEqual(response.status_code, 201, response.content)
+        self.assertEqual(self._status('asha1@import.test'), User.EMPLOYMENT_STATUS_CONFIRMED)
+
+    def test_only_a_row_that_says_probation_is_on_probation(self):
+        rows = [self.row(1, employment_status='Probation'), self.row(2, employment_status='confirmed'), self.row(3)]
+        with mock.patch(INVITE):
+            response = self.commit(self.hr, rows)
+        self.assertEqual(response.status_code, 201, response.content)
+        self.assertEqual(self._status('asha1@import.test'), User.EMPLOYMENT_STATUS_PROBATION)
+        self.assertEqual(self._status('asha2@import.test'), User.EMPLOYMENT_STATUS_CONFIRMED)
+        self.assertEqual(self._status('asha3@import.test'), User.EMPLOYMENT_STATUS_CONFIRMED)
+
+    def test_confirmation_date_is_kept_for_confirmed_staff(self):
+        with mock.patch(INVITE):
+            response = self.commit(self.hr, [self.row(1, employment_status='Confirmed', confirmation_date='2026-12-01')])
+        self.assertEqual(response.status_code, 201, response.content)
+        self.assertEqual(str(User.objects.get(email='asha1@import.test').confirmation_date), '2026-12-01')
+
+    def test_unknown_status_and_inconsistent_dates_are_refused(self):
+        rows = [self.row(1, employment_status='Permanent'),
+                self.row(2, employment_status='Probation', confirmation_date='2026-12-01'),
+                self.row(3, confirmation_date='2026-01-01'),
+                self.row(4, confirmation_date='not a date')]
+        errors = [row['errors'] for row in self.preview(self.hr, rows).json()['data']['rows']]
+        self.assertTrue(any('Employment Status must be Probation or Confirmed' in e for e in errors[0]))
+        self.assertTrue(any('must be blank for someone on Probation' in e for e in errors[1]))
+        self.assertTrue(any('cannot be before the Date of Joining' in e for e in errors[2]))
+        self.assertTrue(any('Confirmation Date must be a real date' in e for e in errors[3]))
+        self.assertEqual(User.objects.filter(email__endswith='@import.test').count(), 0)
 
 
 class CommitTests(_ImportCase):

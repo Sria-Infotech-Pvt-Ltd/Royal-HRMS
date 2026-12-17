@@ -8365,6 +8365,7 @@ export const PUNJABI: Readonly<Record<string, string>> = {
   "The server asks for this check, but it is not released yet, so it stays off.": "ਸਰਵਰ ਇਹ ਜਾਂਚ ਮੰਗਦਾ ਹੈ, ਪਰ ਇਹ ਅਜੇ ਜਾਰੀ ਨਹੀਂ ਹੋਈ, ਇਸ ਲਈ ਬੰਦ ਰਹਿੰਦੀ ਹੈ।",
   "Fixed by the app build: always on.": "ਐਪ ਬਿਲਡ ਵੱਲੋਂ ਤੈਅ: ਹਮੇਸ਼ਾ ਚਾਲੂ।",
   "Fixed by the app build: always off.": "ਐਪ ਬਿਲਡ ਵੱਲੋਂ ਤੈਅ: ਹਮੇਸ਼ਾ ਬੰਦ।",
+  "Employment Status: leave it blank for existing employees (Confirmed). Write Probation only for someone still serving probation.": "ਰੁਜ਼ਗਾਰ ਸਥਿਤੀ: ਮੌਜੂਦਾ ਕਰਮਚਾਰੀਆਂ ਲਈ ਖਾਲੀ ਛੱਡੋ (ਪੱਕਾ)। ਸਿਰਫ਼ ਉਸ ਲਈ Probation ਲਿਖੋ ਜੋ ਅਜੇ ਪ੍ਰੋਬੇਸ਼ਨ ਵਿੱਚ ਹੈ।",
   "Payroll Register": "ਤਨਖ਼ਾਹ ਰਜਿਸਟਰ",
   "Salary Component Summary": "ਤਨਖ਼ਾਹ ਹਿੱਸਿਆਂ ਦਾ ਸਾਰ",
   "Bank Remittance": "ਬੈਂਕ ਭੁਗਤਾਨ ਸੂਚੀ",
