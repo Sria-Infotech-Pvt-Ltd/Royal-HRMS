@@ -33,6 +33,7 @@ const OWN_BACK_PREFIXES = [
   "/dashboard/settings/payroll-config",
   "/dashboard/settings/project-sync",
   "/dashboard/settings/referral-rules",
+  "/dashboard/settings/smart-geo",
   "/dashboard/settings/smtp",
   "/dashboard/settings/voice-assistant",
   "/dashboard/payroll/",

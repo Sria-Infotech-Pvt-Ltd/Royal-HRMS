@@ -1,6 +1,6 @@
 from django.urls import path
 
-from apps.auto_attendance.views import admin_views as admin, device_views as device, employee_views as employee, ingest_views, live_views as live, rules_views, consent_views, push_views, attestation_views
+from apps.auto_attendance.views import admin_branch_views as admin_branch, admin_views as admin, device_views as device, employee_views as employee, ingest_views, live_views as live, rules_views, consent_views, push_views, attestation_views
 
 urlpatterns = [
     # device authorization
@@ -26,6 +26,9 @@ urlpatterns = [
     path('admin/settings/', admin.AdminSettingsView.as_view(), name='auto-admin-settings'),
     path('admin/pending/', admin.AdminPendingView.as_view(), name='auto-admin-pending'),
     path('admin/employees/', admin.AdminEmployeesView.as_view(), name='auto-admin-employees'),
+    path('admin/branches/', admin_branch.AdminBranchesView.as_view(), name='auto-admin-branches'),
+    path('admin/branches/<int:branch_id>/employees/', admin_branch.AdminBranchEmployeesView.as_view(), name='auto-admin-branch-employees'),
+    path('admin/branches/<int:branch_id>/eligibility/bulk/', admin_branch.AdminBranchBulkEligibilityView.as_view(), name='auto-admin-branch-bulk'),
     path('admin/employees/<uuid:employee_id>/eligibility/', admin.AdminEligibilityView.as_view(), name='auto-admin-eligibility'),
     path('admin/employees/<uuid:employee_id>/device/', admin.AdminDeviceView.as_view(), name='auto-admin-device'),
     path('admin/employees/<uuid:employee_id>/device/open-enrollment/', admin.AdminOpenEnrollmentView.as_view(), name='auto-admin-open-enrollment'),

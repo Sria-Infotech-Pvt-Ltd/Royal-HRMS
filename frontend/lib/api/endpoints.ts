@@ -428,6 +428,17 @@ export const API = {
     savedLocationDetail: (id: string) => `/wfh/saved-locations/${id}/`,
   },
 
+  // Smart Geo Attendance: the HR screen (Settings -> Smart Geo). Managers only; the server checks scope on every call.
+  smartGeo: {
+    settings:        "/attendance/auto/admin/settings/",
+    branches:        "/attendance/auto/admin/branches/",
+    branchEmployees: (branchId: number, page: number, search: string) =>
+      `/attendance/auto/admin/branches/${branchId}/employees/?page=${page}&page_size=100&search=${encodeURIComponent(search)}`,
+    branchBulk:      (branchId: number) => `/attendance/auto/admin/branches/${branchId}/eligibility/bulk/`,
+    openEnrollment:  (employeeId: string) => `/attendance/auto/admin/employees/${employeeId}/device/open-enrollment/`,
+    revokeDevice:    (employeeId: string) => `/attendance/auto/admin/employees/${employeeId}/device/revoke/`,
+  },
+
   attendance: {
     settings: "/attendance/settings/",
     punch: "/attendance/punch/",

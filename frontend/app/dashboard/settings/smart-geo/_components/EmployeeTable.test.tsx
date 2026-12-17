@@ -1,0 +1,71 @@
+// @vitest-environment jsdom
+// The Smart Geo employee table: what each person shows, the ticks, and which actions each row offers.
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import type { SmartGeoEmployee } from "@/types/smartGeo";
+import EmployeeTable from "./EmployeeTable";
+
+afterEach(cleanup);
+
+const OFF_PERSON: SmartGeoEmployee = { employeeId: "e1", employeeCode: "EMP001", name: "Asha Rao", isEnabled: false, mode: null, monitoringBranchId: null, deviceState: "none" };
+const ON_PERSON: SmartGeoEmployee = { employeeId: "e2", employeeCode: "EMP002", name: "Ravi Kumar", isEnabled: true, mode: "shadow", monitoringBranchId: 1, deviceState: "active" };
+const SIGNED_OUT: SmartGeoEmployee = { employeeId: "e3", employeeCode: "EMP003", name: "Meena Das", isEnabled: true, mode: "shadow", monitoringBranchId: 1, deviceState: "suspended" };
+
+function renderTable(overrides: Partial<React.ComponentProps<typeof EmployeeTable>> = {}) {
+  const props = {
+    rows: [OFF_PERSON, ON_PERSON, SIGNED_OUT], isLoading: false, selected: new Set<string>(), canChange: true,
+    onToggle: vi.fn(), onToggleAll: vi.fn(), onAction: vi.fn(), ...overrides,
+  };
+  render(<EmployeeTable {...props} />);
+  return props;
+}
+
+describe("EmployeeTable", () => {
+  it("shows each person's name, code, Smart Geo state and phone state in plain words", () => {
+    renderTable();
+    expect(screen.getByText("Asha Rao")).toBeTruthy();
+    expect(screen.getByText("EMP002")).toBeTruthy();
+    expect(screen.getByText("No phone yet")).toBeTruthy();
+    expect(screen.getByText("Phone ready")).toBeTruthy();
+    expect(screen.getByText("Signed out")).toBeTruthy();
+    expect(screen.getAllByText("On")).toHaveLength(2);
+    expect(screen.getAllByText("Off")).toHaveLength(1);
+  });
+
+  it("offers Turn on to a person who is off, and Turn off plus Phone code to one who is on", () => {
+    const props = renderTable();
+    fireEvent.click(screen.getAllByRole("button", { name: "Turn on" })[0]);
+    expect(props.onAction).toHaveBeenCalledWith("turnOn", OFF_PERSON);
+    fireEvent.click(screen.getAllByRole("button", { name: "Turn off" })[0]);
+    expect(props.onAction).toHaveBeenCalledWith("turnOff", ON_PERSON);
+    fireEvent.click(screen.getAllByRole("button", { name: "Phone code" })[0]);
+    expect(props.onAction).toHaveBeenCalledWith("phoneCode", ON_PERSON);
+  });
+
+  it("offers Remove phone only when there is a phone to remove", () => {
+    renderTable();
+    expect(screen.getAllByRole("button", { name: "Remove phone" })).toHaveLength(2);   // the active and the signed-out phone, not "No phone yet"
+  });
+
+  it("ticks one person or everyone on the page", () => {
+    const props = renderTable();
+    fireEvent.click(screen.getByLabelText("Select Asha Rao"));
+    expect(props.onToggle).toHaveBeenCalledWith("e1");
+    fireEvent.click(screen.getByLabelText("Select everyone on this page"));
+    expect(props.onToggleAll).toHaveBeenCalledWith(true);
+  });
+
+  it("shows an empty message and a loading message", () => {
+    renderTable({ rows: [] });
+    expect(screen.getByText("No employees found in this branch.")).toBeTruthy();
+    cleanup();
+    renderTable({ rows: [], isLoading: true });
+    expect(screen.getByText("Loading…")).toBeTruthy();
+  });
+
+  it("shows no actions and no ticks to someone who may only look", () => {
+    renderTable({ canChange: false });
+    expect(screen.queryByRole("button", { name: "Turn on" })).toBeNull();
+    expect(screen.getByLabelText("Select Asha Rao").hasAttribute("disabled")).toBe(true);
+  });
+});

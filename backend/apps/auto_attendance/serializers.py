@@ -117,6 +117,12 @@ class EligibilitySerializer(StrictSerializer):
     reason = serializers.CharField(min_length=3, max_length=300)
 
 
+class BulkEligibilitySerializer(StrictSerializer):
+    isEnabled = serializers.BooleanField()
+    employeeIds = serializers.ListField(child=serializers.UUIDField(), min_length=1, max_length=200)
+    reason = serializers.CharField(min_length=3, max_length=300)
+
+
 class ReverseSerializer(StrictSerializer):
     reason = serializers.CharField(min_length=3, max_length=300)
 
