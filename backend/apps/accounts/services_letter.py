@@ -62,6 +62,9 @@ def employee_context(employee, letter_date=None, extra: dict | None = None) -> d
         'internship_start': '', 'internship_end': '', 'period_months': str(getattr(employee, 'internship_period_months', '') or ''),
         **company_values(),
     }
+    from apps.payroll.services_letter_salary import salary_rows_for_letter
+
+    context['salary_rows'] = salary_rows_for_letter(employee, letter_date)
     context.update(extra or {})
     return context
 
