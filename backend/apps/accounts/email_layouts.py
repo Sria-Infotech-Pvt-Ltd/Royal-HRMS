@@ -104,7 +104,10 @@ def _hero(heading: str, theme: DesignTheme) -> str:
 
 
 def _footer(company_name: str, website: str, address: str, note: str) -> str:
-    details = ' &nbsp;·&nbsp; '.join(escape(part) for part in (address, website) if part)
+    # The registered address is added automatically. If the footer note already contains it (typed in by hand), print it once: the note wins.
+    note_text = (note or '').lower()
+    shown_address = '' if address and address.lower() in note_text else address
+    details = ' &nbsp;·&nbsp; '.join(escape(part) for part in (shown_address, website) if part)
     details_row = f'<div style="margin-top:6px;">{details}</div>' if details else ''
     return (
         f'<tr><td bgcolor="#f9fafb" style="background:#f9fafb;border-top:1px solid {LINE};padding:24px 40px;font-size:12px;'

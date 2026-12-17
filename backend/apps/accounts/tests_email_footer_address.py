@@ -31,3 +31,20 @@ class EmailFooterAddressTests(TestCase):
 
     def test_no_company_means_no_address(self):
         self.assertEqual(_get_company_branding()[3], '')
+
+
+class FooterNoteRepeatingTheAddressTests(TestCase):
+    ADDRESS = '12 Main Road, Pune, Maharashtra, 411001'
+
+    def render(self, note: str) -> str:
+        from apps.accounts.email_layouts import DesignTheme
+        theme = DesignTheme(accent='#4f46e5', hero='#1e1b4b', show_band=True, footer_note=note)
+        return premium_email_wrapper('<p>Hi</p>', 'Test Co', '', 'https://example.com', self.ADDRESS, theme=theme)
+
+    def test_an_address_typed_into_the_footer_note_is_printed_once(self):
+        html = self.render(f'Reach us at {self.ADDRESS}. Automated message.')
+        self.assertEqual(html.count(self.ADDRESS), 1)
+        self.assertIn('https://example.com', html)
+
+    def test_without_it_in_the_note_the_address_is_added_automatically(self):
+        self.assertEqual(self.render('Automated message.').count(self.ADDRESS), 1)
