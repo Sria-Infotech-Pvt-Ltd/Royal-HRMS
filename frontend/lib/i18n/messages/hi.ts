@@ -8386,4 +8386,5 @@ export const HINDI: Readonly<Record<string, string>> = {
   "No internship period is set for this intern yet.": "इस इंटर्न की इंटर्नशिप अवधि अभी तय नहीं है।",
   "Registered address (from Company settings)": "पंजीकृत पता (कंपनी सेटिंग्स से)",
   "Edit in Company settings": "कंपनी सेटिंग्स में बदलें",
+  "Customize emails, their look (colours, title band, footer) and birthday wishes": "ईमेल, उनका रूप (रंग, शीर्षक पट्टी, फ़ुटर) और जन्मदिन की शुभकामनाएँ बदलें",
 };

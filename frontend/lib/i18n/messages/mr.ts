@@ -8386,4 +8386,5 @@ export const MARATHI: Readonly<Record<string, string>> = {
   "No internship period is set for this intern yet.": "या इंटर्नसाठी अजून इंटर्नशिप कालावधी ठरवलेला नाही.",
   "Registered address (from Company settings)": "नोंदणीकृत पत्ता (कंपनी सेटिंग्जमधून)",
   "Edit in Company settings": "कंपनी सेटिंग्जमध्ये बदला",
+  "Customize emails, their look (colours, title band, footer) and birthday wishes": "ईमेल, त्यांचे स्वरूप (रंग, शीर्षक पट्टी, फूटर) आणि वाढदिवसाच्या शुभेच्छा सानुकूल करा",
 };

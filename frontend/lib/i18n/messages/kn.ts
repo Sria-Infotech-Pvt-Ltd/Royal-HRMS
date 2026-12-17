@@ -8386,4 +8386,5 @@ export const KANNADA: Readonly<Record<string, string>> = {
   "No internship period is set for this intern yet.": "ಈ ಇಂಟರ್ನ್‌ಗೆ ಇನ್ನೂ ಇಂಟರ್ನ್‌ಶಿಪ್ ಅವಧಿ ಹೊಂದಿಸಿಲ್ಲ.",
   "Registered address (from Company settings)": "ನೋಂದಾಯಿತ ವಿಳಾಸ (ಕಂಪನಿ ಸೆಟ್ಟಿಂಗ್‌ಗಳಿಂದ)",
   "Edit in Company settings": "ಕಂಪನಿ ಸೆಟ್ಟಿಂಗ್‌ಗಳಲ್ಲಿ ಬದಲಿಸಿ",
+  "Customize emails, their look (colours, title band, footer) and birthday wishes": "ಇಮೇಲ್‌ಗಳು, ಅವುಗಳ ಶೈಲಿ (ಬಣ್ಣಗಳು, ಶೀರ್ಷಿಕೆ ಪಟ್ಟಿ, ಅಡಿಟಿಪ್ಪಣಿ) ಮತ್ತು ಹುಟ್ಟುಹಬ್ಬದ ಶುಭಾಶಯಗಳನ್ನು ಕಸ್ಟಮೈಸ್ ಮಾಡಿ",
 };

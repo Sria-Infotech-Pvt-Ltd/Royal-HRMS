@@ -8386,4 +8386,5 @@ export const GUJARATI: Readonly<Record<string, string>> = {
   "No internship period is set for this intern yet.": "આ ઇન્ટર્ન માટે હજુ ઇન્ટર્નશિપ અવધિ નક્કી કરી નથી.",
   "Registered address (from Company settings)": "નોંધાયેલ સરનામું (કંપની સેટિંગ્સમાંથી)",
   "Edit in Company settings": "કંપની સેટિંગ્સમાં બદલો",
+  "Customize emails, their look (colours, title band, footer) and birthday wishes": "ઇમેઇલ, તેનો દેખાવ (રંગો, શીર્ષક પટ્ટી, ફૂટર) અને જન્મદિવસની શુભેચ્છાઓ કસ્ટમાઇઝ કરો",
 };

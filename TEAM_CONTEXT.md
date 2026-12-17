@@ -7827,3 +7827,7 @@ Still open: legal review of consent v3 wording; security sign-off for head-turn-
 - Cause of "I customised the design but templates did not change": the real sent mail used the saved design, but every template PREVIEW (Settings > Email Templates, approval / candidate / interview / wish dialogs) was drawn in the browser by `lib/emailPreview.ts` with a fixed look.
 - Now `POST /settings/email-templates/shell-preview/` (`views/email_shell_preview.py`) wraps the body with the real shell + saved design; `hooks/useEmailShellPreview.ts` calls it (falls back to the old on-screen look while loading / if it fails). `buildEmailPreview` remains only as that fallback.
 - Not changed: the small "Header / Footer" mock-up boxes at the top of Settings > Email Templates still use a fixed colour.
+
+## Email Design merged into Email Templates (2026-12-17)
+- Settings now has ONE card, "Email Templates", with two tabs: Templates (the wording of each email) and Email Design (colours, title band, footer note + live preview). `?tab=design` opens the second tab.
+- `/dashboard/settings/email-design` is now only a redirect to that tab (old links keep working). The editor is `email-design/_components/EmailDesignPanel.tsx`; the Settings card list has 17 entries again.

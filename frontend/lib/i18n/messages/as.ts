@@ -8386,4 +8386,5 @@ export const ASSAMESE: Readonly<Record<string, string>> = {
   "No internship period is set for this intern yet.": "এই ইণ্টাৰ্নৰ বাবে এতিয়াও ইণ্টাৰ্নশ্বিপৰ সময়সীমা নিৰ্ধাৰণ কৰা হোৱা নাই।",
   "Registered address (from Company settings)": "পঞ্জীয়নভুক্ত ঠিকনা (কোম্পানী ছেটিংছৰ পৰা)",
   "Edit in Company settings": "কোম্পানী ছেটিংছত সলনি কৰক",
+  "Customize emails, their look (colours, title band, footer) and birthday wishes": "ইমেইল, ইয়াৰ ৰূপ (ৰং, শিৰোনাম বেণ্ড, ফুটাৰ) আৰু জন্মদিনৰ শুভেচ্ছা নিজৰ মতে সাজক",
 };

@@ -8386,4 +8386,5 @@ export const URDU: Readonly<Record<string, string>> = {
   "No internship period is set for this intern yet.": "اس انٹرن کے لیے ابھی انٹرن شپ کی مدت مقرر نہیں کی گئی۔",
   "Registered address (from Company settings)": "رجسٹرڈ پتہ (کمپنی کی ترتیبات سے)",
   "Edit in Company settings": "کمپنی کی ترتیبات میں تبدیل کریں",
+  "Customize emails, their look (colours, title band, footer) and birthday wishes": "ای میلز، ان کی شکل (رنگ، عنوان کی پٹی، فوٹر) اور سالگرہ کی مبارکبادیں اپنی مرضی سے ترتیب دیں",
 };

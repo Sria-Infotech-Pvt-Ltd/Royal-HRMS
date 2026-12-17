@@ -8386,4 +8386,5 @@ export const ODIA: Readonly<Record<string, string>> = {
   "No internship period is set for this intern yet.": "ଏହି ଇଣ୍ଟର୍ନ ପାଇଁ ଏପର୍ଯ୍ୟନ୍ତ ଇଣ୍ଟର୍ନସିପ୍ ଅବଧି ସ୍ଥିର ହୋଇନାହିଁ।",
   "Registered address (from Company settings)": "ପଞ୍ଜିକୃତ ଠିକଣା (କମ୍ପାନୀ ସେଟିଂସରୁ)",
   "Edit in Company settings": "କମ୍ପାନୀ ସେଟିଂସରେ ବଦଳାନ୍ତୁ",
+  "Customize emails, their look (colours, title band, footer) and birthday wishes": "ଇମେଲ୍, ସେଗୁଡ଼ିକର ରୂପ (ରଙ୍ଗ, ଶୀର୍ଷକ ବ୍ୟାଣ୍ଡ, ଫୁଟର୍) ଓ ଜନ୍ମଦିନ ଶୁଭେଚ୍ଛା କଷ୍ଟମାଇଜ୍ କରନ୍ତୁ",
 };

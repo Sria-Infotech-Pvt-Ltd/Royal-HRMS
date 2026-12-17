@@ -5,11 +5,12 @@ import { useRouter } from "next/navigation";
 import clientApi from "@/lib/clientApi";
 import { API } from "@/lib/api/endpoints"
 import { registeredOfficeAddress } from "@/lib/companyAddress";
-;
 import { type CompanyInfo } from "@/lib/emailPreview";
 import { useEmailShellPreview } from "@/hooks/useEmailShellPreview";
 import EditTemplateModal from "./_components/EditTemplateModal";
 import BirthdayWishesCard from "./_components/BirthdayWishesCard";
+import EmailTemplatesTabs, { type EmailTemplatesTab } from "./_components/EmailTemplatesTabs";
+import EmailDesignPanel from "../email-design/_components/EmailDesignPanel";
 import Modal from "@/components/Modal";
 import { useT } from "@/hooks/useI18n";
 import {
@@ -45,6 +46,7 @@ export default function EmailTemplatesPage() {
   const [previewLoading, setPreviewLoading] = useState(false);
 
   const [company, setCompany] = useState<CompanyInfo | null>(null);
+  const [tab, setTab] = useState<EmailTemplatesTab>("templates");
 
   // ── Branding state ──────────────────────────────────────────────────────────
   const [brandingOpen,   setBrandingOpen]   = useState(false);
@@ -59,6 +61,8 @@ export default function EmailTemplatesPage() {
   const [toast,  setToast]  = useState<{ msg: string; ok: boolean } | null>(null);
 
   useEffect(() => { loadData(); loadCategories(); loadCompany(); }, []);
+  // Old Email Design links arrive here as ?tab=design.
+  useEffect(() => { if (new URLSearchParams(window.location.search).get("tab") === "design") setTab("design"); }, []);
 
   async function loadCompany() {
     try {
@@ -259,6 +263,26 @@ export default function EmailTemplatesPage() {
   const isAddMode    = editing === "add";
   const editTemplate = editing && editing !== "add" ? editing : null;
 
+  if (tab === "design") {
+    return (
+      <>
+        <div className="page-header">
+          <div>
+            <div className="page-title">{t("Email Templates")}</div>
+            <div className="page-sub">{t("Customize transactional email messages sent by Aira HRMS")}</div>
+          </div>
+          <div className="page-actions">
+            <button className="btn btn-ghost" onClick={() => router.push("/dashboard/settings")} suppressHydrationWarning>
+              <i className="ti ti-arrow-left" /> {t("Back")}
+            </button>
+          </div>
+        </div>
+        <EmailTemplatesTabs tab={tab} onChange={setTab} />
+        <EmailDesignPanel />
+      </>
+    );
+  }
+
   return (
     <>
       {/* Toast */}
@@ -284,6 +308,8 @@ export default function EmailTemplatesPage() {
           </button>
         </div>
       </div>
+
+      <EmailTemplatesTabs tab={tab} onChange={setTab} />
 
       {/* ── Email Branding Card ── */}
       <div style={{ background: "var(--surface)", border: "1px solid var(--outline-v)", borderRadius: "var(--radius)", marginBottom: 24, overflow: "hidden" }}>

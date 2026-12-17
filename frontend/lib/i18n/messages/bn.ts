@@ -8386,4 +8386,5 @@ export const BENGALI: Readonly<Record<string, string>> = {
   "No internship period is set for this intern yet.": "এই ইন্টার্নের জন্য এখনও ইন্টার্নশিপের সময়কাল ঠিক করা হয়নি।",
   "Registered address (from Company settings)": "নিবন্ধিত ঠিকানা (কোম্পানি সেটিংস থেকে)",
   "Edit in Company settings": "কোম্পানি সেটিংসে পরিবর্তন করুন",
+  "Customize emails, their look (colours, title band, footer) and birthday wishes": "ইমেল, তার চেহারা (রং, শিরোনাম ব্যান্ড, ফুটার) এবং জন্মদিনের শুভেচ্ছা পরিবর্তন করুন",
 };

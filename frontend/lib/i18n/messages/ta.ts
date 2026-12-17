@@ -8386,4 +8386,5 @@ export const TAMIL: Readonly<Record<string, string>> = {
   "No internship period is set for this intern yet.": "இந்த இன்டர்னுக்கு இன்டர்ன்ஷிப் காலம் இன்னும் அமைக்கப்படவில்லை.",
   "Registered address (from Company settings)": "பதிவு செய்யப்பட்ட முகவரி (நிறுவன அமைப்புகளிலிருந்து)",
   "Edit in Company settings": "நிறுவன அமைப்புகளில் மாற்றவும்",
+  "Customize emails, their look (colours, title band, footer) and birthday wishes": "மின்னஞ்சல்கள், அவற்றின் தோற்றம் (நிறங்கள், தலைப்புப் பட்டை, அடிக்குறிப்பு) மற்றும் பிறந்தநாள் வாழ்த்துகளைத் தனிப்பயனாக்குங்கள்",
 };

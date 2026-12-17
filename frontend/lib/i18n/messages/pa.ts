@@ -8386,4 +8386,5 @@ export const PUNJABI: Readonly<Record<string, string>> = {
   "No internship period is set for this intern yet.": "ਇਸ ਇੰਟਰਨ ਲਈ ਹਾਲੇ ਇੰਟਰਨਸ਼ਿਪ ਦੀ ਮਿਆਦ ਤੈਅ ਨਹੀਂ ਕੀਤੀ ਗਈ।",
   "Registered address (from Company settings)": "ਰਜਿਸਟਰਡ ਪਤਾ (ਕੰਪਨੀ ਸੈਟਿੰਗਾਂ ਤੋਂ)",
   "Edit in Company settings": "ਕੰਪਨੀ ਸੈਟਿੰਗਾਂ ਵਿੱਚ ਬਦਲੋ",
+  "Customize emails, their look (colours, title band, footer) and birthday wishes": "ਈਮੇਲਾਂ, ਉਨ੍ਹਾਂ ਦਾ ਰੂਪ (ਰੰਗ, ਸਿਰਲੇਖ ਪੱਟੀ, ਫੁੱਟਰ) ਅਤੇ ਜਨਮਦਿਨ ਦੀਆਂ ਸ਼ੁਭਕਾਮਨਾਵਾਂ ਆਪਣੇ ਅਨੁਸਾਰ ਬਣਾਓ",
 };

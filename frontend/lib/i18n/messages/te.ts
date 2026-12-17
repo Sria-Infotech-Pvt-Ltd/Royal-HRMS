@@ -8386,4 +8386,5 @@ export const TELUGU: Readonly<Record<string, string>> = {
   "No internship period is set for this intern yet.": "ఈ ఇంటర్న్‌కు ఇంకా ఇంటర్న్‌షిప్ కాలం సెట్ చేయలేదు.",
   "Registered address (from Company settings)": "నమోదిత చిరునామా (కంపెనీ సెట్టింగ్‌ల నుండి)",
   "Edit in Company settings": "కంపెనీ సెట్టింగ్‌లలో మార్చండి",
+  "Customize emails, their look (colours, title band, footer) and birthday wishes": "ఇమెయిళ్లు, వాటి రూపం (రంగులు, శీర్షిక బ్యాండ్, ఫుటర్) మరియు పుట్టినరోజు శుభాకాంక్షలను అనుకూలీకరించండి",
 };
