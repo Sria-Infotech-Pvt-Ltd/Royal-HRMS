@@ -493,6 +493,9 @@ export default function EmailTemplatesPage() {
                         <button className="btn btn-ghost btn-sm" title={t("Preview")} onClick={() => openPreview(template)} style={{ padding: "4px 7px" }} suppressHydrationWarning aria-label={t("Preview")}>
                           <i className="ti ti-eye" style={{ fontSize: 14 }} />
                         </button>
+                        <button className="btn btn-ghost btn-sm" title={t("Design layout")} onClick={() => router.push(`/dashboard/settings/email-templates/${template.id}/design`)} style={{ padding: "4px 7px" }} suppressHydrationWarning aria-label={t("Design layout")}>
+                          <i className="ti ti-layout-board" style={{ fontSize: 14 }} />
+                        </button>
                         <button className="btn btn-ghost btn-sm" title={t("Edit")} onClick={() => setEditing(template)} style={{ padding: "4px 7px" }} suppressHydrationWarning aria-label={t("Edit")}>
                           <i className="ti ti-pencil" style={{ fontSize: 14 }} />
                         </button>

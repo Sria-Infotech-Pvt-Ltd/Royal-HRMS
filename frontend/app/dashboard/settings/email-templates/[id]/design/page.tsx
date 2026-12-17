@@ -1,0 +1,55 @@
+"use client"
+
+import { useParams, useRouter } from "next/navigation"
+import { useState } from "react"
+import { useToast } from "@/components/ToastProvider"
+import { useEmailLayoutEditor, SETTINGS_ID } from "@/hooks/useEmailLayoutEditor"
+import { useEmailLayoutPreview } from "@/hooks/useEmailLayoutPreview"
+import { useT } from "@/hooks/useI18n"
+import type { PreviewDevice, PreviewMode } from "@/types/emailLayout"
+import BlockList from "./_components/BlockList"
+import BlockPalette from "./_components/BlockPalette"
+import BuilderToolbar from "./_components/BuilderToolbar"
+import InspectorPanel from "./_components/InspectorPanel"
+import PreviewPane from "./_components/PreviewPane"
+
+export default function EmailDesignBuilderPage() {
+  const t = useT()
+  const router = useRouter()
+  const { showToast } = useToast()
+  const params = useParams<{ id: string }>()
+  const templateId = Number(params.id)
+  const editor = useEmailLayoutEditor(templateId)
+  const [mode, setMode] = useState<PreviewMode>("light")
+  const [device, setDevice] = useState<PreviewDevice>("desktop")
+  const preview = useEmailLayoutPreview(templateId, editor.design, mode)
+
+  async function save() {
+    const outcome = await editor.save()
+    showToast(outcome.isOk ? t("Design saved.") : outcome.message || t("Could not save the design."), outcome.isOk ? "success" : "error")
+  }
+
+  if (editor.isLoading) return <div style={{ padding: 24 }}>{t("Loading…")}</div>
+  if (editor.loadError || !editor.design || !editor.payload) return <div role="alert" style={{ padding: 24 }}>{editor.loadError || t("Could not load the design.")}</div>
+
+  const { design, payload } = editor
+  return (
+    <div style={{ padding: 16 }}>
+      <style>{`.email-builder-grid{display:grid;grid-template-columns:minmax(240px,280px) minmax(0,1fr) minmax(260px,320px);gap:14px;align-items:start}@media(max-width:1024px){.email-builder-grid{grid-template-columns:minmax(0,1fr)}}`}</style>
+      <BuilderToolbar templateName={payload.template_name} isDirty={editor.isDirty} isBusy={editor.isBusy} isActive={editor.isActive}
+        canUndo={editor.canUndo} canRedo={editor.canRedo} mode={mode} device={device}
+        onBack={() => router.push("/dashboard/settings/email-templates")} onUndo={editor.undo} onRedo={editor.redo}
+        onMode={setMode} onDevice={setDevice} onActive={editor.setActive} onSave={save} />
+      <div className="email-builder-grid">
+        <div className="card" style={{ padding: 14 }}>
+          <BlockPalette onAdd={type => editor.addBlock(type)} />
+          <BlockList blocks={design.blocks} selectedId={editor.selectedId} onSelect={editor.setSelectedId} onMove={editor.moveBlock}
+            onAdd={(type, index) => editor.addBlock(type, index)} onDuplicate={editor.duplicateBlock} onRemove={editor.removeBlock} />
+        </div>
+        <PreviewPane html={preview.html} error={preview.error} isLoading={preview.isLoading} device={device} />
+        <InspectorPanel block={editor.selectedId === SETTINGS_ID ? null : editor.selectedBlock} settings={design.settings} variables={payload.variables}
+          onBlockChange={editor.updateProps} onSettingsChange={editor.updateSettings} />
+      </div>
+    </div>
+  )
+}

@@ -7857,3 +7857,8 @@ Still open: legal review of consent v3 wording; security sign-off for head-turn-
 - Block types: header, heading, text, image, button, details, divider, spacer, columns, callout, footer. Code: `email_blocks.py` (renderer, shared by preview and real sends), `email_blocks_safe.py` (colour/number/link checks, rich-text allow-list; stdlib only, no bleach), `services_email_layout.py`, `views/email_layout.py`.
 - API: GET/PUT `settings/email-templates/<id>/layout/`, POST `settings/email-templates/layout-preview/` ({template_id, data, mode light|dark}), GET `.../layout/versions/`, GET/POST `.../layout/versions/<n>/` and `.../restore/`. Same permission as Email Templates (CanManageRoles).
 - Safety: values filled into a design are escaped; links must be https/http/mailto/tel after variables are filled (a variable can never become javascript:); images https only; colours #rrggbb; sizes clamped; max 60 blocks.
+
+### Email builder Phase 2 (builder screen)
+- Route `/dashboard/settings/email-templates/[id]/design` (frontend/app/.../[id]/design): palette, structure list (drag/arrows), live server preview (light/dark, desktop/phone), inspector, undo/redo, Save, "Use this design" switch. Entry: "Design layout" icon on each template card.
+- Hooks `useEmailLayoutEditor`, `useEmailLayoutPreview`; types `types/emailLayout.ts`; block defaults `lib/emailLayoutBlocks.ts`. New strings drafted in 12 languages (needsReview group "internship").
+- Next: Phase 3 themes + reusable blocks (new migration), Phase 4 version history UI / test send.
