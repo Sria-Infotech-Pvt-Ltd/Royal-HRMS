@@ -58,13 +58,13 @@ COLUMNS: tuple[Column, ...] = (
     Column('first_name', 'First Name', True, 'Given name. Letters, numbers, spaces, hyphens and apostrophes.', 'Asha'),
     Column('last_name', 'Last Name', True, 'Family name. Same characters as First Name.', 'Verma'),
     Column('email', 'Work Email', True, 'Company email. Must be unique: no one in HRMS or in this file may already use it.', 'asha.verma@company.com'),
-    Column('date_of_joining', 'Date of Joining', True, 'YYYY-MM-DD.', '2026-11-10'),
+    Column('date_of_joining', 'Date of Joining', True, 'DD-MM-YYYY.', '10-11-2026'),
     Column('branch', 'Company Code', True, 'The branch code (or exact branch name) of an active branch. Pick from the dropdown.', 'KDP'),
     Column('org_unit', 'Org Unit', True, 'Exact name of an existing org unit. Pick from the dropdown.', 'Software Services'),
     Column('position', 'Position', True, 'Exact title of an active position inside that org unit (see the Lists sheet for valid pairs).', 'Software Engineer'),
     Column('employee_type', 'Employment Type', False, 'Permanent, Contract, Freelancer, Consultant, Part-Time, Temporary or Intern. Blank means Permanent.', 'Permanent'),
     Column('employment_status', 'Employment Status', False, 'Probation or Confirmed. Blank means Confirmed, because people who already work for you are not on probation. Use Probation only for someone who is still serving a probation period.', 'Confirmed'),
-    Column('confirmation_date', 'Confirmation Date', False, 'YYYY-MM-DD, the day the person was confirmed. Only for Confirmed staff; optional.', '2025-05-10'),
+    Column('confirmation_date', 'Confirmation Date', False, 'DD-MM-YYYY, the day the person was confirmed. Only for Confirmed staff; optional.', '10-05-2025'),
     Column('phone', 'Mobile Number', False, '10 digits, optionally with +91 or 91 and spaces or hyphens.', '9876543210', is_core=False),
     Column('reporting_manager', 'Reporting Manager Employee ID', False, 'Employee ID of an existing, active manager. Leave blank to use the org chart. Not allowed for manager positions.', '10000004'),
     Column('personal_email', 'Personal Email', False, 'A valid personal email address.', 'asha@example.com', is_core=False),
@@ -215,7 +215,7 @@ def _iso_date(raw: str) -> datetime.date | None:
 
 
 def _dob_date(raw: str) -> datetime.date | None:
-    """Date of Birth as people write it, DD-MM-YYYY (DD/MM/YYYY also accepted); the ISO form the API uses still works."""
+    """Any date column as people write it, DD-MM-YYYY (DD/MM/YYYY also accepted); the ISO form (YYYY-MM-DD) still works for older files and Excel date cells."""
     match = DMY_DATE_RE.match(raw.strip())
     if match:
         day, month, year = (int(part) for part in match.groups())
@@ -336,9 +336,9 @@ def _validate_one(lookups: _Lookups, row: int, values: dict) -> RowResult:
         result.errors.append('Duplicate: a user with this Work Email already exists in HRMS.')
     joining = values.get('date_of_joining', '')
     if joining:
-        result.date_of_joining = _iso_date(joining)
+        result.date_of_joining = _dob_date(joining)
         if result.date_of_joining is None:
-            result.errors.append('Date of Joining must be a real date written as YYYY-MM-DD.')
+            result.errors.append('Date of Joining must be a real date written as DD-MM-YYYY.')
     raw_type = values.get('employee_type', '')
     if raw_type:
         canonical = normalize_employment_type(raw_type)
@@ -372,9 +372,9 @@ def _check_employment_status(values: dict, result: RowResult) -> None:
     if result.employment_status == User.EMPLOYMENT_STATUS_PROBATION:
         result.errors.append('Confirmation Date must be blank for someone on Probation.')
         return
-    result.confirmation_date = _iso_date(raw_date)
+    result.confirmation_date = _dob_date(raw_date)
     if result.confirmation_date is None:
-        result.errors.append('Confirmation Date must be a real date written as YYYY-MM-DD.')
+        result.errors.append('Confirmation Date must be a real date written as DD-MM-YYYY.')
     elif result.date_of_joining and result.confirmation_date < result.date_of_joining:
         result.errors.append('Confirmation Date cannot be before the Date of Joining.')
 

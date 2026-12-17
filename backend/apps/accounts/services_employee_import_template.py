@@ -100,7 +100,7 @@ def _instructions_sheet(workbook, importer) -> None:
     lines = [
         ('How to import employees', True),
         ('1. Fill in the Employees sheet, one employee per row. Columns marked * are required.', False),
-        ('2. Write every date as YYYY-MM-DD, for example 2026-11-10. Format date cells as Text so Excel does not change them.', False),
+        ('2. Write every date as DD-MM-YYYY, for example 10-11-2026. Format date cells as Text so Excel does not change them.', False),
         ('3. Pick Company Code, Org Unit, Employment Type, Gender and Blood Group from the dropdowns. Position must be a title that exists in that org unit (see the Lists sheet).', False),
         ('4. Employment Status: leave it blank (or Confirmed) for people who already work for you. Choose Probation only for someone who is still serving a probation period.', False),
         ('5. Upload the file in Employees > Bulk Import. You will see a preview first. Nothing is created until you confirm.', False),

@@ -47,7 +47,7 @@ class ConfirmImportedEmployeesTests(TestCase):
         self.assertEqual(AuditLog.objects.filter(action='employee_confirmed').count(), 0)
 
     def test_apply_confirms_only_imported_people_still_on_probation(self):
-        _run('--apply', '--effective-date', '2026-12-17')
+        _run('--apply', '--effective-date', '17-12-2026')
         self.assertEqual(self.status_of(self.old), User.EMPLOYMENT_STATUS_CONFIRMED)
         self.assertEqual(self.status_of(self.recent), User.EMPLOYMENT_STATUS_CONFIRMED)
         self.assertEqual(self.status_of(self.typed), User.EMPLOYMENT_STATUS_PROBATION)
@@ -57,7 +57,7 @@ class ConfirmImportedEmployeesTests(TestCase):
         self.assertNotIn('full_name', entries[0].changes)
 
     def test_joined_before_leaves_recent_joiners_on_probation(self):
-        _run('--apply', '--joined-before', '2026-10-01')
+        _run('--apply', '--joined-before', '01-10-2026')
         self.assertEqual(self.status_of(self.old), User.EMPLOYMENT_STATUS_CONFIRMED)
         self.assertEqual(self.status_of(self.recent), User.EMPLOYMENT_STATUS_PROBATION)
 

@@ -191,7 +191,7 @@ class PreviewTests(_ImportCase):
         self.assertIn('Mobile Number appears in row 2', errors)
 
     def test_field_validation(self):
-        bad = self.row(1, first_name='A$ha', date_of_joining='10/11/2026', phone='12345', employee_type='Wizard', gender='x',
+        bad = self.row(1, first_name='A$ha', date_of_joining='31-31-2026', phone='12345', employee_type='Wizard', gender='x',
                        blood_group='Z+', pin_code='12', date_of_birth='2999-01-01', personal_email='nope')
         errors = ' '.join(self.preview(self.hr, [bad]).json()['data']['rows'][0]['errors'])
         for fragment in ('First Name', 'Date of Joining', 'Mobile Number', 'Employment Type', 'Gender', 'Blood Group', 'PIN Code', 'Date of Birth', 'Personal Email'):
@@ -324,9 +324,18 @@ class EmploymentStatusTests(_ImportCase):
 
     def test_confirmation_date_is_kept_for_confirmed_staff(self):
         with mock.patch(INVITE):
-            response = self.commit(self.hr, [self.row(1, employment_status='Confirmed', confirmation_date='2026-12-01')])
+            response = self.commit(self.hr, [self.row(1, employment_status='Confirmed', confirmation_date='01-12-2026')])
         self.assertEqual(response.status_code, 201, response.content)
         self.assertEqual(str(User.objects.get(email='asha1@import.test').confirmation_date), '2026-12-01')
+
+    def test_dates_are_written_day_month_year_and_the_old_form_still_works(self):
+        rows = [self.row(1, date_of_joining='10-11-2026'), self.row(2, date_of_joining='2026-11-10'), self.row(3, date_of_joining='11-31-2026')]
+        data = self.preview(self.hr, rows).json()['data']['rows']
+        self.assertEqual([r['status'] for r in data], ['valid', 'valid', 'invalid'])
+        self.assertTrue(any('written as DD-MM-YYYY' in e for e in data[2]['errors']))
+        with mock.patch(INVITE):
+            self.commit(self.hr, [self.row(1, date_of_joining='10-11-2026')])
+        self.assertEqual(str(User.objects.get(email='asha1@import.test').date_of_joining), '2026-11-10')
 
     def test_unknown_status_and_inconsistent_dates_are_refused(self):
         rows = [self.row(1, employment_status='Permanent'),

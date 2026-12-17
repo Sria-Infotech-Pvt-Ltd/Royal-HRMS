@@ -8,7 +8,7 @@ confirms them, the same way the Confirmation action does (status confirmed, conf
 It is a DRY RUN unless --apply is given: it only lists what it would change (employee IDs and counts, never names or emails).
 
     python manage.py confirm_imported_employees                                   # dry run, everyone from every bulk import
-    python manage.py confirm_imported_employees --joined-before 2026-10-01        # leave recent joiners (still really on probation) alone
+    python manage.py confirm_imported_employees --joined-before 01-10-2026        # leave recent joiners (still really on probation) alone
     python manage.py confirm_imported_employees --employee-ids 10000004 10000005  # only these people
     python manage.py confirm_imported_employees --batch <import-job-id> --apply   # one import only, for real
 """
@@ -27,10 +27,13 @@ logger = logging.getLogger(__name__)
 
 
 def _date(raw: str) -> datetime.date:
-    try:
-        return datetime.date.fromisoformat(raw)
-    except ValueError as exc:
-        raise CommandError(f'"{raw}" is not a date written as YYYY-MM-DD.') from exc
+    """Dates are written DD-MM-YYYY (the ISO YYYY-MM-DD form is also accepted)."""
+    for pattern in ('%d-%m-%Y', '%Y-%m-%d'):
+        try:
+            return datetime.datetime.strptime(raw.strip(), pattern).date()
+        except ValueError:
+            continue
+    raise CommandError(f'"{raw}" is not a date written as DD-MM-YYYY.')
 
 
 def eligible_employees(*, employee_ids=None, batch=None, joined_before=None):
@@ -54,8 +57,8 @@ class Command(BaseCommand):
         parser.add_argument('--apply', action='store_true', help='Really change the people (without it nothing is written).')
         parser.add_argument('--employee-ids', nargs='+', help='Only these employee IDs.')
         parser.add_argument('--batch', help='Only people created by this one import (the import job id).')
-        parser.add_argument('--joined-before', type=_date, help='Only people who joined before this date (YYYY-MM-DD).')
-        parser.add_argument('--effective-date', type=_date, help='The confirmation date to record (default: today).')
+        parser.add_argument('--joined-before', type=_date, help='Only people who joined before this date (DD-MM-YYYY).')
+        parser.add_argument('--effective-date', type=_date, help='The confirmation date to record, DD-MM-YYYY (default: today).')
 
     def handle(self, *args, **options):
         people = list(eligible_employees(
@@ -79,4 +82,4 @@ class Command(BaseCommand):
                              'reason': 'Bulk import repair: imported employee wrongly left on probation', 'source': 'confirm_imported_employees'},
                 )
         logger.info('confirm_imported_employees confirmed %s employee(s)', len(people))
-        self.stdout.write(self.style.SUCCESS(f'Confirmed {len(people)} employee(s) with confirmation date {effective.isoformat()}.'))
+        self.stdout.write(self.style.SUCCESS(f'Confirmed {len(people)} employee(s) with confirmation date {effective:%d-%m-%Y}.'))
