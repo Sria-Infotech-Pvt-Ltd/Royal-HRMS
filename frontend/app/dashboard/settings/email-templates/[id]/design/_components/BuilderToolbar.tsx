@@ -38,9 +38,9 @@ function Segment<T extends string>({ value, options, onChange, label }: { value:
 export default function BuilderToolbar(props: Props) {
   const t = useT()
   return (
-    <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 10, marginBottom: 14 }}>
+    <div className="builder-bar" style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 10, marginBottom: 14 }}>
       <button type="button" className="btn btn-ghost btn-sm" onClick={props.onBack}><i className="ti ti-arrow-left" /> {t("Back")}</button>
-      <div style={{ fontWeight: 700, fontSize: 15, minWidth: 0 }}>{props.templateName}{props.isDirty ? " •" : ""}</div>
+      <div className="builder-name" style={{ fontWeight: 700, fontSize: 15, minWidth: 0 }}>{props.templateName}{props.isDirty ? " •" : ""}</div>
       <div style={{ flex: 1 }} />
       <button type="button" className="btn btn-ghost btn-sm" aria-label={t("Undo")} title={t("Undo")} disabled={!props.canUndo} onClick={props.onUndo}><i className="ti ti-arrow-back-up" /></button>
       <button type="button" className="btn btn-ghost btn-sm" aria-label={t("Redo")} title={t("Redo")} disabled={!props.canRedo} onClick={props.onRedo}><i className="ti ti-arrow-forward-up" /></button>

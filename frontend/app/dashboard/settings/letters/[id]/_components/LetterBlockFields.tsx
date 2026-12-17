@@ -40,11 +40,11 @@ function GridRows({ rows, columns, onChange }: { rows: string[][]; columns: numb
   const t = useT()
   const set = (r: number, c: number, text: string) => onChange(rows.map((row, at) => (at === r ? Object.assign([...row], { [c]: text }) : row)))
   return (
-    <div className="field-group">
+    <div className="field-group" style={{ overflowX: "auto" }}>
       {rows.map((row, r) => (
         <div key={r} style={{ display: "flex", gap: 4, marginBottom: 4 }}>
           {Array.from({ length: columns }, (_, c) => (
-            <input key={c} className="field-input" aria-label={`${r + 1}.${c + 1}`} value={row[c] ?? ""} onChange={event => set(r, c, event.target.value)} />
+            <input key={c} className="field-input" style={{ minWidth: 70 }} aria-label={`${r + 1}.${c + 1}`} value={row[c] ?? ""} onChange={event => set(r, c, event.target.value)} />
           ))}
           <button type="button" className="btn btn-ghost btn-sm" aria-label={t("Delete")} onClick={() => onChange(rows.filter((_, at) => at !== r))}><i className="ti ti-trash" /></button>
         </div>

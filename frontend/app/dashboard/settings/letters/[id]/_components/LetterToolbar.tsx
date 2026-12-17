@@ -21,9 +21,9 @@ interface Props {
 export default function LetterToolbar(props: Props) {
   const t = useT()
   return (
-    <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 10, marginBottom: 14 }}>
+    <div className="builder-bar" style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 10, marginBottom: 14 }}>
       <button type="button" className="btn btn-ghost btn-sm" onClick={props.onBack}><i className="ti ti-arrow-left" /> {t("Back")}</button>
-      <input className="field-input" aria-label={t("Letter name")} value={props.name} onChange={event => props.onName(event.target.value)} style={{ maxWidth: 280, fontWeight: 700 }} />
+      <input aria-label={t("Letter name")} value={props.name} onChange={event => props.onName(event.target.value)} className="field-input builder-name" style={{ maxWidth: 280, fontWeight: 700 }} />
       <div style={{ flex: 1 }} />
       <label style={{ display: "inline-flex", alignItems: "center", gap: 6, fontSize: 13 }}>
         {t("Page design")}

@@ -34,8 +34,8 @@ export default function EmailDesignBuilderPage() {
 
   const { design, payload } = editor
   return (
-    <div style={{ padding: 16 }}>
-      <style>{`.email-builder-grid{display:grid;grid-template-columns:minmax(240px,280px) minmax(0,1fr) minmax(260px,320px);gap:14px;align-items:start}@media(max-width:1024px){.email-builder-grid{grid-template-columns:minmax(0,1fr)}}`}</style>
+    <div className="builder-page" style={{ padding: 16 }}>
+      <style>{`.email-builder-grid{display:grid;grid-template-columns:minmax(260px,300px) minmax(0,1fr) minmax(260px,320px);gap:14px;align-items:start}@media(max-width:1100px){.email-builder-grid{grid-template-columns:minmax(240px,300px) minmax(0,1fr)}.email-builder-grid>aside{grid-column:1 / -1;max-height:none!important}}@media(max-width:720px){.email-builder-grid{grid-template-columns:minmax(0,1fr)}.builder-page{padding:10px!important}.email-builder-grid input,.email-builder-grid select,.email-builder-grid textarea,.builder-page .builder-bar input,.builder-page .builder-bar select{font-size:16px}.builder-page .btn{min-height:40px}.builder-page .builder-bar>*{max-width:100%}.builder-page .builder-name{flex:1 1 100%!important;max-width:none!important}}`}</style>
       <BuilderToolbar templateName={payload.template_name} isDirty={editor.isDirty} isBusy={editor.isBusy} isActive={editor.isActive}
         canUndo={editor.canUndo} canRedo={editor.canRedo} mode={mode} device={device}
         onBack={() => router.push("/dashboard/settings/email-templates")} onUndo={editor.undo} onRedo={editor.redo}

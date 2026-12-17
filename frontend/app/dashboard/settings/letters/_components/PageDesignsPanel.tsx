@@ -19,11 +19,11 @@ export default function PageDesignsPanel() {
   if (designs.isLoading) return <div style={{ padding: 16 }}>{t("Loading…")}</div>
   return (
     <div>
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 12 }}>
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 8, marginBottom: 12 }}>
         <div style={{ fontSize: 13, color: "var(--on-variant)" }}>{t("Set the look of the page once and use it for many letters. Use {company_name}, {company_address} and {company_website} in the footer.")}</div>
         <button type="button" className="btn btn-filled btn-sm" onClick={async () => report(await designs.create(), t("Page design created."))}><i className="ti ti-plus" /> {t("New page design")}</button>
       </div>
-      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(320px, 1fr))", gap: 12 }}>
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(min(320px, 100%), 1fr))", gap: 12 }}>
         {designs.designs.map(design => (
           <PageDesignCard key={`${design.id}-${design.banner_url}-${design.footer_url}`} design={design}
             onSave={async value => report(await designs.save(value), t("Page design saved."))}

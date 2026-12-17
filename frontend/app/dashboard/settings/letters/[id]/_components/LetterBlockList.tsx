@@ -36,9 +36,9 @@ export default function LetterBlockList({ blocks, selectedId, onSelect, onAdd, o
       {blocks.map((block, index) => {
         const isSelected = block.id === selectedId
         return (
-          <div key={block.id} style={{ display: "flex", alignItems: "center", gap: 4, padding: "5px 6px", marginBottom: 5, borderRadius: 8, border: `1px solid ${isSelected ? "var(--primary)" : "var(--outline-v)"}` }}>
+          <div key={block.id} style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 4, padding: "5px 6px", marginBottom: 5, borderRadius: 8, border: `1px solid ${isSelected ? "var(--primary)" : "var(--outline-v)"}` }}>
             <button type="button" aria-pressed={isSelected} onClick={() => onSelect(block.id)}
-              style={{ flex: 1, minWidth: 0, background: "none", border: "none", cursor: "pointer", textAlign: "left", padding: 0, color: "inherit" }}>
+              style={{ flex: "1 1 120px", minWidth: 0, background: "none", border: "none", cursor: "pointer", textAlign: "left", padding: 0, color: "inherit" }}>
               <span style={{ display: "block", fontSize: 13, fontWeight: 600 }}>{t(letterBlockLabel(block.type))}</span>
               <span style={{ display: "block", fontSize: 11, color: "var(--on-variant)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{preview(block)}</span>
             </button>

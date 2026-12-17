@@ -54,9 +54,9 @@ export default function BlockList({ blocks, selectedId, onSelect, onMove, onAdd,
         return (
           <div key={block.id}>
             <div draggable onDragStart={() => setDragFrom(index)} onDragEnd={() => { setDragFrom(null); setOverIndex(null) }}
-              style={{ display: "flex", alignItems: "center", gap: 6, padding: "6px 8px", border: `1px solid ${isSelected ? "var(--primary)" : "var(--outline-v)"}`, borderRadius: 8, background: isSelected ? "var(--primary-c, #eef2ff)" : "var(--surface)" }}>
+              style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 6, padding: "6px 8px", border: `1px solid ${isSelected ? "var(--primary)" : "var(--outline-v)"}`, borderRadius: 8, background: isSelected ? "var(--primary-c, #eef2ff)" : "var(--surface)" }}>
               <button type="button" onClick={() => onSelect(block.id)} aria-label={`${t(blockLabel(block.type))} ${index + 1}`} aria-pressed={isSelected}
-                style={{ flex: 1, minWidth: 0, display: "flex", alignItems: "center", gap: 8, background: "none", border: "none", cursor: "pointer", textAlign: "left", padding: 0, color: "inherit" }}>
+                style={{ flex: "1 1 120px", minWidth: 0, display: "flex", alignItems: "center", gap: 8, background: "none", border: "none", cursor: "pointer", textAlign: "left", padding: 0, color: "inherit" }}>
                 <i className={`ti ${meta?.icon ?? "ti-square"}`} />
                 <span style={{ minWidth: 0 }}>
                   <span style={{ display: "block", fontSize: 13, fontWeight: 600 }}>{t(blockLabel(block.type))}</span>

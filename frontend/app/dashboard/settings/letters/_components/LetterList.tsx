@@ -33,11 +33,11 @@ export default function LetterList() {
   if (list.isLoading) return <div style={{ padding: 16 }}>{t("Loading…")}</div>
   return (
     <div>
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 12 }}>
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 8, marginBottom: 12 }}>
         <div style={{ fontSize: 13, color: "var(--on-variant)" }}>{t("Offer, appointment, relieving and any other letter, as PDFs.")}</div>
         <button type="button" className="btn btn-filled btn-sm" onClick={create}><i className="ti ti-plus" /> {t("New letter")}</button>
       </div>
-      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(280px, 1fr))", gap: 12 }}>
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(min(280px, 100%), 1fr))", gap: 12 }}>
         {list.letters.map(letter => (
           <div key={letter.id} className="card" style={{ padding: 14, opacity: letter.is_active ? 1 : 0.6 }}>
             <div style={{ fontWeight: 700 }}>{letter.name}</div>
