@@ -701,6 +701,10 @@ class ClientWorkbookParityTests(ParityFixture):
         if os.environ.get('PAYROLL_PARITY_PRORATION') == 'component':
             BranchPayrollConfig.objects.filter(branch=branch).update(
                 proration_method=BranchPayrollConfig.PRORATION_COMPONENT, earned_rounding=rounding)
+        # PAYROLL_PARITY_SALARY_DAYS=scheduled_days: the branch on the Scheduled working days basis.
+        basis = os.environ.get('PAYROLL_PARITY_SALARY_DAYS')
+        if basis:
+            BranchPayrollConfig.objects.filter(branch=branch).update(salary_days_basis=basis)
 
     def test_it_team_workbook(self):
         import openpyxl

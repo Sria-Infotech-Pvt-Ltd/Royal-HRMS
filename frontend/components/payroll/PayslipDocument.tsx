@@ -105,7 +105,8 @@ export default function PayslipDocument({
   const lopDays = Number(slip.lop_days ?? 0);
   // Shown only when the LOP divisor isn't the working days (the original basis).
   const lopBasis = slip.salary_days_basis === "calendar_days" ? `${slip.salary_days} calendar days`
-    : slip.salary_days_basis === "fixed_30" ? "30 days" : "";
+    : slip.salary_days_basis === "fixed_30" ? "30 days"
+      : slip.salary_days_basis === "scheduled_days" ? `${slip.salary_days} scheduled days` : "";
   // Additions/arrears: inside gross once it was recomputed (reimbursement /
   // bonus step), otherwise paid on top of it — shown accordingly so the
   // figures always add up to the saved net pay.

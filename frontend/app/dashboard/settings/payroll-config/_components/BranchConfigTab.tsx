@@ -296,6 +296,9 @@ export default function BranchConfigTab() {
                   LOP per day = monthly salary ÷ salary days. <strong>Working days</strong>: the employee&apos;s working
                   days in the payroll cycle from attendance (current method). <strong>Calendar days</strong>: all days from
                   the cycle start to end date (28–31 for a calendar month). <strong>Fixed 30 days</strong>: always 30.
+                  {" "}<strong>Scheduled working days</strong>: the cycle&apos;s days less the employee&apos;s weekly offs
+                  from the weekly-off policy (holidays stay paid inside it); missing attendance never reduces it and is
+                  shown as unverified until resolved.
                   Employees without LOP get their full monthly salary under every option. Applies to payroll computed or
                   recomputed after saving; paid and closed payroll never changes.
                 </div>

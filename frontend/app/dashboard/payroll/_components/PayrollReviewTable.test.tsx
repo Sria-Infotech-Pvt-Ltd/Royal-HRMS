@@ -52,6 +52,14 @@ describe("Payroll Run review table", () => {
     }
   });
 
+  it("shows Total PF = employee PF + employer PF in the detail and the Employer columns", () => {
+    const p = slip({ pf_employee: "1542.00", pf_employer: "1671.00" });
+    expect(renderToStaticMarkup(<PayslipReviewDetail p={p} />)).toContain("Total PF (employee + employer)");
+    expect(renderToStaticMarkup(<PayslipReviewDetail p={p} />)).toContain("₹3,213");
+    const html = renderToStaticMarkup(<PayrollReviewTable payslips={[p]} />);
+    expect(html).not.toContain("Total PF</th>");     // Employer columns are hidden by default
+  });
+
   it("asks for a Recompute when attendance counts were not saved", () => {
     const old = slip();
     const html = renderToStaticMarkup(<PayslipReviewDetail p={{ ...old, day_breakdown: { ...old.day_breakdown!, attendance: null } }} />);

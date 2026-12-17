@@ -14,6 +14,7 @@ export const CALCULATION_LABEL: Record<SalaryComponentInput["calculation_type"],
 
 export const ROLE_LABEL: Record<SalaryComponentRole, string> = {
   basic: "Basic", hra: "HRA", special_allowance: "Special Allowance", other: "Other",
+  performance: "Performance Allowance",
 };
 
 /** Strip preview-only fields so rows can be sent back as the component list. */

@@ -266,11 +266,16 @@ class SalaryComponent(models.Model):
     ROLE_HRA = 'hra'
     ROLE_SPECIAL_ALLOWANCE = 'special_allowance'
     ROLE_OTHER = 'other'
+    # Performance Allowance: identifies the component by configuration, not by its
+    # name. Calculated, prorated and reported exactly like Other (by its own name);
+    # nothing is withheld because of this role.
+    ROLE_PERFORMANCE_ALLOWANCE = 'performance'
     ROLE_CHOICES = [
         (ROLE_BASIC, 'Basic'),
         (ROLE_HRA, 'HRA'),
         (ROLE_SPECIAL_ALLOWANCE, 'Special Allowance'),
         (ROLE_OTHER, 'Other'),
+        (ROLE_PERFORMANCE_ALLOWANCE, 'Performance Allowance'),
     ]
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
@@ -366,10 +371,15 @@ class BranchPayrollConfig(models.Model):
     SALARY_DAYS_WORKING = 'working_days'      # original: attendance working days in the cycle
     SALARY_DAYS_CALENDAR = 'calendar_days'    # days in the payroll cycle, start to end inclusive
     SALARY_DAYS_FIXED_30 = 'fixed_30'         # always 30
+    # Days in the payroll cycle less the employee's scheduled weekly offs (weekly-off
+    # policy); holidays stay paid days inside it. Independent of attendance records,
+    # so missing attendance never shrinks the divisor.
+    SALARY_DAYS_SCHEDULED = 'scheduled_days'
     SALARY_DAYS_BASIS_CHOICES = [
         (SALARY_DAYS_WORKING, 'Working days'),
         (SALARY_DAYS_CALENDAR, 'Calendar days'),
         (SALARY_DAYS_FIXED_30, 'Fixed 30 days'),
+        (SALARY_DAYS_SCHEDULED, 'Scheduled working days'),
     ]
     salary_days_basis = models.CharField(
         max_length=15, choices=SALARY_DAYS_BASIS_CHOICES, default=SALARY_DAYS_WORKING,

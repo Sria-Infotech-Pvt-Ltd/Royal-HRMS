@@ -542,6 +542,16 @@ class PayrollDays:
         end = min(self.cycle.cycle_end, f['lwd']) if f['lwd'] else self.cycle.cycle_end
         return start, end
 
+    def _scheduled_days(self, emp, start, end):
+        """Days from start to end that are not the employee's scheduled weekly off
+        (holidays included) — the Scheduled working days basis."""
+        from datetime import timedelta
+        n, d = 0, start
+        while d <= end:
+            n += not self.weekly_off(emp, d)
+            d += timedelta(days=1)
+        return n
+
     def _scheduled(self, emp, start, end):
         from datetime import timedelta
         n, d = 0, start
@@ -594,14 +604,24 @@ class PayrollDays:
                       and not (s == AttendanceRecord.STATUS_ON_LEAVE and self.is_off(emp, d)))
         if not inside:                            # no attendance yet: scheduled working days
             working = self._scheduled(emp, start, end)
-        att = {d: (Decimal('1') if s == AttendanceRecord.STATUS_ABSENT else Decimal('0.5'))
-               for d, s in inside.items() if s in (AttendanceRecord.STATUS_ABSENT, AttendanceRecord.STATUS_HALF_DAY)}
+        basis = getattr(branch_config, 'salary_days_basis', '') or BranchPayrollConfig.SALARY_DAYS_WORKING
+        scheduled_basis = basis == BranchPayrollConfig.SALARY_DAYS_SCHEDULED
+        att, off_day_absences = {}, []
+        for d, s in inside.items():
+            if s not in (AttendanceRecord.STATUS_ABSENT, AttendanceRecord.STATUS_HALF_DAY):
+                continue
+            if scheduled_basis and self.is_off(emp, d):
+                # Scheduled basis: a weekly off / holiday is outside the working schedule,
+                # so an absence recorded on it is not attendance LOP (listed for review;
+                # leave LOP still follows the leave policy, HR can enter Payroll Days).
+                off_day_absences.append(d.isoformat())
+                continue
+            att[d] = Decimal('1') if s == AttendanceRecord.STATUS_ABSENT else Decimal('0.5')
         leave = {d: w for d, w in self.leave_lop(emp).items() if start <= d <= end}
         lop = sum((max(att.get(d, Decimal('0')), leave.get(d, Decimal('0'))) for d in set(att) | set(leave)), Decimal('0'))
         late = late_mark_lop_days([d for d in late_dates if start <= d <= end], late_rules)
         cycle_days = (c.cycle_end - c.cycle_start).days + 1
         outside = cycle_days - ((end - start).days + 1)
-        basis = getattr(branch_config, 'salary_days_basis', '') or BranchPayrollConfig.SALARY_DAYS_WORKING
         if basis == BranchPayrollConfig.SALARY_DAYS_CALENDAR:
             salary_days, not_employed = cycle_days, outside
         elif basis == BranchPayrollConfig.SALARY_DAYS_FIXED_30:
@@ -609,6 +629,17 @@ class PayrollDays:
             # whatever its length. Joining on the 31st pays 1 day, never 0 or negative.
             employed = (end - start).days + 1
             salary_days, not_employed = 30, (0 if outside == 0 else 30 - min(employed, 30))
+        elif scheduled_basis:
+            # Month Calculation Days = cycle days less the employee's scheduled weekly
+            # offs (holidays stay inside, paid); not employed = such days outside the
+            # employment period; eligible (working) days = the rest. Attendance records
+            # never change the divisor: a day without a record stays in it, unverified
+            # (the attendance gate holds approval until it is resolved).
+            from datetime import timedelta
+            salary_days = self._scheduled_days(emp, c.cycle_start, c.cycle_end)
+            not_employed = (self._scheduled_days(emp, c.cycle_start, start - timedelta(days=1))
+                            + self._scheduled_days(emp, end + timedelta(days=1), c.cycle_end))
+            working = salary_days - not_employed
         else:
             basis = BranchPayrollConfig.SALARY_DAYS_WORKING
             from datetime import timedelta
@@ -625,6 +656,7 @@ class PayrollDays:
                 'leave_lop_days': str(sum(leave.values(), Decimal('0'))), 'late_lop_days': str(late),
                 'day_counts': attendance_day_counts(inside, start, end, weekly_off=lambda d: self.weekly_off(emp, d),
                                                     holidays=self.holidays(emp.branch), leave_lop=leave),
+                **({'off_day_absences_not_deducted': off_day_absences} if scheduled_basis else {}),
             },
         }
 
@@ -946,7 +978,9 @@ _NON_WORKING_STATUSES = frozenset({AttendanceRecord.STATUS_WEEKLY_OFF, Attendanc
 def salary_days_for(branch_config, cycle, working_days) -> tuple:
     """(basis, divisor) of the per-day salary for LOP under the branch's Salary
     Days Basis: working days (original, the default), the days in the payroll
-    cycle (start to end, inclusive), or a fixed 30."""
+    cycle (start to end, inclusive), or a fixed 30. Original-rules cycles only (before
+    the LOP & proration rules start); Scheduled working days needs those rules
+    (PayrollDays) and falls back to working days here."""
     basis = getattr(branch_config, 'salary_days_basis', '') or BranchPayrollConfig.SALARY_DAYS_WORKING
     if basis == BranchPayrollConfig.SALARY_DAYS_CALENDAR:
         return basis, (cycle.cycle_end - cycle.cycle_start).days + 1

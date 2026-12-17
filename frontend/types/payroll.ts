@@ -2,11 +2,12 @@ import type { PayslipDayBreakdown } from "@/lib/payslipLayout";
 
 export type PayslipTemplate = "standard" | "wage_slip";
 /** Divisor of the per-day salary for LOP (Payroll Config → Branch Config). */
-export type SalaryDaysBasis = "working_days" | "calendar_days" | "fixed_30";
+export type SalaryDaysBasis = "working_days" | "calendar_days" | "fixed_30" | "scheduled_days";
 export const SALARY_DAYS_BASIS_LABELS: Record<SalaryDaysBasis, string> = {
   working_days: "Working days",
   calendar_days: "Calendar days",
   fixed_30: "Fixed 30 days",
+  scheduled_days: "Scheduled working days",
 };
 
 /** How LOP / days outside employment reduce salary (Branch Config). */
@@ -86,7 +87,8 @@ export interface SalaryComponent {
   updated_at: string;
 }
 
-export type SalaryComponentRole = "basic" | "hra" | "special_allowance" | "other";
+/** "performance" = Performance Allowance: calculated like Other; identifies the component by configuration. */
+export type SalaryComponentRole = "basic" | "hra" | "special_allowance" | "other" | "performance";
 
 /** One component of one employee's salary revision (saved snapshot). */
 export interface EmployeeSalaryComponent {

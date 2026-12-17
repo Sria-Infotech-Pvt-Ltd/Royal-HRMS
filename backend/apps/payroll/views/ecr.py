@@ -1025,7 +1025,8 @@ def _standard_story(slip, header, company):
     lop_amt = _num(slip.get('lop_deduction'))
     basis = slip.get('salary_days_basis')
     lop_basis = (f"{slip.get('salary_days')} calendar days" if basis == 'calendar_days'
-                 else '30 days' if basis == 'fixed_30' else '')
+                 else '30 days' if basis == 'fixed_30'
+                 else f"{slip.get('salary_days')} scheduled days" if basis == 'scheduled_days' else '')
     saved = _earned_rows(slip)
     if lop_days > 0:
         lop_sub = ('recorded, not deducted' if slip.get('lop_deduction_enabled') is False

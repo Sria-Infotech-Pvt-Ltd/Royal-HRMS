@@ -26,10 +26,12 @@ const GROUPS: { key: Group; label: string }[] = [
   { key: "employer", label: "Employer contributions" },
   { key: "ctc", label: "CTC & payment" },
 ];
-const GROUP_COLS: Record<Group, number> = { days: 4, salary: 7, deductions: 6, employer: 4, ctc: 3 };
+const GROUP_COLS: Record<Group, number> = { days: 4, salary: 7, deductions: 6, employer: 5, ctc: 3 };
 type Filter = "all" | "lop" | "negative" | "adjusted";
 
 const employerTotal = (p: EmployeePayslip) => num(p.pf_employer) + num(p.esi_employer) + num(p.lwf_employer);
+// Employee + employer PF (the PF remitted for the employee); employer PF is never deducted from net.
+const totalPf = (p: EmployeePayslip) => num(p.pf_employee) + num(p.pf_employer);
 const otherEarnings = (p: EmployeePayslip) =>
   Object.values(p.other_earnings ?? {}).reduce((a, v) => a + num(v), 0);
 const additions = (p: EmployeePayslip) => num(p.bonus) + num(p.reimbursements) + num(p.adjustments_earning);
@@ -150,6 +152,7 @@ export function PayslipReviewDetail({ p }: { p: EmployeePayslip }) {
         <Line label="ESI (employer)" value={inr(p.esi_employer)} />
         <Line label="LWF (employer)" value={inr(p.lwf_employer)} />
         <Line label="Total employer contribution" value={inr(employerTotal(p))} />
+        <Line label="Total PF (employee + employer)" value={inr(totalPf(p))} />
         <Line label="Configured monthly CTC" value={inr(p.monthly_ctc)} />
         {p.earned_ctc != null && <Line label="Earned CTC" value={inr(p.earned_ctc)} />}
         <div style={{ marginTop: 10, padding: "8px 12px", borderRadius: "var(--radius)",
@@ -253,6 +256,7 @@ export default function PayrollReviewTable({ payslips }: { payslips: EmployeePay
                 <th style={right}>ESI (Er)</th>
                 <th style={right}>LWF (Er)</th>
                 <th style={right}>Employer total</th>
+                <th style={right} title="Employee PF + Employer PF">Total PF</th>
               </>}
               {show("ctc") && <>
                 <th style={right}>Monthly CTC</th>
@@ -321,6 +325,7 @@ export default function PayrollReviewTable({ payslips }: { payslips: EmployeePay
                       <td style={right}>{inr(p.esi_employer)}</td>
                       <td style={right}>{inr(p.lwf_employer)}</td>
                       <td style={right}>{inr(employerTotal(p))}</td>
+                      <td style={right}>{inr(totalPf(p))}</td>
                     </>}
                     {show("ctc") && <>
                       <td style={right}>{inr(p.monthly_ctc)}</td>
@@ -374,6 +379,7 @@ export default function PayrollReviewTable({ payslips }: { payslips: EmployeePay
                   <td style={right}>{inr(sum(p => num(p.esi_employer)))}</td>
                   <td style={right}>{inr(sum(p => num(p.lwf_employer)))}</td>
                   <td style={right}>{inr(sum(employerTotal))}</td>
+                  <td style={right}>{inr(sum(totalPf))}</td>
                 </>}
                 {show("ctc") && <>
                   <td style={right}>{inr(sum(p => num(p.monthly_ctc)))}</td>

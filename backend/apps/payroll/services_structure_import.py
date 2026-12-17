@@ -81,6 +81,10 @@ _ROLE_ALIASES = {
     'basic': SalaryComponent.ROLE_BASIC, 'hra': SalaryComponent.ROLE_HRA,
     'special_allowance': SalaryComponent.ROLE_SPECIAL_ALLOWANCE,
     'special allowance': SalaryComponent.ROLE_SPECIAL_ALLOWANCE, 'other': SalaryComponent.ROLE_OTHER,
+    # Only when the role column says so — a component's name never sets this role.
+    'performance': SalaryComponent.ROLE_PERFORMANCE_ALLOWANCE,
+    'performance allowance': SalaryComponent.ROLE_PERFORMANCE_ALLOWANCE,
+    'performance_allowance': SalaryComponent.ROLE_PERFORMANCE_ALLOWANCE,
 }
 _TRUE = {'yes', 'y', 'true', '1'}
 _FALSE = {'no', 'n', 'false', '0'}
