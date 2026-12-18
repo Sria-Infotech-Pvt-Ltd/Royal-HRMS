@@ -13,7 +13,7 @@ from datetime import date
 from dateutil.relativedelta import relativedelta
 from django.utils import timezone
 
-from apps.accounts.models import Company, LetterTemplate, User
+from apps.accounts.models import Company, IssuedLetter, LetterTemplate, User
 from apps.accounts.services_letter import letter_for_employee
 from apps.accounts.utils import send_template_email
 from core.date_utils import format_date_display
@@ -136,6 +136,20 @@ def _pdf_attachments(user: User, email_template: str, effective_date: date) -> l
     return [(file_name, pdf, 'application/pdf')]
 
 
+def _keep_copies(user: User, email_template: str, attachments: list[tuple[str, bytes, str]], acting_user) -> None:
+    """Keep the PDF that was just emailed on the employee's record (the same 'Issued letters' list the Issue letter button uses). The mail has
+    already gone out, so a failure here is logged and never reported as an unsent letter."""
+    template = LetterTemplate.objects.filter(code=PDF_LETTER_CODES.get(email_template, '')).first()
+    if template is None:
+        return
+    try:
+        for file_name, pdf, _mime in attachments:
+            IssuedLetter.objects.create(employee=user, template=template, letter_name=template.name, template_version=template.version,
+                                        file_name=file_name, pdf=pdf, emailed_to=user.email, issued_by=acting_user)
+    except Exception:  # noqa: BLE001 - see the docstring
+        logger.error('The PDF of %s was emailed to employee %s but could not be kept on their record.', email_template, user.employee_id, exc_info=True)
+
+
 def _send_letters(user: User, template_names: list[str], effective_date: date, acting_user) -> list[LetterResult]:
     """Send each letter on its own: one that fails is reported and does not stop the others, and a letter counts as sent only when the
     mail really went out (send_template_email raises otherwise and records the failure in the email log)."""
@@ -145,6 +159,7 @@ def _send_letters(user: User, template_names: list[str], effective_date: date, a
         try:
             attachments = _pdf_attachments(user, name, effective_date)
             send_template_email(user.email, name, context, extra_attachments=attachments, module='accounts', triggered_by=acting_user)
+            _keep_copies(user, name, attachments, acting_user)
             results.append(LetterResult(name, True))
         except Exception as exc:  # noqa: BLE001 - the failure is recorded in the email log and shown to HR, never swallowed silently
             logger.error('Internship letter %s could not be sent to employee %s: %s', name, user.employee_id, exc)

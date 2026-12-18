@@ -128,6 +128,20 @@ class InternshipActionTests(TestCase):
             self.assertEqual(mime, 'application/pdf')
             self.assertTrue(content.startswith(b'%PDF'))
 
+    def test_the_emailed_pdfs_are_kept_on_the_employees_record(self):
+        from apps.accounts.models import IssuedLetter
+        with mock.patch(SMTP, outbox_connection):
+            _api(self.hr).post(self.url('end'), {}, format='json')
+        kept = IssuedLetter.objects.filter(employee=self.intern)
+        self.assertEqual(sorted(kept.values_list('letter_name', flat=True)), ['Internship completion letter', 'Internship termination letter'])
+        self.assertTrue(all(bytes(item.pdf).startswith(b'%PDF') and item.emailed_to == self.intern.email for item in kept))
+
+    def test_a_mail_that_fails_leaves_no_kept_copy(self):
+        from apps.accounts.models import IssuedLetter
+        with mock.patch(SEND, side_effect=RuntimeError('smtp down')):
+            _api(self.hr).post(self.url('end'), {}, format='json')
+        self.assertEqual(IssuedLetter.objects.count(), 0)
+
     def test_an_archived_pdf_letter_is_not_attached(self):
         from django.core import mail
         from apps.accounts.models import LetterTemplate
