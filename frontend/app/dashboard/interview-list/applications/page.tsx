@@ -254,14 +254,14 @@ export default function ApplicationLinksPage() {
                     <td>
                       <div className="flex items-center gap-2" style={{ flexWrap: "wrap" }}>
                         <button className="btn btn-ghost btn-sm" onClick={() => setEditorFor(f.id)}>
-                          <i className={`ti ${canManageForms ? "ti-pencil" : "ti-eye"}`} /> {canManageForms ? "Edit" : "View"}
+                          <i className={`ti ${f.can_edit ? "ti-pencil" : "ti-eye"}`} /> {f.can_edit ? "Edit" : "View"}
                         </button>
                         {canManageForms && (
                           <>
                             <button className="btn btn-ghost btn-sm" onClick={() => formAction(f, "duplicate")}>
                               <i className="ti ti-copy" /> Duplicate
                             </button>
-                            {f.is_active ? (
+                            {f.can_edit && (f.is_active ? (
                               <button className="btn btn-ghost btn-sm" onClick={() => confirm({
                                 title: "Deactivate form", confirmLabel: "Deactivate",
                                 message: <>All links that use <b>{f.name}</b> will stop accepting applications until the form is activated again.</>,
@@ -273,7 +273,7 @@ export default function ApplicationLinksPage() {
                               <button className="btn btn-ghost btn-sm" onClick={() => formAction(f, "activate")}>
                                 <i className="ti ti-player-play" /> Activate
                               </button>
-                            )}
+                            ))}
                           </>
                         )}
                       </div>
@@ -299,7 +299,7 @@ export default function ApplicationLinksPage() {
       {editorFor && (
         <FormEditorModal
           formId={editorFor === "new" ? null : editorFor}
-          canManage={canManageForms}
+          canManage={editorFor === "new" ? canManageForms : !!forms.find(f => f.id === editorFor)?.can_edit}
           onClose={() => setEditorFor(null)}
           onSaved={load}
         />

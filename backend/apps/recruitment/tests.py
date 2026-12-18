@@ -392,9 +392,13 @@ class InterviewNotYetHeldTests(RecruitmentPhase1Base):
         self.assertEqual(resp.status_code, 200, resp.data)
 
     def test_other_statuses_ignore_the_schedule(self):
-        for status in (Candidate.STATUS_REJECTED, Candidate.STATUS_PENDING, Candidate.STATUS_SCREENING):
+        # Interview Scheduled no longer goes back to Pending / Screening (StatusTransitionTests),
+        # so each target starts from a status it may be reached from.
+        for start, status in ((Candidate.STATUS_INTERVIEW_SCHEDULED, Candidate.STATUS_REJECTED),
+                              (Candidate.STATUS_SCREENING, Candidate.STATUS_PENDING),
+                              (Candidate.STATUS_PENDING, Candidate.STATUS_SCREENING)):
             with self.subTest(status=status):
-                Candidate.objects.filter(pk=self.c_north.pk).update(status=Candidate.STATUS_INTERVIEW_SCHEDULED)
+                Candidate.objects.filter(pk=self.c_north.pk).update(status=start)
                 resp, _ = self._set(status, self.TODAY + datetime.timedelta(days=5), None)
                 self.assertEqual(resp.status_code, 200, resp.data)
 
@@ -880,3 +884,71 @@ class PortalLoginTests(RecruitmentPhase1Base):
         self.assertEqual(resp.status_code, 200)
         user.refresh_from_db()
         self.assertFalse(user.is_active)
+
+
+class StatusTransitionTests(RecruitmentPhase1Base):
+    """Interview Scheduled needs interview details; no going back once an interview is scheduled.
+    Same rules for every candidate, whatever their source."""
+    QUEUE = 'apps.recruitment.tasks.send_interview_scheduled_emails_task.apply_async'
+
+    def setUp(self):
+        super().setUp()
+        self.cl = self.api(self.admin)
+        self.public = Candidate.objects.create(
+            name='Asha Rao', email='asha@cand.test', position_applied='Engineer', branch=self.north,
+            source=Candidate.SOURCE_PUBLIC_LINK)
+
+    def _status(self, cand, new_status):
+        return self.cl.patch(reverse('candidate-status', args=[cand.pk]), {'status': new_status}, format='json')
+
+    def _schedule(self, cand, date):
+        with mock.patch(self.QUEUE) as queued, self.captureOnCommitCallbacks(execute=True):
+            resp = self.cl.patch(reverse('candidate-detail', args=[cand.pk]),
+                                 {'name': cand.name, 'position_applied': 'Engineer', 'interview_date': date},
+                                 format='json')
+        return resp, queued
+
+    def test_screening_persists_for_every_source(self):
+        manual = Candidate.objects.create(name='Hand Added', email='hand@cand.test', position_applied='Engineer',
+                                          branch=self.north, source=Candidate.SOURCE_MANUAL)
+        for cand in (self.public, manual):
+            self.assertEqual(self._status(cand, 'screening').status_code, 200)
+            cand.refresh_from_db()
+            self.assertEqual(cand.status, Candidate.STATUS_SCREENING)
+            listed = self.cl.get(reverse('candidate-list-create'), {'search': cand.email}).data['data']['results']
+            self.assertEqual([c['status'] for c in listed], ['screening'])
+
+    def test_interview_scheduled_needs_interview_details(self):
+        for cand in (self.public, self.c_north):          # pending and screening
+            resp = self._status(cand, 'interview_scheduled')
+            self.assertEqual(resp.status_code, 400)
+            self.assertEqual(resp.data['data']['code'], 'interview_details_required')
+            before = cand.status
+            cand.refresh_from_db()
+            self.assertEqual(cand.status, before)
+            self.assertIsNone(cand.interview_date)
+
+    def test_saving_interview_details_schedules_and_invites_once(self):
+        future = (timezone.localdate() + datetime.timedelta(days=5)).isoformat()
+        for cand in (self.public, self.c_north):          # from pending and from screening
+            resp, queued = self._schedule(cand, future)
+            self.assertEqual(resp.status_code, 200, resp.data)
+            cand.refresh_from_db()
+            self.assertEqual(cand.status, Candidate.STATUS_INTERVIEW_SCHEDULED)
+            self.assertEqual(queued.call_count, 1)
+            # Saving the same details again sends no second invitation.
+            _resp, queued = self._schedule(cand, future)
+            self.assertEqual(queued.call_count, 0)
+
+    def test_no_going_back_once_an_interview_is_scheduled(self):
+        future = (timezone.localdate() + datetime.timedelta(days=5)).isoformat()
+        self._schedule(self.public, future)
+        for back in ('pending', 'screening'):
+            resp = self._status(self.public, back)
+            self.assertEqual(resp.status_code, 400)
+            self.assertEqual(resp.data['data']['code'], 'invalid_transition')
+        self.public.refresh_from_db()
+        self.assertEqual(self.public.status, Candidate.STATUS_INTERVIEW_SCHEDULED)
+        # Rejecting is still possible.
+        with mock.patch('apps.recruitment.views._send_candidate_email', return_value=CandidateEmail.STATUS_SENT):
+            self.assertEqual(self._status(self.public, 'rejected').status_code, 200)

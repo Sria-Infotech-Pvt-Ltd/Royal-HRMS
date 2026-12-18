@@ -146,6 +146,35 @@ class FormConfigurationTests(ApplicationBase):
         self.assertEqual(cl.post(reverse('application-form-publish', args=[self.form.pk])).status_code, 403)
         self.assertEqual(self.api(self.employee).get(reverse('application-form-list')).status_code, 403)
 
+    def test_branch_admin_manages_own_forms_only(self):
+        ba_role = make_role('app_branch_admin', permission_codenames=REC_PERMS + ['settings.edit'])
+        ba_role.can_manage_branch = True
+        ba_role.save()
+        ba = make_user('app.ba@test.com', role=ba_role, branch='App North', employee_id='AB1')
+        cl = self.api(ba)
+        self.assertTrue(cl.get(reverse('application-form-list')).data['data']['can_manage'])
+
+        resp = cl.post(reverse('application-form-list'), {'name': 'North Drivers'}, format='json')
+        self.assertEqual(resp.status_code, 201, resp.data)
+        own = resp.data['data']['id']
+        self.assertTrue(resp.data['data']['can_edit'])
+        self.assertEqual(cl.post(reverse('application-form-publish', args=[own])).status_code, 200)
+
+        # A form created by a company-wide admin is shared: the Branch Admin cannot change it…
+        self.assertFalse(cl.get(reverse('application-form-detail', args=[self.form.pk])).data['data']['can_edit'])
+        self.assertEqual(cl.put(reverse('application-form-detail', args=[self.form.pk]),
+                                {'name': 'Renamed'}, format='json').status_code, 403)
+        self.assertEqual(cl.post(reverse('application-form-status', args=[self.form.pk]),
+                                 {'is_active': False}, format='json').status_code, 403)
+        self.form.refresh_from_db()
+        self.assertEqual((self.form.name, self.form.is_active), ('Field Staff', True))
+        # …but can copy it, and can share links for their own branch from their own form.
+        self.assertEqual(cl.post(reverse('application-form-duplicate', args=[self.form.pk])).status_code, 201)
+        resp = cl.post(reverse('application-link-list'),
+                       {'form': own, 'position': 'Driver', 'branch': self.south.pk}, format='json')
+        self.assertEqual(resp.status_code, 201, resp.data)
+        self.assertEqual(resp.data['data']['branch'], self.north.pk)
+
     def test_draft_edits_do_not_reach_links_until_published(self):
         cl = self.api(self.admin)
         fields = self.form.fields + [{'key': 'shift', 'label': 'Preferred shift', 'type': 'dropdown',

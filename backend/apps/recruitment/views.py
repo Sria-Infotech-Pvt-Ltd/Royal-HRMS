@@ -320,18 +320,28 @@ def _build_interview_ics(candidate):
     return ('interview_invite.ics', ics_text.encode('utf-8'), 'text/calendar')
 
 
+_PRE_INTERVIEW_STATUSES = (Candidate.STATUS_PENDING, Candidate.STATUS_SCREENING)
+_INTERVIEW_STATUSES = (Candidate.STATUS_INTERVIEW_SCHEDULED, Candidate.STATUS_INTERVIEW_DONE)
+
+
 def _advance_status_on_interview_scheduled(candidate):
     """
-    Move a still-pending candidate to "Interview Scheduled" once an
-    interview_date is set. Nothing else in the app does this — without it,
-    a candidate can receive the interview-scheduled email while the pipeline
-    still shows them as "Pending". Only advances from pending; never
-    overwrites a later pipeline stage (e.g. rescheduling someone already
-    "selected" shouldn't regress their status).
+    Move a Pending or Screening candidate to "Interview Scheduled" once an
+    interview_date is set. This is how a candidate reaches that status: the
+    status dropdown opens the interview form instead of setting it directly
+    (see CandidateStatusView). Without it, a candidate can receive the
+    interview-scheduled email while the pipeline still shows "Pending" or
+    "Screening". Never overwrites a later pipeline stage (e.g. rescheduling
+    someone already "selected" shouldn't regress their status).
     """
-    if candidate.interview_date and candidate.status == Candidate.STATUS_PENDING:
-        candidate.status = Candidate.STATUS_INTERVIEW_SCHEDULED
-        candidate.save(update_fields=['status'])
+    if not candidate.interview_date or candidate.status not in _PRE_INTERVIEW_STATUSES:
+        return
+    # Correcting a Screening candidate's date to one already past records history,
+    # it does not schedule an interview (no invitation is sent for it either).
+    if candidate.status == Candidate.STATUS_SCREENING and _interview_schedule_passed(candidate):
+        return
+    candidate.status = Candidate.STATUS_INTERVIEW_SCHEDULED
+    candidate.save(update_fields=['status'])
 
 
 # interview_date / interview_time are naive values in IST (see _build_interview_ics).
@@ -862,6 +872,18 @@ class CandidateStatusView(APIView):
         # Re-saving the same status would re-send the selection / rejection email.
         if new_status == candidate.status:
             return error(f'{candidate.name} is already {candidate.get_status_display()}.')
+        # "Interview Scheduled" needs the interview details. Saving them through the
+        # candidate form (Edit) sets this status and sends the invitation; `code` lets
+        # the frontend open that form instead.
+        if new_status == Candidate.STATUS_INTERVIEW_SCHEDULED and not candidate.interview_date:
+            return error('Add the interview date and details to schedule the interview.',
+                         data={'code': 'interview_details_required'})
+        # Once an interview is scheduled the candidate does not go back to Pending or
+        # Screening: change the interview through Edit, or mark the candidate Rejected.
+        if new_status in _PRE_INTERVIEW_STATUSES and candidate.status in _INTERVIEW_STATUSES:
+            return error(f'{candidate.name} is already at {candidate.get_status_display()}. '
+                         'Use Edit to change the interview, or mark the candidate Rejected.',
+                         data={'code': 'invalid_transition'})
         # An interview that is not recorded, or still ahead, cannot be marked done or decided on.
         # The frontend shows the same check; `code` lets it offer "Edit Interview Details".
         if (new_status in (Candidate.STATUS_INTERVIEW_DONE, Candidate.STATUS_SELECTED)

@@ -34,7 +34,7 @@ import { SOURCE_LABELS }              from "@/lib/applicationForms";
 
 // ─── Tiny helpers ─────────────────────────────────────────────────────────────
 
-type EditPurpose = "edit" | "next_round" | "reopen";
+type EditPurpose = "edit" | "schedule" | "next_round" | "reopen";
 
 const STATUS_META: Record<CandidateStatus, { label: string; cls: string; icon: string }> = {
   pending:              { label: "Pending",            cls: "badge-neutral", icon: "ti-clock" },
@@ -77,11 +77,17 @@ function StatusDropdown({
 
   if (choices.length === 0) return null;
 
+  // Once an interview is scheduled the candidate does not go back to Pending / Screening
+  // (the backend refuses it too): the interview is changed through Edit, or the candidate rejected.
+  const interviewStage = candidate.status === "interview_scheduled" || candidate.status === "interview_done";
+  const allowed = interviewStage
+    ? choices.filter(o => o.value !== "pending" && o.value !== "screening")
+    : choices;
   // Ensure current status is always visible even if not in the choices list
-  const hasCurrentStatus = choices.some(o => o.value === candidate.status);
+  const hasCurrentStatus = allowed.some(o => o.value === candidate.status);
   const options = hasCurrentStatus
-    ? choices
-    : [{ value: candidate.status, label: STATUS_META[candidate.status]?.label ?? candidate.status }, ...choices];
+    ? allowed
+    : [{ value: candidate.status, label: STATUS_META[candidate.status]?.label ?? candidate.status }, ...allowed];
 
   async function handleChange(newStatus: CandidateStatus) {
     if (newStatus === candidate.status) return;
@@ -89,6 +95,12 @@ function StatusDropdown({
     // into the pipeline is a reapplication — both keep the earlier rounds in Interview History.
     if (candidate.status === "interview_done" && newStatus === "interview_scheduled") {
       onEditRequest(candidate, "next_round");
+      return;
+    }
+    // Scheduling an interview needs its details: the interview form opens, and saving it sets
+    // Interview Scheduled and sends the invitation. The status is unchanged until then.
+    if ((candidate.status === "pending" || candidate.status === "screening") && newStatus === "interview_scheduled") {
+      onEditRequest(candidate, "schedule");
       return;
     }
     if (candidate.status === "rejected"
@@ -116,6 +128,11 @@ function StatusDropdown({
       const schedule = notYetHeldSchedule(err);
       if (schedule) {
         onNotYetHeld({ ...candidate, ...schedule }, newStatus);
+        return;
+      }
+      if ((err as { response?: { data?: { data?: { code?: string } } } })?.response?.data?.data?.code
+          === "interview_details_required") {
+        onEditRequest(candidate, "schedule");
         return;
       }
       onError((err as { response?: { data?: { message?: string } } })?.response?.data?.message
@@ -619,7 +636,7 @@ export default function InterviewListPage() {
                             onMarkRequest={(cand, status) => setMarkData({ candidate: cand, targetStatus: status })}
                             onNotYetHeld={promptInterviewNotHeld}
                             onEditRequest={openEdit}
-                            onError={msg => { setPortalMsg(null); setPortalErr(msg); }}
+                            onError={msg => showToast(msg, "error")}
                           />
                         )}
 
@@ -784,7 +801,7 @@ export default function InterviewListPage() {
               fetchAll(search, statusFilter, branchFilter, page);
               return;
             }
-            if (editPurpose === "next_round") fetchAll(search, statusFilter, branchFilter, page);
+            if (editPurpose === "next_round" || editPurpose === "schedule") fetchAll(search, statusFilter, branchFilter, page);
             // No invitation goes out for a schedule that has already passed.
             if (!hadDate && nowHasDate && !interviewSchedulePassed(updated.interview_date, updated.interview_time)) {
               showToast("Interview details saved. Invitation email sent to candidate.", "success");

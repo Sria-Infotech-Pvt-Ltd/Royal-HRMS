@@ -59,6 +59,8 @@ export interface ApplicationFormSummary {
   application_count:       number | null;
   created_by_name:         string;
   updated_at:              string;
+  /** The current user may change this form (Branch Admins: only forms they created). */
+  can_edit?:               boolean;
 }
 
 export interface ApplicationFormDetail extends ApplicationFormSummary {

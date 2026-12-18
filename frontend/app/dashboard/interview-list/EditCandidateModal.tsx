@@ -17,8 +17,9 @@ interface Props {
   branches:  Branch[];
   onClose:   () => void;
   onSaved:   (updated: Candidate) => void;
-  /** edit: candidate + current round · next_round: Schedule Next Interview · reopen: Reopen / Reapply */
-  purpose?:  "edit" | "next_round" | "reopen";
+  /** edit: candidate + current round · schedule: first interview (date required; saving moves the
+   *  candidate to Interview Scheduled) · next_round: Schedule Next Interview · reopen: Reopen / Reapply */
+  purpose?:  "edit" | "schedule" | "next_round" | "reopen";
 }
 
 interface PickerEmployee { uuid: string; id: string; full_name: string }
@@ -158,6 +159,10 @@ export function EditCandidateModal({ candidate, branches, onClose, onSaved, purp
       return;
     }
     const formattedDate     = interviewDate ? interviewDate.slice(0, 10) : "";
+    if (purpose === "schedule" && !formattedDate) {
+      setError("Select the interview date.");
+      return;
+    }
     if (!correcting && formattedDate && formattedDate < todayStr) {
       setError("Interview date cannot be in the past.");
       return;
@@ -207,6 +212,7 @@ export function EditCandidateModal({ candidate, branches, onClose, onSaved, purp
         <div>
           <div className="modal-title">
             {purpose === "next_round" ? "Schedule Next Interview"
+              : purpose === "schedule" ? "Schedule Interview"
               : purpose === "reopen" ? "Reopen / Reapply" : "Edit Interview Details"}
           </div>
           <p style={{ fontSize: 12, color: "var(--on-variant)", margin: "2px 0 0" }}>{candidate.email}</p>
@@ -222,9 +228,9 @@ export function EditCandidateModal({ candidate, branches, onClose, onSaved, purp
           <button className="btn btn-filled" onClick={handleSave} suppressHydrationWarning
             disabled={saving || (purpose === "next_round" ? !interviewDate
               : purpose === "reopen" ? !positionApplied.trim() || (unrestricted && !branch)
-              : !branch || !name.trim() || !positionApplied.trim())}>
+              : !branch || !name.trim() || !positionApplied.trim() || (purpose === "schedule" && !interviewDate))}>
             {saving ? <><i className="ti ti-loader-2 spin" /> Saving…</>
-              : purpose === "next_round" ? <><i className="ti ti-calendar-plus" /> Schedule Interview</>
+              : purpose === "next_round" || purpose === "schedule" ? <><i className="ti ti-calendar-plus" /> Schedule Interview</>
               : purpose === "reopen" ? <><i className="ti ti-refresh" /> Reopen Application</>
               : <><i className="ti ti-device-floppy" /> Save Changes</>}
           </button>
@@ -234,6 +240,14 @@ export function EditCandidateModal({ candidate, branches, onClose, onSaved, purp
           {error && (
             <div className="alert alert-error mb-16">
               <i className="ti ti-alert-circle" /><div>{error}</div>
+            </div>
+          )}
+
+          {purpose === "schedule" && (
+            <div className="alert alert-info mb-16">
+              <i className="ti ti-info-circle" />
+              <div>Saving moves the candidate to <b>Interview Scheduled</b> and sends the interview invitation.
+                The status does not change until the interview details are saved.</div>
             </div>
           )}
 
@@ -300,7 +314,7 @@ export function EditCandidateModal({ candidate, branches, onClose, onSaved, purp
 
           <div className="form-row cols-2">
             <div className="field-group">
-              <label className="field-label">Interview Date</label>
+              <label className="field-label">Interview Date{purpose === "schedule" && <span style={{ color: "var(--error)" }}> *</span>}</label>
               <input type="date" className="field-input"
                 min={correcting ? undefined : todayStr}
                 value={interviewDate.slice(0, 10)}
@@ -359,7 +373,7 @@ export function EditCandidateModal({ candidate, branches, onClose, onSaved, purp
           </div>
           </>)}
 
-          {purpose !== "edit" && (
+          {(purpose === "reopen" || purpose === "next_round") && (
             <div className="field-group">
               <label className="field-label">{purpose === "reopen" ? "Remarks" : "Remarks on the current round"}</label>
               <textarea className="field-input" rows={2} maxLength={2000} value={remarks}

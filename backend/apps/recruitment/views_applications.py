@@ -14,8 +14,9 @@ HR (authenticated, /api/recruitment/):
   candidates/<pk>/application/resume/      the resume file, streamed (same access)
 
 Form managers: recruitment.edit plus company-wide reach (settings.edit, or a
-user with no branch) — forms are shared by every branch, so a branch user
-uses them but does not change them.
+user with no branch), or a Branch Admin. Forms are shared by every branch, so
+a Branch Admin changes only the forms they created (any form can be
+duplicated); other branch users use forms but do not change them.
 
 Public (no login, rate-limited, /api/public/apply/<company>/<token>/):
   GET   the published form for the link
@@ -41,7 +42,7 @@ from rest_framework.views import APIView
 from apps.accounts.models import AuditLog, Company
 from apps.tenants.models import MODULE_RECRUITMENT, Client
 from apps.tenants.utils import get_current_company_code
-from core.permissions import has_perm
+from core.permissions import has_perm, is_branch_restricted
 from core.responses import error, get_client_ip, success
 
 from . import applications as apps_svc
@@ -63,7 +64,20 @@ def _company_wide(user) -> bool:
 
 
 def _can_manage_forms(user) -> bool:
-    return has_perm(user, 'recruitment.edit') and _company_wide(user)
+    """May create forms: recruitment.edit plus company-wide reach, or a Branch Admin."""
+    return has_perm(user, 'recruitment.edit') and (_company_wide(user) or is_branch_restricted(user))
+
+
+_NOT_YOUR_FORM = ('You can change only the application forms you created. '
+                  'Duplicate this form to make your own version.')
+
+
+def _can_edit_form(user, form) -> bool:
+    """Forms are shared by every branch: company-wide managers change any form;
+    a Branch Admin changes only the forms they created (and can duplicate any)."""
+    if not _can_manage_forms(user):
+        return False
+    return _company_wide(user) or form.created_by_id == user.pk
 
 
 def _links_for(user):
@@ -84,7 +98,7 @@ def _audit(request, action, object_id, changes):
 
 # ─── Payloads ─────────────────────────────────────────────────────────────────
 
-def _form_payload(form: ApplicationForm, *, with_fields: bool = True) -> dict:
+def _form_payload(form: ApplicationForm, user=None, *, with_fields: bool = True) -> dict:
     version = form.current_version
     if not form.is_active:
         state = 'inactive'
@@ -105,6 +119,7 @@ def _form_payload(form: ApplicationForm, *, with_fields: bool = True) -> dict:
         'application_count': getattr(form, 'application_count', None),
         'created_by_name': _name(form.created_by),
         'updated_at': form.updated_at,
+        'can_edit': bool(user) and _can_edit_form(user, form),
     }
     if with_fields:
         data['fields'] = form.fields
@@ -168,7 +183,7 @@ class ApplicationFormListCreateView(APIView):
         forms = _forms_qs().order_by('-is_active', 'name')
         return success('Application forms retrieved.', {
             'can_manage': _can_manage_forms(request.user),
-            'results': [_form_payload(f, with_fields=False) for f in forms],
+            'results': [_form_payload(f, request.user, with_fields=False) for f in forms],
         })
 
     def post(self, request):
@@ -186,7 +201,7 @@ class ApplicationFormListCreateView(APIView):
         form = ApplicationForm.objects.create(name=name, description=description, fields=fields,
                                               created_by=request.user)
         _audit(request, 'application_form_created', form.pk, {'name': name})
-        return success('Application form created.', _form_payload(_forms_qs().get(pk=form.pk)),
+        return success('Application form created.', _form_payload(_forms_qs().get(pk=form.pk), request.user),
                        http_status=status.HTTP_201_CREATED)
 
 
@@ -199,7 +214,7 @@ class ApplicationFormDetailView(APIView):
         form = _forms_qs().filter(pk=pk).first()
         if form is None:
             return error('Form not found.', http_status=status.HTTP_404_NOT_FOUND)
-        return success('Application form retrieved.', _form_payload(form))
+        return success('Application form retrieved.', _form_payload(form, request.user))
 
     def put(self, request, pk):
         if not _can_manage_forms(request.user):
@@ -207,6 +222,8 @@ class ApplicationFormDetailView(APIView):
         form = ApplicationForm.objects.filter(pk=pk).first()
         if form is None:
             return error('Form not found.', http_status=status.HTTP_404_NOT_FOUND)
+        if not _can_edit_form(request.user, form):
+            return error(_NOT_YOUR_FORM, http_status=status.HTTP_403_FORBIDDEN)
         name = str(request.data.get('name', form.name) or '').strip()
         if not name or len(name) > 150:
             return error('Form name is required (150 characters at most).', data={'field': 'name'})
@@ -221,7 +238,7 @@ class ApplicationFormDetailView(APIView):
         _audit(request, 'application_form_updated', form.pk, {'name': name})
         msg = ('Draft saved. Publish the form to show these changes on its links.'
                if form.current_version_id else 'Draft saved.')
-        return success(msg, _form_payload(_forms_qs().get(pk=form.pk)))
+        return success(msg, _form_payload(_forms_qs().get(pk=form.pk), request.user))
 
 
 class ApplicationFormPublishView(APIView):
@@ -233,6 +250,8 @@ class ApplicationFormPublishView(APIView):
         form = ApplicationForm.objects.select_related('current_version').filter(pk=pk).first()
         if form is None:
             return error('Form not found.', http_status=status.HTTP_404_NOT_FOUND)
+        if not _can_edit_form(request.user, form):
+            return error(_NOT_YOUR_FORM, http_status=status.HTTP_403_FORBIDDEN)
         if not form.is_active:
             return error('Activate the form before publishing it.')
         if form.current_version and form.current_version.fields == form.fields:
@@ -242,7 +261,7 @@ class ApplicationFormPublishView(APIView):
         except ApplicationError as exc:
             return _err(exc)
         _audit(request, 'application_form_published', form.pk, {'version': version.version})
-        return success(f'Version {version.version} published.', _form_payload(_forms_qs().get(pk=form.pk)))
+        return success(f'Version {version.version} published.', _form_payload(_forms_qs().get(pk=form.pk), request.user))
 
 
 class ApplicationFormDuplicateView(APIView):
@@ -259,7 +278,7 @@ class ApplicationFormDuplicateView(APIView):
             fields=source.fields, created_by=request.user)
         _audit(request, 'application_form_duplicated', copy.pk, {'from': source.pk})
         return success('Form duplicated. Publish the copy before sharing it.',
-                       _form_payload(_forms_qs().get(pk=copy.pk)), http_status=status.HTTP_201_CREATED)
+                       _form_payload(_forms_qs().get(pk=copy.pk), request.user), http_status=status.HTTP_201_CREATED)
 
 
 class ApplicationFormStatusView(APIView):
@@ -271,13 +290,15 @@ class ApplicationFormStatusView(APIView):
         form = ApplicationForm.objects.filter(pk=pk).first()
         if form is None:
             return error('Form not found.', http_status=status.HTTP_404_NOT_FOUND)
+        if not _can_edit_form(request.user, form):
+            return error(_NOT_YOUR_FORM, http_status=status.HTTP_403_FORBIDDEN)
         is_active = apps_svc._bool(request.data.get('is_active'))
         form.is_active = is_active
         form.save(update_fields=['is_active', 'updated_at'])
         _audit(request, 'application_form_status', form.pk, {'is_active': is_active})
         msg = ('Form activated.' if is_active
                else 'Form deactivated. Its links stop accepting applications.')
-        return success(msg, _form_payload(_forms_qs().get(pk=form.pk)))
+        return success(msg, _form_payload(_forms_qs().get(pk=form.pk), request.user))
 
 
 # ─── Links (HR) ───────────────────────────────────────────────────────────────
