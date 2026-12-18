@@ -10,7 +10,7 @@ import { API_BASE } from "@/lib/config";
 import ApplicationFormFields from "@/components/ApplicationFormFields";
 import {
   carryOverAnswers, validateAnswers,
-  type Answers, type PublicFormPayload,
+  type Answers, type AnswerValue, type PublicFormPayload,
 } from "@/lib/applicationForms";
 
 type Phase = "loading" | "ready" | "submitting" | "done" | "closed";
@@ -52,7 +52,7 @@ export default function PublicApplicationPage() {
 
   useEffect(() => { load(); }, [load]);
 
-  function setAnswer(key: string, value: string | boolean) {
+  function setAnswer(key: string, value: AnswerValue) {
     setAnswers(prev => ({ ...prev, [key]: value }));
     setErrors(prev => { const { [key]: _gone, ...rest } = prev; return rest; });
   }

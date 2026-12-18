@@ -44,6 +44,7 @@ describe("editor helpers", () => {
     const b = newCustomField("B", "text", ["a"]);
     expect(moveField([a, b], 1, -1).map(f => f.key)).toEqual(["b", "a"]);
     expect(moveField([a, b], 0, -1)).toEqual([a, b]);
+    expect(newCustomField("Skills", "multiselect", []).options).toEqual(["Option 1"]);
   });
 
   it("previews only visible fields", () => {
@@ -72,6 +73,16 @@ describe("validateAnswers", () => {
     expect(resumeError(file("CV.DOCX", 1000), 5 * MB)).toBe("");
     expect(validateAnswers(FIELDS, ok, file("cv.png", 10), 5 * MB).resume).toBeTruthy();
   });
+
+  it("checks multi-select choices", () => {
+    const skills = field({ key: "skills", type: "multiselect", label: "Skills", options: ["Java", "React"], required: true });
+    const fields = [...FIELDS, skills];
+    expect(validateAnswers(fields, { ...ok, skills: ["Java", "React"] }, null, 5 * MB)).toEqual({});
+    expect(validateAnswers(fields, { ...ok, skills: [] }, null, 5 * MB).skills).toMatch(/at least one/);
+    expect(validateAnswers(fields, ok, null, 5 * MB).skills).toMatch(/at least one/);
+    expect(validateAnswers(fields, { ...ok, skills: ["Java", "Cobol"] }, null, 5 * MB).skills).toMatch(/listed options/);
+    expect(validateAnswers([...FIELDS, { ...skills, required: false }], ok, null, 5 * MB)).toEqual({});
+  });
 });
 
 describe("carryOverAnswers", () => {
@@ -79,6 +90,13 @@ describe("carryOverAnswers", () => {
     const next = [FIELDS[0], field({ key: "shift", type: "dropdown", options: ["Night"] }), FIELDS[6]];
     expect(carryOverAnswers({ full_name: "Asha", email: "a@b.co", shift: "Day", consent: true }, next))
       .toEqual({ full_name: "Asha", consent: true });
+  });
+
+  it("keeps the multi-select choices that are still options", () => {
+    const next = [field({ key: "skills", type: "multiselect", options: ["React", "SQL"] })];
+    expect(carryOverAnswers({ skills: ["Java", "React"] }, next)).toEqual({ skills: ["React"] });
+    expect(carryOverAnswers({ skills: ["Java"] }, next)).toEqual({});
+    expect(carryOverAnswers({ skills: ["React"] }, [field({ key: "skills", type: "text" })])).toEqual({});
   });
 });
 

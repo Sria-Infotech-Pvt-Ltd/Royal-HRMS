@@ -4,7 +4,7 @@
 // rule here; these checks only give the candidate instant feedback.
 
 export type FieldType =
-  | "text" | "textarea" | "number" | "date" | "dropdown" | "checkbox"
+  | "text" | "textarea" | "number" | "date" | "dropdown" | "multiselect" | "checkbox"
   | "email" | "phone" | "url" | "file";
 
 export const CUSTOM_FIELD_TYPES: { value: FieldType; label: string }[] = [
@@ -13,6 +13,7 @@ export const CUSTOM_FIELD_TYPES: { value: FieldType; label: string }[] = [
   { value: "number",   label: "Number" },
   { value: "date",     label: "Date" },
   { value: "dropdown", label: "Dropdown" },
+  { value: "multiselect", label: "Multi-select" },
   { value: "checkbox", label: "Checkbox" },
 ];
 
@@ -117,7 +118,13 @@ export const SOURCE_LABELS: Record<string, string> = {
   public_link: "Application link",
 };
 
-export type Answers = Record<string, string | boolean>;
+export type AnswerValue = string | boolean | string[];
+export type Answers = Record<string, AnswerValue>;
+
+/** Field types whose answer comes from the field's list of options. */
+export function hasOptions(type: FieldType): boolean {
+  return type === "dropdown" || type === "multiselect";
+}
 
 // ─── Editor helpers ───────────────────────────────────────────────────────────
 
@@ -135,7 +142,7 @@ export function newCustomField(label: string, type: FieldType, existing: string[
   return {
     key: fieldKeyFromLabel(label, existing), label, type, standard: false,
     visible: true, required: false, help_text: "",
-    options: type === "dropdown" ? ["Option 1"] : [],
+    options: hasOptions(type) ? ["Option 1"] : [],
     max_length: type === "text" ? 200 : type === "textarea" ? 2000 : null,
     min: null, max: null,
   };
@@ -160,12 +167,19 @@ export function toPublicFields(fields: FormField[]): PublicField[] {
 // ─── Candidate-side helpers ───────────────────────────────────────────────────
 
 /** After the form was updated mid-fill: keep every answer whose field still exists
- *  and still accepts it (a dropdown value must still be an option). */
+ *  and still accepts it (a dropdown value must still be an option; a multi-select
+ *  keeps the choices that are still options). */
 export function carryOverAnswers(answers: Answers, fields: PublicField[]): Answers {
   const out: Answers = {};
   for (const f of fields) {
     if (!(f.key in answers) || f.type === "file") continue;
     const v = answers[f.key];
+    if (f.type === "multiselect") {
+      const kept = Array.isArray(v) ? v.filter(o => f.options.includes(o)) : [];
+      if (kept.length) out[f.key] = kept;
+      continue;
+    }
+    if (Array.isArray(v)) continue;
     if (f.type === "dropdown" && !f.options.includes(String(v))) continue;
     if (f.type === "checkbox" && typeof v !== "boolean") continue;
     out[f.key] = v;
@@ -202,6 +216,15 @@ export function validateAnswers(
     const raw = answers[f.key];
     if (f.type === "checkbox") {
       if (f.required && raw !== true) errors[f.key] = `Please tick "${f.label}".`;
+      continue;
+    }
+    if (f.type === "multiselect") {
+      const chosen = Array.isArray(raw) ? raw : [];
+      if (!chosen.length) {
+        if (f.required) errors[f.key] = `Choose at least one option for ${f.label}.`;
+      } else if (chosen.some(o => !f.options.includes(o))) {
+        errors[f.key] = `Choose only the listed options for ${f.label}.`;
+      }
       continue;
     }
     const value = typeof raw === "string" ? raw.trim() : "";

@@ -7,14 +7,14 @@ import Modal from "@/components/Modal";
 import ApplicationFormFields from "@/components/ApplicationFormFields";
 import { useToast } from "@/components/ToastProvider";
 import {
-  CUSTOM_FIELD_TYPES, moveField, newCustomField, toPublicFields, validateAnswers,
+  CUSTOM_FIELD_TYPES, hasOptions, moveField, newCustomField, toPublicFields, validateAnswers,
   type Answers, type ApplicationFormDetail, type FieldType, type FormField,
 } from "@/lib/applicationForms";
 import { apiMessage } from "../../interview-list/applications/_api";
 
 const TYPE_LABELS: Record<FieldType, string> = {
   text: "Short text", textarea: "Long text", number: "Number", date: "Date", dropdown: "Dropdown",
-  checkbox: "Checkbox", email: "Email", phone: "Phone", url: "Link", file: "Resume upload",
+  multiselect: "Multi-select", checkbox: "Checkbox", email: "Email", phone: "Phone", url: "Link", file: "Resume upload",
 };
 
 export function FormEditorModal({ formId, canManage, onClose, onSaved }: {
@@ -222,7 +222,7 @@ export function FormEditorModal({ formId, canManage, onClose, onSaved }: {
                         {isLocked && <div className="text-xs" style={{ color: "var(--on-variant)" }}>Always</div>}
                       </td>
                       <td style={{ minWidth: 180 }}>
-                        {f.type === "dropdown" && (
+                        {hasOptions(f.type) && (
                           <textarea className="field-input" aria-label="Options, one per line" rows={3} disabled={readOnly}
                             value={f.options.join("\n")} placeholder="One option per line"
                             onChange={e => update(i, { options: e.target.value.split("\n") })}

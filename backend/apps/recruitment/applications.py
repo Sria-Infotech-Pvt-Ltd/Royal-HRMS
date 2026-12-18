@@ -44,10 +44,13 @@ class ApplicationError(Exception):
 # ─── Field configuration ──────────────────────────────────────────────────────
 
 TYPE_TEXT, TYPE_TEXTAREA, TYPE_NUMBER, TYPE_DATE = 'text', 'textarea', 'number', 'date'
-TYPE_DROPDOWN, TYPE_CHECKBOX = 'dropdown', 'checkbox'
+TYPE_DROPDOWN, TYPE_CHECKBOX, TYPE_MULTISELECT = 'dropdown', 'checkbox', 'multiselect'
 TYPE_EMAIL, TYPE_PHONE, TYPE_URL, TYPE_FILE = 'email', 'phone', 'url', 'file'
 
-CUSTOM_FIELD_TYPES = (TYPE_TEXT, TYPE_TEXTAREA, TYPE_NUMBER, TYPE_DATE, TYPE_DROPDOWN, TYPE_CHECKBOX)
+CUSTOM_FIELD_TYPES = (TYPE_TEXT, TYPE_TEXTAREA, TYPE_NUMBER, TYPE_DATE, TYPE_DROPDOWN, TYPE_MULTISELECT,
+                      TYPE_CHECKBOX)
+# Field types whose answer must come from HR's list of options.
+OPTION_FIELD_TYPES = (TYPE_DROPDOWN, TYPE_MULTISELECT)
 
 # key: (type, label, visible, required, locked, extra defaults)
 # Locked fields identify the candidate and are always shown and mandatory.
@@ -150,7 +153,7 @@ def clean_form_fields(raw) -> list[dict]:
                  'required': required, 'help_text': help_text, 'options': [],
                  'max_length': None, 'min': None, 'max': None}
 
-        if ftype == TYPE_DROPDOWN:
+        if ftype in OPTION_FIELD_TYPES:
             options = item.get('options') or []
             if not isinstance(options, list):
                 raise ApplicationError(f'"{label}": options must be a list.')
@@ -304,6 +307,18 @@ def clean_answers(fields: list[dict], raw_answers, resume_upload=None) -> tuple[
             value = value.strip()
         if ftype == TYPE_CHECKBOX:
             value = _bool(value) if value not in (None, '') else False
+        if ftype == TYPE_MULTISELECT:
+            if value in (None, ''):
+                value = []
+            if not isinstance(value, list) or not all(isinstance(v, str) for v in value):
+                raise ApplicationError(f'{label} is not valid.', key)
+            value = [v.strip() for v in value if v.strip()]
+            if not value:
+                if field.get('required'):
+                    raise ApplicationError(f'Choose at least one option for {label}.', key)
+                continue
+            answers[key] = _clean_value(field, value)
+            continue
         if _is_blank(value):
             if field.get('required'):
                 raise ApplicationError(
@@ -393,6 +408,12 @@ def _clean_value(field: dict, value):
             raise ApplicationError(f'Choose one of the listed options for {label}.', key)
         return value
 
+    if ftype == TYPE_MULTISELECT:
+        options = field.get('options') or []
+        if any(v not in options for v in value):
+            raise ApplicationError(f'Choose only the listed options for {label}.', key)
+        return [o for o in options if o in value]      # the form's order, no repeats
+
     if ftype == TYPE_CHECKBOX:
         return True
 
@@ -419,6 +440,8 @@ def display_answers(fields: list[dict], answers: dict) -> list[dict]:
         value = answers[field['key']]
         if field['type'] == TYPE_CHECKBOX:
             value = 'Yes' if value else 'No'
+        elif field['type'] == TYPE_MULTISELECT and isinstance(value, list):
+            value = ', '.join(value)
         rows.append({'key': field['key'], 'label': field['label'], 'type': field['type'], 'value': value})
     return rows
 

@@ -328,6 +328,33 @@ class SubmissionTests(ApplicationBase):
         self.assertEqual(resp.status_code, 200, resp.data)
         self.assertEqual(Candidate.objects.get(email='asha.rao@apply.test').application.answers['shift'], 'Night')
 
+    def test_multiselect_field(self):
+        with self.assertRaises(svc.ApplicationError):
+            svc.clean_form_fields(svc.default_form_fields() + [
+                {'key': 'skills', 'label': 'Skills', 'type': 'multiselect', 'options': []}])
+        self.form.fields = self.form.fields + [{'key': 'skills', 'label': 'Technical skills', 'type': 'multiselect',
+                                                'options': ['Java', 'Python', 'React'], 'required': True,
+                                                'visible': True}]
+        self.form.save()
+        svc.publish_form(self.form, self.admin)
+        published = next(f for f in self.fetch().data['data']['form']['fields'] if f['key'] == 'skills')
+        self.assertEqual((published['type'], published['options']), ('multiselect', ['Java', 'Python', 'React']))
+
+        for bad in ([], None, 'Java', ['Java', 'Cobol'], ['Java', 3]):
+            with self.subTest(bad=bad):
+                resp = self.submit(self.answers(skills=bad))
+                self.assertEqual(resp.status_code, 400, resp.data)
+                self.assertEqual(resp.data['data']['field'], 'skills')
+        self.assertFalse(Candidate.objects.filter(email='asha.rao@apply.test').exists())
+
+        resp = self.submit(self.answers(skills=['React', 'Java', 'React']))
+        self.assertEqual(resp.status_code, 200, resp.data)
+        cand = Candidate.objects.get(email='asha.rao@apply.test')
+        self.assertEqual(cand.application.answers['skills'], ['Java', 'React'])   # form order, no repeats
+        shown = self.api(self.hr_north).get(reverse('candidate-application', args=[cand.pk])).data['data']['answers']
+        self.assertIn({'key': 'skills', 'label': 'Technical skills', 'type': 'multiselect', 'value': 'Java, React'},
+                      shown)
+
     def test_resume_type_size_and_content_checks(self):
         bad = [
             SimpleUploadedFile('cv.exe', b'MZ' + b'\x00' * 50),

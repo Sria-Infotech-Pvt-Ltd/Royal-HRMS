@@ -3,12 +3,12 @@
 // Renders an application form's fields. Used by the public /apply page and by
 // the HR preview, so HR sees exactly what candidates see.
 
-import type { Answers, PublicField } from "@/lib/applicationForms";
+import type { Answers, AnswerValue, PublicField } from "@/lib/applicationForms";
 
 interface Props {
   fields:     PublicField[];
   answers:    Answers;
-  onChange:   (key: string, value: string | boolean) => void;
+  onChange:   (key: string, value: AnswerValue) => void;
   resume:     File | null;
   onResume:   (file: File | null) => void;
   errors:     Record<string, string>;
@@ -56,6 +56,30 @@ export default function ApplicationFormFields({
               </label>
               {help}{errorMsg}
             </div>
+          );
+        }
+
+        if (f.type === "multiselect") {
+          const chosen = Array.isArray(value) ? value : [];
+          const toggle = (option: string, on: boolean) =>
+            onChange(f.key, f.options.filter(o => (o === option ? on : chosen.includes(o))));
+          return (
+            <fieldset key={f.key} className="field-group" style={{ marginBottom: 14, border: 0, padding: 0 }}
+              aria-invalid={!!err} aria-describedby={describedBy}>
+              <legend className="field-label">
+                {f.label}{f.required && <span style={{ color: "var(--error)" }}> *</span>}
+              </legend>
+              <div style={{ display: "flex", flexWrap: "wrap", gap: "6px 16px" }}>
+                {f.options.map((o, n) => (
+                  <label key={o} htmlFor={`${id}-${n}`} style={{ display: "flex", gap: 6, alignItems: "center", cursor: "pointer" }}>
+                    <input id={`${id}-${n}`} type="checkbox" checked={chosen.includes(o)} disabled={disabled}
+                      onChange={e => toggle(o, e.target.checked)} />
+                    <span>{o}</span>
+                  </label>
+                ))}
+              </div>
+              {help}{errorMsg}
+            </fieldset>
           );
         }
 
