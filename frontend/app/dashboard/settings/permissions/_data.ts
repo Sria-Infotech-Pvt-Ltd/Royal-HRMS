@@ -69,6 +69,26 @@ export function permCellClass(hasPerms: boolean): string {
   return hasPerms ? "badge badge-success" : "badge badge-neutral";
 }
 
+/** Display labels for specific permissions (codename → label). Labels only: the
+ *  permission keys and their authorization stay as they are. */
+const PERMISSION_LABELS: Record<string, string> = {
+  // Lets HR / permitted users initiate an employee termination (not a role termination).
+  "separation.terminate": "Initiate Employee Termination",
+};
+
+/** The specific label of a permission, if one is defined. */
+export function specificPermissionLabel(module: string, action: string): string | undefined {
+  return PERMISSION_LABELS[`${module}.${action}`];
+}
+
+/** Label for a permission action: a specific label when defined, else the action capitalised. */
+export function actionDisplayName(module: string, action: string): string {
+  const specific = specificPermissionLabel(module, action);
+  if (specific) return specific;
+  if (action === "view_all") return "View all (company-wide)";
+  return action.charAt(0).toUpperCase() + action.slice(1);
+}
+
 /** Module display name capitalised */
 export function moduleDisplayName(module: string): string {
   const overrides: Record<string, string> = {

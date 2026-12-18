@@ -8,7 +8,7 @@ import { usePermission } from "@/hooks/usePermission";
 import AddRoleModal  from "./_components/AddRoleModal";
 import EditRoleModal from "./_components/EditRoleModal";
 import {
-  actionsForModule, moduleDisplayName, slugifyName,
+  actionsForModule, moduleDisplayName, slugifyName, specificPermissionLabel,
   type ApiRole, type PermissionsMap, type RoleForm,
 } from "./_data";
 
@@ -337,7 +337,9 @@ export default function RolesPermissionsPage() {
                           ) : (
                             <div style={{ display: "flex", flexWrap: "wrap", gap: 3, justifyContent: "center" }}>
                               {actions.map(a => (
-                                <span key={a} className="badge badge-info" style={{ fontSize: 10 }}>{a}</span>
+                                <span key={a} className="badge badge-info" style={{ fontSize: 10 }}>
+                                  {specificPermissionLabel(module, a) ?? a}
+                                </span>
                               ))}
                             </div>
                           )}

@@ -2,7 +2,7 @@
 
 import { useRef } from "react";
 import {
-  moduleDisplayName, PERMISSION_PRESETS,
+  actionDisplayName, moduleDisplayName, PERMISSION_PRESETS,
   type PermissionsMap, type RoleForm, type RoleFormErrors,
 } from "../_data";
 
@@ -269,7 +269,7 @@ function ModuleBlock({
               checked={selectedCodenames.includes(perm.codename)}
               onChange={() => onToggleCodename(perm.codename)}
             />
-            {perm.action === "view_all" ? "View all (company-wide)" : perm.action.charAt(0).toUpperCase() + perm.action.slice(1)}
+            {actionDisplayName(module, perm.action)}
           </label>
         ))}
       </div>
