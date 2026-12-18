@@ -62,6 +62,7 @@ _PAYSLIP_FIELDS = [
     'pt_deduction', 'lwf_employee', 'lwf_employer', 'adjustments_earning',
     'adjustments_deduction', 'total_deductions', 'net_pay', 'status',
     'earned_components', 'monthly_gross', 'earned_gross', 'earned_ctc', 'final_payable',
+    'pa_withheld', 'pa_released',
     'template', 'adjustment_items', 'identity_snapshot',
 ]
 
@@ -120,6 +121,7 @@ def _compute_employee_payslip(
     total_working_days, lop_days=Decimal('0'), cycle_month=None,
     esi_covered_earlier_this_period=False, salary_days=None, not_employed_days=None,
     lop_deduction_enabled=True, proration_method=None, earned_rounding=None,
+    pf_wages_on=None, pf_rounding=None, withhold_pa=False, pa_release=Decimal('0'),
 ) -> dict:
     """
     Pure calculation for one employee — byte-identical formulas to the
@@ -210,13 +212,22 @@ def _compute_employee_payslip(
         # i.e. every allowance except HRA counts, not just basic. Opt-in
         # per branch via BranchPayrollConfig.pf_wage_basis — see that
         # field's help_text for why this isn't just silently switched over.
-        if pf_wage_basis == BranchPayrollConfig.PF_WAGE_BASIC_PLUS_ALLOWANCES:
+        if pf_wages_on == BranchPayrollConfig.PF_WAGES_EARNED:
+            # Earned wages: the same components, as earned for the pay days.
+            if pf_wage_basis == BranchPayrollConfig.PF_WAGE_BASIC_PLUS_ALLOWANCES:
+                uncapped_pf_wage = sum((r['earned'] for r in rows if r['role'] != SalaryComponent.ROLE_HRA),
+                                       Decimal('0'))
+            else:
+                uncapped_pf_wage = sum((r['earned'] for r in rows if r['role'] == SalaryComponent.ROLE_BASIC),
+                                       Decimal('0'))
+        elif pf_wage_basis == BranchPayrollConfig.PF_WAGE_BASIC_PLUS_ALLOWANCES:
             uncapped_pf_wage = basic + special_allowance + other_earnings_total
         else:
             uncapped_pf_wage = basic
         pf_wage_base = min(uncapped_pf_wage, pf_ceiling)
-        pf_employee = pf_wage_base * pf_emp_rate / 100
-        pf_employer = pf_wage_base * pf_er_rate  / 100
+        # PF rounding: none (default) keeps the paisa amounts as before.
+        pf_employee = earned_salary.round_earned(pf_wage_base * pf_emp_rate / 100, pf_rounding)
+        pf_employer = earned_salary.round_earned(pf_wage_base * pf_er_rate / 100, pf_rounding)
 
     # ESI, PT, LWF: from the branch's state statutory config
     esi_employee = Decimal('0')
@@ -286,6 +297,15 @@ def _compute_employee_payslip(
     )
     net_pay = gross_earnings - total_deductions
 
+    # Final Payable = Net Pay - Performance Allowance withheld + released. The earned
+    # PA (component role, prorated like every component) stays in gross and Net Pay.
+    # Withholding never takes Final Payable below 0: it is reduced to what is payable.
+    pa_released = m(pa_release or 0)
+    pa_earned = sum((r['earned'] for r in rows if r['role'] == SalaryComponent.ROLE_PERFORMANCE_ALLOWANCE),
+                    Decimal('0.00'))
+    pa_withheld = m(pa_earned) if withhold_pa else Decimal('0.00')
+    pa_withheld = max(min(pa_withheld, net_pay + pa_released), Decimal('0.00'))
+
     return {
         'salary_structure':      structure,
         'annual_ctc':            salary_config.annual_ctc,
@@ -319,7 +339,9 @@ def _compute_employee_payslip(
         # Earned salary + employer PF / ESI / LWF. One-time bonus, reimbursements,
         # additions and arrears are shown separately (not in Earned CTC).
         'earned_ctc':            earned_gross + pf_employer + esi_employer + lwf_employer,
-        'final_payable':         net_pay,       # no withholding: the amount paid is Net Pay
+        'final_payable':         net_pay - pa_withheld + pa_released,
+        'pa_withheld':           pa_withheld,
+        'pa_released':           pa_released,
         'status':                EmployeePayslip.STATUS_DRAFT,
     }
 
@@ -836,6 +858,10 @@ def _run_payroll_processing(cycle: PayrollCycle, selected_employee_codes=None) -
     attendance = CycleAttendance(cycle, employees, default_working_days)
     from apps.payroll.services_payroll_days import overrides_by_employee, resolve_override
     overrides = overrides_by_employee(cycle)
+    # Performance Allowance balances from finalised payslips (this cycle excluded, so
+    # Recompute never counts its own withholding / release).
+    from apps.payroll import services_pa_withholding as pa_ledger
+    pa_balances = pa_ledger.balances(employee_ids, exclude_cycle=cycle)
 
     # ── Per-distinct-structure / per-distinct-state caches ──────────────────
     # (was: structure.components.filter(...) and StatutoryConfig.objects.filter(...)
@@ -906,6 +932,16 @@ def _run_payroll_processing(cycle: PayrollCycle, selected_employee_codes=None) -
         lop_on = getattr(branch_config, 'lop_deduction_enabled', True) is not False
         method = getattr(branch_config, 'proration_method', '') or BranchPayrollConfig.PRORATION_GROSS_LOP
         rounding = getattr(branch_config, 'earned_rounding', '') or BranchPayrollConfig.ROUND_NONE
+        pf_wages_on = getattr(branch_config, 'pf_wages_on', '') or BranchPayrollConfig.PF_WAGES_MONTHLY
+        pf_rounding = getattr(branch_config, 'pf_rounding', '') or BranchPayrollConfig.ROUND_NONE
+        withhold_pa = getattr(branch_config, 'withhold_performance_allowance', False) is True
+        # PA releases entered for this month: paid only from the outstanding balance.
+        pa_outstanding = pa_balances.get(employee.id, {}).get('outstanding', pa_ledger.ZERO)
+        pa_release = sum((a.amount for a in adjustments if a.type == PayrollAdjustment.PA_RELEASE), pa_ledger.ZERO)
+        if pa_release > pa_outstanding:
+            skipped.append(f'{employee.full_name} (Performance Allowance release ₹{pa_release} is more than '
+                           f'the outstanding balance ₹{pa_outstanding})')
+            continue
         computed[employee.id] = _compute_employee_payslip(
             salary_config, components, branch_config, statutory, adjustments, structure,
             lop_days=emp_lop,
@@ -916,7 +952,14 @@ def _run_payroll_processing(cycle: PayrollCycle, selected_employee_codes=None) -
             not_employed_days=not_employed_days,
             lop_deduction_enabled=lop_on,
             proration_method=method, earned_rounding=rounding,
+            pf_wages_on=pf_wages_on, pf_rounding=pf_rounding, withhold_pa=withhold_pa, pa_release=pa_release,
         )
+        fields = computed[employee.id]
+        rule_snapshot.update({
+            'pf_wages_on': pf_wages_on, 'pf_rounding': pf_rounding, 'pa_withholding': withhold_pa,
+            'pa_outstanding_before': str(pa_outstanding),
+            'pa_outstanding_after': str(pa_outstanding + fields['pa_withheld'] - fields['pa_released']),
+        })
         computed[employee.id].update(_payslip_copies(
             employee, branch_config, adjustments, company_header, company_template,
         ))
@@ -1112,7 +1155,9 @@ def recompute_payslip_totals(payslip) -> None:
         + _paise_sum((payslip.other_deductions or {}).values())
     )
     payslip.net_pay = payslip.gross_earnings - payslip.total_deductions
-    payslip.final_payable = payslip.net_pay          # no withholding yet
+    # Final Payable = Net Pay - PA withheld + PA released (kept as calculated; reimbursements
+    # and bonus only raise Net Pay, so it never goes below 0 here).
+    payslip.final_payable = payslip.net_pay - paise(payslip.pa_withheld or 0) + paise(payslip.pa_released or 0)
 
 
 def payslip_component_wise(payslip) -> bool:
@@ -1159,8 +1204,11 @@ def _payslip_copies(employee, branch_config, adjustments, company_header, compan
     template = (branch_config.payslip_template if branch_config is not None else '') or company_template
     return {
         'template': template,
+        # Additions / deductions / arrears behind Net Pay. PA releases are not part of
+        # Net Pay: they are shown as the payslip's pa_released.
         'adjustment_items': [
             {'type': a.type, 'label': a.label, 'amount': str(a.amount)} for a in adjustments
+            if a.type != PayrollAdjustment.PA_RELEASE
         ],
         'identity_snapshot': {
             'employee_name': employee.full_name,

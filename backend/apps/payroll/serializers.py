@@ -250,6 +250,9 @@ class BranchPayrollConfigSerializer(serializers.ModelSerializer):
             'lop_deduction_enabled',
             'proration_method',
             'earned_rounding',
+            'pf_wages_on',
+            'pf_rounding',
+            'withhold_performance_allowance',
             'created_at',
             'updated_at',
         ]
@@ -430,6 +433,8 @@ class EmployeePayslipSerializer(serializers.ModelSerializer):
     day_breakdown = serializers.SerializerMethodField()
     # What is paid: Final Payable, or Net Pay on payslips from before it existed.
     amount_payable = serializers.SerializerMethodField()
+    # Performance Allowance balance after this payslip (finalised months + this one).
+    pa_outstanding = serializers.SerializerMethodField()
     proration_method = serializers.SerializerMethodField()
     # The access-checked download path (never the private file's own link); None for drafts.
     payslip_pdf = serializers.SerializerMethodField()
@@ -507,6 +512,9 @@ class EmployeePayslipSerializer(serializers.ModelSerializer):
             'earned_gross',
             'earned_ctc',
             'final_payable',
+            'pa_withheld',
+            'pa_released',
+            'pa_outstanding',
             'amount_payable',
             'proration_method',
             'status',
@@ -525,6 +533,7 @@ class EmployeePayslipSerializer(serializers.ModelSerializer):
             'status', 'payslip_pdf', 'sent_at', 'query_deadline', 'paid_at',
             'open_query_count', 'created_at', 'updated_at', 'adjustment_items',
             'earned_components', 'monthly_gross', 'earned_gross', 'earned_ctc', 'final_payable',
+            'pa_withheld', 'pa_released',
         ]
 
     def _identity(self, obj, key, live):
@@ -574,6 +583,9 @@ class EmployeePayslipSerializer(serializers.ModelSerializer):
     def get_amount_payable(self, obj):
         from apps.payroll.views.cycles import payslip_amount_payable
         return str(payslip_amount_payable(obj))
+
+    def get_pa_outstanding(self, obj):
+        return (obj.identity_snapshot or {}).get('pa_outstanding_after')
 
     def get_proration_method(self, obj):
         return (obj.identity_snapshot or {}).get('proration_method') or BranchPayrollConfig.PRORATION_GROSS_LOP

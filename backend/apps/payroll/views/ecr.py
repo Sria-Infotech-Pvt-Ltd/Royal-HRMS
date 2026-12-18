@@ -581,6 +581,11 @@ def register_columns(payslips) -> list:
         ('Employee Deductions', 'Other Deductions (Adjustments)', 'money', lambda p: _dec(p.adjustments_deduction)),
         ('Employee Deductions', 'Total Deductions', 'money', lambda p: _dec(p.total_deductions)),
         ('Net', 'Net Payable', 'money', lambda p: _dec(p.net_pay)),
+        # Performance Allowance withheld from / released into Final Payable, and the balance after.
+        ('Net', 'PA Withheld', 'money', lambda p: _dec(p.pa_withheld)),
+        ('Net', 'PA Released', 'money', lambda p: _dec(p.pa_released)),
+        ('Net', 'PA Outstanding', 'money',
+         lambda p: _dec((p.identity_snapshot or {}).get('pa_outstanding_after'))),
         # Amount paid (bank transfer): Final Payable; Net Pay on payslips from before it existed.
         ('Net', 'Final Payable', 'money', lambda p: _dec(payslip_amount_payable(p))),
         ('Employer Contributions (not deducted)', 'PF (Employer)', 'money', lambda p: _dec(p.pf_employer)),
@@ -926,6 +931,21 @@ def _wage_slip_model(slip) -> dict:
         'net': _num(slip.get('net_pay'))}}
 
 
+def _pa_lines(slip) -> list:
+    """[(label, amount)] for Performance Allowance withheld / released and the Final
+    Payable — only when the payslip withheld or released any (otherwise Net Pay is paid)."""
+    withheld, released = _num(slip.get('pa_withheld')), _num(slip.get('pa_released'))
+    if not withheld and not released:
+        return []
+    lines = []
+    if withheld:
+        lines.append(('Less: Performance Allowance withheld', -withheld))
+    if released:
+        lines.append(('Add: Performance Allowance released', released))
+    lines.append(('FINAL PAYABLE', _num(slip.get('amount_payable'))))
+    return lines
+
+
 def _wage_slip_title(cycle_start: str, cycle_end: str) -> str:
     import calendar
     import datetime
@@ -1116,6 +1136,14 @@ def _standard_story(slip, header, company):
                              ('LEFTPADDING', (0, 0), (-1, -1), 14), ('RIGHTPADDING', (0, 0), (-1, -1), 14),
                              ('TOPPADDING', (0, 0), (-1, -1), 10), ('BOTTOMPADDING', (0, 0), (-1, -1), 10)]))
     story += [net, Spacer(1, 5 * mm)]
+    pa = _pa_lines(slip)
+    if pa:                                               # Net Salary -> Final Payable (amount transferred)
+        t = Table([[P('PERFORMANCE ALLOWANCE', 7.5, _PS_INFO, bold), '']]
+                  + [[P(l, 8.5, _PS_VARIANT if i < len(pa) - 1 else '#1b1f2a', bold if i == len(pa) - 1 else None),
+                      P(_inr(a), 8.5, '#1b1f2a', bold, 2)] for i, (l, a) in enumerate(pa)],
+                  colWidths=[W * 0.7, W * 0.3])
+        t.setStyle(TableStyle([('BACKGROUND', (0, 0), (-1, 0), C(_PS_INFO_C)), ('BOX', (0, 0), (-1, -1), 0.5, C(_PS_INFO_C))]))
+        story += [t, Spacer(1, 5 * mm)]
     foot = 'This is a computer-generated payslip and does not require a signature.'
     phone = getattr(company, 'official_phone', '') if company else ''
     if phone:
@@ -1190,10 +1218,13 @@ def _wage_slip_story(slip, header, stamp_bytes):
     grid.append([P('TOTAL GROSS', 8.5, bold), P(amt(t['actual']), 8.5, bold, 2), P(amt(t['earned']), 8.5, bold, 2),
                  P('TOTAL DEDUCTION', 8.5, bold), P(amt(t['deductions']), 8.5, bold, 2)])
     grid.append([P('NET SALARY PAY', 8.5, bold), P(amt(t['net']), 8.5, bold, 2), '', '', ''])
+    net_row = len(grid) - 1
+    for label, value in _pa_lines(slip):                 # Net Pay -> Final Payable (PA withheld / released)
+        grid.append([P(label, 8.5, bold), P(amt(value), 8.5, bold, 2), '', '', ''])
     gt = Table(grid, colWidths=[W * 0.25, W * 0.17, W * 0.17, W * 0.24, W * 0.17])
-    last = len(grid) - 1
+    spans = [s for r in range(net_row, len(grid)) for s in (('SPAN', (1, r), (2, r)), ('SPAN', (3, r), (4, r)))]
     gt.setStyle(TableStyle([('GRID', (0, 0), (-1, -1), 0.6, C('#222222')), ('BACKGROUND', (0, 0), (-1, 0), C('#b4c6e7')),
-                            ('SPAN', (3, 0), (4, 0)), ('SPAN', (1, last), (2, last)), ('SPAN', (3, last), (4, last))]))
+                            ('SPAN', (3, 0), (4, 0)), *spans]))
     story += [gt, Spacer(1, 8 * mm)]
 
     stamp = _image(stamp_bytes, 40 * mm, 24 * mm) if stamp_bytes else None

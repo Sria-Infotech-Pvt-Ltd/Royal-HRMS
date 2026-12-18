@@ -14,7 +14,7 @@ interface Adjustment {
   employee_name: string;
   employee_code: string;
   month: string;
-  type: "addition" | "deduction" | "arrear";
+  type: "addition" | "deduction" | "arrear" | "pa_release";
   label: string;
   amount: string;
   created_by_name: string;
@@ -32,8 +32,12 @@ interface AdjustmentListResponse {
 }
 
 const MONTHS = ["January","February","March","April","May","June","July","August","September","October","November","December"];
-const TYPE_LABELS: Record<string, string> = { addition: "Addition", deduction: "Deduction", arrear: "Arrear" };
-const TYPE_BADGE: Record<string, string> = { addition: "badge-success", deduction: "badge-error", arrear: "badge-warning" };
+const TYPE_LABELS: Record<string, string> = {
+  addition: "Addition", deduction: "Deduction", arrear: "Arrear", pa_release: "Performance Allowance release",
+};
+const TYPE_BADGE: Record<string, string> = {
+  addition: "badge-success", deduction: "badge-error", arrear: "badge-warning", pa_release: "badge-info",
+};
 const PAGE_SIZE = 10;
 
 function monthParam(month: string, year: string) {
@@ -370,7 +374,14 @@ function AddAdjustmentModal({ month, saving, error, onClose, onSave }: AddModalP
           <option value="addition">Addition</option>
           <option value="deduction">Deduction</option>
           <option value="arrear">Arrear</option>
+          <option value="pa_release">Performance Allowance release</option>
         </select>
+        {form.type === "pa_release" && (
+          <span style={{ display: "block", fontSize: 12, marginTop: 4, color: "var(--on-variant)" }}>
+            Paid with this month&apos;s payroll into Final Payable (not Net Pay), from the employee&apos;s withheld
+            Performance Allowance balance only.
+          </span>
+        )}
       </div>
 
       <div className="field-group mb-16">

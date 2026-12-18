@@ -705,6 +705,23 @@ class ClientWorkbookParityTests(ParityFixture):
         basis = os.environ.get('PAYROLL_PARITY_SALARY_DAYS')
         if basis:
             BranchPayrollConfig.objects.filter(branch=branch).update(salary_days_basis=basis)
+        # PAYROLL_PARITY_PF_WAGES=earned / PAYROLL_PARITY_PF_ROUNDING=up: PF on the earned wages,
+        # rounded as given. PAYROLL_PARITY_WITHHOLD_PA=1: Performance Allowance withheld (role).
+        extra = {k: os.environ[e] for k, e in (('pf_wages_on', 'PAYROLL_PARITY_PF_WAGES'),
+                                              ('pf_rounding', 'PAYROLL_PARITY_PF_ROUNDING')) if os.environ.get(e)}
+        if os.environ.get('PAYROLL_PARITY_WITHHOLD_PA'):
+            extra['withhold_performance_allowance'] = True
+        if extra:
+            BranchPayrollConfig.objects.filter(branch=branch).update(**extra)
+
+    def pa_role_mode(self, employees):
+        """PAYROLL_PARITY_WITHHOLD_PA=1: the Performance Allowance components get the PA role
+        (as HR's per-employee revision mapping would), test database only."""
+        if os.environ.get('PAYROLL_PARITY_WITHHOLD_PA'):
+            from apps.payroll.models import EmployeeSalaryComponent, SalaryComponent
+            EmployeeSalaryComponent.objects.filter(
+                salary_config__employee__in=employees, name='Performance Allowance',
+            ).update(role=SalaryComponent.ROLE_PERFORMANCE_ALLOWANCE)
 
     def test_it_team_workbook(self):
         import openpyxl
@@ -755,6 +772,7 @@ class ClientWorkbookParityTests(ParityFixture):
                 self.adjust(e, NOV[0], PayrollAdjustment.DEDUCTION, 'Advance', _num(g('U')))
             rows.append((ref, r, e, esi_off, notes))
             employees[ref] = e
+        self.pa_role_mode(list(employees.values()))
         cycle = self.process(NOV, self.it_branch)
         if os.environ.get('PAYROLL_PARITY_APPLY_EXCEL_NCP'):
             # Payroll Days (Phase 2): where attendance gives a different LOP from the sheet's NCP,
@@ -781,7 +799,7 @@ class ClientWorkbookParityTests(ParityFixture):
             p = self.slip(cycle, e)
             self.check_totals(p, 'IT Team', ref)
             self.assertEqual(D(str(register[ref]['Net Payable'])).quantize(CENT), p.net_pay)
-            self.assertEqual(transfer[e.pk], p.net_pay)
+            self.assertEqual(transfer[e.pk], payslip_amount_payable(p))     # the bank transfer pays Final Payable
             excel_ncp = _num(g('H'))
             expected = {'Earned Basic': g('N'), 'Earned HRA': g('O'), 'Earned Bonus': g('P') if _num(g('L')) else None,
                         'Earned Performance Allowance': g('Q') if _num(g('K')) else None, 'Earned Gross': g('R'),

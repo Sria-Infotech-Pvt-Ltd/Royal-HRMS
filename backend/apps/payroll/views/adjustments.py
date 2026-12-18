@@ -2,6 +2,7 @@ import logging
 from datetime import date
 from decimal import Decimal
 
+from django.db import transaction
 from django.db.models import Q, Sum
 from django.shortcuts import get_object_or_404
 from rest_framework.views import APIView
@@ -141,7 +142,23 @@ class PayrollAdjustmentListCreateView(APIView):
         employee = serializer.validated_data['employee']
         if (branch is not None or problem) and not (employee.branch and salary_employee_in_scope(request.user, employee)):
             return error('You can only add adjustments for employees in your payroll branches.', http_status=403)
-        adjustment = serializer.save(created_by=request.user)
+        if serializer.validated_data.get('type') == PayrollAdjustment.PA_RELEASE:
+            # Performance Allowance release: only from the outstanding balance, less releases
+            # already entered (one amount is never released twice). Paid through the month's
+            # payroll run — its approvals, review, dispatch and bank transfer.
+            from apps.payroll.services_pa_withholding import release_problem
+            with transaction.atomic():
+                User.objects.select_for_update().filter(pk=employee.pk).first()   # one release check at a time
+                problem = release_problem(employee.id, serializer.validated_data.get('amount'),
+                                          serializer.validated_data.get('month'))
+                if problem:
+                    return error(problem)
+                adjustment = serializer.save(created_by=request.user)
+            log_change(request, 'payroll_pa_release_added', adjustment.pk, None, {
+                'employee_id': employee.employee_id, 'month': adjustment.month.strftime('%Y-%m'),
+                'amount': str(adjustment.amount), 'label': adjustment.label})
+        else:
+            adjustment = serializer.save(created_by=request.user)
         logger.info('PayrollAdjustment %s created by %s', adjustment.id, request.user.email)
         return success('Adjustment added.', PayrollAdjustmentSerializer(adjustment).data, http_status=201)
 
@@ -158,6 +175,10 @@ class PayrollAdjustmentDeleteView(APIView):
         if problem:
             return problem
         adjustment = get_object_or_404(qs, pk=pk)
+        if adjustment.type == PayrollAdjustment.PA_RELEASE:
+            log_change(request, 'payroll_pa_release_removed', adjustment.pk, {
+                'employee_id': adjustment.employee.employee_id, 'month': adjustment.month.strftime('%Y-%m'),
+                'amount': str(adjustment.amount), 'label': adjustment.label}, None)
         adjustment.delete()
         logger.info('PayrollAdjustment %s deleted by %s', pk, request.user.email)
         return success('Adjustment deleted.')

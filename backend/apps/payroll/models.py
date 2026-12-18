@@ -267,8 +267,9 @@ class SalaryComponent(models.Model):
     ROLE_SPECIAL_ALLOWANCE = 'special_allowance'
     ROLE_OTHER = 'other'
     # Performance Allowance: identifies the component by configuration, not by its
-    # name. Calculated, prorated and reported exactly like Other (by its own name);
-    # nothing is withheld because of this role.
+    # name. Calculated, prorated and reported exactly like Other (by its own name).
+    # Withheld from Final Payable only where the branch turns on
+    # BranchPayrollConfig.withhold_performance_allowance (off by default).
     ROLE_PERFORMANCE_ALLOWANCE = 'performance'
     ROLE_CHOICES = [
         (ROLE_BASIC, 'Basic'),
@@ -416,6 +417,24 @@ class BranchPayrollConfig(models.Model):
         (ROUND_DOWN, 'Round down'),
     ]
     earned_rounding = models.CharField(max_length=10, choices=ROUNDING_CHOICES, default=ROUND_NONE)
+
+    # PF wages: the monthly amounts (existing behaviour, the default) or the amounts
+    # earned for the pay days (after LOP / days not employed). pf_wage_basis still
+    # decides which components count; the PF ceiling and rates apply either way.
+    PF_WAGES_MONTHLY = 'monthly'
+    PF_WAGES_EARNED = 'earned'
+    PF_WAGES_CHOICES = [
+        (PF_WAGES_MONTHLY, 'Monthly wages'),
+        (PF_WAGES_EARNED, 'Earned wages (for the pay days)'),
+    ]
+    pf_wages_on = models.CharField(max_length=10, choices=PF_WAGES_CHOICES, default=PF_WAGES_MONTHLY)
+    # Whole-rupee rounding of the PF amounts (none = to the paisa, as before).
+    pf_rounding = models.CharField(max_length=10, choices=ROUNDING_CHOICES, default=ROUND_NONE)
+
+    # Withhold the earned Performance Allowance (component role) from Final Payable.
+    # Net Pay, gross and statutory amounts are unchanged; the amount is kept as the
+    # employee's outstanding balance until released (PayrollAdjustment PA release).
+    withhold_performance_allowance = models.BooleanField(default=False)
 
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
@@ -763,7 +782,13 @@ class EmployeePayslip(models.Model):
     # bonus, additions and arrears — shown separately).
     earned_ctc = models.DecimalField(max_digits=10, decimal_places=2, null=True, blank=True)
     # Amount paid to the employee. Null on older payslips: Net Pay applies (a saved 0 is 0).
+    # Final Payable = Net Pay - PA withheld + PA released.
     final_payable = models.DecimalField(max_digits=10, decimal_places=2, null=True, blank=True)
+    # Performance Allowance withheld from / released into this payslip's Final Payable
+    # (null on payslips computed before these existed). Balances are derived from
+    # finalised payslips only, so Recompute of a draft never counts an amount twice.
+    pa_withheld = models.DecimalField(max_digits=10, decimal_places=2, null=True, blank=True)
+    pa_released = models.DecimalField(max_digits=10, decimal_places=2, null=True, blank=True)
 
     # Saved at processing so the payslip keeps its original look and details
     # after later changes. Blank / empty on payslips processed before these
@@ -937,10 +962,15 @@ class PayrollAdjustment(models.Model):
     ADDITION  = 'addition'
     DEDUCTION = 'deduction'
     ARREAR    = 'arrear'
+    # Release of withheld Performance Allowance: added to Final Payable only (not to
+    # gross / Net Pay; its statutory treatment awaits confirmation). Limited to the
+    # employee's outstanding balance (services_pa_withholding).
+    PA_RELEASE = 'pa_release'
     TYPE_CHOICES = [
         (ADDITION,  'Addition'),
         (DEDUCTION, 'Deduction'),
         (ARREAR,    'Arrear'),
+        (PA_RELEASE, 'Performance Allowance release'),
     ]
 
     id       = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)

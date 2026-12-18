@@ -5,7 +5,7 @@
 // only; nothing is recalculated here. Zero amounts are hidden from the
 // breakdown rows (as before) but totals always show, including ₹0.
 
-import { additionsOutsideGross, adjustmentRows, earnedRows, paidDays, type AdjustmentItem, type PayslipDayBreakdown, type SavedEarnedComponent } from "@/lib/payslipLayout";
+import { additionsOutsideGross, adjustmentRows, amountPayable, earnedRows, paidDays, type AdjustmentItem, type PayslipDayBreakdown, type SavedEarnedComponent } from "@/lib/payslipLayout";
 
 export interface PayslipDocData {
   cycle_start: string;
@@ -40,6 +40,11 @@ export interface PayslipDocData {
   /** Component-wise earned salary: earned amounts saved per component (no LOP line). */
   earned_components?: SavedEarnedComponent[];
   proration_method?: string;
+  /** Performance Allowance withholding (branch option): Final = Net − withheld + released. */
+  pa_withheld?: string | null;
+  pa_released?: string | null;
+  final_payable?: string | null;
+  amount_payable?: string;
 }
 
 export interface PayslipCompany {
@@ -103,6 +108,10 @@ export default function PayslipDocument({
   const reimb  = Number(slip.reimbursements  ?? 0);
   const lopAmt = Number(slip.lop_deduction   ?? 0);
   const lopDays = Number(slip.lop_days ?? 0);
+  const paWithheld = Number(slip.pa_withheld ?? 0);
+  const paReleased = Number(slip.pa_released ?? 0);
+  const paApplies = paWithheld > 0 || paReleased > 0;
+  const finalPay = amountPayable(slip);
   // Shown only when the LOP divisor isn't the working days (the original basis).
   const lopBasis = slip.salary_days_basis === "calendar_days" ? `${slip.salary_days} calendar days`
     : slip.salary_days_basis === "fixed_30" ? "30 days"
@@ -297,9 +306,26 @@ export default function PayslipDocument({
           </div>
           <div className="text-right">
             <div className="font-extrabold text-white tracking-tight whitespace-nowrap" style={{ fontSize: "clamp(1.75rem, 5vw, 2.25rem)", lineHeight: 1.1, fontVariantNumeric: "tabular-nums" }}>{INR(net)}</div>
-            <div className="text-xs mt-1" style={{ color: "rgba(255,255,255,0.75)" }}>In Hand</div>
+            <div className="text-xs mt-1" style={{ color: "rgba(255,255,255,0.75)" }}>{paApplies ? "Net Pay" : "In Hand"}</div>
           </div>
         </div>
+        {paApplies && (
+          <div className="px-6 pb-4 text-xs text-white" style={{ fontVariantNumeric: "tabular-nums" }}>
+            {paWithheld > 0 && (
+              <div className="flex justify-between gap-3 py-1" style={{ borderTop: "1px solid rgba(255,255,255,0.25)" }}>
+                <span>Less: Performance Allowance withheld</span><span>− {INR(paWithheld)}</span>
+              </div>
+            )}
+            {paReleased > 0 && (
+              <div className="flex justify-between gap-3 py-1" style={{ borderTop: "1px solid rgba(255,255,255,0.25)" }}>
+                <span>Add: Performance Allowance released</span><span>+ {INR(paReleased)}</span>
+              </div>
+            )}
+            <div className="flex justify-between gap-3 py-1 font-extrabold text-sm" style={{ borderTop: "1px solid rgba(255,255,255,0.25)" }}>
+              <span>Final Payable (In Hand)</span><span>{INR(finalPay)}</span>
+            </div>
+          </div>
+        )}
         <div className="h-1.5 flex">
           <div style={{ background: "rgba(255,255,255,0.3)", width: `${gross + ded > 0 ? Math.round((gross / (gross + ded)) * 100) : 50}%` }} />
           <div className="flex-1" style={{ background: "var(--error)", opacity: 0.6 }} />

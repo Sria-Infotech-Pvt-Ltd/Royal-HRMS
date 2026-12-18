@@ -5,8 +5,8 @@ import { useFetch } from "@/hooks/useFetch";
 import clientApi from "@/lib/clientApi";
 import { API } from "@/lib/api/endpoints";
 import {
-  EARNED_ROUNDING_LABELS, PRORATION_METHOD_LABELS, SALARY_DAYS_BASIS_LABELS, type BranchPayrollConfig, type EarnedRounding,
-  type ProrationMethod, type SalaryDaysBasis, type SalaryStructureListItem,
+  EARNED_ROUNDING_LABELS, PF_WAGES_ON_LABELS, PRORATION_METHOD_LABELS, SALARY_DAYS_BASIS_LABELS, type BranchPayrollConfig,
+  type EarnedRounding, type PfWagesOn, type ProrationMethod, type SalaryDaysBasis, type SalaryStructureListItem,
 } from "@/types/payroll";
 
 interface BranchOption { id: string; branch_name: string; branch_code: string; state_name: string; }
@@ -269,6 +269,34 @@ export default function BranchConfigTab() {
                     />
                   </div>
                 )}
+                {(current.pf_applicable ?? true) && (
+                  <div className="grid grid-cols-2 gap-3 mt-3">
+                    <div>
+                      <label className="text-[12px]" style={{ color: "var(--on-variant)" }}>PF calculated on</label>
+                      <select className="field-input" aria-label="PF wages" value={current.pf_wages_on ?? "monthly"}
+                        onChange={e => set("pf_wages_on", e.target.value as PfWagesOn)}>
+                        {(Object.keys(PF_WAGES_ON_LABELS) as PfWagesOn[]).map(k => (
+                          <option key={k} value={k}>{PF_WAGES_ON_LABELS[k]}{k === "monthly" ? " (default)" : ""}</option>
+                        ))}
+                      </select>
+                    </div>
+                    <div>
+                      <label className="text-[12px]" style={{ color: "var(--on-variant)" }}>Rounding of PF amounts</label>
+                      <select className="field-input" aria-label="PF rounding" value={current.pf_rounding ?? "none"}
+                        onChange={e => set("pf_rounding", e.target.value as EarnedRounding)}>
+                        {(Object.keys(EARNED_ROUNDING_LABELS) as EarnedRounding[]).map(k => (
+                          <option key={k} value={k}>{EARNED_ROUNDING_LABELS[k]}{k === "none" ? " (default)" : ""}</option>
+                        ))}
+                      </select>
+                    </div>
+                    <div className="col-span-2 text-[11px]" style={{ color: "var(--on-variant)" }}>
+                      <strong>Monthly wages</strong> (current method): PF on the monthly Basic, up to the wage ceiling.
+                      {" "}<strong>Earned wages</strong>: PF on the Basic earned for the pay days (after LOP / days not
+                      employed), up to the same ceiling. Employee and employer rates and each employee&apos;s PF
+                      applicability are unchanged. Confirm with your PF consultant before changing.
+                    </div>
+                  </div>
+                )}
               </div>
 
               {/* Salary Days Basis: divisor of the per-day salary used for LOP */}
@@ -333,6 +361,22 @@ export default function BranchConfigTab() {
                   sum of the earned components — LOP is shown for reference, not deducted again. Components marked
                   &ldquo;not prorated&rdquo; are paid in full. Monthly CTC and components are unchanged. PF / ESI / PT stay
                   on their current basis. Applies to payroll computed or recomputed after saving.
+                </div>
+              </div>
+
+              {/* Performance Allowance withholding (off by default) */}
+              <div className="flex flex-col gap-2 pt-3 border-t border-[var(--outline-v)]">
+                <div className="text-[13px] font-semibold" style={{ color: "var(--on-bg)" }}>Performance Allowance</div>
+                <label className="flex items-center gap-2 text-[13px]" style={{ color: "var(--on-bg)" }}>
+                  <input type="checkbox" checked={current.withhold_performance_allowance ?? false}
+                    onChange={e => set("withhold_performance_allowance", e.target.checked)} />
+                  Withhold earned Performance Allowance from Final Payable
+                </label>
+                <div className="text-[11px]" style={{ color: "var(--on-variant)" }}>
+                  Components whose payslip line is <strong>Performance Allowance</strong> stay in gross and Net Pay
+                  (statutory amounts unchanged); their earned amount is held back from Final Payable — the amount
+                  transferred — and kept as the employee&apos;s balance. Release it with a Payroll Adjustment of type
+                  &ldquo;Performance Allowance release&rdquo;. Off by default.
                 </div>
               </div>
 

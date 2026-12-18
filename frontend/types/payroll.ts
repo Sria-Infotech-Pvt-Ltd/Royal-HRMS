@@ -25,6 +25,13 @@ export const EARNED_ROUNDING_LABELS: Record<EarnedRounding, string> = {
   down: "Round down to the rupee",
 };
 
+/** PF wages: the monthly amounts (default) or the amounts earned for the pay days (Branch Config). */
+export type PfWagesOn = "monthly" | "earned";
+export const PF_WAGES_ON_LABELS: Record<PfWagesOn, string> = {
+  monthly: "Monthly wages",
+  earned: "Earned wages (for the pay days)",
+};
+
 /** One component of a payslip: monthly amount and the amount earned for the pay days. */
 export interface EarnedComponent {
   name: string;
@@ -170,6 +177,11 @@ export interface BranchPayrollConfig {
   lop_deduction_enabled: boolean;
   proration_method?: ProrationMethod;
   earned_rounding?: EarnedRounding;
+  /** PF on monthly (default) or earned wages, and the rounding of the PF amounts. */
+  pf_wages_on?: PfWagesOn;
+  pf_rounding?: EarnedRounding;
+  /** Withhold the earned Performance Allowance (component role) from Final Payable. Off by default. */
+  withhold_performance_allowance?: boolean;
   created_at: string;
   updated_at: string;
 }
@@ -443,6 +455,11 @@ export interface EmployeePayslip {
   /** Earned gross + employer PF / ESI / LWF (additions, bonus and reimbursements excluded). */
   earned_ctc?: string | null;
   final_payable?: string | null;
+  /** Performance Allowance withheld from / released into Final Payable (null on older payslips). */
+  pa_withheld?: string | null;
+  pa_released?: string | null;
+  /** Performance Allowance balance after this payslip (finalised months + this one). */
+  pa_outstanding?: string | null;
   /** Amount paid: Final Payable, or Net Pay on payslips from before it existed. */
   amount_payable?: string;
   proration_method?: ProrationMethod;

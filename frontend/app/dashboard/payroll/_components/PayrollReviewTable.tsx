@@ -26,7 +26,7 @@ const GROUPS: { key: Group; label: string }[] = [
   { key: "employer", label: "Employer contributions" },
   { key: "ctc", label: "CTC & payment" },
 ];
-const GROUP_COLS: Record<Group, number> = { days: 4, salary: 7, deductions: 6, employer: 5, ctc: 3 };
+const GROUP_COLS: Record<Group, number> = { days: 4, salary: 7, deductions: 6, employer: 5, ctc: 5 };
 type Filter = "all" | "lop" | "negative" | "adjusted";
 
 const employerTotal = (p: EmployeePayslip) => num(p.pf_employer) + num(p.esi_employer) + num(p.lwf_employer);
@@ -168,6 +168,13 @@ export function PayslipReviewDetail({ p }: { p: EmployeePayslip }) {
               Negative net pay — correct the days or deductions and Recompute; it can&apos;t be dispatched or paid.
             </div>
           )}
+          {(num(p.pa_withheld) > 0 || num(p.pa_released) > 0) && (
+            <div style={{ fontSize: 12, marginTop: 4 }}>
+              {num(p.pa_withheld) > 0 && <div>Less: Performance Allowance withheld {inr(p.pa_withheld)}</div>}
+              {num(p.pa_released) > 0 && <div>Add: Performance Allowance released {inr(p.pa_released)}</div>}
+              {p.pa_outstanding != null && <div>PA outstanding after this month {inr(p.pa_outstanding)}</div>}
+            </div>
+          )}
           {Math.abs(amountPayable(p) - num(p.net_pay)) >= 0.005 && (
             <div style={{ fontSize: 12, marginTop: 4 }}>Final payable <strong>{inr(amountPayable(p))}</strong></div>
           )}
@@ -261,7 +268,9 @@ export default function PayrollReviewTable({ payslips }: { payslips: EmployeePay
               {show("ctc") && <>
                 <th style={right}>Monthly CTC</th>
                 <th style={right}>Earned CTC</th>
-                <th style={right}>Final payable</th>
+                <th style={right} title="Performance Allowance held back from Net pay">PA withheld</th>
+                <th style={right} title="Previously withheld Performance Allowance paid this month">PA released</th>
+                <th style={right} title="Net pay − PA withheld + PA released">Final payable</th>
               </>}
               <th />
             </tr>
@@ -330,6 +339,8 @@ export default function PayrollReviewTable({ payslips }: { payslips: EmployeePay
                     {show("ctc") && <>
                       <td style={right}>{inr(p.monthly_ctc)}</td>
                       <td style={right}>{p.earned_ctc != null ? inr(p.earned_ctc) : "—"}</td>
+                      <td style={{ ...right, color: num(p.pa_withheld) > 0 ? "var(--error)" : undefined }}>{inr(p.pa_withheld)}</td>
+                      <td style={right}>{inr(p.pa_released)}</td>
                       <td style={{ ...right, fontWeight: 700 }}>{inr(amountPayable(p))}</td>
                     </>}
                     <td>
@@ -384,6 +395,8 @@ export default function PayrollReviewTable({ payslips }: { payslips: EmployeePay
                 {show("ctc") && <>
                   <td style={right}>{inr(sum(p => num(p.monthly_ctc)))}</td>
                   <td style={right}>{inr(sum(p => num(p.earned_ctc)))}</td>
+                  <td style={right}>{inr(sum(p => num(p.pa_withheld)))}</td>
+                  <td style={right}>{inr(sum(p => num(p.pa_released)))}</td>
                   <td style={right}>{inr(sum(amountPayable))}</td>
                 </>}
                 <td />
