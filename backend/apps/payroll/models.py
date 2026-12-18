@@ -1,3 +1,4 @@
+import datetime
 import uuid
 from django.db import models
 from django.conf import settings
@@ -73,6 +74,13 @@ class PayrollSettings(models.Model):
         null=True, blank=True,
         help_text='Cycles starting on/after this date use leave LOP and joining / last-day proration.',
     )
+    # Pre-payroll reminder (off by default): N days before the payroll period ends, at the
+    # given time, employees are emailed their missing attendance / missing punches / requests
+    # sent back to them, and approvers their pending leave, WFH and attendance requests for
+    # the period (apps.payroll.services_prepay_reminder). At most once per person per period per day.
+    prepay_reminder_enabled = models.BooleanField(default=False)
+    prepay_reminder_days_before = models.PositiveSmallIntegerField(default=3)
+    prepay_reminder_time = models.TimeField(default=datetime.time(10, 0))
 
     # EPF / EDLI statutory rates — configurable so law changes don't require code changes
     eps_rate = models.DecimalField(

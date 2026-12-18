@@ -96,7 +96,7 @@ export default function ApprovalStep({ cycleId, settings, onNext, onBack }: Prop
 
         <AttendanceGaps gaps={attSummary?.attendance_gaps} />
         <AttendanceGatePanel cycleId={cycleId} gate={attSummary?.attendance_gate} cycleStatus={cycle?.status}
-          onChanged={refetchAll} />
+          onChanged={refetchAll} showReminder />
 
         {/* Payroll Days: LOP / pay days entered by HR (manual or Excel) replace the
             attendance LOP for this run — e.g. when attendance is kept outside HRMS. */}

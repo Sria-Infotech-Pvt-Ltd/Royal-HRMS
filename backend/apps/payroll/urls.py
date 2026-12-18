@@ -57,6 +57,7 @@ from apps.payroll.views.attendance_approval import (
     AttendancePendingCyclesView,
     AttendanceApprovalHistoryView,
     AttendanceOverrideView,
+    SendPayrollReminderView,
     CycleAttendanceSummaryView,
     CycleEmployeeDailyView,
 )
@@ -128,6 +129,7 @@ urlpatterns = [
     path('cycles/approval-history/', AttendanceApprovalHistoryView.as_view(), name='payroll-approval-history'),
     path('cycles/<uuid:pk>/attendance-summary/', CycleAttendanceSummaryView.as_view(), name='payroll-attendance-summary'),
     path('cycles/<uuid:pk>/attendance-override/', AttendanceOverrideView.as_view(), name='payroll-attendance-override'),
+    path('cycles/<uuid:pk>/send-reminder/', SendPayrollReminderView.as_view(), name='payroll-send-reminder'),
     path('cycles/<uuid:pk>/attendance-daily/<str:employee_pk>/', CycleEmployeeDailyView.as_view(), name='payroll-employee-daily'),
 
     # ── Branch payroll status overview (admin) ───────────────────────────────

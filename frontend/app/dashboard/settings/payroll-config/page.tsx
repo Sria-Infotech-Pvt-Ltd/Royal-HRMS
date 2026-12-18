@@ -248,6 +248,42 @@ export default function PayrollConfigPage() {
                 </div>
               </div>
 
+              {/* Pre-Payroll Reminder — off by default */}
+              <div className="px-5 py-5 border-b border-[var(--outline-v)]">
+                <div className="text-[12px] font-bold uppercase tracking-wider mb-1" style={{ color: "var(--on-variant)" }}>Pre-Payroll Reminder</div>
+                <div className="text-[11px] mb-3" style={{ color: "var(--outline)" }}>
+                  Before each payroll period ends, employees are emailed their working days without attendance, missing
+                  punches and open requests (with dates), and approvers the leave, WFH and attendance requests waiting for
+                  them. Approved leave, holidays, weekly offs, future dates and shifts still in progress are left out. Each
+                  person gets at most one reminder per payroll period per day. HR can also send it from the payroll run.
+                </div>
+                <label className="flex items-center gap-2 text-[13px] mb-3" style={{ color: "var(--on-bg)" }}>
+                  <input type="checkbox" checked={!!draft.prepay_reminder_enabled}
+                    onChange={e => set("prepay_reminder_enabled", e.target.checked)} />
+                  Enable Pre-Payroll Reminder
+                </label>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4" style={{ maxWidth: 540 }}>
+                  <div>
+                    <label className="block text-[12px] font-semibold mb-1" style={{ color: "var(--on-bg)" }} htmlFor="prepay-days">Days before the payroll period ends</label>
+                    <input id="prepay-days" type="number" min={1} max={15}
+                      value={draft.prepay_reminder_days_before ?? 3}
+                      disabled={!draft.prepay_reminder_enabled}
+                      onChange={e => set("prepay_reminder_days_before", Number(e.target.value))}
+                      className="w-full rounded-lg border border-[var(--outline-v)] text-sm px-3 py-2 text-[var(--on-bg)] focus:outline-none focus:ring-2 focus:ring-[var(--primary-c)]"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[12px] font-semibold mb-1" style={{ color: "var(--on-bg)" }} htmlFor="prepay-time">Reminder time</label>
+                    <input id="prepay-time" type="time"
+                      value={(draft.prepay_reminder_time ?? "10:00").slice(0, 5)}
+                      disabled={!draft.prepay_reminder_enabled}
+                      onChange={e => set("prepay_reminder_time", e.target.value)}
+                      className="w-full rounded-lg border border-[var(--outline-v)] text-sm px-3 py-2 text-[var(--on-bg)] focus:outline-none focus:ring-2 focus:ring-[var(--primary-c)]"
+                    />
+                  </div>
+                </div>
+              </div>
+
               {/* EPF / Statutory Rates */}
               <div className="px-5 py-5 border-b border-[var(--outline-v)]">
                 <div className="text-[12px] font-bold uppercase tracking-wider mb-1" style={{ color: "var(--on-variant)" }}>EPF / EDLI Statutory Rates</div>

@@ -41,6 +41,8 @@ INVALIDATABLE_STATUSES = (
     PayrollCycle.STATUS_PAYSLIPS_GENERATED,
 )
 OVERRIDE_STATUSES = INVALIDATABLE_STATUSES
+# Send Payroll Reminder: only before payroll is processed.
+REMINDER_STATUSES = (PayrollCycle.STATUS_ATTENDANCE_PENDING, PayrollCycle.STATUS_ATTENDANCE_APPROVED)
 MIN_REASON_LENGTH = 10
 
 
@@ -284,6 +286,8 @@ def gate_status(cycle, snap: dict, user=None) -> dict:
         'blocked': has_gaps and override is None,
         'can_override': bool(user and has_gaps and override is None and cycle.status in OVERRIDE_STATUSES
                              and can_override(user, cycle)),
+        # Send Payroll Reminder (payroll run): same access, before payroll is processed.
+        'can_send_reminder': bool(user and cycle.status in REMINDER_STATUSES and can_override(user, cycle)),
         'pending': snap.get('pending', []),
         'override': None if override is None else {
             'by': (override.user.full_name or override.user.email) if override.user else None,

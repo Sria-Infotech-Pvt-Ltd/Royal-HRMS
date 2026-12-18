@@ -269,6 +269,25 @@ def create_scheduled_payroll_cycles(self):
         raise self.retry(exc=exc)
 
 
+def _prepay_reminder_for_tenant():
+    from apps.payroll.services_prepay_reminder import run_scheduled
+    return run_scheduled()
+
+
+@shared_task(bind=True, max_retries=0)
+def send_prepayroll_reminders(self):
+    """Every 15 minutes: companies with the Pre-Payroll Reminder on send it once it is
+    due (N days before the period ends, after the reminder time). Each person is
+    reminded at most once per period per day, so the repeated runs send nothing more."""
+    from apps.tenants.models import MODULE_PAYROLL
+    from apps.tenants.utils import run_for_all_tenants
+    try:
+        return run_for_all_tenants(_prepay_reminder_for_tenant, task_name='send_prepayroll_reminders',
+                                   required_module=MODULE_PAYROLL)
+    except Exception as exc:
+        logger.error('send_prepayroll_reminders failed: %s', exc, exc_info=True)
+
+
 @shared_task(bind=True, max_retries=3, default_retry_delay=600)
 def close_scheduled_payroll_cycles(self):
     """Hourly, every company with the payroll module and automatic cycles on."""

@@ -61,6 +61,10 @@ export interface PayrollSettings {
   auto_cycle_mode: AutoCycleMode;
   /** Cycles starting on/after this date use leave LOP and joining / last-day proration (null = off). */
   lop_rules_from: string | null;
+  /** Pre-Payroll Reminder (off by default): N days before the period ends, at the time ("HH:MM:SS"). */
+  prepay_reminder_enabled: boolean;
+  prepay_reminder_days_before: number;
+  prepay_reminder_time: string;
   eps_rate: string;
   edli_rate: string;
   edli_wage_ceiling: string;

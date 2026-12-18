@@ -519,6 +519,12 @@ CELERY_BEAT_SCHEDULE = {
         'task':     'apps.payroll.tasks.close_scheduled_payroll_cycles',
         'schedule': crontab(minute=20),
     },
+    # Every 15 minutes — Pre-Payroll Reminder (Payroll Settings; off by default). Sends
+    # only when due, at most once per person per payroll period per day.
+    'send-prepayroll-reminders': {
+        'task':     'apps.payroll.tasks.send_prepayroll_reminders',
+        'schedule': crontab(minute='*/15'),
+    },
     # Runs daily at 08:00 IST — one-time reminder email for an assessment
     # assignment whose deadline is within the next 24 hours and hasn't
     # already been reminded (see REMINDER_WINDOW_HOURS in tasks.py).

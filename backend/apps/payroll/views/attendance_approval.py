@@ -327,6 +327,34 @@ class AttendanceApprovalHistoryView(APIView):
         return success('Attendance approval history.', paginated_data(paginator, page_obj, rows))
 
 
+class SendPayrollReminderView(APIView):
+    """POST — Send Payroll Reminder for the cycle: emails / notifies the cycle's
+    employees about their missing attendance, missing punches and open requests, and
+    the approvers about requests waiting for them (services_prepay_reminder). Anyone
+    already reminded for this payroll period today is skipped. Same access as the
+    attendance override: payroll.edit within the user's payroll branches."""
+
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request, pk):
+        from apps.payroll import services_attendance_gate as gate
+        from apps.payroll import services_prepay_reminder as reminder
+        cycle = get_object_or_404(PayrollCycle.objects.select_related('branch'), pk=pk)
+        if not gate.can_override(request.user, cycle):
+            return error('Only HR or System Admin users with payroll access to this branch can send reminders.',
+                         http_status=403)
+        if cycle.status not in gate.REMINDER_STATUSES:
+            return error('Reminders can be sent only before payroll is processed.')
+        result = reminder.send([cycle], cycle.cycle_start, cycle.cycle_end, source='manual', actor=request.user)
+        if not result['recipients']:
+            msg = ('Everyone with something to complete was already reminded today.' if result['already_reminded']
+                   else 'Nothing to remind: no missing attendance, missing punches or pending requests.')
+        else:
+            msg = (f"Reminder sent to {result['employees']} employee(s) and {result['approvers']} approver(s)."
+                   + (f" {result['already_reminded']} already reminded today." if result['already_reminded'] else ''))
+        return success(msg, result)
+
+
 class AttendanceOverrideView(APIView):
     """POST {"reason": "..."} — an authorised HR / System Admin user (payroll.edit
     within their payroll branch access) lets final attendance approval and

@@ -17,6 +17,8 @@ export interface AttendanceGateInfo {
   /** Final approval and payroll processing are refused until corrected or overridden. */
   blocked: boolean;
   can_override: boolean;
+  /** Send Payroll Reminder allowed (payroll access to the branch, before processing). */
+  can_send_reminder?: boolean;
   override: {
     by: string | null;
     at: string;
@@ -60,17 +62,20 @@ export function blockSummary(g: {
 
 /** Blocked notice with the Override action, the active override's details, and a
  *  notice when approvals were reset because attendance changed after them. */
-export default function AttendanceGatePanel({ cycleId, gate, cycleStatus, onChanged }: {
+export default function AttendanceGatePanel({ cycleId, gate, cycleStatus, onChanged, showReminder = false }: {
   cycleId: string;
   gate?: AttendanceGateInfo | null;
   cycleStatus?: string;
   onChanged: () => void;
+  /** Payroll run only: the Send Payroll Reminder button. */
+  showReminder?: boolean;
 }) {
   const [open, setOpen] = useState(false);
   if (!gate) return null;
   const reset = gate.last_invalidated_at && cycleStatus === "attendance_pending";
   return (
     <div style={{ margin: "12px 20px" }}>
+      {showReminder && gate.can_send_reminder && <SendReminder cycleId={cycleId} />}
       {reset && (
         <div className="alert alert-warn" style={{ marginBottom: 8 }}>
           <i className="ti ti-refresh-alert" />
@@ -120,6 +125,36 @@ export default function AttendanceGatePanel({ cycleId, gate, cycleStatus, onChan
       )}
       {open && <OverrideModal cycleId={cycleId} gate={gate} onClose={() => setOpen(false)}
         onDone={() => { setOpen(false); onChanged(); }} />}
+    </div>
+  );
+}
+
+/** Emails employees (missing attendance / punches, open requests) and approvers (pending
+ *  leave, WFH and attendance requests) before payroll. At most once per person per day. */
+function SendReminder({ cycleId }: { cycleId: string }) {
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+
+  async function send() {
+    setBusy(true); setMsg(null);
+    try {
+      const res = await clientApi.post<{ message?: string }>(API.payroll.sendReminder(cycleId), {});
+      setMsg({ ok: true, text: res.data?.message ?? "Reminder sent." });
+    } catch (e) {
+      setMsg({ ok: false, text: (e as { response?: { data?: { message?: string } } })?.response?.data?.message
+        ?? "Could not send the reminder." });
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap", marginBottom: 8 }}>
+      <button type="button" className="btn btn-sm btn-ghost" onClick={send} disabled={busy}
+        title="Email employees about missing attendance, missing punches and open requests, and approvers about pending requests">
+        <i className="ti ti-mail-forward" /> {busy ? "Sending…" : "Send Payroll Reminder"}
+      </button>
+      {msg && <span style={{ fontSize: 12, color: msg.ok ? "var(--success)" : "var(--error)" }}>{msg.text}</span>}
     </div>
   );
 }

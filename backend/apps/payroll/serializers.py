@@ -56,6 +56,9 @@ class PayrollSettingsSerializer(serializers.ModelSerializer):
             'enable_bonuses',
             'lop_rules_from',
             'auto_cycle_mode',
+            'prepay_reminder_enabled',
+            'prepay_reminder_days_before',
+            'prepay_reminder_time',
             'eps_rate',
             'edli_rate',
             'edli_wage_ceiling',
@@ -100,6 +103,11 @@ class PayrollSettingsSerializer(serializers.ModelSerializer):
     def validate_epf_admin_rate(self, value):
         if value is not None and not (0 <= value <= 100):
             raise serializers.ValidationError('EPF admin rate must be between 0 and 100.')
+        return value
+
+    def validate_prepay_reminder_days_before(self, value):
+        if value is not None and not (1 <= value <= 15):
+            raise serializers.ValidationError('Days before the payroll period ends must be between 1 and 15.')
         return value
 
     def validate_edli_wage_ceiling(self, value):

@@ -23,7 +23,7 @@ _SKIP = frozenset({'id', 'created_at', 'updated_at'})
 def _plain(value):
     if isinstance(value, (Decimal, uuid.UUID)):
         return str(value)
-    if isinstance(value, (datetime.date, datetime.datetime)):
+    if isinstance(value, (datetime.date, datetime.datetime, datetime.time)):
         return value.isoformat()
     if hasattr(value, 'name') and hasattr(value, 'storage'):   # FieldFile
         return value.name or None
