@@ -15,6 +15,7 @@ from apps.accounts.views.email_shell_preview import EmailShellPreviewView
 from apps.accounts.views.email_layout import (
     EmailLayoutPreviewView, EmailLayoutVersionDetailView, EmailLayoutVersionsView, EmailLayoutView,
 )
+from apps.accounts.views.letter_pdf_import import PageDesignFromPdfView, PdfPagePreviewView
 from apps.accounts.views.letter_page_designs import PageDesignDetailView, PageDesignImageView, PageDesignListView
 from apps.accounts.views.letter_issue import (
     EmployeeIssuedLetterView, EmployeeLetterIssueView, EmployeeLetterPreviewView, EmployeeLettersView,
@@ -445,6 +446,8 @@ urlpatterns = [
     path('settings/letters/templates/<uuid:pk>/versions/<int:number>/', LetterVersionDetailView.as_view(), name='letter-template-version'),
     path('settings/letters/templates/<uuid:pk>/versions/<int:number>/restore/', LetterVersionDetailView.as_view(), name='letter-template-version-restore'),
     path('settings/letters/preview/',                   LetterPreviewView.as_view(),           name='letter-preview'),
+    path('settings/letters/pdf-import/preview/',        PdfPagePreviewView.as_view(),          name='letter-pdf-import-preview'),
+    path('settings/letters/page-designs/from-pdf/',     PageDesignFromPdfView.as_view(),       name='letter-page-design-from-pdf'),
     path('settings/letters/page-designs/',              PageDesignListView.as_view(),          name='letter-page-designs'),
     path('settings/letters/page-designs/<uuid:pk>/',    PageDesignDetailView.as_view(),        name='letter-page-design'),
     path('settings/letters/page-designs/<uuid:pk>/image/', PageDesignImageView.as_view(),      name='letter-page-design-image'),

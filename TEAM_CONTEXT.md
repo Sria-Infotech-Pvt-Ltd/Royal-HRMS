@@ -7872,6 +7872,12 @@ Still open: legal review of consent v3 wording; security sign-off for head-turn-
 - Hooks `useEmailLayoutEditor`, `useEmailLayoutPreview`; types `types/emailLayout.ts`; block defaults `lib/emailLayoutBlocks.ts`. New strings drafted in 12 languages (needsReview group "internship").
 - Next: Phase 3 themes + reusable blocks (new migration), Phase 4 version history UI / test send.
 
+### Page design from a PDF (Letters → Page designs → "Create from a PDF")
+
+- Upload a PDF (≤5 MB, first page only); `backend/apps/accounts/letter_pdf_import.py` draws it with **pypdfium2** (new dependency in requirements.txt), finds the main colours, and cuts the banner (top) and footer (bottom) at 2000 px width.
+- Endpoints: `POST settings/letters/pdf-import/preview/` (stateless, returns a PNG data URL) and `POST settings/letters/page-designs/from-pdf/` (creates a `LetterPageDesign`; no migration). Views in `views/letter_pdf_import.py`, tests in `tests_letter_pdf_import.py`.
+- Frontend: `hooks/usePdfImport.ts`, `PdfCropModal.tsx` (height sliders for banner/footer, colour swatches for the footer colour).
+
 ### PDF letter designer (Settings → Letters (PDF))
 - Backend (commit 0e9ef70f): models `LetterPageDesign` (banner/footer images, footer columns, margins, font), `LetterTemplate` (+ versions); engine `letter_blocks.py` (checks), `letter_pdf.py` + `letter_page.py` (reportlab), `services_letter.py`; API under `/settings/letters/*` (templates, duplicate, versions/restore, PDF preview, page-designs + image upload). Migrations 0238 (tables) and 0239 (starter offer / appointment / relieving letters). Letters are archived, never deleted. Preview uses made-up values only.
 - Frontend: `/dashboard/settings/letters` (letters list + page designs tabs) and `/dashboard/settings/letters/[id]` (block editor + live PDF preview). Shared field components moved to `components/builder/`.

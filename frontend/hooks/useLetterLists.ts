@@ -52,7 +52,7 @@ export function usePageDesigns() {
   }, [list])
 
   return {
-    designs: list.data ?? [], isLoading: list.loading, error: list.error,
+    designs: list.data ?? [], isLoading: list.loading, error: list.error, reload: list.refetch,
     create: () => run(() => clientApi.post(API.settings.letterPageDesigns, {}), "Could not create the page design."),
     save: (design: PageDesign) => run(() => clientApi.put(API.settings.letterPageDesign(design.id), design), "Could not save the page design."),
     remove: (id: string) => run(() => clientApi.delete(API.settings.letterPageDesign(id)), "Could not delete the page design."),

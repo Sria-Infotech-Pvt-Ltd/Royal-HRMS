@@ -169,6 +169,8 @@ export const API = {
     letterVersions: (id: string) => `/settings/letters/templates/${id}/versions/`,
     letterRestore: (id: string, number: number) => `/settings/letters/templates/${id}/versions/${number}/restore/`,
     letterPreview: "/settings/letters/preview/",
+    letterPdfPreview: "/settings/letters/pdf-import/preview/",
+    letterPageDesignFromPdf: "/settings/letters/page-designs/from-pdf/",
     letterPageDesigns: "/settings/letters/page-designs/",
     letterPageDesign: (id: string) => `/settings/letters/page-designs/${id}/`,
     letterPageDesignImage: (id: string) => `/settings/letters/page-designs/${id}/image/`,

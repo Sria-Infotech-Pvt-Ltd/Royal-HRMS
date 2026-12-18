@@ -101,3 +101,12 @@ export interface LetterVersionsPayload {
   versions: LetterVersionRow[]
 }
 
+
+/** The first page of an uploaded PDF, drawn as a picture so the banner and footer can be marked. */
+export interface PdfPagePreview {
+  image: string
+  width: number
+  height: number
+  page_count: number
+  colours: string[]
+}
