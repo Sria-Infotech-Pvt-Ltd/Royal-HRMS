@@ -21,6 +21,35 @@ const TABS: { id: TabId; icon: string; label: string }[] = [
   { id: "payslip",   icon: "ti-file-invoice",  label: "Payslip"               },
 ];
 
+/** Pre-Payroll Reminder: a test email to the signed-in HR user only (works with the reminder on or off). */
+function PrepayReminderTest() {
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+
+  async function send() {
+    setBusy(true); setMsg(null);
+    try {
+      const res = await clientApi.post<{ message?: string }>(`${API.payroll.settings}prepay-reminder-test/`, {});
+      setMsg({ ok: true, text: res.data?.message ?? "Test email sent." });
+    } catch (e) {
+      setMsg({ ok: false, text: (e as { response?: { data?: { message?: string } } })?.response?.data?.message
+        ?? "Could not send the test email." });
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="flex items-center gap-3 flex-wrap mt-4">
+      <button type="button" className="btn btn-sm btn-ghost" onClick={send} disabled={busy}
+        title="Sends the reminder email only to you, with this period's counts and an example. No employee is emailed.">
+        <i className="ti ti-mail" /> {busy ? "Sending…" : "Send test email to me"}
+      </button>
+      {msg && <span className="text-[12px]" style={{ color: msg.ok ? "var(--success)" : "var(--error)" }}>{msg.text}</span>}
+    </div>
+  );
+}
+
 export default function PayrollConfigPage() {
   const router  = useRouter();
   const [tab,   setTab]   = useState<TabId>("run");
@@ -282,6 +311,7 @@ export default function PayrollConfigPage() {
                     />
                   </div>
                 </div>
+                <PrepayReminderTest />
               </div>
 
               {/* EPF / Statutory Rates */}

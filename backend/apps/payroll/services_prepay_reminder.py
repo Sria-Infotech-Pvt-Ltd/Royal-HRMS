@@ -286,6 +286,58 @@ def send(cycles, period_start, period_end, *, source: str, actor=None, now=None)
     return result
 
 
+def current_period(settings_obj, today):
+    """(start, end, pay) of the payroll period running today (or the next one, when
+    today's month period has already ended)."""
+    from apps.payroll.tasks import payroll_period
+    start, end, pay = payroll_period(settings_obj, today.year, today.month)
+    if end < today:
+        y, m = (today.year + 1, 1) if today.month == 12 else (today.year, today.month + 1)
+        start, end, pay = payroll_period(settings_obj, y, m)
+    return start, end, pay
+
+
+def send_test(user, now=None) -> dict:
+    """Test email to `user` only (Payroll Settings → Send test email to me): the reminder
+    email with the current period's counts and one example of what a person receives,
+    for the branches the user has payroll access to. Sent synchronously so delivery
+    problems (e.g. SMTP) are reported; not recorded as a reminder (the daily limit and
+    everyone else are unaffected). Raises on a send failure."""
+    from apps.accounts.utils import send_template_email
+    from apps.payroll.models import PayrollSettings
+    from apps.payroll.notifications import _company_name
+    from apps.payroll.services_payroll_approval import cycle_in_scope
+    now = timezone.localtime(now or timezone.now())
+    start, end, pay = current_period(PayrollSettings.objects.first(), now.date())
+    cycles = [c for c in period_cycles(start, end, pay) if cycle_in_scope(user, c)]
+    people = list(collect(cycles, now).values())
+    counts = {
+        'employees': sum(1 for p in people if p['missing'] or p['incomplete'] or p['own']),
+        'approvers': sum(1 for p in people if p['approve']),
+        'missing_days': sum(len(p['missing']) for p in people),
+        'missing_punches': sum(len(p['incomplete']) for p in people),
+        'pending_requests': sum(len(p['approve']) for p in people),
+    }
+    sample = max(people, key=lambda p: len(p['missing']) + len(p['incomplete']) + len(p['own']) + len(p['approve']),
+                 default=None)
+    period = _span(start, end)
+    details = (
+        '<p style="padding:8px 12px;background:#fff7e6;border-radius:6px"><strong>Test email</strong> — sent only to '
+        'you. No employee or approver has been emailed.</p>'
+        f'<p>If the reminder were sent now for <strong>{escape(period)}</strong> (data up to yesterday):</p><ul>'
+        f'<li>{counts["employees"]} employee(s) to remind — {counts["missing_days"]} day(s) without attendance, '
+        f'{counts["missing_punches"]} missing punch(es)</li>'
+        f'<li>{counts["approvers"]} approver(s) with {counts["pending_requests"]} pending request(s)</li></ul>'
+        + (('<p style="margin-top:14px"><strong>Example — what one person would receive:</strong></p>'
+            + _details_html(sample)) if sample else '<p>No one has anything to complete right now.</p>'))
+    send_template_email(user.email, TEMPLATE, {
+        'name': user.full_name or user.email, 'period': f'{period} (test)',
+        'summary': 'this is a test of the pre-payroll reminder', 'details': details,
+        'company_name': _company_name(),
+    })
+    return {**counts, 'period_start': start.isoformat(), 'period_end': end.isoformat(), 'sent_to': user.email}
+
+
 def run_scheduled(now=None) -> dict:
     """For the current company: send the reminder when it is due."""
     from apps.payroll.models import PayrollSettings

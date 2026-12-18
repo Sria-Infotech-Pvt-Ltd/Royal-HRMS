@@ -250,6 +250,36 @@ class ButtonAndSettingsTests(PrepayFixture):
         bad = self.api.put(reverse('payroll-settings'), {'prepay_reminder_days_before': 0}, format='json')
         self.assertEqual(bad.status_code, 400)
 
+    def test_send_test_email_to_hr_only(self):
+        PayrollSettings.objects.update(cycle_start_day=1, cycle_end_day=31)
+        url = reverse('payroll-prepay-reminder-test')
+        with mock.patch('django.utils.timezone.now', return_value=at(date(2026, 3, 28), 10, 30)), \
+                mock.patch('apps.accounts.utils.send_template_email') as send:
+            resp = self.api.post(url)
+        self.assertEqual(resp.status_code, 200, resp.data)
+        self.assertEqual(send.call_count, 1)                                  # nobody else
+        self.assertEqual(send.call_args.kwargs.get('recipient_email', send.call_args.args[0] if send.call_args.args else None),
+                         self.hr.email)
+        ctx = send.call_args.args[2] if len(send.call_args.args) > 2 else send.call_args.kwargs['context']
+        self.assertIn('Test email', ctx['details'])
+        self.assertIn('3 employee(s) to remind', ctx['details'])
+        self.assertEqual(ctx['period'], '01 Mar 2026 – 31 Mar 2026 (test)')
+        # Not a reminder: the daily limit is untouched, the test is audited.
+        self.assertFalse(AuditLog.objects.filter(action=reminder.ACTION_SENT).exists())
+        self.assertTrue(AuditLog.objects.filter(action='payroll_prepay_reminder_test', user=self.hr).exists())
+
+    def test_send_test_reports_mail_errors_and_needs_access(self):
+        url = reverse('payroll-prepay-reminder-test')
+        with mock.patch('apps.accounts.utils.send_template_email', side_effect=OSError('SMTP connection refused')):
+            resp = self.api.post(url)
+        self.assertEqual(resp.status_code, 400)
+        self.assertIn('SMTP connection refused', resp.data['message'])
+        viewer = make_user('prepay.viewer2@test.com', role=make_role('prepay_viewer2', permission_codenames=['payroll.view']),
+                           employee_id='PV2', branch=self.it_branch.branch_name)
+        api = APIClient()
+        _login(api, viewer.email)
+        self.assertEqual(api.post(url).status_code, 403)
+
     def test_email_template_is_seeded(self):
         tpl = EmailTemplate.objects.get(name=reminder.TEMPLATE)
         self.assertTrue(tpl.is_active)

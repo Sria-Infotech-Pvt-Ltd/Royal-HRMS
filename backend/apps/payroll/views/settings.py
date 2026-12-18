@@ -52,6 +52,32 @@ class PayrollSettingsView(APIView):
         return success('Payroll settings updated.', serializer.data)
 
 
+class PrepayReminderTestView(APIView):
+    """POST — Pre-Payroll Reminder: send a test email to the requesting HR user only
+    (current period's counts + an example). Works whether or not the reminder is on;
+    nobody else is emailed and the daily limit is not used. Recorded in the audit log."""
+
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request):
+        from apps.accounts.models import AuditLog
+        from apps.payroll import services_prepay_reminder as reminder
+        if not _has_perm(request.user, 'payroll.edit'):
+            return error('Only HR admin can send a test reminder.', http_status=403)
+        if not request.user.email:
+            return error('Your account has no email address.')
+        try:
+            result = reminder.send_test(request.user)
+        except LookupError:
+            return error('The payroll reminder email template is missing or inactive (Settings → Email Templates).')
+        except Exception as exc:     # SMTP / connection problems — shown so HR can fix the mail setup
+            logger.warning('Pre-payroll reminder test email failed for %s: %s', request.user.email, exc)
+            return error(f'The test email could not be sent: {exc}')
+        AuditLog.objects.create(user=request.user, module='payroll', action='payroll_prepay_reminder_test',
+                                object_id='prepay-test', changes=result)
+        return success(f'Test email sent to {request.user.email}. Please check your inbox (and spam folder).', result)
+
+
 class PayrollStampView(APIView):
     """POST (multipart 'stamp') — upload / replace the payslip stamp; DELETE — remove it.
     PNG / JPEG / WebP under 2 MB, stored privately (signed URLs only)."""

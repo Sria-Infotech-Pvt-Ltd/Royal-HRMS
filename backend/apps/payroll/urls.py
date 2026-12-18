@@ -14,7 +14,7 @@ from apps.payroll.views.approval_config import (
     PayrollPeopleSearchView,
     ReassignApproverView,
 )
-from apps.payroll.views.settings import PayrollSettingsView, PayrollStampView
+from apps.payroll.views.settings import PayrollSettingsView, PayrollStampView, PrepayReminderTestView
 from apps.payroll.views.structures import (
     SalaryStructureListView,
     SalaryStructureDetailView,
@@ -96,6 +96,7 @@ urlpatterns = [
     # ── Payroll global settings ──────────────────────────────────────────────
     path('settings/', PayrollSettingsView.as_view(), name='payroll-settings'),
     path('settings/stamp/', PayrollStampView.as_view(), name='payroll-settings-stamp'),
+    path('settings/prepay-reminder-test/', PrepayReminderTestView.as_view(), name='payroll-prepay-reminder-test'),
 
     # ── Salary structures ────────────────────────────────────────────────────
     path('structures/', SalaryStructureListView.as_view(), name='salary-structure-list'),
