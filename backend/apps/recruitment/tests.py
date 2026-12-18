@@ -952,3 +952,153 @@ class StatusTransitionTests(RecruitmentPhase1Base):
         # Rejecting is still possible.
         with mock.patch('apps.recruitment.views._send_candidate_email', return_value=CandidateEmail.STATUS_SENT):
             self.assertEqual(self._status(self.public, 'rejected').status_code, 200)
+
+
+class InterviewerEmailTests(RecruitmentPhase1Base):
+    """Interviewer invitations, updates, replacement and cancellations — after commit, once each,
+    for manually added and public-application candidates alike."""
+    SCHEDULED = 'apps.recruitment.tasks.send_interview_scheduled_emails_task.apply_async'
+    CANCELLED = 'apps.recruitment.tasks.send_interview_cancelled_emails_task.apply_async'
+    SEND = 'apps.recruitment.views.send_template_email'
+
+    def setUp(self):
+        super().setUp()
+        self.cl = self.api(self.admin)
+        self.other = make_user('rec.int2@test.com', role=self.hr.role, branch='Rec North', employee_id='RI2',
+                               full_name='Second Interviewer')
+        self.public = Candidate.objects.create(
+            name='Asha Rao', email='asha@cand.test', position_applied='Engineer', branch=self.north,
+            source=Candidate.SOURCE_PUBLIC_LINK)
+        self.future = (timezone.localdate() + datetime.timedelta(days=5)).isoformat()
+
+    def _edit(self, cand, **changes):
+        body = {'name': cand.name, 'position_applied': 'Engineer', **changes}
+        with mock.patch(self.SCHEDULED) as scheduled, mock.patch(self.CANCELLED) as cancelled, \
+                self.captureOnCommitCallbacks(execute=True):
+            resp = self.cl.patch(reverse('candidate-detail', args=[cand.pk]), body, format='json')
+        self.assertEqual(resp.status_code, 200, resp.data)
+        return scheduled, cancelled
+
+    def _deliver(self, queued, fn):
+        """Run what was queued, as the worker would, with SMTP replaced; return (template, to, context)."""
+        with mock.patch(self.SEND) as send:
+            for call in queued.call_args_list:
+                fn(call.kwargs['args'][1], **call.kwargs['kwargs'])
+        return [(c.kwargs['template_name'], c.kwargs['recipient_email'], c.kwargs['context'])
+                for c in send.call_args_list]
+
+    def _deliver_invites(self, queued):
+        from apps.recruitment.views import _deliver_interview_emails
+        return self._deliver(queued, _deliver_interview_emails)
+
+    def _deliver_cancellations(self, queued):
+        from apps.recruitment.views import _deliver_interview_cancellation
+        return self._deliver(queued, _deliver_interview_cancellation)
+
+    def _schedule(self, cand, interviewer):
+        scheduled, cancelled = self._edit(cand, interview_date=self.future, interview_time='11:30',
+                                          interviewer=interviewer.pk, interview_mode='video_call',
+                                          meeting_link='https://meet.example.com/abc')
+        cancelled.assert_not_called()
+        return self._deliver_invites(scheduled)
+
+    def test_scheduling_invites_candidate_and_interviewer_for_every_source(self):
+        for cand in (self.c_north, self.public):
+            sent = self._schedule(cand, self.hr)
+            self.assertEqual([(t, to) for t, to, _ in sent],
+                             [('interview_scheduled_candidate', cand.email),
+                              ('interview_scheduled_interviewer', self.hr.email)])
+            ctx = sent[1][2]
+            self.assertEqual((ctx['candidate_name'], ctx['position_applied'], ctx['interview_time_display'],
+                              ctx['interview_mode_display'], ctx['location_details']),
+                             (cand.name, 'Engineer', '11:30 AM', 'Video Call', 'https://meet.example.com/abc'))
+            self.assertTrue(ctx['interview_date_display'])
+            self.assertIn('assigned', ctx['interview_notice'])
+            logged = set(CandidateEmail.objects.filter(candidate=cand).values_list('template_used', 'to_email'))
+            self.assertEqual(logged, {('interview_scheduled_candidate', cand.email),
+                                      ('interview_scheduled_interviewer', self.hr.email)})
+
+    def test_detail_changes_update_candidate_and_interviewer(self):
+        self._schedule(self.c_north, self.hr)
+        for change in ({'interview_time': '15:00'}, {'interview_mode': 'in_person', 'meeting_link': ''},
+                       {'branch': self.south.pk}):   # in person: the branch is the venue
+            with self.subTest(change=change):
+                scheduled, cancelled = self._edit(self.c_north, **change)
+                cancelled.assert_not_called()
+                sent = self._deliver_invites(scheduled)
+                self.assertEqual([to for _, to, _ in sent], [self.c_north.email, self.hr.email])
+                self.assertIn('updated', sent[1][2]['interview_notice'])
+
+    def test_unrelated_edits_send_nothing(self):
+        self._schedule(self.c_north, self.hr)
+        for change in ({'notes': 'Strong profile'}, {'phone': '9876543210'}, {}):
+            with self.subTest(change=change):
+                scheduled, cancelled = self._edit(self.c_north, **change)
+                scheduled.assert_not_called()
+                cancelled.assert_not_called()
+
+    def test_replacing_the_interviewer(self):
+        self._schedule(self.public, self.hr)
+        scheduled, cancelled = self._edit(self.public, interviewer=self.other.pk)
+        invites = self._deliver_invites(scheduled)
+        self.assertEqual([(t, to) for t, to, _ in invites],
+                         [('interview_scheduled_interviewer', self.other.email)])   # candidate not emailed
+        released = self._deliver_cancellations(cancelled)
+        self.assertEqual([(t, to) for t, to, _ in released],
+                         [('interview_cancelled_interviewer', self.hr.email)])
+        self.assertIn('another interviewer', released[0][2]['interview_notice'])
+        self.assertEqual(released[0][2]['interviewer_name'], self.hr.full_name)
+
+    def test_reject_then_reopen_cancels_once(self):
+        self._schedule(self.c_north, self.hr)
+        with mock.patch(self.CANCELLED) as cancelled, self.captureOnCommitCallbacks(execute=True), \
+                mock.patch('apps.recruitment.views._send_candidate_email', return_value=CandidateEmail.STATUS_SENT):
+            resp = self.cl.patch(reverse('candidate-status', args=[self.c_north.pk]), {'status': 'rejected'},
+                                 format='json')
+        self.assertEqual(resp.status_code, 200, resp.data)
+        sent = self._deliver_cancellations(cancelled)
+        self.assertEqual([(t, to) for t, to, _ in sent],
+                         [('interview_cancelled_candidate', self.c_north.email),
+                          ('interview_cancelled_interviewer', self.hr.email)])
+        self.assertIn('cancelled', sent[1][2]['interview_notice'])
+        self.assertEqual(self._deliver_cancellations(cancelled), [])     # a repeat delivery sends nothing
+
+        with mock.patch(self.CANCELLED) as cancelled, self.captureOnCommitCallbacks(execute=True):
+            resp = self.cl.post(reverse('candidate-reopen', args=[self.c_north.pk]),
+                                {'position_applied': 'Analyst'}, format='json')
+        self.assertEqual(resp.status_code, 200, resp.data)
+        self.assertEqual(cancelled.call_args.kwargs['kwargs']['interview']['position_applied'], 'Engineer')
+        self.assertEqual(self._deliver_cancellations(cancelled), [])     # already told on Reject
+
+    def test_reopen_cancels_when_reject_did_not(self):
+        self._schedule(self.c_north, self.hr)
+        # Rejected before cancellation emails existed: nobody has been told yet.
+        Candidate.objects.filter(pk=self.c_north.pk).update(status=Candidate.STATUS_REJECTED)
+        with mock.patch(self.CANCELLED) as cancelled, self.captureOnCommitCallbacks(execute=True):
+            self.cl.post(reverse('candidate-reopen', args=[self.c_north.pk]), {}, format='json')
+        self.assertEqual([to for _, to, _ in self._deliver_cancellations(cancelled)],
+                         [self.c_north.email, self.hr.email])
+
+    def test_no_cancellation_for_past_or_never_notified_interviews(self):
+        past = timezone.localdate() - datetime.timedelta(days=1)
+        # Scheduled before this change (no invitation in Email Logs).
+        Candidate.objects.filter(pk=self.c_north.pk).update(interview_date=self.future, interviewer=self.hr)
+        Candidate.objects.filter(pk=self.public.pk).update(interview_date=past, interviewer=self.hr,
+                                                            status=Candidate.STATUS_INTERVIEW_DONE)
+        with mock.patch(self.CANCELLED) as cancelled, self.captureOnCommitCallbacks(execute=True), \
+                mock.patch('apps.recruitment.views._send_candidate_email', return_value=CandidateEmail.STATUS_SENT):
+            for cand in (self.c_north, self.public):
+                self.cl.patch(reverse('candidate-status', args=[cand.pk]), {'status': 'rejected'}, format='json')
+        self.assertEqual(cancelled.call_count, 1)                        # the past interview queues nothing
+        self.assertEqual(self._deliver_cancellations(cancelled), [])
+
+    def test_interviewer_skipped_when_no_longer_assigned_or_decided(self):
+        from apps.recruitment.views import _deliver_interview_emails
+        Candidate.objects.filter(pk=self.c_north.pk).update(interview_date=self.future, interviewer=self.other)
+        with mock.patch(self.SEND) as send:
+            _deliver_interview_emails(self.c_north.pk, interviewer_id=self.hr.pk)   # replaced meanwhile
+            Candidate.objects.filter(pk=self.c_north.pk).update(status=Candidate.STATUS_REJECTED)
+            _deliver_interview_emails(self.c_north.pk, notify_candidate=False, interviewer_id=self.other.pk)
+            _deliver_interview_emails(self.c_north.pk)                                # tasks queued before deploy
+        self.assertEqual([c.kwargs['recipient_email'] for c in send.call_args_list],
+                         [self.c_north.email, self.c_north.email])

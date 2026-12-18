@@ -266,6 +266,131 @@ def _send_interview_scheduled_email_general(candidate):
     )
 
 
+# ─── Interviewer + cancellation emails ────────────────────────────────────────
+# Sent through _send_referral_email, so every attempt is in Email Logs (CandidateEmail).
+
+_CANDIDATE_INVITE_TEMPLATES = ('interview_scheduled_candidate', 'referral_interview_scheduled_candidate')
+_CANDIDATE_CANCEL_TEMPLATE  = 'interview_cancelled_candidate'
+_INTERVIEWER_INVITE_TEMPLATE = 'interview_scheduled_interviewer'
+_INTERVIEWER_CANCEL_TEMPLATE = 'interview_cancelled_interviewer'
+
+_INTERVIEWER_NOTICES = {
+    'assigned':   'You have been assigned to take the interview below.',
+    'updated':    'The details of the interview below have been updated.',
+    'cancelled':  'The interview below has been cancelled. Your participation is no longer required.',
+    'reassigned': 'The interview below has been assigned to another interviewer. '
+                  'Your participation is no longer required.',
+}
+
+# Namespace for pg_advisory_xact_lock(int, int): "interview cancellation, by candidate".
+_CANCEL_LOCK_NAMESPACE = 731_407
+
+
+def _interviewer_recipient(user):
+    return user if user is not None and user.is_active and user.email else None
+
+
+def _send_interviewer_invitation(candidate, notice):
+    """Interview details (with the calendar invite) to the candidate's current interviewer."""
+    interviewer = _interviewer_recipient(candidate.interviewer)
+    if interviewer is None:
+        return
+    ics = _build_interview_ics(candidate)
+    _send_referral_email(
+        candidate=candidate,
+        template_slug=_INTERVIEWER_INVITE_TEMPLATE,
+        recipient_email=interviewer.email,
+        context={**universal_context(), **candidate_context(candidate),
+                 'interview_notice': _INTERVIEWER_NOTICES[notice]},
+        extra_attachments=[ics] if ics else None,
+    )
+
+
+def _deliver_interview_emails(candidate_id, notify_candidate=True, interviewer_id=None, interviewer_notice='assigned'):
+    """
+    Body of send_interview_scheduled_emails_task. The candidate (and referrer) emails are the
+    existing ones, unchanged. The interviewer is emailed only while still assigned and while the
+    interview is still ahead and undecided — a later edit or decision queues its own emails.
+    """
+    try:
+        candidate = Candidate.objects.select_related('branch', 'referral_by', 'interviewer').get(pk=candidate_id)
+    except Candidate.DoesNotExist:
+        logger.warning('Interview emails: candidate %s no longer exists — skipping.', candidate_id)
+        return 'skipped_missing'
+
+    if notify_candidate:
+        if candidate.referral_by_id:
+            _send_interview_scheduled_emails(candidate)
+        else:
+            _send_interview_scheduled_email_general(candidate)
+
+    if (interviewer_id and candidate.interviewer_id == interviewer_id and candidate.interview_date
+            and candidate.status not in _DECIDED_STATUSES and not _interview_schedule_passed(candidate)):
+        _send_interviewer_invitation(candidate, interviewer_notice)
+    return 'sent'
+
+
+def _awaits_cancellation(candidate, email, invite_templates, cancel_template):
+    """
+    True when `email` was sent an invitation for this candidate and no cancellation since.
+    Keeps cancellations to people who were actually invited (so interviews scheduled before
+    interviewer emails existed do not produce them) and never sends one twice.
+    """
+    from django.db.models import Max
+    sent = CandidateEmail.objects.filter(candidate=candidate, to_email__iexact=email,
+                                         status=CandidateEmail.STATUS_SENT)
+    last_invite = sent.filter(template_used__in=invite_templates).aggregate(m=Max('sent_at'))['m']
+    if last_invite is None:
+        return False
+    last_cancel = sent.filter(template_used=cancel_template).aggregate(m=Max('sent_at'))['m']
+    return last_cancel is None or last_cancel < last_invite
+
+
+def _deliver_interview_cancellation(candidate_id, interview, reason='cancelled', notify_candidate=True):
+    """
+    Body of send_interview_cancelled_emails_task. `interview` is the cancelled interview as it was
+    (see _interview_snapshot) — Reopen has already cleared it from the candidate. Nothing is sent
+    for an interview that has already taken place. An advisory lock serialises cancellations of
+    one candidate, so a Reject followed quickly by Reopen cannot email anyone twice.
+    """
+    import datetime as _dt
+    from django.db import connection
+
+    with transaction.atomic():
+        with connection.cursor() as cursor:
+            cursor.execute('SELECT pg_advisory_xact_lock(%s, hashtext(%s))',
+                           [_CANCEL_LOCK_NAMESPACE, f'{connection.schema_name}:{candidate_id}'])
+        try:
+            candidate = Candidate.objects.get(pk=candidate_id)
+        except Candidate.DoesNotExist:
+            return 'skipped_missing'
+
+        # The cancelled interview's details, on this in-memory instance only (never saved).
+        candidate.interview_date   = _dt.date.fromisoformat(interview['interview_date'])
+        candidate.interview_time   = (_dt.time.fromisoformat(interview['interview_time'])
+                                      if interview.get('interview_time') else None)
+        candidate.interview_mode   = interview.get('interview_mode') or ''
+        candidate.meeting_link     = interview.get('meeting_link') or ''
+        candidate.branch_id        = interview.get('branch_id')
+        candidate.interviewer_id   = interview.get('interviewer_id')
+        candidate.position_applied = interview.get('position_applied') or candidate.position_applied
+        if _interview_schedule_passed(candidate):
+            return 'skipped_past'
+
+        context = {**universal_context(), **candidate_context(candidate)}
+        if notify_candidate and candidate.email and _awaits_cancellation(
+                candidate, candidate.email, _CANDIDATE_INVITE_TEMPLATES, _CANDIDATE_CANCEL_TEMPLATE):
+            _send_referral_email(candidate=candidate, template_slug=_CANDIDATE_CANCEL_TEMPLATE,
+                                 recipient_email=candidate.email, context=context)
+        interviewer = _interviewer_recipient(candidate.interviewer)
+        if interviewer is not None and _awaits_cancellation(
+                candidate, interviewer.email, (_INTERVIEWER_INVITE_TEMPLATE,), _INTERVIEWER_CANCEL_TEMPLATE):
+            _send_referral_email(candidate=candidate, template_slug=_INTERVIEWER_CANCEL_TEMPLATE,
+                                 recipient_email=interviewer.email,
+                                 context={**context, 'interview_notice': _INTERVIEWER_NOTICES[reason]})
+    return 'sent'
+
+
 _ICS_ESCAPE = str.maketrans({',': '\\,', ';': '\\;', '\n': '\\n'})
 
 
@@ -322,6 +447,8 @@ def _build_interview_ics(candidate):
 
 _PRE_INTERVIEW_STATUSES = (Candidate.STATUS_PENDING, Candidate.STATUS_SCREENING)
 _INTERVIEW_STATUSES = (Candidate.STATUS_INTERVIEW_SCHEDULED, Candidate.STATUS_INTERVIEW_DONE)
+_DECIDED_STATUSES = (Candidate.STATUS_SELECTED, Candidate.STATUS_REJECTED,
+                     Candidate.STATUS_OFFER_SENT, Candidate.STATUS_CONVERTED)
 
 
 def _advance_status_on_interview_scheduled(candidate):
@@ -444,51 +571,94 @@ def _log_schedule_change(candidate, old_date, old_time, user):
                                 title=title, description=f'{desc} By {actor}.')
 
 
-def _fire_interview_date_emails_if_needed(candidate, old_interview_date, old_interview_time=None, old_meeting_link=None):
-    """
-    Fire interview scheduled emails when interview_date, interview_time, or
-    meeting_link changes — a candidate needs to be re-notified if the time
-    shifts or a video link gets added/changed, even when the date itself
-    stays the same.
-    """
-    if candidate.interview_date is None:
-        return
-    # No invitation once a decision has been made — the candidate would be invited to an
-    # interview after being selected / rejected / sent a portal login.
-    if candidate.status in (Candidate.STATUS_SELECTED, Candidate.STATUS_REJECTED,
-                            Candidate.STATUS_OFFER_SENT, Candidate.STATUS_CONVERTED):
-        return
-    unchanged = (
-        old_interview_date == candidate.interview_date
-        and old_interview_time == candidate.interview_time
-        and old_meeting_link == candidate.meeting_link
-    )
-    if unchanged:
-        return
-    # A correction recording when an interview already took place — inviting the candidate
-    # to it now would be wrong.
-    if _interview_schedule_passed(candidate):
-        return
+def _interview_snapshot(candidate):
+    """The candidate's current interview, JSON-safe (it travels to the Celery tasks)."""
+    return {
+        'interview_date':   candidate.interview_date.isoformat() if candidate.interview_date else None,
+        'interview_time':   candidate.interview_time.isoformat() if candidate.interview_time else None,
+        'interview_mode':   candidate.interview_mode or '',
+        'meeting_link':     candidate.meeting_link or '',
+        'branch_id':        candidate.branch_id,
+        'interviewer_id':   candidate.interviewer_id,
+        'position_applied': candidate.position_applied or '',
+    }
 
+
+def _interview_details(snapshot):
+    """What the invitation tells people: when, how, and where (the branch address for in-person)."""
+    return (snapshot['interview_date'], snapshot['interview_time'], snapshot['interview_mode'],
+            snapshot['meeting_link'],
+            snapshot['branch_id'] if snapshot['interview_mode'] == Candidate.MODE_IN_PERSON else None)
+
+
+def _queue_after_commit(task, task_name, candidate_id, **kwargs):
     from django.db import connection
-    from apps.recruitment.tasks import send_interview_scheduled_emails_task
 
-    def _dispatch(candidate_id=candidate.pk, schema_name=connection.schema_name):
+    def _dispatch(schema_name=connection.schema_name):
         try:
             # retry=False + ignore_result=True — see the referral-submission
             # dispatch above for why: apply_async() otherwise subscribes to
             # a Redis pub/sub result channel nothing here reads, retrying up
             # to 20 times against the result backend if Redis is unreachable.
-            send_interview_scheduled_emails_task.apply_async(
-                args=[schema_name, candidate_id], retry=False, ignore_result=True,
-            )
+            task.apply_async(args=[schema_name, candidate_id], kwargs=kwargs, retry=False, ignore_result=True)
         except Exception as exc:
-            logger.error(
-                'Failed to queue interview-scheduled email for candidate %s: %s',
-                candidate_id, exc, exc_info=True,
-            )
+            logger.error('Failed to queue %s for candidate %s: %s', task_name, candidate_id, exc, exc_info=True)
 
     transaction.on_commit(_dispatch)
+
+
+def _fire_interview_date_emails_if_needed(candidate, old=None):
+    """
+    Queue the interview emails, after commit, for what the save changed. `old` is
+    _interview_snapshot() taken before the save; None means a new interview (create, next round).
+
+    * date, time, mode, meeting link or (in-person) branch changed, or a new interview:
+      the candidate (and referrer) get the existing invitation, the interviewer theirs;
+    * only the interviewer changed: the new interviewer is invited, nobody else is emailed;
+    * an interviewer replaced on an upcoming interview is told they are no longer needed.
+
+    Other edits send nothing, and nothing is sent once a decision has been made.
+    """
+    if candidate.interview_date is None:
+        return
+    # No invitation once a decision has been made — the candidate would be invited to an
+    # interview after being selected / rejected / sent a portal login.
+    if candidate.status in _DECIDED_STATUSES:
+        return
+    new = _interview_snapshot(candidate)
+    details_changed = old is None or _interview_details(old) != _interview_details(new)
+    interviewer_changed = old is not None and old['interviewer_id'] != new['interviewer_id']
+    if not details_changed and not interviewer_changed:
+        return
+
+    from apps.recruitment.tasks import send_interview_cancelled_emails_task, send_interview_scheduled_emails_task
+
+    if interviewer_changed and old['interviewer_id'] and old['interview_date']:
+        # The cancellation task skips an interview that has already taken place.
+        _queue_after_commit(send_interview_cancelled_emails_task, 'interview-reassigned email', candidate.pk,
+                            interview=old, reason='reassigned', notify_candidate=False)
+    # A correction recording when an interview already took place — inviting anyone to it
+    # now would be wrong.
+    if _interview_schedule_passed(candidate):
+        return
+    interviewer_id = candidate.interviewer_id if candidate.interviewer_id else None
+    if not details_changed and interviewer_id is None:
+        return
+    _queue_after_commit(send_interview_scheduled_emails_task, 'interview-scheduled email', candidate.pk,
+                        notify_candidate=details_changed, interviewer_id=interviewer_id,
+                        interviewer_notice='assigned' if old is None or interviewer_changed else 'updated')
+
+
+def _queue_interview_cancellation(candidate):
+    """
+    On Reject / Reopen: tell the candidate and the interviewer that an upcoming interview is
+    off. Call before the interview fields are cleared; the email goes out after commit.
+    """
+    if candidate.interview_date is None or _interview_schedule_passed(candidate):
+        return
+    from apps.recruitment.tasks import send_interview_cancelled_emails_task
+    _queue_after_commit(send_interview_cancelled_emails_task, 'interview-cancelled email', candidate.pk,
+                        interview=_interview_snapshot(candidate), reason='cancelled', notify_candidate=True)
 
 
 # ─── Candidate List + Create ──────────────────────────────────────────────────
@@ -600,7 +770,7 @@ class CandidateListCreateView(APIView):
                 branch=candidate.branch.branch_name if candidate.branch else '',
                 ip_address=get_client_ip(request),
             )
-        _fire_interview_date_emails_if_needed(candidate, old_interview_date=None)
+        _fire_interview_date_emails_if_needed(candidate)
         logger.info('Candidate %s created by %s', candidate.id, request.user.email)
         return success('Candidate added to interview list.', data=CandidateListSerializer(candidate).data,
                   http_status=status.HTTP_201_CREATED)
@@ -712,7 +882,7 @@ class CandidateDetailView(APIView):
                          http_status=status.HTTP_422_UNPROCESSABLE_ENTITY)
         old_interview_date = candidate.interview_date
         old_interview_time = candidate.interview_time
-        old_meeting_link   = candidate.meeting_link
+        old_interview      = _interview_snapshot(candidate)
         try:
             updated = serializer.save()
         except Exception as exc:
@@ -729,7 +899,7 @@ class CandidateDetailView(APIView):
             branch=updated.branch.branch_name if updated.branch else '',
             ip_address=get_client_ip(request),
         )
-        _fire_interview_date_emails_if_needed(updated, old_interview_date, old_interview_time, old_meeting_link)
+        _fire_interview_date_emails_if_needed(updated, old_interview)
         logger.info('Candidate %s fully updated by %s', pk, request.user.email)
         return success('Candidate updated.', data=CandidateDetailSerializer(updated).data)
 
@@ -754,7 +924,7 @@ class CandidateDetailView(APIView):
                          http_status=status.HTTP_422_UNPROCESSABLE_ENTITY)
         old_interview_date = candidate.interview_date
         old_interview_time = candidate.interview_time
-        old_meeting_link   = candidate.meeting_link
+        old_interview      = _interview_snapshot(candidate)
         try:
             updated = serializer.save()
         except Exception as exc:
@@ -771,7 +941,7 @@ class CandidateDetailView(APIView):
             branch=updated.branch.branch_name if updated.branch else '',
             ip_address=get_client_ip(request),
         )
-        _fire_interview_date_emails_if_needed(updated, old_interview_date, old_interview_time, old_meeting_link)
+        _fire_interview_date_emails_if_needed(updated, old_interview)
         logger.info('Candidate %s partially updated by %s', pk, request.user.email)
         return success('Candidate updated.', data=CandidateDetailSerializer(updated).data)
 
@@ -903,6 +1073,9 @@ class CandidateStatusView(APIView):
 
         candidate.status = new_status
         candidate.save(update_fields=['status', 'updated_at'])
+        if new_status == Candidate.STATUS_REJECTED:
+            # An upcoming interview is off: candidate and interviewer are told after commit.
+            _queue_interview_cancellation(candidate)
 
         CandidateLog.objects.create(
             candidate=candidate,
@@ -1963,7 +2136,7 @@ class CandidateInterviewRoundsView(APIView):
             ip_address=get_client_ip(request),
         )
         # A new round always notifies (the old values belong to the previous round).
-        _fire_interview_date_emails_if_needed(candidate, old_interview_date=None)
+        _fire_interview_date_emails_if_needed(candidate)
         return success(f'Round {new_round.round_no} interview scheduled.',
                        data=CandidateDetailSerializer(candidate).data)
 
@@ -2035,6 +2208,9 @@ class CandidateReopenView(APIView):
 
         _sync_current_round(candidate, request.user)
         candidate.interviews.filter(is_closed=False).update(is_closed=True, updated_at=timezone.now())
+
+        # Normally already sent on Reject; the cancellation task never sends one twice.
+        _queue_interview_cancellation(candidate)
 
         prev_position = candidate.position_applied
         prev_branch   = candidate.branch.branch_name if candidate.branch else 'no branch'
