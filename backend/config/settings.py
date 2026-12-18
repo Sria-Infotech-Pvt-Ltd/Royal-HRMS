@@ -181,6 +181,12 @@ TEST_RUNNER = 'config.test_runner.TenantAwareTestRunner'
 SUBSCRIPTION_ENFORCEMENT = env('SUBSCRIPTION_ENFORCEMENT', default='off')
 # Customer-specific module overrides (not offered until approved).
 SUBSCRIPTION_ALLOW_OVERRIDES = env.bool('SUBSCRIPTION_ALLOW_OVERRIDES', default=False)
+# Automatic employee separation after the approved last working day
+# (apps/hrms/services_separation.py). Server-wide safety switch, off by default:
+# while off, no company can turn automatic separation on, the daily job does nothing
+# and the login / API backstop does not apply — keep it off until final-month
+# payroll proration under the original payroll rules is in place and verified.
+AUTO_SEPARATION_ALLOWED = env.bool('AUTO_SEPARATION_ALLOWED', default=False)
 # Payment gateway for website registrations (apps.tenants.payments). Empty =
 # no online payment: registrations stay "payment pending" and cannot be approved.
 PAYMENT_GATEWAY = env('PAYMENT_GATEWAY', default='')
@@ -436,6 +442,12 @@ CELERY_BROKER_TRANSPORT_OPTIONS = {
 CELERY_BROKER_CONNECTION_MAX_RETRIES = 1
 
 CELERY_BEAT_SCHEDULE = {
+    # Runs daily at 00:05 IST — separates employees whose approved last working day
+    # was yesterday or earlier (only companies that turned it on; see AUTO_SEPARATION_ALLOWED).
+    'process-due-separations': {
+        'task':     'apps.hrms.tasks.process_due_separations',
+        'schedule': crontab(hour=0, minute=5),
+    },
     # Runs every 5 minutes — detects employees past shift_end + grace with no clock-out.
     'check-missing-clockouts': {
         'task':     'apps.attendance.tasks.check_missing_clockouts',

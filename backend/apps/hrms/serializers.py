@@ -814,6 +814,9 @@ class CarryForwardLogSerializer(serializers.ModelSerializer):
 def _stage_actionable(user, sep_request, stage) -> bool:
     if not user or sep_request.employee_id == user.id or stage.status != APPROVAL_PENDING:
         return False
+    from .models import HR_INITIATED_SEPARATION_TYPES
+    if sep_request.separation_type in HR_INITIATED_SEPARATION_TYPES and sep_request.created_by_id == user.id:
+        return False   # whoever filed a termination / absconding can't also approve it
     earlier_pending = SeparationApprovalStage.objects.filter(
         request_id=sep_request.id, sequence__lt=stage.sequence, status=APPROVAL_PENDING,
     ).exists()
@@ -903,6 +906,8 @@ class SeparationRequestSerializer(serializers.ModelSerializer):
     expected_last_working_day   = serializers.SerializerMethodField()
     notice_status              = serializers.SerializerMethodField()
     days_remaining             = serializers.SerializerMethodField()
+    date_changes               = serializers.SerializerMethodField()
+    lifecycle_actions          = serializers.SerializerMethodField()
 
     class Meta:
         model  = SeparationRequest
@@ -915,6 +920,8 @@ class SeparationRequestSerializer(serializers.ModelSerializer):
             'can_approve', 'can_cancel', 'can_edit', 'can_delete', 'is_own', 'created_at',
             'approved_at', 'confirmed_last_working_day', 'notice_status', 'days_remaining',
             'assigned_notice_period_days', 'expected_last_working_day',
+            'original_last_working_day', 'separated_at', 'withdrawn_at', 'withdrawal_reason',
+            'date_changes', 'lifecycle_actions',
         ]
 
     def _notice(self, obj):
@@ -1013,6 +1020,16 @@ class SeparationRequestSerializer(serializers.ModelSerializer):
             return False
         return any(_stage_actionable(user, obj, s) for s in obj.approval_stages.all())
 
+    def get_date_changes(self, obj):
+        return [{'old_date': c.old_date.isoformat(), 'new_date': c.new_date.isoformat(), 'reason': c.reason,
+                 'changed_by': c.changed_by.full_name if c.changed_by else '', 'changed_at': c.changed_at.isoformat()}
+                for c in obj.date_changes.select_related('changed_by')]
+
+    def get_lifecycle_actions(self, obj):
+        """What the viewer may do to an approved separation (HR only)."""
+        from .views.separation_lifecycle import lifecycle_actions
+        return lifecycle_actions(_authed_user(self.context), obj)
+
 
 MAX_SEPARATION_DOC_SIZE   = 5 * 1024 * 1024
 ALLOWED_SEPARATION_DOC_TYPES = {'image/jpeg', 'image/png', 'application/pdf'}
@@ -1042,9 +1059,12 @@ class SeparationRequestCreateSerializer(serializers.ModelSerializer):
         return value
 
     def validate(self, data):
+        from .models import HR_INITIATED_SEPARATION_TYPES
         request_date = data.get('request_date', self.instance.request_date if self.instance else None)
         last_day     = data.get('proposed_last_working_day', self.instance.proposed_last_working_day if self.instance else None)
-        if request_date and last_day and last_day < request_date:
+        kind         = data.get('separation_type', self.instance.separation_type if self.instance else None)
+        # Termination / absconding may take effect immediately or from an earlier date.
+        if kind not in HR_INITIATED_SEPARATION_TYPES and request_date and last_day and last_day < request_date:
             raise serializers.ValidationError(
                 {'proposed_last_working_day': 'Proposed last working day must be on or after the request date.'}
             )

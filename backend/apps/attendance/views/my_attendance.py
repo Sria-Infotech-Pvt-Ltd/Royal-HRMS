@@ -321,6 +321,11 @@ class AttendanceCorrectionView(APIView):
         data     = serializer.validated_data
         employee = request.user
 
+        from apps.hrms.services_separation import beyond_employment
+        after_exit = beyond_employment(employee, data['date'])
+        if after_exit:
+            return error(after_exit)
+
         from apps.attendance.services_payroll_lock import AttendanceLockedError, assert_unlocked
         try:
             assert_unlocked(employee, data['date'])

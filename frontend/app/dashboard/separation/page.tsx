@@ -12,6 +12,7 @@ import { toQuery } from "./_workflow";
 import SeparationTable from "./_components/SeparationTable";
 import SeparationFormModal from "./_components/SeparationFormModal";
 import ConfirmModal from "./_components/ConfirmModal";
+import SeparationBacklogPanel from "./_components/SeparationBacklogPanel";
 
 export default function SeparationPage() {
   const router = useRouter();
@@ -113,6 +114,8 @@ export default function SeparationPage() {
           />
         )}
       </div>
+
+      {access.canApprove && scope === "team" && <SeparationBacklogPanel />}
 
       {error && <div className="alert alert-error mb-16"><i className="ti ti-alert-circle" /> {error}</div>}
 

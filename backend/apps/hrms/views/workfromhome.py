@@ -151,6 +151,11 @@ class WorkFromHomeRequestListCreateView(APIView):
         start = data['start_date']
         end   = data['end_date']
 
+        from apps.hrms.services_separation import beyond_employment
+        after_exit = beyond_employment(request.user, end)
+        if after_exit:
+            return error(after_exit)
+
         _ACTIVE_STATUSES = (REQ_PENDING, REQ_L2_PENDING, REQ_APPROVED)
         overlap = WorkFromHomeRequest.objects.filter(
             employee=request.user,

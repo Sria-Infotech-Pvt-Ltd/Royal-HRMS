@@ -572,10 +572,18 @@ class LoginView(APIView):
             return error('Invalid company code, email, or password.', http_status=status.HTTP_401_UNAUTHORIZED)
 
         if not user.is_active:
+            from apps.hrms.services_separation import separation_block
             return error(
-                'Your account has been deactivated. Please contact the administrator.',
+                separation_block(user)
+                or 'Your account has been deactivated. Please contact the administrator.',
                 http_status=status.HTTP_403_FORBIDDEN,
             )
+
+        # Past an enforced last working day but not yet processed by the daily job.
+        from apps.accounts.account_access import employment_block
+        blocked = employment_block(user)
+        if blocked:
+            return error(blocked, http_status=status.HTTP_403_FORBIDDEN)
 
         if user.is_locked():
             remaining = user.locked_until - timezone.now()
@@ -4303,6 +4311,13 @@ class EmployeeDetailView(APIView):
         if employee.id == request.user.id and not new_status:
             return error('You cannot deactivate your own account.')
 
+        if new_status and employee.separation_status == User.SEPARATION_SEPARATED:
+            # Rejoining needs a new employment period (salary, leave, permissions, Face ID
+            # reviewed) — not a plain reactivation of the separated account.
+            return error('This employee has been separated. Reactivating a separated employee is not '
+                         'supported; rejoining will be handled as a new employment period.',
+                         http_status=status.HTTP_409_CONFLICT)
+
         if not new_status:
             if employee.role and employee.role.role_permissions.filter(permission__codename='settings.edit').exists():
                 active_admins = User.objects.filter(
@@ -4318,7 +4333,12 @@ class EmployeeDetailView(APIView):
             return success(msg, data=_employee_dict(employee))
 
         employee.is_active = new_status
-        employee.save(update_fields=['is_active', 'updated_at'])
+        update = ['is_active', 'updated_at']
+        if not new_status:
+            # Sessions issued before deactivation stay invalid even after reactivation.
+            employee.tokens_valid_after = timezone.now()
+            update.append('tokens_valid_after')
+        employee.save(update_fields=update)
 
         if not new_status:
             # Deactivation is the closest thing this codebase has to
@@ -4369,7 +4389,8 @@ class EmployeeDetailView(APIView):
         emp_branch   = employee.branch
 
         employee.is_active = False
-        employee.save(update_fields=['is_active', 'updated_at'])
+        employee.tokens_valid_after = timezone.now()
+        employee.save(update_fields=['is_active', 'tokens_valid_after', 'updated_at'])
 
         # Same reasoning as EmployeeDetailView.patch's deactivation path above.
         from apps.attendance.services_face_lifecycle import purge_face_data_for_employee

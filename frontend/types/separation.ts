@@ -66,6 +66,49 @@ export interface SeparationRequest {
   confirmed_last_working_day: string | null; // ISO date
   notice_status:              NoticeStatus | null;
   days_remaining:             number | null;
+  // Employment end (Phase 1) — set once the employee is separated or the request is withdrawn
+  original_last_working_day?:  string | null; // ISO date; set only after HR changes the date
+  separated_at?:               string | null; // ISO datetime
+  withdrawn_at?:               string | null; // ISO datetime
+  withdrawal_reason?:          string;
+  date_changes?:               SeparationDateChange[];
+  lifecycle_actions?:          SeparationLifecycleActions;
+}
+
+export interface SeparationDateChange {
+  old_date:   string; // ISO date
+  new_date:   string; // ISO date
+  reason:     string;
+  changed_by: string;
+  changed_at: string; // ISO datetime
+}
+
+// What the viewer may do to an approved separation — computed server-side.
+export interface SeparationLifecycleActions {
+  withdraw:                boolean;
+  change_last_working_day: boolean;
+  process_separation:      boolean;
+}
+
+// Approved separations whose last working day has passed but which were not processed.
+export interface SeparationBacklogRow {
+  request_id:           string;
+  request_number:       string;
+  employee_id:          string;
+  employee_name:        string;
+  branch:               string;
+  separation_type:      string;
+  last_working_day:     string; // ISO date
+  account_status:       string;
+  clearance_status:     string;
+  pending_approvals:    number;
+  final_payroll_status: string;
+}
+
+export interface SeparationSettingsData {
+  auto_separation_from: string | null; // ISO date; null = automatic separation off
+  server_allowed:       boolean;       // server-level switch (AUTO_SEPARATION_ALLOWED)
+  active:               boolean;
 }
 
 export interface PaginatedResponse<T> {

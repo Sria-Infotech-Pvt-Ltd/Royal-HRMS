@@ -854,6 +854,10 @@ def _check_day(employee, day, *, returned=False):
     doj = getattr(employee, 'date_of_joining', None)
     if doj and day < doj:
         raise ProjectError('This date is before your date of joining.', 'date')
+    from apps.hrms.services_separation import beyond_employment
+    after_exit = beyond_employment(employee, day)
+    if after_exit:
+        raise ProjectError(after_exit, 'date')
     # Optional company backdating limit. A timesheet returned for correction may always be fixed.
     earliest = earliest_fill_date()
     if earliest and day < earliest and not returned:

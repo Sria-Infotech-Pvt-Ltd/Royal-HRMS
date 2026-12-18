@@ -12,6 +12,7 @@ import { useFetch } from "@/hooks/useFetch";
 import { usePermission } from "@/hooks/usePermission";
 import { formatNoticePeriod, noticePeriodInputError } from "@/lib/noticePeriod";
 import NoticePeriodImportModal from "./_components/NoticePeriodImportModal";
+import AutoSeparationCard from "./_components/AutoSeparationCard";
 
 interface EmployeeRow {
   employee_id: string;
@@ -34,6 +35,7 @@ function toQuery(params: Record<string, string | number>): string {
 
 export default function NoticePeriodSettingsPage() {
   const canEdit = usePermission("employees.edit");
+  const canEditSettings = usePermission("settings.edit");
   const [search, setSearch]         = useState("");
   const [debounced, setDebounced]   = useState("");
   const [department, setDepartment] = useState("");
@@ -66,6 +68,8 @@ export default function NoticePeriodSettingsPage() {
           </button>
         )}
       </div>
+
+      <AutoSeparationCard canEdit={canEditSettings} />
 
       {showImport && <NoticePeriodImportModal onClose={() => setShowImport(false)} onImported={refetch} />}
 

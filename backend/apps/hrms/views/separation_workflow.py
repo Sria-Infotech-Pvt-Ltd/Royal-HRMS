@@ -39,6 +39,9 @@ def _get_visible_request(request_id: str, user):
 def _can_action_stage(user, sep_request, stage) -> bool:
     if sep_request.employee_id == user.id:
         return False
+    from ..models import HR_INITIATED_SEPARATION_TYPES
+    if sep_request.separation_type in HR_INITIATED_SEPARATION_TYPES and sep_request.created_by_id == user.id:
+        return False   # whoever filed a termination / absconding can't also approve it
     if _has_perm(user, 'settings.edit'):
         return True
     if stage.stage == SEP_STAGE_MANAGER:
@@ -100,6 +103,9 @@ class SeparationApprovalStageActionView(APIView):
             still_pending = sep_request.approval_stages.filter(status=APPROVAL_PENDING).exists()
             sep_request.status = SEP_STAGE2_PENDING if still_pending else SEP_APPROVED
         sep_request.save(update_fields=['status', 'updated_at'])
+        if sep_request.status == SEP_APPROVED:
+            from ..services_separation import on_separation_approved
+            on_separation_approved(sep_request)   # serving notice until the last working day
 
         suffix = f' — "{remarks}"' if remarks else ''
         _log(sep_request, request.user, f'{stage.get_stage_display()} {action}d by {request.user.full_name}.{suffix}')

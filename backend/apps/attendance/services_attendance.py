@@ -133,6 +133,12 @@ class PunchService:
         # the punch is persisted, below.
         cls._validate_daily_punch_limit(employee, today, punch_type)
 
+        # ── After the last working day (approved separation) ────────────────────
+        from apps.hrms.services_separation import beyond_employment
+        after_exit = beyond_employment(employee, today)
+        if after_exit:
+            raise ValueError(after_exit)
+
         # ── Mandatory training past its due date (Training & Learning) ──────────
         # "Block Clock-in Until Completion" courses only. Clock-in only: clock-out
         # always works, so an employee clocked in before the block is never stuck.

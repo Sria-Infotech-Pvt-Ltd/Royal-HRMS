@@ -47,6 +47,41 @@ export default function SeparationDetailsSection({ r }: { r: SeparationRequest }
             <ReadField label="Notice Countdown" value={noticeRemainingLabel(r.days_remaining, r.notice_status)} />
           </>
         )}
+        {r.original_last_working_day && (
+          <ReadField label="Originally Approved Last Working Day" value={fmtDate(r.original_last_working_day)} />
+        )}
+        {r.separated_at && (
+          <ReadField label="Employee Separated On" value={formatNoticeDate(r.separated_at)} />
+        )}
+        {r.withdrawn_at && (
+          <div className="form-row cols-2">
+            <ReadField label="Withdrawn On" value={formatNoticeDate(r.withdrawn_at)} />
+            <ReadField label="Withdrawal Reason" value={r.withdrawal_reason || ""} />
+          </div>
+        )}
+        {!!r.date_changes?.length && (
+          <div className="field-group">
+            <label className="field-label">Last Working Day Changes</label>
+            <div className="table-wrap">
+              <table>
+                <thead>
+                  <tr><th>Changed On</th><th>From</th><th>To</th><th>Reason</th><th>Changed By</th></tr>
+                </thead>
+                <tbody>
+                  {r.date_changes.map(c => (
+                    <tr key={c.changed_at}>
+                      <td>{formatNoticeDate(c.changed_at)}</td>
+                      <td>{fmtDate(c.old_date)}</td>
+                      <td>{fmtDate(c.new_date)}</td>
+                      <td>{c.reason}</td>
+                      <td>{c.changed_by || "—"}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        )}
         <div className="field-group">
           <label className="field-label">Comments</label>
           <textarea className="field-input" rows={2} value={r.comments || "—"} disabled style={{ resize: "vertical" }} />

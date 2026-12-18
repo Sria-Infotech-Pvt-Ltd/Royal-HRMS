@@ -28,7 +28,10 @@ class SeparationTypeListView(APIView):
     permission_classes = [IsAuthenticated]
 
     def get(self, request):
-        types = [{'value': key, 'label': label} for key, label in SEPARATION_TYPE_CHOICES]
+        from ..models import HR_INITIATED_SEPARATION_TYPES
+        can_terminate = _has_perm(request.user, 'separation.terminate')
+        types = [{'value': key, 'label': label} for key, label in SEPARATION_TYPE_CHOICES
+                 if can_terminate or key not in HR_INITIATED_SEPARATION_TYPES]
         return success('Separation types retrieved.', types)
 
 
@@ -107,9 +110,14 @@ def _resolve_separation_chain(employee):
     """
     from ..models import SEP_STAGE_BRANCH_ADMIN, SEP_STAGE_MANAGER
 
+    from ..services_separation import is_eligible_approver
+
+    def eligible(user):   # a departed / inactive approver leaves the stage unassigned
+        return user if is_eligible_approver(user, employee) else None
+
     role = employee.role
     if role and role.can_manage_team:
-        return [(SEP_STAGE_HR, employee.hr), (SEP_STAGE_BRANCH_ADMIN, None)]
+        return [(SEP_STAGE_HR, eligible(employee.hr)), (SEP_STAGE_BRANCH_ADMIN, None)]
 
     is_hr_tier = bool(
         role and role.role_permissions.filter(
@@ -123,7 +131,7 @@ def _resolve_separation_chain(employee):
     dept = Department.objects.filter(name=employee.department).first()
     dept_manager = dept.manager if dept else None
     manager_approver = dept_manager if (dept_manager and dept_manager.id != employee.id) else None
-    return [(SEP_STAGE_MANAGER, manager_approver), (SEP_STAGE_HR, employee.hr)]
+    return [(SEP_STAGE_MANAGER, eligible(manager_approver)), (SEP_STAGE_HR, eligible(employee.hr))]
 
 
 def _log(sep_request, user, message: str) -> None:
@@ -199,6 +207,19 @@ class SeparationRequestListCreateView(APIView):
         serializer = SeparationRequestCreateSerializer(data=request.data)
         if not serializer.is_valid():
             return error(first_error(serializer.errors))
+
+        from ..models import HR_INITIATED_SEPARATION_TYPES
+        if serializer.validated_data['separation_type'] in HR_INITIATED_SEPARATION_TYPES:
+            # Termination / absconding: HR with separation.terminate only, for someone else,
+            # with a written reason; it then goes through the normal approval stages.
+            if not _has_perm(request.user, 'separation.terminate'):
+                return error('You do not have permission to initiate this separation type.',
+                             http_status=status.HTTP_403_FORBIDDEN)
+            if target_employee.pk == request.user.pk:
+                return error('You cannot initiate this separation type for yourself.',
+                             http_status=status.HTTP_403_FORBIDDEN)
+            if not (serializer.validated_data.get('comments') or '').strip():
+                return error('A reason (comments) is required for a termination or absconding separation.')
 
         if SeparationRequest.objects.filter(employee=target_employee, status__in=_ACTIVE_STATUSES).exists():
             return error('This employee already has an active separation request.')

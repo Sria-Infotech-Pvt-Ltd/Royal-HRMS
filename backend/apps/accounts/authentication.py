@@ -30,6 +30,14 @@ class CookieJWTAuthentication(_JWTAuthentication):
         # Not yet approved by HR: only the onboarding portal's own endpoints
         # (core/onboarding_gate.py). Checked here so it covers every API,
         # whichever view, client (web or mobile) or token source.
+        # Separated / deactivated-then-reactivated accounts: treated as signed out on every
+        # API, whatever the client (see apps/accounts/account_access.py) — the same way an
+        # inactive account already is just above, so public endpoints (login) still work
+        # with a stale cookie and protected ones answer 401.
+        from apps.accounts.account_access import employment_block, token_revoked
+        if token_revoked(user, validated) or employment_block(user):
+            return None
+
         from core.onboarding_gate import enforce_onboarding_gate
         enforce_onboarding_gate(user, request.path)
         return user, validated

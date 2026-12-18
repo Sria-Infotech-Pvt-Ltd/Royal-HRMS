@@ -405,10 +405,16 @@ SEPARATION_RESIGNATION  = 'resignation'
 SEPARATION_RETIREMENT   = 'retirement'
 SEPARATION_OTHER        = 'other'
 
+SEPARATION_TERMINATION  = 'termination'   # HR-initiated (separation.terminate)
+SEPARATION_ABSCONDING   = 'absconding'    # HR-initiated (separation.terminate)
+HR_INITIATED_SEPARATION_TYPES = (SEPARATION_TERMINATION, SEPARATION_ABSCONDING)
+
 SEPARATION_TYPE_CHOICES = [
     (SEPARATION_RESIGNATION,  'Resignation'),
     (SEPARATION_RETIREMENT,   'Retirement'),
     (SEPARATION_OTHER,        'Other'),
+    (SEPARATION_TERMINATION,  'Termination'),
+    (SEPARATION_ABSCONDING,   'Absconding'),
 ]
 
 SEPARATION_REASON_CHOICES = [
@@ -418,6 +424,9 @@ SEPARATION_REASON_CHOICES = [
     ('relocation',                'Relocation'),
     ('compensation',              'Compensation'),
     ('health_family',             'Health / Family'),
+    ('disciplinary',              'Disciplinary'),
+    ('performance',               'Performance'),
+    ('unauthorised_absence',      'Unauthorised Absence'),
     ('other',                     'Other'),
 ]
 
@@ -426,6 +435,7 @@ SEP_STAGE2_PENDING = 'stage2_pending'  # 1st stage approved, awaiting the 2nd (n
 SEP_APPROVED       = 'approved'
 SEP_REJECTED       = 'rejected'
 SEP_CANCELLED      = 'cancelled'
+SEP_WITHDRAWN      = 'withdrawn'       # approved, then withdrawn by HR before separation
 
 SEPARATION_STATUS_CHOICES = [
     (SEP_PENDING,        'Pending'),
@@ -433,6 +443,7 @@ SEPARATION_STATUS_CHOICES = [
     (SEP_APPROVED,       'Approved'),
     (SEP_REJECTED,       'Rejected'),
     (SEP_CANCELLED,      'Cancelled'),
+    (SEP_WITHDRAWN,      'Withdrawn'),
 ]
 
 
@@ -448,6 +459,21 @@ class SeparationRequest(models.Model):
     comments                  = models.TextField(blank=True, default='')
     document                  = models.FileField(upload_to=separation_request_upload_path, storage=AuthenticatedRawMediaCloudinaryStorage(), null=True, blank=True)
     status                    = models.CharField(max_length=20, choices=SEPARATION_STATUS_CHOICES, default=SEP_PENDING, db_index=True)
+    # proposed_last_working_day is the effective last working day. When HR changes it
+    # (early release / extension) the first approved date is kept here; every change
+    # is in SeparationDateChange.
+    original_last_working_day = models.DateField(null=True, blank=True)
+    separated_at              = models.DateTimeField(null=True, blank=True)   # set once, when processed
+    separated_by              = models.ForeignKey(                            # null = the daily job
+        'accounts.User', on_delete=models.SET_NULL, null=True, blank=True,
+        related_name='separations_processed',
+    )
+    withdrawn_at              = models.DateTimeField(null=True, blank=True)
+    withdrawn_by              = models.ForeignKey(
+        'accounts.User', on_delete=models.SET_NULL, null=True, blank=True,
+        related_name='separations_withdrawn',
+    )
+    withdrawal_reason         = models.TextField(blank=True, default='')
 
     created_by = models.ForeignKey(
         'accounts.User', on_delete=models.SET_NULL, null=True, blank=True,
@@ -462,6 +488,43 @@ class SeparationRequest(models.Model):
 
     def __str__(self) -> str:
         return f'{self.employee.full_name} — {self.separation_type} ({self.proposed_last_working_day})'
+
+
+class SeparationDateChange(models.Model):
+    """History of HR changes to an approved request's last working day."""
+    id         = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    request    = models.ForeignKey(SeparationRequest, on_delete=models.CASCADE, related_name='date_changes')
+    old_date   = models.DateField()
+    new_date   = models.DateField()
+    reason     = models.TextField()
+    changed_by = models.ForeignKey(
+        'accounts.User', on_delete=models.SET_NULL, null=True, blank=True,
+        related_name='separation_date_changes',
+    )
+    changed_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        db_table = 'hrms_separation_date_changes'
+        ordering = ['-changed_at']
+
+
+class SeparationSettings(models.Model):
+    """Per-company automatic separation (one row). Off until auto_separation_from is
+    set; only separations whose last working day is on/after it are processed
+    automatically — earlier ones wait for HR (backlog)."""
+    auto_separation_from = models.DateField(null=True, blank=True)
+    updated_by = models.ForeignKey(
+        'accounts.User', on_delete=models.SET_NULL, null=True, blank=True, related_name='+',
+    )
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        db_table = 'hrms_separation_settings'
+
+    @classmethod
+    def get(cls) -> 'SeparationSettings':
+        obj, _ = cls.objects.get_or_create(pk=1)
+        return obj
 
 
 # ─── Separation — Approval Stages ─────────────────────────────────────────────

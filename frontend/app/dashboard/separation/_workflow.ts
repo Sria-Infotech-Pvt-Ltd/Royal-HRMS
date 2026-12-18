@@ -15,7 +15,7 @@
 export function statusBadgeClass(status: string): string {
   const s = status.toLowerCase();
   if (s.includes("reject")) return "badge-error";
-  if (s.includes("cancel")) return "badge-neutral";
+  if (s.includes("cancel") || s.includes("withdraw")) return "badge-neutral";
   if (s.includes("approved") || s.includes("completed") || s.includes("cleared")) return "badge-success";
   return "badge-warn";
 }

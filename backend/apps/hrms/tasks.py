@@ -289,3 +289,34 @@ def sync_monthly_leave_expiry(self):
     except Exception as exc:
         logger.exception('sync_monthly_leave_expiry failed: %s', exc)
         raise self.retry(exc=exc)
+
+
+@shared_task(bind=True, max_retries=3, default_retry_delay=300)
+def process_due_separations(self):
+    """
+    Daily at 00:05 IST: separate employees whose approved last working day was
+    yesterday or earlier — per company, only where automatic separation is on
+    (settings.AUTO_SEPARATION_ALLOWED and Settings -> Separation start date) and only
+    for last working days on/after that start date (earlier ones are HR's backlog).
+    See apps/hrms/services_separation.py. Idempotent (each request is separated once,
+    in its own transaction, under a row lock), so a retry or a second run is harmless;
+    one company's failure never stops the others.
+    """
+    from django.conf import settings
+    from apps.tenants.utils import run_for_all_tenants
+
+    if not getattr(settings, 'AUTO_SEPARATION_ALLOWED', False):
+        logger.info('process_due_separations: automatic separation is off on this server')
+        return {}
+
+    def _run_for_one_tenant():
+        from apps.hrms.services_separation import process_due_separations as run
+        return run()
+
+    try:
+        result = run_for_all_tenants(_run_for_one_tenant, task_name='process_due_separations')
+        logger.info('process_due_separations: %s', result)
+        return result
+    except Exception as exc:
+        logger.error('process_due_separations failed: %s', exc, exc_info=True)
+        raise self.retry(exc=exc)

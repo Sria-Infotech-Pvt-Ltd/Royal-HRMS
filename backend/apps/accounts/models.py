@@ -196,6 +196,23 @@ class User(AbstractBaseUser, PermissionsMixin):
                               related_name='approver_for',
                           )
     is_active       = models.BooleanField(default=True)
+    # Employment separation (apps/hrms/services_separation.py). employment_end_date is
+    # the effective last working day of an approved separation; separation_status
+    # tells a separated employee apart from one HR deactivated by hand (both are
+    # is_active=False). tokens_valid_after: tokens issued before it are refused,
+    # so an old session never comes back if the account is reactivated.
+    SEPARATION_NONE      = ''
+    SEPARATION_NOTICE    = 'notice'
+    SEPARATION_SEPARATED = 'separated'
+    SEPARATION_STATUS_CHOICES = [
+        (SEPARATION_NONE, 'Not separating'),
+        (SEPARATION_NOTICE, 'Serving notice'),
+        (SEPARATION_SEPARATED, 'Separated'),
+    ]
+    employment_end_date = models.DateField(null=True, blank=True)
+    separation_status   = models.CharField(max_length=12, choices=SEPARATION_STATUS_CHOICES, blank=True, default='')
+    separated_at        = models.DateTimeField(null=True, blank=True)
+    tokens_valid_after  = models.DateTimeField(null=True, blank=True)
     is_staff      = models.BooleanField(default=False)
     must_change_password    = models.BooleanField(default=True)
     onboarding_status       = models.CharField(

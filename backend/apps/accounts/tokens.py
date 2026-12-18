@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from rest_framework_simplejwt.exceptions import InvalidToken
 from rest_framework_simplejwt.serializers import TokenRefreshSerializer
 from rest_framework_simplejwt.settings import api_settings
 from rest_framework_simplejwt.tokens import AccessToken, RefreshToken
@@ -89,6 +90,14 @@ class FreshClaimsTokenRefreshSerializer(TokenRefreshSerializer):
             user = User.objects.get(pk=decoded[api_settings.USER_ID_CLAIM])
         except Exception:
             user = None
+
+        # Refused before SimpleJWT rotates (and blacklists) anything: an inactive or
+        # separated account, or a token issued before the account's tokens_valid_after,
+        # gets no new tokens. (SimpleJWT's own refresh never checks the user at all.)
+        if user is not None:
+            from apps.accounts.account_access import employment_block, token_revoked
+            if not user.is_active or token_revoked(user, decoded) or employment_block(user):
+                raise InvalidToken('Token is invalid or expired.')
 
         data = super().validate(attrs)
 

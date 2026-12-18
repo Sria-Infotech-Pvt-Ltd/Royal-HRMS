@@ -4,6 +4,10 @@ from apps.hrms.views.leave_cancellation import (
 )
 from apps.hrms.views.wfh_reports import WFHDailyReportListCreateView, WFHDailyReportReviewView
 from apps.hrms.views import projects as project_views
+from apps.hrms.views.separation_lifecycle import (
+    SeparationBacklogView, SeparationChangeDateView, SeparationProcessView, SeparationSettingsView,
+    SeparationWithdrawView,
+)
 
 from .views import (
     BirthdaySettingsView,
@@ -133,6 +137,11 @@ urlpatterns = [
     path('separation/reasons/', SeparationReasonListView.as_view(), name='separation-reason-list'),
 
     # Separation Requests
+    path('separation/settings/', SeparationSettingsView.as_view(), name='separation-settings'),
+    path('separation/backlog/',  SeparationBacklogView.as_view(),  name='separation-backlog'),
+    path('separation/requests/<str:request_id>/process/',          SeparationProcessView.as_view(),    name='separation-process'),
+    path('separation/requests/<str:request_id>/withdraw/',         SeparationWithdrawView.as_view(),   name='separation-withdraw'),
+    path('separation/requests/<str:request_id>/last-working-day/', SeparationChangeDateView.as_view(), name='separation-change-date'),
     path('separation/requests/',                  SeparationRequestListCreateView.as_view(), name='separation-request-list'),
     path('separation/requests/<str:request_id>/', SeparationRequestDetailView.as_view(),     name='separation-request-detail'),
 

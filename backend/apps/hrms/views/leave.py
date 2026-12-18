@@ -987,6 +987,11 @@ class LeaveRequestListCreateView(APIView):
         duration   = data.get('duration', 'full_day')
         leave_type = data['leave_type']
 
+        from apps.hrms.services_separation import beyond_employment
+        after_exit = beyond_employment(request.user, end)
+        if after_exit:
+            return error(after_exit)
+
         from core.cache_service import LeavePolicyCacheService
         policy     = LeavePolicyCacheService.get(leave_type)
         # The cache returns active policies only; a deactivated leave type (built-ins

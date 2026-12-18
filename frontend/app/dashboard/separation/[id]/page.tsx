@@ -11,6 +11,7 @@ import { useSeparationAccess } from "../_access";
 import { statusBadgeClass } from "../_workflow";
 import DecisionModal from "../_components/DecisionModal";
 import ConfirmModal from "../_components/ConfirmModal";
+import LifecycleModal, { type LifecycleAction } from "../_components/LifecycleModal";
 import EmployeeDetailsSection from "./_components/EmployeeDetailsSection";
 import SeparationDetailsSection from "./_components/SeparationDetailsSection";
 import ApprovalSection from "./_components/ApprovalSection";
@@ -30,6 +31,7 @@ export default function SeparationDetailPage({ params }: { params: Promise<{ id:
   const [cancelling, setCancelling] = useState(false);
   const [deleting,   setDeleting]   = useState(false);
   const [working,    setWorking]    = useState(false);
+  const [lifecycle,  setLifecycle]  = useState<LifecycleAction | null>(null);
 
   function extractError(err: unknown, fallback: string): string {
     return (err as { response?: { data?: { message?: string } }; message?: string })
@@ -80,6 +82,28 @@ export default function SeparationDetailPage({ params }: { params: Promise<{ id:
     }
   }
 
+  // HR actions on an approved separation. Literal paths: the shared endpoint
+  // map is not touched by this feature.
+  async function handleLifecycleConfirm({ reason, newDate }: { reason: string; newDate: string }) {
+    if (!lifecycle || !r) return;
+    const base = `/separation/requests/${r.id}`;
+    const call =
+      lifecycle === "withdraw"    ? { url: `${base}/withdraw/`,         body: { reason },                     done: "Separation withdrawn." } :
+      lifecycle === "change_date" ? { url: `${base}/last-working-day/`, body: { new_date: newDate, reason },  done: "Last working day changed." } :
+                                    { url: `${base}/process/`,          body: { confirm: true },              done: "Employee separated." };
+    setWorking(true);
+    try {
+      await clientApi.post(call.url, call.body);
+      showToast(call.done, "success");
+      setLifecycle(null);
+      refetch();
+    } catch (err: unknown) {
+      showToast(extractError(err, "The action could not be completed."), "error");
+    } finally {
+      setWorking(false);
+    }
+  }
+
   if (loading) {
     return <div style={{ padding: 48, textAlign: "center", color: "var(--on-variant)" }}><i className="ti ti-loader-2 spin" /> Loading…</div>;
   }
@@ -120,6 +144,21 @@ export default function SeparationDetailPage({ params }: { params: Promise<{ id:
               <i className="ti ti-ban" /> Cancel Request
             </button>
           )}
+          {r.lifecycle_actions?.change_last_working_day && (
+            <button className="btn btn-outline" onClick={() => setLifecycle("change_date")} suppressHydrationWarning>
+              <i className="ti ti-calendar-event" /> Change Last Working Day
+            </button>
+          )}
+          {r.lifecycle_actions?.withdraw && (
+            <button className="btn btn-ghost" onClick={() => setLifecycle("withdraw")} suppressHydrationWarning>
+              <i className="ti ti-arrow-back-up" /> Withdraw
+            </button>
+          )}
+          {r.lifecycle_actions?.process_separation && (
+            <button className="btn btn-danger" onClick={() => setLifecycle("process")} suppressHydrationWarning>
+              <i className="ti ti-user-off" /> Separate Employee
+            </button>
+          )}
           {r.can_delete && (
             <button className="btn btn-danger" onClick={() => setDeleting(true)} suppressHydrationWarning>
               <i className="ti ti-x" /> Reject
@@ -143,6 +182,17 @@ export default function SeparationDetailPage({ params }: { params: Promise<{ id:
           saving={working}
           onClose={() => setDecision(null)}
           onConfirm={handleDecisionConfirm}
+        />
+      )}
+
+      {lifecycle && (
+        <LifecycleModal
+          action={lifecycle}
+          employeeName={r.employee_name}
+          lastWorkingDay={r.confirmed_last_working_day || r.proposed_last_working_day}
+          saving={working}
+          onClose={() => setLifecycle(null)}
+          onConfirm={handleLifecycleConfirm}
         />
       )}
 
