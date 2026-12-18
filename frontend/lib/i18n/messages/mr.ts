@@ -8582,4 +8582,10 @@ export const MARATHI: Readonly<Record<string, string>> = {
   "This employee has no email address.": "या कर्मचाऱ्याचा ईमेल पत्ता नाही.",
   "Issued before": "आधी दिलेली",
   "emailed": "ईमेल केले",
+  "Version history": "आवृत्ती इतिहास",
+  "View PDF": "PDF पहा",
+  "Restore": "पुनर्संचयित करा",
+  "Version restored.": "आवृत्ती पुनर्संचयित केली.",
+  "Restore this version? It becomes the newest version; the others are kept.": "ही आवृत्ती पुनर्संचयित करायची? ती नवीन आवृत्ती बनेल; इतर जतन राहतील.",
+  "You have unsaved changes in the editor. Restoring replaces them. Restore this version?": "संपादकात तुमचे जतन न केलेले बदल आहेत. पुनर्संचयित केल्यास ते बदलतील. ही आवृत्ती पुनर्संचयित करायची?",
 };

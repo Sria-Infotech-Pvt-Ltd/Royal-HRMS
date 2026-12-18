@@ -15,6 +15,7 @@ interface Props {
   onActive: (isActive: boolean) => void
   onDesign: (id: string | null) => void
   onSave: () => void
+  onHistory: () => void
 }
 
 /** Top bar of the letter editor: back, the letter's name, its page design, the on/off switch and Save. */
@@ -35,6 +36,7 @@ export default function LetterToolbar(props: Props) {
       <label style={{ display: "inline-flex", alignItems: "center", gap: 6, fontSize: 13 }}>
         <input type="checkbox" checked={props.isActive} onChange={event => props.onActive(event.target.checked)} /> {t("In use")}
       </label>
+      <button type="button" className="btn btn-ghost btn-sm" onClick={props.onHistory}><i className="ti ti-history" /> {t("History")}</button>
       <button type="button" className="btn btn-filled btn-sm" disabled={props.isBusy || !props.isDirty} onClick={props.onSave}>
         <i className="ti ti-device-floppy" /> {props.isBusy ? t("Saving…") : t("Save")}
       </button>

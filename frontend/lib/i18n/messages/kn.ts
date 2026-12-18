@@ -8582,4 +8582,10 @@ export const KANNADA: Readonly<Record<string, string>> = {
   "This employee has no email address.": "ಈ ಉದ್ಯೋಗಿಗೆ ಇಮೇಲ್ ವಿಳಾಸ ಇಲ್ಲ.",
   "Issued before": "ಹಿಂದೆ ನೀಡಿದ",
   "emailed": "ಇಮೇಲ್ ಮಾಡಲಾಗಿದೆ",
+  "Version history": "ಆವೃತ್ತಿ ಇತಿಹಾಸ",
+  "View PDF": "PDF ನೋಡಿ",
+  "Restore": "ಮರುಸ್ಥಾಪಿಸಿ",
+  "Version restored.": "ಆವೃತ್ತಿಯನ್ನು ಮರುಸ್ಥಾಪಿಸಲಾಗಿದೆ.",
+  "Restore this version? It becomes the newest version; the others are kept.": "ಈ ಆವೃತ್ತಿಯನ್ನು ಮರುಸ್ಥಾಪಿಸಬೇಕೇ? ಇದು ಹೊಸ ಆವೃತ್ತಿಯಾಗುತ್ತದೆ; ಇತರವು ಉಳಿಯುತ್ತವೆ.",
+  "You have unsaved changes in the editor. Restoring replaces them. Restore this version?": "ಸಂಪಾದಕದಲ್ಲಿ ನಿಮ್ಮ ಉಳಿಸದ ಬದಲಾವಣೆಗಳಿವೆ. ಮರುಸ್ಥಾಪಿಸಿದರೆ ಅವು ಬದಲಾಗುತ್ತವೆ. ಈ ಆವೃತ್ತಿಯನ್ನು ಮರುಸ್ಥಾಪಿಸಬೇಕೇ?",
 };

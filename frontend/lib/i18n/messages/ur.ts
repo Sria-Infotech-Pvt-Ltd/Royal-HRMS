@@ -8582,4 +8582,10 @@ export const URDU: Readonly<Record<string, string>> = {
   "This employee has no email address.": "اس ملازم کا کوئی ای میل پتہ نہیں۔",
   "Issued before": "پہلے جاری کیے گئے",
   "emailed": "ای میل کیا گیا",
+  "Version history": "ورژن کی تاریخ",
+  "View PDF": "PDF دیکھیں",
+  "Restore": "بحال کریں",
+  "Version restored.": "ورژن بحال ہو گیا۔",
+  "Restore this version? It becomes the newest version; the others are kept.": "یہ ورژن بحال کریں؟ یہ نیا ورژن بن جائے گا؛ باقی محفوظ رہیں گے۔",
+  "You have unsaved changes in the editor. Restoring replaces them. Restore this version?": "ایڈیٹر میں آپ کی غیر محفوظ تبدیلیاں ہیں۔ بحال کرنے سے وہ بدل جائیں گی۔ یہ ورژن بحال کریں؟",
 };

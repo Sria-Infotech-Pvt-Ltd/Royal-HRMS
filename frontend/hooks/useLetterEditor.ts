@@ -87,7 +87,7 @@ export function useLetterEditor(letterId: string) {
 
   return {
     letter: loaded.data, isLoading: loaded.loading, loadError: loaded.error, data, name, isActive, pageDesignId, selectedId, selectedBlock, isDirty, isBusy,
-    setSelectedId, setName: mark(setName), setActive: mark(setActive), setPageDesignId: mark(setPageDesignId),
+    reload: loaded.refetch, setSelectedId, setName: mark(setName), setActive: mark(setActive), setPageDesignId: mark(setPageDesignId),
     addBlock, moveBlock, duplicateBlock, removeBlock, updateProps, save,
   }
 }

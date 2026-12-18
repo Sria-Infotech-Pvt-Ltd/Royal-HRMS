@@ -8582,4 +8582,10 @@ export const GUJARATI: Readonly<Record<string, string>> = {
   "This employee has no email address.": "આ કર્મચારીનું કોઈ ઇમેઇલ સરનામું નથી.",
   "Issued before": "અગાઉ આપેલા",
   "emailed": "ઇમેઇલ કર્યો",
+  "Version history": "સંસ્કરણ ઇતિહાસ",
+  "View PDF": "PDF જુઓ",
+  "Restore": "પુનઃસ્થાપિત કરો",
+  "Version restored.": "સંસ્કરણ પુનઃસ્થાપિત થયું.",
+  "Restore this version? It becomes the newest version; the others are kept.": "આ સંસ્કરણ પુનઃસ્થાપિત કરવું છે? તે નવું સંસ્કરણ બનશે; બાકીના જળવાઈ રહેશે.",
+  "You have unsaved changes in the editor. Restoring replaces them. Restore this version?": "એડિટરમાં તમારા ન સાચવેલા ફેરફારો છે. પુનઃસ્થાપિત કરવાથી તે બદલાઈ જશે. આ સંસ્કરણ પુનઃસ્થાપિત કરવું છે?",
 };

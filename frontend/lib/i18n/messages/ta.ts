@@ -8582,4 +8582,10 @@ export const TAMIL: Readonly<Record<string, string>> = {
   "This employee has no email address.": "இந்தப் பணியாளருக்கு மின்னஞ்சல் முகவரி இல்லை.",
   "Issued before": "முன்பு வழங்கியவை",
   "emailed": "மின்னஞ்சல் அனுப்பப்பட்டது",
+  "Version history": "பதிப்பு வரலாறு",
+  "View PDF": "PDF பார்",
+  "Restore": "மீட்டெடு",
+  "Version restored.": "பதிப்பு மீட்டெடுக்கப்பட்டது.",
+  "Restore this version? It becomes the newest version; the others are kept.": "இந்தப் பதிப்பை மீட்டெடுக்கவா? இது புதிய பதிப்பாகும்; மற்றவை அப்படியே இருக்கும்.",
+  "You have unsaved changes in the editor. Restoring replaces them. Restore this version?": "எடிட்டரில் சேமிக்கப்படாத மாற்றங்கள் உள்ளன. மீட்டெடுத்தால் அவை மாற்றப்படும். இந்தப் பதிப்பை மீட்டெடுக்கவா?",
 };

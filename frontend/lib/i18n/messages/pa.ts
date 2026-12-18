@@ -8582,4 +8582,10 @@ export const PUNJABI: Readonly<Record<string, string>> = {
   "This employee has no email address.": "ਇਸ ਕਰਮਚਾਰੀ ਦਾ ਕੋਈ ਈਮੇਲ ਪਤਾ ਨਹੀਂ।",
   "Issued before": "ਪਹਿਲਾਂ ਜਾਰੀ ਕੀਤੇ",
   "emailed": "ਈਮੇਲ ਕੀਤਾ",
+  "Version history": "ਵਰਜਨ ਇਤਿਹਾਸ",
+  "View PDF": "PDF ਵੇਖੋ",
+  "Restore": "ਬਹਾਲ ਕਰੋ",
+  "Version restored.": "ਵਰਜਨ ਬਹਾਲ ਕੀਤਾ ਗਿਆ।",
+  "Restore this version? It becomes the newest version; the others are kept.": "ਇਹ ਵਰਜਨ ਬਹਾਲ ਕਰਨਾ ਹੈ? ਇਹ ਨਵਾਂ ਵਰਜਨ ਬਣ ਜਾਵੇਗਾ; ਬਾਕੀ ਸੁਰੱਖਿਅਤ ਰਹਿਣਗੇ।",
+  "You have unsaved changes in the editor. Restoring replaces them. Restore this version?": "ਐਡੀਟਰ ਵਿੱਚ ਤੁਹਾਡੀਆਂ ਨਾ-ਸੰਭਾਲੀਆਂ ਤਬਦੀਲੀਆਂ ਹਨ। ਬਹਾਲ ਕਰਨ ਨਾਲ ਉਹ ਬਦਲ ਜਾਣਗੀਆਂ। ਇਹ ਵਰਜਨ ਬਹਾਲ ਕਰਨਾ ਹੈ?",
 };

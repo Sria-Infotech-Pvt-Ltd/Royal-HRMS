@@ -8582,4 +8582,10 @@ export const BENGALI: Readonly<Record<string, string>> = {
   "This employee has no email address.": "এই কর্মীর কোনো ইমেইল ঠিকানা নেই।",
   "Issued before": "আগে ইস্যু করা",
   "emailed": "ইমেইল করা হয়েছে",
+  "Version history": "সংস্করণের ইতিহাস",
+  "View PDF": "PDF দেখুন",
+  "Restore": "পুনরুদ্ধার করুন",
+  "Version restored.": "সংস্করণ পুনরুদ্ধার করা হয়েছে।",
+  "Restore this version? It becomes the newest version; the others are kept.": "এই সংস্করণটি পুনরুদ্ধার করবেন? এটি নতুনতম সংস্করণ হবে; অন্যগুলো থেকে যাবে।",
+  "You have unsaved changes in the editor. Restoring replaces them. Restore this version?": "এডিটরে আপনার অসংরক্ষিত পরিবর্তন আছে। পুনরুদ্ধার করলে সেগুলো বদলে যাবে। এই সংস্করণটি পুনরুদ্ধার করবেন?",
 };

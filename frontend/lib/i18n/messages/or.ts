@@ -8582,4 +8582,10 @@ export const ODIA: Readonly<Record<string, string>> = {
   "This employee has no email address.": "ଏହି କର୍ମଚାରୀଙ୍କର ଇମେଲ୍ ଠିକଣା ନାହିଁ।",
   "Issued before": "ଆଗରୁ ଜାରି ହୋଇଥିବା",
   "emailed": "ଇମେଲ୍ ହୋଇଛି",
+  "Version history": "ସଂସ୍କରଣ ଇତିହାସ",
+  "View PDF": "PDF ଦେଖନ୍ତୁ",
+  "Restore": "ପୁନରୁଦ୍ଧାର କରନ୍ତୁ",
+  "Version restored.": "ସଂସ୍କରଣ ପୁନରୁଦ୍ଧାର ହେଲା।",
+  "Restore this version? It becomes the newest version; the others are kept.": "ଏହି ସଂସ୍କରଣ ପୁନରୁଦ୍ଧାର କରିବେ? ଏହା ନୂତନତମ ସଂସ୍କରଣ ହେବ; ଅନ୍ୟଗୁଡ଼ିକ ରହିବ।",
+  "You have unsaved changes in the editor. Restoring replaces them. Restore this version?": "ଏଡିଟରରେ ଆପଣଙ୍କର ସଂରକ୍ଷିତ ନ ହୋଇଥିବା ପରିବର୍ତ୍ତନ ଅଛି। ପୁନରୁଦ୍ଧାର କଲେ ସେଗୁଡ଼ିକ ବଦଳିଯିବ। ଏହି ସଂସ୍କରଣ ପୁନରୁଦ୍ଧାର କରିବେ?",
 };

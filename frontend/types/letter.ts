@@ -88,3 +88,16 @@ export interface IssueOutcome {
   isOk: boolean
   message: string
 }
+
+export interface LetterVersionRow {
+  number: number
+  note: string
+  created_at: string
+  created_by: string
+}
+
+export interface LetterVersionsPayload {
+  current: number
+  versions: LetterVersionRow[]
+}
+

@@ -8582,4 +8582,10 @@ export const HINDI: Readonly<Record<string, string>> = {
   "This employee has no email address.": "इस कर्मचारी का कोई ईमेल पता नहीं है।",
   "Issued before": "पहले जारी किए गए",
   "emailed": "ईमेल किया गया",
+  "Version history": "संस्करण इतिहास",
+  "View PDF": "PDF देखें",
+  "Restore": "पुनर्स्थापित करें",
+  "Version restored.": "संस्करण पुनर्स्थापित किया गया।",
+  "Restore this version? It becomes the newest version; the others are kept.": "इस संस्करण को पुनर्स्थापित करें? यह नया संस्करण बन जाएगा; बाकी सुरक्षित रहेंगे।",
+  "You have unsaved changes in the editor. Restoring replaces them. Restore this version?": "एडिटर में आपके बिना सहेजे बदलाव हैं। पुनर्स्थापित करने से वे बदल जाएँगे। यह संस्करण पुनर्स्थापित करें?",
 };

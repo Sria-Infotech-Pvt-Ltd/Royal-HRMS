@@ -8582,4 +8582,10 @@ export const ASSAMESE: Readonly<Record<string, string>> = {
   "This employee has no email address.": "এই কৰ্মচাৰীৰ কোনো ইমেইল ঠিকনা নাই।",
   "Issued before": "আগতে জাৰি কৰা",
   "emailed": "ইমেইল কৰা হৈছে",
+  "Version history": "সংস্কৰণৰ ইতিহাস",
+  "View PDF": "PDF চাওক",
+  "Restore": "পুনৰুদ্ধাৰ কৰক",
+  "Version restored.": "সংস্কৰণ পুনৰুদ্ধাৰ কৰা হ'ল।",
+  "Restore this version? It becomes the newest version; the others are kept.": "এই সংস্কৰণটো পুনৰুদ্ধাৰ কৰিবনে? ই নতুনতম সংস্কৰণ হ'ব; আনবোৰ থাকি যাব।",
+  "You have unsaved changes in the editor. Restoring replaces them. Restore this version?": "সম্পাদকত আপোনাৰ অসংৰক্ষিত পৰিবৰ্তন আছে। পুনৰুদ্ধাৰ কৰিলে সেইবোৰ সলনি হ'ব। এই সংস্কৰণটো পুনৰুদ্ধাৰ কৰিবনে?",
 };

@@ -8582,4 +8582,10 @@ export const MALAYALAM: Readonly<Record<string, string>> = {
   "This employee has no email address.": "ഈ ജീവനക്കാരന് ഇമെയിൽ വിലാസമില്ല.",
   "Issued before": "മുമ്പ് നൽകിയവ",
   "emailed": "ഇമെയിൽ ചെയ്തു",
+  "Version history": "പതിപ്പ് ചരിത്രം",
+  "View PDF": "PDF കാണുക",
+  "Restore": "പുനഃസ്ഥാപിക്കുക",
+  "Version restored.": "പതിപ്പ് പുനഃസ്ഥാപിച്ചു.",
+  "Restore this version? It becomes the newest version; the others are kept.": "ഈ പതിപ്പ് പുനഃസ്ഥാപിക്കണോ? ഇത് ഏറ്റവും പുതിയ പതിപ്പാകും; മറ്റുള്ളവ നിലനിൽക്കും.",
+  "You have unsaved changes in the editor. Restoring replaces them. Restore this version?": "എഡിറ്ററിൽ സേവ് ചെയ്യാത്ത മാറ്റങ്ങളുണ്ട്. പുനഃസ്ഥാപിച്ചാൽ അവ മാറ്റപ്പെടും. ഈ പതിപ്പ് പുനഃസ്ഥാപിക്കണോ?",
 };
