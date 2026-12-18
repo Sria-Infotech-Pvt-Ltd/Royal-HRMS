@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import Link from "next/link";
 import { API } from "@/lib/api/endpoints";
 import clientApi from "@/lib/clientApi";
 import { useToast } from "@/components/ToastProvider";
@@ -11,6 +12,7 @@ import { getEffectiveBranch, isUnrestrictedUser } from "@/lib/auth";
 import {
   Branch,
   Candidate,
+  CandidateSource,
   CandidateStatus,
   RECRUITMENT_API,
   RecruitmentStats,
@@ -27,6 +29,8 @@ import { MarkCandidateModal }         from "./MarkCandidateModal";
 import { LogsModal }                  from "./LogsModal";
 import { EditCandidateModal }         from "./EditCandidateModal";
 import { CandidateBulkImportModal }   from "./CandidateBulkImportModal";
+import { ApplicationModal }           from "./ApplicationModal";
+import { SOURCE_LABELS }              from "@/lib/applicationForms";
 
 // ─── Tiny helpers ─────────────────────────────────────────────────────────────
 
@@ -164,6 +168,9 @@ export default function InterviewListPage() {
   const [statusFilter,  setStatusFilter]  = useState<"" | CandidateStatus>("");
   const [branchFilter,  setBranchFilter]  = useState<number | "">("");
   const [branches,      setBranches]      = useState<Branch[]>([]);
+  // "all" = no filter; "" = candidates whose source was not recorded (older records).
+  const [sourceFilter,  setSourceFilter]  = useState<"all" | CandidateSource>("all");
+  const [applicationFor, setApplicationFor] = useState<Candidate | null>(null);
 
   const [statusChoices, setStatusChoices] = useState<{ value: CandidateStatus; label: string }[]>([]);
   const [page,          setPage]          = useState(1);
@@ -224,7 +231,9 @@ export default function InterviewListPage() {
     s?: string,
     b?: number | "",
     p?: number,
+    src?: "all" | CandidateSource,
   ) => {
+    const source = src ?? sourceFilter;
     setLoading(true);
     setError("");
     try {
@@ -233,6 +242,7 @@ export default function InterviewListPage() {
         status: s || undefined,
         branch: b || undefined,
         page:   p ?? 1,
+        source: source === "all" ? undefined : source,
       });
       const raw = cRes.data?.data;
       setCandidates(Array.isArray(raw?.results) ? raw.results : []);
@@ -252,7 +262,7 @@ export default function InterviewListPage() {
     } catch {
       // stats are cosmetic — ignore failure
     }
-  }, []);
+  }, [sourceFilter]);
 
   // Wait for the user (and, if branch-restricted, the branch list) to resolve
   // before the very first fetch — otherwise it would briefly go out unscoped.
@@ -275,6 +285,11 @@ export default function InterviewListPage() {
   function handleStatusFilter(val: "" | CandidateStatus) {
     setStatusFilter(val);
     fetchAll(search, val, branchFilter, 1);
+  }
+
+  function handleSourceFilter(val: "all" | CandidateSource) {
+    setSourceFilter(val);
+    fetchAll(search, statusFilter, branchFilter, 1, val);
   }
 
   function handleBranchFilter(val: number | "") {
@@ -435,6 +450,10 @@ export default function InterviewListPage() {
             {!unrestricted && <i className="ti ti-lock" style={{ color: "var(--on-variant)", fontSize: 14 }} />}
           </div>
 
+          <Link className="btn btn-ghost" href="/dashboard/interview-list/applications">
+            <i className="ti ti-link" /> Application Links
+          </Link>
+
           {canCreate && (
             <>
               <button className="btn btn-ghost" onClick={() => setShowBulkImport(true)} suppressHydrationWarning>
@@ -498,6 +517,20 @@ export default function InterviewListPage() {
               <option key={s.value} value={s.value}>{s.label}</option>
             ))}
           </select>
+          <select
+            className="field-input field-select"
+            style={{ width: 180 }}
+            aria-label="Filter by source"
+            value={sourceFilter}
+            onChange={e => handleSourceFilter(e.target.value as "all" | CandidateSource)}
+            suppressHydrationWarning
+          >
+            <option value="all">All Sources</option>
+            {(Object.keys(SOURCE_LABELS) as CandidateSource[]).filter(k => k !== "").map(k => (
+              <option key={k} value={k}>{SOURCE_LABELS[k]}</option>
+            ))}
+            <option value="">{SOURCE_LABELS[""]}</option>
+          </select>
         </div>
 
         {error && (
@@ -538,6 +571,12 @@ export default function InterviewListPage() {
                               Referred by {c.referral_by_name || "Employee"}
                             </div>
                           )}
+                          {c.source === "public_link" && (
+                            <div style={{ fontSize: 11, color: "var(--primary)", display: "flex", alignItems: "center", gap: 3, marginTop: 2 }}>
+                              <i className="ti ti-link" style={{ fontSize: 10 }} />
+                              Applied via link
+                            </div>
+                          )}
                         </div>
                       </div>
                     </td>
@@ -555,6 +594,12 @@ export default function InterviewListPage() {
                         <button className="btn btn-ghost btn-sm" onClick={() => setLogsFor(c)}>
                           <i className="ti ti-history" /> Logs
                         </button>
+
+                        {c.source === "public_link" && (
+                          <button className="btn btn-ghost btn-sm" onClick={() => setApplicationFor(c)}>
+                            <i className="ti ti-file-text" /> Application
+                          </button>
+                        )}
 
                         {/* Edit — update interview details; not applicable once converted to an employee */}
                         {canEditRec && c.status !== "converted" && (
@@ -721,6 +766,7 @@ export default function InterviewListPage() {
           }}
         />
       )}
+      {applicationFor && <ApplicationModal candidate={applicationFor} onClose={() => setApplicationFor(null)} />}
       {logsFor && <LogsModal candidate={logsFor} canEdit={canEditRec} onClose={() => setLogsFor(null)} />}
       {editTarget && (
         <EditCandidateModal

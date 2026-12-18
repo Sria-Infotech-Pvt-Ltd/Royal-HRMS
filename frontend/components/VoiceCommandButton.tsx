@@ -136,7 +136,8 @@ export default function VoiceCommandButton() {
     setIsDragging(false);
   }
 
-  if (HIDDEN_ROUTES.includes(pathname)) return null;
+  // Also hidden on the public job application page (/apply/...), used by people without an account.
+  if (HIDDEN_ROUTES.includes(pathname) || pathname.startsWith("/apply/")) return null;
 
   const disabledReason = !isAuthenticated
     ? "Log in to use voice commands"

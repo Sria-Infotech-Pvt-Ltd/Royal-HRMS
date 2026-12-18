@@ -41,6 +41,7 @@ class CandidateListSerializer(serializers.ModelSerializer):
     added_by_name    = serializers.SerializerMethodField()
     referral_by_name = serializers.SerializerMethodField()
     branch_name      = serializers.SerializerMethodField()
+    source_display   = serializers.CharField(source='get_source_display', read_only=True)
 
     class Meta:
         model  = Candidate
@@ -51,7 +52,7 @@ class CandidateListSerializer(serializers.ModelSerializer):
             'interview_mode', 'meeting_link',
             'notes', 'status', 'referral_by', 'referral_by_name',
             'details_filled', 'hr_approved', 'portal_credentials_sent',
-            'added_by_name', 'created_at', 'updated_at',
+            'added_by_name', 'source', 'source_display', 'created_at', 'updated_at',
         ]
 
     def get_interviewer_name(self, obj):

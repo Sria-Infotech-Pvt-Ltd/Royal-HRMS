@@ -2,6 +2,7 @@ from django.conf import settings
 from django.db import models
 
 from apps.branch.models import Branch
+from core.storage import AuthenticatedRawMediaCloudinaryStorage, candidate_resume_upload_path
 
 
 class Candidate(models.Model):
@@ -31,6 +32,21 @@ class Candidate(models.Model):
         (STATUS_OFFER_SENT,          'Offer Sent'),
         (STATUS_CONVERTED,           'Converted to Employee'),
         (STATUS_REJECTED,            'Rejected'),
+    ]
+
+    # How the candidate entered the interview list. '' = not recorded (candidates
+    # added before this field existed whose origin could not be identified).
+    SOURCE_NOT_RECORDED = ''
+    SOURCE_MANUAL       = 'manual'
+    SOURCE_BULK_IMPORT  = 'bulk_import'
+    SOURCE_REFERRAL     = 'referral'
+    SOURCE_PUBLIC_LINK  = 'public_link'
+    SOURCE_CHOICES = [
+        (SOURCE_NOT_RECORDED, 'Not recorded'),
+        (SOURCE_MANUAL,       'Added by HR'),
+        (SOURCE_BULK_IMPORT,  'Bulk import'),
+        (SOURCE_REFERRAL,     'Employee referral'),
+        (SOURCE_PUBLIC_LINK,  'Application link'),
     ]
 
     name             = models.CharField(max_length=200)
@@ -76,6 +92,8 @@ class Candidate(models.Model):
                            null=True, blank=True,
                            related_name='candidates_added',
                        )
+    source           = models.CharField(max_length=20, choices=SOURCE_CHOICES, blank=True,
+                                        default=SOURCE_NOT_RECORDED, db_index=True)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
@@ -263,3 +281,110 @@ class ReferralBonus(models.Model):
 
     def __str__(self):
         return f'{self.referrer.full_name} — {self.bonus_amount} ({self.status})'
+
+
+# ─── Public application forms and links ───────────────────────────────────────
+
+class ApplicationForm(models.Model):
+    """
+    A reusable application form HR builds once and shares through any number of
+    ApplicationLinks. `fields` is the working draft; candidates only ever see a
+    published ApplicationFormVersion, so editing the draft never changes a form
+    someone is filling in. Publishing freezes the draft into a new version.
+    """
+    name            = models.CharField(max_length=150)
+    description     = models.TextField(blank=True)
+    fields          = models.JSONField(default=list)
+    current_version = models.ForeignKey(
+                          'ApplicationFormVersion', on_delete=models.SET_NULL,
+                          null=True, blank=True, related_name='+',
+                      )
+    is_active       = models.BooleanField(default=True)
+    created_by      = models.ForeignKey(
+                          settings.AUTH_USER_MODEL, on_delete=models.SET_NULL,
+                          null=True, blank=True, related_name='application_forms_created',
+                      )
+    created_at      = models.DateTimeField(auto_now_add=True)
+    updated_at      = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        db_table = 'hrms_application_forms'
+        ordering = ['name']
+
+    def __str__(self):
+        return self.name
+
+
+class ApplicationFormVersion(models.Model):
+    """An immutable published copy of a form's fields. Applications point here,
+    so what each candidate saw and answered is kept exactly."""
+    form         = models.ForeignKey(ApplicationForm, on_delete=models.CASCADE, related_name='versions')
+    version      = models.PositiveIntegerField()
+    fields       = models.JSONField(default=list)
+    published_by = models.ForeignKey(
+                       settings.AUTH_USER_MODEL, on_delete=models.SET_NULL,
+                       null=True, blank=True, related_name='+',
+                   )
+    published_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        db_table = 'hrms_application_form_versions'
+        ordering = ['form', '-version']
+        constraints = [
+            models.UniqueConstraint(fields=['form', 'version'], name='uniq_application_form_version'),
+        ]
+
+    def __str__(self):
+        return f'{self.form.name} v{self.version}'
+
+
+class ApplicationLink(models.Model):
+    """A shareable public link (and QR code) to a form, for one position and branch."""
+    form             = models.ForeignKey(ApplicationForm, on_delete=models.PROTECT, related_name='links')
+    position         = models.CharField(max_length=200)
+    branch           = models.ForeignKey(
+                           Branch, on_delete=models.PROTECT,
+                           null=True, blank=True, related_name='application_links',
+                       )
+    token            = models.CharField(max_length=64, unique=True)
+    is_active        = models.BooleanField(default=True)
+    expires_at       = models.DateTimeField(null=True, blank=True)
+    max_submissions  = models.PositiveIntegerField(null=True, blank=True)
+    submission_count = models.PositiveIntegerField(default=0)
+    created_by       = models.ForeignKey(
+                           settings.AUTH_USER_MODEL, on_delete=models.SET_NULL,
+                           null=True, blank=True, related_name='application_links_created',
+                       )
+    created_at       = models.DateTimeField(auto_now_add=True)
+    updated_at       = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        db_table = 'hrms_application_links'
+        ordering = ['-created_at']
+
+    def __str__(self):
+        return f'{self.position} ({self.form.name})'
+
+
+class CandidateApplication(models.Model):
+    """What a candidate submitted through a public link: the answers, the exact
+    form version they answered, and the resume (private storage)."""
+    candidate    = models.OneToOneField(Candidate, on_delete=models.CASCADE, related_name='application')
+    link         = models.ForeignKey(
+                       ApplicationLink, on_delete=models.SET_NULL,
+                       null=True, blank=True, related_name='applications',
+                   )
+    form_version = models.ForeignKey(ApplicationFormVersion, on_delete=models.PROTECT, related_name='applications')
+    answers      = models.JSONField(default=dict)
+    resume       = models.FileField(upload_to=candidate_resume_upload_path,
+                                    storage=AuthenticatedRawMediaCloudinaryStorage(),
+                                    max_length=255, blank=True)
+    resume_name  = models.CharField(max_length=150, blank=True)
+    resume_type  = models.CharField(max_length=10, blank=True)
+    submitted_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        db_table = 'hrms_candidate_applications'
+
+    def __str__(self):
+        return f'Application — {self.candidate_id}'

@@ -66,6 +66,9 @@ export interface Branch {
 
 export type AssessmentStatus = "pending" | "complete";
 
+/** How the candidate entered the Interview List ('' = not recorded, older records). */
+export type CandidateSource = "" | "manual" | "bulk_import" | "referral" | "public_link";
+
 export interface Candidate {
   id:                       number;
   name:                     string;
@@ -90,6 +93,8 @@ export interface Candidate {
   portal_user:              string | null;
   assessment_status:        AssessmentStatus | null;
   added_by_name:            string;
+  source?:                  CandidateSource;
+  source_display?:          string;
   created_at:               string;
   updated_at:               string;
   logs?:                    CandidateLog[];
@@ -146,6 +151,7 @@ export interface PaginatedCandidates {
   page_size:      number;
   total_pages:    number;
   status_choices: { value: CandidateStatus; label: string }[];
+  source_choices?: { value: CandidateSource; label: string }[];
   results:        Candidate[];
 }
 
@@ -154,7 +160,7 @@ export interface PaginatedCandidates {
 export const RECRUITMENT_API = {
   stats:       () =>
     clientApi.get<{ data: RecruitmentStats }>(API.recruitment.stats),
-  list:        (params?: { status?: string; search?: string; branch?: number; page?: number }) =>
+  list:        (params?: { status?: string; search?: string; branch?: number; page?: number; source?: CandidateSource }) =>
     clientApi.get<{ data: PaginatedCandidates }>(API.recruitment.candidates, { params }),
   create:      (body: Partial<Candidate>) =>
     clientApi.post<{ data: Candidate }>(API.recruitment.candidates, body),

@@ -13,6 +13,7 @@ const MODULE_ROUTES: Record<NotificationModule, string> = {
   holiday:        "/dashboard/attendance",
   permission:     "/dashboard/leave",
   promotion:      "/dashboard/profile",
+  recruitment:    "/dashboard/interview-list",
 };
 
 /** Where a notification opens. Approver-facing late-arrival notifications (module

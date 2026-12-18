@@ -169,6 +169,12 @@ export function proxy(request: NextRequest) {
     return NextResponse.next();
   }
 
+  // Public job application page (shared link / QR code) — no login, for anyone.
+  // Its API (/api/public/apply/...) needs no session either.
+  if (pathname.startsWith("/apply/")) {
+    return NextResponse.next();
+  }
+
   const isAuthenticated = request.cookies.get(AUTH_COOKIE)?.value === "1";
   const isLoginPage = pathname.startsWith("/login");
   const isOnboarding = pathname.startsWith("/onboarding");

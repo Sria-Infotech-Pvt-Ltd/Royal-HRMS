@@ -570,6 +570,7 @@ REST_FRAMEWORK = {
         'platform_admin_otp_verify':      '10/hour',
         'public_read':          '120/hour',
         'public_registration':  '10/hour',
+        'public_application':   '20/hour',
     },
     'EXCEPTION_HANDLER': 'config.exceptions.custom_exception_handler',
 }

@@ -528,6 +528,11 @@ class CandidateListCreateView(APIView):
                 except (ValueError, TypeError):
                     pass
 
+        if 'source' in request.query_params:
+            src = request.query_params.get('source')
+            if src in {value for value, _label in Candidate.SOURCE_CHOICES}:
+                qs = qs.filter(source=src)
+
         if q := request.query_params.get('search'):
             qs = qs.filter(
                 Q(name__icontains=q) | Q(email__icontains=q) | Q(position_applied__icontains=q)
@@ -548,6 +553,7 @@ class CandidateListCreateView(APIView):
             'page_size':      page_size,
             'total_pages':    paginator.num_pages,
             'status_choices': CandidateStatusView._STATUS_CHOICES,
+            'source_choices': [{'value': v, 'label': l} for v, l in Candidate.SOURCE_CHOICES],
             'results':        CandidateListSerializer(page_obj.object_list, many=True).data,
         })
 
@@ -567,7 +573,7 @@ class CandidateListCreateView(APIView):
                          data=_with_existing_candidate_link(request.user, serializer.errors, data))
 
         with transaction.atomic():
-            candidate = serializer.save(added_by=request.user)
+            candidate = serializer.save(added_by=request.user, source=Candidate.SOURCE_MANUAL)
             _advance_status_on_interview_scheduled(candidate)
             _sync_current_round(candidate, request.user)
 
@@ -2064,6 +2070,7 @@ class ReferralListCreateView(APIView):
             referral_by=request.user,
             added_by=request.user,
             status=Candidate.STATUS_PENDING,
+            source=Candidate.SOURCE_REFERRAL,
         )
         from django.db import connection
         from apps.recruitment.tasks import send_referral_submission_emails_task
@@ -2618,6 +2625,7 @@ class CandidateBulkImportView(APIView):
                 notes            = data.get('notes') or '',
                 status           = 'pending',
                 added_by         = request.user,
+                source           = Candidate.SOURCE_BULK_IMPORT,
             ))
             to_create_meta.append({'row': i, 'identifier': email})
             seen_emails.add(email)

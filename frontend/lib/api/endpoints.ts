@@ -220,6 +220,16 @@ export const API = {
     resendPortalLogin: (id: number) => `/recruitment/candidates/${id}/resend-portal-login/`,
     sendEmail: (id: number | string) => `/recruitment/candidates/${id}/send-email/`,
     emailLogs: "/recruitment/emails/",
+    application: (id: number) => `/recruitment/candidates/${id}/application/`,
+    applicationResume: (id: number) => `/recruitment/candidates/${id}/application/resume/`,
+    applicationForms: "/recruitment/application-forms/",
+    applicationFormDefaults: "/recruitment/application-forms/defaults/",
+    applicationForm: (id: number) => `/recruitment/application-forms/${id}/`,
+    publishApplicationForm: (id: number) => `/recruitment/application-forms/${id}/publish/`,
+    duplicateApplicationForm: (id: number) => `/recruitment/application-forms/${id}/duplicate/`,
+    applicationFormStatus: (id: number) => `/recruitment/application-forms/${id}/status/`,
+    applicationLinks: "/recruitment/application-links/",
+    applicationLink: (id: number) => `/recruitment/application-links/${id}/`,
   },
 
   onboarding: {

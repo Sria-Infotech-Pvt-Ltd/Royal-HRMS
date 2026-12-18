@@ -28,6 +28,7 @@ NOTIFICATION_TYPE_CHOICES = [
     ('face_registration_status', 'Face ID Registration Status'),
     ('payslip_dispatched',     'Payslip Dispatched'),
     ('payslip_paid',           'Payslip Paid'),
+    ('candidate_applied',      'Candidate Applied'),
 ]
 
 MODULE_CHOICES = [
@@ -46,6 +47,7 @@ MODULE_CHOICES = [
     ('documents',      'Documents'),
     ('facial_recognition', 'Facial Recognition'),
     ('payroll',        'Payroll'),
+    ('recruitment',    'Recruitment'),
 ]
 
 

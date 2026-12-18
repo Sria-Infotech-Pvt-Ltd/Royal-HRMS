@@ -155,6 +155,12 @@ def late_justification_upload_path(instance, filename) -> str:
     return _short_upload_name(f'{_tenant_schema()}/late_justifications', filename)
 
 
+def candidate_resume_upload_path(instance, filename) -> str:
+    # Uploaded by the public: the candidate's filename is never used in the
+    # stored path (only its extension); the original name is kept on the row.
+    return _short_upload_name(f'{_tenant_schema()}/candidate_resumes', filename)
+
+
 def document_center_upload_path(instance, filename) -> str:
     # Matches the year/month partitioning the old upload_to='documents/%Y/%m/'
     # string gave for free — a callable upload_to doesn't get Django's
