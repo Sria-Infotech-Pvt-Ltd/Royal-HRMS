@@ -602,9 +602,15 @@ class AttendanceProcessorService:
             if out is not None
         )
 
+        # Part-time on this date: judged against the employee's own assigned shift
+        # (its break and minimum working hours) instead of the company full day.
+        part_time = cls._part_time_rules(employee, for_date, cfg)
+
         # Deduct break if configured
         break_deduction = 0
-        if cfg and hasattr(cfg, 'working_hours'):
+        if part_time:
+            break_deduction = part_time['break_minutes']
+        elif cfg and hasattr(cfg, 'working_hours'):
             break_deduction = cfg.working_hours.break_duration_minutes
         net_minutes = max(0, closed_minutes - break_deduction)
 
@@ -619,7 +625,11 @@ class AttendanceProcessorService:
         # at all, preserving today's "nobody is ever late" behaviour for an
         # org with no Attendance Settings configured yet.
         shift = None
-        if cfg and hasattr(cfg, 'working_hours'):
+        if part_time:
+            # Late / early exit only against their own shift, never the company
+            # default (a second-half employee is not late at the company start).
+            shift = part_time['shift']
+        elif cfg and hasattr(cfg, 'working_hours'):
             from core.cache_service import ShiftCacheService
             shift = ShiftCacheService.get_effective(employee, for_date)
 
@@ -628,7 +638,8 @@ class AttendanceProcessorService:
             _ist_time(last_out) if last_out else None, shift, _early_exit_window(cfg),
         )
         status              = cls._resolve_status(
-            net_minutes, is_late, cfg, has_open_session, has_complete_pair
+            net_minutes, is_late, cfg, has_open_session, has_complete_pair,
+            thresholds=(part_time['full_minutes'], part_time['half_minutes']) if part_time else None,
         )
 
         # Clock In without a Clock Out on a past day — Attendance Settings →
@@ -642,7 +653,10 @@ class AttendanceProcessorService:
         # window still counts as Present / Late.
         early_leave_applied = (
             status == AttendanceRecord.STATUS_HALF_DAY and not has_open_session
-            and cls._early_leave_allowance_applies(employee, for_date, cfg, shift, last_out, net_minutes)
+            and cls._early_leave_allowance_applies(
+                employee, for_date, cfg, shift, last_out, net_minutes,
+                full_minutes=part_time['full_minutes'] if part_time else None,
+            )
         )
         if early_leave_applied:
             status = AttendanceRecord.STATUS_LATE if is_late else AttendanceRecord.STATUS_PRESENT
@@ -670,7 +684,43 @@ class AttendanceProcessorService:
         }
 
     @staticmethod
-    def _early_leave_allowance_applies(employee, for_date: date, cfg, shift, last_out, net_minutes: int) -> bool:
+    def _part_time_rules(employee, for_date: date, cfg):
+        """None unless the employee is Part-time on for_date (accounts.EmploymentTypeChange);
+        then the day's rules, taken from their own assigned shift:
+
+        - full day: the shift's minimum working hours, else its net hours (span - break);
+          with no shift assigned, the company half-day hours (4 when not configured);
+        - half day: half of that full day;
+        - break deducted: the shift's own break (0 with no shift assigned);
+        - shift: the assigned shift for late / early exit (None with no shift assigned).
+
+        Full-time and not-set employees never reach this: their day is unchanged.
+        """
+        from apps.accounts.models import EmploymentTypeChange
+        if EmploymentTypeChange.type_on(employee.pk, for_date) != EmploymentTypeChange.PART_TIME:
+            return None
+        from core.cache_service import ShiftCacheService
+        shift = ShiftCacheService.get_effective(employee, for_date)
+        if not shift.policy_code:
+            shift = None  # the company default, not a shift assigned to this employee
+        if shift is not None:
+            break_minutes = shift.break_minutes or 0
+            span = int((datetime.combine(for_date, shift.end_time)
+                        - datetime.combine(for_date, shift.start_time)).total_seconds() // 60)
+            if span <= 0:
+                span += 24 * 60   # overnight shift
+            full = int(float(shift.minimum_hours or 0) * 60) or max(span - break_minutes, 0)
+        else:
+            break_minutes = 0
+            rules = getattr(cfg, 'punch_rules', None) if cfg else None
+            full = int(float(rules.min_hours_half_day) * 60) if rules else 240
+        full = max(full, 1)
+        return {'shift': shift, 'break_minutes': break_minutes,
+                'full_minutes': full, 'half_minutes': full // 2}
+
+    @staticmethod
+    def _early_leave_allowance_applies(employee, for_date: date, cfg, shift, last_out, net_minutes: int,
+                                       full_minutes=None) -> bool:
         """
         True when this day qualifies for, and the month still has, a permitted
         early departure (AttendancePunchRules.early_leave_allowance_per_month):
@@ -686,7 +736,9 @@ class AttendanceProcessorService:
         left_early_by = int((shift_end - datetime.combine(for_date, _ist_time(last_out))).total_seconds() // 60)
         if not 0 < left_early_by <= rules.early_exit_grace_minutes:
             return False
-        if net_minutes + left_early_by < int(float(rules.min_hours_full_day) * 60):
+        if full_minutes is None:
+            full_minutes = int(float(rules.min_hours_full_day) * 60)
+        if net_minutes + left_early_by < full_minutes:
             return False
         used = AttendanceRecord.objects.filter(
             employee=employee, date__year=for_date.year, date__month=for_date.month,
@@ -742,12 +794,16 @@ class AttendanceProcessorService:
         cfg,
         has_open_session: bool = False,
         has_complete_pair: bool = False,
+        thresholds=None,
     ) -> str:
         # Still clocked in — mark present/late immediately, don't wait for hours
         if has_open_session:
             return AttendanceRecord.STATUS_LATE if is_late else AttendanceRecord.STATUS_PRESENT
 
-        if not cfg or not hasattr(cfg, 'punch_rules'):
+        if thresholds:
+            # Part-time: (full, half) minutes from their own shift (_part_time_rules).
+            min_full, min_half = thresholds
+        elif not cfg or not hasattr(cfg, 'punch_rules'):
             min_full = 480
             min_half = 240
         else:

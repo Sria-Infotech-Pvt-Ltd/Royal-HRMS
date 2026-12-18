@@ -25,6 +25,8 @@ import {
   type Employee,
   type EmployeeStatus,
   type Gender,
+  employmentTypePayload,
+  formatEmploymentTypeHistory,
 } from "../_data";
 import ProfileHeader from "./_components/ProfileHeader";
 import ResetPasswordModal from "./_components/ResetPasswordModal";
@@ -73,6 +75,10 @@ interface ApiEmployee {
   role: string; role_display: string;
   date_of_joining: string; is_active: boolean; status: string;
   notice_period_days?: number | null;
+  employee_type?: string;
+  employment_type?: string;
+  employment_type_effective_from?: string;
+  employment_type_history?: { employment_type: string; effective_from: string; remarks: string }[];
   onboarding_status: string;
   reporting_manager:  { id: string; uuid: string | null; name: string } | null;
   reporting_approver: { id: string; uuid: string | null; name: string } | null;
@@ -151,6 +157,12 @@ function apiToEmployee(u: ApiEmployee, documentTypeConfig: DocumentTypeConfig[] 
       hrId:                u.hr?.uuid ?? "",
       // Display only — set on Settings → Notice Period; never sent back on save.
       noticePeriod:        formatNoticePeriod(u.notice_period_days),
+      employeeType:        u.employee_type || "",
+      employmentType:      u.employment_type || "",
+      employmentTypeFrom:  u.employment_type_effective_from || "",
+      recalculateAttendance: "no",
+      // Display only — oldest first, e.g. "Full-time from 2025-01-01 → Part-time from 2026-12-01".
+      employmentTypeHistory: formatEmploymentTypeHistory(u.employment_type_history),
       category:          "General",
       esiLocation:   "Corporate",
       metroTds:      "Metro",
@@ -403,6 +415,9 @@ export default function EmployeeProfilePage({
   function onFieldChange(key: string, val: string) {
     setValues(v => {
       const next = { ...v, [key]: val };
+      // A new Full-time / Part-time needs its own effective date (blank = today),
+      // never the date the previous type started.
+      if (key === "employmentType" && val !== v.employmentType) next.employmentTypeFrom = "";
       if (key === "ssRole" && shouldClearReportingManager({
         previousRole: v.ssRole, nextRole: val, managerRoleNames,
         reportingManagerId: v.reportingManagerId, eligibleIds: managerEligibleList?.map(c => c.id),
@@ -445,7 +460,10 @@ export default function EmployeeProfilePage({
         email:                  values.loginEmail           || null,
         phone:                  values.mobileNumber         || "",
         date_of_joining:        values.dateOfJoining        || null,
+        employee_type:          values.employeeType          || "",
       };
+      // Full-time / Part-time is sent only when it or its date was changed here.
+      Object.assign(employeePayload, employmentTypePayload(values, baseValues));
       // Profile fields: send only what was changed on this form. A field the
       // form didn't change (or never loaded) is left out, so the backend keeps
       // its stored value instead of overwriting it with a blank.

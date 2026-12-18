@@ -164,6 +164,18 @@ export const PROFILE_SECTIONS: ProfileSection[] = [
       { key: "reportingApprover", label: "Reporting Approver", type: "readonly" },
       { key: "hr",                label: "Branch HR",          type: "readonly" },
       { key: "noticePeriod",      label: "Notice Period",      type: "readonly" },
+      // Employee Type is chosen at Add Employee; Full-time / Part-time is effective-dated
+      // (a change applies from "Effective From"; earlier dates keep the previous type).
+      { key: "employeeType",   label: "Employee Type",   type: "select",
+        options: [{ value: "", label: "— Select —" }, ...opt("Permanent", "Contract", "Intern", "Probation")] },
+      { key: "employmentType", label: "Full-time / Part-time", type: "select",
+        options: [{ value: "", label: "— Select —" }, ...opt("Full-time", "Part-time")] },
+      { key: "employmentTypeFrom", label: "Full-time / Part-time Effective From", type: "date" },
+      {
+        key: "recalculateAttendance", label: "Recalculate attendance from the effective date", type: "radio",
+        options: [{ value: "no", label: "No" }, { value: "yes", label: "Yes" }],
+      },
+      { key: "employmentTypeHistory", label: "Full-time / Part-time History", type: "readonly", full: true },
       // ── personal details ─────────────────────────────────────────
       { key: "dateOfBirth",    label: "Date of Birth",   type: "date",     required: true },
       {
@@ -632,4 +644,27 @@ export function updateEmployee(
   if (details.mobileNumber)             emp.phone        = details.mobileNumber;
   // persist table rows
   Object.assign(emp.tables, tables);
+}
+
+// ── Full-time / Part-time (Employee Profile) ─────────────────
+
+export interface EmploymentTypeHistoryRow { employment_type: string; effective_from: string; remarks?: string }
+
+/** "Full-time from 2025-01-01 → Part-time from 2026-12-01" (oldest first). */
+export function formatEmploymentTypeHistory(rows: EmploymentTypeHistoryRow[] | undefined): string {
+  return (rows ?? []).map(h => `${h.employment_type} from ${h.effective_from}`).join(" → ");
+}
+
+/** Fields to add to the employee PUT — only when the type or its date was changed on
+ *  the form. A blank date means today (the backend default). */
+export function employmentTypePayload(
+  values: Record<string, string | undefined>, base: Record<string, string | undefined>,
+): Record<string, unknown> {
+  if (!values.employmentType) return {};
+  if (values.employmentType === base.employmentType && values.employmentTypeFrom === base.employmentTypeFrom) return {};
+  return {
+    employment_type: values.employmentType,
+    employment_type_effective_from: values.employmentTypeFrom || null,
+    recalculate_attendance: values.recalculateAttendance === "yes",
+  };
 }

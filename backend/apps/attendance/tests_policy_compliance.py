@@ -245,6 +245,151 @@ class EarlyLeaveAllowanceTests(PolicyFixture):
         self.assertTrue(rec.is_early_exit)
 
 
+# ── Part-time employees (accounts.EmploymentTypeChange) ──────────────────────
+
+class PartTimeAttendanceTests(PolicyFixture):
+    """A second-half employee (13:30–17:30) under Ris-like company rules."""
+    D1, D2, D3 = date(2026, 9, 1), date(2026, 9, 2), date(2026, 9, 3)
+
+    def set_type(self, employment_type, effective_from):
+        from apps.accounts.models import EmploymentTypeChange
+        EmploymentTypeChange.objects.create(employee=self.emp, employment_type=employment_type,
+                                            effective_from=effective_from)
+
+    def afternoon(self, day, start=(13, 30), end=(17, 30)):
+        return self.work(day, start=start, end=end)
+
+    def assign_shift(self, start, end, break_minutes, minimum, effective_from):
+        from apps.attendance.models import EmployeeShiftAssignment, WorkingHoursPolicy
+        policy = WorkingHoursPolicy.objects.create(
+            name='Second half', policy_code='WH-TEST-PT', start_time=start, end_time=end,
+            break_duration=break_minutes, grace_period=10, minimum_working_hours=minimum,
+            maximum_working_hours='9.00',
+        )
+        EmployeeShiftAssignment.objects.create(employee=self.emp, policy=policy, effective_from=effective_from)
+
+    def test_not_set_is_unchanged_half_day_and_late(self):
+        rec = self.afternoon(self.D1)
+        self.assertEqual((rec.status, rec.is_late), (AttendanceRecord.STATUS_HALF_DAY, True))
+
+    def test_part_time_without_shift_present_after_half_day_hours(self):
+        self.set_type('Part-time', self.D1)
+        rec = self.afternoon(self.D1)              # 4 h, no break deducted
+        self.assertEqual((rec.status, rec.is_late, rec.total_working_minutes),
+                         (AttendanceRecord.STATUS_PRESENT, False, 240))
+
+    def test_part_time_short_day_is_half_day(self):
+        self.set_type('Part-time', self.D1)
+        rec = self.afternoon(self.D1, end=(16, 0))   # 2 h 30 of 4 h
+        self.assertEqual(rec.status, AttendanceRecord.STATUS_HALF_DAY)
+
+    def test_part_time_uses_own_shift_minimum_break_and_start(self):
+        self.set_type('Part-time', self.D1)
+        self.assign_shift(time(13, 30), time(18, 0), 30, '4.00', self.D1)
+        on_time = self.afternoon(self.D1, end=(18, 0))           # 4 h 30 − 30 break = 4 h
+        late = self.afternoon(self.D2, start=(14, 0), end=(18, 0))
+        self.assertEqual((on_time.status, on_time.is_late, on_time.total_working_minutes),
+                         (AttendanceRecord.STATUS_PRESENT, False, 240))
+        self.assertEqual((late.status, late.is_late), (AttendanceRecord.STATUS_HALF_DAY, True))
+
+    def test_shift_minimum_zero_uses_net_shift_hours(self):
+        self.set_type('Part-time', self.D1)
+        self.assign_shift(time(13, 30), time(17, 30), 0, '0.00', self.D1)
+        self.assertEqual(self.afternoon(self.D1).status, AttendanceRecord.STATUS_PRESENT)
+        self.assertEqual(self.afternoon(self.D2, end=(17, 0)).status, AttendanceRecord.STATUS_HALF_DAY)
+
+    def test_conversion_applies_from_effective_date_only_and_back(self):
+        self.set_type('Part-time', self.D2)
+        self.set_type('Full-time', self.D3)
+        before, during, after = (self.afternoon(d) for d in (self.D1, self.D2, self.D3))
+        self.assertEqual(before.status, AttendanceRecord.STATUS_HALF_DAY)
+        self.assertEqual(during.status, AttendanceRecord.STATUS_PRESENT)
+        self.assertEqual(after.status, AttendanceRecord.STATUS_HALF_DAY)
+
+    def test_full_time_rules_untouched_by_part_time_colleague(self):
+        self.set_type('Part-time', self.D1)
+        other = make_user('policy.ft@test.com', role=make_role('policy_staff'), employee_id='POL002',
+                          full_name='Full Timer', branch=BRANCH)
+        AttendancePunch.objects.create(employee=other, punch_type=AttendancePunch.PUNCH_IN, punched_at=_at(self.D1, 9, 30))
+        AttendancePunch.objects.create(employee=other, punch_type=AttendancePunch.PUNCH_OUT, punched_at=_at(self.D1, 18, 30))
+        rec = AttendanceProcessorService.process_day(other, self.D1)
+        self.assertEqual((rec.status, rec.total_working_minutes), (AttendanceRecord.STATUS_PRESENT, 495))
+
+    def test_recalculate_range_after_backdated_change(self):
+        from apps.attendance.services_hr import reprocess_employee_range
+        day = date.today() - datetime.timedelta(days=7)
+        while day.weekday() >= 5:
+            day -= datetime.timedelta(days=1)
+        self.assertEqual(self.afternoon(day).status, AttendanceRecord.STATUS_HALF_DAY)
+        self.set_type('Part-time', day)
+        result = reprocess_employee_range(self.emp, day)
+        self.assertEqual(result['updated'], 1)
+        self.assertEqual(AttendanceRecord.objects.get(employee=self.emp, date=day).status,
+                         AttendanceRecord.STATUS_PRESENT)
+
+    def test_part_time_genuine_absence_and_open_session(self):
+        self.set_type('Part-time', self.D1)
+        self.assertEqual(AttendanceProcessorService.process_day(self.emp, self.D1).status,
+                         AttendanceRecord.STATUS_ABSENT)                      # no punch at all
+        self.assertEqual(self.afternoon(self.D2, end=None).status,           # past day, no clock-out
+                         AttendanceRecord.STATUS_INCOMPLETE)
+        self.assertEqual(self.afternoon(self.D3, end=(14, 0)).status,        # 30 min: still floored at half day
+                         AttendanceRecord.STATUS_HALF_DAY)
+
+    def test_recalculation_never_touches_paid_payroll(self):
+        from apps.attendance.services_hr import reprocess_employee_range
+        from apps.payroll.models import PayrollCycle
+        day = date.today() - datetime.timedelta(days=7)
+        while day.weekday() >= 5:
+            day -= datetime.timedelta(days=1)
+        self.afternoon(day)
+        PayrollCycle.objects.create(cycle_start=day, cycle_end=day, pay_date=day,
+                                    status=PayrollCycle.STATUS_PAID, created_by=self.emp)
+        self.set_type('Part-time', day)
+        result = reprocess_employee_range(self.emp, day)
+        self.assertEqual((result['updated'], result['locked']), (0, 1))
+        self.assertEqual(AttendanceRecord.objects.get(employee=self.emp, date=day).status,
+                         AttendanceRecord.STATUS_HALF_DAY)
+
+
+class PartTimePayrollTests(SalaryFixtureMixin, TestCase):
+    """LOP from processed attendance: the same afternoon punches cost a Full-time (not
+    set) employee half a day each, and a Part-time employee nothing; a genuinely short
+    Part-time day still costs half a day. Salary revisions are untouched."""
+
+    def setUp(self):
+        from apps.accounts.models import EmploymentTypeChange
+        from apps.payroll.models import EmployeeSalaryConfig
+        cache.clear()
+        self.make_fixtures()
+        for emp in (self.emp_a, self.emp_b):
+            self.assign(emp, ctc='600000', effective='2026-01-01')
+        settings_row = AttendanceSettings.objects.create(is_active=True)
+        AttendanceWorkingHours.objects.create(
+            settings=settings_row, shift_start=time(9, 30), shift_end=time(18, 30),
+            grace_period_minutes=10, missing_punch_grace_minutes=10, break_duration_minutes=45,
+        )
+        AttendancePunchRules.objects.create(settings=settings_row, min_hours_full_day=Decimal('7.50'),
+                                            min_hours_half_day=Decimal('4.00'))
+        self.configs_before = EmployeeSalaryConfig.objects.count()
+        EmploymentTypeChange.objects.create(employee=self.emp_a, employment_type='Part-time',
+                                            effective_from=date(2026, 1, 1))
+        for emp in (self.emp_a, self.emp_b):
+            for d, end in ((5, (17, 30)), (6, (17, 30)), (7, (15, 0))):
+                day = date(2026, 1, d)
+                AttendancePunch.objects.create(employee=emp, punch_type=AttendancePunch.PUNCH_IN, punched_at=_at(day, 13, 30))
+                AttendancePunch.objects.create(employee=emp, punch_type=AttendancePunch.PUNCH_OUT, punched_at=_at(day, *end))
+                AttendanceProcessorService.process_day(emp, day)
+
+    def test_lop(self):
+        from apps.payroll.models import EmployeeSalaryConfig
+        jan = self.cycle(1)
+        process_payroll_cycle(jan)
+        self.assertEqual(self.payslip(jan, self.emp_a).lop_days, Decimal('0.5'))   # only the short day
+        self.assertEqual(self.payslip(jan, self.emp_b).lop_days, Decimal('1.5'))   # three half days
+        self.assertEqual(EmployeeSalaryConfig.objects.count(), self.configs_before)
+
+
 # ── Payroll uses the same outcomes ───────────────────────────────────────────
 
 class PayrollConsistencyTests(SalaryFixtureMixin, TestCase):

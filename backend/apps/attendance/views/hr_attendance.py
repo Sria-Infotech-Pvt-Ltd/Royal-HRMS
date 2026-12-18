@@ -11,6 +11,7 @@ import logging
 import re
 
 from django.http import HttpResponse
+from django.utils import timezone
 from rest_framework.parsers import MultiPartParser
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.views import APIView
@@ -1279,12 +1280,20 @@ class ShiftAssignmentListView(APIView):
             'Shift "%s" assigned to %s effective %s by %s',
             shift.policy_code, data['employee_id'], data['effective_from'], request.user.email,
         )
-        return success('Shift assigned.', {
+        result = {
             'employee_id':    data['employee_id'],
             'shift_id':       str(shift.pk),
             'shift_name':     shift.name,
             'effective_from': assignment.effective_from.strftime('%Y-%m-%d'),
-        }, http_status=201)
+        }
+        # Optional, for a backdated assignment: recalculate this employee's attendance
+        # from effective_from (published / Paid / Closed payroll dates are skipped).
+        if data.get('recalculate_attendance') and data['effective_from'] < timezone.localdate():
+            from apps.attendance.services_hr import reprocess_employee_range
+            result['attendance_recalculated'] = reprocess_employee_range(
+                assignment.employee, data['effective_from'], performed_by=request.user,
+            )
+        return success('Shift assigned.', result, http_status=201)
 
 
 class ShiftAssignmentBulkView(APIView):

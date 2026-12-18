@@ -341,6 +341,54 @@ class MissingClockoutShiftAwareTests(TestCase):
             )
 
 
+class MissingClockoutPartTimeTests(TestCase):
+    """Part-time (accounts.EmploymentTypeChange): with their own shift they follow it;
+    with none, they are due their required hours (4 h, no punch rules configured)
+    after clock-in, not the company shift end."""
+    _run_at = MissingClockoutShiftAwareTests._run_at
+
+    def setUp(self):
+        MissingClockoutShiftAwareTests.setUp(self)
+        from apps.accounts.models import EmploymentTypeChange
+        role = make_role('employee_unpunch_pt')
+        self.pt_afternoon = make_user('pt_afternoon@test.com', role=role, employee_id='EMPU004', is_active=True)
+        self.pt_morning = make_user('pt_morning@test.com', role=role, employee_id='EMPU005', is_active=True)
+        for emp, start in ((self.pt_afternoon, time(13, 30)), (self.pt_morning, time(7, 0))):
+            EmploymentTypeChange.objects.create(employee=emp, employment_type='Part-time',
+                                                effective_from=self.today - timedelta(days=1))
+            AttendanceRecord.objects.create(employee=emp, date=self.today, status=AttendanceRecord.STATUS_PRESENT,
+                                            first_punch_in=start, last_punch_out=None)
+        EmploymentTypeChange.objects.create(employee=self.uk_emp, employment_type='Part-time',
+                                            effective_from=self.today - timedelta(days=1))
+
+    def status(self, emp):
+        return AttendanceRecord.objects.get(employee=emp, date=self.today).status
+
+    def test_part_time_without_shift_due_after_required_hours(self):
+        self._run_at(time(17, 35))          # 13:30 + 4 h + 10 min grace = 17:40
+        self.assertEqual(self.status(self.pt_afternoon), AttendanceRecord.STATUS_PRESENT)
+        self._run_at(time(17, 45))
+        self.assertEqual(self.status(self.pt_afternoon), AttendanceRecord.STATUS_INCOMPLETE)
+        self.assertEqual(self.status(self.default_emp), AttendanceRecord.STATUS_PRESENT)   # due 18:10
+
+    def test_morning_part_timer_caught_before_any_shift_ends(self):
+        result = self._run_at(time(11, 15))  # 07:00 + 4 h + 10 = 11:10; earliest shift deadline 16:40
+        self.assertEqual(result['marked'], 1)
+        self.assertEqual(self.status(self.pt_morning), AttendanceRecord.STATUS_INCOMPLETE)
+
+    def test_part_time_with_own_shift_follows_it(self):
+        self._run_at(time(18, 15))           # UK shift ends 21:00
+        self.assertEqual(self.status(self.uk_emp), AttendanceRecord.STATUS_PRESENT)
+        self._run_at(time(21, 15))
+        self.assertEqual(self.status(self.uk_emp), AttendanceRecord.STATUS_INCOMPLETE)
+
+    def test_hr_list_shows_part_time_expected_clock_out(self):
+        from apps.attendance.services_hr_audit import get_unpunches
+        self._run_at(time(23, 0))
+        rows = {r['employee_id']: r['expected_out'] for r in get_unpunches(self.today, '', '')}
+        self.assertEqual((rows['EMPU004'], rows['EMPU005'], rows['EMPU003']), ('17:30', '11:00', '21:00'))
+
+
 # ══════════════════════════════════════════════════════════════════════════════
 #  Assignment service — history preservation, no overlapping actives
 # ══════════════════════════════════════════════════════════════════════════════
@@ -447,6 +495,29 @@ class ShiftAssignmentAPITests(TestCase):
         self.assertTrue(
             EmployeeShiftAssignment.objects.filter(employee=self.employee, policy=self.sgt).exists()
         )
+
+    def test_backdated_assignment_recalculates_only_when_asked(self):
+        from apps.attendance.models import AttendanceAuditLog, AttendancePunch
+        from datetime import datetime as dt
+        from zoneinfo import ZoneInfo
+        day = date.today() - timedelta(days=7)
+        while day.weekday() >= 5:
+            day -= timedelta(days=1)
+        ist = ZoneInfo('Asia/Kolkata')
+        AttendancePunch.objects.create(employee=self.employee, punch_type=AttendancePunch.PUNCH_IN,
+                                       punched_at=dt.combine(day, time(9, 0), tzinfo=ist))
+        AttendanceRecord.objects.create(employee=self.employee, date=day, status=AttendanceRecord.STATUS_ABSENT)
+        url = reverse('shift-assignments-list')
+        body = {'employee_id': 'EMPTGT001', 'shift': str(self.sgt.id), 'effective_from': day.isoformat()}
+        resp = self.client.post(url, body, format='json')
+        self.assertEqual(resp.status_code, 201, resp.data)
+        self.assertNotIn('attendance_recalculated', resp.data['data'])
+        self.assertFalse(AttendanceAuditLog.objects.filter(employee=self.employee, date=day).exists())
+        resp = self.client.post(url, {**body, 'shift': str(self.uk.id), 'recalculate_attendance': True}, format='json')
+        self.assertEqual(resp.status_code, 201, resp.data)
+        self.assertEqual(resp.data['data']['attendance_recalculated']['updated'], 1)
+        self.assertTrue(AttendanceAuditLog.objects.filter(
+            employee=self.employee, date=day, event=AttendanceAuditLog.EVENT_REPROCESSED).exists())
 
     def test_list_shows_current_assignment(self):
         assign_shift('EMPTGT001', self.uk, date.today())

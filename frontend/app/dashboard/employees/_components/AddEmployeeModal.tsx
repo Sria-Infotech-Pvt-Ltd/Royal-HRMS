@@ -18,12 +18,14 @@ interface ApiPerson { id: string; employee_id: string; full_name: string }
 interface Form {
   first_name: string; last_name: string; email: string; alternate_email: string; phone: string;
   role: string; department: string; designation: string; branch: string;
-  employee_type: string; date_of_joining: string;
+  employee_type: string; employment_type: string; date_of_joining: string;
   hr: string; reporting_manager: string;
 }
 type Errs = Partial<Record<keyof Form, string>>;
 
 const EMP_TYPES = ["Permanent", "Contract", "Intern", "Probation"];
+// Effective from the date of joining; changed later on the Employee Profile.
+const EMPLOYMENT_TYPES = ["Full-time", "Part-time"];
 
 const NAME_RE  = /^[A-Za-z0-9]+(?:[ '-][A-Za-z0-9]+)*$/;
 const PHONE_RE = /^(?:\+?91)?\d{10}$/;
@@ -44,7 +46,7 @@ function sanitizeEmail(v: string): string {
 const EMPTY: Form = {
   first_name: "", last_name: "", email: "", alternate_email: "", phone: "",
   role: "", department: "", designation: "", branch: "",
-  employee_type: "Permanent", date_of_joining: "",
+  employee_type: "Permanent", employment_type: "Full-time", date_of_joining: "",
   hr: "", reporting_manager: "",
 };
 
@@ -435,6 +437,11 @@ export default function AddEmployeeModal({
                     <Field label="Employee Type">
                       <Sel v={form.employee_type} set={v => set("employee_type", v)}>
                         {EMP_TYPES.map(t => <option key={t} value={t}>{t}</option>)}
+                      </Sel>
+                    </Field>
+                    <Field label="Full-time / Part-time">
+                      <Sel v={form.employment_type} set={v => set("employment_type", v)}>
+                        {EMPLOYMENT_TYPES.map(t => <option key={t} value={t}>{t}</option>)}
                       </Sel>
                     </Field>
                     <Field label="Date of Joining" required error={errs.date_of_joining}>

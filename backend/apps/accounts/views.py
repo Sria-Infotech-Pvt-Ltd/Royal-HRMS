@@ -368,6 +368,57 @@ def _custom_field_file_dict(v) -> dict:
     }
 
 
+def _employment_type_fields(user: User) -> dict:
+    """Full-time / Part-time in force today, the date it took effect, and the whole
+    effective-dated history (oldest first; a future-dated change is included)."""
+    rows = sorted(user.employment_type_changes.all(), key=lambda r: r.effective_from)
+    today = timezone.localdate()
+    current = next((r for r in reversed(rows) if r.effective_from <= today), None)
+    return {
+        'employment_type': current.employment_type if current else '',
+        'employment_type_effective_from': current.effective_from.isoformat() if current else '',
+        'employment_type_history': [
+            {'employment_type': r.employment_type, 'effective_from': r.effective_from.isoformat(),
+             'remarks': r.remarks}
+            for r in rows
+        ],
+    }
+
+
+def _record_employment_type(employee: User, new_type: str, effective_raw, actor, remarks: str = ''):
+    """Record a Full-time / Part-time change effective `effective_raw` (YYYY-MM-DD,
+    default today). Returns (error_message, change) — change is None when the type
+    already applies from that date. Never touches salary, leave balances or attendance."""
+    from apps.accounts.models import EmploymentTypeChange
+    valid = {c for c, _ in EmploymentTypeChange.TYPE_CHOICES}
+    if new_type not in valid:
+        return 'Employment Type must be Full-time or Part-time.', None
+    effective_raw = (effective_raw or '').strip()
+    if effective_raw:
+        try:
+            effective = datetime.strptime(effective_raw, '%Y-%m-%d').date()
+        except ValueError:
+            return 'Employment Type effective date must be in YYYY-MM-DD format.', None
+    else:
+        effective = timezone.localdate()
+    latest = employee.employment_type_changes.order_by('-effective_from').first()
+    if latest and effective < latest.effective_from:
+        return (f'Employment Type effective date cannot be before the last change '
+                f'({latest.effective_from:%d %b %Y}).'), None
+    current = EmploymentTypeChange.type_on(employee.pk, effective)
+    if current == new_type:
+        return None, None
+    from apps.attendance.services_payroll_lock import lock_message, locking_cycle
+    cycle = locking_cycle(employee, effective)
+    if cycle is not None:
+        return f'Employment Type cannot take effect on {effective:%d %b %Y}: {lock_message(cycle)}', None
+    EmploymentTypeChange.objects.update_or_create(
+        employee=employee, effective_from=effective,
+        defaults={'employment_type': new_type, 'remarks': remarks[:255], 'changed_by': actor},
+    )
+    return None, {'from': current or None, 'to': new_type, 'effective_from': effective.isoformat()}
+
+
 def _employee_dict(user: User, include_statutory: bool = False) -> dict:
     """include_statutory adds UAN, ESI number and name as per Aadhaar — only
     for callers allowed to edit employees (EmployeeDetailView), so the edit
@@ -460,6 +511,8 @@ def _employee_dict(user: User, include_statutory: bool = False) -> dict:
         'role_display':   user.role.display_name if user.role else '',
         'date_of_joining': str(user.date_of_joining) if user.date_of_joining else '',
         'notice_period_days': user.notice_period_days,
+        'employee_type':  user.employee_type,
+        **_employment_type_fields(user),
         'date_joined':    user.date_joined.date().isoformat(),
         'is_active':      user.is_active,
         'status':         emp_status,
@@ -3155,6 +3208,7 @@ class EmployeeListCreateView(APIView):
             .select_related('role', 'profile', 'reporting_manager')
             .prefetch_related('employee_documents')
             .prefetch_related('custom_field_files')
+            .prefetch_related('employment_type_changes')
             .filter(is_active__in=[True, False])
             .exclude(employee_id='')   # portal candidates have no employee_id until onboarding is approved
             .order_by('-date_joined')
@@ -3370,6 +3424,18 @@ class EmployeeListCreateView(APIView):
         if role.role_permissions.filter(permission__codename='settings.edit').exists():
             return error(f'"{role.display_name}" cannot be assigned via employee creation.')
 
+        # Employee Type (Add Employee dropdown) and the optional Full-time / Part-time,
+        # which takes effect from the date of joining.
+        from apps.accounts.models import EmploymentTypeChange
+        employee_type = (request.data.get('employee_type') or '').strip()
+        if employee_type and employee_type not in {c for c, _ in User.EMPLOYEE_TYPE_CHOICES}:
+            return error('Employee Type must be Permanent, Contract, Intern or Probation.',
+                         data={'employee_type': 'Invalid Employee Type.'})
+        employment_type = (request.data.get('employment_type') or '').strip()
+        if employment_type and employment_type not in {c for c, _ in EmploymentTypeChange.TYPE_CHOICES}:
+            return error('Employment Type must be Full-time or Part-time.',
+                         data={'employment_type': 'Invalid Employment Type.'})
+
         selected_hr = None
         if hr_id:
             try:
@@ -3425,9 +3491,15 @@ class EmployeeListCreateView(APIView):
                 branch          = branch,
                 phone           = phone,
                 date_of_joining  = date_of_joining or None,
+                employee_type    = employee_type,
                 must_change_password = True,
                 onboarding_status    = User.ONBOARDING_PENDING,
             )
+            if employment_type:
+                EmploymentTypeChange.objects.create(
+                    employee=user, employment_type=employment_type,
+                    effective_from=user.date_of_joining or timezone.localdate(), changed_by=request.user,
+                )
             if alternate_email:
                 from apps.accounts.models import EmployeeProfile as _EP, set_alternate_email
                 _profile, _ = _EP.objects.get_or_create(user=user)
@@ -4065,6 +4137,20 @@ class EmployeeDetailView(APIView):
             employee.notice_period_days = notice_days
             update_fields.append('notice_period_days')
 
+        # Employee Type (Permanent / Contract / Intern / Probation): a label, blank clears.
+        if 'employee_type' in data:
+            employee_type = (data.get('employee_type') or '').strip()
+            if employee_type and employee_type not in {c for c, _ in User.EMPLOYEE_TYPE_CHOICES}:
+                return error('Employee Type must be Permanent, Contract, Intern or Probation.')
+            if employee.employee_type != employee_type:
+                changes['employee_type'] = {'from': employee.employee_type, 'to': employee_type}
+            employee.employee_type = employee_type
+            update_fields.append('employee_type')
+
+        # Employment Type (Full-time / Part-time) is effective-dated: recorded below,
+        # inside the same transaction, as an EmploymentTypeChange row. Blank = no change.
+        new_employment_type = (data.get('employment_type') or '').strip()
+
         dob_raw = (data.get('date_of_birth') or '').strip()
         if dob_raw:
             try:
@@ -4126,7 +4212,7 @@ class EmployeeDetailView(APIView):
             if profile.alternate_email != old_alternate:
                 changes['alternate_email'] = {'from': old_alternate, 'to': profile.alternate_email}
 
-        if len(update_fields) == 1 and not profile_saved and not dob_saved:
+        if len(update_fields) == 1 and not profile_saved and not dob_saved and not new_employment_type:
             # Check if hr_id, reporting_manager_id, or reporting_approver_id will be set before bailing
             if 'hr_id' not in data and 'reporting_manager_id' not in data and 'reporting_approver_id' not in data:
                 return error('No updatable fields provided.')
@@ -4213,7 +4299,7 @@ class EmployeeDetailView(APIView):
             if 'reporting_approver' not in update_fields:
                 update_fields.append('reporting_approver')
 
-        if len(update_fields) == 1 and not profile_saved and not dob_saved:
+        if len(update_fields) == 1 and not profile_saved and not dob_saved and not new_employment_type:
             return error('No updatable fields provided.')
 
         # Promotion (Employee > Promotion screen) piggybacks on this same
@@ -4247,6 +4333,18 @@ class EmployeeDetailView(APIView):
                     transaction.set_rollback(True)
                     return error(late_problem, data={'email': [late_problem]})
             employee.save(update_fields=list(dict.fromkeys(update_fields)))
+
+            employment_change = None
+            if new_employment_type:
+                type_problem, employment_change = _record_employment_type(
+                    employee, new_employment_type, data.get('employment_type_effective_from'),
+                    request.user, (data.get('employment_type_remarks') or '').strip(),
+                )
+                if type_problem:
+                    transaction.set_rollback(True)
+                    return error(type_problem, data={'employment_type': type_problem})
+                if employment_change:
+                    changes['employment_type'] = employment_change
 
             if changes:
                 AuditLog.objects.create(
@@ -4287,8 +4385,20 @@ class EmployeeDetailView(APIView):
             from apps.accounts.utils import send_email_change_notifications
             send_email_change_notifications(employee, changes['email']['from'])
 
+        # Optional: recalculate this employee's attendance from a backdated Full-time /
+        # Part-time change (dates in published / Paid / Closed payroll are skipped).
+        recalculated = None
+        if employment_change and str(data.get('recalculate_attendance', '')).lower() in ('true', '1', 'yes'):
+            effective = datetime.strptime(employment_change['effective_from'], '%Y-%m-%d').date()
+            if effective < timezone.localdate():
+                from apps.attendance.services_hr import reprocess_employee_range
+                recalculated = reprocess_employee_range(employee, effective, performed_by=request.user)
+
         employee = _get_employee(employee_id)
-        return success('Employee updated successfully.', data=_employee_dict(employee, include_statutory=True))
+        payload = _employee_dict(employee, include_statutory=True)
+        if recalculated is not None:
+            payload['attendance_recalculated'] = recalculated
+        return success('Employee updated successfully.', data=payload)
 
     def patch(self, request, employee_id: str):
         if not _has_perm(request.user, 'employees.edit'):
@@ -7287,6 +7397,8 @@ _EMP_IMPORT_COL_MAP = {
     'branch': 'branch', 'branch name': 'branch', 'branch_name': 'branch',
     'employee type': 'employee_type', 'employee_type': 'employee_type',
     'emp type': 'employee_type', 'type': 'employee_type',
+    'employment type': 'employment_type', 'employment_type': 'employment_type',
+    'full time / part time': 'employment_type', 'full-time / part-time': 'employment_type',
     'date of joining': 'date_of_joining', 'date_of_joining': 'date_of_joining',
     'joining date': 'date_of_joining', 'doj': 'date_of_joining',
     'gender': 'gender', 'sex': 'gender',
@@ -7571,9 +7683,17 @@ class EmployeeBulkImportView(APIView):
                     phone                = vd.get('phone') or '',
                     date_of_joining      = vd.get('date_of_joining'),
                     notice_period_days   = vd.get('notice_period_days'),
+                    employee_type        = vd.get('employee_type') or '',
                     must_change_password = True,
                     onboarding_status    = User.ONBOARDING_PENDING,
                 )
+                if vd.get('employment_type'):
+                    from apps.accounts.models import EmploymentTypeChange
+                    EmploymentTypeChange.objects.create(
+                        employee=user, employment_type=vd['employment_type'],
+                        effective_from=vd.get('date_of_joining') or timezone.localdate(),
+                        changed_by=request.user,
+                    )
 
                 auto_fields = _auto_assign_managers(user)
                 if auto_fields:

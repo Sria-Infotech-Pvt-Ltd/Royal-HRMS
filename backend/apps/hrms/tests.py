@@ -626,6 +626,66 @@ class AnnualResetGenderEligibilityTests(TestCase):
         )
 
 
+class EmploymentTypeEligibilityTests(TestCase):
+    """Leave Policy > Eligibility > Employment Types is enforced for Full-time /
+    Part-time only (accounts.EmploymentTypeChange). Employees whose type is not set
+    and policies naming neither type are unaffected; an excluded type gets no new
+    allocation but keeps its existing balance and its carry-forward."""
+
+    def setUp(self):
+        from apps.accounts.models import EmploymentTypeChange
+        cache.clear()
+        today    = datetime.date.today()
+        long_ago = today.replace(year=today.year - 3)
+        role = make_role('employment_type_leave_test')
+        self.not_set   = make_user('etl.none@test.com', role=role, employee_id='ETL001', date_of_joining=long_ago)
+        self.full_time = make_user('etl.ft@test.com', role=role, employee_id='ETL002', date_of_joining=long_ago)
+        self.part_time = make_user('etl.pt@test.com', role=role, employee_id='ETL003', date_of_joining=long_ago)
+        EmploymentTypeChange.objects.create(employee=self.full_time, employment_type='Full-time', effective_from=long_ago)
+        EmploymentTypeChange.objects.create(employee=self.part_time, employment_type='Full-time', effective_from=long_ago)
+        EmploymentTypeChange.objects.create(employee=self.part_time, employment_type='Part-time',
+                                            effective_from=today - datetime.timedelta(days=30))
+        self.policy = LeavePolicy.objects.create(
+            leave_type='etl_casual', leave_type_label='ETL Casual', annual_days=Decimal('12.0'),
+            applicable_employment_types=['Full-time'], is_active=True,
+            can_carry_forward=True, carry_forward_type='unlimited',
+        )
+        self.prev_year = today.year - 1
+        self.today = today
+        for emp in (self.not_set, self.full_time, self.part_time):
+            LeaveBalance.objects.create(employee=emp, leave_type=self.policy.leave_type, year=self.prev_year,
+                                        total_days=Decimal('5.0'), used_days=Decimal('0'))
+
+    def eligible(self, emp, **policy_fields):
+        from apps.hrms.views.leave import _eligible_for_policy
+        for key, value in policy_fields.items():
+            setattr(self.policy, key, value)
+        return _eligible_for_policy(emp, self.policy, self.today)
+
+    def test_rules(self):
+        self.assertTrue(self.eligible(self.not_set))
+        self.assertTrue(self.eligible(self.full_time))
+        self.assertFalse(self.eligible(self.part_time))
+        self.assertTrue(self.eligible(self.part_time, applicable_employment_types=['Full Time', 'Part Time']))
+        self.assertTrue(self.eligible(self.part_time, applicable_employment_types=['Contract']))
+        self.assertTrue(self.eligible(self.part_time, applicable_employment_types=[]))
+
+    def test_type_on_date_is_used(self):
+        from apps.hrms.views.leave import _eligible_for_policy
+        before = self.today - datetime.timedelta(days=60)
+        self.assertTrue(_eligible_for_policy(self.part_time, self.policy, before))
+
+    def test_annual_reset_withholds_allocation_but_keeps_carry_forward(self):
+        from apps.hrms.tasks import reset_annual_leave_balances
+        reset_annual_leave_balances()
+        new = {b.employee_id: b for b in LeaveBalance.objects.filter(leave_type='etl_casual', year=self.today.year)}
+        self.assertEqual(new[self.not_set.pk].total_days, Decimal('17.0'))
+        self.assertEqual(new[self.full_time.pk].total_days, Decimal('17.0'))
+        self.assertEqual((new[self.part_time.pk].total_days, new[self.part_time.pk].carried_forward),
+                         (Decimal('5.0'), Decimal('5.0')))
+        self.assertTrue(LeaveBalance.objects.filter(employee=self.part_time, year=self.prev_year).exists())
+
+
 class BackfillLeaveBalancesCommandTests(TestCase):
     """manage.py backfill_leave_balances — the reusable, manually-triggered
     sync for LeavePolicy rows that predate the automatic POST/PUT sync.

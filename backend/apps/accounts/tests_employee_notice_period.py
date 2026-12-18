@@ -138,6 +138,19 @@ class BulkImportTests(NoticeFixture):
         self.assertIn('notice_period_days', body)
         self.assertIn('whole number', body)
 
+    def test_columns_saved(self):
+        resp = self.upload(',Employee Type,Employment Type', ',probation,Part Time')
+        self.assertEqual(resp.status_code, 200, resp.data)
+        user = User.objects.get(email='np.imp1@test.com')
+        self.assertEqual(user.employee_type, 'Probation')
+        self.assertEqual([(c.employment_type, c.effective_from) for c in user.employment_type_changes.all()],
+                         [('Part-time', datetime.date(2026, 4, 1))])
+
+    def test_invalid_employment_type_is_a_row_error(self):
+        resp = self.upload(',Employment Type', ',Weekend')
+        self.assertFalse(User.objects.filter(email='np.imp1@test.com').exists())
+        self.assertIn('Invalid Employment Type', str(resp.data))
+
 
 class SeparationTests(NoticeFixture):
     def payload(self, employee=None, notice=None):
@@ -184,3 +197,91 @@ class SeparationTests(NoticeFixture):
                                         {'action': 'update', 'notice_period_days': 5}, format='json')
         self.assertEqual(resp.status_code, 200, resp.data)
         self.assertEqual(resp.data['data']['notice_period_days'], 60)
+
+
+class EmploymentTypeTests(NoticeFixture):
+    """Employee Type (Permanent / Contract / Intern / Probation) and the
+    effective-dated Full-time / Part-time on the Employee Profile."""
+
+    def put_fields(self, **fields):
+        return self.api(self.hr_hyd).put(
+            reverse('employee-detail', kwargs={'employee_id': self.emp.employee_id}), fields, format='json')
+
+    def get_emp(self):
+        resp = self.api(self.hr_hyd).get(reverse('employee-detail', kwargs={'employee_id': self.emp.employee_id}))
+        return resp.data['data']
+
+    def test_existing_employee_shows_not_set(self):
+        data = self.get_emp()
+        self.assertEqual((data['employee_type'], data['employment_type'], data['employment_type_history']),
+                         ('', '', []))
+
+    def test_employee_type_saved_audited_and_validated(self):
+        self.assertEqual(self.put_fields(employee_type='Probation').status_code, 200)
+        self.emp.refresh_from_db()
+        self.assertEqual(self.emp.employee_type, 'Probation')
+        log = AuditLog.objects.filter(action='employee_updated', object_id=str(self.emp.pk)).latest('id')
+        self.assertEqual(log.changes.get('employee_type'), {'from': '', 'to': 'Probation'})
+        self.assertEqual(self.put_fields(employee_type='Seasonal').status_code, 400)
+
+    def test_convert_to_part_time_and_back_keeps_history(self):
+        today = timezone.localdate()
+        dec1 = (today - datetime.timedelta(days=10)).isoformat()
+        resp = self.put_fields(employment_type='Part-time', employment_type_effective_from=dec1,
+                               employment_type_remarks='Second half only')
+        self.assertEqual(resp.status_code, 200, resp.data)
+        self.assertEqual((resp.data['data']['employment_type'], resp.data['data']['employment_type_effective_from']),
+                         ('Part-time', dec1))
+        log = AuditLog.objects.filter(action='employee_updated', object_id=str(self.emp.pk)).latest('id')
+        self.assertEqual(log.changes['employment_type'], {'from': None, 'to': 'Part-time', 'effective_from': dec1})
+        # Resending the same value (the profile form resends every field) is not a change.
+        self.assertEqual(self.put_fields(employment_type='Part-time').status_code, 200)
+        later = (today + datetime.timedelta(days=20)).isoformat()
+        self.assertEqual(self.put_fields(employment_type='Full-time', employment_type_effective_from=later).status_code, 200)
+        data = self.get_emp()
+        self.assertEqual(data['employment_type'], 'Part-time')     # Full-time only from `later`
+        self.assertEqual([(h['employment_type'], h['effective_from']) for h in data['employment_type_history']],
+                         [('Part-time', dec1), ('Full-time', later)])
+
+    def test_effective_date_rules(self):
+        self.assertEqual(self.put_fields(employment_type='Contract').status_code, 400)
+        self.assertEqual(self.put_fields(employment_type='Part-time', employment_type_effective_from='2026-13-01').status_code, 400)
+        self.assertEqual(self.put_fields(employment_type='Part-time', employment_type_effective_from='2026-10-01').status_code, 200)
+        resp = self.put_fields(employment_type='Full-time', employment_type_effective_from='2026-09-01')
+        self.assertEqual(resp.status_code, 400)
+        self.assertIn('cannot be before the last change', str(resp.data))
+
+    def test_other_branch_and_viewer_cannot_change(self):
+        url = reverse('employee-detail', kwargs={'employee_id': self.emp_mum.employee_id})
+        self.assertEqual(self.api(self.hr_hyd).put(url, {'employment_type': 'Part-time'}, format='json').status_code, 404)
+        url = reverse('employee-detail', kwargs={'employee_id': self.emp.employee_id})
+        self.assertEqual(self.api(self.viewer).put(url, {'employment_type': 'Part-time'}, format='json').status_code, 403)
+        self.assertFalse(self.emp.employment_type_changes.exists())
+
+    def test_effective_date_inside_paid_payroll_rejected(self):
+        from apps.payroll.models import PayrollCycle
+        PayrollCycle.objects.create(cycle_start=datetime.date(2026, 11, 1), cycle_end=datetime.date(2026, 11, 30),
+                                    pay_date=datetime.date(2026, 11, 30), status=PayrollCycle.STATUS_PAID,
+                                    created_by=self.hr_hyd)
+        resp = self.put_fields(employment_type='Part-time', employment_type_effective_from='2026-11-15')
+        self.assertEqual(resp.status_code, 400)
+        self.assertIn('locked', str(resp.data))
+        self.assertFalse(self.emp.employment_type_changes.exists())
+
+    def test_type_change_never_revises_salary_or_leave(self):
+        from decimal import Decimal
+
+        from apps.hrms.models import LeaveBalance
+        from apps.payroll.models import EmployeeSalaryConfig
+        LeaveBalance.objects.create(employee=self.emp, leave_type='casual', year=timezone.localdate().year,
+                                    total_days=Decimal('12'), used_days=Decimal('2'))
+        before = (EmployeeSalaryConfig.objects.filter(employee=self.emp).count(),
+                  list(LeaveBalance.objects.filter(employee=self.emp).values_list('total_days', 'used_days')))
+        self.assertEqual(self.put_fields(employment_type='Part-time').status_code, 200)
+        self.assertEqual(self.put_fields(employment_type='Full-time',
+                                         employment_type_effective_from=(timezone.localdate()
+                                                                         + datetime.timedelta(days=1)).isoformat()
+                                         ).status_code, 200)
+        after = (EmployeeSalaryConfig.objects.filter(employee=self.emp).count(),
+                 list(LeaveBalance.objects.filter(employee=self.emp).values_list('total_days', 'used_days')))
+        self.assertEqual(before, after)

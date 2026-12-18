@@ -38,6 +38,15 @@ const STATUS_OPTIONS = [
   { value: "unassigned", label: "Not Assigned (Global Default)" },
 ];
 
+/** Toast text for a single assignment, with the optional recalculation summary. */
+export function assignedMessage(
+  name: string, recalc?: { updated: number; locked: number } | null,
+): string {
+  if (!recalc) return `Shift assigned to ${name}.`;
+  return `Shift assigned to ${name}. Attendance recalculated for ${recalc.updated} day(s)` +
+    (recalc.locked ? `; ${recalc.locked} day(s) in finalised payroll left unchanged.` : ".");
+}
+
 function toQuery(params: Record<string, string | number | undefined>): string {
   const search = new URLSearchParams();
   Object.entries(params).forEach(([key, value]) => {
@@ -63,6 +72,8 @@ export default function ShiftAssignmentTab() {
   const [assignTarget, setAssignTarget] = useState<AssignmentRow | null>(null);
   const [assignShift, setAssignShift] = useState("");
   const [assignDate, setAssignDate] = useState("");
+  // Backdated assignment only: recalculate this employee's attendance from the date.
+  const [recalculate, setRecalculate] = useState(false);
   const [assigning, setAssigning] = useState(false);
   const [assignErr, setAssignErr] = useState<string | null>(null);
 
@@ -95,6 +106,7 @@ export default function ShiftAssignmentTab() {
     setAssignTarget(row);
     setAssignShift(row.shift_id ?? "");
     setAssignDate(new Date().toISOString().slice(0, 10));
+    setRecalculate(false);
     setAssignErr(null);
   }
 
@@ -103,12 +115,15 @@ export default function ShiftAssignmentTab() {
     setAssigning(true);
     setAssignErr(null);
     try {
-      await clientApi.post(API.attendance.shiftAssignments, {
-        employee_id: assignTarget.employee_id,
-        shift: assignShift,
-        effective_from: assignDate,
-      });
-      showToast(`Shift assigned to ${assignTarget.employee_name}.`, "success");
+      const backdated = assignDate < new Date().toISOString().slice(0, 10);
+      const { data } = await clientApi.post<{ data?: { attendance_recalculated?: { updated: number; locked: number } } }>(
+        API.attendance.shiftAssignments, {
+          employee_id: assignTarget.employee_id,
+          shift: assignShift,
+          effective_from: assignDate,
+          recalculate_attendance: backdated && recalculate,
+        });
+      showToast(assignedMessage(assignTarget.employee_name, data?.data?.attendance_recalculated), "success");
       setAssignTarget(null);
       refetch();
     } catch (err: unknown) {
@@ -281,9 +296,16 @@ export default function ShiftAssignmentTab() {
             <label className="field-label">Effective From</label>
             <input type="date" className="field-input" value={assignDate} onChange={e => setAssignDate(e.target.value)} />
           </div>
-          <p style={{ fontSize: 11, color: "var(--on-variant)" }}>
-            Past attendance is never affected — this shift applies from the effective date forward only.
-          </p>
+          {assignDate && assignDate < new Date().toISOString().slice(0, 10) ? (
+            <label className="flex items-center gap-2" style={{ fontSize: 12, color: "var(--on-variant)" }}>
+              <input type="checkbox" checked={recalculate} onChange={e => setRecalculate(e.target.checked)} />
+              Recalculate this employee&apos;s attendance from the effective date (days in finalised payroll are skipped)
+            </label>
+          ) : (
+            <p style={{ fontSize: 11, color: "var(--on-variant)" }}>
+              Past attendance is never affected — this shift applies from the effective date forward only.
+            </p>
+          )}
         </Modal>
       )}
 

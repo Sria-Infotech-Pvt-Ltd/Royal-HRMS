@@ -491,6 +491,9 @@ class ShiftCacheService:
     timesheets for net working hours. None only from the hardcoded 09:00-18:00
     floor, i.e. the company has no working hours configured at all.
 
+    minimum_hours (trailing, default None) is an assigned shift's "minimum working
+    hours"; only Part-time attendance reads it (services_attendance._calculate).
+
     Not cached per-employee, same reasoning as WeeklyOffCacheService: the
     assignment lookup is a single indexed query, cheap even during batch daily
     processing; the global-default branch reuses
@@ -498,8 +501,9 @@ class ShiftCacheService:
     """
 
     _Shift = namedtuple(
-        '_Shift', ['start_time', 'end_time', 'grace_period_minutes', 'policy_code', 'break_minutes'],
-        defaults=[None, None],
+        '_Shift', ['start_time', 'end_time', 'grace_period_minutes', 'policy_code', 'break_minutes',
+                   'minimum_hours'],
+        defaults=[None, None, None],
     )
 
     @classmethod
@@ -533,7 +537,8 @@ class ShiftCacheService:
                 assignment = None
             if assignment is not None:
                 p = assignment.policy
-                return cls._Shift(p.start_time, p.end_time, p.grace_period, p.policy_code, p.break_duration)
+                return cls._Shift(p.start_time, p.end_time, p.grace_period, p.policy_code, p.break_duration,
+                                  p.minimum_working_hours)
         return cls._global_default()
 
     @classmethod
@@ -567,7 +572,7 @@ class ShiftCacheService:
                 seen.add(a.employee_id)
                 p = a.policy
                 result[a.employee_id] = cls._Shift(p.start_time, p.end_time, p.grace_period, p.policy_code,
-                                                   p.break_duration)
+                                                   p.break_duration, p.minimum_working_hours)
         except Exception:
             logger.warning('Bulk shift assignment lookup failed for %d employee(s)', len(employee_ids))
         return result

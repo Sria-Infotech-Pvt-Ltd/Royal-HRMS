@@ -97,7 +97,33 @@ def _earliest_possible_deadline(cfg) -> time | None:
     return (datetime.combine(date.today(), earliest_end) + timedelta(minutes=grace)).time()
 
 
-def _resolve_deadlines(employee_ids: list, cfg) -> dict:
+def expected_clock_out(records: list, cfg, for_date: date) -> dict:
+    """{employee_id: expected clock-out time} for open attendance records: the end of
+    the employee's effective shift (their assignment, or the company default), except
+    a Part-time employee with no shift of their own (accounts.EmploymentTypeChange),
+    who is expected out after their required hours from clock-in (company half-day
+    hours, 4 when not configured; capped at 23:59). Two queries for any number of records."""
+    from apps.accounts.models import EmploymentTypeChange
+    from core.cache_service import ShiftCacheService
+    employee_ids = [r.employee_id for r in records]
+    shift_map = ShiftCacheService.get_effective_map(employee_ids, for_date)
+    types = EmploymentTypeChange.types_on(employee_ids, for_date)
+    rules = getattr(cfg, 'punch_rules', None) if cfg else None
+    part_time_minutes = int(float(rules.min_hours_half_day) * 60) if rules else 240
+    end_of_day = time(23, 59)
+    result = {}
+    for r in records:
+        shift = shift_map[r.employee_id]
+        if (types.get(r.employee_id) == EmploymentTypeChange.PART_TIME
+                and not shift.policy_code and r.first_punch_in):
+            out = datetime.combine(for_date, r.first_punch_in) + timedelta(minutes=part_time_minutes)
+            result[r.employee_id] = out.time() if out.date() == for_date else end_of_day
+        else:
+            result[r.employee_id] = shift.end_time
+    return result
+
+
+def _resolve_deadlines(records: list, cfg) -> dict:
     """
     Per-employee missing-clock-out deadline for target_date's open records —
     ONE extra query regardless of len(employee_ids) (via
@@ -107,15 +133,22 @@ def _resolve_deadlines(employee_ids: list, cfg) -> dict:
     (WorkingHoursPolicy has no equivalent field of its own) — only the shift
     end time this grace is added to varies per employee.
     """
-    from core.cache_service import ShiftCacheService
     grace = _DEFAULT_GRACE_MINUTES
     if cfg and hasattr(cfg, 'working_hours'):
         grace = getattr(cfg.working_hours, 'missing_punch_grace_minutes', _DEFAULT_GRACE_MINUTES)
-    shift_map = ShiftCacheService.get_effective_map(employee_ids, date.today())
-    return {
-        eid: (datetime.combine(date.today(), shift.end_time) + timedelta(minutes=grace)).time()
-        for eid, shift in shift_map.items()
-    }
+    today = date.today()
+    deadlines = {}
+    for eid, out in expected_clock_out(records, cfg, today).items():
+        deadline = datetime.combine(today, out) + timedelta(minutes=grace)
+        deadlines[eid] = deadline.time() if deadline.date() == today else time(23, 59)
+    return deadlines
+
+
+def _part_time_employees_exist() -> bool:
+    """A Part-time employee without a shift may be due before any shift ends, so the
+    early return in detect_and_mark_unpunches() is skipped while one may exist."""
+    from apps.accounts.models import EmploymentTypeChange
+    return EmploymentTypeChange.objects.filter(employment_type=EmploymentTypeChange.PART_TIME).exists()
 
 
 def _expected_out_display(cfg) -> str:
@@ -165,7 +198,7 @@ def detect_and_mark_unpunches(
     earliest_deadline = _earliest_possible_deadline(cfg)
     current_time      = _now_ist()
 
-    if earliest_deadline is not None and current_time <= earliest_deadline:
+    if earliest_deadline is not None and current_time <= earliest_deadline and not _part_time_employees_exist():
         return {
             'marked': 0, 'notified': 0, 'skipped': 0,
             'reason': f'shift_not_ended (earliest_deadline={earliest_deadline.strftime("%H:%M")})',
@@ -202,7 +235,7 @@ def detect_and_mark_unpunches(
 
     # One bulk query resolves every open record's employee-specific deadline
     # (assignment or global default) — no N+1.
-    deadlines = _resolve_deadlines([r.employee_id for r in open_records], cfg)
+    deadlines = _resolve_deadlines(open_records, cfg)
     overdue_records = [
         r for r in open_records
         if current_time > deadlines.get(r.employee_id, earliest_deadline)

@@ -169,6 +169,14 @@ class User(AbstractBaseUser, PermissionsMixin):
     # Notice period HR assigned to this employee, in calendar days (empty = not
     # assigned). A resignation uses it for the expected last working day.
     notice_period_days = models.PositiveSmallIntegerField(null=True, blank=True)
+    # Employee Type chosen at Add Employee / bulk import and editable on the Employee
+    # Profile (blank = not recorded). A label only; Full-time / Part-time is the
+    # effective-dated EmploymentTypeChange below.
+    EMPLOYEE_TYPE_CHOICES = [
+        ('Permanent', 'Permanent'), ('Contract', 'Contract'),
+        ('Intern', 'Intern'), ('Probation', 'Probation'),
+    ]
+    employee_type = models.CharField(max_length=20, choices=EMPLOYEE_TYPE_CHOICES, blank=True, default='')
     reporting_manager = models.ForeignKey(
                             'self',
                             on_delete=models.SET_NULL,
@@ -1785,3 +1793,56 @@ class EmployeeNominee(models.Model):
 
     def __str__(self) -> str:
         return self.full_name
+
+
+class EmploymentTypeChange(models.Model):
+    """Full-time / Part-time, effective-dated. One row per change, never overwritten
+    except a correction on the same effective date; earlier rows stay as history.
+
+    An employee with no row (every employee before this existed) is not set, and is
+    treated exactly as before: company attendance rules, every leave policy open.
+    Attendance reads the type in force on each date (type_on), so converting from
+    1 December never changes how November is calculated, and the reverse change
+    (Part-time back to Full-time) works the same way.
+    """
+    FULL_TIME = 'Full-time'
+    PART_TIME = 'Part-time'
+    TYPE_CHOICES = [(FULL_TIME, 'Full-time'), (PART_TIME, 'Part-time')]
+
+    employee       = models.ForeignKey(User, on_delete=models.CASCADE, related_name='employment_type_changes')
+    employment_type = models.CharField(max_length=12, choices=TYPE_CHOICES)
+    effective_from = models.DateField()
+    remarks        = models.CharField(max_length=255, blank=True, default='')
+    changed_by     = models.ForeignKey(
+        User, on_delete=models.SET_NULL, null=True, blank=True, related_name='employment_type_changes_made',
+    )
+    created_at     = models.DateTimeField(auto_now_add=True)
+    updated_at     = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        db_table = 'hrms_employment_type_changes'
+        ordering = ['-effective_from']
+        constraints = [
+            models.UniqueConstraint(fields=['employee', 'effective_from'], name='uniq_employment_type_change_date'),
+        ]
+
+    def __str__(self) -> str:
+        return f'{self.employee_id}: {self.employment_type} from {self.effective_from}'
+
+    @classmethod
+    def types_on(cls, employee_ids, on_date) -> dict:
+        """{employee_id: type} on on_date for many employees in one query (not set = absent)."""
+        result = {}
+        rows = (cls.objects.filter(employee_id__in=list(employee_ids), effective_from__lte=on_date)
+                .order_by('employee_id', '-effective_from').values_list('employee_id', 'employment_type'))
+        for employee_id, employment_type in rows:
+            result.setdefault(employee_id, employment_type)
+        return result
+
+    @classmethod
+    def type_on(cls, employee_id, on_date) -> str:
+        """The employee's employment type on on_date; '' when none was set by then."""
+        return (
+            cls.objects.filter(employee_id=employee_id, effective_from__lte=on_date)
+            .order_by('-effective_from').values_list('employment_type', flat=True).first()
+        ) or ''

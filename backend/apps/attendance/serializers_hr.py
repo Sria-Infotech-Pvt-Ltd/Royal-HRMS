@@ -443,6 +443,8 @@ class ShiftAssignmentWriteSerializer(serializers.Serializer):
     employee_id    = serializers.CharField()
     shift          = serializers.UUIDField(help_text='WorkingHoursPolicy id.')
     effective_from = serializers.DateField()
+    # Optional: recalculate the employee's attendance from a past effective_from.
+    recalculate_attendance = serializers.BooleanField(required=False, default=False)
 
 
 class ShiftBulkAssignmentWriteSerializer(serializers.Serializer):

@@ -1584,7 +1584,7 @@ class LeaveCalendarView(APIView):
 
 # ─── Carry Forward ────────────────────────────────────────────────────────────
 
-def _eligible_for_policy(employee, policy, today) -> bool:
+def _eligible_for_policy(employee, policy, today, check_employment_type=True) -> bool:
     """
     Return False if the employee doesn't meet the policy's eligibility rules.
 
@@ -1598,9 +1598,14 @@ def _eligible_for_policy(employee, policy, today) -> bool:
     Gender is read via employee.profile (a OneToOneField reverse accessor,
     related_name='profile') — callers looping over many employees should
     select_related('profile') on their queryset to avoid N+1 queries here.
-    Intentionally does NOT check applicable_employment_types: that field is
-    stored on LeavePolicy but no employment_type field exists anywhere on
-    User/EmployeeProfile today, so there is nothing to compare it against.
+
+    applicable_employment_types (Leave Policy > Eligibility) is checked only for
+    Full-time / Part-time, against the employee's type on `today`
+    (accounts.EmploymentTypeChange). An employee whose type is not set, and a policy
+    that names neither Full-time nor Part-time, are unaffected. This only decides new
+    allocations: existing balances and approved leave are never removed, and
+    carry-forward passes check_employment_type=False so unused days still carry over
+    (only the new year's allocation is withheld).
     """
     doj = getattr(employee, 'date_of_joining', None)
     if policy.minimum_service_period > 0 and doj:
@@ -1624,7 +1629,27 @@ def _eligible_for_policy(employee, policy, today) -> bool:
         emp_gender = (profile.gender or 'all') if profile else 'all'
         if emp_gender != policy.applicable_gender:
             return False
+    if check_employment_type and not _employment_type_allows(employee, policy, today):
+        return False
     return True
+
+
+def _employment_type_key(value) -> str:
+    """'Full-time', 'Full Time', 'full_time' -> 'fulltime'."""
+    return ''.join(ch for ch in str(value or '').lower() if ch.isalpha())
+
+
+_WORK_TYPE_KEYS = {'fulltime', 'parttime'}
+
+
+def _employment_type_allows(employee, policy, today) -> bool:
+    """Leave Policy > Eligibility > Employment Types, for Full-time / Part-time only."""
+    listed = {_employment_type_key(t) for t in (policy.applicable_employment_types or [])}
+    if not listed & _WORK_TYPE_KEYS:
+        return True   # the policy doesn't restrict by Full-time / Part-time
+    from apps.accounts.models import EmploymentTypeChange
+    current = _employment_type_key(EmploymentTypeChange.type_on(employee.pk, today))
+    return not current or current in listed
 
 
 def _gender_allows(employee, policy) -> bool:
@@ -1685,7 +1710,7 @@ def _build_carry_forward_rows(employees, policies, from_year, to_year, today):
         for policy in policies:
             if not policy.can_carry_forward:
                 continue
-            if not _eligible_for_policy(employee, policy, today):
+            if not _eligible_for_policy(employee, policy, today, check_employment_type=False):
                 continue
 
             prev = LeaveBalance.objects.filter(
@@ -1827,7 +1852,7 @@ class CarryForwardRunView(APIView):
 
         for employee in employees:
             for policy in policies:
-                if not _eligible_for_policy(employee, policy, today):
+                if not _eligible_for_policy(employee, policy, today, check_employment_type=False):
                     skipped += 1
                     continue
 
@@ -1867,7 +1892,11 @@ class CarryForwardRunView(APIView):
                         employee=employee,
                         leave_type=policy.leave_type,
                         year=to_year,
-                        total_days=annual_allocation(policy) + cf_amount,
+                        # Carry-forward only, no new allocation, when Leave Policy >
+                        # Employment Types excludes the employee's Full-time / Part-time.
+                        total_days=(annual_allocation(policy)
+                                    if _employment_type_allows(employee, policy, today)
+                                    else Decimal('0')) + cf_amount,
                         carried_forward=cf_amount,
                         carry_forward_expiry_date=expiry_date,
                     )

@@ -42,7 +42,7 @@ def reset_annual_leave_balances(self):
         from apps.hrms.services_monthly_statement import (
             annual_allocation, is_monthly, sync_expiries, unused_for_carry_forward,
         )
-        from apps.hrms.views.leave import _eligible_for_policy
+        from apps.hrms.views.leave import _eligible_for_policy, _employment_type_allows
 
         today    = timezone.localdate()
         new_year = today.year
@@ -60,8 +60,12 @@ def reset_annual_leave_balances(self):
 
         for employee in active_employees:
             for policy in policies:
-                if not _eligible_for_policy(employee, policy, today):
+                if not _eligible_for_policy(employee, policy, today, check_employment_type=False):
                     continue
+                # Leave Policy > Employment Types excluding the employee's Full-time /
+                # Part-time withholds only the new allocation; unused days still carry.
+                allocation = (annual_allocation(policy)
+                              if _employment_type_allows(employee, policy, today) else Decimal('0'))
 
                 carry_forward = Decimal('0')
                 expiry_date   = None
@@ -85,12 +89,14 @@ def reset_annual_leave_balances(self):
                             if carry_forward > 0 and policy.carry_forward_expiry_days > 0:
                                 expiry_date = today + timedelta(days=policy.carry_forward_expiry_days)
 
+                if not allocation and not carry_forward and not _employment_type_allows(employee, policy, today):
+                    continue
                 _, created = LeaveBalance.objects.get_or_create(
                     employee=employee,
                     leave_type=policy.leave_type,
                     year=new_year,
                     defaults={
-                        'total_days':               annual_allocation(policy) + carry_forward,
+                        'total_days':               allocation + carry_forward,
                         'carried_forward':          carry_forward,
                         'carry_forward_expiry_date': expiry_date,
                     },

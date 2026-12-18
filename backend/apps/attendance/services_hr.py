@@ -11,6 +11,7 @@ from django.contrib.auth import get_user_model
 from django.core.cache import cache
 from django.db import transaction
 from django.db.models import Count, OuterRef, Subquery, Q
+from django.utils import timezone
 
 from apps.attendance.models import (
     AttendanceRecord, AttendancePunch, EmployeeShiftAssignment, EmployeeWeeklyOffAssignment,
@@ -725,6 +726,26 @@ def get_shift_assignment_history(employee_id: str) -> list[dict]:
         }
         for r in rows
     ]
+
+
+MAX_RECALCULATE_DAYS = 92
+
+
+def reprocess_employee_range(employee, start: datetime.date, performed_by=None) -> dict:
+    """Recalculate one employee's attendance from `start` to yesterday, after a backdated
+    shift assignment or Full-time / Part-time change. Reuses reprocess_date() per day, so
+    dates inside published / Paid / Closed payroll are skipped and corrections (manual
+    punches) are kept. At most MAX_RECALCULATE_DAYS days."""
+    end = timezone.localdate() - datetime.timedelta(days=1)
+    start = max(start, end - datetime.timedelta(days=MAX_RECALCULATE_DAYS - 1))
+    totals = {'from': start.isoformat(), 'to': end.isoformat(), 'updated': 0, 'locked': 0, 'errors': 0}
+    day = start
+    while day <= end:
+        result = reprocess_date(day, '', '', performed_by=performed_by, employee_ids=[str(employee.pk)])
+        for key in ('updated', 'locked', 'errors'):
+            totals[key] += result[key]
+        day += datetime.timedelta(days=1)
+    return totals
 
 
 @transaction.atomic

@@ -1667,6 +1667,8 @@ class EmployeeBulkImportRowSerializer(serializers.Serializer):
     branch          = serializers.CharField(max_length=100)
     employee_type   = serializers.CharField(max_length=50, required=False,
                                              allow_blank=True, default='Permanent')
+    employment_type = serializers.CharField(max_length=20, required=False,
+                                             allow_blank=True, default='')
     date_of_joining = serializers.DateField(input_formats=_EMP_IMPORT_DATE_FMTS)
     gender          = serializers.CharField(max_length=10, required=False,
                                              allow_blank=True, default='')
@@ -1744,6 +1746,31 @@ class EmployeeBulkImportRowSerializer(serializers.Serializer):
         if not value:
             raise serializers.ValidationError('Branch is required.')
         return value
+
+    def validate_employee_type(self, value: str) -> str:
+        """Permanent / Contract / Intern / Probation (any case); blank stays blank."""
+        value = (value or '').strip()
+        if not value:
+            return ''
+        allowed = {'permanent': 'Permanent', 'contract': 'Contract', 'intern': 'Intern', 'probation': 'Probation'}
+        if value.lower() not in allowed:
+            raise serializers.ValidationError(
+                f'Invalid Employee Type "{value}". Allowed: Permanent, Contract, Intern, Probation.'
+            )
+        return allowed[value.lower()]
+
+    def validate_employment_type(self, value: str) -> str:
+        """Full-time / Part-time ('Full Time', 'part-time' accepted); blank = not set."""
+        value = (value or '').strip()
+        if not value:
+            return ''
+        key = ''.join(ch for ch in value.lower() if ch.isalpha())
+        allowed = {'fulltime': 'Full-time', 'parttime': 'Part-time'}
+        if key not in allowed:
+            raise serializers.ValidationError(
+                f'Invalid Employment Type "{value}". Allowed: Full-time, Part-time.'
+            )
+        return allowed[key]
 
     def validate_gender(self, value: str) -> str:
         if not value:
