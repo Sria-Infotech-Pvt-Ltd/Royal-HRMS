@@ -6,6 +6,7 @@ from apps.accounts.services_access_guards import assignment_refusal
 import csv
 import io
 import logging
+from core.names import clean_full_name
 import os
 import re
 import secrets
@@ -346,7 +347,7 @@ class EmployeeBulkImportView(APIView):
                     )
                     # One numbering series per employment type (e.g. EMP/CON/FRL).
                     employee_id = EmployeeCodeSeries.generate_employee_id_for_type(vd.get('employee_type') or 'Permanent')
-                    full_name   = f'{vd["first_name"]} {vd["last_name"]}'
+                    full_name   = clean_full_name(vd['first_name'], vd['last_name'])
 
                     user = User.objects.create_user(
                         email                = email,

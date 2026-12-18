@@ -12,7 +12,8 @@ No audit entry or log line carries personal data, only the batch id, the file ha
 """
 from __future__ import annotations
 
-import logging
+import logging
+from core.names import clean_full_name
 from dataclasses import dataclass, field
 
 from django.core.exceptions import ValidationError as DjangoValidationError
@@ -69,7 +70,7 @@ def _create_one(importer: User, result: RowResult, ip_address: str | None) -> Us
         # No password is set: the activation invitation lets the employee choose their own, and hashing a throwaway one costs
         # a third of a second of CPU per employee (measured against a bulk import of 13 taking over a minute).
         password=None,
-        full_name=f"{values['first_name']} {values['last_name']}",
+        full_name=clean_full_name(values['first_name'], values['last_name']),
         employee_id=employee_id,
         branch=result.branch_name,
         phone=_digits(values.get('phone', '')),

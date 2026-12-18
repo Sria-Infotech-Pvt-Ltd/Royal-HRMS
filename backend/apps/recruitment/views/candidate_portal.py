@@ -1,6 +1,7 @@
 import csv
 import io
 import logging
+from core.names import clean_person_name
 import secrets
 import smtplib
 import string
@@ -76,7 +77,7 @@ class SendPortalLoginView(APIView):
 
         # A record to hold the onboarding form: no usable password, no employee ID, not activated, not an active employee.
         portal_user = User.objects.create_user(
-            email=candidate.email, password=None, full_name=candidate.name, must_change_password=False,
+            email=candidate.email, password=None, full_name=clean_person_name(candidate.name), must_change_password=False,
             onboarding_status=User.ONBOARDING_PENDING, requires_self_service_onboarding=True,
         )
         portal_user.assessment_status = User.ASSESSMENT_COMPLETE

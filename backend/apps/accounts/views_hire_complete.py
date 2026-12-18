@@ -8,6 +8,7 @@ email — plus, new to this flow, an EmployeeSalaryConfig and the first
 EmployeeTaxDeclaration row if the wizard collected CTC/tax-regime data.
 """
 import logging
+from core.names import clean_full_name
 import re
 import secrets
 import string
@@ -353,7 +354,7 @@ class HireActionCompleteView(APIView):
         # Never emailed: the new hire sets their own password through the onboarding invite link (see
         # services_onboarding.start_onboarding). This random value only keeps the account unusable until then.
         temp_password = ''.join(secrets.choice(string.ascii_letters + string.digits) for _ in range(12))
-        full_name = f'{first_name} {last_name}'
+        full_name = clean_full_name(first_name, last_name)
 
         with transaction.atomic():
             user = User.objects.create_user(

@@ -6,7 +6,8 @@ from apps.accounts.services_access_guards import assignment_refusal
 from core.access import can_manage_team
 import csv
 import io
-import logging
+import logging
+from core.names import clean_full_name
 import os
 import re
 import secrets
@@ -498,7 +499,7 @@ class EmployeeListCreateView(APIView):
             employee_id = EmployeeCodeSeries.generate_employee_id_for_type(employee_type)
         except EmployeeIdSeriesExhausted as exc:
             return error(str(exc))
-        full_name = f'{first_name} {last_name}'
+        full_name = clean_full_name(first_name, last_name)
 
         with transaction.atomic():
             user = User.objects.create_user(

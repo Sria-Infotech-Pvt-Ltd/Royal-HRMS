@@ -6,7 +6,8 @@ from apps.accounts.services_access_guards import assignment_refusal
 from core.permissions import has_perm
 import csv
 import io
-import logging
+import logging
+from core.names import clean_person_name
 import os
 import re
 import secrets
@@ -411,6 +412,8 @@ class EmployeeDetailView(APIView):
             update_fields.append('employee_type')
 
         full_name = (data.get('full_name') or '').strip()
+        if full_name and full_name != employee.full_name:
+            full_name = clean_person_name(full_name)   # one standard: Title Case, single spaces
         if full_name:
             if locked and full_name != employee.full_name:
                 return error(

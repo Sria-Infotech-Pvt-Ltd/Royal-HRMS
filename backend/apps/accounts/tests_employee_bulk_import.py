@@ -540,3 +540,11 @@ class ExistingFlowsUntouchedTests(_ImportCase):
         for name in ('employee-bulk-import', 'employee-bulk-import-sample', 'employee-list-create'):
             self.assertTrue(reverse(name))
         self.assertEqual(self.client_for(self.plain).post('/api/employees/bulk-import/', {}, format='multipart').status_code, 403)
+
+
+class NameStandardTests(_ImportCase):
+    def test_messy_names_are_saved_in_one_standard(self):
+        rows = [self.row(1, first_name='DURGA', last_name='prasad'), self.row(2, first_name='dURGA', last_name='  pRASAD ')]
+        self.assertEqual(self.commit(self.hr, rows).status_code, 201)
+        self.assertEqual(User.objects.get(email='asha1@import.test').full_name, 'Durga Prasad')
+        self.assertEqual(User.objects.get(email='asha2@import.test').full_name, 'Durga Prasad')
