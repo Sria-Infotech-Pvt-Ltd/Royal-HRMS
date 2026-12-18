@@ -7,6 +7,7 @@ import { API } from "@/lib/api/endpoints";
 import { usePermission } from "@/hooks/usePermission";
 import { useFetch } from "@/hooks/useFetch";
 import { formatNoticePeriod } from "@/lib/noticePeriod";
+import { formatShift, formatShiftHistory, type ShiftHistoryRow, type ShiftInfo } from "@/lib/attendanceToday";
 import type { CustomFieldFileValue, OnboardingFieldConfigByStep } from "@/types/onboardingFieldConfig";
 import type { DocumentTypeConfig } from "@/types/documentTypeConfig";
 import CustomFieldFileUpload from "@/components/CustomFieldFileUpload";
@@ -79,6 +80,8 @@ interface ApiEmployee {
   employment_type?: string;
   employment_type_effective_from?: string;
   employment_type_history?: { employment_type: string; effective_from: string; remarks: string }[];
+  shift?: ShiftInfo | null;
+  shift_history?: ShiftHistoryRow[];
   onboarding_status: string;
   reporting_manager:  { id: string; uuid: string | null; name: string } | null;
   reporting_approver: { id: string; uuid: string | null; name: string } | null;
@@ -163,6 +166,9 @@ function apiToEmployee(u: ApiEmployee, documentTypeConfig: DocumentTypeConfig[] 
       recalculateAttendance: "no",
       // Display only — oldest first, e.g. "Full-time from 2025-01-01 → Part-time from 2026-12-01".
       employmentTypeHistory: formatEmploymentTypeHistory(u.employment_type_history),
+      // Display only (Attendance → Shift Assignment); never sent back on save.
+      shift:                 formatShift(u.shift),
+      shiftHistory:          formatShiftHistory(u.shift_history),
       category:          "General",
       esiLocation:   "Corporate",
       metroTds:      "Metro",

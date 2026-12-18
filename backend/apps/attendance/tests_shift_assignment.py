@@ -519,6 +519,30 @@ class ShiftAssignmentAPITests(TestCase):
         self.assertTrue(AttendanceAuditLog.objects.filter(
             employee=self.employee, date=day, event=AttendanceAuditLog.EVENT_REPROCESSED).exists())
 
+    def test_shift_shown_on_my_attendance_and_employee_profile(self):
+        _make_global_settings()
+        today = date.today()
+        assign_shift('EMPTGT001', self.uk, today - timedelta(days=30), self.hr)
+        assign_shift('EMPTGT001', self.sgt, today - timedelta(days=5), self.hr)
+        # The employee's own My Attendance (today API).
+        own = APIClient()
+        _login(own, 'target.shiftassign@test.com')
+        shift = own.get(reverse('attendance-today')).data['data']['shift']
+        self.assertEqual((shift['name'], shift['start_time'], shift['end_time'], shift['is_default']),
+                         (self.sgt.name, '07:30', '16:30', False))
+        # HR on the Employee Profile: today's shift and the history, newest first.
+        make_user('viewer.shiftassign@test.com', role=make_role('shift_profile_viewer', permission_codenames=[
+            'employees.view']), password='TestPass123!', employee_id='EMPVW001', branch='Shift Test Branch')
+        viewer = APIClient()
+        _login(viewer, 'viewer.shiftassign@test.com')
+        data = viewer.get(reverse('employee-detail', kwargs={'employee_id': 'EMPTGT001'})).data['data']
+        self.assertEqual(data['shift']['name'], self.sgt.name)
+        self.assertEqual([(h['shift_name'], h['effective_to'] is None) for h in data['shift_history']],
+                         [(self.sgt.name, True), (self.uk.name, False)])
+        # Without an assignment the company default is shown.
+        hr_shift = self.client.get(reverse('attendance-today')).data['data']['shift']
+        self.assertEqual((hr_shift['is_default'], hr_shift['start_time']), (True, GLOBAL_START.strftime('%H:%M')))
+
     def test_list_shows_current_assignment(self):
         assign_shift('EMPTGT001', self.uk, date.today())
         resp = self.client.get(reverse('shift-assignments-list'))

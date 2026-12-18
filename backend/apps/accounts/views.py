@@ -4014,9 +4014,12 @@ class EmployeeDetailView(APIView):
         auto_changed = _auto_assign_managers(employee)
         if auto_changed:
             employee.save(update_fields=auto_changed + ['updated_at'])
-        return success('Employee retrieved.', data=_employee_dict(
-            employee, include_statutory=_has_perm(request.user, 'employees.edit'),
-        ))
+        data = _employee_dict(employee, include_statutory=_has_perm(request.user, 'employees.edit'))
+        # Shift today and the assignment history (read-only on the Employee Profile).
+        from apps.attendance.services_hr import current_shift, get_shift_assignment_history
+        data['shift'] = current_shift(employee)
+        data['shift_history'] = get_shift_assignment_history(employee.employee_id) if employee.employee_id else []
+        return success('Employee retrieved.', data=data)
 
     def put(self, request, employee_id: str):
         if not _has_perm(request.user, 'employees.edit'):

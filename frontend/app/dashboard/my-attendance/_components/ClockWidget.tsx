@@ -7,6 +7,7 @@ import { API } from "@/lib/api/endpoints";
 import FaceVerificationModal from "@/components/FaceVerificationModal";
 import TrainingBlockedModal from "@/components/TrainingBlockedModal";
 import type { PunchLocation } from "@/types/attendance";
+import { formatShift } from "@/lib/attendanceToday";
 import type { WorkFromHomeRequest } from "@/types/workFromHome";
 
 // Local calendar date, not UTC (Date.toISOString() would misdate the hours
@@ -127,6 +128,11 @@ export default function ClockWidget() {
           <div style={{ fontSize: 12, color: "var(--on-variant)", marginBottom: 6 }}>
             {session?.date_display ?? new Date().toDateString()}
           </div>
+          {session?.shift && (
+            <div style={{ fontSize: 12, color: "var(--on-variant)", marginBottom: 6 }}>
+              <i className="ti ti-clock-hour-4" /> Shift: {formatShift(session.shift)}
+            </div>
+          )}
           <span
             style={{
               display: "inline-flex", alignItems: "center", gap: 5,

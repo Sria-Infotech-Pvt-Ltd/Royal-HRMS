@@ -28,6 +28,8 @@ export interface TodaySession {
   date_display:    string;
   /** Today's API only: courses blocking clock-in (empty = allowed). */
   training_block?: TrainingBlockCourse[];
+  /** Today's API only: the employee's shift today (null = no working hours configured). */
+  shift?: import("@/lib/attendanceToday").ShiftInfo | null;
 }
 
 export interface AttendanceStats {

@@ -190,6 +190,9 @@ class TodayAttendanceView(APIView):
         # before asking for camera / location. The punch API re-checks regardless.
         from apps.training.services import clock_in_block
         data['training_block'] = clock_in_block(request.user)
+        # The employee's own shift today (assignment, else the company default).
+        from apps.attendance.services_hr import current_shift
+        data['shift'] = current_shift(request.user)
         return success("Today's attendance retrieved successfully.", data)
 
 

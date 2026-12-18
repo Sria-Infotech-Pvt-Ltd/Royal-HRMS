@@ -34,3 +34,31 @@ export function todayView(
     punches: data.punches,
   };
 }
+
+// ── Assigned shift (GET /attendance/today/ "shift", Employee Profile "shift") ──
+
+export interface ShiftInfo {
+  name: string; start_time: string; end_time: string; break_minutes?: number | null;
+  effective_from: string | null; is_default: boolean;
+}
+export interface ShiftHistoryRow {
+  shift_name: string; start_time?: string; end_time?: string;
+  effective_from: string; effective_to: string | null;
+}
+
+/** "Second Half 13:30–17:30 (from 2026-12-01)" or "Company default 09:30–18:30". */
+export function formatShift(shift: ShiftInfo | null | undefined): string {
+  if (!shift) return "";
+  const hours = `${shift.start_time}–${shift.end_time}`;
+  if (shift.is_default) return `Company default ${hours}`;
+  return `${shift.name} ${hours}` + (shift.effective_from ? ` (from ${shift.effective_from})` : "");
+}
+
+/** Newest first: "Second Half 13:30–17:30: 2026-12-01 onwards · UK Shift 12:00–21:00: 2026-06-01 to 2026-11-30". */
+export function formatShiftHistory(rows: ShiftHistoryRow[] | null | undefined): string {
+  return (rows ?? []).map(r => {
+    const hours = r.start_time && r.end_time ? ` ${r.start_time}–${r.end_time}` : "";
+    const span = r.effective_to ? `${r.effective_from} to ${r.effective_to}` : `${r.effective_from} onwards`;
+    return `${r.shift_name}${hours}: ${span}`;
+  }).join(" · ");
+}

@@ -720,12 +720,40 @@ def get_shift_assignment_history(employee_id: str) -> list[dict]:
             'id':             str(r.id),
             'shift_id':       str(r.policy_id),
             'shift_name':     r.policy.name,
+            'start_time':     r.policy.start_time.strftime('%H:%M'),
+            'end_time':       r.policy.end_time.strftime('%H:%M'),
             'effective_from': r.effective_from.strftime('%Y-%m-%d'),
             'effective_to':   r.effective_to.strftime('%Y-%m-%d') if r.effective_to else None,
             'is_current':     r.effective_to is None,
         }
         for r in rows
     ]
+
+
+def current_shift(employee, on_date: datetime.date | None = None) -> dict | None:
+    """The shift the employee works on `on_date` (today by default), for display: their
+    own assignment, else the company default from Attendance Settings (is_default True,
+    no name / effective date). None when the company has no working hours configured."""
+    on_date = on_date or timezone.localdate()
+    assignment = (
+        EmployeeShiftAssignment.objects
+        .filter(employee=employee, effective_from__lte=on_date)
+        .filter(Q(effective_to__isnull=True) | Q(effective_to__gte=on_date))
+        .select_related('policy').order_by('-effective_from').first()
+    )
+    if assignment is not None:
+        p = assignment.policy
+        return {'name': p.name, 'start_time': p.start_time.strftime('%H:%M'),
+                'end_time': p.end_time.strftime('%H:%M'), 'break_minutes': p.break_duration,
+                'effective_from': assignment.effective_from.isoformat(), 'is_default': False}
+    from apps.attendance.services_attendance import _get_settings
+    cfg = _get_settings()
+    wh = getattr(cfg, 'working_hours', None) if cfg else None
+    if wh is None:
+        return None
+    return {'name': '', 'start_time': wh.shift_start.strftime('%H:%M'),
+            'end_time': wh.shift_end.strftime('%H:%M'), 'break_minutes': wh.break_duration_minutes,
+            'effective_from': None, 'is_default': True}
 
 
 MAX_RECALCULATE_DAYS = 92

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { formatSeconds, todayView } from "./attendanceToday";
+import { formatSeconds, formatShift, formatShiftHistory, todayView } from "./attendanceToday";
 import type { AttendancePunch, AttendanceToday } from "@/types/dashboard";
 
 const punch = (type: "IN" | "OUT", time: string): AttendancePunch => ({
@@ -38,5 +38,22 @@ describe("todayView", () => {
   it("formats seconds as hours and minutes", () => {
     expect(formatSeconds(0)).toBe("0h 0m");
     expect(formatSeconds(3660)).toBe("1h 1m");
+  });
+});
+
+describe("assigned shift display", () => {
+  it("own shift with its start date, company default, or nothing", () => {
+    expect(formatShift({ name: "Second Half", start_time: "13:30", end_time: "17:30", effective_from: "2026-12-01", is_default: false }))
+      .toBe("Second Half 13:30–17:30 (from 2026-12-01)");
+    expect(formatShift({ name: "", start_time: "09:30", end_time: "18:30", effective_from: null, is_default: true }))
+      .toBe("Company default 09:30–18:30");
+    expect(formatShift(null)).toBe("");
+  });
+  it("history newest first, open-ended current row", () => {
+    expect(formatShiftHistory([
+      { shift_name: "Second Half", start_time: "13:30", end_time: "17:30", effective_from: "2026-12-01", effective_to: null },
+      { shift_name: "UK Shift", start_time: "12:00", end_time: "21:00", effective_from: "2026-06-01", effective_to: "2026-11-30" },
+    ])).toBe("Second Half 13:30–17:30: 2026-12-01 onwards · UK Shift 12:00–21:00: 2026-06-01 to 2026-11-30");
+    expect(formatShiftHistory(undefined)).toBe("");
   });
 });

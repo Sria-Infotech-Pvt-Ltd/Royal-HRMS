@@ -176,6 +176,9 @@ export const PROFILE_SECTIONS: ProfileSection[] = [
         options: [{ value: "no", label: "No" }, { value: "yes", label: "Yes" }],
       },
       { key: "employmentTypeHistory", label: "Full-time / Part-time History", type: "readonly", full: true },
+      // Read-only: assigned on Attendance → Shift Assignment.
+      { key: "shift",        label: "Shift (today)", type: "readonly", full: true },
+      { key: "shiftHistory", label: "Shift History", type: "readonly", full: true },
       // ── personal details ─────────────────────────────────────────
       { key: "dateOfBirth",    label: "Date of Birth",   type: "date",     required: true },
       {
