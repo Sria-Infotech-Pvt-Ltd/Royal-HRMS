@@ -6830,7 +6830,11 @@ class MyProfileView(APIView):
         from apps.accounts.serializers import MyProfileSerializer
         EmployeeProfile.objects.get_or_create(user=request.user)
         user = User.objects.select_related('role', 'profile').get(pk=request.user.pk)
-        return success('Profile retrieved.', MyProfileSerializer(user, context={'request': request}).data)
+        data = MyProfileSerializer(user, context={'request': request}).data
+        # Work Information: the employee's shift today (assignment, else company default).
+        from apps.attendance.services_hr import current_shift
+        data['shift'] = current_shift(user)
+        return success('Profile retrieved.', data)
 
     def patch(self, request):
         from apps.accounts.models import EmployeeProfile

@@ -18,6 +18,7 @@ import OnboardingDynamicField from "@/components/OnboardingDynamicField";
 import CustomFieldFileUpload from "@/components/CustomFieldFileUpload";
 import DocPreviewModal from "@/components/DocPreviewModal";
 import { formatNoticePeriod } from "@/lib/noticePeriod";
+import { formatShift, type ShiftInfo } from "@/lib/attendanceToday";
 import type { CustomFieldFileValue, OnboardingFieldConfig, OnboardingFieldConfigByStep } from "@/types/onboardingFieldConfig";
 import { alternateEmailError } from "@/lib/alternateEmail";
 import { ExperienceRecordsList } from "@/components/ExperienceRecordsEditor";
@@ -103,6 +104,7 @@ interface ProfileData {
   reporting_manager:  AssignedPerson | null;
   reporting_approver: AssignedPerson | null;
   notice_period_days?: number | null;
+  shift?: ShiftInfo | null;
   hr:                 AssignedPerson | null;
   profile:           ProfileSub | null;
   profile_photo_url: string | null;
@@ -742,6 +744,9 @@ export default function ProfileClient({ session }: { session: SessionPayload }) 
               <div className="form-row cols-2">
                 <AssignedField label="HR" person={profile?.hr} />
                 <ReadField label="Notice Period" value={formatNoticePeriod(profile?.notice_period_days)} />
+              </div>
+              <div className="form-row cols-2">
+                <ReadField label="Shift" value={formatShift(profile?.shift)} />
               </div>
               <div className="form-row cols-2">
                 <div className="field-group">
