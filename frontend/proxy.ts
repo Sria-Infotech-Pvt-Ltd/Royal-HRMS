@@ -44,6 +44,9 @@ const ROUTE_PERMISSIONS: Record<string, string | string[]> = {
   "/dashboard/settings/leave-policy": "settings.view",
   "/dashboard/settings/leave-credit-rules": "settings.view",
   "/dashboard/settings/holiday-calendar": "settings.view",
+  // Application forms were managed from the Interview List; moving them to Settings keeps
+  // the same access (recruitment.view). Who may edit is checked by the backend.
+  "/dashboard/settings/application-forms": "recruitment.view",
 };
 
 function decodeJwtPayload(token: string): Record<string, unknown> {

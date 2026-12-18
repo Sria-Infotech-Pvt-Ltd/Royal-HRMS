@@ -10,7 +10,7 @@ import {
   CUSTOM_FIELD_TYPES, moveField, newCustomField, toPublicFields, validateAnswers,
   type Answers, type ApplicationFormDetail, type FieldType, type FormField,
 } from "@/lib/applicationForms";
-import { apiMessage } from "./_api";
+import { apiMessage } from "../../interview-list/applications/_api";
 
 const TYPE_LABELS: Record<FieldType, string> = {
   text: "Short text", textarea: "Long text", number: "Number", date: "Date", dropdown: "Dropdown",

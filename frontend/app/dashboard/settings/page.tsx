@@ -4,6 +4,7 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { hasModule, moduleForPath } from "@/lib/modules";
 import { useModules } from "@/lib/modulesContext";
+import { usePermission } from "@/hooks/usePermission";
 
 const SETTINGS_ITEMS = [
   { id: "company",            cat: "company", icon: "ti-building",        iconClass: "sc-company", label: "Company Info",          desc: "Name, GST, address, registration details" },
@@ -17,6 +18,7 @@ const SETTINGS_ITEMS = [
   { id: "assessment-config",  cat: "modules", icon: "ti-clipboard-check", iconClass: "sc-modules", label: "Assessment Config",     desc: "Pass percentage, attempt limits and time settings" },
   { id: "onboarding-fields",  cat: "modules", icon: "ti-forms",           iconClass: "sc-modules", label: "Onboarding Fields",     desc: "Show, hide, require, or add fields on the employee onboarding wizard" },
   { id: "referral-rules",     cat: "modules", icon: "ti-user-plus",       iconClass: "sc-modules", label: "Referral Rules",        desc: "Manage the rules and bonus details shown on the Referral page" },
+  { id: "application-forms",  cat: "modules", icon: "ti-file-text",       iconClass: "sc-modules", label: "Application Forms",     desc: "Build and publish the forms candidates fill in through application links" },
   { id: "notice-period",      cat: "modules", icon: "ti-hourglass",       iconClass: "sc-modules", label: "Notice Period",         desc: "Assign each employee's notice period for resignations" },
   { id: "assets",             cat: "modules", icon: "ti-package",         iconClass: "sc-modules", label: "Assets",                desc: "Track company equipment and assign it to employees" },
   { id: "email-templates",    cat: "comm",    icon: "ti-mail",            iconClass: "sc-comm",    label: "Email Templates",       desc: "Customize transactional emails and birthday wish settings" },
@@ -54,6 +56,7 @@ const ITEM_ROUTES: Record<string, string> = {
   "assessment-config":    "/dashboard/settings/assessment-config",
   "onboarding-fields":    "/dashboard/settings/onboarding-fields",
   "referral-rules":       "/dashboard/settings/referral-rules",
+  "application-forms":    "/dashboard/settings/application-forms",
   "notifications":        "/dashboard/settings/notifications",
   "assets":               "/dashboard/settings/assets",
   "notice-period":        "/dashboard/settings/notice-period",
@@ -66,10 +69,13 @@ export default function SettingsPage() {
   const [activeCat, setActiveCat] = useState<CatId>("all");
 
   const modules = useModules();
+  // Application Forms is opened with recruitment.view (same as the Interview List), not settings access.
+  const canViewRecruitment = usePermission("recruitment.view");
   const visible = (activeCat === "all"
     ? SETTINGS_ITEMS
     : SETTINGS_ITEMS.filter((i) => i.cat === activeCat))
-    .filter((i) => hasModule(modules, moduleForPath(ITEM_ROUTES[i.id] ?? "")));
+    .filter((i) => hasModule(modules, moduleForPath(ITEM_ROUTES[i.id] ?? "")))
+    .filter((i) => i.id !== "application-forms" || canViewRecruitment);
 
   return (
     <div>

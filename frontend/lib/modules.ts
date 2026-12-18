@@ -54,6 +54,7 @@ export const ROUTE_MODULES: Record<string, string> = {
   "/dashboard/settings/payroll-config": "payroll",
   "/dashboard/settings/assets": "assets",
   "/dashboard/settings/referral-rules": "recruitment",
+  "/dashboard/settings/application-forms": "recruitment",
   "/dashboard/settings/assessment-config": "assessments",
 };
 

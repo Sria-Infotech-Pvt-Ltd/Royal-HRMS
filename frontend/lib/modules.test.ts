@@ -13,6 +13,8 @@ describe("modules", () => {
     expect(moduleForPath("/dashboard/payroll/runs/1")).toBe("payroll");
     expect(moduleForPath("/dashboard/settings/payroll-config")).toBe("payroll");
     expect(moduleForPath("/dashboard/settings/company")).toBeUndefined();
+    expect(moduleForPath("/dashboard/settings/application-forms")).toBe("recruitment");
+    expect(moduleForPath("/dashboard/interview-list/applications")).toBe("recruitment");
     expect(moduleForPath("/dashboard/employees")).toBeUndefined();
   });
 
