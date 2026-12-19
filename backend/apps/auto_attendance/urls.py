@@ -7,6 +7,7 @@ urlpatterns = [
     path('device/challenge/', device.EmployeeChallengeView.as_view(), name='auto-device-challenge'),
     path('device/enroll/', device.EnrollView.as_view(), name='auto-device-enroll'),
     path('device/reauthorize/', device.ReauthorizeView.as_view(), name='auto-device-reauthorize'),
+    path('device/request-code/', device.RequestPhoneCodeView.as_view(), name='auto-device-request-code'),
     path('device/status/', device.DeviceStatusView.as_view(), name='auto-device-status'),
     path('device/token/challenge/', device.NativeChallengeView.as_view(), name='auto-device-token-challenge'),
     path('device/token/', device.DeviceTokenView.as_view(), name='auto-device-token'),

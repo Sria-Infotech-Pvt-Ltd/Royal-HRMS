@@ -30,6 +30,7 @@ export interface SmartGeoEmployee {
   mode: "shadow" | "live" | null;
   monitoringBranchId: number | null;
   deviceState: SmartGeoDeviceState;
+  codeRequestedAt: string | null; // set while the employee is waiting for HR to give a new phone code
 }
 
 export interface SmartGeoEmployeePage {

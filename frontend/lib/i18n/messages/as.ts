@@ -8555,6 +8555,7 @@ export const ASSAMESE: Readonly<Record<string, string>> = {
   "No employees found in this branch.": "এই শাখাত কোনো কৰ্মচাৰী পোৱা নগ'ল।",
   "People by branch": "শাখা অনুসৰি লোক",
   "Phone code": "ফোন ক'ড",
+  "Asked for a new phone code": "নতুন ফোন কোড বিচাৰিছে",
   "Records when people arrive at and leave their office, as evidence next to normal Punch In and Out. It does not change official attendance.": "সাধাৰণ Punch In আৰু Out-ৰ লগতে প্ৰমাণ হিচাপে মানুহৰ কাৰ্যালয়লৈ অহা আৰু যোৱা ৰেকৰ্ড কৰে। ই চৰকাৰী উপস্থিতি সলনি নকৰে।",
   "Remove phone": "ফোন আঁতৰাওক",
   "Search by name or employee code": "নাম বা কৰ্মচাৰী ক'ডেৰে সন্ধান কৰক",

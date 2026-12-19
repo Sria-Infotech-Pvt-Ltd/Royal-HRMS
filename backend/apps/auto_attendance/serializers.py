@@ -15,6 +15,10 @@ class StrictSerializer(serializers.Serializer):
         return super().to_internal_value(data)
 
 
+class NoBodySerializer(StrictSerializer):
+    """For endpoints that take no input: any field sent is refused."""
+
+
 class EmployeeChallengeSerializer(StrictSerializer):
     purpose = serializers.ChoiceField(choices=['enroll', 'reauthorize', 'activate'])
     fingerprint = serializers.RegexField(r'^[0-9a-f]{64}$', required=False, allow_blank=True, default='')

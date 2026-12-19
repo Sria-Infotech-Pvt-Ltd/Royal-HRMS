@@ -8555,6 +8555,7 @@ export const KANNADA: Readonly<Record<string, string>> = {
   "No employees found in this branch.": "ಈ ಶಾಖೆಯಲ್ಲಿ ಉದ್ಯೋಗಿಗಳು ಸಿಗಲಿಲ್ಲ.",
   "People by branch": "ಶಾಖೆಯ ಪ್ರಕಾರ ಜನರು",
   "Phone code": "ಫೋನ್ ಕೋಡ್",
+  "Asked for a new phone code": "ಹೊಸ ಫೋನ್ ಕೋಡ್ ಕೇಳಿದ್ದಾರೆ",
   "Records when people arrive at and leave their office, as evidence next to normal Punch In and Out. It does not change official attendance.": "ಸಾಮಾನ್ಯ Punch In ಮತ್ತು Out ಜೊತೆಗೆ ಸಾಕ್ಷಿಯಾಗಿ ಜನರು ಕಚೇರಿಗೆ ಬರುವುದನ್ನು ಮತ್ತು ಹೋಗುವುದನ್ನು ದಾಖಲಿಸುತ್ತದೆ. ಅಧಿಕೃತ ಹಾಜರಾತಿಯನ್ನು ಬದಲಾಯಿಸುವುದಿಲ್ಲ.",
   "Remove phone": "ಫೋನ್ ತೆಗೆದುಹಾಕಿ",
   "Search by name or employee code": "ಹೆಸರು ಅಥವಾ ಉದ್ಯೋಗಿ ಕೋಡ್‌ನಿಂದ ಹುಡುಕಿ",

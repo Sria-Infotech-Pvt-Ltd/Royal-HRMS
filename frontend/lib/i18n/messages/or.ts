@@ -8555,6 +8555,7 @@ export const ODIA: Readonly<Record<string, string>> = {
   "No employees found in this branch.": "ଏହି ଶାଖାରେ କର୍ମଚାରୀ ମିଳିଲେ ନାହିଁ।",
   "People by branch": "ଶାଖା ଅନୁସାରେ ଲୋକ",
   "Phone code": "ଫୋନ୍ କୋଡ୍",
+  "Asked for a new phone code": "ନୂଆ ଫୋନ୍ କୋଡ୍ ମାଗିଛନ୍ତି",
   "Records when people arrive at and leave their office, as evidence next to normal Punch In and Out. It does not change official attendance.": "ସାଧାରଣ Punch In ଓ Out ସହିତ ପ୍ରମାଣ ଭାବେ ଲୋକଙ୍କ ଅଫିସକୁ ଆସିବା ଓ ଯିବା ରେକର୍ଡ କରେ। ଏହା ସରକାରୀ ଉପସ୍ଥିତି ବଦଳାଏ ନାହିଁ।",
   "Remove phone": "ଫୋନ୍ ହଟାନ୍ତୁ",
   "Search by name or employee code": "ନାମ କିମ୍ବା କର୍ମଚାରୀ କୋଡ୍ ଦ୍ୱାରା ଖୋଜନ୍ତୁ",

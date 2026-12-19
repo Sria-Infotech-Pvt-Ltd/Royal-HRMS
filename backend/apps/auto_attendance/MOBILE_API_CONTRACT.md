@@ -75,6 +75,14 @@ Reading the status creates an empty registration row if none exists (state `none
    - `active` → proceed.
 3. Compare the phone's own fingerprint with `device.fingerprint`. A mismatch means this phone is not the registered one.
 
+**Ask HR for a new phone code** (login required; for a lost or replaced phone)
+```
+POST device/request-code/        body: {}   (any field is refused with 400)
+200  data: { "status": "requested" | "already_requested", "requestedAt": "<iso>" }
+403  EMPLOYEE_NOT_ELIGIBLE  (Smart Geo is not switched on for this employee: "contact HR")
+```
+This issues and sends NO code. It only flags the employee on HR's Smart Geo screen. HR removes the old phone if needed, gives a code, and the code is emailed to the employee; then the normal enrol flow applies. Asking again while HR has not yet given a code returns `already_requested`. Suggested screen: on the enrol screen add "Lost your phone? Ask HR for a new code", then show "Request sent. HR will email you a code."
+
 ## 3. Employee-device binding
 - One active device per employee (`registrationGeneration` goes up by one on each new enrolment) and one key per employee.
 - Binding is by the Keystore public key. The server stores the public key and the fingerprint, never a private key.

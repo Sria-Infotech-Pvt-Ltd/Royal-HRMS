@@ -48,6 +48,7 @@ export default function EmployeeTable({ rows, isLoading, selected, canChange, on
               <td>
                 <div style={{ fontWeight: 600 }}>{row.name}</div>
                 <div style={{ fontSize: 12, color: "var(--on-variant)" }}>{row.employeeCode}</div>
+                {row.codeRequestedAt && <div style={{ fontSize: 12, color: "var(--primary)", fontWeight: 600 }}>{t("Asked for a new phone code")}</div>}
               </td>
               <td>{row.isEnabled ? t("On") : t("Off")}</td>
               <td>{t(DEVICE_STATE_LABEL[row.deviceState])}</td>

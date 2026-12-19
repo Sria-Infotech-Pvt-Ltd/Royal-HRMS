@@ -7,9 +7,9 @@ import EmployeeTable from "./EmployeeTable";
 
 afterEach(cleanup);
 
-const OFF_PERSON: SmartGeoEmployee = { employeeId: "e1", employeeCode: "EMP001", name: "Asha Rao", isEnabled: false, mode: null, monitoringBranchId: null, deviceState: "none" };
-const ON_PERSON: SmartGeoEmployee = { employeeId: "e2", employeeCode: "EMP002", name: "Ravi Kumar", isEnabled: true, mode: "shadow", monitoringBranchId: 1, deviceState: "active" };
-const SIGNED_OUT: SmartGeoEmployee = { employeeId: "e3", employeeCode: "EMP003", name: "Meena Das", isEnabled: true, mode: "shadow", monitoringBranchId: 1, deviceState: "suspended" };
+const OFF_PERSON: SmartGeoEmployee = { employeeId: "e1", employeeCode: "EMP001", name: "Asha Rao", isEnabled: false, mode: null, monitoringBranchId: null, deviceState: "none", codeRequestedAt: null };
+const ON_PERSON: SmartGeoEmployee = { employeeId: "e2", employeeCode: "EMP002", name: "Ravi Kumar", isEnabled: true, mode: "shadow", monitoringBranchId: 1, deviceState: "active", codeRequestedAt: null };
+const SIGNED_OUT: SmartGeoEmployee = { employeeId: "e3", employeeCode: "EMP003", name: "Meena Das", isEnabled: true, mode: "shadow", monitoringBranchId: 1, deviceState: "suspended", codeRequestedAt: null };
 
 function renderTable(overrides: Partial<React.ComponentProps<typeof EmployeeTable>> = {}) {
   const props = {
@@ -45,6 +45,11 @@ describe("EmployeeTable", () => {
   it("offers Remove phone only when there is a phone to remove", () => {
     renderTable();
     expect(screen.getAllByRole("button", { name: "Remove phone" })).toHaveLength(2);   // the active and the signed-out phone, not "No phone yet"
+  });
+
+  it("flags only the person who asked HR for a new phone code", () => {
+    renderTable({ rows: [OFF_PERSON, { ...ON_PERSON, codeRequestedAt: "2026-12-19T10:00:00Z" }] });
+    expect(screen.getAllByText("Asked for a new phone code")).toHaveLength(1);
   });
 
   it("ticks one person or everyone on the page", () => {

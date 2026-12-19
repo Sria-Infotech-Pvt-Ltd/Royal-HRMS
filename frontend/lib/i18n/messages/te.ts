@@ -8555,6 +8555,7 @@ export const TELUGU: Readonly<Record<string, string>> = {
   "No employees found in this branch.": "ఈ శాఖలో ఉద్యోగులు కనబడలేదు.",
   "People by branch": "శాఖల వారీగా వ్యక్తులు",
   "Phone code": "ఫోన్ కోడ్",
+  "Asked for a new phone code": "కొత్త ఫోన్ కోడ్ అడిగారు",
   "Records when people arrive at and leave their office, as evidence next to normal Punch In and Out. It does not change official attendance.": "సాధారణ Punch In, Outకు తోడుగా ఆధారంగా, ప్రజలు కార్యాలయానికి వచ్చే, వెళ్ళే సమయాలను నమోదు చేస్తుంది. అధికారిక హాజరును మార్చదు.",
   "Remove phone": "ఫోన్ తొలగించండి",
   "Search by name or employee code": "పేరు లేదా ఉద్యోగి కోడ్‌తో వెతకండి",

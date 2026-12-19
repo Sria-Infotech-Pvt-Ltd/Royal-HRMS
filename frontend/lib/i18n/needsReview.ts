@@ -631,6 +631,7 @@ export const NEEDS_REVIEW: Record<string, { drafted: string; texts: string[] }> 
   "smart-geo": {
     drafted: "2026-12-17",
     texts: [
+      "Asked for a new phone code",
       "At least {min} characters.",
       "Choose a branch",
       "Choose who Smart Geo records arrival and leaving for, and manage their phones",

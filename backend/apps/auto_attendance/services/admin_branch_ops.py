@@ -10,7 +10,7 @@ from django.db.models import Count, Q
 from django.utils import timezone
 
 from apps.auto_attendance.models import AutoDeviceRegistry, EmployeeAutoEligibility
-from apps.auto_attendance.services import admin_ops, audit, device_lifecycle, enrollment_email, geofence
+from apps.auto_attendance.services import admin_ops, audit, device_lifecycle, enrollment_email, geofence, phone_code_requests
 from apps.auto_attendance.services.eligibility import current_row
 from apps.auto_attendance.services.errors import AutoApiError
 from apps.auto_attendance.services.scope import scope_branch_id
@@ -70,6 +70,7 @@ def employee_rows(employees) -> list[dict]:
     ids = [employee.pk for employee in employees]
     rows = {row.employee_id: row for row in EmployeeAutoEligibility.objects.filter(employee_id__in=ids, effective_to__isnull=True)}
     registries = {registry.employee_id: registry for registry in AutoDeviceRegistry.objects.filter(employee_id__in=ids)}
+    asked = phone_code_requests.open_request_times(ids)
     result = []
     for employee in employees:
         eligibility, registry = rows.get(employee.pk), registries.get(employee.pk)
@@ -78,6 +79,7 @@ def employee_rows(employees) -> list[dict]:
             'isEnabled': bool(eligibility and eligibility.is_enabled), 'mode': eligibility.mode if eligibility else None,
             'monitoringBranchId': eligibility.monitoring_branch_id if eligibility else None,
             'deviceState': registry.state if registry else 'none',
+            'codeRequestedAt': asked.get(str(employee.pk)),
         })
     return result
 

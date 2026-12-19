@@ -5,7 +5,7 @@ from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.views import APIView
 
 from apps.auto_attendance import serializers
-from apps.auto_attendance.services import device_gate, device_lifecycle
+from apps.auto_attendance.services import device_gate, device_lifecycle, phone_code_requests
 from apps.auto_attendance.views.base import mapped, validated
 from apps.auto_attendance.services.client_ip import get_client_ip
 from core.responses import success
@@ -70,6 +70,19 @@ class DeviceStatusView(APIView):
     @mapped
     def get(self, request):
         return success('Device status.', device_lifecycle.status_view(device_lifecycle.get_registry(request.user)))
+
+
+class RequestPhoneCodeView(APIView):
+    """POST device/request-code/ - employee session. Asks HR for a new phone code; HR still has to give it (nothing is issued here)."""
+
+    permission_classes = [IsAuthenticated]
+
+    @mapped
+    def post(self, request):
+        validated(serializers.NoBodySerializer, request.data)
+        result = phone_code_requests.request_code(request.user, ip_address=get_client_ip(request))
+        message = 'Request sent to HR.' if result['status'] == 'requested' else 'You have already asked. HR will send your code.'
+        return success(message, result)
 
 
 class NativeChallengeView(APIView):

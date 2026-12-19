@@ -8555,6 +8555,7 @@ export const HINDI: Readonly<Record<string, string>> = {
   "No employees found in this branch.": "इस शाखा में कोई कर्मचारी नहीं मिला।",
   "People by branch": "शाखा के अनुसार लोग",
   "Phone code": "फ़ोन कोड",
+  "Asked for a new phone code": "नया फ़ोन कोड माँगा है",
   "Records when people arrive at and leave their office, as evidence next to normal Punch In and Out. It does not change official attendance.": "सामान्य Punch In और Out के साथ प्रमाण के रूप में लोगों के कार्यालय में आने और जाने को दर्ज करता है। यह आधिकारिक उपस्थिति नहीं बदलता।",
   "Remove phone": "फ़ोन हटाएँ",
   "Search by name or employee code": "नाम या कर्मचारी कोड से खोजें",

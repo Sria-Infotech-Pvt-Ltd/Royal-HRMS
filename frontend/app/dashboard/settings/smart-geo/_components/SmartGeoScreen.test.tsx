@@ -18,8 +18,8 @@ const KONDAPUR: SmartGeoBranch = { branchId: 1, name: "Kondapur", isActive: true
 const PAGE: SmartGeoEmployeePage = {
   count: 2, page: 1, page_size: 100, total_pages: 1,
   results: [
-    { employeeId: "e1", employeeCode: "EMP001", name: "Asha Rao", isEnabled: false, mode: null, monitoringBranchId: null, deviceState: "none" },
-    { employeeId: "e2", employeeCode: "EMP002", name: "Ravi Kumar", isEnabled: true, mode: "shadow", monitoringBranchId: 1, deviceState: "active" },
+    { employeeId: "e1", employeeCode: "EMP001", name: "Asha Rao", isEnabled: false, mode: null, monitoringBranchId: null, deviceState: "none", codeRequestedAt: null },
+    { employeeId: "e2", employeeCode: "EMP002", name: "Ravi Kumar", isEnabled: true, mode: "shadow", monitoringBranchId: 1, deviceState: "active", codeRequestedAt: null },
   ],
 };
 

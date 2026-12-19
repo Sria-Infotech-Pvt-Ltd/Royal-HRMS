@@ -8555,6 +8555,7 @@ export const MARATHI: Readonly<Record<string, string>> = {
   "No employees found in this branch.": "या शाखेत कर्मचारी सापडले नाहीत.",
   "People by branch": "शाखेनुसार लोक",
   "Phone code": "फोन कोड",
+  "Asked for a new phone code": "नवीन फोन कोड मागितला आहे",
   "Records when people arrive at and leave their office, as evidence next to normal Punch In and Out. It does not change official attendance.": "नेहमीच्या Punch In आणि Out सोबत पुरावा म्हणून लोकांचे कार्यालयात येणे आणि जाणे नोंदवते. अधिकृत उपस्थिती बदलत नाही.",
   "Remove phone": "फोन काढा",
   "Search by name or employee code": "नाव किंवा कर्मचारी कोडने शोधा",

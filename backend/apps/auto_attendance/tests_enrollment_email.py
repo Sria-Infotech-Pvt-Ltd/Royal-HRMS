@@ -140,3 +140,61 @@ class BulkTurnOnWithCodesTests(BranchScreenBase):
             data = self.turn_on([self.staff[0].pk], sendCodes=False).json()['data']
         sender.assert_not_called()
         self.assertNotIn('codesEmailed', data)
+
+
+class PhoneCodeRequestTests(BranchScreenBase):
+    URL = '/api/attendance/auto/device/request-code/'
+
+    def employee_client(self, employee):
+        from rest_framework.test import APIClient
+        client = APIClient()
+        client.force_authenticate(employee)
+        return client
+
+    def switch_on(self, employee):
+        self.assertEqual(self.bulk(self.root, self.branch, [employee.pk]).status_code, 200)
+
+    def listed(self, employee):
+        rows = self.root.get(ADMIN + f'branches/{self.branch.pk}/employees/').json()['data']['results']
+        return next(row for row in rows if row['employeeId'] == str(employee.pk))
+
+    def test_request_reaches_HR_and_issues_no_code(self):
+        person = self.staff[0]
+        self.switch_on(person)
+        with mock.patch(SEND) as sender:
+            response = self.employee_client(person).post(self.URL, {}, format='json')
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()['data']['status'], 'requested')
+        sender.assert_not_called()
+        self.assertFalse(AutoDeviceRegistry.objects.filter(employee=person).exclude(enrollment_code_hash='').exists())
+        self.assertIsNotNone(self.listed(person)['codeRequestedAt'])
+
+    def test_asking_twice_keeps_one_request(self):
+        person = self.staff[0]
+        self.switch_on(person)
+        client = self.employee_client(person)
+        client.post(self.URL, {}, format='json')
+        second = client.post(self.URL, {}, format='json').json()
+        self.assertEqual(second['data']['status'], 'already_requested')
+        self.assertEqual(AuditLog.objects.filter(action='auto_attendance_phone_code_requested', object_id=str(person.pk)).count(), 1)
+
+    def test_giving_a_code_closes_the_request_and_a_new_one_can_follow(self):
+        person = self.staff[0]
+        self.switch_on(person)
+        client = self.employee_client(person)
+        client.post(self.URL, {}, format='json')
+        self.root.post(ADMIN + f'employees/{person.pk}/device/open-enrollment/', {'reason': 'Lost phone'}, format='json')
+        self.assertIsNone(self.listed(person)['codeRequestedAt'])
+        self.assertEqual(client.post(self.URL, {}, format='json').json()['data']['status'], 'requested')
+
+    def test_someone_not_switched_on_is_told_to_contact_HR(self):
+        response = self.employee_client(self.staff[1]).post(self.URL, {}, format='json')
+        self.assertEqual(response.status_code, 403)
+        self.assertIn('contact HR', response.json()['message'])
+
+    def test_unknown_fields_and_anonymous_callers_are_refused(self):
+        from rest_framework.test import APIClient
+        person = self.staff[0]
+        self.switch_on(person)
+        self.assertEqual(self.employee_client(person).post(self.URL, {'employeeId': 'x'}, format='json').status_code, 400)
+        self.assertIn(APIClient().post(self.URL, {}, format='json').status_code, (401, 403))

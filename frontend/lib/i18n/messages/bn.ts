@@ -8555,6 +8555,7 @@ export const BENGALI: Readonly<Record<string, string>> = {
   "No employees found in this branch.": "এই শাখায় কোনো কর্মী পাওয়া যায়নি।",
   "People by branch": "শাখা অনুযায়ী মানুষ",
   "Phone code": "ফোন কোড",
+  "Asked for a new phone code": "নতুন ফোন কোড চেয়েছেন",
   "Records when people arrive at and leave their office, as evidence next to normal Punch In and Out. It does not change official attendance.": "সাধারণ Punch In ও Out-এর পাশাপাশি প্রমাণ হিসেবে মানুষের অফিসে আসা ও যাওয়া রেকর্ড করে। এটি সরকারি উপস্থিতি বদলায় না।",
   "Remove phone": "ফোন সরান",
   "Search by name or employee code": "নাম বা কর্মী কোড দিয়ে খুঁজুন",
