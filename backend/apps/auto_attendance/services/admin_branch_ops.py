@@ -7,15 +7,22 @@ per-employee audit entry are exactly the same as switching one person on.
 """
 from django.contrib.auth import get_user_model
 from django.db.models import Count, Q
+from django.utils import timezone
 
 from apps.auto_attendance.models import AutoDeviceRegistry, EmployeeAutoEligibility
-from apps.auto_attendance.services import admin_ops, audit, geofence
+from apps.auto_attendance.services import admin_ops, audit, device_lifecycle, enrollment_email, geofence
 from apps.auto_attendance.services.eligibility import current_row
 from apps.auto_attendance.services.errors import AutoApiError
 from apps.auto_attendance.services.scope import scope_branch_id
 from apps.branch.models import Branch
 
 MAX_BULK_EMPLOYEES = 200
+MAX_CODE_EMAILS = 50  # each code is one email sent while HR waits, so a request is kept short
+CODE_EMAILED, CODE_EMAIL_FAILED, CODE_NO_EMAIL, CODE_FAILED = 'emailed', 'email_failed', 'no_email', 'failed'
+CODE_HAS_PHONE, CODE_PENDING = 'has_phone', 'code_pending'
+_EMAIL_TO_CODE_STATUS = {
+    enrollment_email.STATUS_SENT: CODE_EMAILED, enrollment_email.STATUS_FAILED: CODE_EMAIL_FAILED, enrollment_email.STATUS_NO_EMAIL: CODE_NO_EMAIL,
+}
 
 
 def _visible_branches(admin):
@@ -75,7 +82,27 @@ def employee_rows(employees) -> list[dict]:
     return result
 
 
-def _bulk_one(admin, employee, branch, is_enabled: bool, reason: str, ip_address) -> dict:
+def _issue_code(admin, employee, reason: str, ip_address) -> str:
+    """Give one newly switched-on employee a phone code by email. Never returns the code: a bulk answer must not carry many secrets.
+
+    Only people with no phone (or a removed one) get a code. Someone who already has a phone, or a code still waiting to be used, is
+    left alone, so pressing the button twice cannot cancel codes that were just sent. A failed email loses nothing: HR gives a code from the row."""
+    registry = AutoDeviceRegistry.objects.filter(employee=employee).first()
+    if registry is not None:
+        if registry.state not in (AutoDeviceRegistry.STATE_NONE, AutoDeviceRegistry.STATE_REVOKED):
+            return CODE_HAS_PHONE
+        if registry.enrollment_code_hash and registry.enrollment_expires_at and registry.enrollment_expires_at > timezone.now():
+            return CODE_PENDING
+    try:
+        opened = device_lifecycle.open_enrollment(employee, admin, window_hours=None, reason=reason, ip_address=ip_address)
+    except AutoApiError:
+        return CODE_FAILED
+    status = enrollment_email.send_enrollment_code_email(employee, admin, opened['enrollmentCode'], opened['enrollmentExpiresAt'])
+    audit.record(admin, 'auto_attendance_enrollment_emailed', object_id=employee.pk, changes={'email_status': status, 'bulk': True}, ip_address=ip_address)
+    return _EMAIL_TO_CODE_STATUS[status]
+
+
+def _bulk_one(admin, employee, branch, is_enabled: bool, reason: str, ip_address, send_codes: bool = False) -> dict:
     before = current_row(employee.pk)
     # Switching off keeps the branch the employee is monitored at; switching on uses the branch chosen on screen.
     target = before.monitoring_branch if (not is_enabled and before is not None) else branch
@@ -84,14 +111,21 @@ def _bulk_one(admin, employee, branch, is_enabled: bool, reason: str, ip_address
     except AutoApiError as exc:
         return {'employeeId': str(employee.pk), 'outcome': 'failed', 'code': exc.code}
     changed = before is None or before.pk != row.pk
-    return {'employeeId': str(employee.pk), 'outcome': 'updated' if changed else 'unchanged', 'code': ''}
+    item = {'employeeId': str(employee.pk), 'outcome': 'updated' if changed else 'unchanged', 'code': ''}
+    if send_codes and is_enabled:
+        item['codeStatus'] = _issue_code(admin, employee, reason, ip_address)
+    return item
 
 
-def bulk_set(admin, branch: Branch, employee_ids: list, is_enabled: bool, reason: str, ip_address=None) -> dict:
+def bulk_set(admin, branch: Branch, employee_ids: list, is_enabled: bool, reason: str, ip_address=None, send_codes: bool = False) -> dict:
     """Switch the chosen employees of one branch on or off. One failure never stops the others; each person gets their own outcome."""
     if not employee_ids or len(employee_ids) > MAX_BULK_EMPLOYEES:
         raise AutoApiError('INVALID_REQUEST', f'Choose between 1 and {MAX_BULK_EMPLOYEES} employees.', 400)
     unique_ids = list(dict.fromkeys(employee_ids))
+    if send_codes and not is_enabled:
+        raise AutoApiError('INVALID_REQUEST', 'Phone codes can only be sent when switching people on.', 400)
+    if send_codes and len(unique_ids) > MAX_CODE_EMAILS:
+        raise AutoApiError('INVALID_REQUEST', f'Choose at most {MAX_CODE_EMAILS} people to email codes to at once.', 400)
     found = {str(user.pk): user for user in get_user_model().objects.filter(pk__in=unique_ids, is_active=True, branch_fk=branch)}
     results = []
     for employee_id in unique_ids:
@@ -99,8 +133,12 @@ def bulk_set(admin, branch: Branch, employee_ids: list, is_enabled: bool, reason
         if employee is None:
             results.append({'employeeId': str(employee_id), 'outcome': 'failed', 'code': 'NOT_IN_BRANCH'})  # unknown, inactive or another branch: one answer
             continue
-        results.append(_bulk_one(admin, employee, branch, is_enabled, reason, ip_address))
+        results.append(_bulk_one(admin, employee, branch, is_enabled, reason, ip_address, send_codes))
     summary = {name: sum(1 for item in results if item['outcome'] == name) for name in ('updated', 'unchanged', 'failed')}
+    if send_codes:
+        summary['codesEmailed'] = sum(1 for item in results if item.get('codeStatus') == CODE_EMAILED)
+        summary['codesSkipped'] = sum(1 for item in results if item.get('codeStatus') in (CODE_HAS_PHONE, CODE_PENDING))
+        summary['codesNeedYou'] = sum(1 for item in results if item.get('codeStatus') in (CODE_EMAIL_FAILED, CODE_NO_EMAIL, CODE_FAILED))
     audit.record(admin, 'auto_attendance_eligibility_bulk', object_id=branch.pk,
                  changes={'enabled': is_enabled, 'branch_id': branch.pk, 'requested': len(unique_ids), 'reason': reason, **summary}, ip_address=ip_address)
     return {'branchId': branch.pk, 'isEnabled': is_enabled, **summary, 'results': results}

@@ -42,13 +42,20 @@ export interface SmartGeoEmployeePage {
 
 export type SmartGeoOutcome = "updated" | "unchanged" | "failed";
 
+/** What happened to the phone code of one person when HR chose "Turn on and email codes". */
+export type SmartGeoCodeStatus = "emailed" | "email_failed" | "no_email" | "failed" | "has_phone" | "code_pending";
+
 export interface SmartGeoBulkResult {
   branchId: number;
   isEnabled: boolean;
   updated: number;
   unchanged: number;
   failed: number;
-  results: { employeeId: string; outcome: SmartGeoOutcome; code: string }[];
+  /** Present only when codes were requested. */
+  codesEmailed?: number;
+  codesSkipped?: number;
+  codesNeedYou?: number;
+  results: { employeeId: string; outcome: SmartGeoOutcome; code: string; codeStatus?: SmartGeoCodeStatus }[];
 }
 
 export interface SmartGeoEnrollment {

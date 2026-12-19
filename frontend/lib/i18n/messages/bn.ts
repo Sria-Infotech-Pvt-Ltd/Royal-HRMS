@@ -8604,4 +8604,11 @@ export const BENGALI: Readonly<Record<string, string>> = {
   "The code was also emailed to {name}.": "কোডটি {name}-কে ইমেইলও করা হয়েছে।",
   "The email could not be sent. Give the code to {name} yourself.": "ইমেইল পাঠানো যায়নি। কোডটি {name}-কে নিজে দিন।",
   "{name} has no email address. Give the code to {name} yourself.": "{name}-এর কোনো ইমেইল ঠিকানা নেই। কোডটি {name}-কে নিজে দিন।",
+  "Turn on and email codes": "চালু করুন ও কোড ইমেইল করুন",
+  "Email codes works for up to 50 people at a time.": "কোড ইমেইল করা একবারে সর্বোচ্চ ৫০ জনের জন্য কাজ করে।",
+  "Smart Geo will be turned on for {count} people. Anyone without a phone gets a one-time phone code by email. It does not change their official attendance.": "Smart Geo {count} জনের জন্য চালু হবে। যাদের ফোন নেই তারা ইমেইলে একবারের ফোন কোড পাবেন। এটি তাদের সরকারি উপস্থিতি বদলায় না।",
+  "{emailed} codes emailed, {skipped} already had a phone or a code, {problems} need a code from you.": "{emailed}টি কোড ইমেইল করা হয়েছে, {skipped} জনের আগে থেকেই ফোন বা কোড আছে, {problems} জনের আপনার কাছ থেকে কোড দরকার।",
+  "The email could not be sent. Use Phone code on their row.": "ইমেইল পাঠানো যায়নি। তাদের সারিতে ফোন কোড ব্যবহার করুন।",
+  "No email address. Use Phone code on their row.": "ইমেইল ঠিকানা নেই। তাদের সারিতে ফোন কোড ব্যবহার করুন।",
+  "A code could not be created. Use Phone code on their row.": "কোড তৈরি করা যায়নি। তাদের সারিতে ফোন কোড ব্যবহার করুন।",
 };

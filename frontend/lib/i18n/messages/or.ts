@@ -8604,4 +8604,11 @@ export const ODIA: Readonly<Record<string, string>> = {
   "The code was also emailed to {name}.": "କୋଡ୍ {name} ଙ୍କୁ ଇମେଲ୍ ମଧ୍ୟ କରାଯାଇଛି।",
   "The email could not be sent. Give the code to {name} yourself.": "ଇମେଲ୍ ପଠାଯାଇପାରିଲା ନାହିଁ। କୋଡ୍ {name} ଙ୍କୁ ନିଜେ ଦିଅନ୍ତୁ।",
   "{name} has no email address. Give the code to {name} yourself.": "{name} ଙ୍କର ଇମେଲ୍ ଠିକଣା ନାହିଁ। କୋଡ୍ {name} ଙ୍କୁ ନିଜେ ଦିଅନ୍ତୁ।",
+  "Turn on and email codes": "ଚାଲୁ କରନ୍ତୁ ଏବଂ କୋଡ୍ ଇମେଲ୍ କରନ୍ତୁ",
+  "Email codes works for up to 50 people at a time.": "କୋଡ୍ ଇମେଲ୍ କରିବା ଥରକେ ସର୍ବାଧିକ 50 ଜଣଙ୍କ ପାଇଁ କାମ କରେ।",
+  "Smart Geo will be turned on for {count} people. Anyone without a phone gets a one-time phone code by email. It does not change their official attendance.": "Smart Geo {count} ଜଣଙ୍କ ପାଇଁ ଚାଲୁ ହେବ। ଯେଉଁମାନଙ୍କ ଫୋନ୍ ନାହିଁ ସେମାନେ ଇମେଲ୍ ଦ୍ୱାରା ଏକ ଥର ବ୍ୟବହାର ଫୋନ୍ କୋଡ୍ ପାଇବେ। ଏହା ସେମାନଙ୍କ ସରକାରୀ ଉପସ୍ଥିତି ବଦଳାଏ ନାହିଁ।",
+  "{emailed} codes emailed, {skipped} already had a phone or a code, {problems} need a code from you.": "{emailed}ଟି କୋଡ୍ ଇମେଲ୍ ହୋଇଛି, {skipped} ଜଣଙ୍କ ପାଖରେ ପୂର୍ବରୁ ଫୋନ୍ ବା କୋଡ୍ ଅଛି, {problems} ଜଣଙ୍କୁ ଆପଣଙ୍କଠାରୁ କୋଡ୍ ଦରକାର।",
+  "The email could not be sent. Use Phone code on their row.": "ଇମେଲ୍ ପଠାଯାଇପାରିଲା ନାହିଁ। ସେମାନଙ୍କ ଧାଡ଼ିରେ ଫୋନ୍ କୋଡ୍ ବ୍ୟବହାର କରନ୍ତୁ।",
+  "No email address. Use Phone code on their row.": "ଇମେଲ୍ ଠିକଣା ନାହିଁ। ସେମାନଙ୍କ ଧାଡ଼ିରେ ଫୋନ୍ କୋଡ୍ ବ୍ୟବହାର କରନ୍ତୁ।",
+  "A code could not be created. Use Phone code on their row.": "କୋଡ୍ ତିଆରି ହୋଇପାରିଲା ନାହିଁ। ସେମାନଙ୍କ ଧାଡ଼ିରେ ଫୋନ୍ କୋଡ୍ ବ୍ୟବହାର କରନ୍ତୁ।",
 };

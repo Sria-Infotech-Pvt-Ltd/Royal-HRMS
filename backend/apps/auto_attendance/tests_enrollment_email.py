@@ -1,8 +1,12 @@
 """Emailing a phone-registration code: opt-in, never loses the code on failure, never writes the code to the log or audit."""
+import uuid
 from unittest import mock
 
 from apps.accounts.models import AuditLog, EmailTemplate, User
 from apps.accounts.utils import _redact_context
+from apps.auto_attendance.models import AutoDeviceRegistry
+from apps.auto_attendance.services import admin_branch_ops, device_lifecycle
+from apps.auto_attendance.services.eligibility import current_row
 from apps.auto_attendance.tests_admin_branches import ADMIN, BranchScreenBase
 
 SEND = 'apps.auto_attendance.services.enrollment_email.send_template_email'
@@ -60,3 +64,79 @@ class EnrollmentEmailTests(BranchScreenBase):
         self.assertIn('Acme', subject)
         self.assertIn('K7Q2-M9XD', body)
         self.assertIn('19-12-2026 18:00', body)
+
+
+class BulkTurnOnWithCodesTests(BranchScreenBase):
+    def turn_on(self, ids, **extra):
+        body = {'isEnabled': True, 'employeeIds': [str(i) for i in ids], 'reason': 'Pilot', 'sendCodes': True, **extra}
+        return self.root.post(ADMIN + f'branches/{self.branch.pk}/eligibility/bulk/', body, format='json')
+
+    def test_everyone_without_a_phone_is_switched_on_and_emailed_a_code(self):
+        with mock.patch(SEND) as sender:
+            data = self.turn_on([person.pk for person in self.staff]).json()['data']
+        self.assertEqual((data['updated'], data['codesEmailed'], data['codesSkipped'], data['codesNeedYou']), (3, 3, 0, 0))
+        self.assertEqual(sender.call_count, 3)
+        self.assertEqual({call.kwargs['recipient_email'] for call in sender.call_args_list}, {person.email for person in self.staff})
+
+    def test_no_code_is_ever_returned_in_the_bulk_answer(self):
+        codes = []
+        with mock.patch(SEND, side_effect=lambda **kwargs: codes.append(kwargs['context']['enrollment_code'])):
+            response = self.turn_on([person.pk for person in self.staff])
+        self.assertEqual(len(codes), 3)
+        for code in codes:
+            self.assertNotIn(code, response.content.decode())
+        self.assertNotIn('enrollmentCode', response.content.decode())
+
+    def test_someone_who_already_has_a_phone_gets_no_code(self):
+        registry = device_lifecycle.get_registry(self.staff[0])
+        AutoDeviceRegistry.objects.filter(pk=registry.pk).update(state=AutoDeviceRegistry.STATE_ACTIVE)
+        with mock.patch(SEND) as sender:
+            data = self.turn_on([person.pk for person in self.staff]).json()['data']
+        self.assertEqual((data['codesEmailed'], data['codesSkipped']), (2, 1))
+        self.assertNotIn(self.staff[0].email, {call.kwargs['recipient_email'] for call in sender.call_args_list})
+
+    def test_pressing_it_twice_does_not_cancel_the_codes_just_sent(self):
+        ids = [person.pk for person in self.staff]
+        with mock.patch(SEND) as sender:
+            self.turn_on(ids)
+            second = self.turn_on(ids).json()['data']
+        self.assertEqual(sender.call_count, 3)
+        self.assertEqual((second['codesEmailed'], second['codesSkipped'], second['unchanged']), (0, 3, 3))
+
+    def test_a_failed_email_still_switches_the_person_on_and_is_reported(self):
+        with mock.patch(SEND, side_effect=RuntimeError('smtp down')):
+            data = self.turn_on([self.staff[0].pk]).json()['data']
+        self.assertEqual((data['updated'], data['codesEmailed'], data['codesNeedYou']), (1, 0, 1))
+        self.assertEqual(data['results'][0]['codeStatus'], 'email_failed')
+        self.assertTrue(current_row(self.staff[0].pk).is_enabled)
+
+    def test_an_employee_with_no_email_address_is_reported(self):
+        User.objects.filter(pk=self.staff[0].pk).update(email='')
+        with mock.patch(SEND) as sender:
+            data = self.turn_on([self.staff[0].pk]).json()['data']
+        sender.assert_not_called()
+        self.assertEqual(data['results'][0]['codeStatus'], 'no_email')
+
+    def test_a_person_who_could_not_be_switched_on_gets_no_code(self):
+        with mock.patch(SEND) as sender:
+            data = self.turn_on([self.outsider.pk]).json()['data']
+        sender.assert_not_called()
+        self.assertEqual((data['failed'], data['codesEmailed']), (1, 0))
+        self.assertNotIn('codeStatus', data['results'][0])
+
+    def test_codes_cannot_be_asked_for_when_switching_off(self):
+        response = self.turn_on([self.staff[0].pk], isEnabled=False)
+        self.assertEqual(response.status_code, 400)
+
+    def test_more_than_the_limit_is_refused_and_nothing_changes(self):
+        too_many = [uuid.uuid4() for _ in range(admin_branch_ops.MAX_CODE_EMAILS + 1)]
+        with mock.patch(SEND) as sender:
+            response = self.turn_on(too_many)
+        self.assertEqual(response.status_code, 400)
+        sender.assert_not_called()
+
+    def test_without_the_option_nothing_is_emailed(self):
+        with mock.patch(SEND) as sender:
+            data = self.turn_on([self.staff[0].pk], sendCodes=False).json()['data']
+        sender.assert_not_called()
+        self.assertNotIn('codesEmailed', data)

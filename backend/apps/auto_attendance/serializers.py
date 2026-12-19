@@ -122,6 +122,12 @@ class BulkEligibilitySerializer(StrictSerializer):
     isEnabled = serializers.BooleanField()
     employeeIds = serializers.ListField(child=serializers.UUIDField(), min_length=1, max_length=200)
     reason = serializers.CharField(min_length=3, max_length=300)
+    sendCodes = serializers.BooleanField(required=False, default=False)  # also email each newly switched-on person a phone code
+
+    def validate(self, attrs):
+        if attrs.get('sendCodes') and not attrs['isEnabled']:
+            raise serializers.ValidationError({'sendCodes': 'Phone codes can only be sent when switching people on.'})
+        return attrs
 
 
 class ReverseSerializer(StrictSerializer):

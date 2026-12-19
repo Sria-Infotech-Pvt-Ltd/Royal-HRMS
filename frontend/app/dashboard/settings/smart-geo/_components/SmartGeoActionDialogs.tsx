@@ -2,18 +2,17 @@
 
 // Opens the right window for the action HR picked (switch on or off, phone code, remove phone), runs it, and shows what happened.
 import { useState } from "react";
-import Modal from "@/components/Modal";
 import { useT } from "@/hooks/useI18n";
 import { useSmartGeoActions } from "@/hooks/useSmartGeoActions";
-import { failureLabel } from "@/lib/smartGeoText";
 import type { SmartGeoBulkResult, SmartGeoEnrollment } from "@/types/smartGeo";
+import BulkResultModal from "./BulkResultModal";
 import EnrollmentCodeModal from "./EnrollmentCodeModal";
 import ReasonModal from "./ReasonModal";
 
 export interface PersonRef { employeeId: string; name: string }
 
 export type PendingAction =
-  | { kind: "setEnabled"; isEnabled: boolean; people: PersonRef[] }
+  | { kind: "setEnabled"; isEnabled: boolean; sendCodes?: boolean; people: PersonRef[] }
   | { kind: "phoneCode"; person: PersonRef }
   | { kind: "removePhone"; person: PersonRef };
 
@@ -32,6 +31,15 @@ export default function SmartGeoActionDialogs({ branchId, action, onClose, onCha
 
 interface ActionBodyProps extends SmartGeoActionDialogsProps { action: PendingAction }
 
+type Translate = (text: string, values?: Record<string, string | number>) => string;
+
+/** The sentence above the reason box: says exactly what will happen to the chosen people. */
+function introText(action: Extract<PendingAction, { kind: "setEnabled" }>, count: number, t: Translate): string {
+  if (!action.isEnabled) return t("Smart Geo will stop recording for {count} people. Their earlier records stay.", { count });
+  if (action.sendCodes) return t("Smart Geo will be turned on for {count} people. Anyone without a phone gets a one-time phone code by email. It does not change their official attendance.", { count });
+  return t("Smart Geo will record arrival and leaving for {count} people. It does not change their official attendance.", { count });
+}
+
 function ActionBody({ branchId, action, onClose, onChanged }: ActionBodyProps) {
   const t = useT();
   const { isBusy, setBranchEmployees, openEnrollment, revokeDevice } = useSmartGeoActions(onChanged);
@@ -39,16 +47,7 @@ function ActionBody({ branchId, action, onClose, onChanged }: ActionBodyProps) {
   const [enrollment, setEnrollment] = useState<SmartGeoEnrollment | null>(null);
 
   if (result && action.kind === "setEnabled") {
-    const names = new Map(action.people.map(person => [person.employeeId, person.name]));
-    const failures = result.results.filter(item => item.outcome === "failed");
-    return (
-      <Modal title={t("Smart Geo updated")} onClose={onClose} maxWidth={460} footer={<button className="btn btn-filled" onClick={onClose}>{t("Done")}</button>}>
-        <p style={{ fontSize: 13, marginTop: 0 }}>{t("{updated} changed, {unchanged} already as asked, {failed} could not be changed.", { updated: result.updated, unchanged: result.unchanged, failed: result.failed })}</p>
-        {failures.map(item => (
-          <div key={item.employeeId} style={{ fontSize: 12.5, color: "var(--error)" }}>{names.get(item.employeeId) ?? item.employeeId}: {t(failureLabel(item.code))}</div>
-        ))}
-      </Modal>
-    );
+    return <BulkResultModal people={action.people} result={result} onClose={onClose} />;
   }
   if (enrollment && action.kind === "phoneCode") {
     return <EnrollmentCodeModal employeeName={action.person.name} enrollment={enrollment} onClose={onClose} />;
@@ -57,12 +56,10 @@ function ActionBody({ branchId, action, onClose, onChanged }: ActionBodyProps) {
     const count = action.people.length;
     return (
       <ReasonModal
-        title={action.isEnabled ? t("Turn on Smart Geo") : t("Turn off Smart Geo")} isBusy={isBusy} onClose={onClose}
-        confirmLabel={action.isEnabled ? t("Turn on") : t("Turn off")}
-        intro={action.isEnabled
-          ? t("Smart Geo will record arrival and leaving for {count} people. It does not change their official attendance.", { count })
-          : t("Smart Geo will stop recording for {count} people. Their earlier records stay.", { count })}
-        onConfirm={async reason => setResult(await setBranchEmployees(branchId, action.people.map(person => person.employeeId), action.isEnabled, reason))}
+        title={action.isEnabled ? (action.sendCodes ? t("Turn on and email codes") : t("Turn on Smart Geo")) : t("Turn off Smart Geo")} isBusy={isBusy} onClose={onClose}
+        confirmLabel={action.isEnabled ? (action.sendCodes ? t("Turn on and email codes") : t("Turn on")) : t("Turn off")}
+        intro={introText(action, count, t)}
+        onConfirm={async reason => setResult(await setBranchEmployees(branchId, action.people.map(person => person.employeeId), action.isEnabled, reason, action.sendCodes))}
       />
     );
   }

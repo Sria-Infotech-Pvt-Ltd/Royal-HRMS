@@ -8604,4 +8604,11 @@ export const MALAYALAM: Readonly<Record<string, string>> = {
   "The code was also emailed to {name}.": "കോഡ് {name} ന് ഇമെയിലും ചെയ്തിട്ടുണ്ട്.",
   "The email could not be sent. Give the code to {name} yourself.": "ഇമെയിൽ അയയ്ക്കാൻ കഴിഞ്ഞില്ല. കോഡ് {name} ന് നിങ്ങൾ തന്നെ നൽകുക.",
   "{name} has no email address. Give the code to {name} yourself.": "{name} ന് ഇമെയിൽ വിലാസമില്ല. കോഡ് {name} ന് നിങ്ങൾ തന്നെ നൽകുക.",
+  "Turn on and email codes": "ഓണാക്കി കോഡുകൾ ഇമെയിൽ ചെയ്യുക",
+  "Email codes works for up to 50 people at a time.": "കോഡുകൾ ഇമെയിൽ ചെയ്യുന്നത് ഒരു തവണ പരമാവധി 50 പേർക്ക് മാത്രമേ പ്രവർത്തിക്കൂ.",
+  "Smart Geo will be turned on for {count} people. Anyone without a phone gets a one-time phone code by email. It does not change their official attendance.": "Smart Geo {count} പേർക്ക് ഓണാക്കും. ഫോൺ ഇല്ലാത്തവർക്ക് ഇമെയിലിൽ ഒറ്റത്തവണ ഫോൺ കോഡ് ലഭിക്കും. ഇത് അവരുടെ ഔദ്യോഗിക ഹാജർ മാറ്റില്ല.",
+  "{emailed} codes emailed, {skipped} already had a phone or a code, {problems} need a code from you.": "{emailed} കോഡുകൾ ഇമെയിൽ ചെയ്തു, {skipped} പേർക്ക് നേരത്തേ ഫോണോ കോഡോ ഉണ്ട്, {problems} പേർക്ക് നിങ്ങളിൽ നിന്ന് കോഡ് വേണം.",
+  "The email could not be sent. Use Phone code on their row.": "ഇമെയിൽ അയയ്ക്കാൻ കഴിഞ്ഞില്ല. അവരുടെ വരിയിൽ ഫോൺ കോഡ് ഉപയോഗിക്കുക.",
+  "No email address. Use Phone code on their row.": "ഇമെയിൽ വിലാസമില്ല. അവരുടെ വരിയിൽ ഫോൺ കോഡ് ഉപയോഗിക്കുക.",
+  "A code could not be created. Use Phone code on their row.": "കോഡ് ഉണ്ടാക്കാൻ കഴിഞ്ഞില്ല. അവരുടെ വരിയിൽ ഫോൺ കോഡ് ഉപയോഗിക്കുക.",
 };

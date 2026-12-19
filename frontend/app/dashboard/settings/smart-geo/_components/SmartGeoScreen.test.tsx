@@ -76,7 +76,7 @@ describe("SmartGeoScreen", () => {
     typeReason("Pilot for Kondapur");
     expect(confirm().disabled).toBe(false);
     fireEvent.click(confirm());
-    await waitFor(() => expect(actions.setBranchEmployees).toHaveBeenCalledWith(1, ["e1"], true, "Pilot for Kondapur"));
+    await waitFor(() => expect(actions.setBranchEmployees).toHaveBeenCalledWith(1, ["e1"], true, "Pilot for Kondapur", false));
     expect(await screen.findByText("1 changed, 0 already as asked, 0 could not be changed.")).toBeTruthy();
   });
 
@@ -113,5 +113,30 @@ describe("SmartGeoScreen", () => {
     fireEvent.click(screen.getAllByRole("button", { name: "Remove phone" }).at(-1) as HTMLElement);
     await waitFor(() => expect(actions.revokeDevice).toHaveBeenCalledWith("e2", "Phone lost"));
     await waitFor(() => expect(screen.queryByLabelText("Reason (kept in the audit log)")).toBeNull());
+  });
+});
+
+describe("SmartGeoScreen: turn on and email codes", () => {
+  it("turns the ticked people on, asks the server to email their codes, and reports who still needs a code from HR", async () => {
+    actions.setBranchEmployees.mockResolvedValue({
+      branchId: 1, isEnabled: true, updated: 1, unchanged: 0, failed: 0, codesEmailed: 0, codesSkipped: 0, codesNeedYou: 1,
+      results: [{ employeeId: "e1", outcome: "updated", code: "", codeStatus: "email_failed" }],
+    } satisfies SmartGeoBulkResult);
+    chooseKondapur();
+    fireEvent.click(screen.getByLabelText("Select Asha Rao"));
+    fireEvent.click(screen.getByRole("button", { name: "Turn on and email codes" }));
+    expect(screen.getByText(/Anyone without a phone gets a one-time phone code by email/)).toBeTruthy();
+    typeReason("Pilot for Kondapur");
+    fireEvent.click(screen.getAllByRole("button", { name: "Turn on and email codes" }).at(-1) as HTMLElement);   // the window's own button comes last
+    await waitFor(() => expect(actions.setBranchEmployees).toHaveBeenCalledWith(1, ["e1"], true, "Pilot for Kondapur", true));
+    expect(await screen.findByText("0 codes emailed, 0 already had a phone or a code, 1 need a code from you.")).toBeTruthy();
+    expect(screen.getByText(/Asha Rao: The email could not be sent. Use Phone code on their row./)).toBeTruthy();
+  });
+
+  it("is blocked for a branch with no office location, like the plain turn-on", () => {
+    branchHook.branches = [{ ...KONDAPUR, hasGeofence: false }];
+    chooseKondapur();
+    fireEvent.click(screen.getByLabelText("Select Asha Rao"));
+    expect((screen.getByRole("button", { name: "Turn on and email codes" }) as HTMLButtonElement).disabled).toBe(true);
   });
 });

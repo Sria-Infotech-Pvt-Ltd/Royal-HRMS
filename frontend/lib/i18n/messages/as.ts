@@ -8604,4 +8604,11 @@ export const ASSAMESE: Readonly<Record<string, string>> = {
   "The code was also emailed to {name}.": "ক'ডটো {name}ক ইমেইলো কৰা হৈছে।",
   "The email could not be sent. Give the code to {name} yourself.": "ইমেইল পঠাব পৰা নগ'ল। ক'ডটো {name}ক নিজে দিয়ক।",
   "{name} has no email address. Give the code to {name} yourself.": "{name}ৰ ইমেইল ঠিকনা নাই। ক'ডটো {name}ক নিজে দিয়ক।",
+  "Turn on and email codes": "চালু কৰক আৰু ক'ড ইমেইল কৰক",
+  "Email codes works for up to 50 people at a time.": "ক'ড ইমেইল কৰা এবাৰত সৰ্বাধিক ৫০ জনৰ বাবে কাম কৰে।",
+  "Smart Geo will be turned on for {count} people. Anyone without a phone gets a one-time phone code by email. It does not change their official attendance.": "Smart Geo {count} জনৰ বাবে চালু হ'ব। যিসকলৰ ফোন নাই তেওঁলোকে ইমেইলেৰে এবাৰ ব্যৱহাৰ কৰা ফোন ক'ড পাব। ই তেওঁলোকৰ চৰকাৰী উপস্থিতি সলনি নকৰে।",
+  "{emailed} codes emailed, {skipped} already had a phone or a code, {problems} need a code from you.": "{emailed}টা ক'ড ইমেইল কৰা হ'ল, {skipped} জনৰ আগৰে পৰা ফোন বা ক'ড আছে, {problems} জনক আপোনাৰ পৰা ক'ড লাগে।",
+  "The email could not be sent. Use Phone code on their row.": "ইমেইল পঠাব পৰা নগ'ল। তেওঁলোকৰ শাৰীত ফোন ক'ড ব্যৱহাৰ কৰক।",
+  "No email address. Use Phone code on their row.": "ইমেইল ঠিকনা নাই। তেওঁলোকৰ শাৰীত ফোন ক'ড ব্যৱহাৰ কৰক।",
+  "A code could not be created. Use Phone code on their row.": "ক'ড বনাব পৰা নগ'ল। তেওঁলোকৰ শাৰীত ফোন ক'ড ব্যৱহাৰ কৰক।",
 };

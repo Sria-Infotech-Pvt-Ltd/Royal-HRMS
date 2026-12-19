@@ -47,5 +47,6 @@ class AdminBranchBulkEligibilityView(AdminAPIView):
         data = validated(serializers.BulkEligibilitySerializer, request.data)
         result = admin_branch_ops.bulk_set(
             request.user, branch, [str(item) for item in data['employeeIds']], data['isEnabled'], data['reason'], get_client_ip(request),
+            send_codes=data['sendCodes'],
         )
         return success('Smart Geo updated for the chosen employees.', result)

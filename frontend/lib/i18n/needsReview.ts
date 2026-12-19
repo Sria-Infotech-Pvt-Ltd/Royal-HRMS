@@ -677,6 +677,13 @@ export const NEEDS_REVIEW: Record<string, { drafted: string; texts: string[] }> 
       "The code was also emailed to {name}.",
       "The email could not be sent. Give the code to {name} yourself.",
       "{name} has no email address. Give the code to {name} yourself.",
+      "Turn on and email codes",
+      "Email codes works for up to 50 people at a time.",
+      "Smart Geo will be turned on for {count} people. Anyone without a phone gets a one-time phone code by email. It does not change their official attendance.",
+      "{emailed} codes emailed, {skipped} already had a phone or a code, {problems} need a code from you.",
+      "The email could not be sent. Use Phone code on their row.",
+      "No email address. Use Phone code on their row.",
+      "A code could not be created. Use Phone code on their row.",
     ],
   },
 };

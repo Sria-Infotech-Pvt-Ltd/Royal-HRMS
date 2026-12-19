@@ -44,8 +44,8 @@ export default function SmartGeoScreen() {
     else if (kind === "removePhone") setAction({ kind: "removePhone", person: personRef(employee) });
     else setAction({ kind: "setEnabled", isEnabled: kind === "turnOn", people: [personRef(employee)] });
   }
-  function handleBulk(isEnabled: boolean) {
-    setAction({ kind: "setEnabled", isEnabled, people: rows.filter(row => selected.has(row.employeeId)).map(personRef) });
+  function handleBulk(isEnabled: boolean, sendCodes = false) {
+    setAction({ kind: "setEnabled", isEnabled, sendCodes, people: rows.filter(row => selected.has(row.employeeId)).map(personRef) });
   }
   function closeAction() { setAction(null); setSelected(new Set()); }
 
@@ -63,7 +63,7 @@ export default function SmartGeoScreen() {
                 className="field-input" style={{ marginBottom: 12 }} type="search" value={search} placeholder={t("Search by name or employee code")}
                 aria-label={t("Search by name or employee code")} onChange={event => { setSearch(event.target.value); setSelected(new Set()); }}
               />
-              <BulkBar count={selected.size} canTurnOn={canTurnOn} onTurnOn={() => handleBulk(true)} onTurnOff={() => handleBulk(false)} onClear={() => setSelected(new Set())} />
+              <BulkBar count={selected.size} canTurnOn={canTurnOn} onTurnOn={() => handleBulk(true)} onTurnOnWithCodes={() => handleBulk(true, true)} onTurnOff={() => handleBulk(false)} onClear={() => setSelected(new Set())} />
               <EmployeeTable
                 rows={rows} isLoading={employees.loading} selected={selected} canChange onToggle={toggle}
                 onToggleAll={isChecked => setSelected(isChecked ? new Set(rows.map(row => row.employeeId)) : new Set())} onAction={handleRowAction}

@@ -30,9 +30,9 @@ export function useSmartGeoActions(onChanged: () => void) {
     }
   }, [showToast]);
 
-  const setBranchEmployees = useCallback(async (branchId: number, employeeIds: string[], isEnabled: boolean, reason: string) => {
+  const setBranchEmployees = useCallback(async (branchId: number, employeeIds: string[], isEnabled: boolean, reason: string, sendCodes = false) => {
     const result = await send<SmartGeoBulkResult>(
-      () => clientApi.post(API.smartGeo.branchBulk(branchId), { isEnabled, employeeIds, reason }),
+      () => clientApi.post(API.smartGeo.branchBulk(branchId), { isEnabled, employeeIds, reason, ...(sendCodes ? { sendCodes: true } : {}) }),
       t("Could not update the chosen employees. Please try again."),
     );
     if (result) onChanged();

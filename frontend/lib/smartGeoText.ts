@@ -15,6 +15,13 @@ const FAILURE_LABEL: Record<string, string> = {
   NOT_AUTHORIZED: "Outside your access",
 };
 
+/** Why someone still needs a phone code from HR after "Turn on and email codes". Anyone not listed here needs nothing. */
+export const CODE_PROBLEM_LABEL: Record<string, string> = {
+  email_failed: "The email could not be sent. Use Phone code on their row.",
+  no_email: "No email address. Use Phone code on their row.",
+  failed: "A code could not be created. Use Phone code on their row.",
+};
+
 /** The reason for one failed person, in plain words; an unknown code is shown as it is so nothing is hidden. */
 export function failureLabel(code: string): string {
   return FAILURE_LABEL[code] ?? code;

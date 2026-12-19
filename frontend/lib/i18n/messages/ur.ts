@@ -8604,4 +8604,11 @@ export const URDU: Readonly<Record<string, string>> = {
   "The code was also emailed to {name}.": "کوڈ {name} کو ای میل بھی کر دیا گیا ہے۔",
   "The email could not be sent. Give the code to {name} yourself.": "ای میل نہیں بھیجی جا سکی۔ کوڈ {name} کو خود دیں۔",
   "{name} has no email address. Give the code to {name} yourself.": "{name} کا ای میل پتہ نہیں ہے۔ کوڈ {name} کو خود دیں۔",
+  "Turn on and email codes": "چالو کریں اور کوڈ ای میل کریں",
+  "Email codes works for up to 50 people at a time.": "کوڈ ای میل کرنا ایک وقت میں زیادہ سے زیادہ 50 افراد کے لیے کام کرتا ہے۔",
+  "Smart Geo will be turned on for {count} people. Anyone without a phone gets a one-time phone code by email. It does not change their official attendance.": "Smart Geo {count} افراد کے لیے چالو ہو گا۔ جن کے پاس فون نہیں انہیں ای میل سے ایک بار کا فون کوڈ ملے گا۔ یہ ان کی سرکاری حاضری تبدیل نہیں کرتا۔",
+  "{emailed} codes emailed, {skipped} already had a phone or a code, {problems} need a code from you.": "{emailed} کوڈ ای میل کیے گئے، {skipped} کے پاس پہلے سے فون یا کوڈ ہے، {problems} کو آپ سے کوڈ چاہیے۔",
+  "The email could not be sent. Use Phone code on their row.": "ای میل نہیں بھیجی جا سکی۔ ان کی قطار میں فون کوڈ استعمال کریں۔",
+  "No email address. Use Phone code on their row.": "ای میل پتہ نہیں ہے۔ ان کی قطار میں فون کوڈ استعمال کریں۔",
+  "A code could not be created. Use Phone code on their row.": "کوڈ نہیں بن سکا۔ ان کی قطار میں فون کوڈ استعمال کریں۔",
 };

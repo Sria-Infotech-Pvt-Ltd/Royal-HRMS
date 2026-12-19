@@ -8604,4 +8604,11 @@ export const KANNADA: Readonly<Record<string, string>> = {
   "The code was also emailed to {name}.": "ಕೋಡ್ ಅನ್ನು {name} ಅವರಿಗೆ ಇಮೇಲ್ ಕೂಡ ಮಾಡಲಾಗಿದೆ.",
   "The email could not be sent. Give the code to {name} yourself.": "ಇಮೇಲ್ ಕಳುಹಿಸಲಾಗಲಿಲ್ಲ. ಕೋಡ್ ಅನ್ನು {name} ಅವರಿಗೆ ನೀವೇ ನೀಡಿ.",
   "{name} has no email address. Give the code to {name} yourself.": "{name} ಅವರಿಗೆ ಇಮೇಲ್ ವಿಳಾಸವಿಲ್ಲ. ಕೋಡ್ ಅನ್ನು {name} ಅವರಿಗೆ ನೀವೇ ನೀಡಿ.",
+  "Turn on and email codes": "ಆನ್ ಮಾಡಿ ಮತ್ತು ಕೋಡ್‌ಗಳನ್ನು ಇಮೇಲ್ ಮಾಡಿ",
+  "Email codes works for up to 50 people at a time.": "ಕೋಡ್‌ಗಳನ್ನು ಇಮೇಲ್ ಮಾಡುವುದು ಒಂದು ಬಾರಿಗೆ ಗರಿಷ್ಠ 50 ಜನರಿಗೆ ಮಾತ್ರ ಕೆಲಸ ಮಾಡುತ್ತದೆ.",
+  "Smart Geo will be turned on for {count} people. Anyone without a phone gets a one-time phone code by email. It does not change their official attendance.": "Smart Geo {count} ಜನರಿಗೆ ಆನ್ ಆಗುತ್ತದೆ. ಫೋನ್ ಇಲ್ಲದವರಿಗೆ ಇಮೇಲ್ ಮೂಲಕ ಒಮ್ಮೆ ಬಳಸುವ ಫೋನ್ ಕೋಡ್ ಸಿಗುತ್ತದೆ. ಇದು ಅವರ ಅಧಿಕೃತ ಹಾಜರಾತಿಯನ್ನು ಬದಲಾಯಿಸುವುದಿಲ್ಲ.",
+  "{emailed} codes emailed, {skipped} already had a phone or a code, {problems} need a code from you.": "{emailed} ಕೋಡ್‌ಗಳನ್ನು ಇಮೇಲ್ ಮಾಡಲಾಗಿದೆ, {skipped} ಜನರಿಗೆ ಈಗಾಗಲೇ ಫೋನ್ ಅಥವಾ ಕೋಡ್ ಇದೆ, {problems} ಜನರಿಗೆ ನಿಮ್ಮಿಂದ ಕೋಡ್ ಬೇಕು.",
+  "The email could not be sent. Use Phone code on their row.": "ಇಮೇಲ್ ಕಳುಹಿಸಲಾಗಲಿಲ್ಲ. ಅವರ ಸಾಲಿನಲ್ಲಿ ಫೋನ್ ಕೋಡ್ ಬಳಸಿ.",
+  "No email address. Use Phone code on their row.": "ಇಮೇಲ್ ವಿಳಾಸವಿಲ್ಲ. ಅವರ ಸಾಲಿನಲ್ಲಿ ಫೋನ್ ಕೋಡ್ ಬಳಸಿ.",
+  "A code could not be created. Use Phone code on their row.": "ಕೋಡ್ ರಚಿಸಲಾಗಲಿಲ್ಲ. ಅವರ ಸಾಲಿನಲ್ಲಿ ಫೋನ್ ಕೋಡ್ ಬಳಸಿ.",
 };

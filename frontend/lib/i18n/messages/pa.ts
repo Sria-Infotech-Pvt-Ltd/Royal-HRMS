@@ -8604,4 +8604,11 @@ export const PUNJABI: Readonly<Record<string, string>> = {
   "The code was also emailed to {name}.": "ਕੋਡ {name} ਨੂੰ ਈਮੇਲ ਵੀ ਕੀਤਾ ਗਿਆ ਹੈ।",
   "The email could not be sent. Give the code to {name} yourself.": "ਈਮੇਲ ਭੇਜੀ ਨਹੀਂ ਜਾ ਸਕੀ। ਕੋਡ {name} ਨੂੰ ਆਪ ਦਿਓ।",
   "{name} has no email address. Give the code to {name} yourself.": "{name} ਦਾ ਈਮੇਲ ਪਤਾ ਨਹੀਂ ਹੈ। ਕੋਡ {name} ਨੂੰ ਆਪ ਦਿਓ।",
+  "Turn on and email codes": "ਚਾਲੂ ਕਰੋ ਅਤੇ ਕੋਡ ਈਮੇਲ ਕਰੋ",
+  "Email codes works for up to 50 people at a time.": "ਕੋਡ ਈਮੇਲ ਕਰਨਾ ਇੱਕ ਵਾਰ ਵਿੱਚ ਵੱਧ ਤੋਂ ਵੱਧ 50 ਲੋਕਾਂ ਲਈ ਕੰਮ ਕਰਦਾ ਹੈ।",
+  "Smart Geo will be turned on for {count} people. Anyone without a phone gets a one-time phone code by email. It does not change their official attendance.": "Smart Geo {count} ਲੋਕਾਂ ਲਈ ਚਾਲੂ ਹੋਵੇਗਾ। ਜਿਨ੍ਹਾਂ ਕੋਲ ਫ਼ੋਨ ਨਹੀਂ ਉਨ੍ਹਾਂ ਨੂੰ ਈਮੇਲ ਰਾਹੀਂ ਇੱਕ ਵਾਰ ਵਾਲਾ ਫ਼ੋਨ ਕੋਡ ਮਿਲੇਗਾ। ਇਹ ਉਨ੍ਹਾਂ ਦੀ ਸਰਕਾਰੀ ਹਾਜ਼ਰੀ ਨੂੰ ਨਹੀਂ ਬਦਲਦਾ।",
+  "{emailed} codes emailed, {skipped} already had a phone or a code, {problems} need a code from you.": "{emailed} ਕੋਡ ਈਮੇਲ ਕੀਤੇ ਗਏ, {skipped} ਕੋਲ ਪਹਿਲਾਂ ਤੋਂ ਫ਼ੋਨ ਜਾਂ ਕੋਡ ਹੈ, {problems} ਨੂੰ ਤੁਹਾਡੇ ਤੋਂ ਕੋਡ ਚਾਹੀਦਾ ਹੈ।",
+  "The email could not be sent. Use Phone code on their row.": "ਈਮੇਲ ਭੇਜੀ ਨਹੀਂ ਜਾ ਸਕੀ। ਉਨ੍ਹਾਂ ਦੀ ਕਤਾਰ ਵਿੱਚ ਫ਼ੋਨ ਕੋਡ ਵਰਤੋ।",
+  "No email address. Use Phone code on their row.": "ਈਮੇਲ ਪਤਾ ਨਹੀਂ ਹੈ। ਉਨ੍ਹਾਂ ਦੀ ਕਤਾਰ ਵਿੱਚ ਫ਼ੋਨ ਕੋਡ ਵਰਤੋ।",
+  "A code could not be created. Use Phone code on their row.": "ਕੋਡ ਨਹੀਂ ਬਣ ਸਕਿਆ। ਉਨ੍ਹਾਂ ਦੀ ਕਤਾਰ ਵਿੱਚ ਫ਼ੋਨ ਕੋਡ ਵਰਤੋ।",
 };

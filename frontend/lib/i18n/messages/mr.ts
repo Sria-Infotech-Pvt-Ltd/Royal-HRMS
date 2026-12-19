@@ -8604,4 +8604,11 @@ export const MARATHI: Readonly<Record<string, string>> = {
   "The code was also emailed to {name}.": "कोड {name} यांना ईमेलही केला आहे.",
   "The email could not be sent. Give the code to {name} yourself.": "ईमेल पाठवता आला नाही. कोड {name} यांना स्वतः द्या.",
   "{name} has no email address. Give the code to {name} yourself.": "{name} यांचा ईमेल पत्ता नाही. कोड {name} यांना स्वतः द्या.",
+  "Turn on and email codes": "चालू करा आणि कोड ईमेल करा",
+  "Email codes works for up to 50 people at a time.": "कोड ईमेल करणे एकावेळी जास्तीत जास्त ५० लोकांसाठी चालते.",
+  "Smart Geo will be turned on for {count} people. Anyone without a phone gets a one-time phone code by email. It does not change their official attendance.": "Smart Geo {count} लोकांसाठी चालू होईल. ज्यांच्याकडे फोन नाही त्यांना ईमेलने एकदाच वापरायचा फोन कोड मिळेल. हे त्यांची अधिकृत उपस्थिती बदलत नाही.",
+  "{emailed} codes emailed, {skipped} already had a phone or a code, {problems} need a code from you.": "{emailed} कोड ईमेल केले, {skipped} जणांकडे आधीच फोन किंवा कोड आहे, {problems} जणांना तुमच्याकडून कोड हवा आहे.",
+  "The email could not be sent. Use Phone code on their row.": "ईमेल पाठवता आला नाही. त्यांच्या ओळीत फोन कोड वापरा.",
+  "No email address. Use Phone code on their row.": "ईमेल पत्ता नाही. त्यांच्या ओळीत फोन कोड वापरा.",
+  "A code could not be created. Use Phone code on their row.": "कोड तयार करता आला नाही. त्यांच्या ओळीत फोन कोड वापरा.",
 };

@@ -8604,4 +8604,11 @@ export const TAMIL: Readonly<Record<string, string>> = {
   "The code was also emailed to {name}.": "குறியீடு {name} க்கு மின்னஞ்சலிலும் அனுப்பப்பட்டது.",
   "The email could not be sent. Give the code to {name} yourself.": "மின்னஞ்சலை அனுப்ப முடியவில்லை. குறியீட்டை {name} இடம் நீங்களே கொடுங்கள்.",
   "{name} has no email address. Give the code to {name} yourself.": "{name} க்கு மின்னஞ்சல் முகவரி இல்லை. குறியீட்டை {name} இடம் நீங்களே கொடுங்கள்.",
+  "Turn on and email codes": "இயக்கி குறியீடுகளை மின்னஞ்சல் செய்",
+  "Email codes works for up to 50 people at a time.": "குறியீடுகளை மின்னஞ்சல் செய்வது ஒரே நேரத்தில் அதிகபட்சம் 50 பேருக்கு மட்டுமே வேலை செய்யும்.",
+  "Smart Geo will be turned on for {count} people. Anyone without a phone gets a one-time phone code by email. It does not change their official attendance.": "Smart Geo {count} பேருக்கு இயக்கப்படும். தொலைபேசி இல்லாதவர்களுக்கு மின்னஞ்சலில் ஒருமுறை பயன்படும் தொலைபேசி குறியீடு கிடைக்கும். இது அவர்களின் அதிகாரப்பூர்வ வருகையை மாற்றாது.",
+  "{emailed} codes emailed, {skipped} already had a phone or a code, {problems} need a code from you.": "{emailed} குறியீடுகள் மின்னஞ்சல் செய்யப்பட்டன, {skipped} பேருக்கு ஏற்கனவே தொலைபேசி அல்லது குறியீடு உள்ளது, {problems} பேருக்கு உங்களிடமிருந்து குறியீடு தேவை.",
+  "The email could not be sent. Use Phone code on their row.": "மின்னஞ்சலை அனுப்ப முடியவில்லை. அவர்களின் வரிசையில் தொலைபேசி குறியீட்டைப் பயன்படுத்தவும்.",
+  "No email address. Use Phone code on their row.": "மின்னஞ்சல் முகவரி இல்லை. அவர்களின் வரிசையில் தொலைபேசி குறியீட்டைப் பயன்படுத்தவும்.",
+  "A code could not be created. Use Phone code on their row.": "குறியீட்டை உருவாக்க முடியவில்லை. அவர்களின் வரிசையில் தொலைபேசி குறியீட்டைப் பயன்படுத்தவும்.",
 };
