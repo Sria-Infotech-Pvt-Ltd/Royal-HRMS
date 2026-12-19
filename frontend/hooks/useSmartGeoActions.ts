@@ -11,6 +11,14 @@ import type { SmartGeoBulkResult, SmartGeoEnrollment } from "@/types/smartGeo";
 
 type NormalisedError = { message?: string };
 
+// Each code email is sent while the request waits and can take about 10 seconds, so the browser must wait longer than its usual 15 seconds
+// (a timeout makes HR click again). 20 seconds a person, at least 30 seconds and at most 10 minutes.
+const EMAIL_SECONDS_PER_PERSON = 20;
+const MIN_EMAIL_WAIT_MS = 30_000;
+const MAX_EMAIL_WAIT_MS = 600_000;
+export const emailWaitMs = (people: number): number =>
+  Math.min(MAX_EMAIL_WAIT_MS, Math.max(MIN_EMAIL_WAIT_MS, people * EMAIL_SECONDS_PER_PERSON * 1000));
+
 export function useSmartGeoActions(onChanged: () => void) {
   const t = useT();
   const { showToast } = useToast();
@@ -32,7 +40,8 @@ export function useSmartGeoActions(onChanged: () => void) {
 
   const setBranchEmployees = useCallback(async (branchId: number, employeeIds: string[], isEnabled: boolean, reason: string, sendCodes = false) => {
     const result = await send<SmartGeoBulkResult>(
-      () => clientApi.post(API.smartGeo.branchBulk(branchId), { isEnabled, employeeIds, reason, ...(sendCodes ? { sendCodes: true } : {}) }),
+      () => clientApi.post(API.smartGeo.branchBulk(branchId), { isEnabled, employeeIds, reason, ...(sendCodes ? { sendCodes: true } : {}) },
+        { timeout: sendCodes ? emailWaitMs(employeeIds.length) : undefined }),
       t("Could not update the chosen employees. Please try again."),
     );
     if (result) onChanged();
@@ -41,7 +50,7 @@ export function useSmartGeoActions(onChanged: () => void) {
 
   const openEnrollment = useCallback(async (employeeId: string, reason: string) => {
     const result = await send<SmartGeoEnrollment>(
-      () => clientApi.post(API.smartGeo.openEnrollment(employeeId), { reason, sendEmail: true }),
+      () => clientApi.post(API.smartGeo.openEnrollment(employeeId), { reason, sendEmail: true }, { timeout: emailWaitMs(1) }),
       t("Could not create the phone code. Please try again."),
     );
     if (result) onChanged();

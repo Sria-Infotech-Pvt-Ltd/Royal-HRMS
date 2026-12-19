@@ -6,6 +6,7 @@ person's Smart Geo and phone state next to them. Every change goes through admin
 per-employee audit entry are exactly the same as switching one person on.
 """
 from django.contrib.auth import get_user_model
+from django.db import transaction
 from django.db.models import Count, Q
 from django.utils import timezone
 
@@ -89,14 +90,16 @@ def _issue_code(admin, employee, reason: str, ip_address) -> str:
 
     Only people with no phone (or a removed one) get a code. Someone who already has a phone, or a code still waiting to be used, is
     left alone, so pressing the button twice cannot cancel codes that were just sent. A failed email loses nothing: HR gives a code from the row."""
-    registry = AutoDeviceRegistry.objects.filter(employee=employee).first()
-    if registry is not None:
-        if registry.state not in (AutoDeviceRegistry.STATE_NONE, AutoDeviceRegistry.STATE_REVOKED):
-            return CODE_HAS_PHONE
-        if registry.enrollment_code_hash and registry.enrollment_expires_at and registry.enrollment_expires_at > timezone.now():
-            return CODE_PENDING
+    # The check and the new code happen under one row lock, so two requests for the same person (a double click, a retry after a
+    # timeout) cannot both pass the check: the second waits, then sees the waiting code and leaves it alone.
     try:
-        opened = device_lifecycle.open_enrollment(employee, admin, window_hours=None, reason=reason, ip_address=ip_address)
+        with transaction.atomic():
+            registry = device_lifecycle.get_registry(employee, lock=True)
+            if registry.state not in (AutoDeviceRegistry.STATE_NONE, AutoDeviceRegistry.STATE_REVOKED):
+                return CODE_HAS_PHONE
+            if registry.enrollment_code_hash and registry.enrollment_expires_at and registry.enrollment_expires_at > timezone.now():
+                return CODE_PENDING
+            opened = device_lifecycle.open_enrollment(employee, admin, window_hours=None, reason=reason, ip_address=ip_address)
     except AutoApiError:
         return CODE_FAILED
     status = enrollment_email.send_enrollment_code_email(employee, admin, opened['enrollmentCode'], opened['enrollmentExpiresAt'])
