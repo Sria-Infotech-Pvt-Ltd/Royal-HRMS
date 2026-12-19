@@ -94,3 +94,18 @@ class CreateDeployDemoUsersTests(TestCase):
                            (L2, 'DEMO_L2_PASSWORD'), (EMP, 'DEMO_EMPLOYEE_PASSWORD')):
             response = APIClient().post('/api/login/', {'email': email, 'password': PASSWORDS[key]}, format='json')
             self.assertEqual(response.status_code, 200, (email, response.content[:200]))
+
+    def _run_with(self, **emails):
+        base = dict(superuser_email=SUPER, l1_email=L1, l2_email=L2, employee_email=EMP, yes=True, stdout=StringIO())
+        with mock.patch.dict(os.environ, PASSWORDS):
+            call_command('create_deploy_demo_users', **{**base, **emails})
+
+    def test_the_same_email_for_two_roles_is_refused_before_anything_is_written(self):
+        with self.assertRaisesMessage(CommandError, 'must all be different'):
+            self._run_with(l1_email=SUPER.upper())
+        self.assertEqual(User.objects.count(), 0)
+
+    def test_a_malformed_email_is_refused_with_its_role_named(self):
+        with self.assertRaisesMessage(CommandError, 'L2 approver email "not-an-email"'):
+            self._run_with(l2_email='not-an-email')
+        self.assertEqual(User.objects.count(), 0)

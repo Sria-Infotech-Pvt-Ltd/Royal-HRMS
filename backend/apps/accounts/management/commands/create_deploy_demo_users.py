@@ -23,6 +23,7 @@ from datetime import date
 from django.conf import settings
 from django.contrib.auth.password_validation import validate_password
 from django.core.exceptions import ValidationError
+from django.core.validators import validate_email
 from django.core.management import call_command
 from django.core.management.base import BaseCommand, CommandError
 from django.db import transaction
@@ -54,6 +55,18 @@ def _read_password(label: str, env_name: str) -> str:
     except ValidationError as error:
         raise CommandError(f'Password for {label} is not strong enough: {" ".join(error.messages)}')
     return password
+
+
+def _check_emails(emails: dict) -> None:
+    """Every address must be a real email address and all four must differ; the same address twice would mix two roles into one person."""
+    for label, email in emails.items():
+        try:
+            validate_email(email)
+        except ValidationError:
+            raise CommandError(f'The {label} email "{email}" is not a valid email address.')
+    lowered = [email.strip().lower() for email in emails.values()]
+    if len(set(lowered)) != len(lowered):
+        raise CommandError('The four email addresses must all be different (one person cannot hold two of these roles).')
 
 
 def _ensure_branch(branch_name: str):
@@ -127,6 +140,10 @@ class Command(BaseCommand):
             raise CommandError('Cancelled. Nothing was written.')
 
     def handle(self, *args, **options):
+        _check_emails({
+            'superuser': options['superuser_email'], 'L1 approver': options['l1_email'],
+            'L2 approver': options['l2_email'], 'demo employee': options['employee_email'],
+        })
         self._confirm(options['yes'])
         people = [
             ('superuser', options['superuser_email'], 'Demo Superuser', 'DEMO-001', 'DEMO_SUPERUSER_PASSWORD'),
