@@ -8601,4 +8601,7 @@ export const MALAYALAM: Readonly<Record<string, string>> = {
   "Version restored.": "പതിപ്പ് പുനഃസ്ഥാപിച്ചു.",
   "Restore this version? It becomes the newest version; the others are kept.": "ഈ പതിപ്പ് പുനഃസ്ഥാപിക്കണോ? ഇത് ഏറ്റവും പുതിയ പതിപ്പാകും; മറ്റുള്ളവ നിലനിൽക്കും.",
   "You have unsaved changes in the editor. Restoring replaces them. Restore this version?": "എഡിറ്ററിൽ സേവ് ചെയ്യാത്ത മാറ്റങ്ങളുണ്ട്. പുനഃസ്ഥാപിച്ചാൽ അവ മാറ്റപ്പെടും. ഈ പതിപ്പ് പുനഃസ്ഥാപിക്കണോ?",
+  "The code was also emailed to {name}.": "കോഡ് {name} ന് ഇമെയിലും ചെയ്തിട്ടുണ്ട്.",
+  "The email could not be sent. Give the code to {name} yourself.": "ഇമെയിൽ അയയ്ക്കാൻ കഴിഞ്ഞില്ല. കോഡ് {name} ന് നിങ്ങൾ തന്നെ നൽകുക.",
+  "{name} has no email address. Give the code to {name} yourself.": "{name} ന് ഇമെയിൽ വിലാസമില്ല. കോഡ് {name} ന് നിങ്ങൾ തന്നെ നൽകുക.",
 };

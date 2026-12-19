@@ -415,6 +415,7 @@ _SENSITIVE_CONTEXT_KEYS = {
     'api_key', 'access_token', 'refresh_token', 'pin',
     'onboarding_link',   # a live, single-use link into the candidate's session: never stored in the email log
     'reset_link',        # a live, single-use password-reset link (admin-triggered reset): never stored in the email log
+    'enrollment_code',   # a one-time Smart Geo phone-registration code: never stored in the email log
 }
 
 

@@ -5,6 +5,14 @@ import Modal from "@/components/Modal";
 import { useT } from "@/hooks/useI18n";
 import type { SmartGeoEnrollment } from "@/types/smartGeo";
 
+/** What to tell HR about the email that goes with the code. The code above is always shown, so a failed email loses nothing. */
+function emailNotice(status: SmartGeoEnrollment["emailStatus"], name: string, t: (text: string, values?: Record<string, string | number>) => string): string | null {
+  if (status === "sent") return t("The code was also emailed to {name}.", { name });
+  if (status === "failed") return t("The email could not be sent. Give the code to {name} yourself.", { name });
+  if (status === "no_email") return t("{name} has no email address. Give the code to {name} yourself.", { name });
+  return null;
+}
+
 interface EnrollmentCodeModalProps {
   employeeName: string;
   enrollment: SmartGeoEnrollment;
@@ -14,6 +22,7 @@ interface EnrollmentCodeModalProps {
 export default function EnrollmentCodeModal({ employeeName, enrollment, onClose }: EnrollmentCodeModalProps) {
   const t = useT();
   const expires = new Date(enrollment.enrollmentExpiresAt).toLocaleString();
+  const notice = emailNotice(enrollment.emailStatus, employeeName, t);
 
   return (
     <Modal
@@ -27,6 +36,7 @@ export default function EnrollmentCodeModal({ employeeName, enrollment, onClose 
       >
         {enrollment.enrollmentCode}
       </div>
+      {notice && <p role="status" style={{ fontSize: 12.5, marginBottom: 0, color: enrollment.emailStatus === "sent" ? "var(--on-variant)" : "var(--error)" }}>{notice}</p>}
       <p style={{ fontSize: 12.5, color: "var(--on-variant)" }}>{t("Valid until {time}. It locks after 5 wrong tries. This window is the only place it is shown.", { time: expires })}</p>
     </Modal>
   );

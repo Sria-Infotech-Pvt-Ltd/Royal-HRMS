@@ -60,6 +60,7 @@ class ReasonSerializer(StrictSerializer):
 class OpenEnrollmentSerializer(StrictSerializer):
     reason = serializers.CharField(min_length=3, max_length=300, required=False, default='')
     windowHours = serializers.IntegerField(min_value=1, required=False)  # the longest allowed is a rule, checked in the service
+    sendEmail = serializers.BooleanField(required=False, default=False)  # also email the code to the employee
 
 
 class ActivateSerializer(StrictSerializer):

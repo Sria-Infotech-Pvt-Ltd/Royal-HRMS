@@ -8601,4 +8601,7 @@ export const ODIA: Readonly<Record<string, string>> = {
   "Version restored.": "ସଂସ୍କରଣ ପୁନରୁଦ୍ଧାର ହେଲା।",
   "Restore this version? It becomes the newest version; the others are kept.": "ଏହି ସଂସ୍କରଣ ପୁନରୁଦ୍ଧାର କରିବେ? ଏହା ନୂତନତମ ସଂସ୍କରଣ ହେବ; ଅନ୍ୟଗୁଡ଼ିକ ରହିବ।",
   "You have unsaved changes in the editor. Restoring replaces them. Restore this version?": "ଏଡିଟରରେ ଆପଣଙ୍କର ସଂରକ୍ଷିତ ନ ହୋଇଥିବା ପରିବର୍ତ୍ତନ ଅଛି। ପୁନରୁଦ୍ଧାର କଲେ ସେଗୁଡ଼ିକ ବଦଳିଯିବ। ଏହି ସଂସ୍କରଣ ପୁନରୁଦ୍ଧାର କରିବେ?",
+  "The code was also emailed to {name}.": "କୋଡ୍ {name} ଙ୍କୁ ଇମେଲ୍ ମଧ୍ୟ କରାଯାଇଛି।",
+  "The email could not be sent. Give the code to {name} yourself.": "ଇମେଲ୍ ପଠାଯାଇପାରିଲା ନାହିଁ। କୋଡ୍ {name} ଙ୍କୁ ନିଜେ ଦିଅନ୍ତୁ।",
+  "{name} has no email address. Give the code to {name} yourself.": "{name} ଙ୍କର ଇମେଲ୍ ଠିକଣା ନାହିଁ। କୋଡ୍ {name} ଙ୍କୁ ନିଜେ ଦିଅନ୍ତୁ।",
 };

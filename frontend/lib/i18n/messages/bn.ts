@@ -8601,4 +8601,7 @@ export const BENGALI: Readonly<Record<string, string>> = {
   "Version restored.": "সংস্করণ পুনরুদ্ধার করা হয়েছে।",
   "Restore this version? It becomes the newest version; the others are kept.": "এই সংস্করণটি পুনরুদ্ধার করবেন? এটি নতুনতম সংস্করণ হবে; অন্যগুলো থেকে যাবে।",
   "You have unsaved changes in the editor. Restoring replaces them. Restore this version?": "এডিটরে আপনার অসংরক্ষিত পরিবর্তন আছে। পুনরুদ্ধার করলে সেগুলো বদলে যাবে। এই সংস্করণটি পুনরুদ্ধার করবেন?",
+  "The code was also emailed to {name}.": "কোডটি {name}-কে ইমেইলও করা হয়েছে।",
+  "The email could not be sent. Give the code to {name} yourself.": "ইমেইল পাঠানো যায়নি। কোডটি {name}-কে নিজে দিন।",
+  "{name} has no email address. Give the code to {name} yourself.": "{name}-এর কোনো ইমেইল ঠিকানা নেই। কোডটি {name}-কে নিজে দিন।",
 };

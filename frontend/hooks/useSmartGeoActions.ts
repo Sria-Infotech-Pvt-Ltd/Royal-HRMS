@@ -41,7 +41,7 @@ export function useSmartGeoActions(onChanged: () => void) {
 
   const openEnrollment = useCallback(async (employeeId: string, reason: string) => {
     const result = await send<SmartGeoEnrollment>(
-      () => clientApi.post(API.smartGeo.openEnrollment(employeeId), { reason }),
+      () => clientApi.post(API.smartGeo.openEnrollment(employeeId), { reason, sendEmail: true }),
       t("Could not create the phone code. Please try again."),
     );
     if (result) onChanged();

@@ -8601,4 +8601,7 @@ export const MARATHI: Readonly<Record<string, string>> = {
   "Version restored.": "आवृत्ती पुनर्संचयित केली.",
   "Restore this version? It becomes the newest version; the others are kept.": "ही आवृत्ती पुनर्संचयित करायची? ती नवीन आवृत्ती बनेल; इतर जतन राहतील.",
   "You have unsaved changes in the editor. Restoring replaces them. Restore this version?": "संपादकात तुमचे जतन न केलेले बदल आहेत. पुनर्संचयित केल्यास ते बदलतील. ही आवृत्ती पुनर्संचयित करायची?",
+  "The code was also emailed to {name}.": "कोड {name} यांना ईमेलही केला आहे.",
+  "The email could not be sent. Give the code to {name} yourself.": "ईमेल पाठवता आला नाही. कोड {name} यांना स्वतः द्या.",
+  "{name} has no email address. Give the code to {name} yourself.": "{name} यांचा ईमेल पत्ता नाही. कोड {name} यांना स्वतः द्या.",
 };

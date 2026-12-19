@@ -8601,4 +8601,7 @@ export const PUNJABI: Readonly<Record<string, string>> = {
   "Version restored.": "ਵਰਜਨ ਬਹਾਲ ਕੀਤਾ ਗਿਆ।",
   "Restore this version? It becomes the newest version; the others are kept.": "ਇਹ ਵਰਜਨ ਬਹਾਲ ਕਰਨਾ ਹੈ? ਇਹ ਨਵਾਂ ਵਰਜਨ ਬਣ ਜਾਵੇਗਾ; ਬਾਕੀ ਸੁਰੱਖਿਅਤ ਰਹਿਣਗੇ।",
   "You have unsaved changes in the editor. Restoring replaces them. Restore this version?": "ਐਡੀਟਰ ਵਿੱਚ ਤੁਹਾਡੀਆਂ ਨਾ-ਸੰਭਾਲੀਆਂ ਤਬਦੀਲੀਆਂ ਹਨ। ਬਹਾਲ ਕਰਨ ਨਾਲ ਉਹ ਬਦਲ ਜਾਣਗੀਆਂ। ਇਹ ਵਰਜਨ ਬਹਾਲ ਕਰਨਾ ਹੈ?",
+  "The code was also emailed to {name}.": "ਕੋਡ {name} ਨੂੰ ਈਮੇਲ ਵੀ ਕੀਤਾ ਗਿਆ ਹੈ।",
+  "The email could not be sent. Give the code to {name} yourself.": "ਈਮੇਲ ਭੇਜੀ ਨਹੀਂ ਜਾ ਸਕੀ। ਕੋਡ {name} ਨੂੰ ਆਪ ਦਿਓ।",
+  "{name} has no email address. Give the code to {name} yourself.": "{name} ਦਾ ਈਮੇਲ ਪਤਾ ਨਹੀਂ ਹੈ। ਕੋਡ {name} ਨੂੰ ਆਪ ਦਿਓ।",
 };

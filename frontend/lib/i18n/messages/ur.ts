@@ -8601,4 +8601,7 @@ export const URDU: Readonly<Record<string, string>> = {
   "Version restored.": "ورژن بحال ہو گیا۔",
   "Restore this version? It becomes the newest version; the others are kept.": "یہ ورژن بحال کریں؟ یہ نیا ورژن بن جائے گا؛ باقی محفوظ رہیں گے۔",
   "You have unsaved changes in the editor. Restoring replaces them. Restore this version?": "ایڈیٹر میں آپ کی غیر محفوظ تبدیلیاں ہیں۔ بحال کرنے سے وہ بدل جائیں گی۔ یہ ورژن بحال کریں؟",
+  "The code was also emailed to {name}.": "کوڈ {name} کو ای میل بھی کر دیا گیا ہے۔",
+  "The email could not be sent. Give the code to {name} yourself.": "ای میل نہیں بھیجی جا سکی۔ کوڈ {name} کو خود دیں۔",
+  "{name} has no email address. Give the code to {name} yourself.": "{name} کا ای میل پتہ نہیں ہے۔ کوڈ {name} کو خود دیں۔",
 };

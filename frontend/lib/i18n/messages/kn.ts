@@ -8601,4 +8601,7 @@ export const KANNADA: Readonly<Record<string, string>> = {
   "Version restored.": "ಆವೃತ್ತಿಯನ್ನು ಮರುಸ್ಥಾಪಿಸಲಾಗಿದೆ.",
   "Restore this version? It becomes the newest version; the others are kept.": "ಈ ಆವೃತ್ತಿಯನ್ನು ಮರುಸ್ಥಾಪಿಸಬೇಕೇ? ಇದು ಹೊಸ ಆವೃತ್ತಿಯಾಗುತ್ತದೆ; ಇತರವು ಉಳಿಯುತ್ತವೆ.",
   "You have unsaved changes in the editor. Restoring replaces them. Restore this version?": "ಸಂಪಾದಕದಲ್ಲಿ ನಿಮ್ಮ ಉಳಿಸದ ಬದಲಾವಣೆಗಳಿವೆ. ಮರುಸ್ಥಾಪಿಸಿದರೆ ಅವು ಬದಲಾಗುತ್ತವೆ. ಈ ಆವೃತ್ತಿಯನ್ನು ಮರುಸ್ಥಾಪಿಸಬೇಕೇ?",
+  "The code was also emailed to {name}.": "ಕೋಡ್ ಅನ್ನು {name} ಅವರಿಗೆ ಇಮೇಲ್ ಕೂಡ ಮಾಡಲಾಗಿದೆ.",
+  "The email could not be sent. Give the code to {name} yourself.": "ಇಮೇಲ್ ಕಳುಹಿಸಲಾಗಲಿಲ್ಲ. ಕೋಡ್ ಅನ್ನು {name} ಅವರಿಗೆ ನೀವೇ ನೀಡಿ.",
+  "{name} has no email address. Give the code to {name} yourself.": "{name} ಅವರಿಗೆ ಇಮೇಲ್ ವಿಳಾಸವಿಲ್ಲ. ಕೋಡ್ ಅನ್ನು {name} ಅವರಿಗೆ ನೀವೇ ನೀಡಿ.",
 };

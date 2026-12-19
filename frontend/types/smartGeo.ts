@@ -55,4 +55,6 @@ export interface SmartGeoEnrollment {
   /** Shown once. Never stored or logged by the screen. */
   enrollmentCode: string;
   enrollmentExpiresAt: string;
+  /** Whether the server could email the code to the employee. Absent when no email was requested. */
+  emailStatus?: "sent" | "failed" | "no_email";
 }

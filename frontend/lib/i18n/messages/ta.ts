@@ -8601,4 +8601,7 @@ export const TAMIL: Readonly<Record<string, string>> = {
   "Version restored.": "பதிப்பு மீட்டெடுக்கப்பட்டது.",
   "Restore this version? It becomes the newest version; the others are kept.": "இந்தப் பதிப்பை மீட்டெடுக்கவா? இது புதிய பதிப்பாகும்; மற்றவை அப்படியே இருக்கும்.",
   "You have unsaved changes in the editor. Restoring replaces them. Restore this version?": "எடிட்டரில் சேமிக்கப்படாத மாற்றங்கள் உள்ளன. மீட்டெடுத்தால் அவை மாற்றப்படும். இந்தப் பதிப்பை மீட்டெடுக்கவா?",
+  "The code was also emailed to {name}.": "குறியீடு {name} க்கு மின்னஞ்சலிலும் அனுப்பப்பட்டது.",
+  "The email could not be sent. Give the code to {name} yourself.": "மின்னஞ்சலை அனுப்ப முடியவில்லை. குறியீட்டை {name} இடம் நீங்களே கொடுங்கள்.",
+  "{name} has no email address. Give the code to {name} yourself.": "{name} க்கு மின்னஞ்சல் முகவரி இல்லை. குறியீட்டை {name} இடம் நீங்களே கொடுங்கள்.",
 };

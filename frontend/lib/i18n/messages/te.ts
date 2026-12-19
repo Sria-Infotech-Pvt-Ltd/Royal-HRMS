@@ -8601,4 +8601,7 @@ export const TELUGU: Readonly<Record<string, string>> = {
   "Version restored.": "వెర్షన్ పునరుద్ధరించబడింది.",
   "Restore this version? It becomes the newest version; the others are kept.": "ఈ వెర్షన్‌ను పునరుద్ధరించాలా? ఇది కొత్త వెర్షన్ అవుతుంది; మిగతావి ఉంటాయి.",
   "You have unsaved changes in the editor. Restoring replaces them. Restore this version?": "ఎడిటర్‌లో సేవ్ చేయని మార్పులు ఉన్నాయి. పునరుద్ధరిస్తే అవి మారిపోతాయి. ఈ వెర్షన్‌ను పునరుద్ధరించాలా?",
+  "The code was also emailed to {name}.": "కోడ్‌ను {name}కు ఇమెయిల్ కూడా చేశాం.",
+  "The email could not be sent. Give the code to {name} yourself.": "ఇమెయిల్ పంపలేకపోయాం. కోడ్‌ను {name}కు మీరే ఇవ్వండి.",
+  "{name} has no email address. Give the code to {name} yourself.": "{name}కు ఇమెయిల్ చిరునామా లేదు. కోడ్‌ను {name}కు మీరే ఇవ్వండి.",
 };

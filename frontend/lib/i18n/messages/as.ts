@@ -8601,4 +8601,7 @@ export const ASSAMESE: Readonly<Record<string, string>> = {
   "Version restored.": "সংস্কৰণ পুনৰুদ্ধাৰ কৰা হ'ল।",
   "Restore this version? It becomes the newest version; the others are kept.": "এই সংস্কৰণটো পুনৰুদ্ধাৰ কৰিবনে? ই নতুনতম সংস্কৰণ হ'ব; আনবোৰ থাকি যাব।",
   "You have unsaved changes in the editor. Restoring replaces them. Restore this version?": "সম্পাদকত আপোনাৰ অসংৰক্ষিত পৰিবৰ্তন আছে। পুনৰুদ্ধাৰ কৰিলে সেইবোৰ সলনি হ'ব। এই সংস্কৰণটো পুনৰুদ্ধাৰ কৰিবনে?",
+  "The code was also emailed to {name}.": "ক'ডটো {name}ক ইমেইলো কৰা হৈছে।",
+  "The email could not be sent. Give the code to {name} yourself.": "ইমেইল পঠাব পৰা নগ'ল। ক'ডটো {name}ক নিজে দিয়ক।",
+  "{name} has no email address. Give the code to {name} yourself.": "{name}ৰ ইমেইল ঠিকনা নাই। ক'ডটো {name}ক নিজে দিয়ক।",
 };

@@ -5,7 +5,7 @@ from rest_framework.views import APIView
 from apps.accounts.models import User
 from apps.auto_attendance import serializers
 from apps.auto_attendance.models import AutoCorrection, AutoDailySummary, AutoRejectedEvent, EmployeeAutoEligibility
-from apps.auto_attendance.services import admin_ops, audit, corrections, device_lifecycle
+from apps.auto_attendance.services import admin_ops, audit, corrections, device_lifecycle, enrollment_email
 from apps.auto_attendance.services.errors import AutoApiError
 from apps.auto_attendance.services.scope import can_manage, can_view_evidence, covers_employee, day_in_scope, scope_branch_id
 from apps.auto_attendance.views.base import mapped, validated
@@ -100,6 +100,12 @@ class AdminOpenEnrollmentView(AdminAPIView):
         employee = self.employee_in_scope(request, employee_id)
         data = validated(serializers.OpenEnrollmentSerializer, request.data)
         result = device_lifecycle.open_enrollment(employee, request.user, window_hours=data.get('windowHours'), reason=data.get('reason', ''), ip_address=get_client_ip(request))
+        if data.get('sendEmail'):
+            result['emailStatus'] = enrollment_email.send_enrollment_code_email(
+                employee, request.user, result['enrollmentCode'], result['enrollmentExpiresAt'],
+            )
+            audit.record(request.user, 'auto_attendance_enrollment_emailed', object_id=employee.pk,
+                         changes={'email_status': result['emailStatus']}, ip_address=get_client_ip(request))
         response = success('Enrollment opened. Share the code with the employee out of band; it is shown once.', result)
         response['Cache-Control'] = 'no-store'
         return response

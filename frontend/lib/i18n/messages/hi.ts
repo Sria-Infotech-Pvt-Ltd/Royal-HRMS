@@ -8601,4 +8601,7 @@ export const HINDI: Readonly<Record<string, string>> = {
   "Version restored.": "संस्करण पुनर्स्थापित किया गया।",
   "Restore this version? It becomes the newest version; the others are kept.": "इस संस्करण को पुनर्स्थापित करें? यह नया संस्करण बन जाएगा; बाकी सुरक्षित रहेंगे।",
   "You have unsaved changes in the editor. Restoring replaces them. Restore this version?": "एडिटर में आपके बिना सहेजे बदलाव हैं। पुनर्स्थापित करने से वे बदल जाएँगे। यह संस्करण पुनर्स्थापित करें?",
+  "The code was also emailed to {name}.": "कोड {name} को ईमेल भी किया गया है।",
+  "The email could not be sent. Give the code to {name} yourself.": "ईमेल नहीं भेजा जा सका। कोड {name} को खुद दें।",
+  "{name} has no email address. Give the code to {name} yourself.": "{name} का कोई ईमेल पता नहीं है। कोड {name} को खुद दें।",
 };

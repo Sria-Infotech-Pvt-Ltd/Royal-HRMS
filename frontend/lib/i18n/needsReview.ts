@@ -674,6 +674,9 @@ export const NEEDS_REVIEW: Record<string, { drafted: string; texts: string[] }> 
       "{enabled} of {total} people are switched on.",
       "{name}'s phone stops working for Smart Geo straight away. They need a new phone code to register again.",
       "{updated} changed, {unchanged} already as asked, {failed} could not be changed.",
+      "The code was also emailed to {name}.",
+      "The email could not be sent. Give the code to {name} yourself.",
+      "{name} has no email address. Give the code to {name} yourself.",
     ],
   },
 };
