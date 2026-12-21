@@ -7896,3 +7896,5 @@ Still open: legal review of consent v3 wording; security sign-off for head-turn-
 - Done since: internship emails attach their PDF (0240 seeds four internship letters); salary table from pay structure; "Issue letter" button on the employee drawer (issue + email, exact PDF kept in IssuedLetter, migrations 0241 table, 0242 email template `issued_letter`; needs employees.edit, salary letters also payroll.view).
 - Still to do: issue-a-letter button on the employee record.
 - Letter editor now has a History button: list of saved versions, View PDF of an old version, Restore (becomes a new version). Internship emails keep each emailed PDF in IssuedLetter (shown under "Issued before" in the Issue letter window).
+
+- 2026-12-21: New-AI merged into feature/payroll-engine and pushed to New-AI (merge 0efe0d4b, marker fix 7877a0c3). Performance now uses the preview-and-launch cycle flow; the Start appraisal action was dropped.
