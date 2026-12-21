@@ -6,6 +6,7 @@
 // breakdown rows (as before) but totals always show, including ₹0.
 
 import { additionsOutsideGross, adjustmentRows, amountPayable, earnedRows, paidDays, type AdjustmentItem, type PayslipDayBreakdown, type SavedEarnedComponent } from "@/lib/payslipLayout";
+import { excludedWeekdaysLabel } from "@/types/payroll";
 
 export interface PayslipDocData {
   cycle_start: string;
@@ -25,6 +26,8 @@ export interface PayslipDocData {
   /** LOP divisor saved with the payslip (absent on older payslips: working days). */
   salary_days_basis?: string;
   salary_days?: number;
+  /** Calendar days basis: non-payable weekdays left out of the salary days. */
+  salary_excluded_weekdays?: string[];
   /** False: the branch records LOP but does not deduct it. */
   lop_deduction_enabled?: boolean;
   pf_employee: string;
@@ -113,7 +116,10 @@ export default function PayslipDocument({
   const paApplies = paWithheld > 0 || paReleased > 0;
   const finalPay = amountPayable(slip);
   // Shown only when the LOP divisor isn't the working days (the original basis).
-  const lopBasis = slip.salary_days_basis === "calendar_days" ? `${slip.salary_days} calendar days`
+  const excludedDays = excludedWeekdaysLabel(slip.salary_excluded_weekdays);
+  const lopBasis = slip.salary_days_basis === "calendar_days" && excludedDays
+    ? `${slip.salary_days} days (calendar days excl. ${excludedDays})`
+    : slip.salary_days_basis === "calendar_days" ? `${slip.salary_days} calendar days`
     : slip.salary_days_basis === "fixed_30" ? "30 days"
       : slip.salary_days_basis === "scheduled_days" ? `${slip.salary_days} scheduled days` : "";
   // Additions/arrears: inside gross once it was recomputed (reimbursement /

@@ -5,8 +5,9 @@ import { useFetch } from "@/hooks/useFetch";
 import clientApi from "@/lib/clientApi";
 import { API } from "@/lib/api/endpoints";
 import {
-  EARNED_ROUNDING_LABELS, PF_WAGES_ON_LABELS, PRORATION_METHOD_LABELS, SALARY_DAYS_BASIS_LABELS, type BranchPayrollConfig,
-  type EarnedRounding, type PfWagesOn, type ProrationMethod, type SalaryDaysBasis, type SalaryStructureListItem,
+  EARNED_ROUNDING_LABELS, PF_WAGES_ON_LABELS, PRORATION_METHOD_LABELS, SALARY_DAYS_BASIS_LABELS, SALARY_WEEKDAYS,
+  type BranchPayrollConfig, type EarnedRounding, type PfWagesOn, type ProrationMethod, type SalaryDaysBasis,
+  type SalaryStructureListItem, type SalaryWeekday,
 } from "@/types/payroll";
 
 interface BranchOption { id: string; branch_name: string; branch_code: string; state_name: string; }
@@ -304,12 +305,47 @@ export default function BranchConfigTab() {
                 <div className="text-[13px] font-semibold" style={{ color: "var(--on-bg)" }}>Salary Days Basis</div>
                 <div style={{ maxWidth: 320 }}>
                   <select className="field-input" value={current.salary_days_basis ?? "working_days"}
-                    onChange={e => set("salary_days_basis", e.target.value as SalaryDaysBasis)}>
+                    onChange={e => {
+                      const basis = e.target.value as SalaryDaysBasis;
+                      set("salary_days_basis", basis);
+                      // Excluded weekdays belong to Calendar days only.
+                      if (basis !== "calendar_days" && (current.salary_excluded_weekdays ?? []).length) {
+                        set("salary_excluded_weekdays", []);
+                      }
+                    }}>
                     {(Object.keys(SALARY_DAYS_BASIS_LABELS) as SalaryDaysBasis[]).map(k => (
                       <option key={k} value={k}>{SALARY_DAYS_BASIS_LABELS[k]}{k === "working_days" ? " (default)" : ""}</option>
                     ))}
                   </select>
                 </div>
+                {current.salary_days_basis === "calendar_days" && (
+                  <div className="flex flex-col gap-1 mt-1">
+                    <div className="text-[13px] font-medium" style={{ color: "var(--on-bg)" }}>
+                      Weekdays excluded from salary days (non-payable)
+                    </div>
+                    <div className="flex flex-wrap gap-x-4 gap-y-1">
+                      {SALARY_WEEKDAYS.map(day => {
+                        const chosen = current.salary_excluded_weekdays ?? [];
+                        const on = chosen.includes(day);
+                        return (
+                          <label key={day} className="flex items-center gap-1.5 text-[13px]" style={{ color: "var(--on-bg)" }}>
+                            <input type="checkbox" checked={on}
+                              disabled={!on && chosen.length >= SALARY_WEEKDAYS.length - 1}
+                              onChange={e => set("salary_excluded_weekdays", SALARY_WEEKDAYS.filter(d =>
+                                d === day ? e.target.checked : chosen.includes(d)) as SalaryWeekday[])} />
+                            {day[0].toUpperCase() + day.slice(1)}
+                          </label>
+                        );
+                      })}
+                    </div>
+                    <div className="text-[11px]" style={{ color: "var(--on-variant)" }}>
+                      Leave empty to count every calendar day (current method). Ticked weekdays are left out of the
+                      salary days of each payroll period and are not paid or deducted as LOP; every other day,
+                      including paid weekly offs and holidays, stays paid. Example — Sunday ticked: November 2026 =
+                      30 − 5 Sundays = 25 salary days. Weekly-off assignments and attendance are not changed.
+                    </div>
+                  </div>
+                )}
                 <label className="flex items-center gap-2 text-[13px] mt-1" style={{ color: "var(--on-bg)" }}>
                   <input type="checkbox" checked={current.lop_deduction_enabled ?? true}
                     onChange={e => set("lop_deduction_enabled", e.target.checked)} />

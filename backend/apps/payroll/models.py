@@ -394,6 +394,16 @@ class BranchPayrollConfig(models.Model):
         max_length=15, choices=SALARY_DAYS_BASIS_CHOICES, default=SALARY_DAYS_WORKING,
         help_text='Divisor of the per-day salary for LOP. Working days keeps the original calculation.',
     )
+    # Calendar days only: non-payable weekdays, taken out of the salary days of each
+    # payroll period (e.g. Sunday: Nov 2026 = 30 - 5 = 25, Dec 2026 = 31 - 4 = 27).
+    # Every other day — a paid weekly off such as Saturday, holidays — stays inside, paid.
+    # Empty (the default) = every calendar day, exactly as before. Payroll only: weekly-off
+    # assignments, attendance and leave are not changed by it.
+    WEEKDAYS = ('monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday')
+    salary_excluded_weekdays = models.JSONField(
+        default=list, blank=True,
+        help_text='Calendar days basis: weekdays excluded from the salary days (non-payable), e.g. ["sunday"].',
+    )
     # Off: LOP days (absence, unpaid leave, late marks) are still recorded and
     # shown, but no salary is deducted for them. Employment-period proration
     # (joining / last working day) is not LOP and always applies.
@@ -452,6 +462,12 @@ class BranchPayrollConfig(models.Model):
 
     def __str__(self):
         return f'BranchPayrollConfig – {self.branch.branch_name}'
+
+    def excluded_weekdays(self) -> frozenset:
+        """Non-payable weekdays in force: only under Calendar days, valid names only."""
+        if (self.salary_days_basis or self.SALARY_DAYS_WORKING) != self.SALARY_DAYS_CALENDAR:
+            return frozenset()
+        return frozenset(d for d in (self.salary_excluded_weekdays or []) if d in self.WEEKDAYS)
 
 
 class EmployeeSalaryConfig(models.Model):

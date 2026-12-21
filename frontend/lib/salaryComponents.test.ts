@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { blankComponent, compareRows, messageArea, quickCheck, toInputs } from "./salaryComponents";
-import type { SalaryComponentInput, SalaryPreviewRow } from "@/types/payroll";
+import { excludedWeekdaysLabel, type SalaryComponentInput, type SalaryPreviewRow } from "@/types/payroll";
 
 const row = (over: Partial<SalaryComponentInput> = {}): SalaryComponentInput => ({
   source_component: "tmpl-1", name: "Basic", component_type: "earning", calculation_type: "percentage_of_ctc",
@@ -64,5 +64,15 @@ describe("messageArea", () => {
     expect(messageArea("No Basic component: Basic, PF on Basic and every % of Basic component will be 0.")).toBe("summary");
     expect(messageArea('"HRA" appears more than once.')).toBe("components");
     expect(messageArea("A component is a % of Basic, but there is no enabled Basic component.")).toBe("components");
+  });
+});
+
+describe("excludedWeekdaysLabel", () => {
+  it("lists the non-payable weekdays in week order", () => {
+    expect(excludedWeekdaysLabel(["sunday"])).toBe("Sunday");
+    expect(excludedWeekdaysLabel(["sunday", "saturday"])).toBe("Saturday, Sunday");
+    expect(excludedWeekdaysLabel([])).toBe("");
+    expect(excludedWeekdaysLabel(undefined)).toBe("");
+    expect(excludedWeekdaysLabel(["funday"])).toBe("");
   });
 });

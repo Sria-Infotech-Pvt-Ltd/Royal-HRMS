@@ -508,6 +508,13 @@ def _earned(p, name):
     return None if not p.earned_components else _ZERO
 
 
+def _days_basis_label(p) -> str:
+    """Salary Days Basis as computed, with the non-payable weekdays when any (e.g. "Calendar days excl. Sunday")."""
+    label = _DAYS_BASIS_LABELS.get(payslip_salary_days(p)[0], '')
+    excluded = (p.identity_snapshot or {}).get('salary_excluded_weekdays') or []
+    return f"{label} excl. {', '.join(d.title() for d in excluded)}" if label and excluded else label
+
+
 def register_columns(payslips) -> list:
     """(group, header, kind, getter) for every column; kind: text / days / money."""
     def ident(key):
@@ -539,7 +546,7 @@ def register_columns(payslips) -> list:
         # outside employment and LOP — see payslip_day_breakdown.
         ('Attendance', 'Paid Days', 'days', lambda p: Decimal(payslip_day_breakdown(p)['paid_days'])),
         # The LOP divisor saved with the payslip (Salary Days Basis when computed).
-        ('Attendance', 'Salary Days Basis', 'text', lambda p: _DAYS_BASIS_LABELS.get(payslip_salary_days(p)[0], '')),
+        ('Attendance', 'Salary Days Basis', 'text', _days_basis_label),
         ('Attendance', 'Salary Days (LOP divisor)', 'days', lambda p: Decimal(payslip_salary_days(p)[1] or 0)),
         ('Attendance', 'LOP Deducted', 'text', lambda p: 'Yes' if payslip_lop_deducted(p) else 'No (branch setting)'),
         ('Attendance', 'Not Employed Days', 'days', lambda p: Decimal(payslip_day_breakdown(p)['not_employed_days'])),
@@ -1044,7 +1051,10 @@ def _standard_story(slip, header, company):
     lop_days = _num(slip.get('lop_days'))
     lop_amt = _num(slip.get('lop_deduction'))
     basis = slip.get('salary_days_basis')
-    lop_basis = (f"{slip.get('salary_days')} calendar days" if basis == 'calendar_days'
+    excluded = slip.get('salary_excluded_weekdays') or []
+    lop_basis = (f"{slip.get('salary_days')} days (calendar days excl. {', '.join(d.title() for d in excluded)})"
+                 if basis == 'calendar_days' and excluded
+                 else f"{slip.get('salary_days')} calendar days" if basis == 'calendar_days'
                  else '30 days' if basis == 'fixed_30'
                  else f"{slip.get('salary_days')} scheduled days" if basis == 'scheduled_days' else '')
     saved = _earned_rows(slip)

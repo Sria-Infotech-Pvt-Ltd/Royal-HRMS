@@ -251,3 +251,180 @@ class PerformanceAllowanceRoleTests(ScheduledDaysFixture):
         p, q = self.slip(cycle, e), self.slip(cycle, f)
         for field in ('earned_gross', 'gross_earnings', 'pf_employee', 'pt_deduction', 'net_pay'):
             self.assertEqual(getattr(p, field), getattr(q, field), field)
+
+
+CALENDAR = BranchPayrollConfig.SALARY_DAYS_CALENDAR
+DEC = (date(2026, 12, 1), date(2026, 12, 31))
+
+
+class NonPayableWeekdaysTests(ScheduledDaysFixture):
+    """Calendar days with non-payable weekdays (payroll 0029): Saturday a paid weekly off,
+    Sunday excluded — salary days = the period's days less its Sundays. The employees keep a
+    Saturday + Sunday weekly-off assignment; it is not changed."""
+
+    def setUp(self):
+        super().setUp()
+        self.sat_sun = WeeklyDayPolicy.objects.create(name='Sat-Sun off', policy_code='NPSATSUN')   # Sat + Sun off
+        self.sat_sun.saturday = 'off'
+        self.sat_sun.save()
+
+    def excl(self, days=('sunday',), branch=None, rounding=BranchPayrollConfig.ROUND_UP):
+        branch = branch or self.it_branch
+        BranchPayrollConfig.objects.filter(branch=branch).update(salary_days_basis=CALENDAR,
+                                                                 salary_excluded_weekdays=list(days))
+        self.component_wise(branch, rounding)
+
+    def five_day(self, ref, **kw):
+        e = self.it_employee(ref, **kw)
+        EmployeeWeeklyOffAssignment.objects.create(employee=e, policy=self.sat_sun, effective_from=date(2026, 1, 1))
+        cache.clear()
+        return e
+
+    def weekend_off(self, start, end, statuses=None, skip=()):
+        """Saturdays and Sundays without a record (weekly offs), the rest present unless given."""
+        out, d = {}, start
+        while d <= end:
+            if d.weekday() < 5 and d not in skip:
+                out[d] = (statuses or {}).get(d, 'present')
+            d = date.fromordinal(d.toordinal() + 1)
+        return out
+
+    def record(self, e, span, statuses=None, skip=()):
+        from apps.attendance.models import AttendanceRecord
+        days = self.weekend_off(*span, statuses=statuses, skip=skip)
+        days.update({d: s for d, s in (statuses or {}).items() if d.weekday() >= 5})
+        AttendanceRecord.objects.bulk_create([AttendanceRecord(employee=e, date=d, status=s) for d, s in days.items()])
+
+    def test_salary_days_per_period_less_sundays(self):
+        self.excl()
+        e = self.five_day('NP-LEN')
+        for span, month_days in ((NOV, 25), (DEC, 27), (OCT, 27), (FEB, 24)):
+            self.record(e, span)
+            p = self.slip(self.process(span, self.it_branch), e)
+            self.assertEqual(self.days(p), (D(month_days), D('0'), D(month_days), D(month_days)), span)
+            self.assertEqual(p.identity_snapshot['salary_excluded_weekdays'], ['sunday'])
+            self.assertEqual(p.earned_gross, sum(IT_GRADE.values(), D('0')))
+            self.reconciles(p)
+
+    def test_paid_saturdays_are_no_gap_and_no_lop(self):
+        self.excl()
+        e = self.five_day('NP-SAT')
+        # No record on any Saturday / Sunday; one absence typed on Saturday 7 Nov.
+        self.record(e, NOV, statuses={date(2026, 11, 7): 'absent'})
+        cycle = self.period(*NOV, branch=self.it_branch, status=PayrollCycle.STATUS_ATTENDANCE_PENDING)
+        self.assertEqual(gate.snapshot(cycle)['gaps'], [])                 # Saturdays are weekly offs
+        PayrollCycle.objects.filter(pk=cycle.pk).update(status=PayrollCycle.STATUS_ATTENDANCE_APPROVED)
+        process_payroll_cycle(PayrollCycle.objects.get(pk=cycle.pk))
+        p = self.slip(cycle, e)
+        self.assertEqual((self.days(p), p.lop_days), ((D('25'), D('0'), D('25'), D('25')), D('0')))
+        self.assertEqual(p.identity_snapshot['off_day_absences_not_deducted'], ['2026-11-07'])
+        self.assertEarned(p, 25, 25)
+
+    def test_sunday_is_never_deducted_again_as_lop(self):
+        self.excl()
+        e = self.five_day('NP-SUN')
+        self.record(e, NOV, statuses={date(2026, 11, 15): 'absent', date(2026, 11, 3): 'absent'})
+        p = self.slip(self.process(NOV, self.it_branch), e)
+        self.assertEqual((self.days(p)[0], p.lop_days), (D('25'), D('1')))   # only 3 Nov
+        self.assertEarned(p, 24, 25)
+
+    def test_sandwich_leave_keeps_the_policy_without_deducting_sunday(self):
+        from apps.hrms.models import LeavePolicy
+        LeavePolicy.objects.update_or_create(leave_type='lwp', defaults={'is_active': True, 'sandwich_leave_enabled': True})
+        cache.clear()
+        self.excl()
+        e = self.five_day('NP-SANDWICH')
+        self.record(e, NOV, skip=(date(2026, 11, 6), date(2026, 11, 9)))
+        self.leave(e, date(2026, 11, 6), date(2026, 11, 9))                  # Fri-Mon unpaid, sandwich on
+        p = self.slip(self.process(NOV, self.it_branch), e)
+        # Fri, Sat (paid weekly off, counted by the sandwich rule), Mon — not Sun 8 Nov.
+        self.assertEqual((self.days(p), p.lop_days), ((D('25'), D('0'), D('25'), D('22')), D('3')))
+        self.assertEarned(p, 22, 25)
+
+    def test_payroll_days_override_and_recompute(self):
+        self.excl()
+        e = self.five_day('NP-NCP')
+        self.record(e, NOV)
+        cycle = self.period(*NOV, branch=self.it_branch, status=PayrollCycle.STATUS_ATTENDANCE_PENDING)
+        rows = {r['employee_id']: r for r in self.api.get(self.days_url(cycle)).data['data']['results']}
+        self.assertEqual((rows['NP-NCP']['salary_days_basis'], rows['NP-NCP']['eligible_days']), (CALENDAR, '25'))
+        resp = self.api.put(self.days_url(cycle, e), {'pay_days': '22', 'reason': REASON}, format='json')
+        self.assertEqual(resp.status_code, 200, resp.data)
+        for _ in range(2):                                                    # process, then Recompute
+            PayrollCycle.objects.filter(pk=cycle.pk).update(status=PayrollCycle.STATUS_ATTENDANCE_APPROVED)
+            process_payroll_cycle(PayrollCycle.objects.get(pk=cycle.pk))
+            p = self.slip(cycle, e)
+            self.assertEqual((self.days(p), p.lop_days), ((D('25'), D('0'), D('25'), D('22')), D('3')))
+            self.assertEarned(p, 22, 25)
+
+    def test_joining_and_leaving_mid_month(self):
+        self.excl()
+        j = self.five_day('NP-DOJ', doj=date(2026, 11, 11))
+        self.record(j, (date(2026, 11, 11), NOV[1]))
+        lv = self.five_day('NP-LWD')
+        self.record(lv, (NOV[0], date(2026, 11, 20)))
+        self.separate(lv, date(2026, 11, 20))
+        cycle = self.process(NOV, self.it_branch)
+        # 1-10 Nov: 10 days - 2 Sundays = 8; 21-30 Nov: 10 days - 2 Sundays = 8.
+        self.assertEqual(self.days(self.slip(cycle, j)), (D('25'), D('8'), D('17'), D('17')))
+        self.assertEqual(self.days(self.slip(cycle, lv)), (D('25'), D('8'), D('17'), D('17')))
+
+    def test_calendar_without_exclusions_is_unchanged(self):
+        BranchPayrollConfig.objects.filter(branch=self.it_branch).update(salary_days_basis=CALENDAR)
+        self.component_wise(self.it_branch, BranchPayrollConfig.ROUND_UP)
+        e = self.five_day('NP-SURAT')
+        self.record(e, NOV)
+        p = self.slip(self.process(NOV, self.it_branch), e)
+        self.assertEqual(self.days(p)[0], D('30'))
+        self.assertNotIn('salary_excluded_weekdays', p.identity_snapshot)
+
+    def test_excluded_weekdays_need_the_calendar_basis(self):
+        # Stored on another basis (only possible outside the API): ignored.
+        BranchPayrollConfig.objects.filter(branch=self.it_branch).update(salary_days_basis=SCHEDULED,
+                                                                         salary_excluded_weekdays=['sunday'])
+        e = self.five_day('NP-SCHED')
+        self.record(e, NOV)
+        p = self.slip(self.process(NOV, self.it_branch), e)
+        self.assertEqual(self.days(p)[0], D('21'))                          # scheduled: Sat + Sun out
+
+    def test_original_rules_cycle(self):
+        self.excl()
+        self.rules_from(date(2026, 12, 1))                                  # November before the new rules
+        e = self.five_day('NP-OLD')
+        self.record(e, NOV, statuses={date(2026, 11, 15): 'absent', date(2026, 11, 3): 'absent'})
+        p = self.slip(self.process(NOV, self.it_branch), e)
+        self.assertEqual((p.identity_snapshot['salary_days'], p.lop_days), (25, D('1')))
+
+    def test_config_api_validation_audit_and_recompute_notice(self):
+        from django.urls import reverse
+        from apps.accounts.models import AuditLog
+        cfg = BranchPayrollConfig.objects.get(branch=self.it_branch)
+        url = reverse('branch-config-detail', args=[cfg.pk])
+        for body, field in (({'salary_excluded_weekdays': ['sunday']}, 'working basis'),
+                            ({'salary_days_basis': CALENDAR, 'salary_excluded_weekdays': ['funday']}, 'unknown'),
+                            ({'salary_days_basis': CALENDAR, 'salary_excluded_weekdays': list(BranchPayrollConfig.WEEKDAYS)},
+                             'all seven')):
+            with self.subTest(field):
+                self.assertEqual(self.api.put(url, body, format='json').status_code, 400)
+        e = self.five_day('NP-API')
+        self.record(e, NOV)
+        BranchPayrollConfig.objects.filter(pk=cfg.pk).update(salary_days_basis=CALENDAR)
+        cycle = self.process(NOV, self.it_branch)                            # computed with 30 days
+        resp = self.api.put(url, {'salary_excluded_weekdays': ['Sunday', 'sunday']}, format='json')
+        self.assertEqual(resp.status_code, 200, resp.data)
+        self.assertEqual(resp.data['data']['salary_excluded_weekdays'], ['sunday'])
+        self.assertEqual([r['id'] for r in resp.data['data']['recompute_cycles']], [str(cycle.pk)])
+        log = AuditLog.objects.filter(action='payroll_branch_config_updated').latest('created_at')
+        self.assertEqual(log.changes['salary_excluded_weekdays'], {'from': [], 'to': ['sunday']})
+        issues = self.api.get(reverse('payroll-cycle-eligible-employees', args=[cycle.pk])).data['data']['salary_issues']
+        self.assertEqual({i['reason'] for i in issues if i['employee_id'] == 'NP-API'}, {'days_basis_changed'})
+
+    def test_payslip_serializer_and_register_label(self):
+        from apps.payroll.serializers import EmployeePayslipSerializer
+        from apps.payroll.views.ecr import _days_basis_label
+        self.excl()
+        e = self.five_day('NP-LABEL')
+        self.record(e, NOV)
+        p = self.slip(self.process(NOV, self.it_branch), e)
+        self.assertEqual(EmployeePayslipSerializer(p).data['salary_excluded_weekdays'], ['sunday'])
+        self.assertEqual(_days_basis_label(p), 'Calendar days excl. Sunday')

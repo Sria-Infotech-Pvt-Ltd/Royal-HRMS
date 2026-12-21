@@ -628,23 +628,39 @@ class PayrollDays:
             working = self._scheduled(emp, start, end)
         basis = getattr(branch_config, 'salary_days_basis', '') or BranchPayrollConfig.SALARY_DAYS_WORKING
         scheduled_basis = basis == BranchPayrollConfig.SALARY_DAYS_SCHEDULED
+        # Calendar days with non-payable weekdays (e.g. Sunday): those days are outside the
+        # salary days, so nothing on them is deducted again as LOP.
+        excluded = excluded_weekdays(branch_config)
         att, off_day_absences = {}, []
         for d, s in inside.items():
             if s not in (AttendanceRecord.STATUS_ABSENT, AttendanceRecord.STATUS_HALF_DAY):
                 continue
-            if scheduled_basis and self.is_off(emp, d):
-                # Scheduled basis: a weekly off / holiday is outside the working schedule,
-                # so an absence recorded on it is not attendance LOP (listed for review;
-                # leave LOP still follows the leave policy, HR can enter Payroll Days).
+            if excluded and _weekday(d) in excluded:
+                continue
+            if (scheduled_basis or excluded) and self.is_off(emp, d):
+                # Scheduled basis / paid weekly offs: a weekly off / holiday is outside the
+                # working schedule, so an absence recorded on it is not attendance LOP (listed
+                # for review; leave LOP still follows the leave policy, HR can enter Payroll Days).
                 off_day_absences.append(d.isoformat())
                 continue
             att[d] = Decimal('1') if s == AttendanceRecord.STATUS_ABSENT else Decimal('0.5')
-        leave = {d: w for d, w in self.leave_lop(emp).items() if start <= d <= end}
+        # Leave LOP keeps the leave policy (sandwich, weekly offs, holidays) on payable days;
+        # a non-payable weekday is not in the salary days, so it is never deducted.
+        leave = {d: w for d, w in self.leave_lop(emp).items()
+                 if start <= d <= end and not (excluded and _weekday(d) in excluded)}
         lop = sum((max(att.get(d, Decimal('0')), leave.get(d, Decimal('0'))) for d in set(att) | set(leave)), Decimal('0'))
-        late = late_mark_lop_days([d for d in late_dates if start <= d <= end], late_rules)
+        late = late_mark_lop_days([d for d in late_dates if start <= d <= end
+                                   and not (excluded and _weekday(d) in excluded)], late_rules)
         cycle_days = (c.cycle_end - c.cycle_start).days + 1
         outside = cycle_days - ((end - start).days + 1)
-        if basis == BranchPayrollConfig.SALARY_DAYS_CALENDAR:
+        if basis == BranchPayrollConfig.SALARY_DAYS_CALENDAR and excluded:
+            # Salary days = the cycle's days less its non-payable weekdays (per period, never
+            # a fixed number); not employed = such payable days outside the employment period.
+            from datetime import timedelta
+            salary_days = payable_days(c.cycle_start, c.cycle_end, excluded)
+            not_employed = (payable_days(c.cycle_start, start - timedelta(days=1), excluded)
+                            + payable_days(end + timedelta(days=1), c.cycle_end, excluded))
+        elif basis == BranchPayrollConfig.SALARY_DAYS_CALENDAR:
             salary_days, not_employed = cycle_days, outside
         elif basis == BranchPayrollConfig.SALARY_DAYS_FIXED_30:
             # Employed calendar days are paid, at most 30; the whole cycle is 30 of 30
@@ -678,7 +694,9 @@ class PayrollDays:
                 'leave_lop_days': str(sum(leave.values(), Decimal('0'))), 'late_lop_days': str(late),
                 'day_counts': attendance_day_counts(inside, start, end, weekly_off=lambda d: self.weekly_off(emp, d),
                                                     holidays=self.holidays(emp.branch), leave_lop=leave),
-                **({'off_day_absences_not_deducted': off_day_absences} if scheduled_basis else {}),
+                **({'off_day_absences_not_deducted': off_day_absences} if (scheduled_basis or excluded) else {}),
+                **({'salary_excluded_weekdays': [w for w in BranchPayrollConfig.WEEKDAYS if w in excluded]}
+                   if basis == BranchPayrollConfig.SALARY_DAYS_CALENDAR and excluded else {}),
             },
         }
 
@@ -783,16 +801,26 @@ class CycleAttendance:
             d = self.payroll_days.days_for(employee, branch_config, statuses,
                                            self.late_dates.get(employee.id, ()), self.late_mark_rules)
             return {**d, 'snapshot': dict(d['snapshot'])}
-        late_lop = late_mark_lop_days(self.late_dates.get(employee.id, ()), self.late_mark_rules)
+        excluded = excluded_weekdays(branch_config)
+        late_dates = [d for d in self.late_dates.get(employee.id, ()) if not (excluded and _weekday(d) in excluded)]
+        late_lop = late_mark_lop_days(late_dates, self.late_mark_rules)
         lop = Decimal(self.absent.get(employee.id, 0)) + Decimal(self.half.get(employee.id, 0)) * Decimal('0.5') + late_lop
+        if excluded:
+            # Non-payable weekdays are outside the salary days: an absence on one is not LOP.
+            for d, s in statuses.items():
+                if _weekday(d) in excluded:
+                    lop -= (Decimal('1') if s == AttendanceRecord.STATUS_ABSENT
+                            else Decimal('0.5') if s == AttendanceRecord.STATUS_HALF_DAY else Decimal('0'))
         # Actual working days from attendance records; else PayrollSettings.default_working_days_per_month.
         working = self.working.get(employee.id) or self.default_working_days
         # The employee's branch decides the LOP divisor — the same in branch and
         # company-wide runs, whoever processes them.
         basis, salary_days = salary_days_for(branch_config, cycle, working)
+        snapshot = {'day_counts': attendance_day_counts(statuses, cycle.cycle_start, cycle.cycle_end)}
+        if basis == BranchPayrollConfig.SALARY_DAYS_CALENDAR and excluded:
+            snapshot['salary_excluded_weekdays'] = [w for w in BranchPayrollConfig.WEEKDAYS if w in excluded]
         return {'working_days': working, 'lop_days': lop, 'salary_days_basis': basis, 'salary_days': salary_days,
-                'not_employed_days': None,
-                'snapshot': {'day_counts': attendance_day_counts(statuses, cycle.cycle_start, cycle.cycle_end)}}
+                'not_employed_days': None, 'snapshot': snapshot}
 
 
 def _run_payroll_processing(cycle: PayrollCycle, selected_employee_codes=None) -> dict:
@@ -1018,6 +1046,29 @@ def _run_payroll_processing(cycle: PayrollCycle, selected_employee_codes=None) -
 _NON_WORKING_STATUSES = frozenset({AttendanceRecord.STATUS_WEEKLY_OFF, AttendanceRecord.STATUS_HOLIDAY})
 
 
+def excluded_weekdays(branch_config) -> frozenset:
+    """Non-payable weekdays of the branch (Calendar days basis only); empty = none."""
+    return branch_config.excluded_weekdays() if branch_config is not None else frozenset()
+
+
+def _weekday(d) -> str:
+    return BranchPayrollConfig.WEEKDAYS[d.weekday()]
+
+
+def payable_days(start, end, excluded) -> int:
+    """Days from start to end (inclusive) that are not a non-payable weekday."""
+    from datetime import timedelta
+    if end < start:
+        return 0
+    if not excluded:
+        return (end - start).days + 1
+    n, d = 0, start
+    while d <= end:
+        n += _weekday(d) not in excluded
+        d += timedelta(days=1)
+    return n
+
+
 def salary_days_for(branch_config, cycle, working_days) -> tuple:
     """(basis, divisor) of the per-day salary for LOP under the branch's Salary
     Days Basis: working days (original, the default), the days in the payroll
@@ -1026,7 +1077,8 @@ def salary_days_for(branch_config, cycle, working_days) -> tuple:
     (PayrollDays) and falls back to working days here."""
     basis = getattr(branch_config, 'salary_days_basis', '') or BranchPayrollConfig.SALARY_DAYS_WORKING
     if basis == BranchPayrollConfig.SALARY_DAYS_CALENDAR:
-        return basis, (cycle.cycle_end - cycle.cycle_start).days + 1
+        # Less the branch's non-payable weekdays, if any (empty = every calendar day).
+        return basis, payable_days(cycle.cycle_start, cycle.cycle_end, excluded_weekdays(branch_config))
     if basis == BranchPayrollConfig.SALARY_DAYS_FIXED_30:
         return basis, 30
     return BranchPayrollConfig.SALARY_DAYS_WORKING, working_days
@@ -1932,11 +1984,18 @@ def _salary_issues(cycle: PayrollCycle, employees) -> list:
     changed = _salary_changed(cycle, employees, applicable, payslips)
     working = BranchPayrollConfig.SALARY_DAYS_WORKING
     gross, no_round = BranchPayrollConfig.PRORATION_GROSS_LOP, BranchPayrollConfig.ROUND_NONE
-    basis_now = {name: (basis or working, lop is not False, method or gross, rounding or no_round)
-                 for name, basis, lop, method, rounding in BranchPayrollConfig.objects.filter(
+    calendar = BranchPayrollConfig.SALARY_DAYS_CALENDAR
+
+    def _excluded(basis, days):
+        # Non-payable weekdays count only under Calendar days (see BranchPayrollConfig.excluded_weekdays).
+        return tuple(w for w in BranchPayrollConfig.WEEKDAYS if w in (days or [])) if basis == calendar else ()
+
+    basis_now = {name: (basis or working, lop is not False, method or gross, rounding or no_round,
+                        _excluded(basis, excluded))
+                 for name, basis, lop, method, rounding, excluded in BranchPayrollConfig.objects.filter(
         branch__branch_name__in={e.branch for e in employees if e.id in with_payslip},
     ).values_list('branch__branch_name', 'salary_days_basis', 'lop_deduction_enabled', 'proration_method',
-                  'earned_rounding')} if with_payslip else {}
+                  'earned_rounding', 'salary_excluded_weekdays')} if with_payslip else {}
     later_start: dict = {}
     for emp_id, eff in (EmployeeSalaryConfig.objects
                         .filter(employee_id__in=ids, is_active=True, effective_from__gt=cycle.cycle_end)
@@ -1953,8 +2012,9 @@ def _salary_issues(cycle: PayrollCycle, employees) -> list:
         if cfg is not None and e.id in with_payslip:
             snap = payslips[e.id]['identity_snapshot'] or {}
             used = (snap.get('salary_days_basis') or working, snap.get('lop_deduction_enabled', True) is not False,
-                    snap.get('proration_method') or gross, snap.get('earned_rounding') or no_round)
-            if used != basis_now.get(e.branch, (working, True, gross, no_round)):
+                    snap.get('proration_method') or gross, snap.get('earned_rounding') or no_round,
+                    _excluded(snap.get('salary_days_basis'), snap.get('salary_excluded_weekdays')))
+            if used != basis_now.get(e.branch, (working, True, gross, no_round, ())):
                 issues.append({'id': str(e.id), 'employee_id': e.employee_id or '', 'full_name': e.full_name or '',
                                'effective_from': None, 'reason': 'days_basis_changed'})
                 continue

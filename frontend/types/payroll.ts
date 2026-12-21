@@ -10,6 +10,16 @@ export const SALARY_DAYS_BASIS_LABELS: Record<SalaryDaysBasis, string> = {
   scheduled_days: "Scheduled working days",
 };
 
+/** Weekdays a branch can exclude from its Calendar days salary days (non-payable), in week order. */
+export const SALARY_WEEKDAYS = ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"] as const;
+export type SalaryWeekday = (typeof SALARY_WEEKDAYS)[number];
+
+/** "Saturday, Sunday" — the excluded weekdays as saved, in week order; "" when none. */
+export function excludedWeekdaysLabel(days: readonly string[] | null | undefined): string {
+  const set = new Set(days ?? []);
+  return SALARY_WEEKDAYS.filter(d => set.has(d)).map(d => d[0].toUpperCase() + d.slice(1)).join(", ");
+}
+
 /** How LOP / days outside employment reduce salary (Branch Config). */
 export type ProrationMethod = "gross_lop" | "component_earned";
 export const PRORATION_METHOD_LABELS: Record<ProrationMethod, string> = {
@@ -177,6 +187,8 @@ export interface BranchPayrollConfig {
   /** Client / principal employer printed on this branch's wage slips. */
   principal_employer_name: string;
   salary_days_basis: SalaryDaysBasis;
+  /** Calendar days only: non-payable weekdays left out of the salary days (empty = every day). */
+  salary_excluded_weekdays?: SalaryWeekday[];
   /** Off: LOP is recorded and shown but not deducted from salary. */
   lop_deduction_enabled: boolean;
   proration_method?: ProrationMethod;

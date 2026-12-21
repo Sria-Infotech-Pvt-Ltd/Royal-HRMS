@@ -255,6 +255,7 @@ class BranchPayrollConfigSerializer(serializers.ModelSerializer):
             'payslip_template',
             'principal_employer_name',
             'salary_days_basis',
+            'salary_excluded_weekdays',
             'lop_deduction_enabled',
             'proration_method',
             'earned_rounding',
@@ -268,6 +269,30 @@ class BranchPayrollConfigSerializer(serializers.ModelSerializer):
 
     def validate_principal_employer_name(self, value):
         return ' '.join((value or '').split())
+
+    def validate_salary_excluded_weekdays(self, value):
+        """Weekday names, each once, in week order; at least one day must stay payable."""
+        if value in (None, ''):
+            return []
+        if not isinstance(value, list):
+            raise serializers.ValidationError('Select the excluded weekdays as a list.')
+        days = [str(v).strip().lower() for v in value]
+        unknown = [d for d in days if d not in BranchPayrollConfig.WEEKDAYS]
+        if unknown:
+            raise serializers.ValidationError(f'Unknown weekday: {unknown[0]}.')
+        days = [d for d in BranchPayrollConfig.WEEKDAYS if d in set(days)]
+        if len(days) == len(BranchPayrollConfig.WEEKDAYS):
+            raise serializers.ValidationError('At least one weekday must remain in the salary days.')
+        return days
+
+    def validate(self, attrs):
+        attrs = super().validate(attrs)
+        basis = attrs.get('salary_days_basis', getattr(self.instance, 'salary_days_basis', None))
+        excluded = attrs.get('salary_excluded_weekdays', getattr(self.instance, 'salary_excluded_weekdays', None))
+        if excluded and basis != BranchPayrollConfig.SALARY_DAYS_CALENDAR:
+            raise serializers.ValidationError({'salary_excluded_weekdays':
+                'Excluded weekdays apply only to the Calendar days basis. Clear them or choose Calendar days.'})
+        return attrs
 
 
 class EmployeeSalaryComponentSerializer(serializers.ModelSerializer):
@@ -437,6 +462,8 @@ class EmployeePayslipSerializer(serializers.ModelSerializer):
     # Salary Days Basis and LOP divisor saved when the payslip was computed.
     salary_days_basis = serializers.SerializerMethodField()
     salary_days = serializers.SerializerMethodField()
+    # Non-payable weekdays left out of the salary days (Calendar days basis), saved with the payslip.
+    salary_excluded_weekdays = serializers.SerializerMethodField()
     lop_deduction_enabled = serializers.SerializerMethodField()
     day_breakdown = serializers.SerializerMethodField()
     # What is paid: Final Payable, or Net Pay on payslips from before it existed.
@@ -481,6 +508,7 @@ class EmployeePayslipSerializer(serializers.ModelSerializer):
             'payslip_template',
             'salary_days_basis',
             'salary_days',
+            'salary_excluded_weekdays',
             'lop_deduction_enabled',
             'day_breakdown',
             'uan_display',
@@ -584,6 +612,9 @@ class EmployeePayslipSerializer(serializers.ModelSerializer):
     def get_salary_days(self, obj):
         from apps.payroll.views.cycles import payslip_salary_days
         return payslip_salary_days(obj)[1]
+
+    def get_salary_excluded_weekdays(self, obj):
+        return list((obj.identity_snapshot or {}).get('salary_excluded_weekdays') or [])
 
     def get_payslip_pdf(self, obj):
         return None if obj.status == EmployeePayslip.STATUS_DRAFT else f'/payroll/payslips/{obj.pk}/pdf/'
