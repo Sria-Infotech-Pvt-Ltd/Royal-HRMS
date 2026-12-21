@@ -3,7 +3,7 @@ from rest_framework.views import exception_handler
 from rest_framework.response import Response
 from rest_framework import status
 from django.core.exceptions import ValidationError as DjangoValidationError
-from django.db.utils import IntegrityError, OperationalError as DBOperationalError
+from django.db.utils import IntegrityError, InterfaceError as DBInterfaceError, OperationalError as DBOperationalError
 from django.http import Http404, JsonResponse
 from django.views.defaults import page_not_found
 
@@ -83,7 +83,9 @@ def custom_exception_handler(exc, context):
             'data': {},
         }, status=status.HTTP_400_BAD_REQUEST)
 
-    if isinstance(exc, DBOperationalError):
+    # OperationalError: the server refused or dropped us (out of connections, restarting). InterfaceError: the connection
+    # was already closed when used ("connection already closed"). Both are passing outages, not a fault in the request.
+    if isinstance(exc, (DBOperationalError, DBInterfaceError)):
         view = context.get('view')
         logger.error(
             'Database unavailable in %s: %s',

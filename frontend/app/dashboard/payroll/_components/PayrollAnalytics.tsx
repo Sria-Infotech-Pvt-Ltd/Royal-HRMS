@@ -45,7 +45,7 @@ const STATUS_LABEL: Record<string, string> = {
   closed:              "Closed",
   draft:               "Draft",
   attendance_pending:  "Pending Approval",
-  attendance_approved: "Approved",
+  attendance_approved: "Ready to Calculate",
   processing:          "Processing",
   payslips_generated:  "Payslips Ready",
   query_window_open:   "Query Window",

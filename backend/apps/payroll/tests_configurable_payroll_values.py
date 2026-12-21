@@ -27,7 +27,7 @@ def _structure() -> SalaryStructure:
     structure = SalaryStructure.objects.create(name='Configurable Values Structure')
     SalaryComponent.objects.create(
         structure=structure, name='Basic', component_type=SalaryComponent.TYPE_EARNING,
-        calculation_type=SalaryComponent.CALC_PCT_CTC, value=Decimal('100'), order=0,
+        calculation_type=SalaryComponent.CALC_BALANCE_CTC, value=Decimal('0'), order=0,   # all the CTC left for earnings
     )
     return structure
 
@@ -66,7 +66,7 @@ class EsiDailyWageLimitTests(TestCase):
         )
 
     def test_a_daily_wage_above_the_limit_pays_the_employee_share(self):
-        result = self._esi('176')   # 20000 / 26 = 769 a day, well above 176
+        result = self._esi('176')   # gross 16,842 / 26 = 648 a day, well above 176
         self.assertGreater(result['esi_employee'], 0)
         self.assertGreater(result['esi_employer'], 0)
 
@@ -76,9 +76,10 @@ class EsiDailyWageLimitTests(TestCase):
         self.assertGreater(result['esi_employer'], 0)   # the employer share is due regardless
 
     def test_the_limit_is_the_setting_not_a_fixed_176(self):
-        # 20000 / 26 = 769.23 a day: exempt at a limit of 770, charged at a limit of 769.
-        self.assertEqual(self._esi('770')['esi_employee'], 0)
-        self.assertGreater(self._esi('769')['esi_employee'], 0)
+        # CTC 20,000 pays gross 16,842 (20,000 - employer PF 1,800 - employer ESI 548 - gratuity 810, all inside CTC):
+        # 16,842 / 26 = 647.77 a day, so exempt at a limit of 648 and charged at a limit of 647.
+        self.assertEqual(self._esi('648')['esi_employee'], 0)
+        self.assertEqual(self._esi('647')['esi_employee'], Decimal('127'))   # 0.75% of 16,842 = 126.32, rounded up
 
 
 class DefaultWorkingDaysTests(TestCase):

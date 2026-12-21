@@ -9,14 +9,9 @@
 import { formatDateTime } from "@/lib/formatDate";
 import { useT } from "@/hooks/useI18n";
 
-export interface AppraisalActivityEntry {
-  label: string;
-  actor: string;
-  at: string;
-  note?: string;
-}
+import type { ActivityEntry } from "@/types/appraisal";
 
-export default function AppraisalActivityHistory({ entries }: { entries: AppraisalActivityEntry[] }) {
+export default function AppraisalActivityHistory({ entries }: { entries: ActivityEntry[] }) {
   const t = useT();
   return (
     <>
@@ -38,7 +33,7 @@ export default function AppraisalActivityHistory({ entries }: { entries: Apprais
                 <div key={idx} className="tl-item">
                   <div className="tl-dot tl-success"><i className="ti ti-check" /></div>
                   <div className="tl-body">
-                    <div className="tl-title">{entry.label}</div>
+                    <div className="tl-title">{t(entry.label)}</div>
                     <div className="tl-desc">
                       {entry.actor} · {formatDateTime(entry.at)}{entry.note ? ` · ${entry.note}` : ""}
                     </div>

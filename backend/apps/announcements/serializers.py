@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import logging
 
+from django.utils import timezone
 from rest_framework import serializers
 
 from core.permissions import has_perm as _has_perm
@@ -51,6 +52,9 @@ class AnnouncementSerializer(serializers.ModelSerializer):
     can_edit              = serializers.SerializerMethodField()
     attachments           = AnnouncementAttachmentSerializer(many=True, read_only=True)
     links                 = serializers.JSONField(read_only=True)
+    status                = serializers.SerializerMethodField()
+    published_by_name     = serializers.SerializerMethodField()
+    is_read               = serializers.SerializerMethodField()
 
     class Meta:
         model  = Announcement
@@ -58,10 +62,11 @@ class AnnouncementSerializer(serializers.ModelSerializer):
             'id', 'title', 'body', 'category', 'visibility',
             'target_org_unit', 'target_org_unit_name',
             'target_branch', 'target_branch_name',
-            'is_pinned', 'send_email',
+            'is_pinned', 'send_email', 'notify_in_app',
             'posted_by', 'posted_by_name', 'posted_by_role',
             'views_count', 'reactions_count', 'has_reacted',
             'can_edit', 'attachments', 'links', 'created_at', 'updated_at',
+            'status', 'priority', 'publish_at', 'expires_at', 'published_at', 'published_by_name', 'archived_at', 'is_read',
         ]
 
     # ── posted_by fields ──────────────────────────────────────────────────────
@@ -101,13 +106,60 @@ class AnnouncementSerializer(serializers.ModelSerializer):
     # ── edit permission ───────────────────────────────────────────────────────
 
     def get_can_edit(self, obj: Announcement) -> bool:
+        """Matches what PUT allows: announcements.edit, and either the author or a Settings administrator."""
+        perms = viewer_perms(self.context)
+        if not perms['edit']:
+            return False
+        return perms['settings'] or obj.posted_by_id == perms['user_id']
+
+    # ── lifecycle ─────────────────────────────────────────────────────────────
+
+    def get_status(self, obj: Announcement) -> str:
+        return obj.effective_status()
+
+    def get_published_by_name(self, obj: Announcement) -> str:
+        return obj.published_by.full_name if obj.published_by_id else ''
+
+    def get_is_read(self, obj: Announcement) -> bool:
+        """Annotated by services_feed.annotate_read_state on list/detail querysets; looked up for a single fresh object."""
+        if hasattr(obj, 'has_read_flag'):
+            return bool(obj.has_read_flag) or not obj.in_audience_flag
         request = self.context.get('request')
         if not request or not request.user.is_authenticated:
-            return False
-        user = request.user
-        if _has_perm(user, 'settings.edit'):
             return True
-        return obj.posted_by_id == user.id
+        from .services_feed import is_read_by
+        return is_read_by(obj, request.user)
+
+
+def viewer_perms(context: dict) -> dict:
+    """The viewer's announcement permissions, looked up once per serializer call instead of once per row."""
+    cached = context.get('_viewer_perms')
+    if cached is None:
+        request = context.get('request')
+        user = getattr(request, 'user', None)
+        if user is None or not user.is_authenticated:
+            cached = {'user_id': None, 'create': False, 'edit': False, 'delete': False, 'settings': False}
+        else:
+            cached = {
+                'user_id': user.id,
+                'create': _has_perm(user, 'announcements.create'),
+                'edit': _has_perm(user, 'announcements.edit'),
+                'delete': _has_perm(user, 'announcements.delete'),
+                'settings': _has_perm(user, 'settings.edit'),
+            }
+        context['_viewer_perms'] = cached
+    return cached
+
+
+def schedule_error(publish_at, expires_at) -> dict | None:
+    """The expiry must come after the publish time (or after now, when it is published now or already)."""
+    if expires_at is None:
+        return None
+    now = timezone.now()
+    floor = publish_at if publish_at is not None and publish_at > now else now
+    if expires_at <= floor:
+        return {'expires_at': 'The expiry must be after the publish date and time.'}
+    return None
 
 
 class AnnouncementWriteSerializer(serializers.Serializer):
@@ -131,6 +183,13 @@ class AnnouncementWriteSerializer(serializers.Serializer):
                         )
     is_pinned         = serializers.BooleanField(default=False, required=False)
     send_email        = serializers.BooleanField(default=False, required=False)
+    notify_in_app     = serializers.BooleanField(default=True, required=False)
+    priority          = serializers.ChoiceField(choices=[c[0] for c in Announcement.PRIORITY_CHOICES], default=Announcement.PRIORITY_NORMAL, required=False)
+    publish_at        = serializers.DateTimeField(required=False, allow_null=True)     # blank = now; future = scheduled
+    expires_at        = serializers.DateTimeField(required=False, allow_null=True)
+    # "draft" saves without publishing; "publish" publishes (or schedules, for a future publish_at). Creating defaults to "publish"
+    # so older clients keep their post-and-publish behaviour; on an edit, leaving it out keeps the current status.
+    action            = serializers.ChoiceField(choices=['draft', 'publish'], required=False)
     # Attachments (multipart/form-data): new files, links as a list or a JSON string, and ids of existing attachments to remove.
     images            = serializers.ListField(child=serializers.FileField(allow_empty_file=True), required=False)
     documents         = serializers.ListField(child=serializers.FileField(allow_empty_file=True), required=False)
@@ -187,8 +246,14 @@ class AnnouncementWriteSerializer(serializers.Serializer):
                 )
             data['target_org_unit'] = None
 
-        else:  # all
+        elif 'visibility' in data:  # all
             data['target_org_unit'] = None
             data['target_branch']   = None
 
+        # The publish/expiry check runs on create here; an edit checks only the times it actually changes
+        # (services_announcement_write), so correcting the text of an expired announcement is not refused.
+        if self.context.get('creating'):
+            problem = schedule_error(data.get('publish_at'), data.get('expires_at'))
+            if problem:
+                raise serializers.ValidationError(problem)
         return data

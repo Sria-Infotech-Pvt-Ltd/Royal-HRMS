@@ -1,20 +1,25 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from "vitest"
 import { cleanup, fireEvent, render, screen } from "@testing-library/react"
-import PerformanceHeader from "./_components/PerformanceHeader"
+import PerformanceHeader, { type HubTab } from "./_components/PerformanceHeader"
 import StageFunnel from "./_components/StageFunnel"
 import CyclesTab from "./_components/CyclesTab"
+import { stageCounts } from "@/lib/performanceHub"
 import type { ApiCycle } from "@/types/performanceHub"
 
 afterEach(cleanup)
 
 const cycle = (over: Partial<ApiCycle> = {}): ApiCycle => ({
-  id: "c1", name: "Q4 2026", period_start: "2026-10-01", period_end: "2026-12-31", self_review_due: "2026-11-15", manager_review_due: "2026-12-01", status: "draft", ...over,
+  id: "c1", name: "Q4 2026", cycle_type: "quarterly", period_start: "2026-10-01", period_end: "2026-12-31",
+  self_review_due: "2026-11-15", manager_review_due: "2026-12-01", hr_calibration_due: null, publication_date: null, status: "draft",
+  branches: [], departments: [], employee_types: [], selected_employees: [], min_service_days: 0, template: null, template_name: "",
+  requires_final_approval: true, allow_qualitative_review: true, allow_disagreement: true, launched_at: null, review_count: 0, ...over,
 })
 const today = new Date(2026, 10, 10)
 
 describe("the hub's header and tabs", () => {
-  const props = { tab: "overview" as const, onTab: vi.fn(), onBack: vi.fn(), needsHrCount: 3, cycleCount: 2 }
+  const tabs: HubTab[] = ["overview", "queue", "cycles"]
+  const props = { tab: "overview" as const, tabs, onTab: vi.fn(), onBack: vi.fn(), badges: { queue: 3, cycles: 2 } }
 
   it("offers a Back button and calls it", () => {
     const onBack = vi.fn()
@@ -28,10 +33,10 @@ describe("the hub's header and tabs", () => {
     expect(screen.queryByRole("button", { name: /New review cycle/ })).toBeNull()
   })
 
-  it("has the three sections, marks the open one, and switches when one is clicked", () => {
+  it("has the sections it is given, marks the open one, and switches when one is clicked", () => {
     const onTab = vi.fn()
-    render(<PerformanceHeader {...props} onTab={onTab} />)
-    expect(screen.getAllByRole("tab")).toHaveLength(3)
+    render(<PerformanceHeader {...props} tabs={["overview", "queue", "approvals", "cycles", "settings"]} onTab={onTab} />)
+    expect(screen.getAllByRole("tab")).toHaveLength(5)
     expect(screen.getByRole("tab", { name: /Overview/ }).getAttribute("aria-selected")).toBe("true")
     fireEvent.click(screen.getByRole("tab", { name: /Review queue/ }))
     expect(onTab).toHaveBeenCalledWith("queue")
@@ -41,16 +46,25 @@ describe("the hub's header and tabs", () => {
     render(<PerformanceHeader {...props} />)
     expect(screen.getByRole("tab", { name: /Review queue/ }).textContent).toContain("3")
   })
+
+  it("shows no tab bar when only one section is open to this user", () => {
+    render(<PerformanceHeader {...props} tabs={["overview"]} />)
+    expect(screen.queryAllByRole("tab")).toHaveLength(0)
+  })
 })
 
 describe("the review funnel", () => {
-  const counts = { not_started: 4, awaiting_manager: 0, awaiting_calibration: 2, awaiting_publish: 0, published: 0, acknowledged: 1, total: 7 }
+  const counts = stageCounts({ not_started: 4, hr_calibration: 2, acknowledged: 1, cancelled: 5 })
+
+  it("leaves cancelled appraisals out of the total", () => {
+    expect(counts.total).toBe(7)
+  })
 
   it("opens exactly the reviews at a step when that step is clicked", () => {
     const onSelect = vi.fn()
     render(<StageFunnel counts={counts} onSelect={onSelect} />)
     fireEvent.click(screen.getByRole("button", { name: /To calibrate/ }))
-    expect(onSelect).toHaveBeenCalledWith("awaiting_calibration")
+    expect(onSelect).toHaveBeenCalledWith("hr_calibration")
   })
 
   it("does not let you open a step with nobody in it", () => {
@@ -59,19 +73,27 @@ describe("the review funnel", () => {
   })
 
   it("says so when there are no reviews", () => {
-    render(<StageFunnel counts={{ ...counts, total: 0 }} onSelect={vi.fn()} />)
-    expect(screen.getByText(/No reviews yet/)).toBeTruthy()
+    render(<StageFunnel counts={stageCounts({})} onSelect={vi.fn()} />)
+    expect(screen.getByText(/No appraisals yet/)).toBeTruthy()
   })
 })
 
 describe("the cycles tab", () => {
-  const base = { today, isLoading: false, busyId: null, error: "", onDismissError: vi.fn(), onCreate: vi.fn(), onActivate: vi.fn(), onClose: vi.fn(), onStart: vi.fn() }
+  const base = { today, isLoading: false, busyId: null, error: "", onDismissError: vi.fn(), onCreate: vi.fn(), onLaunch: vi.fn(), onClose: vi.fn() }
 
-  it("activates a draft cycle", () => {
-    const onActivate = vi.fn()
-    render(<CyclesTab {...base} cycles={[cycle()]} onActivate={onActivate} />)
-    fireEvent.click(screen.getByRole("button", { name: /Activate/ }))
-    expect(onActivate).toHaveBeenCalledWith("c1")
+  it("opens the eligibility preview before a draft cycle is launched", () => {
+    const onLaunch = vi.fn()
+    render(<CyclesTab {...base} cycles={[cycle()]} onLaunch={onLaunch} />)
+    fireEvent.click(screen.getByRole("button", { name: /Preview and launch/ }))
+    expect(onLaunch).toHaveBeenCalledWith("c1")
+  })
+
+  it("lets HR add newly eligible employees to an active cycle", () => {
+    const onLaunch = vi.fn()
+    render(<CyclesTab {...base} cycles={[cycle({ status: "active", review_count: 12 })]} onLaunch={onLaunch} />)
+    fireEvent.click(screen.getByRole("button", { name: /Add newly eligible/ }))
+    expect(onLaunch).toHaveBeenCalledWith("c1")
+    expect(screen.getByText(/12 appraisals/)).toBeTruthy()
   })
 
   it("closes an active cycle, and offers nothing for a closed one", () => {
@@ -81,7 +103,7 @@ describe("the cycles tab", () => {
     expect(onClose).toHaveBeenCalledWith("c1")
     unmount()
     render(<CyclesTab {...base} cycles={[cycle({ status: "closed" })]} />)
-    expect(screen.queryByRole("button", { name: /Activate|Close cycle/ })).toBeNull()
+    expect(screen.queryByRole("button", { name: /Preview and launch|Add newly eligible|Close cycle/ })).toBeNull()
     expect(screen.getByText(/cannot be reopened/)).toBeTruthy()
   })
 
@@ -101,13 +123,5 @@ describe("the cycles tab", () => {
     render(<CyclesTab {...base} cycles={[]} onCreate={onCreate} />)
     fireEvent.click(screen.getByRole("button", { name: /New review cycle/ }))
     expect(onCreate).toHaveBeenCalledTimes(1)
-  })
-
-  it("offers Start appraisal on the active cycle only", () => {
-    const onStart = vi.fn()
-    render(<CyclesTab {...base} cycles={[cycle({ status: "active" }), cycle({ id: "d", status: "draft" })]} onStart={onStart} />)
-    expect(screen.getAllByRole("button", { name: /Start appraisal/ })).toHaveLength(1)
-    fireEvent.click(screen.getByRole("button", { name: /Start appraisal/ }))
-    expect(onStart).toHaveBeenCalledWith(expect.objectContaining({ status: "active" }))
   })
 })

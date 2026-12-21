@@ -34,7 +34,7 @@ export default function CommitteeApprovalSettings({ isEnabled, requiredApprovals
           aria-label={t("Committee approves calculated payroll")}
           disabled={!canEdit}
           onClick={() => onEnabledChange(!isEnabled)}
-          className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors disabled:opacity-50 ${isEnabled ? "bg-[var(--primary)]" : "bg-[var(--bg-high)]"}`}
+          className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors disabled:opacity-50 ${isEnabled ? "bg-[color:var(--primary)]" : "bg-[color:var(--bg-high)] border border-[color:var(--outline)]"}`}
         >
           <span className={`inline-block h-4 w-4 rounded-full shadow transition-transform ${isEnabled ? "translate-x-6" : "translate-x-1"}`} style={{ background: "var(--surface)" }} />
         </button>

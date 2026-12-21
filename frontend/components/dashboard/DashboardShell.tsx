@@ -20,7 +20,7 @@ import DashboardFooter from "@/components/dashboard/DashboardFooter";
 import { useFetch } from "@/hooks/useFetch";
 import TopNavLinks from "@/components/dashboard/TopNavLinks";
 import NavRail from "@/components/dashboard/NavRail";
-import { isOrdinaryEmployee, railGroups, workspaceRailItems } from "@/lib/navRail";
+import { isOrdinaryEmployee, railGroups, railItemsWithRoleHomes, railLogoPath, workspaceRailItems } from "@/lib/navRail";
 import ProfileMenu from "@/components/dashboard/ProfileMenu";
 import { useOpenMenu } from "@/hooks/useOpenMenu";
 import { useViewedAccess } from "@/hooks/useViewedAccess";
@@ -126,13 +126,10 @@ export default function DashboardShell({
   // workspace's own tabs there, so listing them in the search would bring back what the bar leaves out.
   const searchItems = isEssPage ? topBar.flatMap(entry => (entry.kind === "link" ? [entry.item] : entry.items)) : navItems;
   // The left rail (tablet width and up) lists the pages this person may open, grouped into icon sections. On the workspace it
-  // leaves out what the workspace's own tabs offer (as the old top bar did). The role home links are added as the bar adds them.
+  // leaves out what the workspace's own tabs offer (as the old top bar did). HR and team managers get no Home section: the
+  // logo opens their own dashboard (and a manager's profile menu links it).
   // A single pass over a few dozen pages: cheap enough to recompute each render (navItems itself is rebuilt every render).
-  const railItems = [
-    ...(hasHrDashboard && !isSuperuser ? [HR_DASHBOARD_NAV_ITEM] : []),
-    ...navItems,
-    ...(isTeamManager ? [{ ...TEAM_DASHBOARD_NAV_ITEM, label: "Manager Dashboard" }] : []),
-  ];
+  const railItems = railItemsWithRoleHomes(navItems, { hasHrDashboard, isTeamManager, isSuperuser });
   const canDecideExits = isSuperuser || (navSession.permissions ?? []).includes("separation.approve");
   // An ordinary employee gets the short workspace rail on every page (Home and Me), not Org / Time / Pay only when they leave the workspace.
   const usesShortRail = isEssPage || isOrdinaryEmployee(navSession.permissions ?? [], { isSuperuser, isTeamManager, hasHrDashboard });
@@ -140,7 +137,7 @@ export default function DashboardShell({
 
   return (
     <div className="flex h-screen overflow-hidden">
-      <NavRail groups={rail} activeNavId={activeNavId} menu={menu} onNavigate={navigate} />
+      <NavRail groups={rail} activeNavId={activeNavId} menu={menu} onNavigate={navigate} logoPath={railLogoPath({ hasHrDashboard, isSuperuser })} />
       <div className="flex min-w-0 flex-1 flex-col">
 
       {/* ══════════════════ TOP NAV ══════════════════ */}

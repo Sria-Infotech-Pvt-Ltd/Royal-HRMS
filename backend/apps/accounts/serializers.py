@@ -64,6 +64,7 @@ from apps.accounts.models import (
     SMTPSettings,
     User,
 )
+from apps.accounts.services_smtp_errors import gmail_username_problem
 
 # Pre-compiled regex for reuse
 _NAME_RE = re.compile(r'^[a-z][a-z0-9_]*$')
@@ -219,6 +220,8 @@ class SMTPSettingsSerializer(serializers.ModelSerializer):
                 errors['host'] = 'Host must not be blank.'
             if not username.strip():
                 errors['username'] = 'SMTP username must not be blank.'
+            elif problem := gmail_username_problem(host, username):
+                errors['username'] = problem
             if errors:
                 raise serializers.ValidationError(errors)
         return attrs
@@ -244,6 +247,13 @@ class SMTPTestSerializer(serializers.Serializer):
         if '\r' in value or '\n' in value:
             raise serializers.ValidationError('Sender name must not contain line breaks.')
         return value
+
+    def validate(self, attrs: dict) -> dict:
+        # A Gmail login with a bare name is refused (535); say so before trying, not after a slow failed sign-in.
+        problem = gmail_username_problem(attrs.get('host'), attrs.get('username'))
+        if problem:
+            raise serializers.ValidationError({'username': problem})
+        return attrs
 
 
 # ─── Email Templates ──────────────────────────────────────────────────────────
@@ -1479,12 +1489,19 @@ class EmployeeCodeSeriesSerializer(serializers.ModelSerializer):
                     'range_start': f'This range overlaps {overlapping.get_employment_type_display()}\'s range ({overlapping.range_start}-{overlapping.range_end}).',
                 })
 
-        # A range cannot be edited in a way that invalidates IDs already issued.
+        # A range cannot be edited in a way that invalidates IDs already issued
+        # from it. Only IDs inside the range as saved count: IDs this type
+        # still holds from an earlier format (e.g. 8-digit Permanent IDs from
+        # before the 90-series) were never issued from this range and must
+        # not lock it.
         employment_type = getattr(self.instance, 'employment_type', None)
         if employment_type and range_start is not None and range_end is not None:
             issued = User.objects.filter(employee_type=employment_type, employee_id__regex=r'^\d+$').exclude(employee_id='')
             # employee_id is a CharField — compare as int, not lexicographically.
-            issued_ids = [int(v) for v in issued.values_list('employee_id', flat=True)]
+            issued_ids = [
+                int(v) for v in issued.values_list('employee_id', flat=True)
+                if self.instance.range_start < int(v) <= self.instance.range_end
+            ]
             if issued_ids:
                 lo, hi = min(issued_ids), max(issued_ids)
                 if lo <= range_start or hi > range_end:

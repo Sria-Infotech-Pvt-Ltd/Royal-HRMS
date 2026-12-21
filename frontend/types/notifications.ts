@@ -1,6 +1,6 @@
 export type NotificationModule =
   | "leave" | "attendance" | "regularization" | "permission" | "holiday" | "announcement" | "promotion"
-  | "confirmation" | "payroll" | "system" | "timesheet" | "expense" | "separation" | "documents" | "birthday" | "security" | "facial_recognition";
+  | "confirmation" | "payroll" | "system" | "timesheet" | "expense" | "separation" | "documents" | "birthday" | "security" | "facial_recognition" | "performance";
 
 export interface Notification {
   id:                 string;

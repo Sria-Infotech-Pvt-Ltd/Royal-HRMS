@@ -1,41 +1,49 @@
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.views import APIView
 
+from core.pagination import paginate, paginated_data
 from core.permissions import has_perm as _has_perm
 from core.responses import error, success
 
-from ..models import REVIEW_COMPLETED, Goal, PerformanceReview
-from ..serializers import PerformanceReviewSerializer, ReviewCycleSerializer
+from ..models import CYCLE_ACTIVE, PerformanceReview, ReviewCycle
+from ..serializers_appraisal_rows import ROW_RELATIONS, AppraisalRowSerializer
+from ..services_appraisal_access import PERM_HR
+from ..services_appraisal_cycle import ensure_launched
+from ..services_appraisal_dashboard import filter_options, filtered_reviews, stats
 from ._shared import _active_cycle
+
+RECENT_CYCLES = 12
+
+
+def _cycle_choices() -> list:
+    cycles = ReviewCycle.objects.exclude(status='draft').order_by('-period_start')[:RECENT_CYCLES]
+    return [{'id': str(cycle.pk), 'name': cycle.name, 'status': cycle.status, 'cycle_type': cycle.cycle_type}
+            for cycle in cycles]
 
 
 # ─── HR queue + KPIs ─────────────────────────────────────────────────────────
 
 class HRReviewQueueView(APIView):
+    """GET — the HR dashboard and Review Queue in one: real counts for the Overview cards and one page of appraisals,
+    both for the same filters (?cycle, branch, department, employee_type, search) and, for the list only, the chosen
+    card or stage (?card, status). Without ?cycle every active cycle is included. Only employees in the user's scope
+    are counted or listed."""
     permission_classes = [IsAuthenticated]
 
     def get(self, request):
-        if not _has_perm(request.user, 'performance.manage_cycles'):
+        if not _has_perm(request.user, PERM_HR):
             return error('Permission denied.', http_status=403)
-        cycle = _active_cycle()
-        if not cycle:
-            return success('No active review cycle.', {'cycle': None, 'reviews': [], 'stats': None})
-
-        reviews = PerformanceReview.objects.filter(cycle=cycle).select_related('employee', 'manager')
-        total = reviews.count()
-        self_done    = reviews.exclude(self_submitted_at__isnull=True).count()
-        manager_done = reviews.filter(status=REVIEW_COMPLETED).count()
-        goals_at_risk = Goal.objects.filter(cycle=cycle, status='at_risk').count()
-
+        for cycle in ReviewCycle.objects.filter(status=CYCLE_ACTIVE, launched_at__isnull=True):
+            ensure_launched(cycle)
+        params = request.query_params
+        reviews = (filtered_reviews(request.user, params).select_related(*ROW_RELATIONS)
+                   .order_by('employee__full_name', '-cycle__period_start'))
+        page, paginator = paginate(reviews, request, default_page_size=20)
         return success('HR review queue retrieved.', {
-            'cycle': ReviewCycleSerializer(cycle).data,
-            'reviews': PerformanceReviewSerializer(reviews, many=True).data,
-            'stats': {
-                'total_employees_with_reviews': total,
-                'self_reviews_done':    self_done,
-                'manager_reviews_done': manager_done,
-                'goals_at_risk':        goals_at_risk,
-            },
+            'cycles': _cycle_choices(),
+            'stats': stats(request.user, params),
+            'filters': filter_options(request.user, params),
+            'reviews': paginated_data(paginator, page, AppraisalRowSerializer(page.object_list, many=True).data),
         })
 
 
@@ -51,12 +59,12 @@ class AppraisalBannerSummaryView(APIView):
         # dict with no 'cycle_name' key, not a null payload. Consumers
         # (AppraisalBanner.tsx) check for that key's presence, not truthiness
         # of the payload itself.
-        if not _has_perm(request.user, 'performance.manage_cycles'):
+        if not _has_perm(request.user, PERM_HR):
             return success('No active review cycle.', {})
         cycle = _active_cycle()
         if not cycle:
             return success('No active review cycle.', {})
-        reviews = PerformanceReview.objects.filter(cycle=cycle).select_related('employee')
+        reviews = PerformanceReview.objects.filter(cycle=cycle).exclude(status='cancelled').select_related('employee')
         total = reviews.count()
         self_done = reviews.exclude(self_submitted_at__isnull=True).count()
         latest = reviews.order_by('-updated_at').first()

@@ -494,6 +494,7 @@ export default function HireWizardClient({ hireActionId, onClose, onHired }: { h
       weekly_off_policy: employment.weekly_off_policy, working_hours_policy: employment.working_hours_policy,
       salary_structure: employment.salary_structure, annual_ctc: employment.annual_ctc,
       pay_group: employment.pay_group, attendance_scheme: employment.attendance_scheme,
+      primary_skills: employment.primary_skills ?? [], secondary_skills: employment.secondary_skills ?? [],
       tax_regime: basicPay.tax_regime, payment_method: basicPay.payment_method,
       ...statutory,
       emergency_contacts: emergencyContacts,

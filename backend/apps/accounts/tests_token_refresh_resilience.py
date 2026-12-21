@@ -4,17 +4,22 @@ A transient database failure during a silent token refresh must not cost the use
 The server answers a database failure with 503 (never 401), and because the old refresh token is only blacklisted when the
 write succeeds, a failed attempt leaves it valid so the retry works. Only a refresh token that is actually invalid,
 expired or missing is answered with 401, which is what ends the session on the frontend.
+
+The same holds for the login check on every other request: a database failure while it looks the user up is a 503, so the
+browser does not mistake an outage for an expired login and renew it in the middle of the outage.
 """
 from unittest.mock import patch
 
-from django.db.utils import OperationalError
+from django.db.utils import InterfaceError, OperationalError
 from django.test import SimpleTestCase, TestCase
 from django.urls import reverse
 from rest_framework.test import APIClient
 from rest_framework_simplejwt.token_blacklist.models import BlacklistedToken
 from rest_framework_simplejwt.tokens import RefreshToken
 
+from apps.accounts.authentication import CookieJWTAuthentication
 from apps.accounts.factories import make_role, make_user
+from apps.accounts.services_refresh_grace import forget_rotation
 
 
 class TokenRefreshResilienceTests(TestCase):
@@ -65,9 +70,36 @@ class TokenRefreshResilienceTests(TestCase):
     def test_a_missing_refresh_cookie_is_a_401(self):
         self.assertEqual(self.post(None).status_code, 401)
 
-    def test_a_refresh_token_that_was_already_rotated_out_is_a_401(self):
+    def test_a_refresh_token_that_was_already_rotated_out_is_a_401_once_its_grace_period_has_passed(self):
         self.assertEqual(self.post(self.refresh).status_code, 200)       # first use rotates and blacklists it
+        forget_rotation(self.refresh)                                     # REUSE_GRACE_SECONDS later (tests_refresh_reuse_grace)
         self.assertEqual(self.post(self.refresh).status_code, 401)       # the old one is now genuinely dead
+
+
+class LoginCheckDatabaseFailureTests(TestCase):
+    """An ordinary request (the expenses list here) whose login check cannot reach the database."""
+
+    def setUp(self):
+        self.user = make_user('login-check@test.com', role=make_role('login_check_role'), employee_id='EMP00121')
+        self.url = reverse('expense-list-create')
+
+    def get(self, access: str):
+        client = APIClient(raise_request_exception=False)
+        client.cookies['aira_access_token'] = access
+        return client.get(self.url)
+
+    def test_a_database_failure_while_checking_the_login_is_a_503_not_a_401(self):
+        access = str(RefreshToken.for_user(self.user).access_token)
+        failures = (OperationalError('FATAL: sorry, too many clients already'), InterfaceError('connection already closed'))
+        for failure in failures:
+            with self.subTest(failure=type(failure).__name__):
+                with patch.object(CookieJWTAuthentication, 'get_user', side_effect=failure):
+                    response = self.get(access)
+                self.assertEqual(response.status_code, 503, response.content)
+                self.assertIn('temporarily unavailable', response.json()['message'])
+
+    def test_an_access_token_that_is_no_good_is_still_a_401_so_the_browser_renews_the_login(self):
+        self.assertEqual(self.get('this.is.not-a-token').status_code, 401)
 
 
 class ConnectionRecoveryTests(SimpleTestCase):

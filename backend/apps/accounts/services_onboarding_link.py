@@ -60,6 +60,9 @@ def consume_onboarding_link(token_id) -> User:
     if not token.is_valid():
         raise LinkRefused('This onboarding link has expired or was already used. Ask HR to send you a new one.')
     user = token.user
+    if user.login_disabled:   # sign-in switched off by an administrator: the link opens no session either
+        from apps.accounts.services_account_access import DISABLED_MESSAGE
+        raise LinkRefused(DISABLED_MESSAGE, 403)
     if not user.is_active or not user.requires_self_service_onboarding:
         raise LinkRefused('This onboarding link is no longer valid. Contact HR.')
     if user.onboarding_status == User.ONBOARDING_COMPLETE:

@@ -1,9 +1,9 @@
 """
 Announcement Celery tasks.
 
-Dispatched on-demand from AnnouncementListCreateView.post() (via
-transaction.on_commit) — not part of CELERY_BEAT_SCHEDULE, since there is
-nothing periodic here: each announcement enqueues its own one-off delivery.
+send_announcement_email_task is queued on demand by services_publish (on commit) when an announcement with "send email" is
+published. publish_due_announcements runs every minute from CELERY_BEAT_SCHEDULE and publishes scheduled announcements whose time
+has come, through the same publish service the Publish button uses.
 """
 from __future__ import annotations
 
@@ -17,26 +17,42 @@ logger = logging.getLogger(__name__)
 # (2,000+ employees) is split into several BCC batches instead of one
 # oversized message that many SMTP providers would reject/truncate.
 _ANNOUNCEMENT_EMAIL_BATCH_SIZE = 90
+# How many due announcements one beat run publishes; anything left over is picked up a minute later.
+_DUE_BATCH_SIZE = 50
 
 
 def _resolve_recipients(announcement) -> list[str]:
-    """Who the announcement e-mail goes to: only Active employees, by the same rule the employee directory uses (onboarding
-    complete AND the account activated). Invited or still-onboarding people, and deactivated accounts, get nothing."""
-    from apps.accounts.models import User
-    from apps.announcements.models import Announcement
+    """Who the announcement e-mail goes to: the shared rule in services_recipients (Active employees who can sign in, in the
+    audience). Invited or still-onboarding people, people who have left and accounts an admin switched off get nothing."""
+    from apps.announcements.services_recipients import email_recipients
 
-    active_employees = User.objects.filter(is_active=True).filter(User.onboarded_q())
-    if announcement.visibility == Announcement.VISIBILITY_ALL:
-        return list(active_employees.exclude(email='').values_list('email', flat=True))
-    if announcement.visibility == Announcement.VISIBILITY_DEPARTMENT and announcement.target_org_unit_id:
-        from apps.accounts.services_approval import filter_users_by_org_unit
-        users = filter_users_by_org_unit(active_employees, announcement.target_org_unit)
-        return list(users.exclude(email='').values_list('email', flat=True))
-    if announcement.visibility == Announcement.VISIBILITY_BRANCH and announcement.target_branch_id:
-        return list(active_employees.filter(
-            branch=announcement.target_branch.branch_name,
-        ).exclude(email='').values_list('email', flat=True))
-    return []
+    return email_recipients(announcement)
+
+
+@shared_task
+def publish_due_announcements() -> dict:
+    """Publish every scheduled announcement whose publish time has passed. Safe to overlap with itself or with a Publish click:
+    the publish service locks the announcement row and does nothing for one that is already published."""
+    from django.utils import timezone
+
+    from apps.announcements.models import Announcement
+    from apps.announcements.services_publish import publish_announcement
+
+    due_ids = list(
+        Announcement.objects.filter(status=Announcement.STATUS_SCHEDULED, publish_at__lte=timezone.now())
+        .order_by('publish_at', 'id').values_list('id', flat=True)[:_DUE_BATCH_SIZE]
+    )
+    published = failed = 0
+    for announcement_id in due_ids:
+        try:
+            result = publish_announcement(announcement_id)
+            published += int(result['changed'] and result['status'] == Announcement.STATUS_PUBLISHED)
+        except Exception:
+            failed += 1
+            logger.exception('publish_due_announcements: announcement %s could not be published.', announcement_id)
+    if due_ids:
+        logger.info('publish_due_announcements: %d due, %d published, %d failed.', len(due_ids), published, failed)
+    return {'due': len(due_ids), 'published': published, 'failed': failed}
 
 
 @shared_task(bind=True, max_retries=3, default_retry_delay=300)

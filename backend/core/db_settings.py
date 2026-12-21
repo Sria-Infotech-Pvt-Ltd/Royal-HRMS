@@ -1,17 +1,24 @@
 """
-Database connection tuning for LOCAL DEBUG development only.
+Database connection settings.
 
-Why this exists: the local dev server (Daphne/ASGI) talks to a remote Neon database over the public internet. Measured with
-the project's own Django (5.1): every ASGI request runs in its own thread, so a "persistent" connection is never reused and
-each request pays a fresh TLS connect (~0.8-1.0 s), and nothing bounds how long a connect may hang when the link stalls.
+Connection lifetime, in every environment: 0, so each request closes its connection when it ends. The app is served through
+ASGI (Daphne), where every request runs in a thread of its own, so a connection kept open "for reuse" is never reused. It
+stays open, idle, until Python's garbage collector happens to free it. Measured with this project's Django (5.1) on 11 Dec
+2026: 30 requests through Django's ASGI handler at CONN_MAX_AGE=60 left 20 connections open; at 0, none. On the production
+server such idle connections filled PostgreSQL's 100-connection limit, which the other apps there share, and new connections
+were refused ("Database is temporarily unavailable"). The close_old_connections() calls in apps/notifications/ws_auth.py and
+config/celery.py only close a connection older than CONN_MAX_AGE, so they rely on 0 as well. DB_CONN_MAX_AGE in the
+environment still overrides it; only a server that does not run through ASGI gains anything from a longer lifetime.
 
-Everything here is a no-op unless `debug` is true, so production and UAT keep exactly the settings they have today. It is
-kept as pure functions (no Django import) so the "DEBUG-only" guarantee is unit-tested (core/tests_db_settings.py).
+Local DEBUG tuning (connect timeout, TCP keepalives, health checks) is a no-op unless `debug` is true. The local dev server
+talks to a remote Neon database over the public internet, where a stalled connect has to be bounded.
+
+Kept as pure functions (no Django import) so both rules are unit-tested (core/tests_db_settings.py).
 """
 from __future__ import annotations
 
-# Production/UAT value, unchanged from before this module existed.
-DEFAULT_CONN_MAX_AGE_SECONDS = 60
+# Close each connection when its request ends (see the module docstring for why, with the measurement).
+DEFAULT_CONN_MAX_AGE_SECONDS = 0
 
 # libpq connection parameters applied in DEBUG only.
 #  connect_timeout  — give up on one address after this long instead of the OS default (~20 s+ on Windows), so a stalled
@@ -27,13 +34,10 @@ LOCAL_DEBUG_KEEPALIVE_OPTIONS = {
 }
 
 
-def default_conn_max_age(debug: bool) -> int:
-    """How long a connection may be kept open when DB_CONN_MAX_AGE is not set.
-
-    DEBUG: 0 = close at the end of every request. Under ASGI a connection is tied to the request's thread and is not reused
-    by the next request anyway, so keeping it open for 60 s only leaves an idle socket for the server to cut. An explicit
-    DB_CONN_MAX_AGE in the environment always wins over this default."""
-    return 0 if debug else DEFAULT_CONN_MAX_AGE_SECONDS
+def default_conn_max_age() -> int:
+    """How long a connection may be kept open when DB_CONN_MAX_AGE is not set: 0 (closed at the end of every request) in
+    every environment, local, UAT and production alike. An explicit DB_CONN_MAX_AGE in the environment always wins."""
+    return DEFAULT_CONN_MAX_AGE_SECONDS
 
 
 def apply_local_debug_options(options: dict, *, debug: bool) -> dict:

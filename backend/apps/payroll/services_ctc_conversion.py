@@ -6,7 +6,7 @@ assignments they agree with (Payroll setup > Assignments).
 For each active employee whose latest CTC config is in force:
   * a draft assignment: same from-date, annual CTC, base = annual CTC / 12 (variable 0). Employees who already have a draft or
     submitted assignment made in Payroll setup are skipped, so running it again does not duplicate anything.
-  * old breakdown: the current engine's monthly breakdown for that CTC (estimate_salary_breakdown, the same numbers the
+  * old breakdown: the current engine's monthly breakdown for that CTC (preview_ctc, the same numbers the
     salary preview shows);
   * new breakdown: the new engine's full-month calculation of the chosen structure with that base;
   * per mapped component and for gross / deductions / net: old, new, difference, flagged above the shadow tolerance.
@@ -20,27 +20,26 @@ from django.db import transaction
 from django.utils import timezone
 
 from apps.accounts.models import User
-from apps.payroll.models import EmployeeSalaryConfig, StatutoryConfig
+from apps.payroll.models import EmployeeSalaryConfig
 from apps.payroll.models_compensation import EmployeeCompensation
-from apps.payroll.services_estimate import estimate_salary_breakdown
+from apps.payroll.services_ctc_preview import preview_ctc
 from apps.payroll.services_salary_masters import MastersError, audit
 from apps.payroll.services_salary_slip import structure_specs, employee_fields, payroll_settings
 from apps.payroll.services_shadow_compare import compare_amounts, component_map
 from apps.payroll.slip_engine import Segment, SlipCalculationError, SlipInput, calculate
 
 FULL_MONTH = Decimal('30')
-ESTIMATE_TO_LIVE = {'basic': 'basic', 'hra': 'hra', 'special_allowance': 'special_allowance', 'pf_employee': 'pf_employee',
-                    'esi_employee': 'esi_employee', 'pt': 'pt_deduction', 'gross': 'gross_earnings',
+ESTIMATE_TO_LIVE = {'basic': 'basic', 'hra': 'hra', 'special_allowance': 'special_allowance', 'employee_pf': 'pf_employee',
+                    'employee_esi': 'esi_employee', 'pt_deduction': 'pt_deduction', 'gross_earnings': 'gross_earnings',
                     'total_deductions': 'total_deductions', 'net_pay': 'net_pay'}
 
 
 def _old_breakdown(config: EmployeeSalaryConfig) -> dict:
-    branch = config.employee.branch_fk
-    statutory = StatutoryConfig.objects.filter(state=branch.state).first() if branch is not None else None
-    estimate = estimate_salary_breakdown(config.annual_ctc, config.salary_structure, branch, statutory,
-                                         overrides=getattr(config, 'earnings_override', None) or None,
-                                         basic_percent=getattr(config, 'basic_percent', None))
-    return {live: estimate[key] for key, live in ESTIMATE_TO_LIVE.items() if key in estimate}
+    estimate = preview_ctc(
+        annual_ctc=config.annual_ctc, structure=config.salary_structure, branch=config.employee.branch_fk,
+        employee=config.employee, as_of=config.effective_from, overrides=getattr(config, 'earnings_override', None) or None,
+    )
+    return {live: Decimal(str(estimate[key])) for key, live in ESTIMATE_TO_LIVE.items() if key in estimate}
 
 
 def live_style_specs(structure) -> tuple:

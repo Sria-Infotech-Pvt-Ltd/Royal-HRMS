@@ -1,118 +1,63 @@
-import logging
+"""HR steps on an appraisal: calibrate and forward, return to the manager, assign a reviewer, publish, cancel.
+HR = performance.manage_cycles with the employee in scope, never on their own appraisal."""
+from django.core.exceptions import ValidationError as DjangoValidationError
 
-from django.utils import timezone
-from rest_framework.permissions import IsAuthenticated
-from core.permissions import HasCompletedOnboardingStatus
-from rest_framework.views import APIView
-
-from core.permissions import has_perm as _has_perm
-from core.responses import error, success
-
-from ..models import RATING_CHOICES, PerformanceReview
-from ..serializers import PerformanceReviewSerializer
-
-_VALID_RATINGS = {value for value, _ in RATING_CHOICES}
+from ..services_appraisal_access import in_scope
+from ..services_appraisal_approval import cancel, publish
+from ..services_appraisal_workflow import assign_reviewer, calibrate_and_forward, return_to_manager
+from ._shared import ReviewActionView, acts_as_hr
 
 
-def _apply_calibration(review, data):
-    """Record HR's final rating + note when supplied. Returns an error
-    message, or None. A rating without a note (or vice versa) is rejected:
-    a changed rating must always carry its reason."""
-    rating = str(data.get('final_rating') or '').strip()
-    note = str(data.get('note') or '').strip()
-    if not rating and not note:
-        return None
-    if rating not in _VALID_RATINGS:
-        return 'Select a final rating from 1 to 5.'
-    if not note:
-        return 'Record a calibration note explaining the final rating.'
-    review.final_rating = rating
-    review.calibration_note = note
-    return None
-
-logger = logging.getLogger(__name__)
+def _reason(request) -> str:
+    return str(request.data.get('reason') or '').strip()
 
 
-# ─── HR calibration, publish, acknowledge ───────────────────────────────────
+class CalibrateReviewView(ReviewActionView):
+    """POST {mode: accept|adjust, final_rating, reason, hr_increment_percent, hr_increment_amount,
+    hr_recommend_promotion, hr_proposed_designation, hr_training_recommendation, hr_internal_remarks}"""
+    rule = staticmethod(acts_as_hr)
+    done_message = 'Calibration saved and forwarded.'
 
-class CalibrateReviewView(APIView):
-    """POST — HR confirms/finalizes the manager's rating, setting
-    hr_calibrated_at. Gated by the same performance.manage_cycles
-    permission as ReviewCycleListCreateView/HRReviewQueueView, since
-    calibration is an HR-only action, not a reporting-manager one."""
-    permission_classes = [IsAuthenticated]
+    def act(self, request, review):
+        return calibrate_and_forward(review, request.user, request.data)
 
-    def post(self, request, pk):
-        if not _has_perm(request.user, 'performance.manage_cycles'):
-            return error('Permission denied.', http_status=403)
+
+class ReturnToManagerView(ReviewActionView):
+    rule = staticmethod(acts_as_hr)
+    done_message = 'Returned to the manager.'
+
+    def act(self, request, review):
+        return return_to_manager(review, request.user, _reason(request))
+
+
+class AssignReviewerView(ReviewActionView):
+    """POST {reviewer: user id} — for an employee without a reporting manager, or to change who reviews."""
+    rule = staticmethod(acts_as_hr)
+    done_message = 'Reviewer assigned.'
+
+    def act(self, request, review):
+        from apps.accounts.models import User
+
         try:
-            review = PerformanceReview.objects.get(pk=pk)
-        except PerformanceReview.DoesNotExist:
-            return error('Review not found.', http_status=404)
-        if not review.manager_submitted_at:
-            return error('The manager review has not been submitted yet.', http_status=409)
-        if review.hr_calibrated_at:
-            return error('Already calibrated.', http_status=409)
-        problem = _apply_calibration(review, request.data)
-        if problem:
-            return error(problem)
-        review.hr_calibrated_at = timezone.now()
-        review.recompute_status()
-        review.save(update_fields=['hr_calibrated_at', 'final_rating', 'calibration_note', 'status', 'updated_at'])
-        logger.info('Review %s calibrated by %s', review.pk, request.user.email)
-        return success('Review calibrated.', PerformanceReviewSerializer(review).data)
+            reviewer = User.objects.filter(pk=request.data.get('reviewer'), is_active=True).first()
+        except (TypeError, ValueError, DjangoValidationError):
+            reviewer = None
+        if reviewer is not None and not in_scope(request.user, reviewer):
+            return 'You can only assign a reviewer from the employees you manage.'
+        return assign_reviewer(review, request.user, reviewer)
 
 
-class PublishReviewView(APIView):
-    """POST — HR publishes the calibrated outcome to the employee, setting
-    published_at. Only allowed once hr_calibrated_at is set."""
-    permission_classes = [IsAuthenticated]
+class PublishReviewView(ReviewActionView):
+    rule = staticmethod(acts_as_hr)
+    done_message = 'Appraisal published to the employee.'
 
-    def post(self, request, pk):
-        if not _has_perm(request.user, 'performance.manage_cycles'):
-            return error('Permission denied.', http_status=403)
-        try:
-            review = PerformanceReview.objects.get(pk=pk)
-        except PerformanceReview.DoesNotExist:
-            return error('Review not found.', http_status=404)
-        if review.published_at:
-            return error('Already published.', http_status=409)
-        if not review.manager_submitted_at:
-            return error('The manager review has not been submitted yet.', http_status=409)
-        # One-step "Publish to employee": supplying the final rating + note
-        # calibrates and publishes together. Without them the review must
-        # already have been calibrated (the two-step flow the HR queue uses).
-        problem = _apply_calibration(review, request.data)
-        if problem:
-            return error(problem)
-        if not review.hr_calibrated_at:
-            if not (review.final_rating and review.calibration_note):
-                return error('This review has not been HR-calibrated yet.', http_status=409)
-            review.hr_calibrated_at = timezone.now()
-        review.published_at = timezone.now()
-        review.recompute_status()
-        review.save(update_fields=['hr_calibrated_at', 'final_rating', 'calibration_note', 'published_at', 'status', 'updated_at'])
-        logger.info('Review %s published by %s', review.pk, request.user.email)
-        return success('Review published.', PerformanceReviewSerializer(review).data)
+    def act(self, request, review):
+        return publish(review, request.user)
 
 
-class AcknowledgeReviewView(APIView):
-    """POST — the review's own employee acknowledges the published outcome,
-    setting acknowledged_at. Only allowed once published_at is set."""
-    permission_classes = [IsAuthenticated, HasCompletedOnboardingStatus]
+class CancelReviewView(ReviewActionView):
+    rule = staticmethod(acts_as_hr)
+    done_message = 'Appraisal cancelled.'
 
-    def post(self, request, pk):
-        try:
-            review = PerformanceReview.objects.get(pk=pk, employee=request.user)
-        except PerformanceReview.DoesNotExist:
-            return error('Review not found.', http_status=404)
-        if not review.published_at:
-            return error('This review has not been published yet.', http_status=409)
-        if review.acknowledged_at:
-            return error('Already acknowledged.', http_status=409)
-        review.acknowledged_at = timezone.now()
-        review.acknowledgement_comment = str(request.data.get('comment') or '').strip()
-        review.recompute_status()
-        review.save(update_fields=['acknowledged_at', 'acknowledgement_comment', 'status', 'updated_at'])
-        logger.info('Review %s acknowledged by %s', review.pk, request.user.email)
-        return success('Outcome acknowledged.', PerformanceReviewSerializer(review, context={'request': request}).data)
+    def act(self, request, review):
+        return cancel(review, request.user, _reason(request))

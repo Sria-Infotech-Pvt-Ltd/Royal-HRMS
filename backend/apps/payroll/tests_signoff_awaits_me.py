@@ -58,6 +58,7 @@ class PendingSignoffListAwaitsMeTests(TestCase):
         self.cycle = PayrollCycle.objects.create(
             cycle_start=datetime.date(2026, 3, 1), cycle_end=datetime.date(2026, 3, 31), pay_date=datetime.date(2026, 4, 1),
             branch=self.branch, status=PayrollCycle.STATUS_ATTENDANCE_PENDING, created_by=self.hr_user,
+            payroll_method=PayrollCycle.METHOD_ATTENDANCE_BASED,  # only a run from before December 2026 waits for sign-off
         )
         self.row = ManagerAttendanceApproval.objects.create(cycle=self.cycle, manager=self.manager)
 

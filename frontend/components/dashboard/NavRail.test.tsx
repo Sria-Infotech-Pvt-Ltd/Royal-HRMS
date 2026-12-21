@@ -19,7 +19,7 @@ const menu = (openKey: string | null = null): OpenMenu => ({
 describe("the navigation rail", () => {
   it("opens a one-page section directly and marks the current section", () => {
     const onNavigate = vi.fn();
-    render(<NavRail groups={groups} activeNavId="leave" menu={menu()} onNavigate={onNavigate} />);
+    render(<NavRail groups={groups} activeNavId="leave" menu={menu()} onNavigate={onNavigate} logoPath="/dashboard" />);
     fireEvent.click(screen.getByRole("button", { name: "Home" }));
     expect(onNavigate).toHaveBeenCalledWith("/dashboard/dashboard");
     expect(screen.getByRole("button", { name: "Time" }).className).toContain("on");
@@ -28,11 +28,20 @@ describe("the navigation rail", () => {
   it("opens a fly-out for a section with several pages, whose rows open the page", () => {
     const openMenu = menu("rail-time");
     const onNavigate = vi.fn();
-    render(<NavRail groups={groups} activeNavId={undefined} menu={openMenu} onNavigate={onNavigate} />);
+    render(<NavRail groups={groups} activeNavId={undefined} menu={openMenu} onNavigate={onNavigate} logoPath="/dashboard" />);
     fireEvent.click(screen.getByRole("button", { name: "Time" }), { detail: 1 });   // a mouse click
     expect(openMenu.press).toHaveBeenCalledWith("rail-time", false);
     fireEvent.click(screen.getByRole("menuitem", { name: "Leave Management" }));
     expect(onNavigate).toHaveBeenCalledWith("/dashboard/leave");
     expect(openMenu.close).toHaveBeenCalled();
+  });
+
+  it("opens the person's home screen from the logo (HR's is the HR Dashboard)", () => {
+    const onNavigate = vi.fn();
+    const { container } = render(<NavRail groups={groups} activeNavId={undefined} menu={menu()} onNavigate={onNavigate} logoPath="/dashboard/hr" />);
+    const logo = container.querySelector<HTMLButtonElement>(".navrail-logo");
+    expect(logo).not.toBeNull();
+    if (logo) fireEvent.click(logo);
+    expect(onNavigate).toHaveBeenCalledWith("/dashboard/hr");
   });
 });

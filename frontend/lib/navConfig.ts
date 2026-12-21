@@ -10,6 +10,8 @@ export interface NavItem {
   badge?: string;
   path: string;
   permission: string | string[] | null; // null = always visible; string[] = any one grants access
+  /** Also needed, every one of them, on top of `permission` (the server's own rule for the page). */
+  alsoRequires?: string[];
   comingSoon?: boolean;       // true = non-clickable, shows "Soon" badge
   /** Shorter label for the flat top-nav strip, where the sidebar's fuller label doesn't fit — falls back to `label` when unset. */
   topNavLabel?: string;
@@ -36,13 +38,18 @@ export const ALL_NAV: NavEntry[] = [
   { section: "Workforce" },
   { id: "employees", icon: "ti-id-badge", label: "Employees", path: "/dashboard/employees", permission: "employees.view" },
   { id: "org-chart", icon: "ti-sitemap", label: "Organization Management", path: "/dashboard/org-chart", permission: "org_chart.view", topNavLabel: "Organization" },
+  // Account administrators only: the same two permissions as Change Password (apps/accounts/views_password_management.py).
+  { id: "password-management", icon: "ti-password", label: "Admin Changed Employee Passwords", path: "/dashboard/password-management", permission: "employees.reset_password", alsoRequires: ["employees.edit"], topNavLabel: "Passwords" },
   // Performance nav item removed for now (admin-side review-cycle management
   // page) — the ESS "Growth"/"Appraisals" self-service tabs still use the
   // same apps.performance backend and are unaffected; only this top-level
   // admin entry point is hidden.
   // Reporting Managers only (performance.review_team): the appraisal review workspace.
   // HR's cycle-management view stays reachable by URL but is deliberately not in the nav.
-  { id: "performance", icon: "ti-star", label: "Performance", path: "/dashboard/performance", permission: "performance.review_team" },
+  // HR runs appraisals (performance.manage_cycles: cycles, calibration, publishing) and managers review their team
+  // (performance.review_team); both open the page. Approver-only users (employees.approve, payroll.*) reach their approval
+  // inbox there by link, as before. The route guard (lib/routeAccess.ts) accepts all of these.
+  { id: "performance", icon: "ti-star", label: "Performance", path: "/dashboard/performance", permission: ["performance.manage_cycles", "performance.review_team"] },
   { id: "branches", icon: "ti-building-skyscraper", label: "Company Codes", path: "/dashboard/branches", permission: "branches.view" },
 
   { section: "Time & Pay" },
@@ -99,10 +106,11 @@ export function buildNav(permissions: string[]): NavEntry[] {
       sectionHasItem = false;
     } else {
       const item = entry as NavItem;
-      const permVisible = item.permission === null
+      const permVisible = (item.permission === null
         || (Array.isArray(item.permission)
           ? item.permission.some(p => permSet.has(p))
-          : permSet.has(item.permission));
+          : permSet.has(item.permission)))
+        && (item.alsoRequires ?? []).every(p => permSet.has(p));
       if (permVisible) {
         if (pendingSection && !sectionHasItem) result.push(pendingSection);
         result.push(item);

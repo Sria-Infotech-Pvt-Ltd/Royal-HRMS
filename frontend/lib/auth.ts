@@ -1,5 +1,7 @@
 // Client-side auth helpers — run in the browser only.
 
+import { clearOneTimePasswords } from "@/lib/oneTimePasswords";
+
 // Named royal_hrms_* until 2026-12-08, when they were renamed for AIRA HRMS (the server's token cookies too, see backend
 // apps/accounts/services_session.py). The old names are no longer read; saveAuth and clearAuth delete them.
 export const AUTH_COOKIE = "aira_hrms_auth";
@@ -70,7 +72,9 @@ export function decodeUserCookie<T extends { permissions: string[] }>(raw: strin
   return { ...parsed, permissions } as T; // safe: permissions is normalised to string[] on the line above
 }
 
+/** Ends the sign-in in this browser: on sign-out and when the session has expired. */
 export function clearAuth() {
+  clearOneTimePasswords();
   document.cookie = `${AUTH_COOKIE}=; path=/; max-age=0`;
   document.cookie = `${USER_COOKIE}=; path=/; max-age=0`;
   document.cookie = `${SESSION_ONLY_COOKIE}=; path=/; max-age=0`;

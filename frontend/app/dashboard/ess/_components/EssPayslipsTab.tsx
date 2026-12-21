@@ -14,7 +14,7 @@ import { formatDate } from "@/lib/formatDate";
 import { logPayslipDownload } from "../../my-payslip/_components/downloadAudit";
 import {
   INR, computeYtd, currentFinancialYearStart, financialYearLabel, fmtMonth, fyEndLabel,
-  type ApiFinancialYearConfig, type ApiMe, type ApiPayrollSettings, type ApiPayslip,
+  type ApiFinancialYearConfig, type ApiMe, type ApiPayslip,
   type ApiTaxDeclarationBrief, type PagedResponse,
 } from "../../my-payslip/_components/types";
 import { tr } from "@/lib/i18n/tr";
@@ -66,7 +66,6 @@ export default function EssPayslipsTab({ onNavigateToTax }: { onNavigateToTax: (
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const slips = useFetch<PagedResponse<ApiPayslip>>(API.payroll.myPayslips);
   const { data: me } = useFetch<ApiMe>(API.employees.me);
-  const { data: settings } = useFetch<ApiPayrollSettings>(API.payroll.settings);
   const { data: taxDeclaration } = useFetch<ApiTaxDeclarationBrief>(API.payroll.myTaxDeclaration);
   const { data: fyConfig } = useFetch<ApiFinancialYearConfig>(API.settings.financialYear);
 
@@ -111,10 +110,8 @@ export default function EssPayslipsTab({ onNavigateToTax }: { onNavigateToTax: (
   const fyStart = currentFinancialYearStart(fyConfig?.financial_year_start_month ?? "April");
   const fyLabel = fyConfig?.current_financial_year ?? financialYearLabel(fyStart);
   const ytd = computeYtd(payslips, fyStart);
-  const gratuity = settings ? Number(slip.basic) * Number(settings.gratuity_rate) / 100 : 0;
   const employer: Line[] = [
     { label: tr("Employer PF"), value: Number(slip.pf_employer) },
-    { label: tr("Gratuity provision"), value: gratuity },
     { label: tr("Insurance premium"), value: Number(slip.esi_employer) },
   ];
   const approved = taxDeclaration?.status === "approved";

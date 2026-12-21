@@ -313,11 +313,15 @@ class Command(BaseCommand):
         reactions = 0
         for title, category, pinned, ago, city, body in ANNOUNCEMENTS:
             branch = next((b for name, b in self.branches.items() if city and city.lower() in name.lower()), None)
+            # Published (a new announcement is a draft until published), without bell notices: the seed sends none.
             item = Announcement.objects.create(
                 title=title, body=body, category=category, is_pinned=pinned, posted_by=self.hr,
                 visibility='branch' if branch else 'all', target_branch=branch,
+                status=Announcement.STATUS_PUBLISHED, published_by=self.hr,
                 views_count=self.rng.randint(15, len(self.people)))
-            _backdate(Announcement, item.pk, _aware(self.today - timedelta(days=ago), 9, 30))
+            posted_at = _aware(self.today - timedelta(days=ago), 9, 30)
+            _backdate(Announcement, item.pk, posted_at)
+            Announcement.objects.filter(pk=item.pk).update(published_at=posted_at)
             fans = self.rng.sample(self.people, self.rng.randint(5, min(25, len(self.people))))
             AnnouncementReaction.objects.bulk_create(
                 [AnnouncementReaction(announcement=item, user=u) for u in fans], ignore_conflicts=True)

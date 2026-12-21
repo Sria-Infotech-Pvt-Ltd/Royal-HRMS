@@ -1,22 +1,23 @@
 "use client";
 
 import { useT } from "@/hooks/useI18n";
-import { STAGES, percentOf, type ReviewStage, type StageCounts } from "@/lib/performanceHub";
+import { FUNNEL_STAGES, percentOf, type StageCounts } from "@/lib/performanceHub";
+import type { AppraisalStatus } from "@/types/appraisal";
 
 interface StageFunnelProps {
   counts:   StageCounts
-  onSelect: (stage: ReviewStage) => void
+  onSelect: (status: AppraisalStatus) => void
 }
 
-/** Where every review in the active cycle is right now. Click a step to list exactly those reviews. */
+/** Where every appraisal for the chosen filters is right now. Click a step to list exactly those appraisals. */
 export default function StageFunnel({ counts, onSelect }: StageFunnelProps) {
   const t = useT();
   if (counts.total === 0) {
-    return <p className="perf-muted">{t("No reviews yet. They appear here as employees open their Appraisals tab.")}</p>;
+    return <p className="perf-muted">{t("No appraisals yet. They appear here once a cycle is launched.")}</p>;
   }
   return (
     <ul className="perf-funnel" aria-label={t("Reviews by step")}>
-      {STAGES.map(stage => {
+      {FUNNEL_STAGES.map(stage => {
         const value = counts[stage.key];
         return (
           <li key={stage.key}>

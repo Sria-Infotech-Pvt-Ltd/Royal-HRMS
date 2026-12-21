@@ -200,6 +200,8 @@ export default function ReviewStep(props: Props) {
             <Row label="Date of joining" value={formatDateSlash(effectiveFrom)} />
             <Row label="Work location" value={employment.work_location || t("From the Company Code address")} />
             <Row label="Annual CTC" value={employment.annual_ctc ? `₹${Number(employment.annual_ctc).toLocaleString("en-IN")}` : ""} />
+            <Row label="Primary skills" value={(employment.primary_skills ?? []).join(", ")} />
+            <Row label="Secondary skills" value={(employment.secondary_skills ?? []).join(", ")} />
           </div>
         </div>
       </div>

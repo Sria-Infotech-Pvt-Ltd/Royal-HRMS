@@ -8,7 +8,9 @@ export const CALCULATION_OPTIONS: { value: CalculationType; label: string }[] = 
   { value: "percentage_of_ctc",           label: "% of CTC" },
   { value: "percentage_of_basic",         label: "% of Basic" },
   { value: "percentage_of_basic_plus_da", label: "% of Basic + DA" },
+  { value: "percentage_of_gross",         label: "% of Gross" },
   { value: "fixed",                       label: "Fixed Amount" },
+  { value: "fixed_annual",                label: "Fixed Annual Amount" },
   { value: "balance_to_ctc",              label: "Balances earnings to CTC" },
   { value: "metro_hra_of_basic",          label: "Metro HRA (50%/40% of Basic)" },
 ];
@@ -16,7 +18,23 @@ export const CALCULATION_OPTIONS: { value: CalculationType; label: string }[] = 
 /** Calculations that work the amount out themselves, so the value field is not used. */
 export const VALUE_FREE_CALCULATIONS: CalculationType[] = ["metro_hra_of_basic", "balance_to_ctc"];
 
-const PERCENT_CALCULATIONS: CalculationType[] = ["percentage_of_ctc", "percentage_of_basic", "percentage_of_basic_plus_da"];
+const PERCENT_CALCULATIONS: CalculationType[] = ["percentage_of_ctc", "percentage_of_basic", "percentage_of_basic_plus_da", "percentage_of_gross"];
+
+/** The English label of the value field for a calculation (source text for t()). */
+export function componentValueLabel(calculation: CalculationType): string {
+  if (calculation === "fixed") return "Amount (₹)";
+  if (calculation === "fixed_annual") return "Annual amount (₹)";
+  return "Percentage (%)";
+}
+
+type WageTreatment = NonNullable<SalaryComponent["wage_treatment"]>;
+
+/** How an earning counts toward statutory wages (backend WAGE_TREATMENT_CHOICES); labels are English source text for t(). */
+export const WAGE_TREATMENT_OPTIONS: { value: WageTreatment; label: string }[] = [
+  { value: "",         label: "Usual treatment for this name" },
+  { value: "wages",    label: "Part of statutory wages" },
+  { value: "excluded", label: "Excluded allowance (counts toward the 50% limit)" },
+];
 
 // The payroll engine finds these components by name (backend ENGINE_NAMED_COMPONENTS), so the server refuses to rename
 // them. Locking the field here only saves the person a refused save.

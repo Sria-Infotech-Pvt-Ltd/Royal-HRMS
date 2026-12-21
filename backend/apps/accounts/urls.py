@@ -4,7 +4,12 @@ from apps.accounts.views_email_log import (
     EmailLogListView,
     EmailLogResendView,
 )
-from apps.accounts.views_reset_password import EmployeePasswordResetView, EmployeeInviteStatusView
+from apps.accounts.views_reset_password import EmployeeInviteStatusView
+from apps.accounts.views_admin_change_password import EmployeeChangePasswordView
+from apps.accounts.views_password_management import (
+    EmployeePasswordHistoryView, EmployeePasswordListView,
+)
+from apps.accounts.views_account_access import EmployeeAccountDisableView, EmployeeAccountEnableView
 from apps.accounts.views_onboarding_status import (
     EmployeeOnboardingHistoryView, ResendInviteView,
 )
@@ -192,6 +197,7 @@ from apps.accounts.views_theme import MyThemeView
 from apps.accounts.views_my_access import MyAccessView
 from apps.accounts.views_language import MyLanguageView
 from apps.accounts.views_skills import MySkillCertificateView, MySkillDetailView, MySkillListCreateView
+from apps.accounts.views_employee_skills import EmployeeSkillsView, SkillSuggestionsView
 from apps.accounts.views_employee_photo import EmployeePhotoView
 from apps.accounts.views_pincode import PincodeLookupView, PincodesInDistrictView
 from apps.accounts.views_location import CountryListView, DistrictListView, StateListView
@@ -243,6 +249,8 @@ urlpatterns = [
     path('employees/me/skills/',                                 MySkillListCreateView.as_view(),        name='my-skills'),
     path('employees/me/skills/<uuid:skill_id>/',                 MySkillDetailView.as_view(),            name='my-skill-detail'),
     path('employees/me/skills/<uuid:skill_id>/certificate/',     MySkillCertificateView.as_view(),       name='my-skill-certificate'),
+    path('employees/<uuid:pk>/skills/',                          EmployeeSkillsView.as_view(),           name='employee-skills'),
+    path('skills/suggestions/',                                  SkillSuggestionsView.as_view(),         name='skill-suggestions'),
     path('employees/me/employment-letter/',                      MyEmploymentLetterPdfView.as_view(),    name='my-employment-letter-pdf'),
     path('employees/hrs/',                                       HRListView.as_view(),                   name='employee-hr-list'),
     path('employees/managers/',                                  ManagerListView.as_view(),              name='employee-manager-list'),
@@ -276,7 +284,12 @@ urlpatterns = [
     path('employees/<str:employee_id>/edit-draft/',               EmployeeEditDraftView.as_view(),        name='employee-edit-draft'),
     path('employees/<str:employee_id>/edit-draft/resume/',        EmployeeEditDraftResumeView.as_view(),  name='employee-edit-draft-resume'),
     path('employees/<str:employee_id>/hr/',                      EmployeeDetailView.as_view(),           name='employee-hr-assign'),
-    path('employees/<uuid:pk>/reset-password/',                   EmployeePasswordResetView.as_view(),    name='employee-reset-password'),
+    path('employees/<uuid:pk>/change-password/',                  EmployeeChangePasswordView.as_view(),   name='employee-change-password'),
+    # Organization > Admin Changed Employee Passwords (the latest change above per employee, and each one's history).
+    path('password-management/',                                  EmployeePasswordListView.as_view(),     name='employee-password-list'),
+    path('password-management/employees/<uuid:pk>/history/',      EmployeePasswordHistoryView.as_view(),  name='employee-password-history'),
+    path('employees/<uuid:pk>/account/disable/',                  EmployeeAccountDisableView.as_view(),   name='employee-account-disable'),
+    path('employees/<uuid:pk>/account/enable/',                   EmployeeAccountEnableView.as_view(),    name='employee-account-enable'),
     path('employees/<uuid:pk>/resend-invite/',                    ResendInviteView.as_view(),             name='employee-resend-invite'),
     path('employees/<uuid:pk>/permissions/',                      EmployeePermissionsView.as_view(),      name='employee-permissions'),
     path('employees/<uuid:pk>/onboarding-history/',               EmployeeOnboardingHistoryView.as_view(), name='employee-onboarding-history'),

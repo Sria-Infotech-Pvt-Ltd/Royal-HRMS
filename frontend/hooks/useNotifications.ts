@@ -7,6 +7,7 @@ import { REQUESTS_UPDATED_EVENT } from "@/hooks/useFetch";
 import { useToast } from "@/components/ToastProvider";
 import { API } from "@/lib/api/endpoints";
 import { API_URL } from "@/lib/config";
+import { NOTIFICATIONS_CHANGED_EVENT } from "@/lib/notificationEvents";
 import type {
   Notification, NotificationListResponse, UnreadCountResponse,
 } from "@/types/notifications";
@@ -111,6 +112,13 @@ export function useNotifications() {
     () => pollWhileSessionLive(fetchUnreadCount, POLL_INTERVAL_MS, { isExpired: isSessionKnownExpired, onExpired: onSessionExpired }),
     [fetchUnreadCount],
   );
+
+  // Another screen marked notifications read (e.g. an opened announcement): refresh the badge now rather than at the next poll.
+  useEffect(() => {
+    const refresh = () => { void fetchUnreadCount(); };
+    window.addEventListener(NOTIFICATIONS_CHANGED_EVENT, refresh);
+    return () => window.removeEventListener(NOTIFICATIONS_CHANGED_EVENT, refresh);
+  }, [fetchUnreadCount]);
 
   // ─── Live updates over WebSocket ───────────────────────────────────────────
   // The socket is additive: on top of the poll above, it pushes new

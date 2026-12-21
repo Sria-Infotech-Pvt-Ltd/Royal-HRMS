@@ -16,9 +16,9 @@
 //   1 Employment             EmploymentStep (real import)           User fields (branch/reporting
 //                                                                   lines/work setup) — see note below
 //                                                                   on fields with no write path yet
-//   2 Basic pay              BasicPayStep (real import)              computed live via the real
-//                                                                   estimate_salary_breakdown() preview
-//                                                                   endpoint (API.payroll.salaryPreview),
+//   2 Basic pay              BasicPayStep (real import)              computed live via the salary
+//                                                                   preview endpoint, which runs the
+//                                                                   payroll engine (API.payroll.salaryPreview),
 //                                                                   same as Hire — see note below on saving
 //   3 Statutory & accounts   StatutoryAccountsStep (real import)    EmployeeProfile (PAN/Aadhaar/PF/ESI/bank)
 //   4 Family & nomination    FamilyNominationStep (real import)     /onboarding/employees/<uuid>/family,nominees
@@ -29,8 +29,8 @@
 //   7 Assets                 AssetsList (real import)               /onboarding/employees/<uuid>/assets
 //
 // Note on Basic pay: BasicPayStep itself only ever displays a live PREVIEW
-// breakdown (it calls estimate_salary_breakdown(), not the real payroll
-// engine) — it has no save endpoint of its own in either Hire or here.
+// breakdown (the salary preview endpoint, calculated by the payroll engine for a full month) — it has no save
+// endpoint of its own in either Hire or here.
 // employment.annual_ctc/salary_structure are seeded from this employee's
 // current active EmployeeSalaryConfig (the same history
 // API.payroll.employeeSalaryHistory(uuid) the full Salary tab reads) and,
@@ -207,6 +207,16 @@ const EMPTY_PERSONAL: PersonalIdentityDraft = {
 // (the deletedXIds refs that drive those deletes aren't part of the
 // snapshot) — acceptable for a "resume my edits" draft, not a full undo
 // history.
+/** A string array from an untyped API field (the detail endpoint's skill lists), or []. */
+function stringList(value: unknown): string[] {
+  return Array.isArray(value) ? value.filter((item): item is string => typeof item === "string") : [];
+}
+
+/** Compares the two skill lists as saved (order matters: the record shows them in this order). */
+function skillsKey(primary: string[], secondary: string[]): string {
+  return JSON.stringify([primary, secondary]);
+}
+
 interface EditRecordDraftState {
   values: DetailValues;
   addressExtras: AddressExtras;
@@ -287,6 +297,8 @@ export default function EditRecordModal({ employee, onClose, onChanged }: EditRe
   // closing Basic pay without editing anything never creates a spurious
   // revision row.
   const baselineCtc = useRef({ annualCtc: "", salaryStructure: "" });
+  // Skills & Expertise as loaded: saved again only when either list changed.
+  const baselineSkills = useRef("");
   const [positionTitle, setPositionTitle] = useState("");
   // Date of joining is only sent when changed, so saving never trips the backend's post-onboarding lock needlessly.
   const baselineJoiningDate = useRef("");
@@ -550,7 +562,10 @@ export default function EditRecordModal({ employee, onClose, onChanged }: EditRe
         work_mode: typeof rawRecord.work_mode === "string" ? rawRecord.work_mode : "",
         probation_period_months: rawRecord.probation_period_months != null ? String(rawRecord.probation_period_months) : "",
         notice_period_days: rawRecord.notice_period_days != null ? String(rawRecord.notice_period_days) : "",
+        primary_skills: stringList(rawRecord.primary_skills),
+        secondary_skills: stringList(rawRecord.secondary_skills),
       }));
+      baselineSkills.current = skillsKey(stringList(rawRecord.primary_skills), stringList(rawRecord.secondary_skills));
       baselineJoiningDate.current = emp.details.dateOfJoining ?? "";
       setPositionTitle(emp.designation ?? "");
       setOrgUnitName(emp.department ?? "");
@@ -862,7 +877,21 @@ export default function EditRecordModal({ employee, onClose, onChanged }: EditRe
         }
       }
 
-      const allOk = familyOk && assetsOk && eduExpOk && ctcOk;
+      // Skills & Expertise: their own endpoint (replaces both lists, audited), only when something changed.
+      let skillsOk = true;
+      const primarySkills = employment.primary_skills ?? [];
+      const secondarySkills = employment.secondary_skills ?? [];
+      if (uuid && skillsKey(primarySkills, secondarySkills) !== baselineSkills.current) {
+        try {
+          await clientApi.put(API.employees.skills(uuid), { primary_skills: primarySkills, secondary_skills: secondarySkills });
+          baselineSkills.current = skillsKey(primarySkills, secondarySkills);
+        } catch (err: unknown) {
+          setSaveError(parseApiError(err, t("Failed to save the skills.")).message);
+          skillsOk = false;
+        }
+      }
+
+      const allOk = familyOk && assetsOk && eduExpOk && ctcOk && skillsOk;
       if (allOk) {
         await clientApi.put(API.employees.detail(employee.id), payload);
         // Saved values are the new baseline — re-showing the login-email
@@ -875,7 +904,8 @@ export default function EditRecordModal({ employee, onClose, onChanged }: EditRe
         // Jump to the first failing section, in wizard order, so its
         // inline error is actually visible instead of silently failing on
         // a step the user isn't looking at.
-        if (!ctcOk) setStep(2);
+        if (!skillsOk) setStep(1);
+        else if (!ctcOk) setStep(2);
         else if (!familyOk) setStep(4);
         else if (!eduExpOk) setStep(5);
         else if (!assetsOk) setStep(7);

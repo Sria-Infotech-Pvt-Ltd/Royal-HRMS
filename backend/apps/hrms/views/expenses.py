@@ -9,11 +9,10 @@ from rest_framework.permissions import IsAuthenticated
 from core.permissions import HasCompletedOnboardingStatus
 from rest_framework.views import APIView
 
-from apps.accounts.utils import send_template_email
 from core.pagination import paginate, paginated_data
 from core.permissions import has_perm as _has_perm
-from core.responses import error, first_error, success
-from core.template_context import expense_context, universal_context
+from core.responses import error, first_error, get_client_ip, success
+from ..services_expense_decision import ExpenseDecisionError, clean_remarks, record_decision, send_decision_email
 
 from ..models import (
     Expense, ExpenseReceipt,
@@ -243,43 +242,22 @@ class ExpenseDetailView(APIView):
         status_val = request.data.get('status', '').strip().lower()
         if status_val not in (STATUS_APPROVED, STATUS_REJECTED):
             return error('status must be "approved" or "rejected".')
-        expense.status = status_val
-        expense.save(update_fields=['status', 'updated_at'])
-        logger.info('Expense %s %s by %s', expense_number, status_val, request.user.email)
+        try:
+            remarks = clean_remarks(request.data.get('remarks'), status_val)
+        except ExpenseDecisionError as exc:
+            return error(str(exc))
 
-        # Optional notification email — the approve/reject modal lets the
-        # approver pick a template and fill in its variables; previously this
-        # was accepted and silently discarded, so nothing was ever sent.
+        # Optional notification email: the approve / reject dialog lets the approver pick a template.
         template_name = request.data.get('template_name')
+        record_decision(expense, status_val, remarks, request.user,
+                        ip_address=get_client_ip(request), notified=bool(template_name))
+        logger.info('Expense %s %s by %s', expense_number, status_val, request.user.email)
         if template_name:
-            self._send_decision_email(expense, template_name, request.data.get('extra_context') or {}, request.user)
-        else:
-            from apps.accounts.models import AuditLog
-            AuditLog.objects.create(
-                user=request.user, action='approval_without_notification', module='expenses', object_id=str(expense.pk),
-                changes={'kind': 'expense', 'decision': status_val}, branch=expense.employee.branch or '',
-            )
+            extra_context = request.data.get('extra_context')
+            send_decision_email(expense, template_name, extra_context if isinstance(extra_context, dict) else {},
+                                request.user)
 
         return success(f'Expense {status_val}.', self._fresh(expense.pk, request))
-
-    def _send_decision_email(self, expense, template_name: str, extra_context: dict, actor=None) -> None:
-        # Server-computed values win over whatever the client sent — the
-        # client's copy is only a preview; re-deriving it here guarantees the
-        # email always matches the real record, not a stale client-side echo.
-        context = {**universal_context(), **extra_context, **expense_context(expense)}
-        try:
-            send_template_email(
-                recipient_email=expense.employee.email,
-                template_name=template_name,
-                context=context,
-                module='hrms',
-                triggered_by=actor,
-            )
-        except LookupError:
-            logger.warning('Expense %s: unknown/inactive template "%s" — no email sent.',
-                            expense.expense_number, template_name)
-        except Exception:
-            logger.exception('Failed to send "%s" email for expense %s', template_name, expense.expense_number)
 
     # ── UPDATE (full) — PUT replaces all receipts if files are sent ───────────
 

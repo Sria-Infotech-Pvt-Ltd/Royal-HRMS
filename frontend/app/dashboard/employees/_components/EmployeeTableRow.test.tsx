@@ -1,11 +1,11 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
-import type { DirectoryStatusLabel, Employee } from "../_data";
+import type { Employee, StatusBadgeLabel } from "../_data";
 
 // The REAL row (status pill, click handling); the dialogs, menu, avatar, router and permission lookup are stubs.
 let allowed = true;
-vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn() }) }));
+vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn() }), usePathname: () => "/dashboard/employees" }));
 vi.mock("@/hooks/usePermission", () => ({ usePermission: () => allowed }));
 vi.mock("./Avatar", () => ({ default: () => null }));
 vi.mock("./EmployeeRowActionsMenu", () => ({ default: () => null }));
@@ -45,9 +45,24 @@ function mount(employee: Employee, props: { canEdit?: boolean } = {}) {
 }
 
 describe("canResendOnboardingEmail", () => {
-  it.each<[DirectoryStatusLabel, boolean]>([
+  it.each<[StatusBadgeLabel, boolean]>([
     ["Onboarding", true], ["Awaiting activation", true], ["Active", false], ["Notice Period", false], ["Exited", false],
+    ["Disabled", false],
   ])("%s -> %s", (label, expected) => expect(canResendOnboardingEmail(label)).toBe(expected));
+});
+
+describe("Employees list > a disabled account", () => {
+  it("shows Disabled in Status, never Active, while employment stays as it is", () => {
+    mount(person({ status: "active", awaitingActivation: false, loginDisabled: true }));
+    expect(screen.getByText("Disabled")).toBeTruthy();
+    expect(screen.queryByText("Active")).toBeNull();
+  });
+
+  it("still shows Exited for someone who has left", () => {
+    mount(person({ status: "inactive", awaitingActivation: false, loginDisabled: true }));
+    expect(screen.getByText("Exited")).toBeTruthy();
+    expect(screen.queryByText("Disabled")).toBeNull();
+  });
 });
 
 describe("Employees list > the status pill that opens the invitation email", () => {
@@ -157,5 +172,22 @@ describe("Employees list > the Resend invite button", () => {
     cleanup();
     mount(person({ status: "inactive", awaitingActivation: false }));
     expect(screen.queryByRole("button", { name: /Resend invite/ })).toBeNull();
+  });
+});
+
+describe("Employees list > the Employment Type column", () => {
+  // Employee | Position | Department | Employment Type | Location | Status | Joined | Reporting Manager | Action
+  const typeCell = () => document.querySelector(".tr")?.children[3];
+
+  it("shows the employment type after Department, apart from the status and probation", () => {
+    mount(person({ employeeType: "Contract", status: "active", awaitingActivation: false, employmentStatus: "probation" }));
+    expect(typeCell()?.textContent).toBe("Contract");
+    expect(screen.getByText("Active")).toBeTruthy();
+    expect(screen.getByText("On probation")).toBeTruthy();
+  });
+
+  it("says Not assigned when no employment type was chosen", () => {
+    mount(person({ employeeType: "", reportingManagerName: "Test Manager" }));
+    expect(typeCell()?.textContent).toBe("Not assigned");
   });
 });

@@ -204,22 +204,22 @@ export default function StatutoryConfigTab() {
             </div>
 
             <div className="divide-y divide-[var(--outline-v)]">
-              {/* Company salary limit: below it no statutory deduction at all (StatutoryConfig.deduction_free_gross_limit) */}
+              {/* Company salary limit: at or below it no PT or LWF; PF and ESI still apply (StatutoryConfig.deduction_free_gross_limit) */}
               <Section title={t("Salary limit for deductions")}>
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                   <NumField
-                    label={t("No deductions up to (₹ per month)")}
+                    label={t("No PT or LWF up to (₹ per month)")}
                     value={String(current.deduction_free_gross_limit ?? "")}
                     onChange={v => setField("deduction_free_gross_limit", v)}
                   />
                 </div>
                 <p className="text-[11px] text-gray-500 mt-2">
-                  {t("Employees whose monthly gross salary is at or below this amount have no PF, ESI, PT or LWF, neither their own share nor the employer's. Above it, each deduction follows its own settings. 0 = off.")}
+                  {t("Employees whose monthly gross salary is at or below this amount have no PT or LWF, neither their own share nor the employer's. PF and ESI are statutory and always follow their own ceilings. 0 = off.")}
                 </p>
                 {Number(current.deduction_free_gross_limit ?? 0) > 0 && (
                   <p role="status" className="mt-2 flex items-start gap-1.5 rounded-lg bg-[var(--warn-c)] px-2.5 py-2 text-[11px] leading-relaxed text-[var(--warn)]">
                     <i className="ti ti-alert-triangle mt-px" aria-hidden="true" />
-                    <span>{t("PF and ESI laws decide which employees must be covered. Confirm this limit with your payroll or compliance advisor.")}</span>
+                    <span>{t("PT and LWF rules differ by state. Confirm this limit with your payroll or compliance advisor.")}</span>
                   </p>
                 )}
               </Section>

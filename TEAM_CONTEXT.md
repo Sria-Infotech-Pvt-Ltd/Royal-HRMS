@@ -7167,7 +7167,7 @@ No forced password change, onboarding complete, so they sign in straight away.
 |---|---|---|---|
 | Kondapur Office (KDP, HQ) | `hr.kondapur@example.com` - Lakshmi Prasad, EMP00101 | `manager.kondapur@example.com` - Mahesh Varma, EMP00102 | `emp1.kondapur@example.com` .. `emp5.kondapur@example.com` - EMP00103-EMP00107 |
 | Bengaluru Office (BLR) | `hr.bengaluru@example.com` - Nandini Kulkarni, EMP00108 | `manager.bengaluru@example.com` - Arjun Hegde, EMP00109 | `emp1.bengaluru@example.com` .. `emp5.bengaluru@example.com` - EMP00110-EMP00114 |
-| Chennai Office (MAA) | `hr.chennai@example.com` - Revathi Sundaram, EMP00115 | `manager.chennai@example.com` - Senthil Murugan, EMP00116 | `emp1.chennai@example.com` .. `emp5.chennai@example.com` - EMP00117-EMP00121 |
+| Chennai Office (MAA) | `hr.  @example.com` - Revathi Sundaram, EMP00115 | `manager.chennai@example.com` - Senthil Murugan, EMP00116 | `emp1.chennai@example.com` .. `emp5.chennai@example.com` - EMP00117-EMP00121 |
 | Pune Office (PNQ) | `hr.pune@example.com` - Sonal Joshi, EMP00122 | `manager.pune@example.com` - Amit Deshmukh, EMP00123 | `emp1.pune@example.com` .. `emp5.pune@example.com` - EMP00124-EMP00128 |
 
 **Access each seat carries:**

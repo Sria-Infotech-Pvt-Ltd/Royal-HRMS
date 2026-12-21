@@ -1,86 +1,47 @@
 "use client";
 
-import { useState } from "react";
-import clientApi from "@/lib/clientApi";
-import { API } from "@/lib/api/endpoints";
-import DateInput from "@/components/shared/DateInput";
+// A new review cycle is saved as a draft; the eligibility preview opens next, and launching from there creates the
+// appraisals. Nothing reaches employees until the cycle is launched.
+
+import Modal from "@/components/Modal";
+import { useCreateCycle } from "@/hooks/useCreateCycle";
 import { useT } from "@/hooks/useI18n";
+import { isCycleFormReady } from "@/lib/appraisalCycleForm";
+import type { ApiCycle } from "@/types/performanceHub";
+import CycleEligibilityFields from "./CycleEligibilityFields";
+import CycleFormFields from "./CycleFormFields";
 
 interface Props {
+  branches: { id: number; branch_name: string }[];
+  departmentSuggestions: string[];
   onClose: () => void;
-  onCreated: () => void;
+  onCreated: (cycle: ApiCycle) => void;
 }
 
-export default function CreateCycleModal({ onClose, onCreated }: Props) {
+export default function CreateCycleModal({ branches, departmentSuggestions, onClose, onCreated }: Props) {
   const t = useT();
-  const [name, setName] = useState("");
-  const [periodStart, setPeriodStart] = useState("");
-  const [periodEnd, setPeriodEnd] = useState("");
-  const [selfDue, setSelfDue] = useState("");
-  const [managerDue, setManagerDue] = useState("");
-  const [saving, setSaving] = useState(false);
-  const [err, setErr] = useState<string | null>(null);
-
-  async function handleCreate() {
-    setErr(null);
-    setSaving(true);
-    try {
-      await clientApi.post(API.performance.cycles, {
-        name, period_start: periodStart, period_end: periodEnd,
-        self_review_due: selfDue, manager_review_due: managerDue,
-      });
-      onCreated();
-    } catch (error: unknown) {
-      const msg = (error as { response?: { data?: { message?: string } } })?.response?.data?.message;
-      setErr(msg ?? t("Failed to create review cycle."));
-    } finally {
-      setSaving(false);
-    }
-  }
+  const cycle = useCreateCycle();
+  const create = async () => {
+    const saved = await cycle.save();
+    if (saved) onCreated(saved);
+  };
 
   return (
-    <div className="modal-overlay open" onClick={e => { if (e.target === e.currentTarget) onClose(); }}>
-      <div className="modal" style={{ width: "min(480px, 95vw)" }}>
-        <div className="modal-header">
-          <div className="modal-title">{t("New review cycle")}</div>
-          <button className="modal-close" onClick={onClose} aria-label={t("Close")}><i className="ti ti-x" /></button>
-        </div>
-        <div className="modal-body">
-          {err && <div className="alert alert-error mb-16">{err}</div>}
-          <div className="field-group mb-16">
-            <label className="field-label">{t("Name")}</label>
-            <input className="field-input" value={name} onChange={e => setName(e.target.value)} placeholder={t("e.g. Q4 2026")} />
-          </div>
-          <div className="form-row cols-2">
-            <div className="field-group mb-16">
-              <label className="field-label">{t("Period Start")}</label>
-              <DateInput className="field-input" value={periodStart} onChange={isoDate => setPeriodStart(isoDate)} />
-            </div>
-            <div className="field-group mb-16">
-              <label className="field-label">{t("Period End")}</label>
-              <DateInput className="field-input" value={periodEnd} onChange={isoDate => setPeriodEnd(isoDate)} />
-            </div>
-            <div className="field-group mb-16">
-              <label className="field-label">{t("Self-Review Due")}</label>
-              <DateInput className="field-input" value={selfDue} onChange={isoDate => setSelfDue(isoDate)} />
-            </div>
-            <div className="field-group mb-16">
-              <label className="field-label">{t("Manager Review Due")}</label>
-              <DateInput className="field-input" value={managerDue} onChange={isoDate => setManagerDue(isoDate)} />
-            </div>
-          </div>
-        </div>
-        <div className="modal-footer">
-          <button className="btn btn-ghost" onClick={onClose} disabled={saving}>{t("Cancel")}</button>
-          <button
-            className="btn btn-filled"
-            onClick={handleCreate}
-            disabled={saving || !name.trim() || !periodStart || !periodEnd || !selfDue || !managerDue}
-          >
-            {saving ? t("Creating…") : t("Create Cycle")}
+    <Modal
+      title={<h2 className="modal-title">{t("New review cycle")}</h2>}
+      onClose={onClose} size="lg" closeDisabled={cycle.isSaving} scrollBody
+      footer={
+        <>
+          <button type="button" className="btn btn-ghost" onClick={onClose} disabled={cycle.isSaving}>{t("Cancel")}</button>
+          <button type="button" className="btn btn-filled" onClick={create} disabled={cycle.isSaving || !isCycleFormReady(cycle.form)}>
+            {cycle.isSaving ? t("Creating…") : t("Save draft and preview")}
           </button>
-        </div>
-      </div>
-    </div>
+        </>
+      }
+    >
+      {cycle.error && <div className="alert alert-error mb-16" role="alert">{cycle.error}</div>}
+      <CycleFormFields form={cycle.form} templates={cycle.templates} onChange={cycle.update} />
+      <CycleEligibilityFields form={cycle.form} branches={branches} departmentSuggestions={departmentSuggestions} onChange={cycle.update} />
+    </Modal>
   );
 }

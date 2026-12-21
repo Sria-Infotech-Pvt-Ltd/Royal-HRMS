@@ -47,7 +47,7 @@ class ApplyListOptionsTests(SimpleTestCase):
     def test_without_options_nothing_is_filtered_and_the_old_order_is_kept(self):
         qs = apply_list_options(RecordingQuerySet(), {})
         self.assertEqual(qs.filters, [])
-        self.assertEqual(qs.ordering, ('-is_pinned', '-created_at', '-id'))
+        self.assertEqual(qs.ordering, ('-is_pinned', '-published_at', '-created_at', '-id'))
 
     def test_search_looks_in_the_title_and_the_body(self):
         qs = apply_list_options(RecordingQuerySet(), {'search': 'diwali'})
@@ -70,7 +70,7 @@ class ApplyListOptionsTests(SimpleTestCase):
             self.assertIn(ordering[-1], ('-id', 'id'), name)
 
     def test_each_sort_orders_by_what_it_says(self):
-        expected = {'newest': '-created_at', 'oldest': 'created_at', 'reactions': '-reaction_count', 'views': '-views_count'}
+        expected = {'newest': '-published_at', 'oldest': 'published_at', 'reactions': '-reaction_count', 'views': '-views_count'}
         for name, field in expected.items():
             ordering = apply_list_options(RecordingQuerySet(), {'sort': name}).ordering
             self.assertEqual(ordering[1], field, name)

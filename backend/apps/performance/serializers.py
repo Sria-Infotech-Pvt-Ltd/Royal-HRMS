@@ -9,6 +9,9 @@ class ReviewCycleSerializer(serializers.ModelSerializer):
         fields = [
             'id', 'name', 'period_start', 'period_end',
             'self_review_due', 'manager_review_due', 'status',
+            'cycle_type', 'hr_calibration_due', 'publication_date', 'branches', 'departments', 'employee_types',
+            'selected_employees', 'min_service_days', 'template', 'requires_final_approval',
+            'allow_qualitative_review', 'allow_disagreement', 'launched_at',
             'created_at', 'updated_at',
         ]
 
@@ -37,9 +40,19 @@ class GoalSerializer(serializers.ModelSerializer):
             'id', 'employee', 'employee_name', 'cycle', 'title', 'description',
             'target_metric', 'due_date', 'status', 'weight_percent',
             'self_rating', 'outcome_measure', 'evidence_reference', 'self_comments',
+            'kra_name', 'measurement_method', 'start_date', 'actual_achievement', 'completion_percent',
+            'manager_rating', 'manager_comments',
             'created_at', 'updated_at',
         ]
         read_only_fields = ['id', 'employee', 'employee_name', 'cycle', 'created_at', 'updated_at']
+
+    def to_representation(self, instance):
+        # The manager's goal-wise rating reaches the employee only with the published outcome.
+        data = super().to_representation(instance)
+        if self.context.get('hide_manager'):
+            data['manager_rating'] = ''
+            data['manager_comments'] = ''
+        return data
 
 
 class GoalCreateSerializer(serializers.ModelSerializer):
@@ -172,18 +185,3 @@ class ManagerReviewSaveSerializer(serializers.ModelSerializer):
     class Meta:
         model  = PerformanceReview
         fields = ['manager_rating', 'manager_notes', 'manager_development_plan', 'manager_next_checkin']
-
-
-class StartAppraisalSerializer(serializers.Serializer):
-    """Who HR opens appraisals for: everyone, the people of some branches, or a chosen list of employees."""
-    mode         = serializers.ChoiceField(choices=['all', 'branch', 'employees'])
-    branches     = serializers.ListField(child=serializers.CharField(max_length=100), required=False, default=list, max_length=200)
-    employee_ids = serializers.ListField(child=serializers.UUIDField(), required=False, default=list, max_length=2000)
-    dry_run      = serializers.BooleanField(required=False, default=False)
-
-    def validate(self, attrs):
-        if attrs['mode'] == 'branch' and not attrs['branches']:
-            raise serializers.ValidationError('Choose at least one branch.')
-        if attrs['mode'] == 'employees' and not attrs['employee_ids']:
-            raise serializers.ValidationError('Choose at least one employee.')
-        return attrs

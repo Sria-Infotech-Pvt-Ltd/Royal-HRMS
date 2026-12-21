@@ -1,4 +1,5 @@
-"""The local-development database tuning in core/db_settings.py must change NOTHING unless DEBUG is on."""
+"""core/db_settings.py: every environment closes its database connections when a request ends, and the local-development
+tuning (connect timeout, keepalives, health checks) changes nothing unless DEBUG is on."""
 from django.test import SimpleTestCase
 
 from core.db_settings import (
@@ -10,15 +11,19 @@ from core.db_settings import (
 PRODUCTION_OPTIONS = {'sslmode': 'require'}
 
 
+class ConnectionLifetimeTests(SimpleTestCase):
+    def test_connections_are_closed_when_each_request_ends_in_every_environment(self):
+        # Under ASGI a connection kept open for reuse is never reused; it lingers until garbage collection and, on the
+        # production server, filled PostgreSQL's connection limit (see core/db_settings.py).
+        self.assertEqual(default_conn_max_age(), 0)
+        self.assertEqual(DEFAULT_CONN_MAX_AGE_SECONDS, 0)
+
+
 class ProductionIsUntouchedTests(SimpleTestCase):
     def test_options_are_left_exactly_as_they_were_when_debug_is_off(self):
         options = dict(PRODUCTION_OPTIONS)
         self.assertEqual(apply_local_debug_options(options, debug=False), PRODUCTION_OPTIONS)
         self.assertEqual(options, PRODUCTION_OPTIONS)            # and not just the return value: the dict itself
-
-    def test_the_default_connection_lifetime_is_still_sixty_seconds_when_debug_is_off(self):
-        self.assertEqual(default_conn_max_age(False), 60)
-        self.assertEqual(DEFAULT_CONN_MAX_AGE_SECONDS, 60)
 
     def test_health_checks_stay_off_when_debug_is_off_whatever_the_lifetime(self):
         self.assertFalse(health_checks_enabled(False, 60))
@@ -44,9 +49,6 @@ class LocalDebugTests(SimpleTestCase):
     def test_values_already_set_for_example_by_the_database_url_win(self):
         options = apply_local_debug_options({'sslmode': 'require', 'connect_timeout': 3, 'keepalives_idle': 5}, debug=True)
         self.assertEqual((options['connect_timeout'], options['keepalives_idle']), (3, 5))
-
-    def test_connections_are_closed_after_every_request_by_default(self):
-        self.assertEqual(default_conn_max_age(True), 0)
 
     def test_health_checks_are_enabled_only_when_connections_are_actually_kept_open(self):
         self.assertTrue(health_checks_enabled(True, 60))

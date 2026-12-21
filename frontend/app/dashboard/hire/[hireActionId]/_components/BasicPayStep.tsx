@@ -36,9 +36,8 @@ interface Props {
   onChange: (next: BasicPayDraft) => void;
 }
 
-// Live-computed via the estimate_salary_breakdown() preview endpoint — see
-// that service's own module docstring for why it's a preview, not the real
-// payroll engine.
+// Live-computed via the salary preview endpoint, which runs the payroll engine itself (backend services_ctc_preview.py),
+// so these figures match the payslip for a full month.
 export default function BasicPayStep({ annualCtc, salaryStructureId, branchName, value, onChange }: Props) {
   const t = useT();
   const [breakdown, setBreakdown] = useState<Breakdown | null>(null);

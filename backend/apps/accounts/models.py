@@ -380,6 +380,23 @@ class User(AbstractBaseUser, PermissionsMixin):
     failed_login_attempts   = models.PositiveSmallIntegerField(default=0)
     locked_until            = models.DateTimeField(null=True, blank=True)
     last_login_ip           = models.GenericIPAddressField(null=True, blank=True)
+    # Sign-in access, kept apart from employment: is_active means the person has left (payroll, attendance and headcount read
+    # it), so it cannot double as a login switch. An administrator turns sign-in off here for a current employee without
+    # touching employment, pay or any record; login, every request, token refresh and live sockets refuse the account while
+    # it is set (services_account_access).
+    login_disabled          = models.BooleanField(default=False, db_index=True)
+    login_disabled_reason   = models.TextField(blank=True, default='')
+    login_disabled_at       = models.DateTimeField(null=True, blank=True)
+    login_disabled_by       = models.ForeignKey(
+                                  'self', on_delete=models.SET_NULL, null=True, blank=True, related_name='+',
+                              )
+    # Tokens issued before this moment are refused, access and refresh alike (services_sessions.end_sessions_now). Kept in the
+    # database so a sign-out holds for a refresh token that has rotated (only the first one is registered for blacklisting)
+    # and when the cache is unavailable.
+    sessions_revoked_at     = models.DateTimeField(null=True, blank=True)
+    # Set while the person signs in with a temporary password an administrator gave them: it stops working after this
+    # moment, and until they choose their own password only the change-password screen is open (services_account_access).
+    temporary_password_expires_at = models.DateTimeField(null=True, blank=True)
     profile_photo           = models.ImageField(upload_to=profile_photo_upload_path, null=True, blank=True)
     # The person's own colour theme (see views_theme.py); blank = they never chose, so the browser's choice or the default applies.
     theme_mode              = models.CharField(max_length=10, blank=True, default='')
@@ -1835,14 +1852,15 @@ class EmployeeCodeSettings(models.Model):
 
 # ─── Employee Code Series (per employment type, SAP-style numeric ranges) ────
 
-# Default 8-digit range per employment type — first digit identifies the
+# Default range per employment type — the leading digits identify the
 # worker type (like an SAP personnel number range), so e.g. 50000045 is
 # recognizable as an Intern with no lookup needed. range_start itself is
 # never issued (it's the exclusive lower bound); the first real ID handed
-# out is range_start + 1, matching the business's own stated examples
-# (Permanent's first ID is 10000001, not 10000000).
+# out is range_start + 1. Permanent uses the payroll's 90-series: prefix 90
+# plus a 5-digit sequence, 7 digits in all (9000001-9099999); every other
+# type keeps its 8-digit range.
 DEFAULT_EMPLOYEE_ID_RANGES: dict[str, tuple[int, int]] = {
-    'Permanent':  (10000000, 19999999),
+    'Permanent':  (9000000, 9099999),
     'Contract':   (20000000, 29999999),
     'Consultant': (30000000, 39999999),
     'Freelancer': (40000000, 49999999),
@@ -1852,6 +1870,33 @@ DEFAULT_EMPLOYEE_ID_RANGES: dict[str, tuple[int, int]] = {
 }
 
 EMPLOYEE_ID_SERIES_WARN_THRESHOLD = 0.9  # log a warning once a series is ~90% used
+
+# Employment types whose series is strict: a manually entered ID must fall inside the type's range, and a new ID always
+# continues after the highest number any employee (active, inactive or exited) holds or an open hire draft has reserved
+# in that range, so a gap is never refilled; a manual assignment above the counter moves the counter past it. Only
+# Permanent (the 90-series) works this way; every other type keeps the next_sequence-and-skip-collisions behaviour.
+STRICT_EMPLOYEE_ID_SERIES_TYPES = frozenset({User.EMPLOYMENT_TYPE_PERMANENT})
+
+
+def _highest_number_in(queryset, field: str, low: int, high: int) -> int | None:
+    """The highest plain-digit value of the text column `field` between low and high (inclusive), or None. Compared as
+    text one digit count at a time (equal-length digit strings sort like numbers), so no row has to be cast to a number."""
+    highest = None
+    for digits in range(len(str(low)), len(str(high)) + 1):
+        lowest_here, highest_here = max(low, 10 ** (digits - 1)), min(high, 10 ** digits - 1)
+        if lowest_here > highest_here:
+            continue
+        value = (
+            queryset.filter(**{
+                f'{field}__regex': rf'^[0-9]{{{digits}}}$',
+                f'{field}__gte': str(lowest_here),
+                f'{field}__lte': str(highest_here),
+            })
+            .order_by(f'-{field}').values_list(field, flat=True).first()
+        )
+        if value:
+            highest = int(value)  # a later digit count is always a larger number
+    return highest
 
 
 class EmployeeIdSeriesExhausted(Exception):
@@ -1866,10 +1911,11 @@ class EmployeeIdSeriesExhausted(Exception):
 
 class EmployeeCodeSeries(models.Model):
     """One numeric ID range per employment type — e.g. Permanent hires get
-    10000001, 10000002…, Interns get their own 50000001… range, etc. The
-    first digit of the ID is which range it falls in, so the worker type is
-    readable directly off the ID (SAP personnel-number style), no lookup
-    needed. IDs are 8-digit, purely numeric — no alphabetic prefix."""
+    the 90-series (9000072, 9000073…), Interns get their own 50000001…
+    range, etc. The leading digits say which range an ID falls in, so the
+    worker type is readable directly off the ID (SAP personnel-number
+    style), no lookup needed. IDs are purely numeric — no alphabetic prefix:
+    7 digits for Permanent, 8 for every other type."""
     employment_type = models.CharField(max_length=50, unique=True, choices=User.EMPLOYMENT_TYPE_CHOICES)
     # Which company's series this is. Nullable until backfilled; the unique constraint becomes (company, employment type) later.
     legal_entity     = models.ForeignKey('platform_core.LegalEntity', on_delete=models.PROTECT, null=True, blank=True, related_name='+', db_index=False)
@@ -1911,6 +1957,11 @@ class EmployeeCodeSeries(models.Model):
                 employment_type=employment_type,
                 defaults={'range_start': defaults[0], 'range_end': defaults[1], 'next_sequence': defaults[0] + 1},
             )[0]
+            if employment_type in STRICT_EMPLOYEE_ID_SERIES_TYPES:
+                # Continue after the highest number already held or reserved in this range, never from a gap below it.
+                highest = series.highest_claimed_number()
+                if highest is not None and highest >= series.next_sequence:
+                    series.next_sequence = highest + 1
             # Collision guard, same reasoning as before this rewrite: skip
             # forward past any number already claimed by a real User, rather
             # than trust next_sequence alone to never have drifted out of
@@ -1931,6 +1982,30 @@ class EmployeeCodeSeries(models.Model):
                     employment_type, series.usage_percent, series.range_start, series.range_end,
                 )
         return emp_id
+
+    def contains(self, employee_id: str) -> bool:
+        """True when employee_id is a plain number (no leading zero) that this series can issue."""
+        return bool(re.fullmatch(r'[1-9][0-9]*', employee_id or '')) and self.range_start < int(employee_id) <= self.range_end
+
+    def highest_claimed_number(self) -> int | None:
+        """The highest number in this range that any employee holds (active, inactive or exited) or an open hire draft has
+        reserved; None while the range is untouched."""
+        low, high = self.range_start + 1, self.range_end
+        held = _highest_number_in(User.objects.all(), 'employee_id', low, high)
+        reserved = _highest_number_in(
+            HireAction.objects.filter(status=HireAction.STATUS_DRAFT), 'reserved_employee_id', low, high,
+        )
+        return max((number for number in (held, reserved) if number is not None), default=None)
+
+    @classmethod
+    def advance_past_manual_id(cls, employee_id: str) -> None:
+        """After an admin hand-assigns employee_id, moves a strict series (Permanent) whose range holds it to the number just
+        after it, so later hires continue from there and the number is never issued again even if it is changed back."""
+        with transaction.atomic():
+            for series in cls.objects.select_for_update().filter(employment_type__in=STRICT_EMPLOYEE_ID_SERIES_TYPES):
+                if series.contains(employee_id) and int(employee_id) >= series.next_sequence:
+                    series.next_sequence = int(employee_id) + 1
+                    series.save(update_fields=['next_sequence', 'updated_at'])
 
     @classmethod
     def release_employee_id(cls, employment_type: str, emp_id: str) -> bool:
@@ -3233,8 +3308,13 @@ from .models_import_invite import EmployeeImportInvite  # noqa: E402,F401
 # Durable background job for a bulk employee import, with its row-level errors (additive) — see models_import_job.py.
 from .models_import_job import EmployeeImportJob, EmployeeImportJobError  # noqa: E402,F401
 
+<<<<<<< HEAD
 # A template's own block-built email design, and its saved versions (additive) — see models_email_layout.py.
 from .models_email_layout import EmailLayout, EmailLayoutVersion  # noqa: E402,F401
 
 # PDF letters: page designs, letter templates and their versions (additive) — see models_letter.py.
 from .models_letter import IssuedLetter, LetterPageDesign, LetterTemplate, LetterTemplateVersion  # noqa: E402,F401
+=======
+# Administrator password changes, for Organization > Admin Changed Employee Passwords (additive) — see models_password_history.py.
+from .models_password_history import EmployeePasswordChange  # noqa: E402,F401
+>>>>>>> origin/New-AI

@@ -21,7 +21,7 @@ import PayslipConfidentialNotice from "./_components/PayslipConfidentialNotice";
 import PayslipQueryPanel from "./_components/PayslipQueryPanel";
 import {
   currentFinancialYearStart, financialYearLabel, fyEndLabel, computeYtd,
-  type ApiPayslip, type ApiMe, type ApiPayrollSettings, type ApiTaxDeclarationBrief,
+  type ApiPayslip, type ApiMe, type ApiTaxDeclarationBrief,
   type ApiFinancialYearConfig, type PagedResponse,
 } from "./_components/types";
 import { tr } from "@/lib/i18n/tr";
@@ -41,7 +41,6 @@ export default function MyPayslipPage({ onNavigateToTax }: Props) {
 
   const { data: slipPage, loading, error, refetch } = useFetch<PagedResponse<ApiPayslip>>(API.payroll.myPayslips);
   const { data: me } = useFetch<ApiMe>(API.employees.me);
-  const { data: settings } = useFetch<ApiPayrollSettings>(API.payroll.settings);
   const { data: taxDecl } = useFetch<ApiTaxDeclarationBrief>(API.payroll.myTaxDeclaration);
   const { data: fyConfig } = useFetch<ApiFinancialYearConfig>(API.settings.financialYear);
 
@@ -82,7 +81,6 @@ export default function MyPayslipPage({ onNavigateToTax }: Props) {
   const net = Number(slip.net_pay);
   const paidDays = slip.total_working_days - Number(slip.lop_days);
   const bankMasked = me?.profile?.account_number_masked || "—";
-  const gratuityRate = settings ? Number(settings.gratuity_rate) : null;
 
   const fyStart = currentFinancialYearStart(fyConfig?.financial_year_start_month ?? "April");
   const fyLabel = fyConfig?.current_financial_year ?? financialYearLabel(fyStart);
@@ -105,7 +103,7 @@ export default function MyPayslipPage({ onNavigateToTax }: Props) {
         payDateLabel={formatDate(slip.pay_date)}
       />
 
-      <PayslipBreakdown slip={slip} gratuityRate={gratuityRate} />
+      <PayslipBreakdown slip={slip} />
 
       <div className="flex flex-col lg:flex-row gap-4 items-start">
         <div className="flex-1 min-w-0">

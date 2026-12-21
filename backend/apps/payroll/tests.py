@@ -18,7 +18,7 @@ from apps.accounts.factories import make_role, make_user
 from apps.attendance.models import AttendanceRecord
 from apps.branch.models import Branch, City, State
 from apps.notifications.models import Notification
-from apps.payroll.models import EmployeePayslip, PayrollCycle, PayrollSettings
+from apps.payroll.models import EmployeePayslip, ManagerAttendanceApproval, PayrollCycle, PayrollSettings
 
 
 def _login(client: APIClient, email: str, password: str = 'TestPass123!'):
@@ -81,9 +81,10 @@ class CycleEmployeeDailyScopingTests(TestCase):
 
 
 class PayrollCycleCreationNotifiesManagersTests(TestCase):
-    """Regression test: creating a payroll cycle must notify active
-    manager__team_lead users. Previously the notification query filtered on
-    role__name='manager', which never matched any real user.
+    """Creating a payroll cycle used to ask each reporting manager of a cycle
+    employee to sign off attendance. Since December 2026 payroll does not depend
+    on attendance (services_payroll_method): the run is ready to calculate at once
+    and no manager is asked or notified.
     """
 
     def setUp(self):
@@ -122,7 +123,7 @@ class PayrollCycleCreationNotifiesManagersTests(TestCase):
 
         _login(self.client, 'hr@test.com')
 
-    def test_cycle_creation_notifies_only_managers_with_cycle_employees(self):
+    def test_cycle_creation_asks_no_manager_for_attendance_signoff(self):
         resp = self.client.post(
             reverse('payroll-cycle-list'),
             {
@@ -133,14 +134,13 @@ class PayrollCycleCreationNotifiesManagersTests(TestCase):
             format='json',
         )
         self.assertEqual(resp.status_code, 201, resp.data)
-        self.assertTrue(
-            Notification.objects.filter(user=self.manager, module='payroll').exists(),
-            'The reporting manager was not notified of the payroll cycle.',
-        )
-        self.assertFalse(
-            Notification.objects.filter(user=self.unrelated_manager, module='payroll').exists(),
-            'A manager without payroll-eligible direct reports should not be asked to approve.',
-        )
+        self.assertEqual(resp.data['data']['status'], PayrollCycle.STATUS_ATTENDANCE_APPROVED)
+        self.assertFalse(ManagerAttendanceApproval.objects.filter(cycle_id=resp.data['data']['id']).exists())
+        for manager in (self.manager, self.unrelated_manager):
+            self.assertFalse(
+                Notification.objects.filter(user=manager, module='payroll').exists(),
+                'No manager is asked to sign off attendance for payroll any more.',
+            )
 
 
 class UpdatePayslipReimbBonusDecimalTests(TestCase):
@@ -198,10 +198,13 @@ class UpdatePayslipReimbBonusDecimalTests(TestCase):
         self.assertEqual(self.payslip.bonus, Decimal('999.99'))
 
     def test_lop_days_as_json_float_does_not_crash(self):
-        resp = self.client.patch(self._url(), {'lop_days': 1.5}, format='json')
+        # Loss of pay is no longer applied (services_payroll_method); 0 still clears one left on a draft from before that.
+        EmployeePayslip.objects.filter(pk=self.payslip.pk).update(lop_days=Decimal('1.5'), lop_deduction=Decimal('1000.00'))
+        resp = self.client.patch(self._url(), {'lop_days': 0.0}, format='json')
         self.assertEqual(resp.status_code, 200, resp.data)
         self.payslip.refresh_from_db()
-        self.assertEqual(self.payslip.lop_days, Decimal('1.5'))
+        self.assertEqual(self.payslip.lop_days, Decimal('0'))
+        self.assertEqual(self.payslip.lop_deduction, Decimal('0'))
 
     def test_invalid_reimbursements_returns_clean_validation_error_not_500(self):
         resp = self.client.patch(self._url(), {'reimbursements': 'not-a-number'}, format='json')
@@ -225,9 +228,17 @@ class UpdatePayslipReimbBonusDecimalTests(TestCase):
         resp = self.client.patch(self._url(), {'lop_days': 27}, format='json')  # total_working_days=26
         self.assertEqual(resp.status_code, 400)
 
-    def test_lop_days_equal_to_total_working_days_allowed(self):
-        resp = self.client.patch(self._url(), {'lop_days': 26}, format='json')
-        self.assertEqual(resp.status_code, 200, resp.data)
+    def test_any_loss_of_pay_is_refused(self):
+        # Payroll does not depend on attendance: no loss of pay can be entered, even within the working days.
+        for value in (1.5, 26):
+            resp = self.client.patch(self._url(), {'lop_days': value}, format='json')
+            self.assertEqual(resp.status_code, 400, resp.data)
+        self.payslip.refresh_from_db()
+        self.assertEqual(self.payslip.lop_days, Decimal('0'))
+
+    def test_malformed_lop_days_returns_clean_validation_error(self):
+        resp = self.client.patch(self._url(), {'lop_days': 'not-a-number'}, format='json')
+        self.assertEqual(resp.status_code, 400)
 
 
 class PayrollConfigValidationTests(TestCase):
@@ -262,23 +273,34 @@ class PayrollConfigValidationTests(TestCase):
 
     # --- BranchPayrollConfig ---
 
-    def test_branch_config_rejects_pf_employee_rate_over_100(self):
-        resp = self.client.post(reverse('branch-config-list'), {
-            'branch': str(self.branch.id), 'pf_employee_rate': '150.00',
-        }, format='json')
-        self.assertEqual(resp.status_code, 400)
+    # PF values are set through the company code PF endpoint (validated, dated, audited); the branch config endpoint
+    # only assigns the salary structure and ignores PF fields sent to it.
 
-    def test_branch_config_rejects_negative_pf_wage_ceiling(self):
-        resp = self.client.post(reverse('branch-config-list'), {
-            'branch': str(self.branch.id), 'pf_wage_ceiling': '-1',
-        }, format='json')
-        self.assertEqual(resp.status_code, 400)
+    def _put_company_code_pf(self, **body):
+        # A payroll user changes PF only for their own company code.
+        User.objects.filter(pk=self.user.pk).update(branch=self.branch.branch_name)
+        return self.client.put(reverse('company-code-pf', args=[self.branch.pk]),
+                               {'effective_from': '2026-12-01', **body}, format='json')
 
-    def test_branch_config_accepts_valid_rates(self):
+    def test_company_code_pf_rejects_pf_employee_rate_over_100(self):
+        resp = self._put_company_code_pf(pf_employee_rate='150.00')
+        self.assertEqual(resp.status_code, 400)
+        self.assertIn('pf_employee_rate', resp.data['data']['errors'])
+
+    def test_company_code_pf_rejects_negative_pf_wage_ceiling(self):
+        resp = self._put_company_code_pf(pf_contribution_basis='higher_wages', pf_wage_ceiling='-1', override_reason='Test')
+        self.assertEqual(resp.status_code, 400)
+        self.assertIn('pf_wage_ceiling', resp.data['data']['errors'])
+
+    def test_branch_config_ignores_pf_values_sent_to_it(self):
         resp = self.client.post(reverse('branch-config-list'), {
-            'branch': str(self.branch.id), 'pf_employee_rate': '12.00', 'pf_employer_rate': '12.00',
+            'branch': str(self.branch.id), 'pf_employee_rate': '150.00', 'pf_wage_ceiling': '-1',
         }, format='json')
         self.assertEqual(resp.status_code, 201, resp.data)
+        from apps.payroll.models import BranchPayrollConfig
+        config = BranchPayrollConfig.objects.get(branch=self.branch)
+        self.assertIsNone(config.pf_employee_rate)
+        self.assertIsNone(config.pf_wage_ceiling)
 
     # --- StatutoryConfig ---
 

@@ -77,6 +77,10 @@ class AttendanceApprovalView(APIView):
     def post(self, request, pk):
         cycle = get_object_or_404(PayrollCycle, pk=pk)
 
+        # Payroll does not depend on attendance (services_payroll_method): only a run calculated with attendance before that
+        # change can still be signed off here.
+        if cycle.payroll_method == PayrollCycle.METHOD_WITHOUT_ATTENDANCE:
+            return error('Payroll does not require attendance approval.', http_status=409)
         if cycle.status != PayrollCycle.STATUS_ATTENDANCE_PENDING:
             return error('Attendance is not pending approval for this cycle.')
 

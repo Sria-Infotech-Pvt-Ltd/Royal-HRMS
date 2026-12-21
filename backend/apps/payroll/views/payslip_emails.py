@@ -1,5 +1,6 @@
 """HR's "Resend emails" on the Payslips step: the payslip email again, PDF attached, to each employee of a dispatched cycle
-whose email did not go out (refused by the mail server, or never tried). See services_payslip_email."""
+whose email did not go out (refused by the mail server, or never tried). See services_payslip_email. Refused while payslip
+emails are switched off (PAYSLIP_EMAIL_ENABLED); a payslip whose email was skipped that way is never resent."""
 import logging
 
 from django.db import transaction
@@ -9,7 +10,9 @@ from rest_framework.views import APIView
 
 from apps.payroll.models import PayrollCycle
 from apps.payroll.notifications import email_payslips_again
-from apps.payroll.services_payslip_email import payslips_to_email_again, record_resend
+from apps.payroll.services_payslip_email import (
+    EMAILS_SWITCHED_OFF, payslip_emails_enabled, payslips_to_email_again, record_resend,
+)
 from apps.payroll.views.shared import _resolve_user_branch
 from core.permissions import has_perm as _has_perm
 from core.responses import error, get_client_ip, success
@@ -31,6 +34,8 @@ class ResendPayslipEmailsView(APIView):
             branch = _resolve_user_branch(request.user)
             if branch is None or cycle.branch_id != branch.id:
                 return error('Payroll cycle not found.', http_status=404)
+        if not payslip_emails_enabled():
+            return error(EMAILS_SWITCHED_OFF, http_status=409)
 
         with transaction.atomic():
             # One resend at a time per cycle: a second click waits until the first is recorded, then finds those payslips

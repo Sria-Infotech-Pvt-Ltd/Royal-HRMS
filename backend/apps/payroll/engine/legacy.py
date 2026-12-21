@@ -1,16 +1,18 @@
 """
-Phase 7A Task A — extraction only, ZERO behavior change.
+The payroll run: selects the cycle's eligible employees, bulk-fetches their configuration and stores one payslip each.
 
-Every function here is moved verbatim out of apps/payroll/views/shared.py
-(where it used to live alongside the view classes) — same formulas, same
-bulk-fetch/cache strategy, same return shapes. apps/payroll/views/shared.py
-now imports these names back in and re-exports them (so every existing
-`from apps.payroll.views.shared import ...` — including wildcard imports —
-keeps working unchanged); nothing outside this file computes a payslip.
+Originally extracted from apps/payroll/views/shared.py (Phase 7A), which still re-exports these names.
 
-This is the baseline Phase 7A Task J's shadow-run parity checking will be
-compared against, so nothing here may diverge from the original even in
-small ways (formatting, log wording, etc. aside).
+December 2026: the payslip itself is calculated by the CTC and statutory engine (services_engine_inputs builds its
+inputs, services_payroll_engine.calculate_payslip computes it), the same code the CTC preview runs. Monthly CTC is no
+longer paid as gross: gross = monthly fixed CTC - the employer contributions the company's CTC policy includes. PF uses
+the dated statutory ceiling, statutory wages and the EPS split; every zero carries its reason in calculation_details.
+The shadow engine (services_shadow_engine, arrears and what-if) is a separate, older calculation and no longer matches
+this one.
+
+December 2026: pay no longer depends on attendance (services_payroll_method). A run is calculated from Salary Setup alone, with
+no loss of pay and the configured working days; attendance is read only to find a deactivated account's last day when no
+approved last working day exists (eligibility and proration, never a deduction).
 """
 from core.access import excluded_from_payroll
 import logging
@@ -26,23 +28,24 @@ from apps.payroll.models import (
     EmployeePayslip,
     EmployeeSalaryConfig,
     SalaryStructure,
-    SalaryComponent,
     StatutoryConfig,
     PayrollSettings,
     PayrollAdjustment,
-    BranchPayrollConfig,
     EmployeeTaxDeclaration,
+    EmployeePFSettings,
 )
-from apps.payroll.services_income_tax import estimate_monthly_tds
 from apps.accounts.models import User
-from apps.attendance.models import AttendanceRecord, AttendanceSettings, AttendanceLateMarkRules
+from apps.attendance.models import AttendanceRecord
 from apps.branch.models import Branch
 from apps.payroll.services_salary_structure import effective_components, first_component_start_after
+from apps.payroll.services_payroll_method import WITHOUT_ATTENDANCE, reset_attendance_based_drafts
 from apps.payroll.services_payroll_status import payroll_inactive_employee_ids
 
 logger = logging.getLogger(__name__)
 
 
+# Kept for older importers (ECR fallback for payslips calculated before pf_wage_base was stored, the shadow run): the
+# live engine reads effective-dated ceilings from services_pf_rules instead.
 _PF_DEFAULT_RATE = Decimal('12.00')
 _PF_DEFAULT_CEILING = Decimal('15000.00')
 
@@ -57,6 +60,9 @@ _PAYSLIP_FIELDS = [
     'lop_deduction', 'pf_wage_base', 'pf_employee', 'pf_employer', 'esi_employee', 'esi_employer',
     'pt_deduction', 'lwf_employee', 'lwf_employer', 'income_tax', 'adjustments_earning',
     'adjustments_deduction', 'total_deductions', 'net_pay', 'status',
+    'vpf_employee', 'pf_eps_employer', 'pf_epf_employer', 'edli_employer', 'pf_admin_employer', 'gratuity_provision',
+    'employer_contributions_total', 'statutory_wages', 'calculation_details', 'calculation_version', 'is_outdated',
+    'outdated_reason',
 ]
 
 
@@ -103,231 +109,41 @@ def _compute_employee_payslip(
     salary_config, components, branch_config, statutory, adjustments, structure,
     lop_days=Decimal('0'), total_working_days=26, cycle_month=None,
     esi_covered_earlier_this_period=False, proration_factor=Decimal('1'),
-    is_metro=False, tax_regime='new', declared_investments=None,
+    is_metro=False, tax_regime='new', declared_investments=None, *,
+    period=None, employed_window=None, employee=None, employee_pf_settings=None, payroll_settings=None,
+    has_tax_declaration=None,
 ) -> dict:
-    """
-    Pure calculation for one employee — byte-identical formulas to the
-    original ProcessPayrollView loop body (Phase 2: only extracted into its
-    own function so process_payroll_cycle() can call it once per employee
-    against pre-fetched/cached inputs instead of querying inline).
+    """One employee's payslip fields for one period, from the calculation engine (services_ctc_breakdown /
+    services_payroll_engine): CTC policy, statutory wages, effective-dated PF/EPS, ESI, PT, LWF and TDS.
 
-    proration_factor: employed_days_in_cycle / total_days_in_cycle for a
-    mid-cycle joiner or leaver (1 for a full-cycle employee — the default,
-    and the only value this ever took before join/leave-date awareness was
-    added). Applied uniformly to every earning component's already-computed
-    amount, not threaded into the per-component calculation loop above —
-    scaling basic/hra/special_allowance/each other_earnings entry by the
-    same factor preserves their relative proportions (a CALC_PCT_BASIC
-    component computed against the full basic, then scaled by the same
-    factor as that basic, ends up correctly prorated too) while leaving the
-    calculation loop itself untouched.
+    period: (first day, last day) of the payroll period; employed_window: the days employed inside it (a mid-period
+    joiner or leaver). Callers that pass only proration_factor / cycle_month (the demo seed commands) get the calendar
+    month and an equivalent window. lop_days is accepted for older callers and ignored: pay does not depend on
+    attendance (services_payroll_method)."""
+    from apps.payroll.services_engine_inputs import build_engine_inputs, employed_window_from_factor, month_bounds
+    from apps.payroll.services_payroll_engine import PeriodExtras, calculate_payslip
 
-    tax_regime/declared_investments: this employee's real EmployeeTaxDeclaration
-    for the cycle's financial year (regime + declared 80C/80D/80CCD1B/HRA
-    amounts), resolved by the caller — see apps/payroll/services_income_tax.py
-    for the real slab computation this feeds into.
-    """
-    monthly_ctc = salary_config.monthly_ctc
-    basic = Decimal('0')
-    da_amount = Decimal('0')
-    hra = Decimal('0')
-    special_allowance = Decimal('0')
-    other_earnings = {}
-    other_earnings_total = Decimal('0')
-    other_deductions = {}
-    other_deductions_total = Decimal('0')
-    balance_components = []
-    overrides = getattr(salary_config, 'earnings_override', {}) or {}
-    old_override_keys = {
-        'basic': 'basic',
-        'dearness allowance': 'da',
-        'da': 'da',
-        'hra': 'hra',
-        'conveyance allowance': 'conv',
-        'medical allowance': 'med',
-        'leave travel allowance': 'lta',
-    }
-
-    for component in components:
-        if component.calculation_type == SalaryComponent.CALC_BALANCE_CTC:
-            balance_components.append(component)
-            continue
-        if component.calculation_type == SalaryComponent.CALC_PCT_CTC:
-            amount = monthly_ctc * component.value / 100
-        elif component.calculation_type == SalaryComponent.CALC_PCT_BASIC:
-            amount = basic * component.value / 100
-        elif component.calculation_type == SalaryComponent.CALC_PCT_BASIC_DA:
-            amount = (basic + da_amount) * component.value / 100
-        elif component.calculation_type == SalaryComponent.CALC_METRO_HRA:
-            metro_pct = Decimal('50') if is_metro else Decimal('40')
-            amount = basic * metro_pct / 100
-        else:
-            amount = component.value
-
-        name_lower = component.name.lower()
-        override_key = component.code if component.code in overrides else old_override_keys.get(name_lower)
-        reset_date = getattr(component, 'effective_from', None)
-        reset_is_effective = (
-            getattr(component, 'reset_override', False)
-            and reset_date is not None
-            and getattr(salary_config, 'effective_from', date.min) < reset_date
-        )
-        if override_key and not reset_is_effective and override_key in overrides:
-            amount = Decimal(str(overrides[override_key]))
-
-        if component.component_type == SalaryComponent.TYPE_DEDUCTION:
-            other_deductions[component.name] = float(amount)
-            other_deductions_total += amount
-        elif name_lower == 'basic':
-            basic = amount
-        elif name_lower in ('da', 'dearness allowance'):
-            da_amount = amount
-            other_earnings[component.name] = float(amount)
-            other_earnings_total += amount
-        elif name_lower == 'hra':
-            hra = amount
-        elif name_lower == 'special allowance':
-            special_allowance = amount
-        else:
-            # JSONField can't store Decimal directly — cast to float for storage,
-            # but keep the running total in Decimal to avoid binary float noise.
-            other_earnings[component.name] = float(amount)
-            other_earnings_total += amount
-
-    for component in balance_components:
-        amount = max(
-            Decimal('0'),
-            monthly_ctc - basic - hra - special_allowance - other_earnings_total,
-        )
-        if component.component_type == SalaryComponent.TYPE_DEDUCTION:
-            other_deductions[component.name] = float(amount)
-            other_deductions_total += amount
-        elif component.name.lower() == 'special allowance':
-            special_allowance = amount
-        else:
-            other_earnings[component.name] = float(amount)
-            other_earnings_total += amount
-
-    # The company's salary limit for statutory deductions is judged on the employee's full-month salary, before a
-    # mid-cycle join or exit and before LOP, so a part month never moves them across it.
-    full_month_gross = basic + hra + special_allowance + other_earnings_total
-    deduction_free = bool(statutory) and statutory.is_deduction_free(full_month_gross)
-
-    if proration_factor != Decimal('1'):
-        basic = basic * proration_factor
-        hra = hra * proration_factor
-        special_allowance = special_allowance * proration_factor
-        other_earnings = {name: float(Decimal(str(v)) * proration_factor) for name, v in other_earnings.items()}
-        other_earnings_total = other_earnings_total * proration_factor
-        other_deductions = {name: float(Decimal(str(v)) * proration_factor) for name, v in other_deductions.items()}
-        other_deductions_total = other_deductions_total * proration_factor
-
-    gross = basic + hra + special_allowance + other_earnings_total
-
-    # LOP deduction — lop_days and total_working_days come from actual AttendanceRecord data
-    lop_deduction = (gross / total_working_days) * lop_days if total_working_days else Decimal('0')
-
-    # PF: use branch config if present, else statutory defaults (12%/12%, Rs.15,000 ceiling)
-    pf_applicable = (branch_config.pf_applicable if branch_config is not None else True) and not deduction_free
-    pf_employee = Decimal('0')
-    pf_employer = Decimal('0')
-    pf_wage_base = Decimal('0')
-    if pf_applicable:
-        pf_ceiling  = branch_config.pf_wage_ceiling   if branch_config else _PF_DEFAULT_CEILING
-        pf_emp_rate = branch_config.pf_employee_rate   if branch_config else _PF_DEFAULT_RATE
-        pf_er_rate  = branch_config.pf_employer_rate   if branch_config else _PF_DEFAULT_RATE
-        pf_wage_basis = (
-            branch_config.pf_wage_basis if branch_config else BranchPayrollConfig.PF_WAGE_BASIC_ONLY
-        )
-        # 'basic_only' (default) preserves this branch's existing behavior.
-        # 'basic_plus_allowances' follows the 2019 EPFO ruling (and
-        # Razorpay's documented PF calculation): PF wages = Gross - HRA,
-        # i.e. every allowance except HRA counts, not just basic. Opt-in
-        # per branch via BranchPayrollConfig.pf_wage_basis — see that
-        # field's help_text for why this isn't just silently switched over.
-        if pf_wage_basis == BranchPayrollConfig.PF_WAGE_BASIC_PLUS_ALLOWANCES:
-            uncapped_pf_wage = basic + special_allowance + other_earnings_total
-        else:
-            uncapped_pf_wage = basic
-        pf_wage_base = min(uncapped_pf_wage, pf_ceiling)
-        pf_employee = pf_wage_base * pf_emp_rate / 100
-        pf_employer = pf_wage_base * pf_er_rate  / 100
-
-    # ESI, PT, LWF: from the branch's state statutory config
-    esi_employee = Decimal('0')
-    esi_employer = Decimal('0')
-    # Coverage doesn't lapse the instant gross crosses the ceiling in a
-    # single month — once ESI-covered, an employee stays covered for the
-    # rest of the current contribution period (Apr-Sep / Oct-Mar), per
-    # ESIC rules. esi_covered_earlier_this_period is bulk-checked by the
-    # caller against prior payslips this period (see _run_payroll_processing).
-    if statutory and statutory.esi_applicable and not deduction_free and (
-        gross <= statutory.esi_wage_ceiling or esi_covered_earlier_this_period
-    ):
-        esi_employer = gross * statutory.esi_employer_rate / 100
-        # An employee averaging at or below statutory.esi_daily_wage_exemption_threshold (176 rupees a day unless an admin changed
-        # it) is exempt from their OWN share; the employer's share is still due regardless. This is a deliberate asymmetric
-        # exemption, not a skip of both sides.
-        days_paid = max(Decimal('1'), Decimal(total_working_days) - lop_days)
-        daily_wage = gross / days_paid
-        if daily_wage > statutory.esi_daily_wage_exemption_threshold:
-            esi_employee = gross * statutory.esi_employee_rate / 100
-
-    # PT
-    pt = Decimal(str(statutory.compute_pt(gross))) if statutory and not deduction_free else Decimal('0')
-
-    # LWF — only charged in the state's configured due cycle(s); see _lwf_due_this_cycle().
-    lwf_due = not deduction_free and _lwf_due_this_cycle(statutory, cycle_month)
-    lwf_employee = statutory.lwf_employee_amount if lwf_due else Decimal('0')
-    lwf_employer = statutory.lwf_employer_amount if lwf_due else Decimal('0')
-
-    adj_earning = sum(
-        (a.amount for a in adjustments if a.type in (PayrollAdjustment.ADDITION, PayrollAdjustment.ARREAR)),
-        Decimal('0'),
+    if period is None:
+        today = date.today()
+        period = month_bounds(date(today.year, cycle_month, 1) if cycle_month else today)
+    if employed_window is None:
+        employed_window = employed_window_from_factor(period[0], period[1], Decimal(proration_factor))
+    if payroll_settings is None:
+        payroll_settings = PayrollSettings.objects.first()
+    inputs, pf_meta = build_engine_inputs(
+        salary_config=salary_config, components=components, branch_config=branch_config, statutory=statutory,
+        payroll_settings=payroll_settings, period_start=period[0], period_end=period[1],
+        employed_start=employed_window[0], employed_end=employed_window[1], employee=employee,
+        employee_pf_settings=employee_pf_settings, is_metro=is_metro,
+        esi_covered_earlier=esi_covered_earlier_this_period, total_working_days=total_working_days,
     )
-    adj_deduction = sum(
-        (a.amount for a in adjustments if a.type == PayrollAdjustment.DEDUCTION),
-        Decimal('0'),
+    extras = PeriodExtras(
+        cycle_month=cycle_month, adjustments=list(adjustments), tax_regime=tax_regime,
+        declared_investments=declared_investments,
+        has_tax_declaration=bool(declared_investments) if has_tax_declaration is None else has_tax_declaration,
+        pf_meta=pf_meta,
     )
-
-    income_tax = estimate_monthly_tds(gross, tax_regime, declared_investments)
-
-    total_deductions = (
-        lop_deduction + pf_employee + esi_employee + pt + lwf_employee + income_tax
-        + other_deductions_total + adj_deduction
-    )
-    net_pay = gross + adj_earning - total_deductions
-
-    return {
-        'salary_structure':      structure,
-        'annual_ctc':            salary_config.annual_ctc,
-        'monthly_ctc':           monthly_ctc,
-        'basic':                 basic,
-        'hra':                   hra,
-        'special_allowance':     special_allowance,
-        'other_earnings':        other_earnings,
-        'other_deductions':      other_deductions,
-        'reimbursements':        Decimal('0'),  # populated in wizard reimbursements step
-        'bonus':                 Decimal('0'),  # populated in wizard bonuses step
-        'gross_earnings':        gross,
-        'total_working_days':    total_working_days,
-        'lop_days':              lop_days,
-        'lop_deduction':         lop_deduction,
-        'pf_wage_base':          pf_wage_base,
-        'pf_employee':           pf_employee,
-        'pf_employer':           pf_employer,
-        'esi_employee':          esi_employee,
-        'esi_employer':          esi_employer,
-        'pt_deduction':          pt,
-        'lwf_employee':          lwf_employee,
-        'lwf_employer':          lwf_employer,
-        'income_tax':            income_tax,
-        'adjustments_earning':   adj_earning,
-        'adjustments_deduction': adj_deduction,
-        'total_deductions':      total_deductions,
-        'net_pay':               net_pay,
-        'status':                EmployeePayslip.STATUS_DRAFT,
-    }
+    return calculate_payslip(inputs, extras, structure=structure, annual_ctc=salary_config.annual_ctc)
 
 
 def process_payroll_cycle(cycle: PayrollCycle, selected_employee_codes=None) -> dict:
@@ -349,8 +165,9 @@ def process_payroll_cycle(cycle: PayrollCycle, selected_employee_codes=None) -> 
         compare-and-swap on status) so two concurrent "Process Payroll"
         clicks can't both run the heavy loop — the second fails fast.
 
-    Returns {'created_count': int, 'skipped': list[str]} — same shape
-    ProcessPayrollView returned before.
+    Returns {'created_count': int, 'skipped': list[str], 'stale_payslips_removed': int}
+    (the last: draft payslips of an unfinished attendance-based run removed before
+    it was calculated again, see services_payroll_method).
 
     Raises PayrollAlreadyProcessing if the cycle isn't in
     STATUS_ATTENDANCE_APPROVED at claim time.
@@ -410,6 +227,8 @@ def _eligible_employees_qs(cycle: PayrollCycle):
     # actual AttendanceRecord rows inside this cycle's date range, proving
     # they were genuinely employed for at least part of it — rather than a
     # dedicated "relieving date" field, which doesn't exist on User today.
+    # This eligibility rule is kept as it was when payroll stopped depending on attendance: it decides only whether a
+    # deactivated account is included, never what anyone is paid.
     leaver_ids = (
         AttendanceRecord.objects
         .filter(employee__is_active=False, date__range=(cycle.cycle_start, cycle.cycle_end))
@@ -470,22 +289,23 @@ def _approved_last_working_days(employee_ids) -> dict:
 
 def _proration_end(employee, cycle, effective_start, *, last_working_day=None, attendance_dates=()):
     """Last day of the cycle this employee is employed, never past the cycle end:
-      * an approved last working day inside the cycle ends the window on that day (the days after are not paid);
-      * a deactivated account is bounded by its latest attendance record in the cycle, as before (and falls back to
-        effective_start, zero employed days, when it has none);
+      * an approved last working day inside the cycle ends the window on that day (the days after are not paid), for an
+        active or a deactivated account alike: it is the termination date, so attendance never shortens it;
+      * a deactivated account with no approved last working day is bounded by its latest attendance date in the cycle, the
+        only end-of-employment date on record for it (and falls back to effective_start, zero employed days, when it has none);
       * otherwise the whole cycle to its end."""
-    effective_end = cycle.cycle_end
+    if last_working_day is not None:
+        return min(cycle.cycle_end, last_working_day)
     if not employee.is_active:
-        effective_end = min(cycle.cycle_end, max(attendance_dates)) if attendance_dates else effective_start
-    if last_working_day is not None and last_working_day < effective_end:
-        effective_end = last_working_day
-    return effective_end
+        return min(cycle.cycle_end, max(attendance_dates)) if attendance_dates else effective_start
+    return cycle.cycle_end
 
 
-def _proration_windows(employees, cycle, records_by_emp, last_working_day_by_emp) -> tuple[dict, dict]:
+def _proration_windows(employees, cycle, attendance_dates_by_emp, last_working_day_by_emp) -> tuple[dict, dict]:
     """employee id -> (first day employed, last day employed) in the cycle, and employee id -> fraction of the cycle worked.
     Joining mid-cycle starts the window at the joining date; an approved last working day inside the cycle ends it on that day;
-    anyone with an empty window (joined after the cycle, or last day before it) gets 0."""
+    anyone with an empty window (joined after the cycle, or last day before it) gets 0. attendance_dates_by_emp holds only
+    deactivated accounts without an approved last working day (_leaver_attendance_dates)."""
     total_days_in_cycle = (cycle.cycle_end - cycle.cycle_start).days + 1
     window_by_emp: dict = {}
     factor_by_emp: dict = {}
@@ -494,7 +314,7 @@ def _proration_windows(employees, cycle, records_by_emp, last_working_day_by_emp
         effective_end = _proration_end(
             employee, cycle, effective_start,
             last_working_day=last_working_day_by_emp.get(employee.id),
-            attendance_dates=[d for d, _ in records_by_emp.get(employee.id, [])],
+            attendance_dates=attendance_dates_by_emp.get(employee.id, ()),
         )
         window_by_emp[employee.id] = (effective_start, effective_end)
         if effective_end < effective_start or total_days_in_cycle <= 0:
@@ -504,78 +324,19 @@ def _proration_windows(employees, cycle, records_by_emp, last_working_day_by_emp
     return window_by_emp, factor_by_emp
 
 
-def _leave_workdays_in_range(employee, leave_request, start: date, end: date, policy) -> Decimal:
-    """Count the leave's chargeable days inside a date window."""
-    from core.cache_service import HolidayCacheService, WeeklyOffCacheService
-
-    if start > end:
-        return Decimal('0')
-    if leave_request.duration != 'full_day':
-        return Decimal('0.5') if start <= leave_request.start_date <= end else Decimal('0')
-
-    off_days = WeeklyOffCacheService.get_effective_range(employee, start, end)
-    holidays = HolidayCacheService.get_holiday_dates(
-        start, end, getattr(employee, 'branch', '') or '',
-    )
-    count_weekoffs = getattr(policy, 'count_weekoffs_as_leave', False)
-    sandwich = getattr(policy, 'sandwich_leave_enabled', False)
-    count_holidays = getattr(policy, 'count_holidays_as_leave', False)
-    count = 0
-    current = start
-    from datetime import timedelta
-
-    while current <= end:
-        is_off = current.strftime('%A').lower() in off_days[current]
-        is_holiday = current in holidays
-        if is_holiday and not count_holidays:
-            pass
-        elif sandwich or not is_off or count_weekoffs:
-            count += 1
-        current += timedelta(days=1)
-    return Decimal(count)
-
-
-def _approved_leave_lop_by_employee(employee_ids, cycle: PayrollCycle) -> dict:
-    """Aggregate approved LWP and approved partial LOP within the cycle."""
-    from core.cache_service import LeavePolicyCacheService
-    from apps.hrms.models import LeaveRequest, REQ_APPROVED
-
-    requests = LeaveRequest.objects.filter(
-        employee_id__in=employee_ids,
-        status=REQ_APPROVED,
-        start_date__lte=cycle.cycle_end,
-        end_date__gte=cycle.cycle_start,
-    ).select_related('employee')
-    lop_by_employee = defaultdict(Decimal)
-
-    for leave_request in requests:
-        requested_lop = (
-            Decimal(leave_request.total_days)
-            if leave_request.is_lwp
-            else Decimal(leave_request.lop_days)
-        )
-        if requested_lop <= 0:
-            continue
-        overlap_start = max(leave_request.start_date, cycle.cycle_start)
-        overlap_end = min(leave_request.end_date, cycle.cycle_end)
-        if overlap_start == leave_request.start_date and overlap_end == leave_request.end_date:
-            cycle_lop = requested_lop
-        else:
-            policy = LeavePolicyCacheService.get(leave_request.leave_type)
-            total_days = _leave_workdays_in_range(
-                leave_request.employee, leave_request,
-                leave_request.start_date, leave_request.end_date, policy,
-            )
-            overlap_days = _leave_workdays_in_range(
-                leave_request.employee, leave_request, overlap_start, overlap_end, policy,
-            )
-            cycle_lop = (
-                requested_lop * overlap_days / total_days
-                if total_days > 0 else Decimal('0')
-            )
-        lop_by_employee[leave_request.employee_id] += cycle_lop
-
-    return lop_by_employee
+def _leaver_attendance_dates(cycle: PayrollCycle, employees, last_working_day_by_emp) -> dict:
+    """employee id -> attendance dates inside the cycle, only for deactivated accounts with no approved last working day: the
+    one end-of-employment date on record for them (_proration_end). Statuses are never read and nothing here changes pay.
+    Nobody else's attendance is queried; with no such account there is no attendance query at all."""
+    employee_ids = [e.id for e in employees if not e.is_active and e.id not in last_working_day_by_emp]
+    dates_by_emp: dict = defaultdict(list)
+    if not employee_ids:
+        return dates_by_emp
+    for employee_id, record_date in AttendanceRecord.objects.filter(
+        employee_id__in=employee_ids, date__range=(cycle.cycle_start, cycle.cycle_end),
+    ).values_list('employee_id', 'date'):
+        dates_by_emp[employee_id].append(record_date)
+    return dates_by_emp
 
 
 def _run_payroll_processing(cycle: PayrollCycle, selected_employee_codes=None) -> dict:
@@ -597,7 +358,7 @@ def _run_payroll_processing(cycle: PayrollCycle, selected_employee_codes=None) -
     if selected_employee_codes is not None:
         employees_qs = employees_qs.filter(employee_id__in=selected_employee_codes)
 
-    employees = list(employees_qs)
+    employees = list(employees_qs.select_related('profile'))
     employee_ids = [e.id for e in employees]
 
     # ── Bulk fetch: latest active salary config per employee ───────────────
@@ -622,6 +383,12 @@ def _run_payroll_processing(cycle: PayrollCycle, selected_employee_codes=None) -
         b.branch_name: b
         for b in Branch.objects.filter(branch_name__in=branch_names)
                                 .select_related('state', 'payroll_config__salary_structure')
+                                .prefetch_related('payroll_config__revisions')
+    }
+
+    # ── Bulk fetch: employee PF settings (membership, EPS, higher wages, VPF) and profiles (date of birth, PF cover) ──
+    pf_settings_by_employee = {
+        row.employee_id: row for row in EmployeePFSettings.objects.filter(employee_id__in=employee_ids)
     }
 
     # ── Bulk fetch: this month's one-time adjustments for all employees ────
@@ -644,28 +411,6 @@ def _run_payroll_processing(cycle: PayrollCycle, selected_employee_codes=None) -
         )
     }
 
-    # ── Load attendance LOP rules from settings ───────────────────────────
-    att_settings = (
-        AttendanceSettings.objects
-        .select_related('late_mark_rules')
-        .filter(is_active=True)
-        .first()
-    )
-    late_mark_rules = getattr(att_settings, 'late_mark_rules', None) if att_settings else None
-    late_per_lop = (
-        late_mark_rules.late_marks_per_lop
-        if late_mark_rules and late_mark_rules.late_marks_per_lop > 0
-        else 0
-    )
-    # Each late-mark LOP trigger counts as full day or half day per policy.
-    late_lop_unit = Decimal('0')
-    if late_per_lop:
-        late_lop_unit = (
-            Decimal('1')
-            if late_mark_rules.lop_deduction_unit == AttendanceLateMarkRules.LOP_UNIT_FULL_DAY
-            else Decimal('0.5')
-        )
-
     # ── Bulk fetch: ESI coverage earlier in the current contribution period ──
     period_start, _period_end = _esi_contribution_period(cycle.cycle_start)
     esi_covered_earlier_ids = set(
@@ -680,55 +425,15 @@ def _run_payroll_processing(cycle: PayrollCycle, selected_employee_codes=None) -
         .distinct()
     )
 
-    # ── Bulk fetch: daily attendance for LOP calculation ──────────────────
-    # Fetched once per employee (not re-queried) and kept as a raw
-    # (date, status) list per employee — join/leave-date proration below
-    # needs each employee's own record dates twice: once to find a mid-cycle
-    # leaver's last actual attendance date (their proxy "employed through"
-    # date, since no dedicated relieving-date field exists), and again to
-    # aggregate absent/half-day/late/working-days counts bounded to their
-    # own employed window within the cycle, not the full cycle every other
-    # employee uses.
-    _NON_WORKING = {AttendanceRecord.STATUS_WEEKLY_OFF, AttendanceRecord.STATUS_HOLIDAY}
-    records_by_emp: dict = defaultdict(list)
-    for rec in AttendanceRecord.objects.filter(
-        employee_id__in=employee_ids,
-        date__range=(cycle.cycle_start, cycle.cycle_end),
-    ).only('employee_id', 'status', 'date'):
-        records_by_emp[rec.employee_id].append((rec.date, rec.status))
-    leave_lop_by_emp = _approved_leave_lop_by_employee(employee_ids, cycle)
-
     # ── Join/leave-date proration ──────────────────────────────────────────
-    # Previously: a mid-cycle joiner's date_of_joining was never consulted at
-    # all — they were paid the full monthly amount regardless of how many
-    # days of the cycle they'd actually been employed for. A mid-cycle
-    # leaver was excluded entirely by _eligible_employees_qs's is_active
-    # filter (now widened above) and so got zero payslip for days they did
-    # work. Both are fixed here via the same mechanism: prorate every
-    # earning component by employed_days_in_cycle / total_days_in_cycle,
-    # and bound the LOP/working-days calculation to that same window.
+    # Every earning component is prorated by employed_days_in_cycle / total_days_in_cycle: a mid-cycle joiner from the joining
+    # date, a leaver up to the approved last working day (or, for a deactivated account with none, its last attendance date).
+    # That is the only use of dates here: pay does not depend on attendance, so there is no loss of pay and every employee has
+    # the configured working days (services_payroll_method).
+    last_working_day_by_emp = _approved_last_working_days(employee_ids)
     window_by_emp, proration_factor_by_emp = _proration_windows(
-        employees, cycle, records_by_emp, _approved_last_working_days(employee_ids),
+        employees, cycle, _leaver_attendance_dates(cycle, employees, last_working_day_by_emp), last_working_day_by_emp,
     )
-
-    absent_count_by_emp:   dict = defaultdict(int)
-    half_day_count_by_emp: dict = defaultdict(int)
-    late_count_by_emp:     dict = defaultdict(int)
-    working_days_by_emp:   dict = defaultdict(int)
-
-    for employee in employees:
-        eff_start, eff_end = window_by_emp[employee.id]
-        for rec_date, rec_status in records_by_emp.get(employee.id, []):
-            if not (eff_start <= rec_date <= eff_end):
-                continue
-            if rec_status not in _NON_WORKING:
-                working_days_by_emp[employee.id] += 1
-            if rec_status == AttendanceRecord.STATUS_ABSENT:
-                absent_count_by_emp[employee.id] += 1
-            elif rec_status == AttendanceRecord.STATUS_HALF_DAY:
-                half_day_count_by_emp[employee.id] += 1
-            elif rec_status == AttendanceRecord.STATUS_LATE:
-                late_count_by_emp[employee.id] += 1
 
     # ── Per-distinct-structure / per-distinct-state caches ──────────────────
     # (was: structure.components.filter(...) and StatutoryConfig.objects.filter(...)
@@ -791,32 +496,29 @@ def _run_payroll_processing(cycle: PayrollCycle, selected_employee_codes=None) -
         statutory = _statutory_for(branch_obj.state) if branch_obj else None
         adjustments = adjustments_by_employee.get(employee.id, [])
 
-        absent_days  = Decimal(absent_count_by_emp.get(employee.id, 0))
-        half_days    = Decimal(half_day_count_by_emp.get(employee.id, 0))
-        late_count   = late_count_by_emp.get(employee.id, 0)
-        # Late marks → LOP per the configured policy threshold (0 if late-mark LOP is disabled)
-        late_lop     = (Decimal(late_count // late_per_lop) * late_lop_unit) if late_per_lop else Decimal('0')
-        emp_lop      = (
-            absent_days + (half_days * Decimal('0.5')) + late_lop
-            + leave_lop_by_emp.get(employee.id, Decimal('0'))
-        )
-        # Use actual working days from attendance records; fall back to settings default if no records
-        emp_working_days = working_days_by_emp.get(employee.id) or default_working_days
         tax_declaration = tax_declaration_by_employee.get(employee.id)
         computed[employee.id] = _compute_employee_payslip(
             salary_config, components, branch_config, statutory, adjustments, structure,
-            lop_days=emp_lop,
-            total_working_days=emp_working_days,
+            total_working_days=default_working_days,
             cycle_month=cycle.cycle_start.month,
             esi_covered_earlier_this_period=employee.id in esi_covered_earlier_ids,
             proration_factor=proration_factor_by_emp.get(employee.id, Decimal('1')),
             is_metro=branch_obj.is_metro if branch_obj else False,
             tax_regime=tax_declaration.tax_regime if tax_declaration else EmployeeTaxDeclaration.REGIME_NEW,
             declared_investments=tax_declaration.declared_investments if tax_declaration else None,
+            period=(cycle.cycle_start, cycle.cycle_end),
+            employed_window=window_by_emp.get(employee.id, (cycle.cycle_start, cycle.cycle_end)),
+            employee=employee,
+            employee_pf_settings=pf_settings_by_employee.get(employee.id),
+            payroll_settings=payroll_settings,
+            has_tax_declaration=tax_declaration is not None,
         )
 
     # ── Write phase: bulk_create + bulk_update instead of update_or_create per employee ──
     with transaction.atomic():
+        # An unfinished run calculated with attendance before payroll stopped depending on it loses those draft payslips first,
+        # so no old loss of pay survives this recalculation (services_payroll_method).
+        stale_payslips_removed = reset_attendance_based_drafts(cycle)
         # Someone marked inactive, or skipped this time, after this (still unreleased) cycle was first calculated keeps no
         # stale draft payslip. A payslip that arrears or a reversal already refer to is left alone (those only exist for
         # paid payroll).
@@ -846,9 +548,10 @@ def _run_payroll_processing(cycle: PayrollCycle, selected_employee_codes=None) -
             EmployeePayslip.objects.bulk_update(to_update, _PAYSLIP_FIELDS, batch_size=500)
 
         cycle.status = PayrollCycle.STATUS_PAYSLIPS_GENERATED
-        cycle.save(update_fields=['status', 'updated_at'])
+        cycle.payroll_method = WITHOUT_ATTENDANCE   # what the stored payslips now are: calculated without attendance
+        cycle.save(update_fields=['status', 'payroll_method', 'updated_at'])
 
-    return {'created_count': len(computed), 'skipped': skipped}
+    return {'created_count': len(computed), 'skipped': skipped, 'stale_payslips_removed': stale_payslips_removed}
 
 
 __all__ = [

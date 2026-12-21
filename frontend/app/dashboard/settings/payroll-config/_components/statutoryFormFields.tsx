@@ -22,13 +22,14 @@ export function ToggleRow({ label, value, onChange }: { label: string; value: bo
         aria-label={label}
         className={`inline-flex min-w-[142px] items-center justify-between gap-3 rounded-full px-3 py-1.5 text-xs font-semibold transition-colors ${
           value
-            ? "bg-[var(--success-c)] text-[var(--success)]"
-            : "bg-[var(--bg-mid)] text-[var(--on-variant)] border border-[var(--outline-v)]"
+            ? "bg-[color:var(--success-c)] text-[color:var(--success)]"
+            : "bg-[color:var(--bg-mid)] text-[color:var(--on-variant)] border border-[color:var(--outline-v)]"
         }`}
       >
+        {/* Tailwind 2.2 emits bg-/text-/border- arbitrary values only with a `color:` hint; without it the track was invisible. */}
         <span>{value ? t("Applicable") : t("Not applicable")}</span>
         <span className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors ${
-          value ? "bg-[var(--success)]" : "bg-[var(--outline)]"
+          value ? "bg-[color:var(--success)]" : "bg-[color:var(--outline)]"
         }`}>
           <span className={`inline-block h-3.5 w-3.5 rounded-full bg-white shadow transition-transform ${
             value ? "translate-x-4" : "translate-x-0.5"

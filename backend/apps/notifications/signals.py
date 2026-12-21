@@ -374,39 +374,9 @@ def _on_correction_save(sender, instance, created, **kwargs):
 
 
 # ─── Announcements ─────────────────────────────────────────────────────────────
-
-@receiver(post_save, sender='announcements.Announcement')
-def _on_announcement_save(sender, instance, created, **kwargs):
-    if not created:
-        return
-    from apps.accounts.models import User
-    from .models import Notification
-
-    users = User.objects.filter(is_active=True)
-    if instance.visibility == 'branch' and instance.target_branch_id:
-        users = users.filter(branch=instance.target_branch.branch_name)
-    elif instance.visibility == 'department' and instance.target_org_unit_id:
-        from apps.accounts.services_approval import filter_users_by_org_unit
-        users = filter_users_by_org_unit(users, instance.target_org_unit)
-
-    # Notification.id is a client-side uuid4 default, so each instance
-    # already has its real pk before bulk_create — safe to push_live below
-    # even though ignore_conflicts=True normally suppresses pk retrieval.
-    notifications = [
-        Notification(
-            user=user,
-            title='New Announcement',
-            message=instance.title,
-            notification_type='announcement',
-            module='announcement',
-            reference_id=str(instance.id),
-            created_by=instance.posted_by,
-        )
-        for user in users
-    ]
-    Notification.objects.bulk_create(notifications, ignore_conflicts=True)
-    for notification in notifications:
-        _push_live(notification)
+# No signal here any more. Announcements are created as drafts and notify people only when they are published, through
+# apps.announcements.services_publish.publish_announcement() (one notification per recipient, never twice, pushed on commit).
+# A post_save broadcast notified everyone the moment a row was saved, drafts included, and duplicated on retries.
 
 
 # ─── Promotion ──────────────────────────────────────────────────────────────────
@@ -710,7 +680,7 @@ def _on_salary_config_created(sender, instance, created, **kwargs):
 @receiver(post_save, sender='accounts.Document')
 def _on_document_save(sender, instance, created, **kwargs):
     """Broadcasts a new Document Center upload — same shape as the
-    Announcement broadcast above, but gated by is_document_enabled since,
+    announcement broadcast in apps.announcements.services_publish, but gated by is_document_enabled since,
     unlike an announcement, a document upload is exactly the kind of
     notification the settings page already promises users control over."""
     if not created:

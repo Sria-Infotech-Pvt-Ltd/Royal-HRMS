@@ -19,6 +19,8 @@ interface Props {
   activeNavId: string | undefined;
   menu: OpenMenu;
   onNavigate: (path: string) => void;
+  /** Where the logo leads (lib/navRail.railLogoPath): the person's home screen. */
+  logoPath: string;
 }
 
 const MENU_KEY_PREFIX = "rail-";
@@ -35,7 +37,7 @@ function moveFocus(panel: HTMLElement, key: string): boolean {
   return true;
 }
 
-export default function NavRail({ groups, activeNavId, menu, onNavigate }: Props) {
+export default function NavRail({ groups, activeNavId, menu, onNavigate, logoPath }: Props) {
   const t = useT();
   const activeGroupId = activeRailGroupId(groups, activeNavId);
   const triggers = useRef(new Map<string, HTMLButtonElement>());
@@ -79,7 +81,7 @@ export default function NavRail({ groups, activeNavId, menu, onNavigate }: Props
 
   return (
     <aside className="navrail" aria-label={t("Main")}>
-      <button type="button" className="navrail-logo" onClick={() => onNavigate("/dashboard")} aria-label={PRODUCT.name}>
+      <button type="button" className="navrail-logo" onClick={() => onNavigate(logoPath)} aria-label={PRODUCT.name}>
         {/* eslint-disable-next-line @next/next/no-img-element -- a small static mark from /public, no optimisation needed */}
         <img src={PRODUCT.logo} alt="" width={30} height={30} />
       </button>

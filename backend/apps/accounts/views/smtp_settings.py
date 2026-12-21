@@ -109,6 +109,7 @@ from apps.accounts.serializers import (
     VerifyOTPSerializer,
 )
 from apps.accounts.services_placement import assign_position, sync_from_position
+from apps.accounts.services_smtp_errors import describe_smtp_error
 from apps.accounts.throttles import ForgotPasswordRateThrottle, LoginRateThrottle, OTPVerifyRateThrottle, ResetPasswordRateThrottle
 from apps.accounts.tokens import FreshClaimsTokenRefreshSerializer, RoleBasedRefreshToken
 from apps.accounts.utils import send_otp_email, send_template_email, send_test_email
@@ -322,7 +323,7 @@ class SMTPTestEmailView(APIView):
             )
         except Exception as exc:
             logger.error('SMTP test failed for %s: %s', request.user.email, exc, exc_info=True)
-            return error('Failed to send test email. Check the SMTP configuration and try again.')
+            return error(describe_smtp_error(exc, serializer.validated_data['host']))
 
         logger.info('SMTP test email sent by %s', request.user.email)
         return success(

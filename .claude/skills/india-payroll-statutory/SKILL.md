@@ -24,16 +24,23 @@ Old regime slabs: 0-2.5L 0% · 2.5-5L 5% · 5-10L 20% · above 10L 30%.
 Not in code today (gap): surcharge, marginal relief beyond the 87A rebate cap. Confirm before any employee earns above Rs 50 lakh.
 
 ## PF / EPS / EDLI / admin charges
-Code: `backend/apps/payroll/engine/legacy.py` (`_PF_DEFAULT_RATE`, `_PF_DEFAULT_CEILING`), `backend/apps/payroll/models.py` `PayrollSettings`; seeded by `seed_statutory_schemes`.
+Code: dated ceilings `backend/apps/payroll/services_pf_rules.py` (`PF_STATUTORY_RULES`, `ALLOWED_PF_RATES`); calculation
+`services_pf_calculation.py` (split per rule segment, EPS/EPF split, rounding); company-code overrides
+`services_company_code_pf.py` + `models_pf_config.py`; rates `PayrollSettings` (`eps_rate`, `edli_rate`, `epf_admin_rate`);
+statutory wages `services_statutory_wages.py`. `engine/legacy.py` (`_PF_DEFAULT_RATE`, `_PF_DEFAULT_CEILING`) is used only by
+the shadow engine (arrears / what-if). Seeded by `seed_statutory_schemes`.
 
 | Item | Value | Legal source / effective date |
 |---|---|---|
-| EPF employee contribution | 12% of PF wages | TO VERIFY |
-| EPF employer contribution | 12% of PF wages (EPS share carved out) | TO VERIFY |
-| PF wage ceiling | Rs 15,000 / month | TO VERIFY |
-| EPS (employer share to pension) | 8.33% | TO VERIFY |
-| EDLI | 0.50%, wage ceiling Rs 15,000 | TO VERIFY |
-| EPF admin charges | 0.50% | TO VERIFY |
+| EPF employee contribution | 12% of PF contribution base; 10% allowed only for notified establishments (`REDUCED_PF_RATE`) | TO VERIFY |
+| EPF employer contribution | 12% of the base: EPS share (below) carved out, remainder to EPF | TO VERIFY |
+| PF wage ceiling | Rs 6,500 from 1 Jun 2001; Rs 15,000 from 1 Sep 2014; Rs 25,000 from 17 Sep 2026 | 25,000: S.O. 5109(E) of 17 Sep 2026, effective on publication (re-checked 14 Dec 2026: several secondary sources agree on number, date and amount; cited gazette ID CG-DL-E-17092026-276299) - TO VERIFY against the gazette text and EPFO circular; 6,500 date TO VERIFY |
+| Period straddling a ceiling change | Days-weighted: each segment uses its own ceiling (Sep 2026 = 16/30 at 15,000 + 14/30 at 25,000) | TO VERIFY with CA (EPFO may apply the new ceiling from the wage month) |
+| EPS (employer share to pension) | 8.33% of pension wages up to the pension ceiling (same dates as above); 0 from age 58 or when not EPS-eligible | TO VERIFY |
+| EDLI | 0.50% of EDLI wages up to the EDLI ceiling (same dates as above) | TO VERIFY |
+| EPF admin charges | 0.50% of EPF wages, per employee (the establishment minimum is not applied) | TO VERIFY |
+| Rounding | PF, EPS, EDLI, admin, gratuity to the rupee (half up); ESI up to the next rupee; earnings to the paisa | TO VERIFY |
+| Statutory wages (Labour Codes) | From 21 Nov 2025: if excluded allowances exceed 50% of total remuneration, the excess is added back to wages (PF, ESI, gratuity) | TO VERIFY calculation base with CA |
 
 ## ESI
 Code: `backend/apps/payroll/models.py` (`esi_*` defaults, overridable per state config).
@@ -55,7 +62,7 @@ There are no defaults in code: each state's slabs and amounts are configuration.
 ## Gratuity and bonus
 | Item | Value / where | Legal source / effective date |
 |---|---|---|
-| Gratuity provision (monthly accrual) | 4.81% of Basic+DA (`PayrollSettings.gratuity_rate`) | TO VERIFY (accounting provision, not the payout formula) |
+| Gratuity provision (monthly accrual) | 4.81% of statutory wages (`PayrollSettings.gratuity_rate`; `services_ctc_breakdown.py`); counted inside CTC when `ctc_includes_gratuity` | TO VERIFY (accounting provision, not the payout formula; base changed from Basic+DA to statutory wages - CA to confirm) |
 | Gratuity payout (15/26 x last wages x years, 5-year rule, tax-exempt cap) | not found in code - check F&F | TO VERIFY |
 | Statutory bonus (Payment of Bonus Act: eligibility wage, 8.33%-20%) | not found as a statutory rule; `bonus` exists on payslips as an amount | TO VERIFY |
 
@@ -112,7 +119,7 @@ Slabs are unchanged from FY 2025-26 (VERIFIED 29 Nov 2026, Business Today / Clea
 |---|---|---|
 | Employee contribution | 12% of PF wages | CONFIRM |
 | Employer contribution | 12% of PF wages, of which 8.33% to EPS capped on wage ceiling | CONFIRM |
-| Statutory wage ceiling | 15,000 per month (voluntary higher contribution allowed) | CONFIRM, watch for revision |
+| Statutory wage ceiling | 15,000 per month to 16 Sep 2026; 25,000 from 17 Sep 2026 (voluntary higher contribution allowed) | CONFIRM against the gazette |
 | EDLI | 0.5% of wages up to ceiling | CONFIRM |
 | Admin charges | 0.5% (subject to minimum) | CONFIRM |
 | PF wage base | Apply Labour Codes 50% rule | VERIFIED rule; CONFIRM calculation with CA |

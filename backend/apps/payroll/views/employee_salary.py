@@ -10,12 +10,11 @@ from rest_framework.views import APIView
 from core.pagination import paginate, paginated_data
 from core.permissions import has_perm as _has_perm
 from core.responses import error, first_error, success
-from apps.payroll.models import (
-    BranchPayrollConfig,
-    EmployeeSalaryConfig,
-    SalaryStructure,
-)
+from apps.payroll.models import EmployeeSalaryConfig
 from apps.payroll.serializers import EmployeeSalaryConfigSerializer
+from apps.payroll.services_salary_assignment import save_salary_revision
+from apps.payroll.services_salary_revision_rules import revision_date_error
+from apps.payroll.services_salary_setup_eligibility import is_salary_setup_eligible, not_eligible_message
 from apps.payroll.views.shared import _is_admin
 
 User = get_user_model()
@@ -30,39 +29,6 @@ def _resolve_employee(identifier):
         return User.objects.filter(employee_id=identifier, is_active=True).first()
 
 logger = logging.getLogger(__name__)
-
-
-def _resolve_structure_for_employee(employee):
-    branch_structure = BranchPayrollConfig.objects.filter(
-        branch__branch_name=employee.branch,
-        salary_structure__is_active=True,
-    ).values_list('salary_structure_id', flat=True).first()
-    if branch_structure:
-        return branch_structure
-    return SalaryStructure.objects.filter(is_default=True, is_active=True).values_list('id', flat=True).first()
-
-
-# The values that make one salary record different from another. (effective_from alone does not: the same pay, dated
-# differently, is still the same pay.)
-_COMPARED_FIELDS = ('annual_ctc', 'salary_structure', 'pay_scale_group', 'pay_scale_level', 'basic_percent', 'earnings_override')
-
-
-def _is_unchanged(current, validated) -> bool:
-    """True when saving `validated` would just repeat `current`. Only fields actually sent are compared."""
-    for field in _COMPARED_FIELDS:
-        if field not in validated:
-            continue
-        new_value = validated[field]
-        old_value = getattr(current, field)
-        if field == 'salary_structure':
-            # An omitted/blank structure means "use the default", which is what the record already resolves to.
-            if new_value is None:
-                continue
-            if getattr(new_value, 'pk', new_value) != current.salary_structure_id:
-                return False
-        elif new_value != old_value:
-            return False
-    return True
 
 
 class EmployeeSalaryConfigListView(APIView):
@@ -115,39 +81,16 @@ class EmployeeSalaryConfigListView(APIView):
         if not _is_admin(request.user) and employee.branch != request.user.branch:
             return error('Access denied.', http_status=403)
 
-        data = request.data.copy()
-        data['employee'] = str(employee.id)
-        if not data.get('salary_structure'):
-            default_structure_id = _resolve_structure_for_employee(employee)
-            if default_structure_id:
-                data['salary_structure'] = str(default_structure_id)
-
-        serializer = EmployeeSalaryConfigSerializer(data=data)
-        if not serializer.is_valid():
-            return error(first_error(serializer.errors))
-
-        employee = serializer.validated_data['employee']
-
-        # Saving the salary the employee already has changes nothing, so it must not add a revision: the history would
-        # fill with identical copies of the same record.
-        current = EmployeeSalaryConfig.objects.filter(employee=employee, is_active=True).order_by('-effective_from', '-created_at').first()
-        if current and _is_unchanged(current, serializer.validated_data):
+        # Validation, the unchanged-salary and date rules, and the save are shared with approved appraisal increments.
+        result = save_salary_revision(employee, request.data, request.user)
+        if result.error:
+            return error(result.error, data=result.error_data) if result.error_data else error(result.error)
+        if result.unchanged:
             return success(
                 'No change — this salary is already set, so nothing was saved.',
-                {**EmployeeSalaryConfigSerializer(current).data, 'unchanged': True},
+                {**EmployeeSalaryConfigSerializer(result.config).data, 'unchanged': True},
             )
-
-        # Deactivate any existing active config for this employee
-        EmployeeSalaryConfig.objects.filter(
-            employee=employee, is_active=True,
-        ).update(is_active=False)
-
-        config = serializer.save()
-        logger.info(
-            'Salary config created for %s (CTC ₹%s) by %s',
-            employee.full_name, config.annual_ctc, request.user.email,
-        )
-        return success('Salary config assigned.', EmployeeSalaryConfigSerializer(config).data, http_status=201)
+        return success('Salary config assigned.', EmployeeSalaryConfigSerializer(result.config).data, http_status=201)
 
 
 class EmployeeSalaryConfigDetailView(APIView):
@@ -171,9 +114,17 @@ class EmployeeSalaryConfigDetailView(APIView):
         config = get_object_or_404(EmployeeSalaryConfig, pk=pk)
         if not _is_admin(request.user) and config.employee.branch != request.user.branch:
             return error('Access denied.', http_status=403)
+        # An existing record of a non-permanent employee stays as it is (history), but is not changed through Salary Setup.
+        if not is_salary_setup_eligible(config.employee):
+            return error(not_eligible_message(config.employee))
         serializer = EmployeeSalaryConfigSerializer(config, data=request.data, partial=True)
         if not serializer.is_valid():
             return error(first_error(serializer.errors))
+        new_date = serializer.validated_data.get('effective_from')
+        if new_date and new_date != config.effective_from:
+            date_problem = revision_date_error(config.employee, min(new_date, config.effective_from))
+            if date_problem:
+                return error(date_problem, data={'errors': {'effective_from': [date_problem]}})
 
         serializer.save()
         return success('Salary config updated.', serializer.data)

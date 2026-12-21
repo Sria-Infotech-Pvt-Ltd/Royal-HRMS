@@ -26,7 +26,7 @@ export const STATUS_LABEL: Record<string, string> = {
   cancelled:           "Cancelled",
   draft:               "Draft",
   attendance_pending:  "Awaiting Approval",
-  attendance_approved: "Approved",
+  attendance_approved: "Ready to Calculate",   // pay does not depend on attendance: every new run starts here
   processing:          "Processing",
   payslips_generated:  "Payslips Ready",
   query_window_open:   "Query Window",

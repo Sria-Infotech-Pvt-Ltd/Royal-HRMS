@@ -4,27 +4,57 @@ import uuid
 
 from django.conf import settings
 from django.db import models
+from django.utils import timezone
 
 from core.storage import AuthenticatedImageKitStorage, announcement_attachment_upload_path
 
 
 class Announcement(models.Model):
     # The stored value never changes once published (existing announcements keep it); only the label people read can be renamed.
-    CATEGORY_GENERAL     = 'general'
-    CATEGORY_POLICY      = 'policy'
-    CATEGORY_EVENT       = 'event'
-    CATEGORY_CELEBRATION = 'celebration'
-    CATEGORY_HOLIDAY     = 'holiday'
-    CATEGORY_PAYROLL     = 'payroll'
-    CATEGORY_URGENT      = 'urgent'
+    CATEGORY_GENERAL          = 'general'
+    CATEGORY_POLICY           = 'policy'
+    CATEGORY_EVENT            = 'event'
+    CATEGORY_CELEBRATION      = 'celebration'
+    CATEGORY_HOLIDAY          = 'holiday'
+    CATEGORY_PAYROLL          = 'payroll'
+    CATEGORY_URGENT           = 'urgent'
+    CATEGORY_IMPORTANT_UPDATE = 'important_update'
+    CATEGORY_EMERGENCY        = 'emergency'
     CATEGORY_CHOICES = [
-        (CATEGORY_GENERAL,     'Company News'),
-        (CATEGORY_POLICY,      'Policy'),
-        (CATEGORY_EVENT,       'Events'),
-        (CATEGORY_CELEBRATION, 'Celebration'),
-        (CATEGORY_HOLIDAY,     'Holiday & Closures'),
-        (CATEGORY_PAYROLL,     'Payroll & Benefits'),
-        (CATEGORY_URGENT,      'Urgent'),
+        (CATEGORY_GENERAL,          'General Announcement'),
+        (CATEGORY_POLICY,           'Company Policy'),
+        (CATEGORY_EVENT,            'Company Event'),
+        (CATEGORY_CELEBRATION,      'Celebration'),
+        (CATEGORY_HOLIDAY,          'Holiday Notice'),
+        (CATEGORY_PAYROLL,          'Payroll & Benefits'),
+        (CATEGORY_URGENT,           'Urgent'),
+        (CATEGORY_IMPORTANT_UPDATE, 'Important Update'),
+        (CATEGORY_EMERGENCY,        'Emergency Notice'),
+    ]
+
+    # Lifecycle. A new announcement starts as a draft and reaches people only through services_publish.publish_announcement():
+    # a future publish_at makes it scheduled (the beat task publishes it when due), otherwise it is published at once. Archived
+    # announcements are hidden from employees but kept (published announcements are never deleted). "Expired" is not stored:
+    # it is a published announcement whose expires_at has passed (see effective_status).
+    STATUS_DRAFT     = 'draft'
+    STATUS_SCHEDULED = 'scheduled'
+    STATUS_PUBLISHED = 'published'
+    STATUS_ARCHIVED  = 'archived'
+    STATUS_EXPIRED   = 'expired'      # derived only, never stored
+    STATUS_CHOICES = [
+        (STATUS_DRAFT,     'Draft'),
+        (STATUS_SCHEDULED, 'Scheduled'),
+        (STATUS_PUBLISHED, 'Published'),
+        (STATUS_ARCHIVED,  'Archived'),
+    ]
+
+    PRIORITY_NORMAL    = 'normal'
+    PRIORITY_IMPORTANT = 'important'
+    PRIORITY_URGENT    = 'urgent'
+    PRIORITY_CHOICES = [
+        (PRIORITY_NORMAL,    'Normal'),
+        (PRIORITY_IMPORTANT, 'Important'),
+        (PRIORITY_URGENT,    'Urgent'),
     ]
 
     VISIBILITY_ALL        = 'all'
@@ -65,6 +95,15 @@ class Announcement(models.Model):
                             related_name='announcements',
                         )
     views_count       = models.PositiveIntegerField(default=0)
+    status            = models.CharField(max_length=12, choices=STATUS_CHOICES, default=STATUS_DRAFT)
+    priority          = models.CharField(max_length=10, choices=PRIORITY_CHOICES, default=PRIORITY_NORMAL)
+    publish_at        = models.DateTimeField(null=True, blank=True)     # requested publish time; future = scheduled
+    expires_at        = models.DateTimeField(null=True, blank=True)     # after this it is shown as Expired and hidden from employees
+    published_at      = models.DateTimeField(null=True, blank=True)     # when it actually reached people
+    published_by      = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, related_name='+')
+    archived_at       = models.DateTimeField(null=True, blank=True)
+    archived_by       = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, related_name='+')
+    notify_in_app     = models.BooleanField(default=True)
     created_at        = models.DateTimeField(auto_now_add=True)
     updated_at        = models.DateTimeField(auto_now=True)
 
@@ -77,10 +116,40 @@ class Announcement(models.Model):
             # neither column is indexed today, so the whole table is sorted
             # on every request as it grows.
             models.Index(fields=['is_pinned', 'created_at'], name='ann_pinned_created_idx'),
+            # The feed filters on status + published_at; the beat task looks for scheduled rows whose publish_at is due.
+            models.Index(fields=['status', 'published_at'], name='ann_status_published_idx'),
+            models.Index(fields=['status', 'publish_at'], name='ann_status_publish_at_idx'),
         ]
 
     def __str__(self) -> str:
         return self.title
+
+    def effective_status(self, now=None) -> str:
+        """The status people see: a published announcement past its expiry reads as Expired."""
+        if self.status == self.STATUS_PUBLISHED and self.expires_at is not None and self.expires_at <= (now or timezone.now()):
+            return self.STATUS_EXPIRED
+        return self.status
+
+
+class AnnouncementRecipient(models.Model):
+    """One person an announcement was published to, snapshotted at publish time (services_recipients.audience_users), plus
+    whether they were notified in the app and when they read it. Read counts on the management list come from these rows.
+    Someone in the audience who joined after publishing gets a row the first time they open it."""
+    id           = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    announcement = models.ForeignKey(Announcement, on_delete=models.CASCADE, related_name='recipients')
+    user         = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name='announcement_receipts')
+    notified_at  = models.DateTimeField(null=True, blank=True)
+    read_at      = models.DateTimeField(null=True, blank=True)
+    created_at   = models.DateTimeField(auto_now_add=True)
+    updated_at   = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        db_table    = 'announcement_recipients'
+        constraints = [models.UniqueConstraint(fields=['announcement', 'user'], name='ann_recipient_unique')]
+        indexes     = [models.Index(fields=['user', 'read_at'], name='ann_recipient_user_read_idx')]
+
+    def __str__(self) -> str:
+        return f'{self.user_id} <- {self.announcement_id}'
 
 
 class AnnouncementAttachment(models.Model):

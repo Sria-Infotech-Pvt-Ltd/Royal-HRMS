@@ -22,6 +22,7 @@ from apps.payroll.serializers import (
     SalaryComponentEditScopeSerializer,
     CompanyAllowanceSerializer,
 )
+from apps.payroll.services_structure_validation import structure_error_with
 from apps.payroll.services_salary_structure import (
     BASELINE_EFFECTIVE_FROM,
     ENGINE_NAMED_COMPONENTS,
@@ -321,6 +322,9 @@ class SalaryComponentListView(APIView):
         configuration = serializer.validated_data
         if component_name_in_use(structure, configuration['name']):
             return _duplicate_name_error(configuration['name'])
+        formula_problem = structure_error_with(structure, effective_from, new_config=configuration)
+        if formula_problem:
+            return error(formula_problem, data={'errors': {'calculation_type': [formula_problem]}})
         with transaction.atomic():
             component = serializer.save(
                 structure=structure,
@@ -377,7 +381,7 @@ class SalaryComponentDetailView(APIView):
             key: old_config[key]
             for key in (
                 'name', 'component_type', 'calculation_type', 'value',
-                'is_taxable', 'is_active', 'order',
+                'is_taxable', 'is_active', 'order', 'wage_treatment',
             )
             if key in old_config
         }
@@ -394,6 +398,11 @@ class SalaryComponentDetailView(APIView):
             'code': component.code,
             'value': str(serializer.validated_data['value']),
         }
+        formula_problem = structure_error_with(
+            component.structure, effective_from, component_id=component.pk, new_config=new_config,
+        )
+        if formula_problem:
+            return error(formula_problem, data={'errors': {'calculation_type': [formula_problem]}})
         reset_override = (
             new_config['is_active']
             and (
@@ -458,6 +467,7 @@ class SalaryComponentDetailView(APIView):
                 'is_taxable', 'is_active', 'order',
             )
         }
+        new_config['wage_treatment'] = old_config.get('wage_treatment', '')
         with transaction.atomic():
             ensure_baseline_revision(component)
             SalaryComponentRevision.objects.update_or_create(
@@ -524,6 +534,7 @@ class SalaryComponentReorderView(APIView):
                     )
                 }
                 new_config['order'] = index * 10
+                new_config['wage_treatment'] = old_config.get('wage_treatment', '')
                 reset_override = old_config.get('reset_override', False) and new_config['is_active']
                 SalaryComponentRevision.objects.update_or_create(
                     component=component,

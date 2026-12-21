@@ -134,9 +134,11 @@ class AnnouncementSearchTests(TestCase):
     @classmethod
     def setUpTestData(cls):
         cls.w = build_world()
-        Announcement.objects.create(title='Company picnic', body='Bring your family along', category='event', visibility='all')
-        Announcement.objects.create(title='Hyderabad parking', body='New parking rules for the Hyderabad office', category='general', visibility='branch', target_branch=cls.w.hyd)
-        Announcement.objects.create(title='Bengaluru lift repair', body='Lift is closed on Friday', category='urgent', visibility='branch', target_branch=cls.w.blr, is_pinned=True)
+        live = {'status': Announcement.STATUS_PUBLISHED, 'published_at': timezone.now()}      # only published announcements are searchable
+        Announcement.objects.create(title='Company picnic', body='Bring your family along', category='event', visibility='all', **live)
+        Announcement.objects.create(title='Hyderabad parking', body='New parking rules for the Hyderabad office', category='general', visibility='branch', target_branch=cls.w.hyd, **live)
+        Announcement.objects.create(title='Bengaluru lift repair', body='Lift is closed on Friday', category='urgent', visibility='branch', target_branch=cls.w.blr, is_pinned=True, **live)
+        Announcement.objects.create(title='Draft lift notice', body='Lift is closed next month', category='urgent', visibility='all')         # a draft
 
     def titles(self, viewer, **kwargs):
         return names(search(client_for(viewer), 'announcements', **kwargs))
@@ -146,8 +148,9 @@ class AnnouncementSearchTests(TestCase):
         self.assertEqual(self.titles(self.w.deepak), {'Company picnic', 'Bengaluru lift repair'})
         self.assertEqual(self.titles(self.w.anita, q='lift'), set())   # another branch's announcement cannot be found by text either
 
-    def test_announcement_editors_see_everything(self):
+    def test_announcement_editors_see_every_published_one_but_never_a_draft(self):
         self.assertEqual(len(self.titles(self.w.admin)), 3)
+        self.assertEqual(self.titles(self.w.admin, q='next month'), set())
 
     def test_text_and_filters(self):
         admin = client_for(self.w.admin)

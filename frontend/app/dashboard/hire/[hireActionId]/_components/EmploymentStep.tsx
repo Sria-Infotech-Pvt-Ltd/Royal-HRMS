@@ -7,6 +7,7 @@ import clientApi from "@/lib/clientApi";
 import { API } from "@/lib/api/endpoints";
 import { rowsOf } from "@/lib/listResponse";
 import SearchableSelect from "@/components/SearchableSelect";
+import SkillsExpertiseSection from "@/components/employees/SkillsExpertiseSection";
 import { useT } from "@/hooks/useI18n";
 
 export interface EmploymentDraft {
@@ -31,13 +32,16 @@ export interface EmploymentDraft {
   // Edit record only: the Hire wizard takes these from the hire action instead.
   date_of_joining?: string;
   position?: string;
+  // Skills & Expertise: optional lists, saved as the employee's primary and secondary skills.
+  primary_skills?: string[];
+  secondary_skills?: string[];
 }
 
 export const EMPTY_EMPLOYMENT: EmploymentDraft = {
   employment_type: "", work_email: "", branch: "", reporting_manager_id: "", dotted_line_manager_id: "",
   work_location: "", work_mode: "", probation_period_months: "", notice_period_days: "",
   weekly_off_policy: "", working_hours_policy: "", salary_structure: "", annual_ctc: "",
-  pay_group: "monthly", attendance_scheme: "standard",
+  pay_group: "monthly", attendance_scheme: "standard", primary_skills: [], secondary_skills: [],
 };
 
 // In-memory cache for this step's 7 lookup calls (roles, branches, people,
@@ -302,6 +306,11 @@ export default function EmploymentStep({
           <FieldError message={errors.annual_ctc} />
         </div>
       </div>
+
+      <SkillsExpertiseSection
+        value={value} onChange={skills => onChange({ ...value, ...skills })}
+        errors={{ primary_skills: errors.primary_skills, secondary_skills: errors.secondary_skills }}
+      />
     </div>
   );
 }

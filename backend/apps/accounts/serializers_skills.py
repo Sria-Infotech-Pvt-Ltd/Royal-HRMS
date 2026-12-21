@@ -16,7 +16,7 @@ class EmployeeSkillSerializer(serializers.ModelSerializer):
 
     class Meta:
         model  = EmployeeSkill
-        fields = ['id', 'skill_name', 'certificate_name', 'certificate_size', 'certificate_url', 'created_at']
+        fields = ['id', 'skill_name', 'is_primary', 'certificate_name', 'certificate_size', 'certificate_url', 'created_at']
 
     def get_skill_name(self, obj):
         return obj.skill.name if obj.skill_id else obj.skill_text

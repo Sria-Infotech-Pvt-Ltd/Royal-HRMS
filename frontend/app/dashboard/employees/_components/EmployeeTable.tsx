@@ -4,7 +4,7 @@ import { useT } from "@/hooks/useI18n";
 import type { Employee } from "../_data";
 import EmployeeTableRow from "./EmployeeTableRow";
 
-const COLUMNS = ["Employee", "Position", "Department", "Location", "Status", "Joined", "Reporting Manager", "Action"];
+const COLUMNS = ["Employee", "Position", "Department", "Employment Type", "Location", "Status", "Joined", "Reporting Manager", "Action"];
 
 interface Props {
   employees: Employee[];
@@ -18,10 +18,14 @@ interface Props {
   onRetry: () => void;
   /** Refetches the directory after a "Perform an action" apply. */
   onActionApplied: () => void;
+  /** Any filter or search narrows the list: the empty state then offers to clear them. */
+  hasActiveFilters: boolean;
+  onClearFilters: () => void;
 }
 
 export default function EmployeeTable({
   employees, loading, fetchError, canEditOnboarding, canEdit, togglingId, onOpen, onToggleStatus, onRetry, onActionApplied,
+  hasActiveFilters, onClearFilters,
 }: Props) {
   const t = useT();
   return (
@@ -44,14 +48,19 @@ export default function EmployeeTable({
         // No overflow wrapper here: .tbl-wrap is the single scroll container, so the sticky header row
         // stays pinned while the rows scroll beneath it (a nested overflow-x-auto would capture it).
         <div>
-          <div style={{ minWidth: 980 }}>
+          <div style={{ minWidth: 1140 }}>
             <div className="tbl-h grid-cols-emp">
               {COLUMNS.map(h => <div key={h}>{t(h)}</div>)}
             </div>
             {employees.length === 0 ? (
-              <div className="px-5 py-14 text-center">
+              <div className="px-5 py-14 text-center" role="status">
                 <i className="ti ti-users-group text-4xl block mb-3" style={{ color: "var(--faint)" }} />
                 <p className="text-[13px]" style={{ color: "var(--muted)" }}>{t("No employees match your filters.")}</p>
+                {hasActiveFilters && (
+                  <button type="button" className="rvbtn" style={{ marginTop: 12 }} onClick={onClearFilters} suppressHydrationWarning>
+                    {t("Clear filters")}
+                  </button>
+                )}
               </div>
             ) : (
               <div className="rows">

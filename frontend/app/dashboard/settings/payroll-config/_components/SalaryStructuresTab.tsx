@@ -12,12 +12,14 @@ import Modal from "@/components/Modal";
 import ConfirmModal from "@/components/ConfirmModal";
 import type { CompanyAllowance, PayrollSettings, SalaryStructure, SalaryStructureListItem, SalaryComponent } from "@/types/payroll";
 import EditSalaryComponentModal from "./EditSalaryComponentModal";
-import { CALCULATION_OPTIONS, Field, ModalError, ReleasedPayrollNote, serverMessage } from "./salaryComponentFormParts";
+import { CALCULATION_OPTIONS, Field, ModalError, ReleasedPayrollNote, componentValueLabel, serverMessage } from "./salaryComponentFormParts";
 
 const CALC_LABEL: Record<string, string> = {
   percentage_of_ctc:   "% of CTC",
   percentage_of_basic: "% of Basic",
   percentage_of_basic_plus_da: "% of Basic + DA",
+  percentage_of_gross: "% of Gross",
+  fixed_annual: "Fixed Annual Amount",
   fixed:               "Fixed ₹",
   balance_to_ctc:      "Balances earnings to CTC",
   metro_hra_of_basic:  "Metro HRA (50%/40% of Basic)",
@@ -178,6 +180,7 @@ export default function SalaryStructuresTab() {
       "percentage_of_ctc",
       "percentage_of_basic",
       "percentage_of_basic_plus_da",
+      "percentage_of_gross",
     ].includes(compForm.calculation_type) && value > 100) {
       flash(t("Percentage cannot exceed 100."), true);
       return;
@@ -380,6 +383,8 @@ export default function SalaryStructuresTab() {
                         <td className="px-4 py-3 font-semibold text-[var(--on-bg)]">
                           {comp.calculation_type === "fixed"
                             ? `₹${Number(comp.value).toLocaleString("en-IN")}`
+                            : comp.calculation_type === "fixed_annual"
+                            ? t("₹{amount} a year", { amount: Number(comp.value).toLocaleString("en-IN") })
                             : comp.calculation_type === "metro_hra_of_basic"
                             ? "50% / 40%"
                             : comp.calculation_type === "balance_to_ctc"
@@ -639,7 +644,7 @@ export default function SalaryStructuresTab() {
             )}
             <div className="grid grid-cols-2 gap-3">
               <Field
-                label={compForm.calculation_type === "fixed" ? t("Amount (₹)") : t("Percentage (%)")}
+                label={t(componentValueLabel(compForm.calculation_type))}
                 required={!["metro_hra_of_basic", "balance_to_ctc"].includes(compForm.calculation_type)}
               >
                 <input

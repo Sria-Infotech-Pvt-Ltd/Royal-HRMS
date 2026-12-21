@@ -45,6 +45,10 @@ def _get_user_from_token(raw_token: str):
         from apps.accounts.services_sessions import issued_before_cutoff
         if issued_before_cutoff(user.pk, validated.get('iat')):
             return AnonymousUser()
+        # Sign-in switched off or every session ended (database-backed): no new live socket either.
+        from apps.accounts.services_account_access import token_refusal
+        if token_refusal(user, validated):
+            return AnonymousUser()
         return user
     except Exception:
         return AnonymousUser()

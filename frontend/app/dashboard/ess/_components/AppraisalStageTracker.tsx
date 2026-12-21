@@ -15,6 +15,9 @@ export interface AppraisalStageInput {
   hrCalibratedAt: string | null;
   publishedAt: string | null;
   acknowledgedAt: string | null;
+  /** When the appraisal was approved (or, with no approval step, when HR calibration made it ready to publish). */
+  approvedAt: string | null;
+  requiresApproval: boolean;
   selfReviewDue: string | null;
   managerReviewDue: string | null;
 }
@@ -41,13 +44,20 @@ function dotIcon(state: StepState): string {
 
 function buildSteps(input: AppraisalStageInput): Step[] {
   const {
-    selfSubmittedAt, managerSubmittedAt, hrCalibratedAt, publishedAt, acknowledgedAt,
+    selfSubmittedAt, managerSubmittedAt, hrCalibratedAt, publishedAt, acknowledgedAt, approvedAt, requiresApproval,
   } = input;
 
   const selfDone    = !!selfSubmittedAt;
   const managerDone = !!managerSubmittedAt;
   const hrDone      = !!hrCalibratedAt;
   const publishDone = !!acknowledgedAt || !!publishedAt;
+  const approvalDone = !!approvedAt || publishDone;
+
+  const approval: Step[] = requiresApproval ? [{
+    title: tr("Final approval"),
+    desc: tr("Management approves the appraisal and any increment or promotion"),
+    state: approvalDone ? "done" : hrDone ? "current" : "pending",
+  }] : [];
 
   return [
     {
@@ -65,10 +75,11 @@ function buildSteps(input: AppraisalStageInput): Step[] {
       desc: tr("HR confirms the final rating and consistency"),
       state: hrDone ? "done" : managerDone ? "current" : "pending",
     },
+    ...approval,
     {
       title: tr("Publish & acknowledge"),
       desc: tr("Employee reads and acknowledges the outcome"),
-      state: publishDone ? "done" : hrDone ? "current" : "pending",
+      state: publishDone ? "done" : (requiresApproval ? approvalDone : hrDone) ? "current" : "pending",
     },
   ];
 }

@@ -61,4 +61,18 @@ def validate_draft_fields(data: dict) -> tuple[dict, dict[str, str]]:
                 rejected[field] = exc.message
                 accepted.pop(field)
 
+    # Skills & Expertise: same rules as the employee record (services_employee_skills), so the wizard says so beside the box.
+    if 'primary_skills' in accepted or 'secondary_skills' in accepted:
+        from apps.accounts.services_employee_skills import SkillValidationError, clean_skill_lists
+        try:
+            primary, secondary = clean_skill_lists(accepted.get('primary_skills'), accepted.get('secondary_skills'))
+        except SkillValidationError as exc:
+            rejected[exc.field] = exc.message
+            for field in ('primary_skills', 'secondary_skills'):
+                accepted.pop(field, None)
+        else:
+            for field, value in (('primary_skills', primary), ('secondary_skills', secondary)):
+                if field in accepted:
+                    accepted[field] = value
+
     return accepted, rejected

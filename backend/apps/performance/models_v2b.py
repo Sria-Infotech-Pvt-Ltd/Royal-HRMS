@@ -82,6 +82,8 @@ class PerformanceOutcomeAction(models.Model):
     review = models.OneToOneField('performance.PerformanceReview', on_delete=models.CASCADE, related_name='outcome_action')
     compensation_version = models.ForeignKey('payroll.EmployeeCompensation', on_delete=models.SET_NULL, null=True, blank=True, related_name='performance_outcomes')
     promotion_record = models.ForeignKey('accounts.PromotionRecord', on_delete=models.SET_NULL, null=True, blank=True, related_name='performance_outcomes')
+    # The salary revision made through the existing Salary Setup path when an approved increment was applied.
+    salary_config = models.ForeignKey('payroll.EmployeeSalaryConfig', on_delete=models.SET_NULL, null=True, blank=True, related_name='performance_outcomes')
     bonus_amount = models.DecimalField(max_digits=12, decimal_places=2, null=True, blank=True)
     approved_by = models.ForeignKey('accounts.User', on_delete=models.SET_NULL, null=True, blank=True, related_name='performance_outcomes_approved')
     approved_at = models.DateTimeField(null=True, blank=True)

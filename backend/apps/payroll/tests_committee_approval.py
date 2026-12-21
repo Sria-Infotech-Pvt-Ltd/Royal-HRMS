@@ -15,6 +15,7 @@ from apps.branch.models import Branch, City, State
 from apps.notifications.models import Notification
 from apps.payroll.models import EmployeePayslip, PayrollCommitteeDecision, PayrollCycle, PayrollSettings
 from apps.payroll.services_committee import on_payroll_calculated
+from apps.payroll.services_ctc_breakdown import CALCULATION_VERSION
 
 COMMITTEE = 'payroll.committee_approve'
 
@@ -49,6 +50,7 @@ class CommitteeApprovalTests(TestCase):
         EmployeePayslip.objects.create(
             cycle=self.cycle, employee=employee, annual_ctc=Decimal('600000.00'), monthly_ctc=Decimal('50000.00'),
             gross_earnings=Decimal('50000.00'), total_deductions=Decimal('5000.00'), net_pay=Decimal('45000.00'), total_working_days=26,
+            calculation_version=CALCULATION_VERSION,   # current engine output: dispatch refuses previous-calculation payslips
         )
 
     # ── helpers ───────────────────────────────────────────────────────────────

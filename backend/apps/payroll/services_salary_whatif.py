@@ -9,11 +9,8 @@ adjustments (annual_ctc and a structure/location are the only real
 inputs), so this is a thin, honest wrapper rather than a second
 computation path to keep in sync.
 
-NOT wired into services_estimate.py's live Hire-wizard preview endpoint —
-that module does its own reverse-solve (CTC -> gross, iteratively, see its
-own module docstring) for a genuinely different purpose, and real estimate
-behavior used by an in-production wizard should not change as a side
-effect of this task. This function is additive and stands alone, proven
+NOT the CTC preview: the Update CTC modal and the Hire wizard use
+services_ctc_preview.py, which runs the payroll engine itself. This function is additive and stands alone, proven
 correct by its own tests; actually swapping it in is deferred, same as
 every other live-engine cutover in this phase (that's Task J's job, behind
 payroll.v2, not Task K's).

@@ -187,6 +187,9 @@ class SalaryStructureChangeTests(TestCase):
         )
 
     def test_a_component_can_be_edited_from_the_next_pay_cycle(self):
+        # A percentage of Basic needs an active Basic in the structure (a structure without one is refused: the component
+        # would always calculate to zero).
+        self._seeded_component('Basic')
         component = self._component('Internet Pay')
         resp = _api(self.admin).put(self._components_url(component.pk), {
             'name': 'Broadband Pay', 'calculation_type': 'percentage_of_basic', 'value': '12.5', 'is_taxable': False,

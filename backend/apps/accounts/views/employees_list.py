@@ -6,7 +6,7 @@ from apps.accounts.services_access_guards import assignment_refusal
 from core.access import can_manage_team
 import csv
 import io
-import logging
+import logging
 from core.names import clean_full_name
 import os
 import re
@@ -114,7 +114,9 @@ from apps.accounts.serializers import (
     SMTPTestSerializer,
     VerifyOTPSerializer,
 )
-from apps.accounts.employment_types import invalid_employment_type_message, normalize_employment_type
+from apps.accounts.employment_types import (
+    employment_type_filter_q, invalid_employment_type_filter_message, invalid_employment_type_message, normalize_employment_type,
+)
 from apps.accounts.services_headcount import get_headcount
 from apps.accounts.services_onboarding import fully_onboarded_q, onboarding_q
 from apps.accounts.services_placement import assign_position, sync_from_position
@@ -145,12 +147,19 @@ def _with_edit_draft_flag(viewer, rows: list[dict]) -> list[dict]:
 
 
 def _apply_lifecycle_filters(request, qs):
-    """Narrow `qs` by ?employment_stage=, ?account_status= and ?onboarding_stage=. Returns the queryset, or an error string."""
+    """Narrow `qs` by ?employment_stage=, ?account_status=, ?account_access= and ?onboarding_stage=. Returns the queryset, or an
+    error string. Applied before paging, alongside search, department, location, employee type and status."""
+    from apps.accounts import services_account_access as access
     from apps.accounts import services_lifecycle_status as lifecycle
 
     stage = request.query_params.get('employment_stage', '').strip()
     account = request.query_params.get('account_status', '').strip()
     onboarding = request.query_params.get('onboarding_stage', '').strip()
+    sign_in = request.query_params.get('account_access', '').strip()
+    if sign_in:
+        if sign_in not in access.ACCESS_VALUES:
+            return 'account_access must be one of: ' + ', '.join(access.ACCESS_VALUES) + '.'
+        qs = qs.filter(access.account_access_q(sign_in))
     if stage:
         if stage not in lifecycle.STAGES:
             return 'employment_stage must be one of: ' + ', '.join(lifecycle.STAGES) + '.'
@@ -164,6 +173,16 @@ def _apply_lifecycle_filters(request, qs):
             return 'onboarding_stage must be one of: ' + ', '.join(lifecycle.ONBOARDING_STAGES) + '.'
         qs = qs.filter(lifecycle.onboarding_stage_q(onboarding))
     return qs
+
+
+def _apply_employee_type_filter(request, qs):
+    """Narrow `qs` by ?employee_type= (employment_types.employment_type_filter_q), for the directory table and its KPI cards
+    alike. Returns the queryset, or an error string for a value that is not an employment type."""
+    value = request.query_params.get('employee_type', '').strip()
+    if not value:
+        return qs
+    type_q = employment_type_filter_q(value)
+    return invalid_employment_type_filter_message() if type_q is None else qs.filter(type_q)
 
 
 def _directory_prefetches() -> list:
@@ -316,6 +335,12 @@ class EmployeeListCreateView(APIView):
                 qs = qs.filter(is_active=True).filter(notice_period_q).distinct()
             else:
                 return error('status must be one of: active, onboarding, probation, notice_period, inactive.')
+
+        # Employment type (Permanent, Contract...): separate from the status above and from probation (employment_status).
+        type_filtered = _apply_employee_type_filter(request, qs)
+        if isinstance(type_filtered, str):
+            return error(type_filtered)
+        qs = type_filtered
 
         # Lifecycle filters (additive; the `status` filter above keeps its meaning). See services_lifecycle_status.
         lifecycle_error = _apply_lifecycle_filters(request, qs)
@@ -707,6 +732,11 @@ class EmployeeStatsView(APIView):
                 Q(department=dept_filter) |
                 Q(placements__effective_to__isnull=True, placements__position__org_unit__name=dept_filter)
             ).distinct()
+        # Employee Type narrows the cards exactly as it narrows the table, like the branch and org unit filters above.
+        type_filtered = _apply_employee_type_filter(request, qs)
+        if isinstance(type_filtered, str):
+            return error(type_filtered)
+        qs = type_filtered
 
         from datetime import date
 
@@ -758,7 +788,8 @@ class EmployeeStatsView(APIView):
 
 # Filters worth recording on an export; anything else the client sends is ignored, so the log stays small and holds no free text.
 _EXPORT_FILTER_KEYS = frozenset({
-    'search', 'branch', 'department', 'status', 'employment_stage', 'account_status', 'onboarding_stage', 'reporting_manager_id', 'hr_id',
+    'search', 'branch', 'department', 'status', 'employee_type', 'employment_stage', 'account_status', 'account_access',
+    'onboarding_stage', 'reporting_manager_id', 'hr_id',
 })
 # A search can be a name or an email (personal data): the log says one was used, not what it was.
 _EXPORT_FREE_TEXT_FILTERS = frozenset({'search'})

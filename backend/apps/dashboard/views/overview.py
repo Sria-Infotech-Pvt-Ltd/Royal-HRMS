@@ -203,9 +203,12 @@ class SystemAdminAnnouncementView(APIView):
         if not _is_system_admin(request.user):
             return error(_DENIED, http_status=403)
 
-        from apps.announcements.models import Announcement
+        from apps.announcements.services_announcements_visibility import visible_announcements
 
-        ann = Announcement.objects.select_related('posted_by').first()
+        # Only a live announcement (published, not expired, not archived) this admin may see: never a draft or a scheduled one.
+        ann = visible_announcements(request.user).select_related('posted_by').order_by(
+            '-is_pinned', '-published_at', '-created_at', '-id',
+        ).first()
         if ann is None:
             return success('No announcements found.', data=None)
 
@@ -876,7 +879,7 @@ class SharedAnnouncementView(APIView):
         from apps.announcements.models import AnnouncementAttachment
         from apps.announcements.serializers import AnnouncementAttachmentSerializer
 
-        visible = visible_announcements(request.user).order_by('-is_pinned', '-created_at', '-id')
+        visible = visible_announcements(request.user).order_by('-is_pinned', '-published_at', '-created_at', '-id')
         ann = visible.select_related('posted_by').first()
         if ann is None:
             return success('No announcements found.', data=None)

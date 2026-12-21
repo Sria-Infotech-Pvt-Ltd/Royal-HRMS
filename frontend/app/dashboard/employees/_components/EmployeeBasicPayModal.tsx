@@ -125,6 +125,11 @@ export default function EmployeeBasicPayModal({ employee, onClose }: { employee:
       <div className="hint">
         {t("Monthly amounts use the selected salary structure and effective date. Enabled structure components appear here; statutory contributions and deductions remain governed by payroll eligibility and statutory rules.")}
       </div>
+      {editor.breakupLoading && <div className="hint" role="status">{t("Calculating…")}</div>}
+      {editor.breakupError && <div className="hint" role="alert" style={{ color: "var(--crit)" }}>{editor.breakupError}</div>}
+      {editor.breakupIssues.filter(issue => issue.severity === "error").map(issue => (
+        <div key={issue.code} className="hint" role="alert" style={{ color: "var(--crit)" }}>{issue.message}</div>
+      ))}
       <PayBreakupTables
         breakup={breakup}
         annualCostToCompany={editor.annualCostToCompany}

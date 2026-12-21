@@ -63,7 +63,9 @@ class BranchHrSignoffTests(TestCase):
 
     def _cycle(self, branch, *, l1_done: bool, with_manager_row: bool = True) -> PayrollCycle:
         cycle = PayrollCycle.objects.create(cycle_start=START, cycle_end=END, pay_date=PAY, branch=branch,
-                                            status=PayrollCycle.STATUS_ATTENDANCE_PENDING, created_by=self.manager)
+                                            status=PayrollCycle.STATUS_ATTENDANCE_PENDING, created_by=self.manager,
+                                            # Only a run from before December 2026 waits for attendance sign-off.
+                                            payroll_method=PayrollCycle.METHOD_ATTENDANCE_BASED)
         if with_manager_row:
             ManagerAttendanceApproval.objects.create(cycle=cycle, manager=self.manager,
                                                      approved_at=timezone.now() if l1_done else None)

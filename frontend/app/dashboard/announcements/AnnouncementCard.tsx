@@ -2,6 +2,7 @@
 
 import { avatarColor, initials, timeAgo, CAT_BADGE, CAT_LABEL, type Announcement } from "./_data";
 import { AnnouncementMediaPreview } from "./AnnouncementMedia";
+import AnnouncementMarkers from "./AnnouncementMarkers";
 import { useT } from "@/hooks/useI18n";
 
 const BODY_PREVIEW = 220;
@@ -10,11 +11,12 @@ interface Props {
   ann: Announcement;
   onOpen: (ann: Announcement) => void;
   onEdit: (ann: Announcement) => void;
-  onDelete: (id: number) => void;
+  /** Published announcements are archived (hidden from employees), never deleted. */
+  onArchive: (ann: Announcement) => void;
   onToggleReact: (ann: Announcement) => void;
 }
 
-export default function AnnouncementCard({ ann, onOpen, onEdit, onDelete, onToggleReact }: Props) {
+export default function AnnouncementCard({ ann, onOpen, onEdit, onArchive, onToggleReact }: Props) {
   const t = useT();
   const av = avatarColor(ann.posted_by_name);
 
@@ -41,6 +43,7 @@ export default function AnnouncementCard({ ann, onOpen, onEdit, onDelete, onTogg
               {ann.posted_by_role && (
                 <span style={{ fontSize: 11, color: "var(--on-variant)" }}>{ann.posted_by_role}</span>
               )}
+              <AnnouncementMarkers isRead={ann.is_read} priority={ann.priority} />
               {ann.is_pinned && (
                 <span className="badge badge-warn" style={{ fontSize: 10 }}>
                   <i className="ti ti-pin" /> {t("Pinned")}
@@ -57,7 +60,7 @@ export default function AnnouncementCard({ ann, onOpen, onEdit, onDelete, onTogg
               )}
             </div>
             <div style={{ fontSize: 11, color: "var(--on-variant)", marginTop: 2 }}>
-              {timeAgo(ann.created_at)}
+              {timeAgo(ann.published_at ?? ann.created_at)}
               {ann.updated_at !== ann.created_at && ` · ${t("edited")}`}
             </div>
           </div>
@@ -69,12 +72,11 @@ export default function AnnouncementCard({ ann, onOpen, onEdit, onDelete, onTogg
               </button>
               <button
                 className="btn btn-ghost btn-sm"
-                title={t("Delete")}
-                style={{ color: "var(--error)" }}
-                onClick={() => onDelete(ann.id)}
+                title={t("Archive")}
+                onClick={() => onArchive(ann)}
                 suppressHydrationWarning
-               aria-label={t("Delete")}>
-                <i className="ti ti-trash" />
+                aria-label={t("Archive")}>
+                <i className="ti ti-archive" />
               </button>
             </div>
           )}

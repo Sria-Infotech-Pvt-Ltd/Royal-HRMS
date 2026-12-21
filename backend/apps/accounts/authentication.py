@@ -2,6 +2,7 @@ import logging
 import uuid
 
 from django.core.cache import cache
+from django.db import Error as DatabaseFailure
 from rest_framework import exceptions
 from rest_framework_simplejwt.authentication import JWTAuthentication as _JWTAuthentication
 
@@ -47,6 +48,12 @@ class CookieJWTAuthentication(_JWTAuthentication):
         try:
             validated = self.get_validated_token(raw_token.encode())
             user = self.get_user(validated)
+        except DatabaseFailure:
+            # The database failed, not the token (for example it is out of connections). Re-raised so the exception handler
+            # answers 503 "temporarily unavailable". Returning None here made it a 401, which sent every open tab to
+            # /token/refresh/ in the middle of the outage and hid the real cause behind a "not signed in" status.
+            # django.db.Error, not DatabaseError: InterfaceError ("connection already closed") is not a DatabaseError.
+            raise
         except Exception:
             return None
 
@@ -55,6 +62,15 @@ class CookieJWTAuthentication(_JWTAuthentication):
         from apps.accounts.services_sessions import issued_before_cutoff
         if issued_before_cutoff(user.pk, validated.get('iat')):
             return None
+        # The same rule from the database row already loaded: sign-in switched off by an administrator, every session ended
+        # (kept on the row, so it survives the cache and covers rotated refresh tokens), or an expired temporary password.
+        from apps.accounts.services_account_access import (
+            CHANGE_TEMPORARY_PASSWORD_FIRST, blocked_until_password_change, token_refusal,
+        )
+        if token_refusal(user, validated):
+            return None
+        if blocked_until_password_change(user, request):
+            raise exceptions.PermissionDenied(CHANGE_TEMPORARY_PASSWORD_FIRST)
 
         target_id = request.META.get(VIEW_AS_HEADER, '').strip()
         if target_id:

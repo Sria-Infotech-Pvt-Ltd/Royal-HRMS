@@ -11,6 +11,8 @@ import contextvars
 import uuid
 from dataclasses import dataclass, field
 
+from asgiref.sync import iscoroutinefunction, markcoroutinefunction
+
 
 @dataclass
 class RequestContext:
@@ -53,10 +55,41 @@ def _client_ip(request) -> str | None:
 
 
 class RequestContextMiddleware:
+    # Both modes, so under Daphne/ASGI the middleware chain stays async end to end. As a sync-only middleware it made Django
+    # hop event loop -> thread -> event loop (async_to_sync) on every request. When Daphne cancels a request whose client
+    # has gone, asgiref's ThreadSensitiveContext.__aexit__ blocks the event loop joining that request's thread while the
+    # thread waits in async_to_sync for the event loop: a deadlock that froze the whole server (seen 15 Dec 2026).
+    sync_capable = True
+    async_capable = True
+
     def __init__(self, get_response):
         self.get_response = get_response
+        self.is_async = iscoroutinefunction(get_response)
+        if self.is_async:
+            markcoroutinefunction(self)
 
     def __call__(self, request):
+        if self.is_async:
+            return self._acall(request)
+        token, request_id = self._open_context(request)
+        try:
+            response = self.get_response(request)
+        finally:
+            reset_context(token)
+        response['X-Request-ID'] = request_id
+        return response
+
+    async def _acall(self, request):
+        token, request_id = self._open_context(request)
+        try:
+            response = await self.get_response(request)
+        finally:
+            reset_context(token)
+        response['X-Request-ID'] = request_id
+        return response
+
+    @staticmethod
+    def _open_context(request) -> tuple[contextvars.Token, str]:
         request_id = request.META.get('HTTP_X_REQUEST_ID') or uuid.uuid4().hex
 
         # KNOWN LIMITATION (see PHASE1_REPORT.md): this app authenticates
@@ -77,10 +110,4 @@ class RequestContextMiddleware:
             user_agent=request.META.get('HTTP_USER_AGENT', '')[:255],
             request_id=request_id,
         )
-        try:
-            response = self.get_response(request)
-        finally:
-            reset_context(token)
-
-        response['X-Request-ID'] = request_id
-        return response
+        return token, request_id

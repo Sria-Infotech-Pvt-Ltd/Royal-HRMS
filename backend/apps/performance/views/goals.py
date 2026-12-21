@@ -1,59 +1,53 @@
+"""The employee's goals: the KRAs / KPIs HR or the reviewer assigned them (views/review_goals.py) for their current
+appraisal, and the progress, achievement, self-rating and evidence they record against each. Employees cannot add or
+remove goals."""
+from django.db import transaction
 from rest_framework.permissions import IsAuthenticated
-from core.permissions import HasCompletedOnboardingStatus
 from rest_framework.views import APIView
 
+from core.permissions import HasCompletedOnboardingStatus
 from core.responses import error, first_error, success
 
-from ..models import Goal
-from ..serializers import GoalCreateSerializer, GoalSerializer
-from ._shared import _active_cycle
+from ..models import Goal, PerformanceReview
+from ..serializers import GoalSerializer
+from ..serializers_appraisal_setup import GoalProgressSerializer
+from ..services_appraisal_cycle import current_review_for
+from ..services_appraisal_scoring import scale_for
+from ..services_appraisal_workflow import SELF_EDITABLE, mark_draft_saved
+
+SELF_SERVICE = [IsAuthenticated, HasCompletedOnboardingStatus]
 
 
 # ─── Goals (self-service) ───────────────────────────────────────────────────────
 
 class MyGoalsView(APIView):
-    permission_classes = [IsAuthenticated, HasCompletedOnboardingStatus]
+    """GET the goals assigned to the employee for their current appraisal."""
+    permission_classes = SELF_SERVICE
 
     def get(self, request):
-        cycle = _active_cycle()
-        if not cycle:
-            return success('No active review cycle.', [])
-        goals = Goal.objects.filter(employee=request.user, cycle=cycle)
-        return success('Goals retrieved.', GoalSerializer(goals, many=True).data)
-
-    def post(self, request):
-        cycle = _active_cycle()
-        if not cycle:
-            return error('There is no active review cycle to add a goal to.', http_status=409)
-        serializer = GoalCreateSerializer(data=request.data)
-        if not serializer.is_valid():
-            return error(first_error(serializer.errors))
-        goal = serializer.save(employee=request.user, cycle=cycle, created_by=request.user)
-        return success('Goal added.', GoalSerializer(goal).data, http_status=201)
+        review = current_review_for(request.user)
+        if review is None:
+            return success('No appraisal is open.', [])
+        goals = Goal.objects.filter(employee=request.user, cycle=review.cycle).order_by('due_date', 'created_at')
+        context = {'hide_manager': not review.published_at}
+        return success('Goals retrieved.', GoalSerializer(goals, many=True, context=context).data)
 
 
 class MyGoalDetailView(APIView):
-    permission_classes = [IsAuthenticated, HasCompletedOnboardingStatus]
-
-    def _get_goal(self, pk, user):
-        try:
-            return Goal.objects.get(pk=pk, employee=user), None
-        except Goal.DoesNotExist:
-            return None, error('Goal not found.', http_status=404)
+    """PATCH the employee's progress, achievement, self-rating and evidence on one assigned goal."""
+    permission_classes = SELF_SERVICE
 
     def patch(self, request, pk):
-        goal, err = self._get_goal(pk, request.user)
-        if err:
-            return err
-        serializer = GoalCreateSerializer(goal, data=request.data, partial=True)
-        if not serializer.is_valid():
-            return error(first_error(serializer.errors))
-        serializer.save()
-        return success('Goal updated.', GoalSerializer(goal).data)
-
-    def delete(self, request, pk):
-        goal, err = self._get_goal(pk, request.user)
-        if err:
-            return err
-        goal.delete()
-        return success('Goal removed.')
+        with transaction.atomic():
+            goal = Goal.objects.select_for_update().filter(pk=pk, employee=request.user).first()
+            if goal is None:
+                return error('Goal not found.', http_status=404)
+            review = PerformanceReview.objects.filter(employee=request.user, cycle_id=goal.cycle_id).first()
+            if review is None or review.status not in SELF_EDITABLE:
+                return error('This goal can no longer be updated: the self-review has been submitted.', http_status=409)
+            serializer = GoalProgressSerializer(goal, data=request.data, partial=True, context={'scale': scale_for(review)})
+            if not serializer.is_valid():
+                return error(first_error(serializer.errors))
+            serializer.save()
+            mark_draft_saved(review)
+        return success('Goal progress saved.', GoalSerializer(goal, context={'hide_manager': True}).data)

@@ -44,12 +44,11 @@ class EmployeeCodeCollisionTests(TestCase):
         # collision WITHIN one series' own range, which the same skip-forward
         # guard still protects against (e.g. a manually-assigned employee_id
         # landing exactly on next_sequence before the series catches up).
-        series, _ = EmployeeCodeSeries.objects.get_or_create(
+        # Permanent is on the 7-digit 90-series (migration 0236).
+        EmployeeCodeSeries.objects.update_or_create(
             employment_type='Permanent',
-            defaults={'range_start': 10000000, 'range_end': 10000100, 'next_sequence': 10000046},
+            defaults={'range_start': 9000000, 'range_end': 9000100, 'next_sequence': 9000046},
         )
-        series.next_sequence = 10000046
-        series.save(update_fields=['next_sequence'])
-        make_user('already.has.the.numeric.one@test.com', role=make_role('code_collision_role3'), employee_id='10000046')
+        make_user('already.has.the.numeric.one@test.com', role=make_role('code_collision_role3'), employee_id='9000046')
         emp_id = EmployeeCodeSeries.generate_employee_id_for_type('Permanent')
-        self.assertNotEqual(emp_id, '10000046')
+        self.assertNotEqual(emp_id, '9000046')

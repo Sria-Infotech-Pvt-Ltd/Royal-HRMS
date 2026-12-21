@@ -12,11 +12,14 @@ import { API } from "@/lib/api/endpoints";
 import { useFetch } from "@/hooks/useFetch";
 import { usePermission } from "@/hooks/usePermission";
 import { formatDate, formatDateSlash } from "@/lib/formatDate";
-import { directoryStatusLabel, fullName, reportingManagerDisplay, type Employee } from "../_data";
+import { directoryStatusLabel, fullName, reportingManagerDisplay, statusBadgeLabel, type Employee } from "../_data";
 import type { EmployeeSalaryConfig } from "@/types/payroll";
 import { SectionCard, Row, ageYears, titleCase, STATUS_CHIP } from "./EmployeeDrawerParts";
 import EmployeeDrawerLeaveCard from "./EmployeeDrawerLeaveCard";
 import EmployeeDrawerActions from "./EmployeeDrawerActions";
+import AccountStatusValue from "./AccountStatusValue";
+import SkillChips from "@/components/employees/SkillChips";
+import type { AccountAccessDetails } from "@/types/accountAccess";
 import ApprovalAssignmentsSection from "./ApprovalAssignmentsSection";
 import EditJoiningDateControl from "./EditJoiningDateControl";
 import type { PersonnelActionRequest } from "@/types/personnelAction";
@@ -25,8 +28,9 @@ import WorkStatusPanel from "@/components/work-status/WorkStatusPanel";
 
 /** Settings.edit-only inline control for correcting an employee's ID (see
  * backend EmployeeDetailView._update_fields — locked behind settings.edit,
- * validated as unique 8-digit numeric, warns-but-doesn't-block if the new ID
- * falls outside that worker type's configured range). On success, hard-
+ * validated as unique and numeric: Permanent IDs must sit in the 7-digit
+ * 90-series range; other types are 8 digits, warned-but-not-blocked if the
+ * new ID falls outside that worker type's configured range). On success, hard-
  * navigates to the employee's new URL — every hook on this page keys off
  * employee.id, so a soft refetch would leave half the page still querying
  * the now-stale old ID. */
@@ -135,6 +139,12 @@ interface EmployeeDetailSensitive {
   };
   reporting_manager?: { name: string | null } | null;
   position_grade?: string | null;
+  /** Skills & Expertise (Employment & Assignment). */
+  primary_skills?: string[];
+  secondary_skills?: string[];
+  /** Present only for someone who may manage accounts: whether they may act on this employee, and the disable record. */
+  can_manage_account?: boolean;
+  account_access_details?: AccountAccessDetails;
 }
 
 interface ActionHistoryRow {
@@ -184,6 +194,7 @@ export default function EmployeeFullRecordBody({ employee, mode = "admin", onCha
   const { data: auditTrail, status: auditStatus, loading: auditLoading, refetch: refetchAuditTrail } = useFetch<AuditTrailRow[]>(hasEmployeeId ? API.employees.auditTrail(employee.id) : null);
   const p = detail?.profile;
   const directoryStatus = directoryStatusLabel(employee);
+  const statusBadge = statusBadgeLabel(employee);   // "Disabled" while sign-in is off; employment is unchanged
 
   const [revealed, setRevealed]   = useState<RevealedFields | null>(null);
   const [revealing, setRevealing] = useState(false);
@@ -280,8 +291,12 @@ export default function EmployeeFullRecordBody({ employee, mode = "admin", onCha
           <Row label={t("Reporting manager")} value={reportingManagerDisplay(employee.reportingManagerName || detail?.reporting_manager?.name, employee.noManagerByDesign)} />
           <Row
             label={t("Status")}
-            valueNode={<><span className={`chip ${STATUS_CHIP[directoryStatus] ?? ""}`}>{t(directoryStatus)}</span>{directoryStatus === "Active" && employee.employmentStatus === "probation" && <span style={{ marginLeft: 8, fontSize: 11, fontWeight: 500, color: "var(--muted)" }}>{t("On probation")}</span>}</>}
+            valueNode={<><span className={`chip ${STATUS_CHIP[statusBadge] ?? ""}`}>{t(statusBadge)}</span>{directoryStatus === "Active" && employee.employmentStatus === "probation" && <span style={{ marginLeft: 8, fontSize: 11, fontWeight: 500, color: "var(--muted)" }}>{t("On probation")}</span>}</>}
           />
+          <Row label={t("Account status")} valueNode={<AccountStatusValue loginDisabled={employee.loginDisabled} details={detail?.account_access_details} />} />
+          {/* Skills & Expertise */}
+          <Row label={t("Primary skills")} valueNode={<SkillChips skills={detail?.primary_skills} kind="primary" />} />
+          <Row label={t("Secondary skills")} valueNode={<SkillChips skills={detail?.secondary_skills} kind="secondary" />} />
         </SectionCard>
 
         {canViewApprovers && employee.code && <ApprovalAssignmentsSection employeeCode={employee.code} />}
@@ -433,7 +448,9 @@ export default function EmployeeFullRecordBody({ employee, mode = "admin", onCha
         <EmployeeDrawerActions
           employee={employee}
           isExited={!employee.id || employee.status === "inactive"}
-          onChanged={() => { refetchRequests(); refetchDetail(); refetchSalary(); }}
+          canManageAccount={detail?.can_manage_account === true}
+          isLoginDisabled={detail?.account_access_details?.login_disabled ?? employee.loginDisabled === true}
+          onChanged={() => { refetchRequests(); refetchDetail(); refetchSalary(); refetchAuditTrail(); onChanged?.(); }}
         />
       )}
     </div>

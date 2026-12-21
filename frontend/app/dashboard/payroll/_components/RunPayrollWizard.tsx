@@ -4,10 +4,10 @@ import { useState, useEffect, useRef } from "react";
 import { useFetch } from "@/hooks/useFetch";
 import { useT } from "@/hooks/useI18n";
 import { API } from "@/lib/api/endpoints";
+import { isAttendanceBasedRun } from "@/lib/payrollMethod";
 import type { PayrollCycle, PayrollEmployeeSelection, PayrollSettings } from "@/types/payroll";
 import { cyclePeriodLabel } from "./payrollDashboardShared";
 import PayrollPeriodStep      from "./PayrollPeriodStep";
-import ApprovalStep           from "./ApprovalStep";
 import PayrollEmployeesStep   from "./PayrollEmployeesStep";
 import EarningsDeductionsStep from "./EarningsDeductionsStep";
 import ReimbBonusesStep       from "./ReimbBonusesStep";
@@ -18,12 +18,14 @@ import PayslipsStep           from "./PayslipsStep";
 import BankTransferStep       from "./BankTransferStep";
 
 // Maps a cycle's backend status to the wizard step key to resume at.
-// attendance_approved opens at the employee list, to choose who is calculated.
+// Pay does not depend on attendance, so there is no approval stage before calculation: a run that is not yet calculated
+// (attendance_approved, ready to calculate, where every new run starts; draft and attendance_pending only on an old run)
+// opens at the employee list, to choose who is calculated.
 // payslips_generated opens at earnings (not validation) so the user can
 // review existing payslips and optionally recompute to include new employees.
 const STATUS_STEP_KEY: Record<string, string> = {
-  draft:               "approval",
-  attendance_pending:  "approval",
+  draft:               "employees",
+  attendance_pending:  "employees",
   attendance_approved: "employees",
   processing:          "calc",
   payslips_generated:  "earnings",
@@ -68,7 +70,9 @@ export default function RunPayrollWizard({
   const [cycleId, setCycleId] = useState<string | null>(initialCycleId ?? null);
   // Chosen on the Employees step, used by Earn. & Deduct.'s first calculation. null until the employee list loads.
   const [employeeSelection, setEmployeeSelection] = useState<PayrollEmployeeSelection | null>(null);
-  const { data: cycle } = useFetch<PayrollCycle>(cycleId ? API.payroll.cycle(cycleId) : null);
+  const { data: cycle, refetch: refetchCycle } = useFetch<PayrollCycle>(cycleId ? API.payroll.cycle(cycleId) : null);
+  // Only a historical run calculated with attendance still shows (and validates) loss of pay; a new run has none.
+  const isAttendanceBased = isAttendanceBasedRun(cycle);
   const jumped = useRef(false);
 
   const showReimb = !!(settings?.enable_reimbursements || settings?.enable_bonuses);
@@ -77,7 +81,6 @@ export default function RunPayrollWizard({
 
   const STEPS: StepDef[] = [
     { key: "period",     label: "Period Setup",    icon: "ti-calendar"      },
-    { key: "approval",   label: "Approval",        icon: "ti-user-check"    },
     { key: "employees",  label: "Employees",       icon: "ti-users"         },
     { key: "earnings",   label: "Earn. & Deduct.", icon: "ti-cash"          },
     ...(showReimb ? [{ key: "reimb", label: "Reimb. & Bonuses", icon: "ti-gift" }] : []),
@@ -113,9 +116,10 @@ export default function RunPayrollWizard({
   const next = () => goTo(step + 1);
   const back = () => goTo(step - 1);
 
+  // A new run is ready to calculate at once (no approval before calculation): it opens the employee list.
   function handleCycleCreated(id: string) {
     setCycleId(id);
-    next();
+    goTo(STEPS.findIndex(s => s.key === "employees"));
   }
 
   return (
@@ -203,9 +207,6 @@ export default function RunPayrollWizard({
           isAdmin={isAdmin}
         />
       )}
-      {currentKey === "approval" && cycleId && (
-        <ApprovalStep cycleId={cycleId} settings={settings} onNext={next} onBack={back} />
-      )}
       {currentKey === "employees" && cycleId && (
         <PayrollEmployeesStep
           cycleId={cycleId}
@@ -216,7 +217,14 @@ export default function RunPayrollWizard({
         />
       )}
       {currentKey === "earnings" && cycleId && (
-        <EarningsDeductionsStep cycleId={cycleId} selection={employeeSelection} onNext={next} onBack={back} />
+        <EarningsDeductionsStep
+          cycleId={cycleId}
+          selection={employeeSelection}
+          isAttendanceBased={isAttendanceBased}
+          onCalculated={refetchCycle}
+          onNext={next}
+          onBack={back}
+        />
       )}
       {currentKey === "reimb" && cycleId && settings && (
         <ReimbBonusesStep
@@ -231,7 +239,7 @@ export default function RunPayrollWizard({
         <CalculationStep cycleId={cycleId} onNext={next} onBack={back} />
       )}
       {currentKey === "validation" && cycleId && (
-        <ValidationStep cycleId={cycleId} onNext={next} onBack={back} />
+        <ValidationStep cycleId={cycleId} isAttendanceBased={isAttendanceBased} onNext={next} onBack={back} />
       )}
       {currentKey === "committee" && cycleId && (
         <CommitteeApprovalStep cycleId={cycleId} onNext={next} onBack={back} />

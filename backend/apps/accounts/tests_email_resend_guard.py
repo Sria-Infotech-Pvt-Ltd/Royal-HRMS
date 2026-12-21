@@ -19,7 +19,7 @@ class PolicyTests(SimpleTestCase):
         self.assertIsNone(resend_blocked_reason('onboarding_invite', True))     # an invitation is always flagged sensitive
 
     def test_an_admin_password_reset_may_not_be_replayed(self):
-        self.assertIn('Reset password', resend_blocked_reason('password_reset_by_admin', False))
+        self.assertIn('Change Password', resend_blocked_reason('password_reset_by_admin', False))
 
     def test_any_email_flagged_as_holding_a_credential_may_not_be_replayed(self):
         self.assertIn('one-time credential', resend_blocked_reason('anything_else', True))
@@ -29,7 +29,7 @@ class PolicyTests(SimpleTestCase):
 
     def test_the_serializer_exposes_the_reason_to_the_page(self):
         serializer = EmailLogSerializer()
-        self.assertIn('Reset password', serializer.get_resend_blocked_reason(SimpleNamespace(template_name='password_reset_by_admin', has_sensitive_context=True)))
+        self.assertIn('Change Password', serializer.get_resend_blocked_reason(SimpleNamespace(template_name='password_reset_by_admin', has_sensitive_context=True)))
         self.assertIsNone(serializer.get_resend_blocked_reason(SimpleNamespace(template_name='onboarding_invite', has_sensitive_context=True)))
         self.assertIsNone(serializer.get_resend_blocked_reason(SimpleNamespace(template_name='leave_approved', has_sensitive_context=False)))
 

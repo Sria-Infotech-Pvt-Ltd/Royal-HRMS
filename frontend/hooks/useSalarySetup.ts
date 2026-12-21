@@ -16,6 +16,7 @@ const SEARCH_DELAY_MS = 300;
 export interface SalarySavePayload {
   employee: string;
   annual_ctc: string;
+  annual_variable_pay: string;
   effective_from: string;
   salary_structure: string | null;
 }
@@ -24,6 +25,7 @@ export function useSalarySetup() {
   const [search, setSearch] = useState("");
   const [debouncedSearch, setDebouncedSearch] = useState("");
   const [status, setStatus] = useState<SalarySetupFilter>("all");
+  const [branch, setBranch] = useState("");   // "" = every branch the user may see
   const [page, setPage] = useState(1);
 
   useEffect(() => {
@@ -33,12 +35,16 @@ export function useSalarySetup() {
 
   const query = new URLSearchParams({ page: String(page), page_size: String(SALARY_SETUP_PAGE_SIZE), status });
   if (debouncedSearch) query.set("search", debouncedSearch);
+  if (branch) query.set("branch", branch);
   const list = useFetch<SalarySetupPage>(`${API.payroll.salarySetup}?${query.toString()}`);
-  const summary = useFetch<SalarySetupSummary>(API.payroll.salarySetupSummary);
+  // The KPI cards follow the branch filter; the status filter and search only narrow the table.
+  const summaryQuery = branch ? `?${new URLSearchParams({ branch }).toString()}` : "";
+  const summary = useFetch<SalarySetupSummary>(`${API.payroll.salarySetupSummary}${summaryQuery}`);
   const { refetch: refetchList } = list;
   const { refetch: refetchSummary } = summary;
 
   const changeStatus = useCallback((value: SalarySetupFilter) => { setStatus(value); setPage(1); }, []);
+  const changeBranch = useCallback((value: string) => { setBranch(value); setPage(1); }, []);
 
   /** Saves a salary; resolves to the server's message (and whether nothing changed). Throws with a readable message. */
   const save = useCallback(async (payload: SalarySavePayload): Promise<{ message: string; isUnchanged: boolean }> => {
@@ -65,5 +71,5 @@ export function useSalarySetup() {
     return response.data.message ?? tr("Saved.");
   }, [refetchList, refetchSummary]);
 
-  return { list, summary, search, setSearch, status, changeStatus, page, setPage, save, correctEffectiveFrom, setPayrollActive };
+  return { list, summary, search, setSearch, status, changeStatus, branch, changeBranch, page, setPage, save, correctEffectiveFrom, setPayrollActive };
 }

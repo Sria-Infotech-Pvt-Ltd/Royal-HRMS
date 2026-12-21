@@ -21,6 +21,7 @@ from core.responses import error, first_error, get_client_ip, success
 from apps.accounts.models import AuditLog, Company, User
 from apps.accounts.utils import send_template_email
 from core.pagination import paginate, paginated_data
+from core.person_names import format_person_name
 from core.template_context import candidate_context, candidate_interview_location, company_name, universal_context
 from ..models import Candidate, CandidateEmail, CandidateLog, ReferralBonus, ReferralRule
 from ..serializers import (
@@ -182,7 +183,8 @@ class CandidateBulkImportView(APIView):
 
             has_interview_date = bool(data.get('interview_date'))
             to_create.append(Candidate(
-                name             = data['name'],
+                # bulk_create skips the pre_save hook in core.person_names, so the name is formatted here.
+                name             = format_person_name(data['name']),
                 email            = email,
                 phone            = phone,
                 position_applied = data['position_applied'],

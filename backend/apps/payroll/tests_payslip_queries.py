@@ -23,6 +23,7 @@ from apps.accounts.models import AuditLog
 from apps.branch.models import Branch, City, State
 from apps.notifications.models import Notification
 from apps.payroll.models import EmployeePayslip, PayrollCycle, PayrollSettings, PayslipQuery
+from apps.payroll.services_ctc_breakdown import CALCULATION_VERSION
 
 PASSWORD = 'TestPass123!'
 START, END, PAY = datetime.date(2026, 10, 25), datetime.date(2026, 11, 24), datetime.date(2026, 11, 30)
@@ -68,8 +69,10 @@ class PayslipQueryTestBase(TestCase):
     def _payslip(self, cycle, employee, status=EmployeePayslip.STATUS_SENT) -> EmployeePayslip:
         return EmployeePayslip.objects.create(
             cycle=cycle, employee=employee, annual_ctc=Decimal('600000.00'), monthly_ctc=Decimal('50000.00'),
-            basic=Decimal('20000.00'), gross_earnings=Decimal('50000.00'), net_pay=Decimal('45000.00'),
-            total_working_days=26, status=status,
+            basic=Decimal('20000.00'), gross_earnings=Decimal('50000.00'), total_deductions=Decimal('5000.00'),
+            net_pay=Decimal('45000.00'), total_working_days=26, status=status,
+            # A payslip from the current payroll engine: dispatch refuses one calculated by the previous calculation.
+            calculation_version=CALCULATION_VERSION,
             query_deadline=timezone.now() + datetime.timedelta(days=1) if status != EmployeePayslip.STATUS_DRAFT else None,
         )
 

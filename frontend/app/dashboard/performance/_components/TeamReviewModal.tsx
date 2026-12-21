@@ -1,167 +1,103 @@
 "use client";
 
-// One direct report's appraisal, from the Reporting Manager's side: read the
-// employee's self-review (per-goal ratings, outcomes, evidence), then either
-// send it back for changes (with a reason) or record the assessment, development
-// plan and next check-in and send it to HR calibration. The API enforces that
-// only the employee's reporting manager (or HR) can do this.
+// One team member's appraisal, from the reviewer's side: assign the KRA / KPI goals while the self-review is open, then
+// read the submitted self-review, rate each goal, write the evaluation and recommendations, and send it to HR (or
+// return it to the employee). The API allows this only to the employee's reviewer (or HR) and only at the right stage.
 
 import { useState } from "react";
-import clientApi from "@/lib/clientApi";
-import { API } from "@/lib/api/endpoints";
-import { useFetch } from "@/hooks/useFetch";
-import { useT } from "@/hooks/useI18n";
-import { formatDate } from "@/lib/formatDate";
 import Modal from "@/components/Modal";
-import { useToast } from "@/components/ToastProvider";
-import { RATING_OPTIONS, managerStageLabel, type ReviewGoal, type TeamReview } from "@/types/appraisal";
-import DateInput from "@/components/shared/DateInput";
+import { confirmDialog } from "@/components/DialogProvider";
+import { Section, StatusBadge } from "@/components/performance/AppraisalFacts";
+import AppraisalGoalsTable from "@/components/performance/AppraisalGoalsTable";
+import AppraisalHistoryPanel from "@/components/performance/AppraisalHistoryPanel";
+import { CalibrationReadout, ManagerEvaluationReadout, SelfAssessmentReadout } from "@/components/performance/AppraisalReadout";
+import { useAppraisalReview } from "@/hooks/useAppraisalReview";
+import { useT } from "@/hooks/useI18n";
+import { API } from "@/lib/api/endpoints";
+import { formatDate } from "@/lib/formatDate";
+import type { AppraisalGoal } from "@/types/appraisal";
+import GoalAssignForm from "./GoalAssignForm";
+import GoalRatingCell from "./GoalRatingCell";
+import ManagerAssessmentForm from "./ManagerAssessmentForm";
 
 interface Props {
-  review: TeamReview;
+  reviewId: string;
   onClose: () => void;
   onChanged: () => void;
 }
 
-function message(error: unknown, fallback: string): string {
-  return (error as { response?: { data?: { message?: string } } })?.response?.data?.message ?? fallback;
-}
-
-export default function TeamReviewModal({ review, onClose, onChanged }: Props) {
+export default function TeamReviewModal({ reviewId, onClose, onChanged }: Props) {
   const t = useT();
-  const { showToast } = useToast();
-  const { data: goals } = useFetch<ReviewGoal[]>(review.self_submitted_at || review.manager_submitted_at ? API.performance.reviewGoals(review.id) : null);
+  const loaded = useAppraisalReview(reviewId);
+  const [editingGoal, setEditingGoal] = useState<AppraisalGoal | "new" | null>(null);
+  const send: typeof loaded.send = async (...args) => {
+    const isDone = await loaded.send(...args);
+    if (isDone) onChanged();
+    return isDone;
+  };
+  const state = { ...loaded, send };
+  const review = loaded.review;
+  const can = review?.allowed_actions ?? {};
 
-  const myTurn = review.status === "self_review";
-  const [rating, setRating] = useState(review.manager_rating);
-  const [checkIn, setCheckIn] = useState(review.manager_next_checkin ?? "");
-  const [comments, setComments] = useState(review.manager_notes);
-  const [plan, setPlan] = useState(review.manager_development_plan);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
-
-  async function returnToEmployee() {
-    // The assessment-comments box doubles as the reason, as in the reference.
-    if (!comments.trim()) { setError(t("Enter what the employee should revise in the assessment comments.")); return; }
-    setBusy(true); setError("");
-    try {
-      await clientApi.post(API.performance.returnReview(review.id), { reason: comments.trim() });
-      showToast(t("Returned to employee — the self-review is editable again."), "success");
-      onChanged(); onClose();
-    } catch (e) { setError(message(e, t("Could not return this review."))); } finally { setBusy(false); }
-  }
-
-  async function sendToHr() {
-    if (!rating || !comments.trim() || !plan.trim() || !checkIn) {
-      setError(t("Add a rating, assessment comments, a development plan and the next check-in date.")); return;
+  const saveGoal = async (body: object) => {
+    if (!review) return;
+    const url = editingGoal && editingGoal !== "new" ? API.performance.reviewGoalDetail(review.id, editingGoal.id) : API.performance.reviewGoals(review.id);
+    if (await send("goal", editingGoal && editingGoal !== "new" ? "patch" : "post", url, body)) setEditingGoal(null);
+  };
+  const removeGoal = async (goal: AppraisalGoal) => {
+    if (review && await confirmDialog(t("Remove the goal \"{goal}\" from this appraisal?", { goal: goal.title }))) {
+      await send("goal", "delete", API.performance.reviewGoalDetail(review.id, goal.id));
     }
-    setBusy(true); setError("");
-    try {
-      await clientApi.patch(API.performance.reviewDetail(review.id), {
-        manager_rating: rating, manager_notes: comments.trim(),
-        manager_development_plan: plan.trim(), manager_next_checkin: checkIn,
-      });
-      await clientApi.post(API.performance.submitManagerReview(review.id));
-      showToast(t("Sent to HR — the manager assessment is now awaiting calibration."), "success");
-      onChanged(); onClose();
-    } catch (e) { setError(message(e, t("Could not send this review to HR."))); } finally { setBusy(false); }
-  }
+  };
 
   return (
     <Modal
       title={<h2 className="modal-title">{t("Appraisal")} <em style={{ color: "var(--brand-ink)" }}>{t("review")}</em></h2>}
-      onClose={onClose} size="lg" closeDisabled={busy} scrollBody
-      footer={
-        <>
-          <button className="btn btn-ghost" type="button" onClick={onClose} disabled={busy}>{t("Close")}</button>
-          {myTurn && (
-            <>
-              <button className="btn btn-outline" type="button" onClick={returnToEmployee} disabled={busy}>{t("Return to employee")}</button>
-              <button className="btn btn-filled" type="button" onClick={sendToHr} disabled={busy}>{busy ? t("Working…") : t("Send to HR calibration")}</button>
-            </>
-          )}
-        </>
-      }
+      onClose={onClose} size="lg" closeDisabled={loaded.busy !== ""} scrollBody
+      footer={<button className="btn btn-ghost" type="button" onClick={onClose} disabled={loaded.busy !== ""}>{t("Close")}</button>}
     >
-      <div className="space-y-4">
-        <div className="ess-pagehead">
-          <div>
-            <h2>{review.employee_name}</h2>
-            <p>{review.cycle_name} · {review.employee_code}</p>
+      {!review ? (
+        loaded.isLoading ? <p className="perf-muted">{t("Loading…")}</p> : <div className="alert alert-error">{loaded.loadError || t("This appraisal could not be opened.")}</div>
+      ) : (
+        <div className="perf-stack">
+          <div className="ess-pagehead">
+            <div>
+              <h2>{review.employee_name}</h2>
+              <p>{[review.cycle_name, review.employee_code, review.employee_designation].filter(Boolean).join(" · ")}</p>
+            </div>
+            <StatusBadge status={review.status} isOverdue={review.is_overdue} />
           </div>
-          <span className="appraisal-status">{managerStageLabel(review.status)}</span>
+          {loaded.error && <div className="alert alert-error" role="alert">{loaded.error}</div>}
+          {review.status === "returned" && <div className="pay-callout"><b>{t("Returned for changes")}</b><p>{review.return_reason}</p></div>}
+          {can.manager_review && review.manager_return_reason && <div className="pay-callout"><b>{t("HR returned this for correction")}</b><p>{review.manager_return_reason}</p></div>}
+          {!review.self_submitted_at && (
+            <p className="hint">{t("Waiting for the employee to submit their self-review. Self-review due {date}.", { date: review.cycle_self_review_due ? formatDate(review.cycle_self_review_due) : "—" })}</p>
+          )}
+
+          <Section title={t("Goals (KRA / KPI)")} icon="ti-target-arrow"
+            note={can.assign_goals ? t("Assign the goals for this cycle. Their weightage must total 100% before the employee can submit.") : undefined}
+            aside={can.assign_goals && editingGoal === null ? <button type="button" className="btn btn-ghost btn-sm" onClick={() => setEditingGoal("new")}><i className="ti ti-plus" /> {t("Add goal")}</button> : null}>
+            {editingGoal !== null && <GoalAssignForm goal={editingGoal === "new" ? null : editingGoal} isBusy={loaded.busy === "goal"} onCancel={() => setEditingGoal(null)} onSave={saveGoal} />}
+            <AppraisalGoalsTable goals={review.goals} scale={review.rating_scale} showManager={!!review.self_submitted_at}
+              renderManagerCell={can.manager_review ? goal => <GoalRatingCell goal={goal} scale={review.rating_scale} isBusy={loaded.busy === "rating"} onSave={(goalId, body) => send("rating", "patch", API.performance.reviewGoalDetail(review.id, goalId), body)} /> : undefined}
+              renderActions={can.assign_goals ? goal => (
+                <span className="perf-badges">
+                  <button type="button" className="btn btn-ghost btn-sm" onClick={() => setEditingGoal(goal)}>{t("Edit")}</button>
+                  <button type="button" className="btn btn-ghost btn-sm" onClick={() => removeGoal(goal)} disabled={loaded.busy !== ""}>{t("Remove")}</button>
+                </span>
+              ) : undefined} />
+          </Section>
+
+          {review.self_submitted_at && <SelfAssessmentReadout review={review} />}
+          {can.manager_review ? (
+            <Section title={t("Your assessment")} icon="ti-user-check" note={t("Assess the submitted evidence, rate each goal above, and propose a development plan.")}>
+              <ManagerAssessmentForm review={review} state={state} />
+            </Section>
+          ) : <ManagerEvaluationReadout review={review} />}
+          <CalibrationReadout review={review} />
+          <AppraisalHistoryPanel review={review} />
         </div>
-
-        {review.status === "returned" && (
-          <div className="pay-callout"><b>{t("Returned for changes")}</b><p>{review.return_reason}</p></div>
-        )}
-        {error && <div className="alert alert-error">{error}</div>}
-
-        {!review.self_submitted_at && !review.manager_submitted_at ? (
-          <p className="hint">{t("Waiting for the employee to submit their self-review. Self-review due {date}.", { date: review.cycle_self_review_due ? formatDate(review.cycle_self_review_due) : "—" })}</p>
-        ) : (
-          <div className="ess-card">
-            <h2>{t("Submitted self-review")}</h2>
-            <p>{review.self_submitted_at ? t("Sent {date}.", { date: formatDate(review.self_submitted_at) }) : t("Submitted.")} {t("Their original responses stay available for reference.")}</p>
-            {(goals ?? []).map(g => (
-              <div key={g.id} className="appraisal-goal">
-                <h3>{g.title}{g.weight_percent ? ` · ${t("{percent}% weight", { percent: g.weight_percent })}` : ""} · {t("Self rating {rating}/5", { rating: g.self_rating || "—" })}</h3>
-                <p>{g.target_metric || g.description}</p>
-                <div className="request-summary">
-                  <div className="request-fact"><small>{t("OUTCOME")}</small><b>{g.outcome_measure || "—"}</b></div>
-                  <div className="request-fact"><small>{t("EVIDENCE")}</small><b>{g.evidence_reference || "—"}</b></div>
-                </div>
-                {g.self_comments && <p className="appraisal-read" style={{ marginTop: 10 }}>{g.self_comments}</p>}
-              </div>
-            ))}
-            <div className="request-summary" style={{ marginTop: 12 }}>
-              <div className="request-fact"><small>{t("STRENGTHS")}</small><b>{review.key_strengths || "—"}</b></div>
-              <div className="request-fact"><small>{t("DEVELOPMENT")}</small><b>{review.development_areas || "—"}</b></div>
-              <div className="request-fact"><small>{t("SUPPORT")}</small><b>{review.support_needed || "—"}</b></div>
-              <div className="request-fact"><small>{t("NEXT GOAL")}</small><b>{review.next_cycle_goal || "—"}</b></div>
-            </div>
-          </div>
-        )}
-
-        {myTurn ? (
-          <div className="ess-card">
-            <h2>{t("Manager assessment")}</h2>
-            <p>{t("Assess the submitted evidence and propose a development plan.")}</p>
-            <div className="ess-form">
-              <div className="ess-field">
-                <label htmlFor="tmRating">{t("MANAGER RATING")}</label>
-                <select id="tmRating" value={rating} onChange={e => setRating(e.target.value)}>
-                  <option value="">{t("Choose rating")}</option>
-                  {RATING_OPTIONS.map(o => <option key={o.value} value={o.value}>{t(o.label)}</option>)}
-                </select>
-              </div>
-              <div className="ess-field">
-                <label htmlFor="tmCheckIn">{t("NEXT CHECK-IN")}</label>
-                <DateInput id="tmCheckIn" value={checkIn} onChange={isoDate => setCheckIn(isoDate)} />
-              </div>
-              <div className="ess-field">
-                <label htmlFor="tmComments">{t("ASSESSMENT COMMENTS")}</label>
-                <textarea id="tmComments" value={comments} onChange={e => setComments(e.target.value)} placeholder={t("Evidence-based evaluation")} />
-              </div>
-              <div className="ess-field">
-                <label htmlFor="tmPlan">{t("DEVELOPMENT PLAN")}</label>
-                <textarea id="tmPlan" value={plan} onChange={e => setPlan(e.target.value)} placeholder={t("Action, owner, target date and measure")} />
-              </div>
-            </div>
-          </div>
-        ) : review.manager_submitted_at ? (
-          <div className="ess-card">
-            <h2>{t("Your assessment")}</h2>
-            <p>{t("Sent to HR on {date}.", { date: formatDate(review.manager_submitted_at) })}</p>
-            <div className="request-summary">
-              <div className="request-fact"><small>{t("RATING")}</small><b>{review.manager_rating || "—"} / 5</b></div>
-              <div className="request-fact"><small>{t("NEXT CHECK-IN")}</small><b>{review.manager_next_checkin ? formatDate(review.manager_next_checkin) : "—"}</b></div>
-              <div className="request-fact"><small>{t("COMMENTS")}</small><b>{review.manager_notes || "—"}</b></div>
-              <div className="request-fact"><small>{t("DEVELOPMENT PLAN")}</small><b>{review.manager_development_plan || "—"}</b></div>
-            </div>
-          </div>
-        ) : null}
-      </div>
+      )}
     </Modal>
   );
 }
