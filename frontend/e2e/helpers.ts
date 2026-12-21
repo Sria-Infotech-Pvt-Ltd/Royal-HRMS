@@ -18,10 +18,14 @@ export const emailOf = (who: Who): string => `e2e-${who}@e2e.example.com`;
 export const SETUP_URL = "/dashboard/payroll/setup";
 
 function databaseUrl(): string {
+  // E2E_DATABASE_URL wins, so the tests never depend on which database backend/.env currently points at.
   const text = readFileSync(path.join(BACKEND_DIR, ".env"), "utf8");
   const line = text.split(/\r?\n/).find(item => item.startsWith("DATABASE_URL"));
-  const url = (line ?? "").split("=").slice(1).join("=").trim();
-  return url.endsWith("hrms_dev") ? `${url.slice(0, -"hrms_dev".length)}hrms_e2e` : url;
+  const fromFile = (line ?? "").split("=").slice(1).join("=").trim();
+  const url = process.env.E2E_DATABASE_URL ?? (fromFile.endsWith("hrms_dev") ? `${fromFile.slice(0, -"hrms_dev".length)}hrms_e2e` : fromFile);
+  // The tests wipe and reload payroll data: refuse any database that is not a throwaway e2e one.
+  if (!/\/[^/?]*e2e[^/?]*(\?|$)/.test(url)) throw new Error("Refusing to run the e2e tests: the database name must contain 'e2e'. Set E2E_DATABASE_URL.");
+  return url;
 }
 
 function manage(...args: string[]): string {
