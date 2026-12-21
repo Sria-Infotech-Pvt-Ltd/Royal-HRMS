@@ -1,4 +1,5 @@
 import { tr } from "@/lib/i18n/tr";
+import { formatDate } from "@/lib/formatDate";
 
 // Shared types for the ESS Payslips screen. Mirrors exactly what the
 // backend's EmployeePayslipSerializer / MyProfileSerializer / PayrollSettingsSerializer
@@ -115,7 +116,7 @@ export function fyEndLabel(fyStart: Date): string {
   // i.e. one full year after fyStart, minus a day. Generalises correctly
   // regardless of which month the company's FY actually starts in.
   const fyEnd = new Date(fyStart.getFullYear() + 1, fyStart.getMonth(), 0);
-  return fyEnd.toLocaleDateString("en-IN", { day: "numeric", month: "long", year: "numeric" });
+  return formatDate(fyEnd);
 }
 
 export interface YtdSummary {

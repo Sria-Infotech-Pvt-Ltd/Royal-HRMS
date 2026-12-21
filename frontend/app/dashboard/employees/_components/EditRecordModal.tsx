@@ -88,6 +88,7 @@ import ExperienceList, { type ExperienceEntry } from "@/app/onboarding/_componen
 import { todayDateString } from "@/lib/candidateValidation";
 import type { EducationExperienceFieldConfigResponse } from "@/types/onboardingFieldConfig";
 import type { EmployeeSalaryConfig } from "@/types/payroll";
+import { formatDateTime } from "@/lib/formatDate";
 
 const STEPS = HIRE_STEPS.slice(0, -1); // drop "Review" — not applicable to editing an existing record
 
@@ -974,7 +975,7 @@ export default function EditRecordModal({ employee, onClose, onChanged }: EditRe
                 background: "var(--warn-c)", display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap",
               }}>
                 <span style={{ fontSize: 13, flex: 1, minWidth: 200 }}>
-                  {t("You have unsaved draft changes from {date}.", { date: new Date(pendingDraft.updated_at).toLocaleString() })}
+                  {t("You have unsaved draft changes from {date}.", { date: formatDateTime(pendingDraft.updated_at) })}
                 </span>
                 <button type="button" className="btn btn-ghost btn-sm" onClick={discardDraft}>{t("Discard draft and start fresh")}</button>
                 <button type="button" className="btn btn-filled btn-sm" onClick={resumeDraft}>{t("Resume draft")}</button>
@@ -1514,8 +1515,8 @@ export default function EditRecordModal({ employee, onClose, onChanged }: EditRe
                         </button>
                       </div>
                     </div>
-                    <div className="f"><label>{t("Valid from")}</label><input className="finput" type="date" value={accessCard.validFrom} onChange={e => setAccessCard(c => ({ ...c, validFrom: e.target.value }))} /></div>
-                    <div className="f"><label>{t("Valid till")}</label><input className="finput" type="date" value={accessCard.validTill} onChange={e => setAccessCard(c => ({ ...c, validTill: e.target.value }))} /></div>
+                    <div className="f"><label>{t("Valid from")}</label><DateInput className="finput" value={accessCard.validFrom} onChange={iso => setAccessCard(c => ({ ...c, validFrom: iso }))} /></div>
+                    <div className="f"><label>{t("Valid till")}</label><DateInput className="finput" value={accessCard.validTill} onChange={iso => setAccessCard(c => ({ ...c, validTill: iso }))} /></div>
                   </div>
                 </div>
               )}

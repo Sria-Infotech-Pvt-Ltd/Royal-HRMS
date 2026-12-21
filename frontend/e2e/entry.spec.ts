@@ -2,7 +2,7 @@
 // leave them out, maker-checker on submit and cancel, and every generated slip checked against figures worked out in expected.ts.
 import type { Page } from "@playwright/test";
 import { APRIL, APRIL_END, APRIL_START, NO_ASSIGNMENT, close } from "./expected";
-import { alertOf, clearPayroll, dbQuery, expect, openSetup, test, type EntryRow, type SlipRow } from "./helpers";
+import { fillDate, alertOf, clearPayroll, dbQuery, expect, openSetup, test, type EntryRow, type SlipRow } from "./helpers";
 
 async function openEntryTab(page: Page): Promise<void> {
   await openSetup(page, "Payroll entry");
@@ -10,8 +10,8 @@ async function openEntryTab(page: Page): Promise<void> {
 }
 
 async function fillPeriod(page: Page, start: string, end: string): Promise<void> {
-  await page.getByLabel("Period start").fill(start);
-  await page.getByLabel("Period end").fill(end);
+  await fillDate(page.getByLabel("Period start"), start);
+  await fillDate(page.getByLabel("Period end"), end);
 }
 
 /** Opens an entry from the list. The first click can land before the page is interactive, so click again until the detail shows. */

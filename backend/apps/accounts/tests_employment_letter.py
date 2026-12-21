@@ -72,7 +72,7 @@ class EmploymentLetterTests(TestCase):
         self.assertTrue(pdf.startswith(b'%PDF'))
         self.assertEqual(len(PdfReader(BytesIO(pdf)).pages), 1)
         text = pdf_text(pdf)
-        for expected in ('Acme Staffing', 'EMPLOYMENT VERIFICATION LETTER', 'Asha Rao', '10000777', 'Lead', 'Engineering', '02 March 2025',
+        for expected in ('Acme Staffing', 'EMPLOYMENT VERIFICATION LETTER', 'Asha Rao', '10000777', 'Lead', 'Engineering', '02-03-2025',
                          'Kondapur', 'Authorised Signatory', 'Company seal / stamp', 'Ref: EVL/'):
             self.assertIn(expected, text)
 

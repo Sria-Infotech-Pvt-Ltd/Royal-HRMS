@@ -8,9 +8,10 @@ import { tr } from "@/lib/i18n/tr";
 import TimesheetCardAction from "@/components/timesheet/TimesheetCardAction";
 import { useWeeklyTimesheet } from "@/hooks/useWeeklyTimesheet";
 import { dueDayLabel, timesheetCardState } from "@/lib/timesheet";
+import { formatDate } from "@/lib/formatDate";
 
 function weekEndingLabel(weekEndIso: string): string {
-  return new Date(weekEndIso + "T12:00:00").toLocaleDateString("en-GB", { day: "numeric", month: "long" });
+  return formatDate(weekEndIso);
 }
 
 export default function WeeklyTimesheetCard({ compact = false }: { compact?: boolean }) {

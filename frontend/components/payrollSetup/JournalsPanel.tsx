@@ -4,6 +4,7 @@
 // reason, export CSV or JSON, and see the reconciliation. Journals are records to export; nothing posts to a real ledger.
 
 import { useState } from "react";
+import { formatDate } from "@/lib/formatDate";
 import { useFetch } from "@/hooks/useFetch";
 import { useSetupDownload, useSetupSend } from "@/hooks/usePayrollSetup";
 import { usePermission } from "@/hooks/usePermission";
@@ -48,7 +49,7 @@ export default function JournalsPanel() {
       {data?.journals.map(journal => (
         <section key={journal.id} aria-label={journal.reference} style={{ marginTop: 14 }}>
           <h3>{journal.reference} <span className={`chip ${journal.status === "posted" ? "ok" : ""}`}>{journal.kind_display} · {t(journal.status === "posted" ? "Posted" : "Reversed")}</span></h3>
-          <div className={styles.muted}>{journal.posting_date} · Dr {journal.total_debit} = Cr {journal.total_credit}{journal.reason ? ` · ${journal.reason}` : ""}</div>
+          <div className={styles.muted}>{formatDate(journal.posting_date)} · Dr {journal.total_debit} = Cr {journal.total_credit}{journal.reason ? ` · ${journal.reason}` : ""}</div>
           <table className={styles.table}>
             <thead><tr><th>{t("Account")}</th><th>{t("Cost centre")}</th><th>{t("Debit")}</th><th>{t("Credit")}</th><th>{t("Narration")}</th></tr></thead>
             <tbody>{journal.lines.map((line, index) => <tr key={index}><td className={styles.mono}>{line.account_code}</td><td>{line.cost_centre}</td><td>{line.debit}</td><td>{line.credit}</td><td>{line.narration}</td></tr>)}</tbody>

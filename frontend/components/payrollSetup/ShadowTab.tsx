@@ -4,6 +4,7 @@
 // own section ("Expected: live uses a flat estimate") so they never hide the other differences.
 
 import { useState } from "react";
+import { formatDate } from "@/lib/formatDate";
 import { useFetch } from "@/hooks/useFetch";
 import { useSetupDownload, useSetupSend } from "@/hooks/usePayrollSetup";
 import { useT } from "@/hooks/useI18n";
@@ -60,7 +61,7 @@ export default function ShadowTab({ canEdit }: ShadowTabProps) {
       <div className={styles.toolbar}>
         <select className="finput" style={{ width: 300, height: 38 }} value={cycleId} onChange={event => setCycleId(event.target.value)} aria-label={t("Live payroll cycle")}>
           <option value="">{t("Choose a live payroll cycle")}</option>
-          {cycles.map(cycle => <option key={cycle.id} value={cycle.id}>{cycle.cycle_start} → {cycle.cycle_end}{cycle.branch_name ? ` · ${cycle.branch_name}` : ""}</option>)}
+          {cycles.map(cycle => <option key={cycle.id} value={cycle.id}>{formatDate(cycle.cycle_start)} → {formatDate(cycle.cycle_end)}{cycle.branch_name ? ` · ${cycle.branch_name}` : ""}</option>)}
         </select>
         {canEdit && <button className="btn btn-filled" type="button" disabled={!cycleId || isSending} onClick={run}><i className="ti ti-player-play" /> {isSending ? t("Running…") : t("Run the new engine for this cycle")}</button>}
         <span className={styles.grow} />

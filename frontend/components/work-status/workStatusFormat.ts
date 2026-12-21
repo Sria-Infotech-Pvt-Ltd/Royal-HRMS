@@ -1,4 +1,5 @@
 import type { WorkStatusAssignment, WorkStatusChange } from "@/types/workStatus";
+import { formatDate, formatDateTime } from "@/lib/formatDate";
 
 export const STATUS_BADGE: Record<string, string> = {
   active:    "badge badge-success",
@@ -24,12 +25,12 @@ const EVENT_LABEL: Record<string, string> = {
 
 export function fmtDate(iso: string | null): string {
   if (!iso) return "—";
-  return new Date(iso).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
+  return formatDate(iso);
 }
 
 export function fmtDateTime(iso: string | null): string {
   if (!iso) return "Never";
-  return new Date(iso).toLocaleString("en-GB", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" });
+  return formatDateTime(iso);
 }
 
 export function endLabel(assignment: WorkStatusAssignment): string {

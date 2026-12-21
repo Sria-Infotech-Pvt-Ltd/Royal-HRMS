@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import DateInput from "@/components/shared/DateInput";
 import { useT } from "@/hooks/useI18n";
 import clientApi from "@/lib/clientApi";
 import { API } from "@/lib/api/endpoints";
@@ -162,10 +163,9 @@ export default function EditSalaryComponentModal({
           </Field>
         </div>
         <Field label={t("Effective from")}>
-          <input
-            type="date"
+          <DateInput
             value={newDate}
-            onChange={event => update({ effective_from: event.target.value })}
+            onChange={iso => update({ effective_from: iso })}
             className={INPUT_CLASS}
           />
           <span className="text-[11px] text-[var(--on-variant)]">

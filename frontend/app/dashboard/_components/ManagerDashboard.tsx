@@ -6,6 +6,7 @@ import { tr } from "@/lib/i18n/tr";
 import AnnouncementCard from "@/components/dashboard/AnnouncementCard";
 import { TeamProvider, useTeam } from "@/lib/teamContext";
 import type { SessionPayload } from "@/lib/session";
+import { formatDate } from "@/lib/formatDate";
 
 interface Props { session: SessionPayload }
 
@@ -79,7 +80,7 @@ function timeAgo(iso: string): string {
 }
 
 function fmtDate(iso: string): string {
-  return new Date(iso).toLocaleDateString("en-IN", { day: "numeric", month: "short" });
+  return formatDate(iso);
 }
 
 export default function ManagerDashboard({ session }: Props) {

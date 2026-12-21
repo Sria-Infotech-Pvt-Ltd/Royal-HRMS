@@ -16,6 +16,7 @@ import type { DashboardOverview, LifecycleActionRow } from "@/types/dashboard";
 import { Skel, WfIcon } from "@/components/dashboard/WorkforceWidgets";
 import { useT } from "@/hooks/useI18n";
 import { tr } from "@/lib/i18n/tr";
+import { formatDate } from "@/lib/formatDate";
 
 interface ReportsOverview { exports_today: number; audit_events_30d: number }
 interface SystemHealth { api_status: boolean | string; database_status: boolean | string; mail_status: boolean | string; storage_status: boolean | string }
@@ -26,7 +27,7 @@ function fmtDate(iso: string): string {
   if (!iso) return "—";
   const [y, m, d] = iso.slice(0, 10).split("-").map(Number);
   if (!y || !m || !d) return iso;
-  return new Date(y, m - 1, d).toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" });
+  return formatDate(new Date(y, m - 1, d));
 }
 
 type Pill = { label: string; ok: boolean; href?: string };

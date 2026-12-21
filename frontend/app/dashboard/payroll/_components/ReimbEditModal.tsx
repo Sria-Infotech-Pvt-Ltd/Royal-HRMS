@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { formatDate } from "@/lib/formatDate";
 import Modal from "@/components/Modal";
 import clientApi from "@/lib/clientApi";
 import { useToast } from "@/components/ToastProvider";
@@ -144,7 +145,7 @@ export default function ReimbEditModal({ payslip, summary, onSaved, onClose }: P
                   <div style={{ flex: 1, minWidth: 0 }}>
                     <div style={{ fontWeight: 600, fontSize: 13 }}>{exp.title}</div>
                     <div style={{ fontSize: 11, color: "var(--on-variant)" }}>
-                      {CATEGORY_LABEL[exp.category] ? t(CATEGORY_LABEL[exp.category]) : exp.category} · {exp.expense_date}
+                      {CATEGORY_LABEL[exp.category] ? t(CATEGORY_LABEL[exp.category]) : exp.category} · {formatDate(exp.expense_date)}
                     </div>
                   </div>
                   <div style={{ fontWeight: 700, fontSize: 13, color: "var(--info)", flexShrink: 0 }}>

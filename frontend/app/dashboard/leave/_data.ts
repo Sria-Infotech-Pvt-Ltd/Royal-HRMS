@@ -201,7 +201,7 @@ export function fmtDate(iso: string): string {
 
 export function fmtShortDate(iso: string): string {
   if (!iso) return "—";
-  return new Date(iso + "T12:00:00").toLocaleDateString("en-IN", { day: "numeric", month: "short" });
+  return formatDate(iso);
 }
 
 export function calcWorkingDays(from: string, to: string, dur: DurationKey, sandwichEnabled = false): number {

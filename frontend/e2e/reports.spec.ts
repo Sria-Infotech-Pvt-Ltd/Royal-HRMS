@@ -3,7 +3,7 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import type { Page } from "@playwright/test";
-import { dbQuery, expect, openSetup, test } from "./helpers";
+import { fillDate, dbQuery, expect, openSetup, test } from "./helpers";
 import { submittedEntry } from "./entrySetup";
 
 test.describe.configure({ mode: "serial" });
@@ -70,10 +70,10 @@ test("filters: branch, department and designation narrow the report; an impossib
   await page.getByLabel("Branch").fill("Nowhere");
   await expect(page.getByText("No slips match these filters.")).toBeVisible();
   await page.getByRole("button", { name: "Clear filters" }).click();
-  await page.getByLabel("Period from").fill("2026-05-01");
+  await fillDate(page.getByLabel("Period from"), "2026-05-01");
   await expect(page.getByText("No slips match these filters.")).toBeVisible();
-  await page.getByLabel("Period from").fill("2026-04-01");
-  await page.getByLabel("Period to").fill("2026-04-30");
+  await fillDate(page.getByLabel("Period from"), "2026-04-01");
+  await fillDate(page.getByLabel("Period to"), "2026-04-30");
   await page.getByLabel("Department").fill("E2E-ACCT");
   await page.getByLabel("Designation").fill("Nobody");
   await expect(page.getByText("No slips match these filters.")).toBeVisible();

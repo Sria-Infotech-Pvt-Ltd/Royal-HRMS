@@ -135,3 +135,9 @@ export const test = base.extend<{ as: (who: Who) => Promise<Page> }>({
   },
 });
 export { expect };
+
+/** Types an ISO date ("2026-04-30") into a date field, which the app shows and accepts as DD-MM-YYYY. */
+export async function fillDate(field: Locator, isoDate: string): Promise<void> {
+  const [year, month, day] = isoDate.split("-");
+  await field.fill(`${day}-${month}-${year}`);
+}

@@ -99,7 +99,7 @@ def _employment_status_statement(employee: User) -> str:
 
 
 def _long_date(value) -> str:
-    return value.strftime('%d %B %Y') if value else ''
+    return value.strftime('%d-%m-%Y') if value else ''
 
 
 def letter_detail_rows(employee: User) -> list[tuple[str, str]]:

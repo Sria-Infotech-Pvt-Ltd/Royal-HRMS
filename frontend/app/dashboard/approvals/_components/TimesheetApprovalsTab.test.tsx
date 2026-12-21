@@ -35,7 +35,7 @@ describe("Approvals > Timesheets", () => {
     render(<TimesheetApprovalsTab />);
     expect(calls[0]).toEqual({ filter: "submitted", page: 1 });
     const table = screen.getByRole("table", { name: "Timesheets" });
-    for (const text of ["Asha Rao", "E001", "9 – 15 Nov 2026", "38.50", "30.00", "40.00", "13 Nov", "Submitted"]) expect(within(table).getAllByText(text).length).toBeGreaterThan(0);
+    for (const text of ["Asha Rao", "E001", "9 – 15 Nov 2026", "38.50", "30.00", "40.00", "13-11-2026", "Submitted"]) expect(within(table).getAllByText(text).length).toBeGreaterThan(0);
   });
 
   it("shows how many are waiting on the filter button", () => {

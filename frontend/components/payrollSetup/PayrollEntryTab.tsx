@@ -5,6 +5,8 @@
 // Everything here is SHADOW: it never reaches live payroll or payments.
 
 import { useState } from "react";
+import { formatDate } from "@/lib/formatDate";
+import DateInput from "@/components/shared/DateInput";
 import { useFetch } from "@/hooks/useFetch";
 import { usePayrollEntryActions } from "@/hooks/usePayrollEntry";
 import { useT } from "@/hooks/useI18n";
@@ -53,8 +55,8 @@ export default function PayrollEntryTab({ canEdit }: PayrollEntryTabProps) {
     <div>
       {canEdit && (
         <div className={styles.toolbar}>
-          <input type="date" className="finput" style={{ ...NARROW, width: 160 }} value={form.period_start} onChange={event => set({ period_start: event.target.value })} aria-label={t("Period start")} />
-          <input type="date" className="finput" style={{ ...NARROW, width: 160 }} value={form.period_end} onChange={event => set({ period_end: event.target.value })} aria-label={t("Period end")} />
+          <DateInput className="finput" style={{ ...NARROW, width: 160 }} value={form.period_start} onChange={iso => set({ period_start: iso })} ariaLabel={t("Period start")} />
+          <DateInput className="finput" style={{ ...NARROW, width: 160 }} value={form.period_end} onChange={iso => set({ period_end: iso })} ariaLabel={t("Period end")} />
           <input className="finput" style={{ ...NARROW, width: 140 }} value={form.branch} onChange={event => set({ branch: event.target.value })} placeholder={t("Branch")} aria-label={t("Branch")} />
           <input className="finput" style={{ ...NARROW, width: 140 }} value={form.department} onChange={event => set({ department: event.target.value })} placeholder={t("Department")} aria-label={t("Department")} />
           <input className="finput" style={{ ...NARROW, width: 140 }} value={form.designation} onChange={event => set({ designation: event.target.value })} placeholder={t("Designation")} aria-label={t("Designation")} />
@@ -73,7 +75,7 @@ export default function PayrollEntryTab({ canEdit }: PayrollEntryTabProps) {
             <tbody>
               {entries.map(row => (
                 <tr key={row.id} className={styles.clickable} onClick={() => setSelected(row.id)}>
-                  <td>{row.period_start} → {row.period_end}</td><td>{row.total_employees}</td><td>{row.created_count}</td><td>{row.failed_count}</td>
+                  <td>{formatDate(row.period_start)} → {formatDate(row.period_end)}</td><td>{row.total_employees}</td><td>{row.created_count}</td><td>{row.failed_count}</td>
                   <td><span className={`chip ${ENTRY_TONE[row.status]}`}>{t(row.status_display)}</span></td>
                 </tr>
               ))}

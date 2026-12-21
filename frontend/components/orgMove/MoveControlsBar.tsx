@@ -4,6 +4,7 @@
 // Unit options show how many people / vacant positions each has, so the right target is obvious before picking it.
 
 import { useT } from "@/hooks/useI18n";
+import DateInput from "@/components/shared/DateInput";
 import type { BulkMove } from "@/hooks/useBulkMoveOrgUnit";
 import { MOVE_REASON_MAX_LENGTH } from "@/lib/orgMove";
 import styles from "./orgMove.module.css";
@@ -37,7 +38,7 @@ export default function MoveControlsBar({ move }: MoveControlsBarProps) {
       </div>
       <div className="f">
         <label htmlFor="move-date">{t("Effective date")}</label>
-        <input id="move-date" type="date" className="finput" value={move.effectiveDate} onChange={event => move.setEffectiveDate(event.target.value)} aria-invalid={move.isPastDate} style={move.isPastDate ? { borderColor: "var(--crit)" } : undefined} />
+        <DateInput id="move-date" className="finput" value={move.effectiveDate} onChange={iso => move.setEffectiveDate(iso)} style={move.isPastDate ? { borderColor: "var(--crit)" } : undefined} />
       </div>
       <div className="f">
         <label htmlFor="move-reason">{t("Reason")}</label>

@@ -4,6 +4,7 @@
 // payment days. Filter by period, branch, department and designation; export to CSV or Excel. Needs payroll.view.
 
 import { useState } from "react";
+import DateInput from "@/components/shared/DateInput";
 import { useFetch } from "@/hooks/useFetch";
 import { useSetupDownload } from "@/hooks/usePayrollSetup";
 import { useT } from "@/hooks/useI18n";
@@ -35,7 +36,7 @@ export default function ReportsTab() {
     <input className="finput" style={{ width: 140, height: 38 }} value={filters[name]} placeholder={label} aria-label={label} onChange={event => setFilters({ ...filters, [name]: event.target.value })} />
   );
   const date = (name: "period_start" | "period_end", label: string) => (
-    <input type="date" className="finput" style={{ width: 160, height: 38 }} value={filters[name]} aria-label={label} onChange={event => setFilters({ ...filters, [name]: event.target.value })} />
+    <DateInput className="finput" style={{ width: 160, height: 38 }} value={filters[name]} ariaLabel={label} onChange={iso => setFilters({ ...filters, [name]: iso })} />
   );
 
   return (

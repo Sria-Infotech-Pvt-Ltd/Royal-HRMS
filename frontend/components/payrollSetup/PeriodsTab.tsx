@@ -4,6 +4,8 @@
 // frequency. Create one with a quick form; each row shows how many sub-periods it has and lists them on demand.
 
 import { useState } from "react";
+import { formatDate } from "@/lib/formatDate";
+import DateInput from "@/components/shared/DateInput";
 import FieldError from "@/components/shared/FieldError";
 import { useSetupList, useSetupSend } from "@/hooks/usePayrollSetup";
 import { useT } from "@/hooks/useI18n";
@@ -36,10 +38,10 @@ export default function PeriodsTab({ canEdit }: PeriodsTabProps) {
         <div className={styles.toolbar}>
           <input className={`finput ${styles.search}`} value={form.name} placeholder={t("Name, e.g. FY 2026-27")} aria-label={t("Name")}
             onChange={event => setForm({ ...form, name: event.target.value })} />
-          <input type="date" className="finput" style={{ width: 170, height: 38 }} value={form.start_date} aria-label={t("Start date")}
-            onChange={event => setForm({ ...form, start_date: event.target.value })} />
-          <input type="date" className="finput" style={{ width: 170, height: 38 }} value={form.end_date} aria-label={t("End date")}
-            onChange={event => setForm({ ...form, end_date: event.target.value })} />
+          <DateInput className="finput" style={{ width: 170, height: 38 }} value={form.start_date} ariaLabel={t("Start date")}
+            onChange={iso => setForm({ ...form, start_date: iso })} />
+          <DateInput className="finput" style={{ width: 170, height: 38 }} value={form.end_date} ariaLabel={t("End date")}
+            onChange={iso => setForm({ ...form, end_date: iso })} />
           <button className="btn btn-filled" type="button" onClick={create} disabled={isSending || !form.name || !form.start_date || !form.end_date}>
             <i className="ti ti-plus" /> {t("Add period")}
           </button>
@@ -56,8 +58,8 @@ export default function PeriodsTab({ canEdit }: PeriodsTabProps) {
               {rows.map(row => (
                 <tr key={row.id} className={styles.clickable} onClick={() => setOpenId(openId === row.id ? null : row.id)}>
                   <td>{row.name}</td>
-                  <td>{row.start_date}</td>
-                  <td>{row.end_date}</td>
+                  <td>{formatDate(row.start_date)}</td>
+                  <td>{formatDate(row.end_date)}</td>
                   <td>{t(FREQUENCY_LABELS[row.frequency])}</td>
                   <td>
                     {row.sub_periods.length}

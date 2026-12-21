@@ -1,5 +1,6 @@
 // Pure logic behind the Team calendar (no React, no fetching), so every month shape can be tested without a browser.
 import type { LeaveTypeKey } from "../_data";
+import { formatDate } from "@/lib/formatDate";
 
 export interface CalEvent {
   id:                 string;
@@ -80,7 +81,7 @@ export function initialsOf(name: string): string {
 }
 
 export function shortDate(iso: string): string {
-  return new Date(iso + "T12:00:00").toLocaleDateString("en-IN", { day: "numeric", month: "short" });
+  return formatDate(iso);
 }
 
 export function weekdayName(iso: string): string {

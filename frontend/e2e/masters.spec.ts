@@ -2,7 +2,7 @@
 // additional salary. Each field is tried with empty, invalid, boundary and valid values; the exact message on the screen is
 // checked, and every save is read back from the database.
 import type { Page } from "@playwright/test";
-import { alertOf, dbQuery, expect, openSetup, pickEmployee, test } from "./helpers";
+import { fillDate, alertOf, dbQuery, expect, openSetup, pickEmployee, test } from "./helpers";
 
 
 const fieldErrors = (page: Page) => page.locator(".fielderror, .ferr, [class*=FieldError], [class*=fieldError]");
@@ -34,7 +34,7 @@ test.describe("Salary components", () => {
     await page.getByLabel("Formula", { exact: true }).fill("base * (");
     await save(page).click();
     await expect(modal(page).getByText("Use capital letters, digits and _ only, starting with a letter (e.g. BASIC, HRA, PF_EE).").first()).toBeVisible();
-    await expect(modal(page).getByText("It could not be read (check brackets and operators near position 8).")).toBeVisible();
+    await expect(modal(page).getByText("It could not be read (check brackets and operators near position 8).").first()).toBeVisible();
     expect(dbQuery("component", "BAD CODE!")).toBeNull();
   });
 
@@ -177,7 +177,7 @@ test.describe("Assignments", () => {
     const page = await as("admin");
     await openNew(page);
     await page.getByLabel("Salary structure").selectOption({ label: "E2E-STD · E2E standard" });
-    await page.getByLabel("From date").fill("2026-12-01");
+    await fillDate(page.getByLabel("From date"), "2026-12-01");
     for (const bad of ["-5", "abc"]) {
       await page.getByLabel("Base (per month)").fill(bad);
       await page.getByRole("button", { name: "Save as draft" }).click();
@@ -189,7 +189,7 @@ test.describe("Assignments", () => {
     await page.getByRole("button", { name: "Save as draft" }).click();
     await expect(modal(page)).toBeHidden();
     expect(dbQuery<{ base: string; status: string }[]>("assignments", "E2E008").at(-1)).toMatchObject({ base: "31000.50", status: "draft" });
-    await page.getByText("2026-12-01").first().click();
+    await page.getByText("01-12-2026").first().click();
     await page.getByRole("button", { name: "Submit", exact: true }).click();
     await expect(modal(page)).toBeHidden();
     expect(dbQuery<{ status: string }[]>("assignments", "E2E008").at(-1)?.status).toBe("submitted");
@@ -198,7 +198,7 @@ test.describe("Assignments", () => {
   test("cancelling a submitted assignment", async ({ as }) => {
     const page = await as("admin");
     await openSetup(page, "Assignments");
-    await page.locator("tbody tr").filter({ hasText: "2026-12-01" }).first().click();
+    await page.locator("tbody tr").filter({ hasText: "01-12-2026" }).first().click();
     await page.getByRole("button", { name: "Cancel assignment" }).click();
     await expect(modal(page)).toBeHidden();
     expect(dbQuery<{ status: string }[]>("assignments", "E2E008").at(-1)?.status).toBe("cancelled");
@@ -212,13 +212,13 @@ test.describe("Payroll periods and tax slabs", () => {
     const add = page.getByRole("button", { name: /Add period|New period/ });
     await expect(add).toBeDisabled();                                                            // empty form
     await page.getByLabel("Name").fill("FY E2E 2026-27");
-    await page.getByLabel("Start date").fill("2027-03-31");
-    await page.getByLabel("End date").fill("2026-04-01");
+    await fillDate(page.getByLabel("Start date"), "2027-03-31");
+    await fillDate(page.getByLabel("End date"), "2026-04-01");
     await add.click();
     await expect(alertOf(page).or(page.getByText(/before|after|end/i).first()).first()).toBeVisible();
     expect(dbQuery<unknown[]>("period", "FY E2E 2026-27").length).toBe(0);
-    await page.getByLabel("Start date").fill("2026-04-01");
-    await page.getByLabel("End date").fill("2027-03-31");
+    await fillDate(page.getByLabel("Start date"), "2026-04-01");
+    await fillDate(page.getByLabel("End date"), "2027-03-31");
     await add.click();
     await expect(page.getByText("FY E2E 2026-27")).toBeVisible();
     expect(dbQuery<{ start: string; end: string }[]>("period", "FY E2E 2026-27")[0]).toMatchObject({ start: "2026-04-01", end: "2027-03-31" });
@@ -263,7 +263,7 @@ test.describe("Additional salary", () => {
     await pickEmployee(page, "E2E008");
     await page.getByLabel("Component").selectOption("BONUS");
     await page.getByLabel("Amount", { exact: true }).fill("2500");
-    await page.getByLabel("Payroll date").fill("2026-04-30");
+    await fillDate(page.getByLabel("Payroll date"), "2026-04-30");
     await page.getByRole("button", { name: "Save as draft" }).click();
     await expect(page.getByText("2500").first()).toBeVisible();
     expect(dbQuery<{ amount: string; status: string }[]>("additional", "E2E008").at(-1)).toMatchObject({ amount: "2500.00", status: "draft" });

@@ -4,6 +4,7 @@
 // each manager signs off their team, then L1 closes the manager stage, then HR gives the final L2 approval.
 import type { ManagerApproval } from "@/types/payroll";
 import { useT } from "@/hooks/useI18n";
+import { formatDateTime } from "@/lib/formatDate";
 
 interface Props {
   managers: ManagerApproval[];
@@ -18,7 +19,7 @@ interface Props {
 type StepState = "done" | "current" | "waiting";
 
 function dateTime(iso: string): string {
-  return new Date(iso).toLocaleString("en-IN", { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" });
+  return formatDateTime(iso);
 }
 
 export default function AttendanceCycleSteps({ managers, managersApproved, managersTotal, isL1Done, isL2Done, l2Name, isHrSelfApproved }: Props) {

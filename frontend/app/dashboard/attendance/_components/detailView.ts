@@ -4,6 +4,7 @@ import { tr } from "@/lib/i18n/tr";
 import type { CorrectionStatus, PunchType } from "@/types/attendance";
 import { PALETTE, statusColour } from "./attendancePalette";
 import { relativeDayLabel, weekdayName } from "./attendanceDates";
+import { formatDate } from "@/lib/formatDate";
 
 export const PUNCH_TYPE_LABEL: Record<PunchType, string> = { IN: "Clock In", OUT: "Clock Out", BOTH: "Both IN & OUT" };
 
@@ -30,7 +31,7 @@ export function formatEventLabel(event: string): string {
 /** "Tuesday, 17 November 2026". */
 export function longDate(dateISO: string): string {
   const [year, month, day] = dateISO.split("-").map(Number);
-  return new Date(year, month - 1, day).toLocaleDateString("en-IN", { weekday: "long", day: "numeric", month: "long", year: "numeric" });
+  return `${new Date(year, month - 1, day).toLocaleDateString("en-GB", { weekday: "long" })}, ${formatDate(new Date(year, month - 1, day))}`;
 }
 
 /** "Yesterday", "4 days ago" ... for the line under the date. */

@@ -19,11 +19,12 @@ import { buildAttendanceSearch, parseAttendanceLocation, type AttendanceTabId } 
 import { STATUS_TABS } from "./attendanceView";
 import { useAfterMount } from "@/hooks/useAfterMount";
 import { useT } from "@/hooks/useI18n";
+import { formatDate } from "@/lib/formatDate";
 
 type TabId = AttendanceTabId;
 
 function todayLabel(): string {
-  return new Date().toLocaleDateString("en-IN", { weekday: "short", day: "numeric", month: "short", year: "numeric" });
+  return `${new Date().toLocaleDateString("en-GB", { weekday: "short" })}, ${formatDate(new Date())}`;
 }
 
 export default function AttendanceDetailClient({ initialTab, onBack }: { initialTab?: string; onBack?: () => void }) {

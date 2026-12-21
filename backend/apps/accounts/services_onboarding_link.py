@@ -35,7 +35,7 @@ def issue_onboarding_link(user: User) -> tuple[PasswordResetToken, str]:
 
 
 def expiry_label(token: PasswordResetToken) -> str:
-    return timezone.localtime(token.expires_at).strftime('%d %b %Y, %I:%M %p')
+    return timezone.localtime(token.expires_at).strftime('%d-%m-%Y, %I:%M %p')
 
 
 class LinkRefused(Exception):

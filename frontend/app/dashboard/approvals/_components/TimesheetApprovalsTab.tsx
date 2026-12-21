@@ -12,6 +12,7 @@ import TimesheetDetailDrawer from "./TimesheetDetailDrawer";
 import TimesheetMissingPanel from "./TimesheetMissingPanel";
 import { PersonAvatar, TabEmpty, TabHeader } from "./ApprovalTabChrome";
 import { ApprovalTabStyles } from "./approvalTabStyles";
+import { formatDate } from "@/lib/formatDate";
 
 const FILTERS: { value: QueueFilter | "missing"; label: string }[] = [
   { value: "submitted", label: "Waiting for me" },
@@ -28,7 +29,7 @@ function billableShare(billable: number | string, total: number | string): numbe
 }
 
 function submittedOn(iso: string | null): string {
-  return iso ? new Date(iso).toLocaleDateString("en-GB", { day: "numeric", month: "short" }) : "—";
+  return iso ? formatDate(iso) : "—";
 }
 
 export default function TimesheetApprovalsTab() {

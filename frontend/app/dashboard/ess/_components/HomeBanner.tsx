@@ -22,6 +22,7 @@ import { PROFILE_PHOTO_UPDATED_EVENT } from "@/hooks/useProfilePhotoUpload";
 import type { AttendanceStatus } from "@/types/employeeDashboard";
 import { getActiveLanguage, tr } from "@/lib/i18n/tr";
 import { LANGUAGE_LOCALES } from "@/lib/i18n/languages";
+import { formatDate } from "@/lib/formatDate";
 
 interface Shift { name: string; start_time: string; end_time: string }
 
@@ -119,7 +120,7 @@ export default function HomeBanner({ status, onPunchSuccess, isReadOnly = false 
       </div>
       <div className="ess-clock">
         <div>
-          <b>{now ? now.toLocaleDateString(LANGUAGE_LOCALES[getActiveLanguage()], { weekday: "long", day: "numeric", month: "long" }) : " "}</b>
+          <b>{now ? `${now.toLocaleDateString(LANGUAGE_LOCALES[getActiveLanguage()], { weekday: "long" })}, ${formatDate(now)}` : " "}</b>
           <span>{shiftLabel}</span>
         </div>
         {isComplete && status ? (

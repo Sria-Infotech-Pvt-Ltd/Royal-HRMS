@@ -56,5 +56,5 @@ def build_employment_letter_context(employee) -> dict:
         'employment_status_clause': status_clause(employee),
         'designation': employee.designation or 'not on record',
         'department': employee.department or 'not on record',
-        'joining_date': employee.date_of_joining.strftime('%d %B %Y') if employee.date_of_joining else 'not on record',
+        'joining_date': employee.date_of_joining.strftime('%d-%m-%Y') if employee.date_of_joining else 'not on record',
     }

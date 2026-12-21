@@ -10,6 +10,7 @@ import { API } from "@/lib/api/endpoints";
 import { weekRangeLabel } from "@/lib/timesheet";
 import type { PaginatedResponse } from "@/types/attendance";
 import type { TimesheetRow, TimesheetStatus } from "@/types/timesheet";
+import { formatDate } from "@/lib/formatDate";
 
 type Filter = "all" | TimesheetStatus;
 const FILTERS: Array<{ key: Filter; label: string }> = [
@@ -18,7 +19,7 @@ const FILTERS: Array<{ key: Filter; label: string }> = [
 ];
 
 function day(iso: string | null): string {
-  return iso ? new Date(iso).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" }) : "–";
+  return iso ? formatDate(iso) : "–";
 }
 
 export default function TimesheetHistoryList({ onOpen }: { onOpen: (weekStart: string) => void }) {

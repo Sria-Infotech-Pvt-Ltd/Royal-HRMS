@@ -20,7 +20,7 @@ test("a payroll user not assigned to a branch is told why the list of live cycle
 test("nothing to compare until the new engine has run for the cycle", async ({ as }) => {
   const page = await as("super");
   await openSetup(page, "Shadow comparison");
-  await page.getByLabel("Live payroll cycle").selectOption({ label: "2026-04-01 → 2026-04-30" });
+  await page.getByLabel("Live payroll cycle").selectOption({ label: "01-04-2026 → 30-04-2026" });
   await expect(page.getByText("No differences above the tolerance.")).toBeVisible();
   await expect(page.getByRole("button", { name: "CSV" })).toBeEnabled();
   expect(dbQuery<number>("slip_count")).toBe(0);
@@ -29,7 +29,7 @@ test("nothing to compare until the new engine has run for the cycle", async ({ a
 test("running the new engine makes shadow slips and lists pay differences apart from tax", async ({ as }) => {
   const page = await as("super");
   await openSetup(page, "Shadow comparison");
-  await page.getByLabel("Live payroll cycle").selectOption({ label: "2026-04-01 → 2026-04-30" });
+  await page.getByLabel("Live payroll cycle").selectOption({ label: "01-04-2026 → 30-04-2026" });
   await page.getByRole("button", { name: "Run the new engine for this cycle" }).click();
   await expect.poll(() => dbQuery<number>("slip_count")).toBe(3);                                // E2E001, E2E004, E2E010: one shadow slip each
   const main = mainTable(page);
@@ -44,7 +44,7 @@ test("running the new engine makes shadow slips and lists pay differences apart 
 test("income tax differences are in their own labelled section", async ({ as }) => {
   const page = await as("super");
   await openSetup(page, "Shadow comparison");
-  await page.getByLabel("Live payroll cycle").selectOption({ label: "2026-04-01 → 2026-04-30" });
+  await page.getByLabel("Live payroll cycle").selectOption({ label: "01-04-2026 → 30-04-2026" });
   await expect(section(page)).toBeVisible();
   await expect(section(page).getByText("Expected: live uses a flat estimate")).toBeVisible();
   await expect(section(page).getByText("1 tax differences above the tolerance")).toBeVisible();
@@ -58,7 +58,7 @@ test("income tax differences are in their own labelled section", async ({ as }) 
 test("'Only differences' off shows the lines that agree; the CSV carries the section", async ({ as }) => {
   const page = await as("super");
   await openSetup(page, "Shadow comparison");
-  await page.getByLabel("Live payroll cycle").selectOption({ label: "2026-04-01 → 2026-04-30" });
+  await page.getByLabel("Live payroll cycle").selectOption({ label: "01-04-2026 → 30-04-2026" });
   await page.getByLabel("Only differences").uncheck();
   await expect(mainTable(page).getByRole("row", { name: /E2E001/ }).filter({ hasText: "NET PAY" })).toBeVisible();
   const [download] = await Promise.all([page.waitForEvent("download"), page.getByRole("button", { name: "CSV" }).click()]);

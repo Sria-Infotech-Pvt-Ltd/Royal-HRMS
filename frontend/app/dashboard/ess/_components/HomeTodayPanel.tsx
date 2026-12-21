@@ -15,6 +15,7 @@ import type { AttendanceStatus } from "@/types/employeeDashboard";
 import type { HolidayListData } from "@/types/holidays";
 import WeeklyTimesheetCard from "./WeeklyTimesheetCard";
 import { tr } from "@/lib/i18n/tr";
+import { formatDate } from "@/lib/formatDate";
 
 interface Shift {
   name: string;
@@ -87,7 +88,7 @@ export default function HomeTodayPanel({ status }: Props) {
             <div>
               <div style={{ fontSize: 13, fontWeight: 700, color: "var(--on-bg)" }}>{nextHoliday.name}</div>
               <div style={{ fontSize: 11.5, color: "var(--on-variant)" }}>
-                {new Date(nextHoliday.date + "T12:00:00").toLocaleDateString("en-GB", { day: "numeric", month: "long" })}
+                {formatDate(nextHoliday.date)}
               </div>
             </div>
             <span className="badge badge-neutral">{tr("UPCOMING")}</span>

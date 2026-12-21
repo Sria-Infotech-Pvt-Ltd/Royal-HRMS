@@ -9,6 +9,7 @@ import { useFetch } from "@/hooks/useFetch";
 import { API } from "@/lib/api/endpoints";
 import { useCurrentUser } from "@/hooks/useCurrentUser";
 import { tr } from "@/lib/i18n/tr";
+import { formatDate } from "@/lib/formatDate";
 
 interface ApiHoliday {
   id:       string;
@@ -25,7 +26,7 @@ interface HolidaysResponse {
 const UPCOMING_COUNT = 5;
 
 function fmtHolidayDate(iso: string): string {
-  return new Date(iso + "T12:00:00").toLocaleDateString("en-GB", { day: "numeric", month: "short" });
+  return formatDate(iso);
 }
 
 function monthShort(iso: string): string {

@@ -22,6 +22,7 @@ interface Props {
   readOnly?: boolean;
   required?: boolean;
   title?: string;
+  ariaLabel?: string;
   /** ISO bounds — dates outside them are treated as invalid. */
   min?: string;
   max?: string;
@@ -77,7 +78,7 @@ function formatDigits(raw: string, sep: string): string {
   return formatted;
 }
 
-export default function DateInput({ value, onChange, id, className, style, disabled = false, readOnly = false, required = false, title, min, max, separator = "-" }: Props) {
+export default function DateInput({ value, onChange, id, className, style, disabled = false, readOnly = false, required = false, title, ariaLabel, min, max, separator = "-" }: Props) {
   const t = useT();
   const { wrapper: wrapperStyle, input: inputStyle } = splitStyle(style);
   const isLocked = disabled || readOnly;
@@ -134,6 +135,7 @@ export default function DateInput({ value, onChange, id, className, style, disab
         readOnly={readOnly}
         required={required}
         title={title}
+        aria-label={ariaLabel}
         onChange={event => handleTyped(event.target.value)}
         className={className}
         style={{ ...inputStyle, paddingRight: 36 }}

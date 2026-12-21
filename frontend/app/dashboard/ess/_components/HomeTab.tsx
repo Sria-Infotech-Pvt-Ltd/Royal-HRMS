@@ -34,6 +34,7 @@ import ReportingApprovalsCard from "@/components/approvals/ReportingApprovalsCar
 import EssFaceIdCard from "./EssFaceIdCard";
 import { currentFinancialYearStart } from "@/app/dashboard/my-payslip/_components/types";
 import { tr } from "@/lib/i18n/tr";
+import { formatDate } from "@/lib/formatDate";
 
 // Other people approve these while the page is open: keep the lists current (see useFetch refreshOnReturn).
 const REFRESH = { refreshOnReturn: true } as const;
@@ -60,7 +61,7 @@ function nextPayday(payDay: number | undefined): string {
   const target = now.getDate() <= payDay
     ? new Date(now.getFullYear(), now.getMonth(), payDay)
     : new Date(now.getFullYear(), now.getMonth() + 1, payDay);
-  return target.toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" });
+  return formatDate(target);
 }
 
 export type EssTabId =

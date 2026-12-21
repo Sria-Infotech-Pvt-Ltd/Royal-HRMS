@@ -3,6 +3,7 @@
 import { useState, useEffect, useCallback } from "react";
 import RegularizationModal from "@/app/dashboard/my-attendance/_components/RegularizationModal";
 import { tr } from "@/lib/i18n/tr";
+import { formatDate } from "@/lib/formatDate";
 
 interface PunchEntry {
   type: "IN" | "OUT";
@@ -62,7 +63,7 @@ export default function ClockWidget() {
     ? now.toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: true })
     : "--:--:--";
   const dateStr = now
-    ? now.toLocaleDateString("en-IN", { weekday: "long", day: "numeric", month: "long", year: "numeric" })
+    ? `${now.toLocaleDateString("en-GB", { weekday: "long" })}, ${formatDate(now)}`
     : "";
 
   return (

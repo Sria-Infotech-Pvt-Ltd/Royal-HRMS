@@ -5,7 +5,7 @@
 //  E2E011: old regime, declares 150,000 (cap 150,000): taxable 1,200,000 - 150,000 - 50,000 = 1,000,000; tax 12,500 + 100,000 = 112,500; cess 4,500 = 117,000.
 //          After HR approves only 100,000: taxable 1,050,000; tax 12,500 + 100,000 + 15,000 = 127,500; cess 5,100 = 132,600.
 import type { APIRequestContext, Page } from "@playwright/test";
-import { alertOf, dbQuery, expect, loadTax, loginNow, openSetup, pickEmployee, test, type SlipRow } from "./helpers";
+import { fillDate, alertOf, dbQuery, expect, loadTax, loginNow, openSetup, pickEmployee, test, type SlipRow } from "./helpers";
 
 test.beforeAll(() => { loadTax(); });
 
@@ -98,7 +98,7 @@ test("declaration window: a closing date before the opening date is refused; the
   const page = await as("admin");
   await openSetup(page, "Tax inputs");
   await page.getByRole("button", { name: "Declaration windows", exact: true }).click();
-  const fill = async (label: string, value: string) => page.getByLabel(label, { exact: true }).fill(value);
+  const fill = async (label: string, value: string) => fillDate(page.getByLabel(label, { exact: true }), value);
   await fill("Declarations open from", "2026-04-01"); await fill("Declarations open to", "2026-06-30");
   await fill("Proofs open from", "2027-01-31"); await fill("Proof cut-off", "2026-12-01");
   await page.getByRole("button", { name: "Save window" }).click();
@@ -131,7 +131,7 @@ test("the year of slips: each month's tax, and the total is exactly the annual t
 test("the slip shows the tax computation sheet", async ({ as }) => {
   const page = await as("admin");
   await openSetup(page, "Salary slips");
-  await page.locator("tbody tr").filter({ hasText: "E2E010" }).filter({ hasText: "2026-04-01" }).first().click();
+  await page.locator("tbody tr").filter({ hasText: "E2E010" }).filter({ hasText: "01-04-2026" }).first().click();
   await expect(modal(page).getByText("INCOME TAX COMPUTATION")).toBeVisible();
   const row = (label: string) => modal(page).getByRole("row", { name: new RegExp(`^${label}`) });
   await expect(row("Projected income for the year")).toContainText("1200000.00");

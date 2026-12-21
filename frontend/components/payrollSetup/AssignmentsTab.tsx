@@ -4,6 +4,7 @@
 // cancelled. Filter by employee or status; open one to submit or cancel it; create a new one.
 
 import { useState } from "react";
+import { formatDate } from "@/lib/formatDate";
 import { useSetupList } from "@/hooks/usePayrollSetup";
 import { useT } from "@/hooks/useI18n";
 import { API } from "@/lib/api/endpoints";
@@ -52,7 +53,7 @@ export default function AssignmentsTab({ canEdit }: AssignmentsTabProps) {
                 <tr key={row.id} className={styles.clickable} onClick={() => setOpened(row)}>
                   <td>{row.employee_name} <span className={styles.muted}>{row.employee_code}</span></td>
                   <td className={styles.mono}>{row.structure_code ?? "—"}</td>
-                  <td>{row.from_date}</td>
+                  <td>{formatDate(row.from_date)}</td>
                   <td>{row.base}</td>
                   <td>{row.variable}</td>
                   <td><span className={`chip ${STATUS_TONE[row.status]}`}>{t(row.status_label)}</span></td>

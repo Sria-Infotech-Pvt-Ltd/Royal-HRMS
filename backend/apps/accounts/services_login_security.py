@@ -43,8 +43,8 @@ def record_account_locked(user, ip_address: str | None) -> None:
             user.email, 'account_locked',
             {
                 'employee_name': user.full_name,
-                'locked_at': now.strftime('%d %b %Y, %H:%M'),
-                'unlock_at': unlock_at.strftime('%d %b %Y, %H:%M'),
+                'locked_at': now.strftime('%d-%m-%Y, %H:%M'),
+                'unlock_at': unlock_at.strftime('%d-%m-%Y, %H:%M'),
                 'attempts': user.failed_login_attempts,
                 'ip_address': ip_address or 'unknown',
                 'company_name': company.company_name if company else '',

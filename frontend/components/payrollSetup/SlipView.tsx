@@ -5,6 +5,7 @@
 // it is made beside live payroll for comparison and is never paid.
 
 import { useState } from "react";
+import { formatDate } from "@/lib/formatDate";
 import Modal from "@/components/Modal";
 import { useSetupDownload, useSetupSend } from "@/hooks/usePayrollSetup";
 import { useT } from "@/hooks/useI18n";
@@ -69,7 +70,7 @@ export default function SlipView({ slip, canEdit, onClose, onChanged }: SlipView
       <div style={{ display: "grid", gap: 14 }}>
         {slip.is_shadow && <div className="note info"><b>{t("Shadow slip")}</b>{t("Made by the new engine beside live payroll, for comparison only. It is never paid.")}</div>}
         <div className="g3" style={{ fontSize: 13 }}>
-          <div><span className={styles.muted}>{t("Period")}</span><br /><b>{slip.period_start} → {slip.period_end}</b></div>
+          <div><span className={styles.muted}>{t("Period")}</span><br /><b>{formatDate(slip.period_start)} → {formatDate(slip.period_end)}</b></div>
           <div><span className={styles.muted}>{t("Working days / payment days")}</span><br /><b>{slip.total_working_days} / {slip.payment_days}</b></div>
           <div><span className={styles.muted}>{t("Leave without pay / absent")}</span><br /><b>{slip.leave_without_pay} / {slip.absent_days}</b></div>
         </div>

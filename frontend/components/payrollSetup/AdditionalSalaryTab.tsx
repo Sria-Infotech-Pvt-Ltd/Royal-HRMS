@@ -4,6 +4,8 @@
 // once submitted it is pulled into the slip whose period contains the date, added to the component or replacing it.
 
 import { useState } from "react";
+import { formatDate } from "@/lib/formatDate";
+import DateInput from "@/components/shared/DateInput";
 import SearchableSelect from "@/components/SearchableSelect";
 import { useEmployeeOptions, useSetupList, useSetupSend } from "@/hooks/usePayrollSetup";
 import { useT } from "@/hooks/useI18n";
@@ -48,7 +50,7 @@ export default function AdditionalSalaryTab({ canEdit }: AdditionalSalaryTabProp
                 {components.map(component => <option key={component.id} value={component.abbreviation}>{component.abbreviation} · {component.name}</option>)}
               </select></div>
             <div className="f"><label htmlFor="add-amount">{t("Amount")}</label><input id="add-amount" className="finput" inputMode="decimal" value={form.amount} onChange={event => setForm({ ...form, amount: event.target.value })} /></div>
-            <div className="f"><label htmlFor="add-date">{t("Payroll date")}</label><input id="add-date" type="date" className="finput" value={form.payroll_date} onChange={event => setForm({ ...form, payroll_date: event.target.value })} /></div>
+            <div className="f"><label htmlFor="add-date">{t("Payroll date")}</label><DateInput id="add-date" className="finput" value={form.payroll_date} onChange={iso => setForm({ ...form, payroll_date: iso })} /></div>
             <div className="f"><label htmlFor="add-reason">{t("Reason")}</label><input id="add-reason" className="finput" value={form.reason} onChange={event => setForm({ ...form, reason: event.target.value })} /></div>
           </div>
           <div className="flex items-center justify-between" style={{ gap: 10, flexWrap: "wrap" }}>
@@ -68,7 +70,7 @@ export default function AdditionalSalaryTab({ canEdit }: AdditionalSalaryTabProp
                   <td>{row.employee_name} <span className={styles.muted}>{row.employee_code}</span></td>
                   <td className={styles.mono}>{row.component}</td>
                   <td>{row.amount}</td>
-                  <td>{row.payroll_date}</td>
+                  <td>{formatDate(row.payroll_date)}</td>
                   <td>{row.overwrite_existing ? t("Replaces") : t("Adds")}</td>
                   <td><span className={`chip ${row.status === "submitted" ? "ok" : row.status === "draft" ? "warn" : ""}`}>{t(row.status_label)}</span></td>
                   <td>

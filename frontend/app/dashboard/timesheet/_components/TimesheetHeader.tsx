@@ -4,6 +4,7 @@ import TimesheetStatusBadge from "@/components/timesheet/TimesheetStatusBadge";
 import { addDays, currentMonday, weekRangeLabel } from "@/lib/timesheet";
 import type { TimesheetWeekView } from "@/types/timesheet";
 import { useT } from "@/hooks/useI18n";
+import { formatDate } from "@/lib/formatDate";
 
 interface Props {
   view: TimesheetWeekView;
@@ -11,7 +12,7 @@ interface Props {
 }
 
 function dueText(dueIso: string): string {
-  return new Date(`${dueIso}T12:00:00`).toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short" });
+  return `${new Date(`${dueIso}T12:00:00`).toLocaleDateString("en-GB", { weekday: "short" })}, ${formatDate(dueIso)}`;
 }
 
 export default function TimesheetHeader({ view, onGoToWeek }: Props) {

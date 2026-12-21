@@ -65,7 +65,7 @@ describe("an absent day with no punch", () => {
     open();
     expect(screen.getByText("Aarav Nair")).toBeTruthy();
     expect(screen.getByText("EMP00007 · Finance & Accounts · Mulugu")).toBeTruthy();
-    expect(screen.getByText("Tuesday, 17 November 2026")).toBeTruthy();
+    expect(screen.getByText("Tuesday, 17-11-2026")).toBeTruthy();
     expect(screen.getByText(/Yesterday/)).toBeTruthy();
     const pill = screen.getByText("Absent");
     expect(pill.style.background).toMatch(/220,\s*38,\s*38/);

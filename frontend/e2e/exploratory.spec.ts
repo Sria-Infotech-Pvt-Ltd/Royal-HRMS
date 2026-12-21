@@ -1,7 +1,7 @@
 // Exploratory pass: odd click orders a curious (or careless) person might try. Each test states what SHOULD happen; anything surprising
 // that is not a failure is recorded as an "observation" annotation for the report.
 import type { Page } from "@playwright/test";
-import { alertOf, clearPayroll, dbQuery, expect, openSetup, test } from "./helpers";
+import { fillDate, alertOf, clearPayroll, dbQuery, expect, openSetup, test } from "./helpers";
 
 test.beforeAll(() => { clearPayroll(); });
 
@@ -11,8 +11,8 @@ async function openEntryTab(page: Page): Promise<void> {
   await expect(page.locator("th", { hasText: /period/i }).or(page.getByText("No payroll entries yet."))).toBeVisible();
 }
 async function dates(page: Page, start: string, end: string): Promise<void> {
-  await page.getByLabel("Period start").fill(start);
-  await page.getByLabel("Period end").fill(end);
+  await fillDate(page.getByLabel("Period start"), start);
+  await fillDate(page.getByLabel("Period end"), end);
 }
 
 test("double-clicking Create entry makes one entry, not two", async ({ as }) => {

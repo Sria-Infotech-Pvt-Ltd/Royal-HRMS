@@ -48,7 +48,7 @@ def _inr(amount) -> str:
 
 
 def _fmt_date(d) -> str:
-    return d.strftime('%d %B %Y') if d else '-'
+    return d.strftime('%d-%m-%Y') if d else '-'
 
 
 class _Ctx:

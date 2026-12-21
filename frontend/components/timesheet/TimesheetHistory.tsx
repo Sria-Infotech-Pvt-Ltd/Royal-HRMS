@@ -4,6 +4,7 @@
 
 import { useT } from "@/hooks/useI18n";
 import type { TimesheetEvent } from "@/types/timesheet";
+import { formatDateTime } from "@/lib/formatDate";
 
 const EVENT_LABEL: Record<TimesheetEvent["event_type"], string> = {
   submitted: "Submitted", resubmitted: "Resubmitted", returned: "Sent back", approved: "Approved", unlocked: "Reopened by HR",
@@ -14,7 +15,7 @@ interface Props {
 }
 
 function when(iso: string): string {
-  return new Date(iso).toLocaleString("en-GB", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" });
+  return formatDateTime(iso);
 }
 
 export default function TimesheetHistory({ events }: Props) {

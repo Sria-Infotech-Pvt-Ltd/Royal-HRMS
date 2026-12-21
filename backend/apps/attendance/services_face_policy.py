@@ -171,7 +171,7 @@ def instruction_for(state: str, *, fallback_allowed: bool = False, until: Option
     if fallback_allowed:
         message += ' Until then you can still punch in from your office location; those punches are flagged for HR.'
         if until:
-            message += f' This is allowed until {until.strftime("%d %b %Y")}.'
+            message += f' This is allowed until {until.strftime("%d-%m-%Y")}.'
     return message
 
 

@@ -179,7 +179,7 @@ function fmtDateOnly(iso: string): string {
 
 function fmtShort(iso: string): string {
   if (!iso) return "—";
-  return new Date(iso + "T12:00:00").toLocaleDateString("en-IN", { day: "2-digit", month: "short" });
+  return formatDate(iso);
 }
 
 // ─── Normalisation: kind-specific record → unified MyRequestItem ──────────────

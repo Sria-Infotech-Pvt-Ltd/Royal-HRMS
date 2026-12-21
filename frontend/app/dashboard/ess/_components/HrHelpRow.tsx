@@ -9,13 +9,14 @@ import clientApi from "@/lib/clientApi";
 import { API } from "@/lib/api/endpoints";
 import type { HrHelpRequest } from "@/types/hrHelp";
 import HrHelpChangePanel from "./HrHelpChangePanel";
+import { formatDateTime } from "@/lib/formatDate";
 
 const STATUS_BADGE: Record<string, string> = {
   open: "badge-warn", in_progress: "badge-info", resolved: "badge-success",
 };
 
 const fmtDateTime = (d: string) =>
-  new Date(d).toLocaleString("en-IN", { day: "2-digit", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" });
+  formatDateTime(d);
 
 interface HrHelpRowProps {
   entry: HrHelpRequest;

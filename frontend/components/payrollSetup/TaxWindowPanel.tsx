@@ -4,6 +4,8 @@
 // which an employee can no longer change their tax regime. One row per financial year.
 
 import { useState } from "react";
+import { formatDate } from "@/lib/formatDate";
+import DateInput from "@/components/shared/DateInput";
 import { useSetupList, useSetupSend } from "@/hooks/usePayrollSetup";
 import { useT } from "@/hooks/useI18n";
 import { API } from "@/lib/api/endpoints";
@@ -22,7 +24,7 @@ export default function TaxWindowPanel({ canEdit }: TaxWindowPanelProps) {
   const [problems, setProblems] = useState<string[]>([]);
   const date = (key: keyof typeof EMPTY, label: string) => (
     <label className="f" style={{ width: 170 }}>{label}
-      <input type="date" className="finput" style={{ height: 38 }} value={form[key]} onChange={event => setForm({ ...form, [key]: event.target.value })} aria-label={label} /></label>
+      <DateInput className="finput" style={{ height: 38 }} value={form[key]} onChange={iso => setForm({ ...form, [key]: iso })} ariaLabel={label} /></label>
   );
 
   async function save() {
@@ -53,7 +55,7 @@ export default function TaxWindowPanel({ canEdit }: TaxWindowPanelProps) {
           <table className={styles.table}>
             <thead><tr><th>{t("Financial year")}</th><th>{t("Declarations")}</th><th>{t("Proofs")}</th><th>{t("Regime locked after")}</th></tr></thead>
             <tbody>{rows.map(row => (
-              <tr key={row.id}><td>{row.financial_year_start}</td><td>{row.declaration_open_from} → {row.declaration_open_to}</td>
+              <tr key={row.id}><td>{row.financial_year_start}</td><td>{formatDate(row.declaration_open_from)} → {formatDate(row.declaration_open_to)}</td>
                 <td>{row.proof_open_from} → {row.proof_open_to}</td><td>{row.regime_lock_date ?? "—"}</td></tr>
             ))}</tbody>
           </table>

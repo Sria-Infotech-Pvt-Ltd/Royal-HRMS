@@ -1,6 +1,7 @@
 "use client";
 
 import { useT } from "@/hooks/useI18n";
+import DateInput from "@/components/shared/DateInput";
 import { useMemo, useState } from "react";
 import { useToast } from "@/components/ToastProvider";
 import { useReportActions, useReportPreview } from "@/hooks/useReports";
@@ -71,8 +72,8 @@ export default function ReportCard({ report, limits }: ReportCardProps) {
               <label key={filter.key} style={{ display: "grid", gap: 4, fontSize: 12 }}>
                 {filter.label}
                 {filter.kind === "date" ? (
-                  <input type="date" className="field-input" value={filters[filter.key] ?? ""}
-                    onChange={event => setFilters({ ...filters, [filter.key]: event.target.value })} />
+                  <DateInput className="field-input" value={filters[filter.key] ?? ""}
+                    onChange={iso => setFilters({ ...filters, [filter.key]: iso })} />
                 ) : (
                   <select className="field-input field-select" value={filters[filter.key] ?? ""}
                     onChange={event => setFilters({ ...filters, [filter.key]: event.target.value })}>

@@ -1,6 +1,8 @@
 "use client";
 
 import { useState } from "react";
+import { formatDate } from "@/lib/formatDate";
+import DateInput from "@/components/shared/DateInput";
 import { useT } from "@/hooks/useI18n";
 import { useFetch } from "@/hooks/useFetch";
 import { usePermission } from "@/hooks/usePermission";
@@ -394,7 +396,7 @@ export default function SalaryStructuresTab() {
                               aria-label={t("Change the effective date of {name}", { name: comp.name })}
                               className="inline-flex items-center gap-1.5 rounded px-1.5 py-0.5 -mx-1.5 hover:bg-[var(--info-c)] hover:text-[var(--info)] transition-colors"
                             >
-                              {comp.effective_from}
+                              {formatDate(comp.effective_from)}
                               <i className="ti ti-calendar-event text-[13px]" aria-hidden="true" />
                             </button>
                           ) : comp.effective_from}
@@ -661,10 +663,9 @@ export default function SalaryStructuresTab() {
               </Field>
             </div>
             <Field label={t("Effective from")}>
-              <input
-                type="date"
+              <DateInput
                 value={componentEffectiveDate || nextCycleDate}
-                onChange={event => setComponentEffectiveDate(event.target.value)}
+                onChange={iso => setComponentEffectiveDate(iso)}
                 className="w-full rounded-lg border border-[var(--outline-v)] px-3 py-2 text-sm"
               />
               <span className="text-[11px] text-[var(--on-variant)]">
@@ -715,10 +716,9 @@ export default function SalaryStructuresTab() {
                 : t("Enabling {name} affects {count} employee(s). Previously stored overrides will not be reused; a fresh value must be entered where required.", { name: pendingComponentChange.component.name, count: pendingComponentChange.component.affected_employee_count })}
             </p>
             <Field label={t("Effective from")}>
-              <input
-                type="date"
+              <DateInput
                 value={componentEffectiveDate}
-                onChange={event => setComponentEffectiveDate(event.target.value)}
+                onChange={iso => setComponentEffectiveDate(iso)}
                 className="w-full rounded-lg border border-[var(--outline-v)] px-3 py-2 text-sm"
               />
               <span className="text-[11px] text-[var(--on-variant)]">

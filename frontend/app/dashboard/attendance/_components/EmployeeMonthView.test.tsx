@@ -347,7 +347,7 @@ describe("Employee Month View", () => {
     render(<EmployeeMonthView initialMonth="2026-11" />);
     chooseEmployee();
     const panel = () => within(screen.getByRole("region", { name: "Selected day" }));
-    expect(panel().getByText("Wednesday, 18 November 2026")).toBeTruthy();         // today is picked by default
+    expect(panel().getByText("Wednesday, 18-11-2026")).toBeTruthy();         // today is picked by default
     expect(panel().getByRole("button", { name: /Mark attendance/ })).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: /^25 November: Upcoming/i }));   // a future day can be looked at
     expect(panel().getByText("This day has not happened yet.")).toBeTruthy();
@@ -365,7 +365,7 @@ describe("Employee Month View", () => {
     fireEvent.click(cell);
     expect(cell.getAttribute("aria-pressed")).toBe("true");
     const panel = within(screen.getByRole("region", { name: "Selected day" }));
-    expect(panel.getByText("Tuesday, 3 November 2026")).toBeTruthy();
+    expect(panel.getByText("Tuesday, 03-11-2026")).toBeTruthy();
     expect(panel.getByText("Arrived late. 8.3h worked.")).toBeTruthy();
     expect(panel.getByText("09:40")).toBeTruthy();                                 // check-in card
     expect(panel.getByText("18:00")).toBeTruthy();                                 // check-out card

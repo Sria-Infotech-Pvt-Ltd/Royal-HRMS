@@ -40,7 +40,7 @@ describe("detailBanners", () => {
 describe("labels", () => {
   it("writes event names and dates for people", () => {
     expect(formatEventLabel("CORRECTION_REQUESTED")).toBe("Correction Requested");
-    expect(longDate("2026-11-17")).toBe("Tuesday, 17 November 2026");
+    expect(longDate("2026-11-17")).toBe("Tuesday, 17-11-2026");
     expect(dateCaption("2026-11-17", "2026-11-18")).toBe("Tuesday · Yesterday");
   });
   it("colours every correction status and the audit events", () => {

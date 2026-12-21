@@ -5,6 +5,7 @@ import type { RecentRequest } from "@/types/employeeDashboard";
 import AssessmentLockedNotice from "./AssessmentLockedNotice";
 import { useT } from "@/hooks/useI18n";
 import { tr } from "@/lib/i18n/tr";
+import { formatDate } from "@/lib/formatDate";
 
 const REQUEST_META: Record<RecentRequest["request_type"], { icon: string; color: string; bg: string; label: string }> = {
   leave:                { icon: "ti-beach",  color: "var(--success)", bg: "rgba(22,163,74,0.10)",  label: "Leave"       },
@@ -30,7 +31,7 @@ const STATUS_LABEL: Record<string, string> = {
 
 function fmtDate(iso: string): string {
   if (!iso) return "—";
-  return new Date(iso).toLocaleDateString("en-GB", { day: "numeric", month: "short" });
+  return formatDate(iso);
 }
 
 function detailLine(req: RecentRequest): string {

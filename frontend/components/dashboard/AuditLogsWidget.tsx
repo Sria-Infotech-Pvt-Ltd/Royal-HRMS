@@ -5,6 +5,7 @@ import { useT } from "@/hooks/useI18n";
 import clientApi from "@/lib/clientApi";
 import { API } from "@/lib/api/endpoints";
 import type { AuditLogEntry, AuditLogsResponse } from "@/types/dashboard";
+import { formatDateTime } from "@/lib/formatDate";
 
 const PAGE_SIZE = 10;
 const MODULES = ["All", "Employee", "Auth", "Leave", "Expense", "Payroll", "Settings", "Recruitment", "Attendance"];
@@ -35,7 +36,7 @@ function resolveField(log: AuditLogEntry, ...keys: (keyof AuditLogEntry)[]): str
 function formatTimestamp(raw: string): string {
   const d = new Date(raw);
   if (isNaN(d.getTime())) return raw;
-  return d.toLocaleString("en-IN", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", hour12: true });
+  return formatDateTime(d);
 }
 
 export default function AuditLogsWidget() {

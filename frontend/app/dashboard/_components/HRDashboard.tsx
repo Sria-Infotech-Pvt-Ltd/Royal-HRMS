@@ -17,6 +17,7 @@ import { usePermission } from "@/hooks/usePermission";
 import { useWorkforceDashboard } from "@/hooks/useWorkforceDashboard";
 import { useWorkforceExport } from "@/hooks/useWorkforceExport";
 import type { SessionPayload } from "@/lib/session";
+import { formatDate } from "@/lib/formatDate";
 
 interface Props { session: SessionPayload }
 
@@ -45,7 +46,7 @@ export default function HRDashboard({ session }: Props) {
     else if (hour < 17) greeting = t("Good afternoon, {name}. ", { name: firstName });
     else greeting = t("Good evening, {name}. ", { name: firstName });
   }
-  const dateLabel = now?.toLocaleDateString("en-IN", { weekday: "long", day: "numeric", month: "long" }) ?? "";
+  const dateLabel = (now ? `${now.toLocaleDateString("en-GB", { weekday: "long" })}, ${formatDate(now)}` : "");
   const monthLabel = now?.toLocaleDateString("en-IN", { month: "long", year: "numeric" }) ?? "";
 
   function reviewPriorities() {

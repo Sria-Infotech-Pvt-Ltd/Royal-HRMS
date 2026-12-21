@@ -398,7 +398,7 @@ class DispatchPayslipsView(APIView):
             cycle_pk, request.user.email, deadline,
         )
         return success(
-            f'Payslips dispatched. Employee query window closes at {deadline.strftime("%Y-%m-%d %H:%M UTC")}.',
+            f'Payslips dispatched. Employee query window closes at {deadline.strftime("%d-%m-%Y %H:%M UTC")}.',
             {'query_deadline': deadline},
         )
 

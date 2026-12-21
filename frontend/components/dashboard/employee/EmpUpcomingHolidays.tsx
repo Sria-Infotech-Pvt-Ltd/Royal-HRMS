@@ -5,11 +5,12 @@ import { useFetch } from "@/hooks/useFetch";
 import { API } from "@/lib/api/endpoints";
 import type { Holiday, HolidayListData } from "@/types/holidays";
 import { useT } from "@/hooks/useI18n";
+import { formatDate } from "@/lib/formatDate";
 
 const UPCOMING_COUNT = 3;
 
 function fmtDate(iso: string): string {
-  return new Date(iso + "T12:00:00").toLocaleDateString("en-IN", { day: "2-digit", month: "short" });
+  return formatDate(iso);
 }
 
 function daysUntil(iso: string): number {

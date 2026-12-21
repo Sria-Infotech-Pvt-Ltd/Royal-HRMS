@@ -6,6 +6,7 @@ import { useFetch } from "@/hooks/useFetch";
 import { API } from "@/lib/api/endpoints";
 import type { HRKPIs, LeaveUpdatePayload } from "@/types/dashboard";
 import { useT } from "@/hooks/useI18n";
+import { formatDate } from "@/lib/formatDate";
 
 interface Props { firstName: string }
 
@@ -32,9 +33,7 @@ export default function HrConsole({ firstName }: Props) {
     return () => window.removeEventListener("leave:updated", handleLeaveUpdate);
   }, []);
 
-  const today = new Date().toLocaleDateString("en-IN", {
-    weekday: "long", day: "numeric", month: "long", year: "numeric",
-  });
+  const today = `${new Date().toLocaleDateString("en-GB", { weekday: "long" })}, ${formatDate(new Date())}`;
 
   const stats = [
     { icon: "ti-users",      val: loading ? "—" : String(kpis?.total_workforce               ?? 0), lbl: t("Total Workforce"),     sub: t("Active employees")   },

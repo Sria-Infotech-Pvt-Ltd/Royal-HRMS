@@ -3,6 +3,7 @@
 // New-engine salary slips (shadow): calculate a draft slip for one employee and month, see every slip made, open one.
 
 import { useState } from "react";
+import { formatDate } from "@/lib/formatDate";
 import SearchableSelect from "@/components/SearchableSelect";
 import { useEmployeeOptions, useSetupList, useSetupSend } from "@/hooks/usePayrollSetup";
 import { useT } from "@/hooks/useI18n";
@@ -62,7 +63,7 @@ export default function SlipsTab({ canEdit }: SlipsTabProps) {
               {rows.map(row => (
                 <tr key={row.id} className={styles.clickable} onClick={() => setOpened(row)}>
                   <td>{row.employee_name} <span className={styles.muted}>{row.employee_code}</span></td>
-                  <td>{row.period_start} → {row.period_end}</td>
+                  <td>{formatDate(row.period_start)} → {formatDate(row.period_end)}</td>
                   <td>{row.payment_days} / {row.total_working_days}</td>
                   <td>{row.gross_pay}</td>
                   <td>{row.total_deduction}</td>

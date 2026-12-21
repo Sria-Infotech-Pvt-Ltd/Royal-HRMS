@@ -42,7 +42,7 @@ def universal_context() -> dict:
     """
     today = date.today()
     lower = {
-        'date':  today.isoformat(),
+        'date':  today.strftime('%d-%m-%Y'),
         'month': today.strftime('%B'),
         'year':  str(today.year),
     }
@@ -114,7 +114,7 @@ def candidate_context(candidate, actor=None) -> dict:
     last_name  = parts[-1] if len(parts) > 1 else ''
     branch_name = candidate.branch.branch_name if candidate.branch else ''
     mode_display = candidate.get_interview_mode_display() if candidate.interview_mode else ''
-    interview_date = candidate.interview_date.isoformat() if candidate.interview_date else ''
+    interview_date = candidate.interview_date.strftime('%d-%m-%Y') if candidate.interview_date else ''
     # Display-friendly variants for candidate-facing interview emails — kept
     # separate from the ISO `interview_date` above so existing templates
     # relying on that exact format are unaffected.
@@ -169,7 +169,7 @@ def candidate_context(candidate, actor=None) -> dict:
         'employee_id':       employee.employee_id if employee else '',
         'designation':       employee.designation if employee else '',
         'department':        employee.department if employee else '',
-        'date_of_joining':   employee.date_of_joining.isoformat() if employee and employee.date_of_joining else '',
+        'date_of_joining':   employee.date_of_joining.strftime('%d-%m-%Y') if employee and employee.date_of_joining else '',
         'portal_url':        portal_url,
         'has_assessments':   'yes' if assessment_count else 'no',
         'assessment_count':  str(assessment_count),
@@ -197,8 +197,8 @@ def leave_request_context(leave_request) -> dict:
         'branch':             employee.branch or '',
         'leave_type':         leave_request.leave_type,
         'leave_type_display': leave_request.get_leave_type_display(),
-        'start_date':         leave_request.start_date.isoformat(),
-        'end_date':           leave_request.end_date.isoformat(),
+        'start_date':         leave_request.start_date.strftime('%d-%m-%Y'),
+        'end_date':           leave_request.end_date.strftime('%d-%m-%Y'),
         'total_days':         str(leave_request.total_days),
         'reason':             leave_request.reason or '',
         'company_name':       company_name(),
@@ -225,7 +225,7 @@ def expense_context(expense) -> dict:
         'amount':        str(expense.amount),
         'description':   expense.description or '',
         'title':         expense.title,
-        'expense_date':  expense.expense_date.isoformat(),
+        'expense_date':  expense.expense_date.strftime('%d-%m-%Y'),
         'expense_number': str(expense.expense_number or ''),
         'company_name':  company_name(),
     }

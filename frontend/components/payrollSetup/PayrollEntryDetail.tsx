@@ -4,6 +4,7 @@
 // that apply to its status, and the list of employees that failed (code and reason only).
 
 import { useState } from "react";
+import { formatDate } from "@/lib/formatDate";
 import { usePayrollEntry, usePayrollEntryActions } from "@/hooks/usePayrollEntry";
 import { useT } from "@/hooks/useI18n";
 import { usePermission } from "@/hooks/usePermission";
@@ -45,7 +46,7 @@ export default function PayrollEntryDetail({ entryId, canEdit, onChanged }: Payr
 
   return (
     <div style={{ marginTop: 16 }}>
-      <h3>{entry.period_start} → {entry.period_end} <span className={`chip ${TONE[entry.status]}`}>{t(entry.status_display)}</span> <span className="chip info">{t("Shadow")}</span></h3>
+      <h3>{formatDate(entry.period_start)} → {formatDate(entry.period_end)} <span className={`chip ${TONE[entry.status]}`}>{t(entry.status_display)}</span> <span className="chip info">{t("Shadow")}</span></h3>
       <div className={styles.muted}>{t("Prepared by")} {entry.prepared_by_name}</div>
       <div className={styles.progress} role="progressbar" aria-valuenow={percent} aria-valuemin={0} aria-valuemax={100}><div className={styles.progressFill} style={{ width: `${percent}%` }} /></div>
       <div>{entry.processed_count} / {entry.total_employees} {t("employees done")} · {entry.created_count} {t("slips created")} · {entry.failed_count} {t("failed")}</div>

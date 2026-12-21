@@ -4,6 +4,8 @@
 // A salary change is a NEW assignment from a later date; the earlier ones stay as history.
 
 import { useMemo, useState } from "react";
+import { formatDate } from "@/lib/formatDate";
+import DateInput from "@/components/shared/DateInput";
 import Modal from "@/components/Modal";
 import SearchableSelect from "@/components/SearchableSelect";
 import FieldError from "@/components/shared/FieldError";
@@ -63,7 +65,7 @@ export default function AssignmentEditor({ assignment, canEdit, onClose, onSaved
           <div className="kvlist" style={{ fontSize: 13 }}>
             <div><b>{t("Employee")}:</b> {assignment.employee_name} ({assignment.employee_code})</div>
             <div><b>{t("Structure")}:</b> {assignment.structure_code ?? "—"}</div>
-            <div><b>{t("From date")}:</b> {assignment.from_date}</div>
+            <div><b>{t("From date")}:</b> {formatDate(assignment.from_date)}</div>
             <div><b>{t("Base")}:</b> {assignment.base} · <b>{t("Variable")}:</b> {assignment.variable}</div>
             <div><b>{t("Status")}:</b> {t(assignment.status_label)}</div>
           </div>
@@ -85,7 +87,7 @@ export default function AssignmentEditor({ assignment, canEdit, onClose, onSaved
               </div>
               <div className="f">
                 <label htmlFor="assignment-from">{t("From date")} <span className="req">*</span></label>
-                <input id="assignment-from" type="date" className="finput" value={form.from_date} onChange={event => set({ from_date: event.target.value })} />
+                <DateInput id="assignment-from" className="finput" value={form.from_date} onChange={iso => set({ from_date: iso })} />
                 <FieldError message={errors.from_date} />
               </div>
               <div className="f">

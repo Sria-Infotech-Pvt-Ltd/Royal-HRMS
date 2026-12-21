@@ -110,7 +110,7 @@ def email_report(sender: User, spec: ReportSpec, raw_params: dict, recipient_ids
                 context={
                     'recipient_name': person.full_name or person.email, 'sender_name': sender.full_name or sender.email,
                     'report_title': spec.title, 'row_count': str(outcome.row_count), 'note': note or 'No additional note.',
-                    'generated_on': datetime.date.today().strftime('%d %b %Y'), 'company_name': company.company_name if company else '',
+                    'generated_on': datetime.date.today().strftime('%d-%m-%Y'), 'company_name': company.company_name if company else '',
                 },
                 extra_attachments=[attachment],
             )

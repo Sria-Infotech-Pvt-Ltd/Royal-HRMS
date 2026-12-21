@@ -5,6 +5,7 @@
 // agree with. Employees who already have an assignment made in Payroll setup are skipped.
 
 import { useState } from "react";
+import { formatDate } from "@/lib/formatDate";
 import { useSetupList, useSetupSend } from "@/hooks/usePayrollSetup";
 import { useT } from "@/hooks/useI18n";
 import { API } from "@/lib/api/endpoints";
@@ -50,7 +51,7 @@ export default function CtcConversionTab({ canEdit }: CtcConversionTabProps) {
                 <tr key={entry.employee_code} className={styles.clickable} onClick={() => setOpenCode(openCode === entry.employee_code ? null : entry.employee_code)}>
                   <td className={styles.mono}>{entry.employee_code}</td>
                   <td>{entry.annual_ctc}</td>
-                  <td>{entry.from_date}</td>
+                  <td>{formatDate(entry.from_date)}</td>
                   <td>{entry.base}</td>
                   <td>
                     {entry.error ? <span className="hint bad">{entry.error}</span> : <span className={`chip ${entry.mismatches ? "warn" : "ok"}`}>{entry.mismatches}</span>}

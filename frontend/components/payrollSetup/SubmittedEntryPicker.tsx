@@ -3,6 +3,7 @@
 // A drop-down of submitted payroll entries (the ones that can be accrued, paid and sent to the bank).
 
 import { useFetch } from "@/hooks/useFetch";
+import { formatDate } from "@/lib/formatDate";
 import { useT } from "@/hooks/useI18n";
 import { rowsOf } from "@/lib/listResponse";
 import { API } from "@/lib/api/endpoints";
@@ -17,7 +18,7 @@ export default function SubmittedEntryPicker({ value, onChange }: SubmittedEntry
   return (
     <select className="finput" style={{ width: 300, height: 38 }} value={value} onChange={event => onChange(event.target.value)} aria-label={t("Submitted payroll entry")}>
       <option value="">{t("Choose a submitted payroll entry")}</option>
-      {entries.map(entry => <option key={entry.id} value={entry.id}>{entry.period_start} → {entry.period_end} ({entry.created_count})</option>)}
+      {entries.map(entry => <option key={entry.id} value={entry.id}>{formatDate(entry.period_start)} → {formatDate(entry.period_end)} ({entry.created_count})</option>)}
     </select>
   );
 }

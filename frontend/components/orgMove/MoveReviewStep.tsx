@@ -8,11 +8,12 @@ import type { BulkMove } from "@/hooks/useBulkMoveOrgUnit";
 import Avatar from "@/app/dashboard/employees/_components/Avatar";
 import { initialsOf } from "@/lib/accessListView";
 import styles from "./orgMove.module.css";
+import { formatDate } from "@/lib/formatDate";
 
 interface MoveReviewStepProps { move: BulkMove }
 
 export function formatMoveDate(isoDate: string): string {
-  return new Date(`${isoDate}T00:00:00`).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" });
+  return formatDate(isoDate);
 }
 
 export default function MoveReviewStep({ move }: MoveReviewStepProps) {

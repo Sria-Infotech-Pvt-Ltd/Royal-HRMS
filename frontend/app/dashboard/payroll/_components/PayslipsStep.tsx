@@ -7,7 +7,7 @@ import { useResendPayslipEmails } from "@/hooks/useResendPayslipEmails";
 import { useT } from "@/hooks/useI18n";
 import clientApi from "@/lib/clientApi";
 import { API } from "@/lib/api/endpoints";
-import { formatDate } from "@/lib/formatDate";
+import { formatDate, formatDateTime } from "@/lib/formatDate";
 import ConfirmModal from "@/components/ConfirmModal";
 import type { EmployeePayslip, PayrollCycle, PayslipEmailSummary } from "@/types/payroll";
 import { formatPayAmount as fmt } from "@/lib/formatMoney";
@@ -162,7 +162,7 @@ export default function PayslipsStep({ cycleId, onNext, onBack }: Props) {
                       <td><PayslipEmailBadge status={p.email_status} error={p.email_error} /></td>
                       <td style={{ fontSize: 11, color: "var(--on-variant)" }}>
                         {p.sent_at
-                          ? new Date(p.sent_at).toLocaleString("en-IN", { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" })
+                          ? formatDateTime(p.sent_at)
                           : "—"}
                       </td>
                     </tr>

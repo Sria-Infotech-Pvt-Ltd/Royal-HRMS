@@ -8,6 +8,7 @@ import { notificationRoute } from "@/lib/notificationRoutes";
 import type { Notification } from "@/types/notifications";
 import { useT } from "@/hooks/useI18n";
 import { tr } from "@/lib/i18n/tr";
+import { formatDate } from "@/lib/formatDate";
 
 function relativeTime(iso: string): string {
   const diffSec = Math.max(0, Math.floor((Date.now() - new Date(iso).getTime()) / 1000));
@@ -19,7 +20,7 @@ function relativeTime(iso: string): string {
   const diffDay = Math.floor(diffHr / 24);
   if (diffDay === 1) return tr("Yesterday");
   if (diffDay < 7) return tr("{count} days ago", { count: diffDay });
-  return new Date(iso).toLocaleDateString("en-IN", { day: "numeric", month: "short" });
+  return formatDate(iso);
 }
 
 export function NotificationBell() {
