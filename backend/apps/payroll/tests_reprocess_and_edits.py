@@ -104,9 +104,11 @@ class LopEditTests(Fixture):
         self.assertEqual(p.lop_deduction, expected)
         self.assertEqual(p.net_pay, p.gross_earnings - p.total_deductions)
 
-    def test_lop_edit_re_evaluates_employee_esi_share(self):
-        # Gross 15,000 / 26 days ≈ 577 a day: under a 1,000/day threshold the
-        # employee is exempt at processing; after LOP edit the rule is re-run.
+    def test_lop_does_not_push_an_exempt_employee_into_paying_esi(self):
+        # Gross ≈ 16,667 a month ≈ 550-650 a day: under a 1,000/day threshold the
+        # employee is exempt. The average daily wage is wages earned ÷ days paid,
+        # which LOP does not change — it used to be gross ÷ (working days − LOP),
+        # so 16 LOP days made the employee "earn" over 1,000 a day and pay ESI.
         StatutoryConfig.objects.filter(state=self.state).update(esi_daily_wage_exemption_threshold=D('1000'))
         cycle = self.run_cycle(ctc='200000')
         slip = self.payslip(cycle, self.emp_a)
@@ -115,9 +117,32 @@ class LopEditTests(Fixture):
 
         self.set_lop(cycle, self.emp_a, 16)
         p = self.payslip(cycle, self.emp_a)
-        statutory = StatutoryConfig.objects.get(state=self.state)
-        self.assertEqual(p.esi_employee, (self.components(p) * statutory.esi_employee_rate / 100).quantize(CENT))
+        self.assertGreater(p.esi_employer, 0)
+        self.assertEqual(p.esi_employee, D('0'))
         self.assertEqual(p.net_pay, p.gross_earnings - p.total_deductions)
+
+    def test_employee_above_the_daily_wage_threshold_pays_esi_with_or_without_lop(self):
+        StatutoryConfig.objects.filter(state=self.state).update(esi_daily_wage_exemption_threshold=D('176'))
+        cycle = self.run_cycle(ctc='200000')
+        statutory = StatutoryConfig.objects.get(state=self.state)
+        for lop in (None, 16):
+            if lop:
+                self.set_lop(cycle, self.emp_a, lop)
+            p = self.payslip(cycle, self.emp_a)
+            self.assertEqual(p.esi_employee, (self.components(p) * statutory.esi_employee_rate / 100).quantize(CENT))
+            self.assertEqual(p.net_pay, p.gross_earnings - p.total_deductions)
+
+    def test_low_earner_with_few_working_days_is_exempt(self):
+        # The reported case: ~1,100 a month (about 37 a day) with 3 working days
+        # recorded and 0.5 LOP — 1,100 ÷ 2.5 = 440 a day used to charge ESI.
+        from apps.payroll.views.cycles import esi_employee_share
+        statutory = StatutoryConfig.objects.get(state=self.state)
+        statutory.esi_daily_wage_exemption_threshold = D('176')
+        slip = EmployeePayslip(basic=D('0'), hra=D('0'), special_allowance=D('0'),
+                               other_earnings={'Incentive': '500', 'Conveyance': '600'},
+                               total_working_days=3, lop_days=D('0.5'), esi_employer=D('35.75'),
+                               identity_snapshot={'salary_days_basis': 'calendar_days', 'salary_days': 30})
+        self.assertEqual(esi_employee_share(slip, statutory), D('0'))
 
     def test_pf_pt_lwf_unchanged_by_lop_edit(self):
         cycle = self.run_cycle()

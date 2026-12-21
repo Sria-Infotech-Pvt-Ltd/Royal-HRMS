@@ -245,8 +245,11 @@ def _compute_employee_payslip(
         # is exempt from their OWN contribution share — the employer's share
         # is still due regardless; this is a deliberate asymmetric exemption,
         # not a skip of both sides.
-        days_paid = max(Decimal('1'), Decimal(total_working_days) - lop_days)
-        daily_wage = gross / days_paid
+        # Average daily wage = the month's wages ÷ its salary days (Salary Days
+        # Basis) — the same as wages earned ÷ days paid, whatever the LOP. Not
+        # ÷ (working days − LOP), which overstated it for anyone with few
+        # working days or much LOP and so charged exempt low earners.
+        daily_wage = gross / max(Decimal('1'), Decimal(str(lop_divisor or 0)))
         if daily_wage > statutory.esi_daily_wage_exemption_threshold:
             esi_employee = gross * statutory.esi_employee_rate / 100
 
@@ -1231,8 +1234,8 @@ def esi_employee_share(payslip, statutory) -> Decimal:
     if not statutory or not payslip.esi_employer:
         return Decimal('0')
     gross = component_gross(payslip)
-    days_paid = max(Decimal('1'), Decimal(payslip.total_working_days) - Decimal(payslip.lop_days))
-    if gross / days_paid > statutory.esi_daily_wage_exemption_threshold:
+    _, salary_days = payslip_salary_days(payslip)     # daily wage as at processing (see above)
+    if gross / max(Decimal('1'), Decimal(str(salary_days or 0))) > statutory.esi_daily_wage_exemption_threshold:
         return gross * statutory.esi_employee_rate / 100
     return Decimal('0')
 
