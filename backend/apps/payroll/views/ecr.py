@@ -1237,7 +1237,7 @@ def _wage_slip_story(slip, header, stamp_bytes):
                             ('SPAN', (3, 0), (4, 0)), *spans]))
     story += [gt, Spacer(1, 8 * mm)]
 
-    stamp = _image(stamp_bytes, 40 * mm, 24 * mm) if stamp_bytes else None
+    stamp = _image(stamp_bytes, 60 * mm, 40 * mm) if stamp_bytes else None   # about the size of the Excel wage slip's stamp
     right_cell = ([stamp] if stamp else []) + [P('Authorized Signature', 8.5, align=2)]
     sign = Table([[P('Employee Signature', 8.5), right_cell]], colWidths=[W / 2, W / 2])
     sign.setStyle(TableStyle([('VALIGN', (0, 0), (-1, -1), 'BOTTOM'), ('ALIGN', (1, 0), (1, 0), 'RIGHT'),

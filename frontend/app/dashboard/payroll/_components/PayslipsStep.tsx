@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import Link from "next/link";
 import { useFetch } from "@/hooks/useFetch";
 import clientApi from "@/lib/clientApi";
 import { API } from "@/lib/api/endpoints";
@@ -118,6 +119,7 @@ export default function PayslipsStep({ cycleId, onNext, onBack }: Props) {
                   <th style={{ textAlign: "right" }}>Net Salary</th>
                   <th>Status</th>
                   <th>Sent At</th>
+                  <th />
                 </tr>
               </thead>
               <tbody>
@@ -149,6 +151,13 @@ export default function PayslipsStep({ cycleId, onNext, onBack }: Props) {
                           ? new Date(p.sent_at).toLocaleString("en-IN", { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" })
                           : "—"}
                       </td>
+                      <td>
+                        {/* New tab: the payroll steps stay where they are. */}
+                        <Link href={`/dashboard/payroll/payslips/${p.id}`} target="_blank" rel="noopener"
+                          className="btn btn-ghost btn-sm" aria-label={`View payslip of ${p.employee_name}`}>
+                          <i className="ti ti-eye" /> View
+                        </Link>
+                      </td>
                     </tr>
                   );
                 })}
@@ -160,7 +169,7 @@ export default function PayslipsStep({ cycleId, onNext, onBack }: Props) {
                     <td style={{ textAlign: "right", fontWeight: 700 }}>{fmt(payslips.reduce((s, p) => s + Number(p.gross_earnings), 0))}</td>
                     <td style={{ textAlign: "right", fontWeight: 700, color: "var(--error)" }}>{fmt(payslips.reduce((s, p) => s + Number(p.total_deductions), 0))}</td>
                     <td style={{ textAlign: "right", fontWeight: 800, color: "var(--success)", fontSize: 15 }}>{fmt(totalNet)}</td>
-                    <td colSpan={2} />
+                    <td colSpan={3} />
                   </tr>
                 </tfoot>
               )}

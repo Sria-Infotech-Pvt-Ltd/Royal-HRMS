@@ -138,7 +138,7 @@ export default function WageSlipDocument({ slip, company }: {
         .ws-sign { display: flex; justify-content: space-between; align-items: flex-end; padding: 14px 12px 8px; min-height: 110px; }
         .ws-sign-box { display: flex; flex-direction: column; align-items: center; gap: 4px; font-size: 12px; }
         .ws-sign-right { align-items: flex-end; text-align: right; }
-        .ws-stamp { max-height: 80px; max-width: 140px; object-fit: contain; }
+        .ws-stamp { max-height: 140px; max-width: 220px; object-fit: contain; }
         @media (max-width: 640px) {
           .ws-doc { font-size: 11px; }
           .ws-client { position: static; text-align: right; }
