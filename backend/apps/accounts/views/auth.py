@@ -279,16 +279,12 @@ class TokenRefreshAPIView(APIView):
             serializer.is_valid(raise_exception=True)
             validated = serializer.validated_data
         except (TokenError, InvalidToken):
-<<<<<<< HEAD
-            logger.warning('Token refresh rejected: reason=%s', _refresh_rejection_reason(refresh_str))
-            return error('Token is invalid or expired.', http_status=status.HTTP_401_UNAUTHORIZED)
-=======
             # Rotated moments ago but the new cookies never arrived (a reload mid-refresh): accepted for a short while.
             from apps.accounts.tokens import reissue_within_grace
             validated = reissue_within_grace(refresh_str)
             if validated is None:
+                logger.warning('Token refresh rejected: reason=%s', _refresh_rejection_reason(refresh_str))
                 return error('Token is invalid or expired.', http_status=status.HTTP_401_UNAUTHORIZED)
->>>>>>> origin/New-AI
         from apps.accounts.services_session import is_persistent, set_access_cookie, set_refresh_cookie
         # Keep the "Remember me" choice: a session-only sign-in must not turn into a 7-day cookie when it refreshes.
         # The rotated refresh token carries the claim; without rotation, the presented token still does.

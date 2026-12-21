@@ -3308,13 +3308,11 @@ from .models_import_invite import EmployeeImportInvite  # noqa: E402,F401
 # Durable background job for a bulk employee import, with its row-level errors (additive) — see models_import_job.py.
 from .models_import_job import EmployeeImportJob, EmployeeImportJobError  # noqa: E402,F401
 
-<<<<<<< HEAD
 # A template's own block-built email design, and its saved versions (additive) — see models_email_layout.py.
 from .models_email_layout import EmailLayout, EmailLayoutVersion  # noqa: E402,F401
 
 # PDF letters: page designs, letter templates and their versions (additive) — see models_letter.py.
 from .models_letter import IssuedLetter, LetterPageDesign, LetterTemplate, LetterTemplateVersion  # noqa: E402,F401
-=======
+
 # Administrator password changes, for Organization > Admin Changed Employee Passwords (additive) — see models_password_history.py.
 from .models_password_history import EmployeePasswordChange  # noqa: E402,F401
->>>>>>> origin/New-AI
