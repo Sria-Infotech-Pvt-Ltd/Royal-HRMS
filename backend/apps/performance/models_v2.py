@@ -60,6 +60,13 @@ class ReviewTemplate(models.Model):
     # validated in services_performance.validate_section_weights(), not by a DB constraint.
     sections = models.JSONField(default=list)
     is_active = models.BooleanField(default=True)
+    # Who the template is meant for. Empty = anyone; a cycle's employees get the most specific matching template.
+    departments = models.JSONField(default=list, blank=True)
+    designations = models.JSONField(default=list, blank=True)
+    employee_types = models.JSONField(default=list, blank=True)
+    # Goal-based template: the self-review cannot be submitted without assigned goals unless the cycle's policy
+    # allows a qualitative appraisal.
+    requires_goals = models.BooleanField(default=True)
 
     class Meta:
         db_table = 'performance_review_templates_v2'

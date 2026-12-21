@@ -108,13 +108,30 @@ class EmployeeCodeSeriesDetailViewTests(TestCase):
         self.assertEqual(resp.status_code, 400)
 
     def test_cannot_shrink_range_below_already_issued_ids(self):
-        User.objects.create(email='perm1@test.com', full_name='P1', employee_type='Permanent', employee_id='10005000')
+        EmployeeCodeSeries.objects.update_or_create(
+            employment_type='Permanent', defaults={'range_start': 9000000, 'range_end': 9099999, 'next_sequence': 9005001},
+        )
+        User.objects.create(email='perm1@test.com', full_name='P1', employee_type='Permanent', employee_id='9005000')
         resp = self.client.put(
             reverse('employee-code-series-detail', args=['Permanent']),
-            {'range_start': 10000000, 'range_end': 10001000, 'next_sequence': 10000001},
+            {'range_start': 9000000, 'range_end': 9001000, 'next_sequence': 9000001},
             format='json',
         )
         self.assertEqual(resp.status_code, 400)
+
+    def test_ids_from_an_earlier_format_do_not_lock_the_range(self):
+        # Permanent employees not yet corrected to the 90-series still hold 8-digit IDs from the old range: they were
+        # never issued from the current range, so they must not stop an admin editing it.
+        EmployeeCodeSeries.objects.update_or_create(
+            employment_type='Permanent', defaults={'range_start': 9000000, 'range_end': 9099999, 'next_sequence': 9000072},
+        )
+        User.objects.create(email='perm-legacy@test.com', full_name='P2', employee_type='Permanent', employee_id='10000050')
+        resp = self.client.put(
+            reverse('employee-code-series-detail', args=['Permanent']),
+            {'range_start': 9000000, 'range_end': 9099999, 'next_sequence': 9000080},
+            format='json',
+        )
+        self.assertEqual(resp.status_code, 200, resp.data)
 
     def test_unknown_employment_type_404s(self):
         resp = self.client.put(

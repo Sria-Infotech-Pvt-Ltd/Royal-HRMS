@@ -2,8 +2,10 @@
 summary for the KPI cards. Both read the same readiness definition (services_payroll_readiness) as the dashboards, so the
 numbers on every screen agree.
 
-GET  /api/payroll/salary-setup/           ?search= &status=all|configured|missing|ready|blocked|inactive &page= &page_size=
-GET  /api/payroll/salary-setup/summary/   counts for the whole scope, not the current page
+GET  /api/payroll/salary-setup/           ?search= &status=all|configured|missing|ready|blocked|inactive &branch= &page= &page_size=
+GET  /api/payroll/salary-setup/summary/   ?branch=  counts for the whole scope (or one branch of it), not the current page,
+                                          plus the branch names in the scope for the branch filter
+`branch` is a branch name as held on the employee record; it only narrows the caller's scope, never widens it.
 POST /api/payroll/salary-setup/<employee uuid>/payroll-status/   {"is_active": bool}: include or leave out of payroll
 """
 from __future__ import annotations
@@ -26,6 +28,7 @@ from apps.payroll.services_payroll_readiness import (
     PAYROLL_READY_REQUIREMENTS, payroll_employees, payroll_readiness,
 )
 from apps.payroll.services_payroll_status import set_payroll_active
+from apps.payroll.services_salary_setup_eligibility import salary_setup_eligible
 from apps.payroll.views.shared import _is_admin
 
 logger = logging.getLogger(__name__)
@@ -35,8 +38,9 @@ STATUS_FILTERS = ('all', 'configured', 'missing', 'ready', 'blocked', 'inactive'
 
 def scoped_payroll_employees(user):
     """The employees `user` may see in Salary Setup, or (None, error response). Same scoping as the employee list: an
-    admin sees everyone, a manager their direct reports, anyone else their own branch."""
-    employees = payroll_employees()
+    admin sees everyone, a manager their direct reports, anyone else their own branch. Permanent employees only
+    (services_salary_setup_eligibility), applied before search, counts and paging."""
+    employees = salary_setup_eligible(payroll_employees())
     if _is_admin(user):
         return employees, None
     if can_manage_team(user):
@@ -46,12 +50,26 @@ def scoped_payroll_employees(user):
     return None, error('Your account is not assigned to a branch. Contact an administrator.', http_status=400)
 
 
+def _in_branch(employees, request):
+    """`employees` narrowed to the ?branch= name, or all of them when no branch is chosen. Applied after scoping, so a
+    branch outside the caller's scope simply matches nobody."""
+    branch = request.query_params.get('branch', '').strip()
+    return employees.filter(branch=branch) if branch else employees
+
+
+def _scope_branches(employees) -> list[str]:
+    """The branch names the branch filter offers: those of the employees in scope, so nobody sees a branch they cannot open."""
+    names = employees.order_by().values_list('branch', flat=True).distinct()
+    return sorted(name for name in names if name)
+
+
 def _salary_payload(config) -> dict | None:
     if config is None:
         return None
     return {
         'id': str(config.pk),
         'annual_ctc': str(config.annual_ctc),
+        'annual_variable_pay': str(config.annual_variable_pay),
         'monthly_ctc': str(round(config.annual_ctc / 12, 2)),
         'effective_from': config.effective_from.isoformat(),
         'salary_structure': str(config.salary_structure_id) if config.salary_structure_id else None,
@@ -69,8 +87,9 @@ class SalarySetupSummaryView(APIView):
         employees, failure = scoped_payroll_employees(request.user)
         if failure:
             return failure
-        data = payroll_readiness(employees).summary()
+        data = payroll_readiness(_in_branch(employees, request)).summary()
         data['requirements'] = list(PAYROLL_READY_REQUIREMENTS)
+        data['branches'] = _scope_branches(employees)
         return success('Salary setup summary retrieved.', data)
 
 
@@ -88,6 +107,7 @@ class SalarySetupListView(APIView):
         if status_filter not in STATUS_FILTERS:
             return error(f'status must be one of: {", ".join(STATUS_FILTERS)}.', http_status=400)
 
+        employees = _in_branch(employees, request)
         snapshot = payroll_readiness(employees)
         rows = employees
         if status_filter == 'configured':

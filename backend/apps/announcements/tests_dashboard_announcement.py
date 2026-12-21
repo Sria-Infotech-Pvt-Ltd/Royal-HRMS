@@ -13,6 +13,7 @@ from rest_framework.test import APIClient
 from apps.accounts.factories import make_role, make_user
 from apps.accounts.models import OrgUnit, Placement, Position, User
 from apps.announcements.models import Announcement
+from apps.announcements.services_publish import publish_announcement
 from apps.branch.models import Branch, City, State
 
 DASHBOARD_URL = '/api/dashboard/announcement/'
@@ -44,10 +45,14 @@ def _place(user: User, unit: OrgUnit) -> None:
 
 
 def _post(title: str, visibility: str = 'all', *, pinned: bool = False, branch: Branch | None = None, unit: OrgUnit | None = None) -> Announcement:
-    return Announcement.objects.create(
+    """A published announcement: created as a draft and published through the publish service, as the API does."""
+    announcement = Announcement.objects.create(
         title=title, body='Body of ' + title, category='general', visibility=visibility, is_pinned=pinned,
         target_branch=branch, target_org_unit=unit,
     )
+    publish_announcement(announcement.id)
+    announcement.refresh_from_db()
+    return announcement
 
 
 def _dashboard(user: User) -> dict | None:

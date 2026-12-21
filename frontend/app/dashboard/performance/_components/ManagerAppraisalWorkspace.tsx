@@ -1,35 +1,31 @@
 "use client";
 
-// Performance, as a Reporting Manager sees it: the "Appraisal review
-// workspace" from the artifact. Lists every direct report's appraisal for the
-// active cycle with the stage it is at; the ones waiting on this manager are
-// highlighted and open straight into the assessment dialog.
+// Performance, as a reviewer sees it: every appraisal they review in the active cycles with the stage it is at. The ones
+// waiting on them (goals to assign, a self-review to assess) are highlighted and open straight into the review dialog.
 
 import { useState } from "react";
-import { useFetch } from "@/hooks/useFetch";
-import { useT } from "@/hooks/useI18n";
-import { API } from "@/lib/api/endpoints";
-import { formatDate } from "@/lib/formatDate";
 import { KpiTile, OverviewRow } from "@/components/dashboard/ModuleOverviewKit";
-import { managerStageLabel, type TeamReview } from "@/types/appraisal";
+import { useT } from "@/hooks/useI18n";
+import { useTeamReviews } from "@/hooks/useTeamReviews";
+import { formatDate } from "@/lib/formatDate";
+import { MANAGER_STAGES } from "@/lib/performanceHub";
+import type { AppraisalReview } from "@/types/appraisal";
 import TeamReviewModal from "./TeamReviewModal";
 
-// Chips needing the manager's attention are amber; everything else is neutral/green.
-const CHIP_TONE: Record<TeamReview["status"], "warn" | "success"> = {
-  not_started: "warn", returned: "warn", self_review: "warn", hr_calibration: "success", published: "success", completed: "success",
-};
+const needsGoals = (review: AppraisalReview) => !!review.allowed_actions.assign_goals && review.goals_required && review.goals.length === 0;
+const isWaiting = (review: AppraisalReview) => MANAGER_STAGES[review.status].isMine || needsGoals(review);
 
 export default function ManagerAppraisalWorkspace() {
   const t = useT();
-  const { data, loading, error, refetch } = useFetch<TeamReview[]>(API.performance.teamReviews);
+  const team = useTeamReviews();
   const [openId, setOpenId] = useState<string | null>(null);
 
-  const reviews = data ?? [];
-  const open = reviews.find(r => r.id === openId) ?? null;
-  const waiting = reviews.filter(r => r.status === "self_review").length;
-  const selfDone = reviews.filter(r => r.self_submitted_at || r.manager_submitted_at).length;
-  const mgrDone = reviews.filter(r => r.manager_submitted_at).length;
-  const cycle = reviews[0];
+  const reviews = team.reviews;
+  const waiting = reviews.filter(isWaiting).length;
+  const selfDone = reviews.filter(review => review.self_submitted_at).length;
+  const sentToHr = reviews.filter(review => review.manager_submitted_at).length;
+  const cycleNames = Array.from(new Set(reviews.map(review => review.cycle_name)));
+  const dueDates = reviews.map(review => review.cycle_manager_review_due).filter((value): value is string => !!value).sort();
 
   return (
     <div className="plain-stack">
@@ -37,44 +33,44 @@ export default function ManagerAppraisalWorkspace() {
       <div className="pagehead">
         <div>
           <h1>{t("Appraisal")} <em>{t("review workspace")}</em></h1>
-          <p className="lede">{t("Assess your team's self-reviews, return them for changes, or send them to HR for calibration.")}</p>
+          <p className="lede">{t("Assign goals, assess your team's self-reviews, return them for changes, or send them to HR for calibration.")}</p>
         </div>
       </div>
 
       <div className="stats">
-        <KpiTile label={t("ACTIVE CYCLE")} value={cycle?.cycle_name ?? "—"} sub={cycle?.cycle_manager_review_due ? t("Manager reviews due {date}", { date: formatDate(cycle.cycle_manager_review_due) }) : t("No active cycle")} tone="brand" />
-        <KpiTile label={t("WAITING FOR YOU")} value={waiting} sub={t("Self-review submitted")} tone="warn" />
+        <KpiTile label={t("ACTIVE CYCLE")} value={cycleNames.join(", ") || "—"} sub={dueDates[0] ? t("Manager reviews due {date}", { date: formatDate(dueDates[0]) }) : t("No active cycle")} tone="brand" />
+        <KpiTile label={t("WAITING FOR YOU")} value={waiting} sub={t("Goals to assign or self-reviews to assess")} tone="warn" />
         <KpiTile label={t("SELF REVIEWS")} value={`${selfDone} / ${reviews.length}`} sub={t("Submitted by your team")} tone="ok" />
-        <KpiTile label={t("SENT TO HR")} value={`${mgrDone} / ${reviews.length}`} sub={t("Your assessments")} tone="ok" />
+        <KpiTile label={t("SENT TO HR")} value={`${sentToHr} / ${reviews.length}`} sub={t("Your assessments")} tone="ok" />
       </div>
 
       <section className="module-card">
         <h2>{t("Your team's appraisals")}</h2>
-        <p>{cycle ? t("{name} · one review per direct report.", { name: cycle.cycle_name }) : t("Reviews appear here once HR opens a cycle.")}</p>
+        <p>{cycleNames.length > 0 ? t("{name} · one appraisal per team member.", { name: cycleNames.join(", ") }) : t("Appraisals appear here once HR launches a cycle.")}</p>
 
-        {error && <div className="alert alert-error mb-16">{error}</div>}
-        {loading ? (
+        {team.error && <div className="alert alert-error mb-16">{team.error}</div>}
+        {team.isLoading && reviews.length === 0 ? (
           <p className="hint">{t("Loading…")}</p>
         ) : reviews.length === 0 ? (
           <div className="empty-state"><i className="ti ti-users" /><h3>{t("No reviews to show")}</h3>
             <p>{t("Either there is no active review cycle, or nobody currently reports to you.")}</p></div>
         ) : (
           <div className="module-list">
-            {reviews.map(r => (
+            {reviews.map(review => (
               <OverviewRow
-                key={r.id}
-                label={r.employee_name}
-                sub={`${r.employee_code}${r.manager_next_checkin ? ` · ${t("next check-in {date}", { date: formatDate(r.manager_next_checkin) })}` : ""}`}
-                chip={managerStageLabel(r.status)}
-                chipTone={CHIP_TONE[r.status]}
-                onOpen={() => setOpenId(r.id)}
+                key={review.id}
+                label={review.employee_name}
+                sub={[review.employee_code, review.cycle_name, review.manager_next_checkin ? t("next check-in {date}", { date: formatDate(review.manager_next_checkin) }) : ""].filter(Boolean).join(" · ")}
+                chip={needsGoals(review) ? t("Assign goals") : t(MANAGER_STAGES[review.status].label)}
+                chipTone={isWaiting(review) ? "warn" : "success"}
+                onOpen={() => setOpenId(review.id)}
               />
             ))}
           </div>
         )}
       </section>
 
-      {open && <TeamReviewModal review={open} onClose={() => setOpenId(null)} onChanged={refetch} />}
+      {openId && <TeamReviewModal reviewId={openId} onClose={() => setOpenId(null)} onChanged={team.reload} />}
     </div>
   );
 }

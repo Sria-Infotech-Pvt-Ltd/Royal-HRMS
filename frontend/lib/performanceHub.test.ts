@@ -1,45 +1,28 @@
 import { describe, expect, it } from "vitest"
 import {
-  cycleProgress, daysBetween, filterReviews, hasActiveFilters, isSelfReviewOverdue, needsHr, nextAction, parseDay, percentOf,
-  relativeDay, reviewStage, stageCounts,
+  EMPTY_FILTERS, cycleProgress, daysBetween, hasActiveFilters, needsHr, parseDay, percentOf, queueQuery, relativeDay, stageCounts,
+  stageMeta,
 } from "./performanceHub"
 
-const review = (over: Record<string, string | null> = {}) => ({
-  employee_name: "Asha Verma", employee_code: "EMP1", manager_name: "Ravi Kumar",
-  self_submitted_at: null, manager_submitted_at: null, hr_calibrated_at: null, published_at: null, acknowledged_at: null, ...over,
-})
-const T = "2026-11-01T10:00:00Z"
 const cycle = { period_start: "2026-10-01", period_end: "2026-12-31", self_review_due: "2026-11-15", manager_review_due: "2026-12-01" }
 const day = (iso: string) => parseDay(iso) as Date
 
-describe("where a review is", () => {
-  it("reads the step from the dates it has so far", () => {
-    expect(reviewStage(review())).toBe("not_started")
-    expect(reviewStage(review({ self_submitted_at: T }))).toBe("awaiting_manager")
-    expect(reviewStage(review({ self_submitted_at: T, manager_submitted_at: T }))).toBe("awaiting_calibration")
-    expect(reviewStage(review({ self_submitted_at: T, manager_submitted_at: T, hr_calibrated_at: T }))).toBe("awaiting_publish")
-    expect(reviewStage(review({ self_submitted_at: T, manager_submitted_at: T, hr_calibrated_at: T, published_at: T }))).toBe("published")
-    expect(reviewStage(review({ self_submitted_at: T, manager_submitted_at: T, hr_calibrated_at: T, published_at: T, acknowledged_at: T }))).toBe("acknowledged")
+describe("where an appraisal is", () => {
+  it("knows every backend status and falls back to the first for anything else", () => {
+    expect(stageMeta("final_approval").short).toBe("Final approval")
+    expect(stageMeta("cancelled").tone).toBe("error")
   })
 
-  it("counts reviews at each step and in total", () => {
-    const counts = stageCounts([review(), review(), review({ self_submitted_at: T }), review({ self_submitted_at: T, manager_submitted_at: T })])
-    expect(counts).toMatchObject({ total: 4, not_started: 2, awaiting_manager: 1, awaiting_calibration: 1, awaiting_publish: 0 })
-    expect(stageCounts([]).total).toBe(0)
+  it("counts every status, leaving cancelled ones out of the total", () => {
+    const counts = stageCounts({ not_started: 2, self_review: 1, hr_calibration: 3, cancelled: 4 })
+    expect(counts).toMatchObject({ total: 6, not_started: 2, self_review: 1, hr_calibration: 3, approved: 0, cancelled: 4 })
+    expect(stageCounts(null).total).toBe(0)
   })
 
-  it("says HR is needed to calibrate or to publish, and at no other step", () => {
-    expect(needsHr("awaiting_calibration")).toBe(true)
-    expect(needsHr("awaiting_publish")).toBe(true)
-    for (const other of ["not_started", "awaiting_manager", "published", "acknowledged"] as const) expect(needsHr(other)).toBe(false)
-  })
-
-  it("offers the same next action as the row buttons", () => {
-    expect(nextAction(review())).toBeNull()
-    expect(nextAction(review({ self_submitted_at: T }))).toBe("review")
-    expect(nextAction(review({ self_submitted_at: T, manager_submitted_at: T }))).toBe("calibrate")
-    expect(nextAction(review({ self_submitted_at: T, manager_submitted_at: T, hr_calibrated_at: T }))).toBe("publish")
-    expect(nextAction(review({ self_submitted_at: T, manager_submitted_at: T, hr_calibrated_at: T, published_at: T }))).toBeNull()
+  it("says HR is needed to calibrate or to publish, and at no other status", () => {
+    expect(needsHr("hr_calibration")).toBe(true)
+    expect(needsHr("approved")).toBe(true)
+    for (const other of ["not_started", "self_review", "final_approval", "published", "acknowledged"] as const) expect(needsHr(other)).toBe(false)
   })
 
   it("rounds a share to a whole percent and copes with no total", () => {
@@ -49,36 +32,17 @@ describe("where a review is", () => {
   })
 })
 
-describe("filtering the queue", () => {
-  const rows = [
-    review({ employee_name: "Asha Verma", employee_code: "E1", manager_name: "Ravi Kumar" }),
-    review({ employee_name: "Meena Iyer", employee_code: "E2", manager_name: "Sunil Rao", self_submitted_at: T, manager_submitted_at: T }),
-    review({ employee_name: "Dev Shah", employee_code: "E3", manager_name: "Sunil Rao", self_submitted_at: T, manager_submitted_at: T, hr_calibrated_at: T }),
-  ]
-
-  it("searches name, code and manager without caring about case", () => {
-    expect(filterReviews(rows, " MEENA ", "").map(item => item.employee_code)).toEqual(["E2"])
-    expect(filterReviews(rows, "e3", "").map(item => item.employee_code)).toEqual(["E3"])
-    expect(filterReviews(rows, "sunil", "").map(item => item.employee_code)).toEqual(["E2", "E3"])
+describe("the queue filters", () => {
+  it("reports a filter as active only when something besides the page narrows the list", () => {
+    expect(hasActiveFilters(EMPTY_FILTERS)).toBe(false)
+    expect(hasActiveFilters({ ...EMPTY_FILTERS, page: 4 })).toBe(false)
+    expect(hasActiveFilters({ ...EMPTY_FILTERS, search: "  " })).toBe(false)
+    expect(hasActiveFilters({ ...EMPTY_FILTERS, card: "hr_pending" })).toBe(true)
   })
 
-  it("narrows by step, with Needs HR meaning calibrate or publish", () => {
-    expect(filterReviews(rows, "", "not_started").map(item => item.employee_code)).toEqual(["E1"])
-    expect(filterReviews(rows, "", "needs_hr").map(item => item.employee_code)).toEqual(["E2", "E3"])
-    expect(filterReviews(rows, "", "published")).toEqual([])
-  })
-
-  it("combines both and leaves the list it was given alone", () => {
-    const before = [...rows]
-    expect(filterReviews(rows, "sunil", "awaiting_publish").map(item => item.employee_code)).toEqual(["E3"])
-    expect(rows).toEqual(before)
-  })
-
-  it("reports a filter as active only when something narrows the list", () => {
-    expect(hasActiveFilters("", "")).toBe(false)
-    expect(hasActiveFilters("  ", "")).toBe(false)
-    expect(hasActiveFilters("a", "")).toBe(true)
-    expect(hasActiveFilters("", "needs_hr")).toBe(true)
+  it("sends only the filters that are set, with the search trimmed", () => {
+    const query = new URLSearchParams(queueQuery({ ...EMPTY_FILTERS, branch: "3", search: " asha ", page: 2 }, 20))
+    expect(Object.fromEntries(query)).toEqual({ page: "2", page_size: "20", branch: "3", search: "asha" })
   })
 })
 
@@ -111,13 +75,6 @@ describe("cycle dates", () => {
   it("gives no timeline for dates that cannot make one", () => {
     expect(cycleProgress({ ...cycle, period_end: "2026-10-01" }, day("2026-11-01"))).toBeNull()
     expect(cycleProgress({ ...cycle, period_start: "" }, day("2026-11-01"))).toBeNull()
-  })
-
-  it("flags a self review as overdue only after the deadline and only if it is still missing", () => {
-    expect(isSelfReviewOverdue(review(), cycle, day("2026-11-16"))).toBe(true)
-    expect(isSelfReviewOverdue(review(), cycle, day("2026-11-15"))).toBe(false)
-    expect(isSelfReviewOverdue(review({ self_submitted_at: T }), cycle, day("2026-11-30"))).toBe(false)
-    expect(isSelfReviewOverdue(review(), null, day("2026-11-30"))).toBe(false)
   })
 
   it("phrases how close a date is", () => {

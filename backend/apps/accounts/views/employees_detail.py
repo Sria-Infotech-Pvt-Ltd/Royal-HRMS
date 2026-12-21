@@ -46,6 +46,7 @@ from rest_framework.views import APIView
 from apps.accounts.employment_types import invalid_employment_type_message, normalize_employment_type
 from core.file_validation import validate_file_content as _validate_file_content
 from core.pagination import paginate, paginated_data
+from core.person_names import format_person_name
 from core.permissions import HasSettingsPermission, has_perm as _has_perm
 from core.responses import error, first_error, get_client_ip, success
 from core.template_context import (
@@ -84,6 +85,7 @@ from apps.accounts.models import (
     Position,
     PromotionRecord,
     SMTPSettings,
+    STRICT_EMPLOYEE_ID_SERIES_TYPES,
     User,
 )
 from apps.accounts.serializers import (
@@ -208,6 +210,14 @@ class EmployeeDetailView(APIView):
         data = _employee_dict(employee)
         from apps.accounts.models import EmployeeEditDraft
         data['has_edit_draft'] = EmployeeEditDraft.objects.filter(employee=employee, created_by=request.user).exists()
+        # Skills & Expertise (here, not in _employee_dict: the directory list must not grow a query per row).
+        from apps.accounts.services_employee_skills import skill_lists
+        data.update(skill_lists(employee))
+        # Sign-in access record and whether this viewer may disable/enable/reset it, for account administrators only.
+        from apps.accounts.services_account_access import access_details, account_action_refusal, can_manage_accounts
+        if not is_self and can_manage_accounts(request.user):
+            data['account_access_details'] = access_details(employee)
+            data['can_manage_account'] = account_action_refusal(request.user, employee) is None
         return success('Employee retrieved.', data=data)
 
     def put(self, request, employee_id: str):
@@ -316,21 +326,37 @@ class EmployeeDetailView(APIView):
         # is a readability convention (see EmployeeCodeSeries), not a hard
         # constraint, so a legitimate manual correction (e.g. restoring a
         # pre-migration legacy numbering, or fixing a typo) is only ever
-        # warned about, never refused for that reason alone.
+        # warned about, never refused for that reason alone. The exception is
+        # a strict series (Permanent's 90-series): its format is fixed, so an
+        # ID outside its range is refused, and a number above its counter
+        # moves the counter on (see EmployeeCodeSeries.advance_past_manual_id).
         id_range_warning = None
         if 'employee_id' in data:
             if not _has_perm(request.user, 'settings.edit'):
                 return error('You do not have permission to edit an employee ID.', http_status=status.HTTP_403_FORBIDDEN)
             new_employee_id = (data.get('employee_id') or '').strip()
             if new_employee_id != employee.employee_id:
-                if not re.fullmatch(r'\d{8}', new_employee_id):
+                series = EmployeeCodeSeries.objects.filter(employment_type=employee.employee_type).first()
+                if series and employee.employee_type in STRICT_EMPLOYEE_ID_SERIES_TYPES:
+                    if not series.contains(new_employee_id):
+                        message = (
+                            f'A {employee.employee_type} employee ID must be a number from {series.range_start + 1} to '
+                            f'{series.range_end}. If this employee is not {employee.employee_type}, correct their '
+                            'employment type first.'
+                        )
+                        return error(message, data={'employee_id': message})
+                elif not re.fullmatch(r'\d{8}', new_employee_id):
                     return error('Employee ID must be exactly 8 digits.', data={'employee_id': 'Must be exactly 8 digits.'})
                 if User.objects.exclude(pk=employee.pk).filter(employee_id=new_employee_id).exists():
                     return error('That employee ID is already in use.', data={'employee_id': 'Already in use by another employee.'})
+                if HireAction.objects.filter(status=HireAction.STATUS_DRAFT, reserved_employee_id=new_employee_id).exists():
+                    return error(
+                        'That employee ID is reserved for a hire that is still in progress.',
+                        data={'employee_id': 'Reserved for a hire in progress.'},
+                    )
                 changes['employee_id'] = {'from': employee.employee_id, 'to': new_employee_id}
                 employee.employee_id = new_employee_id
                 update_fields.append('employee_id')
-                series = EmployeeCodeSeries.objects.filter(employment_type=employee.employee_type).first()
                 if series and not (series.range_start < int(new_employee_id) <= series.range_end):
                     id_range_warning = (
                         f' Note: {new_employee_id} falls outside {employee.employee_type}\'s configured range '
@@ -410,9 +436,11 @@ class EmployeeDetailView(APIView):
             employee.employee_type = employee_type
             update_fields.append('employee_type')
 
-        full_name = (data.get('full_name') or '').strip()
+        # Formatted here as it will be saved ("Ravi Kumar", core.person_names) so the audit shows the saved name. The lock
+        # compares both sides formatted: an older "ANITA RAO" sent back unchanged is not a change of name.
+        full_name = format_person_name((data.get('full_name') or '').strip())
         if full_name:
-            if locked and full_name != employee.full_name:
+            if locked and full_name != format_person_name(employee.full_name):
                 return error(
                     'Full name is locked once onboarding is complete and can no longer be changed here.',
                     http_status=status.HTTP_409_CONFLICT,
@@ -616,6 +644,8 @@ class EmployeeDetailView(APIView):
 
         with transaction.atomic():
             employee.save(update_fields=list(dict.fromkeys(update_fields)))
+            if 'employee_id' in changes:
+                EmployeeCodeSeries.advance_past_manual_id(employee.employee_id)
 
             if changes:
                 AuditLog.objects.create(
@@ -701,9 +731,10 @@ class EmployeeDetailView(APIView):
 
         if not new_status:
             if has_perm(employee, 'settings.edit'):
+                # An administrator whose sign-in is disabled cannot step in, so they do not count.
                 active_admins = User.objects.filter(
                     users_with_permission('settings.edit'),
-                    is_active=True,
+                    is_active=True, login_disabled=False,
                 ).distinct().count()
                 if active_admins <= 1:
                     return error('Cannot deactivate the only active administrator with full org-wide access.')
@@ -766,7 +797,7 @@ class EmployeeDetailView(APIView):
         if has_perm(employee, 'settings.edit'):
             active_admins = User.objects.filter(
                 users_with_permission('settings.edit'),
-                is_active=True,
+                is_active=True, login_disabled=False,
             ).distinct().count()
             if active_admins <= 1:
                 return error('Cannot delete the only active administrator with full org-wide access.')

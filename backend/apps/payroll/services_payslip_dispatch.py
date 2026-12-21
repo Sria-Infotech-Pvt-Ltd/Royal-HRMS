@@ -21,6 +21,7 @@ from apps.accounts.models import AuditLog
 from apps.payroll.models import EmployeePayslip, PayrollCycle, PayrollSettings
 from apps.payroll.notifications import notify_payslips_dispatched
 from apps.payroll.services_committee import dispatch_block_reason
+from apps.payroll.services_payroll_validation import blocking_message
 from apps.payroll.services_payslip_email import payslip_emails_enabled
 
 # Used only when Payroll Rules have never been saved (no PayrollSettings row): the model's own default.
@@ -76,6 +77,10 @@ def _check_dispatchable(cycle) -> None:
     committee_block = dispatch_block_reason(cycle)
     if committee_block:
         raise DispatchRefused(committee_block, http_status=409)
+    # Calculation gate: outdated payslips, engine errors and figures that do not reconcile (services_payroll_validation).
+    calculation_block = blocking_message(cycle)
+    if calculation_block:
+        raise DispatchRefused(calculation_block, http_status=409)
 
 
 def _query_window_hours() -> int:

@@ -59,6 +59,8 @@ export interface ManagerTeamAttendanceEntry {
   clock_in:      string | null;
   clock_out:     string | null;
   status:        AttendanceStatus;
+  /** "wfh" when an approved work-from-home request covers today; null for someone with no attendance record yet. */
+  work_mode?:    "office" | "wfh" | null;
 }
 
 export interface ManagerUpcomingLeave {

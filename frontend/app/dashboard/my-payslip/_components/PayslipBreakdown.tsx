@@ -42,11 +42,9 @@ function BreakdownColumn({ title, subtitle, rows, totalLabel, totalValue, accent
 
 interface Props {
   slip: ApiPayslip;
-  /** Employer gratuity provision rate (%) from PayrollSettings, or null if not yet loaded. */
-  gratuityRate: number | null;
 }
 
-export default function PayslipBreakdown({ slip, gratuityRate }: Props) {
+export default function PayslipBreakdown({ slip }: Props) {
   const monthLabel = fmtMonth(slip.cycle_start);
   const otherEarningsRows: Row[] = Object.entries(slip.other_earnings ?? {})
     .filter(([, amt]) => Number(amt) !== 0)
@@ -78,19 +76,11 @@ export default function PayslipBreakdown({ slip, gratuityRate }: Props) {
     ...(otherDeductions > 0 ? [{ label: tr("Other deductions"), value: otherDeductions }] : []),
   ];
 
-  // Gratuity provision is never persisted per payslip (see EmployeePayslip
-  // model docstring) — recomputed here with the exact formula
-  // services_estimate.py already uses (basic * gratuity_rate / 100) from the
-  // real, admin-configured PayrollSettings.gratuity_rate, so it's a live
-  // estimate rather than a historical figure.
-  const gratuityProvision = gratuityRate !== null ? Number(slip.basic) * gratuityRate / 100 : null;
-  const employerTotal = Number(slip.pf_employer) + Number(slip.esi_employer) + (gratuityProvision ?? 0);
+  // No gratuity provision row: it is an accrual (basic x gratuity rate), not pay, and is not shown on payslips.
+  const employerTotal = Number(slip.pf_employer) + Number(slip.esi_employer);
 
   const employerRows: Row[] = [
     { label: tr("Employer PF"), value: Number(slip.pf_employer) },
-    gratuityProvision === null
-      ? { label: tr("Gratuity provision"), value: null, unavailableNote: tr("Rate not loaded") }
-      : { label: tr("Gratuity provision"), value: gratuityProvision },
     { label: tr("Insurance premium"), value: Number(slip.esi_employer) },
   ];
 

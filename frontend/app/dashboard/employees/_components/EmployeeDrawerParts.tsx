@@ -11,6 +11,7 @@ export const STATUS_CHIP: Record<string, string> = {
   "Awaiting activation": "warn",
   "Notice Period": "crit",
   Exited: "",
+  Disabled: "crit",
 };
 
 /** Boxed, titled section of the record — the reference's `.rvcard`. Key/value

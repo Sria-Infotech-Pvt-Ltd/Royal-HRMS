@@ -1,209 +1,155 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useState } from "react";
 import { useFetch } from "@/hooks/useFetch";
 import { useT } from "@/hooks/useI18n";
 import { tr } from "@/lib/i18n/tr";
 import { API } from "@/lib/api/endpoints";
-import type { EmployeePayslip } from "@/types/payroll";
+import type { CycleCalculationIssues } from "@/types/payrollCtc";
 
-// isAttendanceBased: a historical run calculated with attendance (lib/payrollMethod). Payroll does not depend on attendance,
-// so such a run's loss of pay is flagged until it is recomputed; a new run has none.
+// The checks run on the server over every payslip of the cycle (services_payroll_validation); dispatch applies the same
+// ones. Errors block: they are fixed (then Recompute), never ignored here. Warnings may be marked reviewed.
 interface Props { cycleId: string; isAttendanceBased?: boolean; onNext: () => void; onBack: () => void; }
-interface PagedResponse<T> { results: T[]; count: number; }
 
-type IssueSeverity = "error" | "warn" | "info";
-type IssueStatus   = "open" | "reviewed" | "ignored";
+type IssueSeverity = "error" | "warn";
+type IssueStatus = "open" | "reviewed" | "ignored";
 
-interface Issue {
-  id:        string;
-  type:      string;
+export interface ValidationItem {
+  id: string;
+  title: string;
   employees: string[];
-  severity:  IssueSeverity;
-  message:   string;
-  status:    IssueStatus;
+  severity: IssueSeverity;
+  message: string;
 }
 
-const SEV_CONFIG: Record<IssueSeverity, { icon: string; badge: string; label: string; borderColor: string; iconColor: string }> = {
-  error: { icon: "ti-alert-circle",   badge: "badge badge-error", label: "Error",   borderColor: "#ffb3ae", iconColor: "var(--error)" },
-  warn:  { icon: "ti-alert-triangle", badge: "badge badge-warn",  label: "Warning", borderColor: "#fde68a", iconColor: "var(--warn)"  },
-  info:  { icon: "ti-info-circle",    badge: "badge badge-info",  label: "Info",    borderColor: "#b3d1f5", iconColor: "var(--info)"  },
+const SEV_CONFIG: Record<IssueSeverity, { icon: string; badge: string; label: string; border: string; iconColor: string }> = {
+  error: { icon: "ti-alert-circle", badge: "badge badge-error", label: "Error", border: "var(--error)", iconColor: "var(--error)" },
+  warn: { icon: "ti-alert-triangle", badge: "badge badge-warn", label: "Warning", border: "var(--warn)", iconColor: "var(--warn)" },
 };
 
-export function deriveIssues(payslips: EmployeePayslip[], isAttendanceBased = false): Issue[] {
-  const issues: Issue[] = [];
-
-  if (payslips.length === 0) {
-    issues.push({
-      id: "no-payslips", type: tr("No Payslips Generated"), employees: [], severity: "error", status: "open",
-      message: tr("No payslips were generated. Click Back → Back → Earn & Deduct → \"Compute Salaries\" to reprocess after ensuring all employees have CTC configured."),
-    });
-    return issues;
-  }
-
-  const zeroGross = payslips.filter(p => Number(p.gross_earnings) === 0);
-  if (zeroGross.length > 0) {
-    issues.push({
-      id: "zero-gross", type: tr("Zero Gross Earnings"), employees: zeroGross.map(p => p.employee_name), severity: "error", status: "open",
-      message: tr("{count} employee(s) have zero gross earnings. Check that their CTC and salary structure are configured correctly.", { count: zeroGross.length }),
-    });
-  }
-
-  const negativeNet = payslips.filter(p => Number(p.net_pay) < 0);
-  if (negativeNet.length > 0) {
-    issues.push({
-      id: "negative-net", type: tr("Negative Net Pay"), employees: negativeNet.map(p => p.employee_name), severity: "error", status: "open",
-      message: tr("{count} employee(s) have negative net pay. Deductions exceed gross earnings — review deduction and advance recovery entries.", { count: negativeNet.length }),
-    });
-  }
-
-  // Only an open historical run can carry loss of pay: it was calculated with attendance before payroll stopped depending on it.
-  const withAttendanceDeduction = isAttendanceBased
-    ? payslips.filter(p => Number(p.lop_days) > 0 || Number(p.lop_deduction) > 0)
-    : [];
-  if (withAttendanceDeduction.length > 0) {
-    issues.push({
-      id: "attendance-based-calculation", type: tr("Previous Attendance-Based Calculation"),
-      employees: withAttendanceDeduction.map(p => p.employee_name), severity: "error", status: "open",
-      message: tr("This payroll was calculated with attendance-based deductions under the previous payroll rules. Recompute to calculate it from Salary Setup."),
-    });
-  }
-
-  const noDeductions = payslips.filter(p => Number(p.total_deductions) === 0 && Number(p.gross_earnings) > 21000);
-  if (noDeductions.length > 0) {
-    issues.push({
-      id: "no-deductions", type: tr("No Statutory Deductions Applied"), employees: noDeductions.map(p => p.employee_name), severity: "warn", status: "open",
-      message: tr("{count} employee(s) earning above ₹21,000 have no deductions. Ensure statutory config is set for their branch.", { count: noDeductions.length }),
-    });
-  }
-
-  return issues;
+function titleOf(code: string): string {
+  const titles: Record<string, string> = {
+    outdated: tr("Outdated Calculation"), previous_calculation: tr("Previous Payroll Calculation"),
+    net_not_reconciled: tr("Net Pay Does Not Reconcile"), pf_split_not_reconciled: tr("PF Split Does Not Reconcile"),
+    negative_net_pay: tr("Negative Net Pay"), ctc_over_allocated: tr("CTC Over-Allocated"),
+    ctc_not_allocated: tr("CTC Not Fully Allocated"), negative_balancing: tr("Negative Balancing Component"),
+    circular_formula: tr("Circular Formula"), negative_component: tr("Negative Component"),
+    pf_newly_covered: tr("PF Newly Due"), no_statutory_config: tr("No Statutory Configuration"),
+    esi_switched_off: tr("ESI Switched Off"), invalid_company_code_override: tr("Company Code Configuration Not Applied"),
+  };
+  return titles[code] ?? code.replace(/_/g, " ");
 }
 
-export default function ValidationStep({ cycleId, isAttendanceBased = false, onNext, onBack }: Props) {
+/** The server's report as the items this step lists: errors and warnings (information notes stay on the payslips). */
+export function toValidationItems(report: CycleCalculationIssues | null): ValidationItem[] {
+  if (!report) return [];
+  if (report.payslip_count === 0) {
+    return [{
+      id: "no-payslips", title: tr("No Payslips Generated"), employees: [], severity: "error",
+      message: tr("No payslips were generated. Go back to Earn & Deduct and compute salaries after every employee has a CTC."),
+    }];
+  }
+  return report.issues
+    .filter(issue => issue.severity === "error" || issue.severity === "warning")
+    .map(issue => ({
+      id: `${issue.severity}:${issue.code}`, title: titleOf(issue.code), employees: issue.employees ?? [],
+      severity: issue.severity === "error" ? "error" : "warn", message: issue.message,
+    }));
+}
+
+export default function ValidationStep({ cycleId, onNext, onBack }: Props) {
   const t = useT();
   const [statuses, setStatuses] = useState<Record<string, IssueStatus>>({});
+  const { data: report, loading, error, refetch } = useFetch<CycleCalculationIssues>(API.payroll.cycleCalculationIssues(cycleId));
 
-  const { data: payslipPage, loading } =
-    useFetch<PagedResponse<EmployeePayslip>>(API.payroll.cyclePayslips(cycleId));
-
-  const payslips = useMemo(() => payslipPage?.results ?? [], [payslipPage]);
-
-  const baseIssues = useMemo(() => deriveIssues(payslips, isAttendanceBased), [payslips, isAttendanceBased]);
-  const issues = baseIssues.map(i => ({ ...i, status: statuses[i.id] ?? i.status }));
-
-  function markReviewed(id: string) { setStatuses(p => ({ ...p, [id]: "reviewed" })); }
-  function ignore(id: string)       { setStatuses(p => ({ ...p, [id]: "ignored" }));  }
-
-  const hasNoPayslips = issues.some(i => i.id === "no-payslips");
-  const openErrors   = issues.filter(i => i.severity === "error" && i.status === "open").length;
-  const openWarnings = issues.filter(i => i.severity === "warn"  && i.status === "open").length;
-  const openCount    = issues.filter(i => i.status === "open").length;
-  const canContinue  = !loading && openErrors === 0 && !hasNoPayslips;
+  const items = toValidationItems(report);
+  const statusOf = (item: ValidationItem): IssueStatus => (item.severity === "error" ? "open" : statuses[item.id] ?? "open");
+  const errors = items.filter(item => item.severity === "error").length;
+  const openWarnings = items.filter(item => item.severity === "warn" && statusOf(item) === "open").length;
+  const canContinue = !loading && !error && report !== null && errors === 0;
 
   return (
     <div className="card">
-      <div className="card-header">
+      <div className="card-header" style={{ flexWrap: "wrap", gap: 8 }}>
         <div className="card-title"><i className="ti ti-shield-check" /> {t("Validation")}</div>
-        <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
+        <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
           {loading && <span className="badge badge-neutral"><i className="ti ti-loader-2 animate-spin" /> {t("Checking…")}</span>}
-          {!loading && openErrors > 0   && <span className="badge badge-error"><i className="ti ti-alert-circle" /> {openErrors === 1 ? t("{count} Error", { count: openErrors }) : t("{count} Errors", { count: openErrors })}</span>}
+          {!loading && errors > 0 && <span className="badge badge-error"><i className="ti ti-alert-circle" /> {errors === 1 ? t("{count} Error", { count: errors }) : t("{count} Errors", { count: errors })}</span>}
           {!loading && openWarnings > 0 && <span className="badge badge-warn"><i className="ti ti-alert-triangle" /> {openWarnings === 1 ? t("{count} Warning", { count: openWarnings }) : t("{count} Warnings", { count: openWarnings })}</span>}
-          {!loading && openCount === 0  && <span className="badge badge-success"><i className="ti ti-check" /> {t("All Clear")}</span>}
+          {!loading && report && errors === 0 && openWarnings === 0 && <span className="badge badge-success"><i className="ti ti-check" /> {t("All Clear")}</span>}
+          <button type="button" className="btn btn-outline btn-sm" onClick={refetch} disabled={loading}><i className="ti ti-refresh" /> {t("Check again")}</button>
         </div>
       </div>
 
       <div className="card-body">
-        {loading ? (
+        {error && <div className="alert alert-error" role="alert" style={{ marginBottom: 20 }}><i className="ti ti-alert-circle" /><span>{error}</span></div>}
+        {loading && !report ? (
           <div style={{ padding: "40px", textAlign: "center", color: "var(--on-variant)" }}>
             <i className="ti ti-loader-2 animate-spin" style={{ fontSize: 32, display: "block", marginBottom: 12 }} />
             {t("Running validation checks…")}
           </div>
-        ) : (
+        ) : report && (
           <>
-            {openErrors > 0 && (
-              <div className="alert alert-error" style={{ marginBottom: 20 }}>
+            {errors > 0 && (
+              <div className="alert alert-error" role="alert" style={{ marginBottom: 20 }}>
                 <i className="ti ti-alert-circle" />
-                <span><strong>{t("{count} critical error(s)", { count: openErrors })}</strong> {t("must be resolved or explicitly ignored before proceeding.")}</span>
+                <span><strong>{t("{count} critical error(s)", { count: errors })}</strong> {t("must be fixed before payslips are generated or paid. Fix the cause, then Recompute on the Earn & Deduct step.")}</span>
               </div>
             )}
-            {canContinue && openCount > 0 && (
+            {errors === 0 && openWarnings > 0 && (
               <div className="alert alert-warn" style={{ marginBottom: 20 }}>
                 <i className="ti ti-alert-triangle" />
-                <span>{t("No critical errors. You may continue with {count} unresolved warning(s).", { count: openCount })}</span>
+                <span>{t("No critical errors. You may continue with {count} unresolved warning(s).", { count: openWarnings })}</span>
               </div>
             )}
-            {openCount === 0 && issues.length > 0 && (
+            {items.length === 0 && (
               <div className="alert alert-success" style={{ marginBottom: 20 }}>
                 <i className="ti ti-circle-check" />
-                <span>{t("All validation checks passed or acknowledged. Ready to generate payslips.")}</span>
+                <span>{t("No issues detected. All {count} payslips look correct.", { count: report.payslip_count })}</span>
               </div>
             )}
-            {issues.length === 0 && (
-              <div className="alert alert-success" style={{ marginBottom: 20 }}>
-                <i className="ti ti-circle-check" />
-                <span>{t("No issues detected. All {count} payslips look correct.", { count: payslips.length })}</span>
-              </div>
-            )}
-
-            <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
-              {issues.map(issue => {
-                const cfg   = SEV_CONFIG[issue.severity];
-                const isDone = issue.status !== "open";
+            <ul style={{ display: "flex", flexDirection: "column", gap: 12, listStyle: "none", padding: 0, margin: 0 }}>
+              {items.map(item => {
+                const cfg = SEV_CONFIG[item.severity];
+                const status = statusOf(item);
+                const isDone = status !== "open";
                 return (
-                  <div
-                    key={issue.id}
-                    style={{
-                      border: `1.5px solid ${isDone ? "var(--outline-v)" : cfg.borderColor}`,
-                      borderRadius: "var(--radius)", padding: "14px 16px",
-                      background: isDone ? "var(--bg-low)" : "transparent",
-                      opacity: isDone ? 0.65 : 1,
-                      display: "flex", alignItems: "flex-start", gap: 14,
-                    }}
-                  >
-                    <i className={`ti ${cfg.icon}`} style={{ fontSize: 20, color: isDone ? "var(--outline)" : cfg.iconColor, marginTop: 1, flexShrink: 0 }} />
-                    <div style={{ flex: 1 }}>
-                      <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 4 }}>
-                        <span style={{ fontWeight: 600, fontSize: 13 }}>{issue.type}</span>
+                  <li key={item.id} style={{
+                    border: `1.5px solid ${isDone ? "var(--outline-v)" : cfg.border}`, borderRadius: "var(--radius)",
+                    padding: "14px 16px", background: isDone ? "var(--bg-low)" : "transparent", opacity: isDone ? 0.7 : 1,
+                    display: "flex", alignItems: "flex-start", gap: 14, flexWrap: "wrap",
+                  }}>
+                    <i className={`ti ${cfg.icon}`} aria-hidden style={{ fontSize: 20, color: isDone ? "var(--outline)" : cfg.iconColor, marginTop: 1, flexShrink: 0 }} />
+                    <div style={{ flex: 1, minWidth: 220 }}>
+                      <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 4, flexWrap: "wrap" }}>
+                        <span style={{ fontWeight: 600, fontSize: 13 }}>{item.title}</span>
                         <span className={cfg.badge}>{t(cfg.label)}</span>
-                        {isDone && (
-                          <span className={`badge ${issue.status === "reviewed" ? "badge-success" : "badge-neutral"}`}>
-                            {issue.status === "reviewed" ? t("Reviewed") : t("Ignored")}
-                          </span>
-                        )}
+                        {isDone && <span className={`badge ${status === "reviewed" ? "badge-success" : "badge-neutral"}`}>{status === "reviewed" ? t("Reviewed") : t("Ignored")}</span>}
                       </div>
-                      <div style={{ fontSize: 12, color: "var(--on-variant)", marginBottom: 8 }}>{issue.message}</div>
-                      {issue.employees.length > 0 && (
+                      <div style={{ fontSize: 12, color: "var(--on-variant)", marginBottom: 8 }}>{item.message}</div>
+                      {item.employees.length > 0 && (
                         <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
-                          {issue.employees.map((name, i) => (
-                            <span key={`${i}-${name}`} className="badge badge-neutral">{name}</span>
-                          ))}
+                          {item.employees.map((name, i) => <span key={`${i}-${name}`} className="badge badge-neutral">{name}</span>)}
                         </div>
                       )}
                     </div>
-                    {!isDone && issue.id !== "no-payslips" && (
+                    {item.severity === "warn" && !isDone && (
                       <div style={{ display: "flex", gap: 8, flexShrink: 0 }}>
-                        <button className="btn btn-success btn-sm" onClick={() => markReviewed(issue.id)}>
-                          <i className="ti ti-check" /> {t("Reviewed")}
-                        </button>
-                        <button className="btn btn-ghost btn-sm" onClick={() => ignore(issue.id)}>
-                          <i className="ti ti-eye-off" /> {t("Ignore")}
-                        </button>
+                        <button className="btn btn-success btn-sm" onClick={() => setStatuses(p => ({ ...p, [item.id]: "reviewed" }))}><i className="ti ti-check" /> {t("Reviewed")}</button>
+                        <button className="btn btn-ghost btn-sm" onClick={() => setStatuses(p => ({ ...p, [item.id]: "ignored" }))}><i className="ti ti-eye-off" /> {t("Ignore")}</button>
                       </div>
                     )}
-                  </div>
+                  </li>
                 );
               })}
-            </div>
+            </ul>
           </>
         )}
       </div>
 
       <div style={{ padding: "16px 20px", borderTop: "1px solid var(--outline-v)", display: "flex", justifyContent: "flex-end", gap: 10 }}>
         <button className="btn btn-ghost" onClick={onBack}><i className="ti ti-arrow-left" /> {t("Back")}</button>
-        <button className="btn btn-filled" onClick={onNext} disabled={!canContinue}>
-          {t("Continue")} <i className="ti ti-arrow-right" />
-        </button>
+        <button className="btn btn-filled" onClick={onNext} disabled={!canContinue}>{t("Continue")} <i className="ti ti-arrow-right" /></button>
       </div>
     </div>
   );

@@ -17,10 +17,34 @@ describe("AnnouncementsHeader", () => {
     expect(onBack).toHaveBeenCalledTimes(1)
   })
 
-  it("shows the title and has no Post Announcement button", () => {
+  it("shows the title, and no Create button or Manage switch for a reader", () => {
     render(<AnnouncementsHeader onBack={vi.fn()} />)
     expect(screen.getByText("Announcements")).toBeTruthy()
-    expect(screen.queryByRole("button", { name: /Post Announcement/ })).toBeNull()
+    expect(screen.queryByRole("button", { name: /Create Announcement/ })).toBeNull()
+    expect(screen.queryByRole("button", { name: /Manage/ })).toBeNull()
+  })
+
+  it("offers Create Announcement top right to someone who may post, and calls it", () => {
+    const onCreate = vi.fn()
+    render(<AnnouncementsHeader onBack={vi.fn()} canCreate onCreate={onCreate} />)
+    const create = screen.getByRole("button", { name: /Create Announcement/ })
+    expect(create.className).toContain("btn-filled")
+    expect(create.querySelector(".ti-plus")).toBeTruthy()
+    fireEvent.click(create)
+    expect(onCreate).toHaveBeenCalledTimes(1)
+  })
+
+  it("hides Create Announcement when posting is not allowed, even if a handler is given", () => {
+    render(<AnnouncementsHeader onBack={vi.fn()} canCreate={false} onCreate={vi.fn()} />)
+    expect(screen.queryByRole("button", { name: /Create Announcement/ })).toBeNull()
+  })
+
+  it("switches between the feed and the management list for people who manage announcements", () => {
+    const onView = vi.fn()
+    render(<AnnouncementsHeader onBack={vi.fn()} canManage view="feed" onView={onView} />)
+    expect(screen.getByRole("button", { name: /Feed/ }).getAttribute("aria-pressed")).toBe("true")
+    fireEvent.click(screen.getByRole("button", { name: /Manage/ }))
+    expect(onView).toHaveBeenCalledWith("manage")
   })
 })
 
@@ -57,7 +81,7 @@ describe("AnnouncementToolbar", () => {
     const handlers = setup()
     fireEvent.change(screen.getByLabelText("Search announcements"), { target: { value: "diwali" } })
     expect(handlers.onSearchText).toHaveBeenCalledWith("diwali")
-    fireEvent.click(screen.getByRole("button", { name: "Policy" }))
+    fireEvent.click(screen.getByRole("button", { name: "Company Policy" }))
     expect(handlers.onCategory).toHaveBeenCalledWith("policy")
     fireEvent.click(screen.getByRole("button", { name: /Pinned only/ }))
     expect(handlers.onPinnedOnly).toHaveBeenCalledWith(true)

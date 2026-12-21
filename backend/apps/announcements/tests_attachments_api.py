@@ -180,8 +180,8 @@ class EditingTests(AttachmentApiTestCase):
         self.assertEqual(response.status_code, 400)
         self.assertTrue(AnnouncementAttachment.objects.filter(pk=stolen).exists())
 
-    def test_deleting_the_announcement_deletes_its_files(self):
-        data = self.create_with(images=[upload_image()], documents=[upload_pdf()])
+    def test_deleting_a_draft_deletes_its_files(self):
+        data = self.create_with(action='draft', images=[upload_image()], documents=[upload_pdf()])
         with self.captureOnCommitCallbacks(execute=True):
             self.assertEqual(self.client_.delete(self.detail(data['id'])).status_code, 200)
         self.assertEqual(AnnouncementAttachment.objects.count(), 0)

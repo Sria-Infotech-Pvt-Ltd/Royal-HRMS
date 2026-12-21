@@ -83,6 +83,17 @@
 .empty { padding: 16px 2px; font-size: 13px; color: var(--on-variant); }
 .emptyFill { flex: 1; display: grid; place-content: center; text-align: center; padding: 16px; font-size: 13px; color: var(--on-variant); }
 
+/* Tiles, rows, stages and activity entries that open a screen (only rendered as buttons when the person may open it). */
+.tileLink { width: 100%; text-align: left; font: inherit; color: inherit; cursor: pointer; transition: border-color 0.15s, box-shadow 0.15s; }
+.tileLink:hover { border-color: color-mix(in srgb, var(--brand) 40%, transparent); box-shadow: 0 4px 14px rgba(24, 20, 48, 0.08); }
+.stageLink { border: 0; font: inherit; text-align: left; cursor: pointer; }
+.stageLink:hover { filter: brightness(0.96); }
+.activityLink { width: 100%; text-align: left; font: inherit; color: inherit; background: none; border: 0; border-top: 1px solid var(--line); cursor: pointer; }
+.activityLink:hover { background: color-mix(in srgb, var(--brand) 5%, transparent); }
+.row:disabled { cursor: default; }
+.row:disabled:hover { background: none; }
+.tileLink:focus-visible, .stageLink:focus-visible, .activityLink:focus-visible, .row:focus-visible { outline: 2px solid var(--brand-2); outline-offset: 2px; }
+
 @media (max-width: 1280px) { .tiles { grid-template-columns: repeat(3, minmax(0, 1fr)); } .grid3 { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 760px) { .tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); } .grid3 { grid-template-columns: 1fr; } .bannerTitle { font-size: 22px; } }
 
@@ -96,3 +107,6 @@
 .legendRow { display: flex; align-items: center; justify-content: space-between; gap: 10px; font-size: 14px; color: var(--on-bg); }
 .legendDot { width: 9px; height: 9px; border-radius: 50%; display: inline-block; margin-right: 10px; }
 .legendValue { font-weight: 700; }
+.legendLink { width: 100%; font: inherit; text-align: left; background: none; border: 0; margin: -4px -8px; padding: 4px 8px; box-sizing: content-box; border-radius: 8px; cursor: pointer; }
+.legendLink:hover { background: color-mix(in srgb, var(--brand) 6%, transparent); }
+.legendLink:focus-visible { outline: 2px solid var(--brand-2); outline-offset: 2px; }

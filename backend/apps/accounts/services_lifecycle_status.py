@@ -21,6 +21,7 @@ from django.db.models import Exists, OuterRef, Q
 from django.utils import timezone
 
 from apps.accounts.models import User
+from apps.accounts.services_account_access import account_access
 
 STAGE_PRE_JOINING = 'pre_joining'
 STAGE_ACTIVE = 'active'
@@ -125,13 +126,14 @@ def attendance_eligible_q(as_of: datetime.date | None = None) -> Q:
 
 
 def account_status_q(status: str) -> Q:
+    # Disabled: the person has left, or an administrator switched their sign-in off (login_disabled, employment unchanged).
     if status == ACCOUNT_DISABLED:
-        return Q(is_active=False)
+        return Q(is_active=False) | Q(login_disabled=True)
     pending = Q(activation_pending=True) | Q(account_activated_at__isnull=True)
     if status == ACCOUNT_INVITATION_PENDING:
-        return Q(is_active=True) & pending
+        return Q(is_active=True, login_disabled=False) & pending
     if status == ACCOUNT_ACTIVE:
-        return Q(is_active=True) & ~pending
+        return Q(is_active=True, login_disabled=False) & ~pending
     raise ValueError(f'Unknown account status: {status}')
 
 
@@ -264,7 +266,7 @@ def joining_date_change_audit(user: User, new_date: datetime.date) -> dict | Non
 
 
 def account_status(user: User) -> str:
-    if not user.is_active:
+    if not user.is_active or user.login_disabled:
         return ACCOUNT_DISABLED
     if user.activation_pending or user.account_activated_at is None:
         return ACCOUNT_INVITATION_PENDING
@@ -288,6 +290,9 @@ def lifecycle_summary(user: User, *, ended: bool | None = None) -> dict:
         'date_missing': stage == STAGE_UNKNOWN,
         'account_status': account_status(user),
         'account_locked': account_locked(user),
+        # Sign-in access (Enabled / Disabled) for the directory's Account Status; never derived from employment status.
+        'account_access': account_access(user),
+        'login_disabled': user.login_disabled,
         'onboarding_stage': onboarding_stage(user),
     }
 

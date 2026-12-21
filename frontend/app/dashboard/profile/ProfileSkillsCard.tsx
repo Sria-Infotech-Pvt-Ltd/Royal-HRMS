@@ -1,7 +1,8 @@
 "use client";
 
-// My Profile → Skills & Certificates: the employee adds their skills one by one, each with its certificate if they have
-// one, and can open or remove them again. Self-service like Documents (no approval step); the server checks every file.
+// My Profile → Skills & Certificates: the employee's skills (primary ones are set by HR on the employee record). With the
+// profile self-edit permission they add skills one by one, each with its certificate if they have one, and remove them;
+// without it the list is read-only and HR keeps it up to date, as for the rest of the profile. The server checks both.
 
 import { useRef, useState, type FormEvent } from "react";
 import { useT } from "@/hooks/useI18n";
@@ -9,7 +10,12 @@ import { useMySkills } from "@/hooks/useMySkills";
 import { confirmDialog } from "@/components/DialogProvider";
 import { DOC_ACCEPT, fmtBytes } from "./_profileClientData";
 
-export default function ProfileSkillsCard() {
+interface Props {
+  /** employees.edit_own_profile: the same switch that lets someone edit the rest of their own profile. */
+  canEdit: boolean;
+}
+
+export default function ProfileSkillsCard({ canEdit }: Props) {
   const t = useT();
   const { skills, loading, error, isAdding, addError, add, removingId, removeError, remove } = useMySkills();
   const [skillName, setSkillName] = useState("");
@@ -38,6 +44,12 @@ export default function ProfileSkillsCard() {
         <span className="card-title"><i className="ti ti-certificate" />{t("Skills & Certificates")}</span>
       </div>
       <div className="card-body">
+        {!canEdit && (
+          <p style={{ fontSize: 13, color: "var(--on-variant)", margin: 0 }}>
+            {t("Your skills are kept on your employee record by HR. Ask HR to add or change them.")}
+          </p>
+        )}
+        {canEdit && <>
         <form onSubmit={handleAdd} style={{ display: "flex", flexWrap: "wrap", gap: 10, alignItems: "flex-end" }}>
           <div className="field-group" style={{ flex: "1 1 220px", margin: 0 }}>
             <label className="field-label" htmlFor="profile-skill-name">{t("Skill name")}</label>
@@ -59,6 +71,7 @@ export default function ProfileSkillsCard() {
           </button>
         </form>
         <div style={{ fontSize: 11, color: "var(--on-variant)", marginTop: 6 }}>{t("PDF, JPG or PNG, up to 5 MB.")}</div>
+        </>}
 
         {[addError, removeError, error].filter(Boolean).map(message => (
           <div key={message} className="alert alert-error" role="alert" style={{ marginTop: 10 }}>
@@ -69,14 +82,19 @@ export default function ProfileSkillsCard() {
         <div style={{ marginTop: 14, borderTop: "1px solid var(--bg-high)" }}>
           {!loading && skills.length === 0 && (
             <p style={{ fontSize: 13, color: "var(--on-variant)", margin: "12px 0 0" }}>
-              {t("No skills added yet. Add them one by one, each with its certificate if you have one.")}
+              {canEdit ? t("No skills added yet. Add them one by one, each with its certificate if you have one.") : t("No skills recorded yet.")}
             </p>
           )}
           {skills.map(skill => (
             <div key={skill.id} style={{ display: "flex", alignItems: "center", gap: 10, padding: "10px 0", borderBottom: "1px solid var(--bg-high)" }}>
               <i className={`ti ${skill.certificate_url ? "ti-certificate" : "ti-bulb"}`} style={{ color: skill.certificate_url ? "var(--success)" : "var(--on-variant)" }} />
               <div style={{ flex: 1, minWidth: 0 }}>
-                <div style={{ fontSize: 13, fontWeight: 600, color: "var(--on-bg)" }}>{skill.skill_name}</div>
+                <div style={{ fontSize: 13, fontWeight: 600, color: "var(--on-bg)" }}>
+                  {skill.skill_name}{" "}
+                  <span className={skill.is_primary ? "chip brand" : "chip"} style={{ fontSize: 10.5, marginLeft: 4 }}>
+                    {skill.is_primary ? t("Primary") : t("Secondary")}
+                  </span>
+                </div>
                 <div style={{ fontSize: 11, color: "var(--on-variant)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
                   {skill.certificate_url ? `${skill.certificate_name} · ${fmtBytes(skill.certificate_size ?? 0)}` : t("No certificate")}
                 </div>
@@ -86,12 +104,14 @@ export default function ProfileSkillsCard() {
                   <i className="ti ti-eye" />
                 </a>
               )}
-              <button
-                type="button" className="btn btn-ghost btn-sm" disabled={removingId === skill.id}
-                title={t("Remove")} aria-label={t("Remove")} onClick={() => handleRemove(skill.id, skill.skill_name)} suppressHydrationWarning
-              >
-                <i className={`ti ${removingId === skill.id ? "ti-loader-2 spin" : "ti-trash"}`} />
-              </button>
+              {canEdit && (
+                <button
+                  type="button" className="btn btn-ghost btn-sm" disabled={removingId === skill.id}
+                  title={t("Remove")} aria-label={t("Remove")} onClick={() => handleRemove(skill.id, skill.skill_name)} suppressHydrationWarning
+                >
+                  <i className={`ti ${removingId === skill.id ? "ti-loader-2 spin" : "ti-trash"}`} />
+                </button>
+              )}
             </div>
           ))}
         </div>

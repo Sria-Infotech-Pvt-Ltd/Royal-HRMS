@@ -33,8 +33,8 @@ def resend_blocked_reason(template_name: str, has_sensitive_context: bool) -> Op
         return None
     if template_name == ADMIN_RESET_TEMPLATE:
         return (
-            'This email contains a one-time password-reset link that expires. Use "Reset password" on the employee again '
-            'instead: it sends a fresh link.'
+            'This email contained a one-time password-reset link that has expired. To give the employee a new password, use '
+            '"Change Password" on the employee instead.'
         )
     if has_sensitive_context:
         return _GENERIC_SENSITIVE

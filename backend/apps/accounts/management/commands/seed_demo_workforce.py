@@ -80,8 +80,11 @@ def _ensure_payroll_setup() -> None:
     name, components = data.DEFAULT_STRUCTURE
     structure, _ = SalaryStructure.objects.get_or_create(name=name, defaults=dict(is_default=True, is_active=True))
     for order, (component, kind, percent) in enumerate(components):
+        # Special Allowance balances earnings to CTC, so the employer contributions paid out of CTC fit (services_ctc_earnings).
+        balances = component.strip().casefold() == 'special allowance'
         SalaryComponent.objects.get_or_create(structure=structure, name=component, defaults=dict(
-            component_type=kind, calculation_type=SalaryComponent.CALC_PCT_CTC, value=percent, order=order))
+            component_type=kind, calculation_type=SalaryComponent.CALC_BALANCE_CTC if balances else SalaryComponent.CALC_PCT_CTC,
+            value=0 if balances else percent, order=order))
 
 
 def _ensure_weekly_off_policy() -> WeeklyDayPolicy:

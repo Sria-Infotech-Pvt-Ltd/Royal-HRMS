@@ -1,16 +1,14 @@
 """
-Phase 7A Task A — extraction only, ZERO behavior change.
+The payroll run: selects the cycle's eligible employees, bulk-fetches their configuration and stores one payslip each.
 
-Every function here is moved verbatim out of apps/payroll/views/shared.py
-(where it used to live alongside the view classes) — same formulas, same
-bulk-fetch/cache strategy, same return shapes. apps/payroll/views/shared.py
-now imports these names back in and re-exports them (so every existing
-`from apps.payroll.views.shared import ...` — including wildcard imports —
-keeps working unchanged); nothing outside this file computes a payslip.
+Originally extracted from apps/payroll/views/shared.py (Phase 7A), which still re-exports these names.
 
-This is the baseline Phase 7A Task J's shadow-run parity checking will be
-compared against, so nothing here may diverge from the original even in
-small ways (formatting, log wording, etc. aside).
+December 2026: the payslip itself is calculated by the CTC and statutory engine (services_engine_inputs builds its
+inputs, services_payroll_engine.calculate_payslip computes it), the same code the CTC preview runs. Monthly CTC is no
+longer paid as gross: gross = monthly fixed CTC - the employer contributions the company's CTC policy includes. PF uses
+the dated statutory ceiling, statutory wages and the EPS split; every zero carries its reason in calculation_details.
+The shadow engine (services_shadow_engine, arrears and what-if) is a separate, older calculation and no longer matches
+this one.
 
 December 2026: pay no longer depends on attendance (services_payroll_method). A run is calculated from Salary Setup alone, with
 no loss of pay and the configured working days; attendance is read only to find a deactivated account's last day when no
@@ -30,14 +28,12 @@ from apps.payroll.models import (
     EmployeePayslip,
     EmployeeSalaryConfig,
     SalaryStructure,
-    SalaryComponent,
     StatutoryConfig,
     PayrollSettings,
     PayrollAdjustment,
-    BranchPayrollConfig,
     EmployeeTaxDeclaration,
+    EmployeePFSettings,
 )
-from apps.payroll.services_income_tax import estimate_monthly_tds
 from apps.accounts.models import User
 from apps.attendance.models import AttendanceRecord
 from apps.branch.models import Branch
@@ -48,6 +44,8 @@ from apps.payroll.services_payroll_status import payroll_inactive_employee_ids
 logger = logging.getLogger(__name__)
 
 
+# Kept for older importers (ECR fallback for payslips calculated before pf_wage_base was stored, the shadow run): the
+# live engine reads effective-dated ceilings from services_pf_rules instead.
 _PF_DEFAULT_RATE = Decimal('12.00')
 _PF_DEFAULT_CEILING = Decimal('15000.00')
 
@@ -62,6 +60,9 @@ _PAYSLIP_FIELDS = [
     'lop_deduction', 'pf_wage_base', 'pf_employee', 'pf_employer', 'esi_employee', 'esi_employer',
     'pt_deduction', 'lwf_employee', 'lwf_employer', 'income_tax', 'adjustments_earning',
     'adjustments_deduction', 'total_deductions', 'net_pay', 'status',
+    'vpf_employee', 'pf_eps_employer', 'pf_epf_employer', 'edli_employer', 'pf_admin_employer', 'gratuity_provision',
+    'employer_contributions_total', 'statutory_wages', 'calculation_details', 'calculation_version', 'is_outdated',
+    'outdated_reason',
 ]
 
 
@@ -108,232 +109,41 @@ def _compute_employee_payslip(
     salary_config, components, branch_config, statutory, adjustments, structure,
     lop_days=Decimal('0'), total_working_days=26, cycle_month=None,
     esi_covered_earlier_this_period=False, proration_factor=Decimal('1'),
-    is_metro=False, tax_regime='new', declared_investments=None,
+    is_metro=False, tax_regime='new', declared_investments=None, *,
+    period=None, employed_window=None, employee=None, employee_pf_settings=None, payroll_settings=None,
+    has_tax_declaration=None,
 ) -> dict:
-    """
-    Pure calculation for one employee — byte-identical formulas to the
-    original ProcessPayrollView loop body (Phase 2: only extracted into its
-    own function so process_payroll_cycle() can call it once per employee
-    against pre-fetched/cached inputs instead of querying inline).
+    """One employee's payslip fields for one period, from the calculation engine (services_ctc_breakdown /
+    services_payroll_engine): CTC policy, statutory wages, effective-dated PF/EPS, ESI, PT, LWF and TDS.
 
-    proration_factor: employed_days_in_cycle / total_days_in_cycle for a
-    mid-cycle joiner or leaver (1 for a full-cycle employee — the default,
-    and the only value this ever took before join/leave-date awareness was
-    added). Applied uniformly to every earning component's already-computed
-    amount, not threaded into the per-component calculation loop above —
-    scaling basic/hra/special_allowance/each other_earnings entry by the
-    same factor preserves their relative proportions (a CALC_PCT_BASIC
-    component computed against the full basic, then scaled by the same
-    factor as that basic, ends up correctly prorated too) while leaving the
-    calculation loop itself untouched.
+    period: (first day, last day) of the payroll period; employed_window: the days employed inside it (a mid-period
+    joiner or leaver). Callers that pass only proration_factor / cycle_month (the demo seed commands) get the calendar
+    month and an equivalent window. lop_days is accepted for older callers and ignored: pay does not depend on
+    attendance (services_payroll_method)."""
+    from apps.payroll.services_engine_inputs import build_engine_inputs, employed_window_from_factor, month_bounds
+    from apps.payroll.services_payroll_engine import PeriodExtras, calculate_payslip
 
-    tax_regime/declared_investments: this employee's real EmployeeTaxDeclaration
-    for the cycle's financial year (regime + declared 80C/80D/80CCD1B/HRA
-    amounts), resolved by the caller — see apps/payroll/services_income_tax.py
-    for the real slab computation this feeds into.
-    """
-    monthly_ctc = salary_config.monthly_ctc
-    basic = Decimal('0')
-    da_amount = Decimal('0')
-    hra = Decimal('0')
-    special_allowance = Decimal('0')
-    other_earnings = {}
-    other_earnings_total = Decimal('0')
-    other_deductions = {}
-    other_deductions_total = Decimal('0')
-    balance_components = []
-    overrides = getattr(salary_config, 'earnings_override', {}) or {}
-    old_override_keys = {
-        'basic': 'basic',
-        'dearness allowance': 'da',
-        'da': 'da',
-        'hra': 'hra',
-        'conveyance allowance': 'conv',
-        'medical allowance': 'med',
-        'leave travel allowance': 'lta',
-    }
-
-    for component in components:
-        if component.calculation_type == SalaryComponent.CALC_BALANCE_CTC:
-            balance_components.append(component)
-            continue
-        if component.calculation_type == SalaryComponent.CALC_PCT_CTC:
-            amount = monthly_ctc * component.value / 100
-        elif component.calculation_type == SalaryComponent.CALC_PCT_BASIC:
-            amount = basic * component.value / 100
-        elif component.calculation_type == SalaryComponent.CALC_PCT_BASIC_DA:
-            amount = (basic + da_amount) * component.value / 100
-        elif component.calculation_type == SalaryComponent.CALC_METRO_HRA:
-            metro_pct = Decimal('50') if is_metro else Decimal('40')
-            amount = basic * metro_pct / 100
-        else:
-            amount = component.value
-
-        name_lower = component.name.lower()
-        override_key = component.code if component.code in overrides else old_override_keys.get(name_lower)
-        reset_date = getattr(component, 'effective_from', None)
-        reset_is_effective = (
-            getattr(component, 'reset_override', False)
-            and reset_date is not None
-            and getattr(salary_config, 'effective_from', date.min) < reset_date
-        )
-        if override_key and not reset_is_effective and override_key in overrides:
-            amount = Decimal(str(overrides[override_key]))
-
-        if component.component_type == SalaryComponent.TYPE_DEDUCTION:
-            other_deductions[component.name] = float(amount)
-            other_deductions_total += amount
-        elif name_lower == 'basic':
-            basic = amount
-        elif name_lower in ('da', 'dearness allowance'):
-            da_amount = amount
-            other_earnings[component.name] = float(amount)
-            other_earnings_total += amount
-        elif name_lower == 'hra':
-            hra = amount
-        elif name_lower == 'special allowance':
-            special_allowance = amount
-        else:
-            # JSONField can't store Decimal directly — cast to float for storage,
-            # but keep the running total in Decimal to avoid binary float noise.
-            other_earnings[component.name] = float(amount)
-            other_earnings_total += amount
-
-    for component in balance_components:
-        amount = max(
-            Decimal('0'),
-            monthly_ctc - basic - hra - special_allowance - other_earnings_total,
-        )
-        if component.component_type == SalaryComponent.TYPE_DEDUCTION:
-            other_deductions[component.name] = float(amount)
-            other_deductions_total += amount
-        elif component.name.lower() == 'special allowance':
-            special_allowance = amount
-        else:
-            other_earnings[component.name] = float(amount)
-            other_earnings_total += amount
-
-    # The company's salary limit for statutory deductions is judged on the employee's full-month salary, before a
-    # mid-cycle join or exit and before LOP, so a part month never moves them across it.
-    full_month_gross = basic + hra + special_allowance + other_earnings_total
-    deduction_free = bool(statutory) and statutory.is_deduction_free(full_month_gross)
-
-    if proration_factor != Decimal('1'):
-        basic = basic * proration_factor
-        hra = hra * proration_factor
-        special_allowance = special_allowance * proration_factor
-        other_earnings = {name: float(Decimal(str(v)) * proration_factor) for name, v in other_earnings.items()}
-        other_earnings_total = other_earnings_total * proration_factor
-        other_deductions = {name: float(Decimal(str(v)) * proration_factor) for name, v in other_deductions.items()}
-        other_deductions_total = other_deductions_total * proration_factor
-
-    gross = basic + hra + special_allowance + other_earnings_total
-
-    # LOP deduction. Payroll passes lop_days=0 (pay does not depend on attendance); the formula stays for recomputing historical
-    # payslips from their own stored lop_days (arrears, what-if, shadow run).
-    lop_deduction = (gross / total_working_days) * lop_days if total_working_days else Decimal('0')
-
-    # PF: use branch config if present, else statutory defaults (12%/12%, Rs.15,000 ceiling)
-    pf_applicable = (branch_config.pf_applicable if branch_config is not None else True) and not deduction_free
-    pf_employee = Decimal('0')
-    pf_employer = Decimal('0')
-    pf_wage_base = Decimal('0')
-    if pf_applicable:
-        pf_ceiling  = branch_config.pf_wage_ceiling   if branch_config else _PF_DEFAULT_CEILING
-        pf_emp_rate = branch_config.pf_employee_rate   if branch_config else _PF_DEFAULT_RATE
-        pf_er_rate  = branch_config.pf_employer_rate   if branch_config else _PF_DEFAULT_RATE
-        pf_wage_basis = (
-            branch_config.pf_wage_basis if branch_config else BranchPayrollConfig.PF_WAGE_BASIC_ONLY
-        )
-        # 'basic_only' (default) preserves this branch's existing behavior.
-        # 'basic_plus_allowances' follows the 2019 EPFO ruling (and
-        # Razorpay's documented PF calculation): PF wages = Gross - HRA,
-        # i.e. every allowance except HRA counts, not just basic. Opt-in
-        # per branch via BranchPayrollConfig.pf_wage_basis — see that
-        # field's help_text for why this isn't just silently switched over.
-        if pf_wage_basis == BranchPayrollConfig.PF_WAGE_BASIC_PLUS_ALLOWANCES:
-            uncapped_pf_wage = basic + special_allowance + other_earnings_total
-        else:
-            uncapped_pf_wage = basic
-        pf_wage_base = min(uncapped_pf_wage, pf_ceiling)
-        pf_employee = pf_wage_base * pf_emp_rate / 100
-        pf_employer = pf_wage_base * pf_er_rate  / 100
-
-    # ESI, PT, LWF: from the branch's state statutory config
-    esi_employee = Decimal('0')
-    esi_employer = Decimal('0')
-    # Coverage doesn't lapse the instant gross crosses the ceiling in a
-    # single month — once ESI-covered, an employee stays covered for the
-    # rest of the current contribution period (Apr-Sep / Oct-Mar), per
-    # ESIC rules. esi_covered_earlier_this_period is bulk-checked by the
-    # caller against prior payslips this period (see _run_payroll_processing).
-    if statutory and statutory.esi_applicable and not deduction_free and (
-        gross <= statutory.esi_wage_ceiling or esi_covered_earlier_this_period
-    ):
-        esi_employer = gross * statutory.esi_employer_rate / 100
-        # An employee averaging at or below statutory.esi_daily_wage_exemption_threshold (176 rupees a day unless an admin changed
-        # it) is exempt from their OWN share; the employer's share is still due regardless. This is a deliberate asymmetric
-        # exemption, not a skip of both sides.
-        days_paid = max(Decimal('1'), Decimal(total_working_days) - lop_days)
-        daily_wage = gross / days_paid
-        if daily_wage > statutory.esi_daily_wage_exemption_threshold:
-            esi_employee = gross * statutory.esi_employee_rate / 100
-
-    # PT
-    pt = Decimal(str(statutory.compute_pt(gross))) if statutory and not deduction_free else Decimal('0')
-
-    # LWF — only charged in the state's configured due cycle(s); see _lwf_due_this_cycle().
-    lwf_due = not deduction_free and _lwf_due_this_cycle(statutory, cycle_month)
-    lwf_employee = statutory.lwf_employee_amount if lwf_due else Decimal('0')
-    lwf_employer = statutory.lwf_employer_amount if lwf_due else Decimal('0')
-
-    adj_earning = sum(
-        (a.amount for a in adjustments if a.type in (PayrollAdjustment.ADDITION, PayrollAdjustment.ARREAR)),
-        Decimal('0'),
+    if period is None:
+        today = date.today()
+        period = month_bounds(date(today.year, cycle_month, 1) if cycle_month else today)
+    if employed_window is None:
+        employed_window = employed_window_from_factor(period[0], period[1], Decimal(proration_factor))
+    if payroll_settings is None:
+        payroll_settings = PayrollSettings.objects.first()
+    inputs, pf_meta = build_engine_inputs(
+        salary_config=salary_config, components=components, branch_config=branch_config, statutory=statutory,
+        payroll_settings=payroll_settings, period_start=period[0], period_end=period[1],
+        employed_start=employed_window[0], employed_end=employed_window[1], employee=employee,
+        employee_pf_settings=employee_pf_settings, is_metro=is_metro,
+        esi_covered_earlier=esi_covered_earlier_this_period, total_working_days=total_working_days,
     )
-    adj_deduction = sum(
-        (a.amount for a in adjustments if a.type == PayrollAdjustment.DEDUCTION),
-        Decimal('0'),
+    extras = PeriodExtras(
+        cycle_month=cycle_month, adjustments=list(adjustments), tax_regime=tax_regime,
+        declared_investments=declared_investments,
+        has_tax_declaration=bool(declared_investments) if has_tax_declaration is None else has_tax_declaration,
+        pf_meta=pf_meta,
     )
-
-    income_tax = estimate_monthly_tds(gross, tax_regime, declared_investments)
-
-    total_deductions = (
-        lop_deduction + pf_employee + esi_employee + pt + lwf_employee + income_tax
-        + other_deductions_total + adj_deduction
-    )
-    net_pay = gross + adj_earning - total_deductions
-
-    return {
-        'salary_structure':      structure,
-        'annual_ctc':            salary_config.annual_ctc,
-        'monthly_ctc':           monthly_ctc,
-        'basic':                 basic,
-        'hra':                   hra,
-        'special_allowance':     special_allowance,
-        'other_earnings':        other_earnings,
-        'other_deductions':      other_deductions,
-        'reimbursements':        Decimal('0'),  # populated in wizard reimbursements step
-        'bonus':                 Decimal('0'),  # populated in wizard bonuses step
-        'gross_earnings':        gross,
-        'total_working_days':    total_working_days,
-        'lop_days':              lop_days,
-        'lop_deduction':         lop_deduction,
-        'pf_wage_base':          pf_wage_base,
-        'pf_employee':           pf_employee,
-        'pf_employer':           pf_employer,
-        'esi_employee':          esi_employee,
-        'esi_employer':          esi_employer,
-        'pt_deduction':          pt,
-        'lwf_employee':          lwf_employee,
-        'lwf_employer':          lwf_employer,
-        'income_tax':            income_tax,
-        'adjustments_earning':   adj_earning,
-        'adjustments_deduction': adj_deduction,
-        'total_deductions':      total_deductions,
-        'net_pay':               net_pay,
-        'status':                EmployeePayslip.STATUS_DRAFT,
-    }
+    return calculate_payslip(inputs, extras, structure=structure, annual_ctc=salary_config.annual_ctc)
 
 
 def process_payroll_cycle(cycle: PayrollCycle, selected_employee_codes=None) -> dict:
@@ -548,7 +358,7 @@ def _run_payroll_processing(cycle: PayrollCycle, selected_employee_codes=None) -
     if selected_employee_codes is not None:
         employees_qs = employees_qs.filter(employee_id__in=selected_employee_codes)
 
-    employees = list(employees_qs)
+    employees = list(employees_qs.select_related('profile'))
     employee_ids = [e.id for e in employees]
 
     # ── Bulk fetch: latest active salary config per employee ───────────────
@@ -573,6 +383,12 @@ def _run_payroll_processing(cycle: PayrollCycle, selected_employee_codes=None) -
         b.branch_name: b
         for b in Branch.objects.filter(branch_name__in=branch_names)
                                 .select_related('state', 'payroll_config__salary_structure')
+                                .prefetch_related('payroll_config__revisions')
+    }
+
+    # ── Bulk fetch: employee PF settings (membership, EPS, higher wages, VPF) and profiles (date of birth, PF cover) ──
+    pf_settings_by_employee = {
+        row.employee_id: row for row in EmployeePFSettings.objects.filter(employee_id__in=employee_ids)
     }
 
     # ── Bulk fetch: this month's one-time adjustments for all employees ────
@@ -615,7 +431,7 @@ def _run_payroll_processing(cycle: PayrollCycle, selected_employee_codes=None) -
     # That is the only use of dates here: pay does not depend on attendance, so there is no loss of pay and every employee has
     # the configured working days (services_payroll_method).
     last_working_day_by_emp = _approved_last_working_days(employee_ids)
-    _window_by_emp, proration_factor_by_emp = _proration_windows(
+    window_by_emp, proration_factor_by_emp = _proration_windows(
         employees, cycle, _leaver_attendance_dates(cycle, employees, last_working_day_by_emp), last_working_day_by_emp,
     )
 
@@ -683,7 +499,6 @@ def _run_payroll_processing(cycle: PayrollCycle, selected_employee_codes=None) -
         tax_declaration = tax_declaration_by_employee.get(employee.id)
         computed[employee.id] = _compute_employee_payslip(
             salary_config, components, branch_config, statutory, adjustments, structure,
-            lop_days=Decimal('0'),
             total_working_days=default_working_days,
             cycle_month=cycle.cycle_start.month,
             esi_covered_earlier_this_period=employee.id in esi_covered_earlier_ids,
@@ -691,6 +506,12 @@ def _run_payroll_processing(cycle: PayrollCycle, selected_employee_codes=None) -
             is_metro=branch_obj.is_metro if branch_obj else False,
             tax_regime=tax_declaration.tax_regime if tax_declaration else EmployeeTaxDeclaration.REGIME_NEW,
             declared_investments=tax_declaration.declared_investments if tax_declaration else None,
+            period=(cycle.cycle_start, cycle.cycle_end),
+            employed_window=window_by_emp.get(employee.id, (cycle.cycle_start, cycle.cycle_end)),
+            employee=employee,
+            employee_pf_settings=pf_settings_by_employee.get(employee.id),
+            payroll_settings=payroll_settings,
+            has_tax_declaration=tax_declaration is not None,
         )
 
     # ── Write phase: bulk_create + bulk_update instead of update_or_create per employee ──

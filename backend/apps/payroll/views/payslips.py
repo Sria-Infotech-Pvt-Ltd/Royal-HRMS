@@ -24,6 +24,9 @@ from apps.payroll.services_payslip_email import NOT_DISPATCHED, cycle_email_repo
 from apps.payroll.views.shared import _is_admin
 from apps.payroll.views.employee_salary import _resolve_employee
 
+from apps.payroll.services_payroll_validation import cycle_calculation_issues
+from apps.payroll.services_payslip_totals import cycle_totals, recompute_totals
+
 logger = logging.getLogger(__name__)
 
 
@@ -96,7 +99,26 @@ class CyclePayslipListView(APIView):
         # Whether dispatch emails the payslips right now (PAYSLIP_EMAIL_ENABLED): the step words its confirmation and offers
         # "Resend emails" accordingly.
         data['payslip_emails_enabled'] = payslip_emails_enabled()
+        # Totals of the whole cycle (not this page), for the Earnings & Deductions summary cards.
+        data['totals'] = cycle_totals(cycle)
         return success('Payslips retrieved.', data)
+
+
+class CycleCalculationIssuesView(APIView):
+    """GET the backend validation of a calculated cycle (services_payroll_validation): blocking errors and warnings over
+    every payslip, for the Validation step. Dispatch applies the same check."""
+
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request, cycle_pk):
+        if not _has_perm(request.user, 'payroll.view'):
+            return error('Only payroll administrators can view payroll validation.', http_status=403)
+        cycle = get_object_or_404(PayrollCycle, pk=cycle_pk)
+        if not _is_admin(request.user):
+            branch_obj = _resolve_user_branch(request.user)
+            if branch_obj is None or cycle.branch_id != branch_obj.id:
+                return error('Payroll cycle not found.', http_status=404)
+        return success('Payroll validation retrieved.', cycle_calculation_issues(cycle))
 
 
 class PayslipDetailView(APIView):
@@ -235,19 +257,8 @@ class UpdatePayslipReimbBonusView(APIView):
             payslip.lop_deduction = per_day * payslip.lop_days
             updated_fields.extend(['lop_days', 'lop_deduction'])
 
-        payslip.gross_earnings = (
-            payslip.basic + payslip.hra + payslip.special_allowance
-            + other_earnings_total
-            + payslip.reimbursements + payslip.bonus
-            + payslip.adjustments_earning
-        )
-        payslip.total_deductions = (
-            payslip.lop_deduction + payslip.pf_employee
-            + payslip.esi_employee + payslip.pt_deduction + payslip.lwf_employee
-            + payslip.income_tax + payslip.adjustments_deduction
-        )
-        payslip.net_pay = payslip.gross_earnings - payslip.total_deductions
-        updated_fields.extend(['gross_earnings', 'total_deductions', 'net_pay'])
+        # Same totals as the calculation engine (VPF and structure deductions included, one-time additions added to net).
+        updated_fields.extend(recompute_totals(payslip))
 
         payslip.save(update_fields=list(set(updated_fields)))
         logger.info('Payslip %s reimb/bonus updated by %s', pk, request.user.email)

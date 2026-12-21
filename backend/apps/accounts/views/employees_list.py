@@ -146,12 +146,19 @@ def _with_edit_draft_flag(viewer, rows: list[dict]) -> list[dict]:
 
 
 def _apply_lifecycle_filters(request, qs):
-    """Narrow `qs` by ?employment_stage=, ?account_status= and ?onboarding_stage=. Returns the queryset, or an error string."""
+    """Narrow `qs` by ?employment_stage=, ?account_status=, ?account_access= and ?onboarding_stage=. Returns the queryset, or an
+    error string. Applied before paging, alongside search, department, location, employee type and status."""
+    from apps.accounts import services_account_access as access
     from apps.accounts import services_lifecycle_status as lifecycle
 
     stage = request.query_params.get('employment_stage', '').strip()
     account = request.query_params.get('account_status', '').strip()
     onboarding = request.query_params.get('onboarding_stage', '').strip()
+    sign_in = request.query_params.get('account_access', '').strip()
+    if sign_in:
+        if sign_in not in access.ACCESS_VALUES:
+            return 'account_access must be one of: ' + ', '.join(access.ACCESS_VALUES) + '.'
+        qs = qs.filter(access.account_access_q(sign_in))
     if stage:
         if stage not in lifecycle.STAGES:
             return 'employment_stage must be one of: ' + ', '.join(lifecycle.STAGES) + '.'
@@ -780,8 +787,8 @@ class EmployeeStatsView(APIView):
 
 # Filters worth recording on an export; anything else the client sends is ignored, so the log stays small and holds no free text.
 _EXPORT_FILTER_KEYS = frozenset({
-    'search', 'branch', 'department', 'status', 'employee_type', 'employment_stage', 'account_status', 'onboarding_stage',
-    'reporting_manager_id', 'hr_id',
+    'search', 'branch', 'department', 'status', 'employee_type', 'employment_stage', 'account_status', 'account_access',
+    'onboarding_stage', 'reporting_manager_id', 'hr_id',
 })
 # A search can be a name or an email (personal data): the log says one was used, not what it was.
 _EXPORT_FREE_TEXT_FILTERS = frozenset({'search'})

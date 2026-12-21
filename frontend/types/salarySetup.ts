@@ -7,6 +7,8 @@ export type SalarySetupFilter = "all" | "configured" | "missing" | "ready" | "bl
 export interface SalarySetupRecord {
   id: string;
   annual_ctc: string;
+  /** Part of annual_ctc paid as variable pay (not spread into monthly pay). */
+  annual_variable_pay: string;
   monthly_ctc: string;
   effective_from: string;
   salary_structure: string | null;
@@ -32,6 +34,7 @@ export interface SalarySetupRow {
 
 export interface SalaryValues {
   annual_ctc: string;
+  annual_variable_pay: string;
   effective_from: string;
   salary_structure: string | null;
 }
@@ -64,4 +67,6 @@ export interface SalarySetupSummary {
   blocked_by: { no_salary_record: number; no_salary_structure: number; no_bank_details: number };
   /** What "payroll ready" requires, in plain words. */
   requirements: string[];
+  /** Branch names of the employees the user may see: the options of the branch filter (not narrowed by it). */
+  branches: string[];
 }

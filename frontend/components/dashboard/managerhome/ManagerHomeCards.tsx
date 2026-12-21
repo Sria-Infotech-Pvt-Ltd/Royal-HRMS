@@ -1,9 +1,11 @@
 "use client";
 
 import styles from "@/components/dashboard/hrhome/hrHome.module.css";
-import { countOrDash, relativeTime } from "@/lib/hrHome";
+import { relativeTime } from "@/lib/hrHome";
 import { donutArcs, totalTeamPending, type TeamApprovalRow, type TeamBreakdown } from "@/lib/managerHome";
 import { KIND_LABELS } from "@/lib/approvalOverview";
+import { buildApprovalsLink } from "@/lib/approvalLink";
+import type { RouteOpener } from "@/lib/routeAccess";
 import type { ApprovalKind } from "@/app/dashboard/approvals/_data";
 import type { ManagerActivityEntry } from "@/types/managerDashboard";
 import { useT } from "@/hooks/useI18n";
@@ -14,10 +16,12 @@ interface OverviewProps {
   breakdown: TeamBreakdown;
   isLoading: boolean;
   onOpenTeam: (() => void) | null;
+  openRoute: RouteOpener;
 }
 
-/** Today's team split, from each direct report's attendance status. WFH has no figure: the attendance status does not carry it. */
-export function TeamOverviewCard({ breakdown, isLoading, onOpenTeam }: OverviewProps) {
+/** Today's team split, from each direct report's attendance status. Each legend row opens the Attendance page filtered to that
+    status (it lists only this manager's team), when the manager may open that page. */
+export function TeamOverviewCard({ breakdown, isLoading, onOpenTeam, openRoute }: OverviewProps) {
   const t = useT();
   const arcs = donutArcs(breakdown, RADIUS);
   return (
@@ -42,12 +46,18 @@ export function TeamOverviewCard({ breakdown, isLoading, onOpenTeam }: OverviewP
             </div>
           </div>
           <div className={styles.legend}>
-            {arcs.map(arc => (
-              <div key={arc.key} className={styles.legendRow}>
-                <span><span className={styles.legendDot} style={{ background: arc.color }} />{t(arc.label)}</span>
-                <span className={styles.legendValue}>{countOrDash(arc.value)}</span>
-              </div>
-            ))}
+            {arcs.map(arc => {
+              const open = arc.href ? openRoute(arc.href) : undefined;
+              const body = (
+                <>
+                  <span><span className={styles.legendDot} style={{ background: arc.color }} />{t(arc.label)}</span>
+                  <span className={styles.legendValue}>{arc.value}</span>
+                </>
+              );
+              return open
+                ? <button key={arc.key} type="button" className={`${styles.legendRow} ${styles.legendLink}`} onClick={open}>{body}</button>
+                : <div key={arc.key} className={styles.legendRow}>{body}</div>;
+            })}
           </div>
         </div>
       )}
@@ -62,11 +72,13 @@ const ROW_ICONS: Record<string, string> = {
 interface ApprovalsProps {
   rows: TeamApprovalRow[];
   isLoading: boolean;
-  // null when the manager may not open the Approvals page — that page would bounce them back to their workspace.
-  onOpen: (() => void) | null;
+  // Undefined when the manager may not open the Approvals page — that page would bounce them back to their workspace.
+  onOpen?: () => void;
+  openRoute: RouteOpener;
 }
 
-export function PendingTeamApprovalsCard({ rows, isLoading, onOpen }: ApprovalsProps) {
+/** Each row opens Team Approvals on its own workflow, showing what is pending. */
+export function PendingTeamApprovalsCard({ rows, isLoading, onOpen, openRoute }: ApprovalsProps) {
   const t = useT();
   return (
     <section className={styles.card}>
@@ -76,18 +88,21 @@ export function PendingTeamApprovalsCard({ rows, isLoading, onOpen }: ApprovalsP
       </div>
       {isLoading && <div className={styles.emptyFill}>{t("Loading…")}</div>}
       {!isLoading && rows.length === 0 && <div className={styles.emptyFill}>{t("No approval workflows are assigned to you.")}</div>}
-      {!isLoading && rows.map(row => (
-        <button key={row.key} type="button" className={styles.row} onClick={onOpen ?? undefined} disabled={!onOpen}>
-          <span className={styles.rowLeft}>
-            <span className={styles.rowIcon}><i className={`ti ${ROW_ICONS[row.key] ?? "ti-file"}`} /></span>
-            <span>
-              <div className={styles.rowLabel}>{t(row.label)}</div>
-              <div className={styles.rowSub}>{t(row.sub)}</div>
+      {!isLoading && rows.map(row => {
+        const open = openRoute(row.href);
+        return (
+          <button key={row.key} type="button" className={styles.row} onClick={open} disabled={!open}>
+            <span className={styles.rowLeft}>
+              <span className={styles.rowIcon}><i className={`ti ${ROW_ICONS[row.key] ?? "ti-file"}`} /></span>
+              <span>
+                <div className={styles.rowLabel}>{t(row.label)}</div>
+                <div className={styles.rowSub}>{t(row.sub)}</div>
+              </span>
             </span>
-          </span>
-          <span className={`${styles.badge} ${row.count === 0 ? styles.badgeZero : styles.badgeWarn}`}>{row.count}</span>
-        </button>
-      ))}
+            <span className={`${styles.badge} ${row.count === 0 ? styles.badgeZero : styles.badgeWarn}`}>{row.count}</span>
+          </button>
+        );
+      })}
     </section>
   );
 }
@@ -124,12 +139,16 @@ export function RecentTeamActivityCard({ activity, now, isLoading }: ActivityPro
 interface MonthProps {
   counts: Record<ApprovalKind, number>;
   kinds: ApprovalKind[];
+  /** YYYY-MM of "this month"; null before the viewer's clock is read (the link then covers every month). */
+  month: string | null;
+  openRoute: RouteOpener;
 }
 
 const TONES = [styles.stageViolet, styles.stageBlue, styles.stageAmber, styles.stageGreen, styles.stageOrange];
 
-/** Requests submitted this month that are still waiting on this manager (the lists only hold what is waiting for them). */
-export function TeamRequestsMonthCard({ counts, kinds }: MonthProps) {
+/** Requests submitted this month that are still waiting on this manager (the lists only hold what is waiting for them). Each
+    workflow opens Team Approvals filtered to its pending requests submitted this month. */
+export function TeamRequestsMonthCard({ counts, kinds, month, openRoute }: MonthProps) {
   const t = useT();
   return (
     <section className={styles.card}>
@@ -138,12 +157,19 @@ export function TeamRequestsMonthCard({ counts, kinds }: MonthProps) {
       </div>
       <p style={{ margin: "0 0 10px", fontSize: 12, color: "var(--on-variant)" }}>{t("Submitted this month and still waiting for your decision.")}</p>
       {kinds.length === 0 && <div className={styles.emptyFill}>{t("No approval workflows are assigned to you.")}</div>}
-      {kinds.map((kind, index) => (
-        <div key={kind} className={`${styles.stage} ${TONES[index % TONES.length]}`}>
-          <span>{t(KIND_LABELS[kind])}</span>
-          <span className={styles.stageValue}>{counts[kind]}</span>
-        </div>
-      ))}
+      {kinds.map((kind, index) => {
+        const open = openRoute(buildApprovalsLink({ type: kind, status: "pending", month }));
+        const tone = TONES[index % TONES.length];
+        const body = (
+          <>
+            <span>{t(KIND_LABELS[kind])}</span>
+            <span className={styles.stageValue}>{counts[kind]}</span>
+          </>
+        );
+        return open
+          ? <button key={kind} type="button" className={`${styles.stage} ${tone} ${styles.stageLink}`} onClick={open}>{body}</button>
+          : <div key={kind} className={`${styles.stage} ${tone}`}>{body}</div>;
+      })}
     </section>
   );
 }

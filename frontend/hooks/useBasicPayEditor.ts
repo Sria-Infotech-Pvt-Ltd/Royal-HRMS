@@ -9,15 +9,9 @@ import { tr } from "@/lib/i18n/tr";
 import { useEffect, useMemo, useState } from "react";
 import clientApi from "@/lib/clientApi";
 import { API } from "@/lib/api/endpoints";
-import {
-  annualCtcToSave,
-  buildPay,
-  DEFAULT_VISIBLE_PAY_LINE_CODES,
-  isMetro,
-  professionalTaxState,
-  type EarningOverrides,
-  type OverrideKey,
-} from "@/lib/payBreakup";
+import { DEFAULT_VISIBLE_PAY_LINE_CODES, type EarningOverrides, type OverrideKey } from "@/lib/payBreakup";
+import { breakupFromEngine, EMPTY_BREAKUP } from "@/lib/payBreakupFromEngine";
+import { useCtcPreview } from "@/hooks/useCtcPreview";
 import { formatDateSlash } from "@/lib/formatDate";
 import { useFetch } from "@/hooks/useFetch";
 import { useToast } from "@/components/ToastProvider";
@@ -147,27 +141,20 @@ export function useBasicPayEditor(employee: EmployeeLike, onSaved: () => void) {
     }
     return fresh;
   }, [overrides, structureComponents, current]);
+  // The breakup is the backend payroll engine's (the same calculation as the payroll run), never worked out here. Updating
+  // the record in force keeps its variable pay; a new record starts without any.
+  const engine = useCtcPreview({
+    employeeId: employee.id, annualCtc, effectiveFrom, structureId: salaryStructureId, overrides: effectiveOverrides,
+    annualVariablePay: current && current.effective_from === effectiveFrom ? String(current.annual_variable_pay ?? "0") : "0",
+  });
   const breakup = useMemo(
-    () => buildPay(ctcNumber > 0 ? Math.round(ctcNumber / 12) : 0, {
-      basicPercent,
-      isMetroLocation: isMetro(location),
-      professionalTaxState: professionalTaxState(location),
-      overrides: effectiveOverrides,
-      // Always the structure's own components: with none, nothing is invented from a fixed legacy list.
-      components: structureComponents ?? [],
-    }),
-    [ctcNumber, basicPercent, location, effectiveOverrides, structureComponents],
+    () => (engine.preview ? breakupFromEngine(engine.preview, structureComponents ?? []) : EMPTY_BREAKUP),
+    [engine.preview, structureComponents],
   );
-  // The breakup rounds each component to a whole monthly rupee, so re-summing
-  // and ×12'ing it drifts from the entered amount whenever annual CTC isn't
-  // evenly divisible by 12 (400000 -> 399996). With no overrides, the
-  // breakup is purely a cosmetic display of how the typed CTC splits up, so
-  // the literal typed value is what should actually be saved. Overrides are
-  // the one case where the real total genuinely can differ from what was
-  // typed (an admin explicitly changed a component's amount), so only then
-  // is the resummed breakup the correct annual figure.
+  // An override changes how the CTC is split, never the CTC: the balancing component absorbs it (or the engine reports
+  // the structure over-allocated). So the CTC typed is the CTC saved.
   const hasOverrides = Object.keys(effectiveOverrides).length > 0;
-  const annualCostToCompany = annualCtcToSave(ctcNumber, breakup.monthlyCtc, hasOverrides);
+  const annualCostToCompany = ctcNumber > 0 ? Math.round(ctcNumber) : 0;
   const variance = current ? annualCostToCompany - Math.round(Number(current.annual_ctc)) : 0;
   const visiblePayLineCodes = payrollSettings.data?.basic_pay_visible_lines ?? DEFAULT_VISIBLE_PAY_LINE_CODES;
 
@@ -225,6 +212,8 @@ export function useBasicPayEditor(employee: EmployeeLike, onSaved: () => void) {
       setSalaryStructure: changeSalaryStructure,
     },
     breakup, annualCostToCompany, variance, hasOverrides, visiblePayLineCodes,
+    breakupLoading: engine.loading, breakupError: engine.error,
+    breakupIssues: engine.preview?.issues ?? [],
     setOverride, resetOverrides: () => setOverrides({}),
     delimitNote, delimitIsError: startsBeforeCurrent, formError, saving, save,
   };

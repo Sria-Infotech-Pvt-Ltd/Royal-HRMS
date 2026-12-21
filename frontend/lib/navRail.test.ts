@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { ALL_NAV, buildNav, isSection, type NavItem } from "./navConfig";
-import { activeRailGroupId, RAIL_SECTIONS, railGroups, workspaceRailItems } from "./navRail";
+import { activeRailGroupId, RAIL_SECTIONS, railGroups, railItemsWithRoleHomes, railLogoPath, workspaceRailItems } from "./navRail";
 
 const page = (id: string, extra: Partial<NavItem> = {}): NavItem => ({ id, icon: "ti-x", label: id, path: `/dashboard/${id}`, permission: null, ...extra });
 const pagesOf = (permissions: string[]) => buildNav(permissions).filter((entry): entry is NavItem => !isSection(entry));
@@ -56,5 +56,44 @@ describe("rail labels", () => {
     for (const [code, messages] of Object.entries(MESSAGES)) {
       expect(RAIL_SECTIONS.map(section => section.label).filter(label => !(label in messages)), code).toEqual([]);
     }
+  });
+});
+
+describe("railItemsWithRoleHomes", () => {
+  const HR = { hasHrDashboard: true, isTeamManager: false, isSuperuser: false };
+  const MANAGER = { hasHrDashboard: false, isTeamManager: true, isSuperuser: false };
+  const homeOf = (items: NavItem[]) => railGroups(items).find(group => group.id === "home")?.items.map(item => item.id);
+  const groupIds = (items: NavItem[]) => railGroups(items).map(group => group.id);
+
+  it("gives HR no Home section (the logo opens the HR Dashboard) and keeps My Workspace under Me", () => {
+    const items = railItemsWithRoleHomes(pagesOf(["employees.view"]), HR);
+    expect(groupIds(items)).not.toContain("home");
+    expect(items.map(item => item.id)).not.toContain("hr-dashboard");
+    expect(groupIds(railItemsWithRoleHomes(workspaceRailItems(pagesOf(["employees.view"])), HR))).not.toContain("home");
+    expect(railGroups(items).find(group => group.id === "me")?.items.map(item => item.id)).toContain("ess");
+  });
+
+  it("gives a team manager no Home section and no Manager Dashboard entry: the logo and the profile menu open it", () => {
+    const items = railItemsWithRoleHomes(pagesOf(["employees.view"]), MANAGER);
+    expect(groupIds(items)).not.toContain("home");
+    expect(items.map(item => item.id)).not.toContain("team-dashboard");
+    // Team keeps the manager's other pages (Performance opens directly when it is the only one).
+    const teamWithReviews = railItemsWithRoleHomes(pagesOf(["employees.view", "performance.review_team"]), MANAGER);
+    expect(railGroups(teamWithReviews).find(group => group.id === "team")?.items.map(item => item.id)).toEqual(["performance"]);
+  });
+
+  it("keeps a superuser's Dashboard (the Workforce dashboard) and an ordinary employee's rail as they were", () => {
+    expect(homeOf(railItemsWithRoleHomes(pagesOf(["employees.view"]), { hasHrDashboard: true, isTeamManager: true, isSuperuser: true })))
+      .toEqual(["dashboard"]);
+    const employee = { hasHrDashboard: false, isTeamManager: false, isSuperuser: false };
+    expect(railItemsWithRoleHomes(pagesOf([]), employee)).toEqual(pagesOf([]));
+  });
+});
+
+describe("railLogoPath", () => {
+  it("opens the HR Dashboard for HR, and /dashboard (each person's own home) for everyone else", () => {
+    expect(railLogoPath({ hasHrDashboard: true, isSuperuser: false })).toBe("/dashboard/hr");
+    expect(railLogoPath({ hasHrDashboard: true, isSuperuser: true })).toBe("/dashboard");
+    expect(railLogoPath({ hasHrDashboard: false, isSuperuser: false })).toBe("/dashboard");
   });
 });

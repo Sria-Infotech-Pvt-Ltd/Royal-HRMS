@@ -48,14 +48,20 @@ _SESSION_CUTOFF_TTL_SECONDS = 15 * 60 + 60   # the access-token lifetime plus a 
 
 
 def end_sessions_now(user_ids) -> int:
-    """force_relogin, and also refuse the users' already-issued access tokens from this second on. Returns sessions ended."""
+    """force_relogin, and also refuse the users' already-issued access tokens from this second on. Returns sessions ended.
+
+    The moment is also stored on the user row (User.sessions_revoked_at), and every access token, refresh and socket checks it
+    (services_account_access.token_refusal). Blacklisting alone misses a refresh token that has rotated, because only the
+    first one of a sign-in is registered, and the cache cutoff alone lapses with the cache; the row covers both."""
     import time
+    from datetime import datetime, timezone as dt_timezone
 
     from django.core.cache import cache
 
     ids = list(user_ids)
     ended = force_relogin(ids)
     now = int(time.time())
+    User.objects.filter(pk__in=ids).update(sessions_revoked_at=datetime.fromtimestamp(now, tz=dt_timezone.utc))
     cache.set_many({_SESSION_CUTOFF_KEY.format(user_id): now for user_id in ids}, timeout=_SESSION_CUTOFF_TTL_SECONDS)
     return ended
 

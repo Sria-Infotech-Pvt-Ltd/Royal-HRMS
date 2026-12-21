@@ -68,3 +68,27 @@ describe("display helpers", () => {
     expect(countOrDash(12)).toBe("12");
   });
 });
+
+describe("pending request links", () => {
+  const hrefOf = (rows: ReturnType<typeof pendingRequestRows>, key: string) => rows.find(row => row.key === key)?.href;
+
+  it("opens each workflow's own Approvals tab, filtered to pending", () => {
+    const rows = pendingRequestRows({ team: TEAM, face: 3 });
+    expect(hrefOf(rows, "face")).toBe("/dashboard/approvals?section=face_registration");
+    expect(hrefOf(rows, "leave")).toBe("/dashboard/approvals?section=approvals&type=leave&status=pending");
+    expect(hrefOf(rows, "wfh")).toBe("/dashboard/approvals?section=approvals&type=wfh&status=pending");
+    expect(hrefOf(rows, "expense")).toBe("/dashboard/approvals?section=approvals&type=expense&status=pending");
+  });
+
+  it("opens Other Requests on the one workflow with requests waiting, or every pending request when both have some", () => {
+    expect(hrefOf(pendingRequestRows({ team: TEAM, face: null }), "other")).toBe("/dashboard/approvals?section=approvals&status=pending");
+    const onlySeparations: KindCount[] = [
+      { kind: "attendance_correction", pending: 0, needsMyAction: 0 }, { kind: "separation", pending: 2, needsMyAction: 1 },
+    ];
+    expect(hrefOf(pendingRequestRows({ team: onlySeparations, face: null }), "other"))
+      .toBe("/dashboard/approvals?section=approvals&type=separation&status=pending");
+    const onlyCorrectionWorkflow: KindCount[] = [{ kind: "attendance_correction", pending: 0, needsMyAction: 0 }];
+    expect(hrefOf(pendingRequestRows({ team: onlyCorrectionWorkflow, face: null }), "other"))
+      .toBe("/dashboard/approvals?section=approvals&type=attendance_correction&status=pending");
+  });
+});

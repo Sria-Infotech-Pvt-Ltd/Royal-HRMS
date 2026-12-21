@@ -267,7 +267,7 @@ class Command(BaseCommand):
                                  calculation_type=SalaryComponent.CALC_PCT_CTC, value=Decimal('20'), order=1),
                 SalaryComponent(structure=structure, name='Special Allowance',
                                  component_type=SalaryComponent.TYPE_ALLOWANCE,
-                                 calculation_type=SalaryComponent.CALC_PCT_CTC, value=Decimal('40'), order=2),
+                                 calculation_type=SalaryComponent.CALC_BALANCE_CTC, value=Decimal('0'), order=2),
             ])
         self.stdout.write(f'Salary structure "{structure.name}": {"created" if struct_created else "existing"} '
                            f'with {structure.components.count()} components.')

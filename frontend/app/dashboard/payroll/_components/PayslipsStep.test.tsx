@@ -33,6 +33,10 @@ function payslip(id: string, name: string, status: EmployeePayslip["status"], em
     sent_at: status === "draft" ? null : "2026-12-11T07:58:00Z", query_deadline: status === "draft" ? null : "2026-12-12T07:58:00Z",
     paid_at: null, open_query_count: 0, created_at: "2026-12-11T07:00:00Z", updated_at: "2026-12-11T07:58:00Z",
     email_status: emailStatus, email_error: "", email_attempted_at: null,
+    income_tax: "0.00", adjustments_earning: "0.00", adjustments_deduction: "0.00", pf_wage_base: null, vpf_employee: "0.00",
+    pf_eps_employer: "0.00", pf_epf_employer: "0.00", edli_employer: "0.00", pf_admin_employer: "0.00",
+    gratuity_provision: "0.00", employer_contributions_total: "0.00", statutory_wages: null, calculation_details: {},
+    calculation_version: "", is_outdated: false, outdated_reason: "",
   };
 }
 

@@ -781,7 +781,7 @@ main>div:has(>.wf-dashboard){padding:0}
 .nm-tile{display:flex;flex:none;align-items:center;justify-content:center;width:32px;height:32px;border-radius:8px;background:var(--sunken);color:var(--muted)}
 .nm-item.on .nm-tile{background:color-mix(in srgb,var(--brand) 14%,var(--surface));color:var(--brand)}
 .nm-label,.nm-path{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.nm-label{font-size:13px;font-weight:600;color:var(--ink)}
+.nm-label{font-size:13px;font-weight:600;color:var(--ink);white-space:normal}
 .nm-item.on .nm-label{color:var(--brand)}
 .nm-path{font-size:11px;color:var(--faint)}
 .nm-who{display:flex;align-items:center;gap:12px;padding:8px 12px 12px;border-bottom:1px solid var(--line)}

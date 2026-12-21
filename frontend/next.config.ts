@@ -24,6 +24,12 @@ const nextConfig: NextConfig = {
   turbopack: {
     root: path.dirname(fileURLToPath(import.meta.url)),
   },
+  experimental: {
+    // `next dev` keeps its compile cache in memory only. The on-disk one (.next/dev/cache, on by default since Next 16.1) is
+    // never trimmed: it reached 14 GB in five days and filled the disk, after which every page failed with a 500 and
+    // "Another write batch or compaction is already active". The cost: pages compile afresh after the dev server is restarted.
+    turbopackFileSystemCacheForDev: false,
+  },
   // Prevent Next.js from 308-redirecting /api/login/ → /api/login before the
   // rewrite runs. Without this, Django's APPEND_SLASH raises a RuntimeError on
   // POST because it cannot redirect and preserve the request body.

@@ -256,7 +256,10 @@ class EmployeeActionHistoryView(APIView):
 
         if not employee.is_active:
             return 'Exited'
-        if employee.must_change_password:
+        # The directory's own rule (views.shared._employee_dict), not must_change_password: an administrator's password reset
+        # sets that flag on a working employee, who must not be shown as Onboarding.
+        from apps.accounts.services_onboarding import is_onboarding
+        if is_onboarding(employee) or not employee.is_onboarded():
             return 'Onboarding'
         today = timezone.localdate()
         on_notice = employee.separation_requests.filter(

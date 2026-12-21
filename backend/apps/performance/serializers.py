@@ -9,6 +9,9 @@ class ReviewCycleSerializer(serializers.ModelSerializer):
         fields = [
             'id', 'name', 'period_start', 'period_end',
             'self_review_due', 'manager_review_due', 'status',
+            'cycle_type', 'hr_calibration_due', 'publication_date', 'branches', 'departments', 'employee_types',
+            'selected_employees', 'min_service_days', 'template', 'requires_final_approval',
+            'allow_qualitative_review', 'allow_disagreement', 'launched_at',
             'created_at', 'updated_at',
         ]
 
@@ -37,9 +40,19 @@ class GoalSerializer(serializers.ModelSerializer):
             'id', 'employee', 'employee_name', 'cycle', 'title', 'description',
             'target_metric', 'due_date', 'status', 'weight_percent',
             'self_rating', 'outcome_measure', 'evidence_reference', 'self_comments',
+            'kra_name', 'measurement_method', 'start_date', 'actual_achievement', 'completion_percent',
+            'manager_rating', 'manager_comments',
             'created_at', 'updated_at',
         ]
         read_only_fields = ['id', 'employee', 'employee_name', 'cycle', 'created_at', 'updated_at']
+
+    def to_representation(self, instance):
+        # The manager's goal-wise rating reaches the employee only with the published outcome.
+        data = super().to_representation(instance)
+        if self.context.get('hide_manager'):
+            data['manager_rating'] = ''
+            data['manager_comments'] = ''
+        return data
 
 
 class GoalCreateSerializer(serializers.ModelSerializer):

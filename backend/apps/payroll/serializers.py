@@ -1,4 +1,5 @@
 import re
+from decimal import Decimal, InvalidOperation
 
 from rest_framework import serializers
 
@@ -19,6 +20,13 @@ from .models import (
     EmployeeTaxDeclaration,
     PayComponent,
     BASIC_PAY_EDITOR_LINE_CODES,
+)
+
+# Written by the payroll engine (services_payroll_engine); read-only through the API.
+_ENGINE_PAYSLIP_FIELDS = (
+    'vpf_employee', 'pf_eps_employer', 'pf_epf_employer', 'edli_employer', 'pf_admin_employer', 'gratuity_provision',
+    'employer_contributions_total', 'statutory_wages', 'pf_wage_base', 'calculation_details', 'calculation_version',
+    'is_outdated', 'outdated_reason',
 )
 
 
@@ -43,17 +51,21 @@ class PayrollSettingsSerializer(serializers.ModelSerializer):
             'edli_rate',
             'edli_wage_ceiling',
             'epf_admin_rate',
-            # Exposed so the ESS payslip screen can show a real "Gratuity
-            # provision" figure (basic * gratuity_rate / 100 — same formula
-            # services_estimate.py already uses for the Hire wizard CTC
-            # preview) instead of fabricating one. Gratuity itself is still
-            # not persisted per payslip anywhere (see the model docstring),
-            # so this stays a live estimate rather than a historical record.
+            # The payroll engine stores each payslip's gratuity provision (EmployeePayslip.gratuity_provision); this
+            # rate is what it applies.
             'gratuity_rate',
+            # Which employer costs Annual CTC already contains (services_ctc_breakdown.CompanyPolicy). A company code
+            # may override the employer PF one (BranchPayrollConfig.employer_pf_in_ctc).
+            'ctc_includes_employer_pf',
+            'ctc_includes_employer_esi',
+            'ctc_includes_gratuity',
+            'ctc_includes_edli_admin',
             'created_at',
             'updated_at',
         ]
-        read_only_fields = ['id', 'created_at', 'updated_at']
+        # The EDLI wage ceiling is dated statutory data (services_pf_rules: 15,000, then 25,000 from 17 Sep 2026); the
+        # engine no longer reads this field, so it is shown but cannot be edited.
+        read_only_fields = ['id', 'edli_wage_ceiling', 'created_at', 'updated_at']
 
     def validate_basic_pay_visible_lines(self, value):
         if not isinstance(value, list):
@@ -221,6 +233,7 @@ class SalaryComponentSerializer(serializers.ModelSerializer):
             'is_taxable',
             'is_active',
             'order',
+            'wage_treatment',
             'effective_from',
             'reset_override',
             'affected_employee_count',
@@ -239,8 +252,12 @@ class SalaryComponentSerializer(serializers.ModelSerializer):
                 'percentage_of_ctc',
                 'percentage_of_basic',
                 'percentage_of_basic_plus_da',
+                'percentage_of_gross',
             ) and value > 100:
                 raise serializers.ValidationError({'value': 'Percentage cannot exceed 100.'})
+        component_type = data.get('component_type', getattr(self.instance, 'component_type', None))
+        if component_type == SalaryComponent.TYPE_DEDUCTION and data.get('wage_treatment'):
+            raise serializers.ValidationError({'wage_treatment': 'Only earnings count towards statutory wages.'})
         return data
 
 
@@ -343,33 +360,24 @@ class BranchPayrollConfigSerializer(serializers.ModelSerializer):
             'salary_structure',
             'structure_name',
             'pf_applicable',
+            'pf_applicability',
             'pf_employee_rate',
             'pf_employer_rate',
+            'pf_contribution_basis',
             'pf_wage_ceiling',
+            'employer_pf_in_ctc',
+            'pf_effective_from',
+            'override_reason',
             'created_at',
             'updated_at',
         ]
-        read_only_fields = ['id', 'branch_name', 'branch_state', 'structure_name', 'created_at', 'updated_at']
-
-    def _validate_rate(self, value, label):
-        if value is None:
-            return value
-        if value < 0:
-            raise serializers.ValidationError(f'{label} cannot be negative.')
-        if value > 100:
-            raise serializers.ValidationError(f'{label} cannot exceed 100%.')
-        return value
-
-    def validate_pf_employee_rate(self, value):
-        return self._validate_rate(value, 'PF Employee Rate')
-
-    def validate_pf_employer_rate(self, value):
-        return self._validate_rate(value, 'PF Employer Rate')
-
-    def validate_pf_wage_ceiling(self, value):
-        if value is not None and value < 0:
-            raise serializers.ValidationError('PF Wage Ceiling cannot be negative.')
-        return value
+        # PF values change only through the dated, validated and audited company code PF endpoint
+        # (views/company_code_pf.py); this serializer assigns the salary structure.
+        read_only_fields = [
+            'id', 'branch_name', 'branch_state', 'structure_name', 'pf_applicable', 'pf_applicability',
+            'pf_employee_rate', 'pf_employer_rate', 'pf_contribution_basis', 'pf_wage_ceiling', 'employer_pf_in_ctc',
+            'pf_effective_from', 'override_reason', 'created_at', 'updated_at',
+        ]
 
 
 class EmployeeSalaryConfigSerializer(serializers.ModelSerializer):
@@ -416,6 +424,7 @@ class EmployeeSalaryConfigSerializer(serializers.ModelSerializer):
             'pay_scale_level',
             'basic_percent',
             'earnings_override',
+            'annual_variable_pay',
             'employee_tax_regime',
             'is_active',
             'created_at',
@@ -448,6 +457,18 @@ class EmployeeSalaryConfigSerializer(serializers.ModelSerializer):
     def validate_annual_ctc(self, value):
         if value is not None and value <= 0:
             raise serializers.ValidationError('Annual CTC must be greater than 0.')
+        return value
+
+    def validate_annual_variable_pay(self, value):
+        if value is not None and value < 0:
+            raise serializers.ValidationError('Annual variable pay cannot be negative.')
+        ctc = self.initial_data.get('annual_ctc', getattr(self.instance, 'annual_ctc', None))
+        try:
+            ctc = Decimal(str(ctc)) if ctc not in (None, '') else None
+        except (InvalidOperation, ValueError):
+            ctc = None
+        if value is not None and ctc is not None and value > ctc:
+            raise serializers.ValidationError('Annual variable pay cannot exceed the annual CTC.')
         return value
 
     def validate_pay_scale_group(self, value):
@@ -650,6 +671,7 @@ class EmployeePayslipSerializer(serializers.ModelSerializer):
             'adjustments_deduction',
             'total_deductions',
             'net_pay',
+            *_ENGINE_PAYSLIP_FIELDS,
             'status',
             'payslip_pdf',
             'sent_at',
@@ -663,6 +685,7 @@ class EmployeePayslipSerializer(serializers.ModelSerializer):
             'id', 'employee_name', 'employee_id_code', 'department', 'branch',
             'cycle_start', 'cycle_end', 'pay_date',
             'gross_earnings', 'lop_deduction', 'total_deductions', 'net_pay',
+            *_ENGINE_PAYSLIP_FIELDS,
             'status', 'payslip_pdf', 'sent_at', 'query_deadline', 'paid_at',
             'open_query_count', 'created_at', 'updated_at',
         ]

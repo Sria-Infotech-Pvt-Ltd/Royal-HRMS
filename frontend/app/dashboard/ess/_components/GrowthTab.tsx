@@ -13,7 +13,7 @@ import { API } from "@/lib/api/endpoints";
 import GrowthAppraisalBanner from "./GrowthAppraisalBanner";
 import GrowthGoalsCard, { GrowthGoal } from "./GrowthGoalsCard";
 import GrowthReviewTimeline from "./GrowthReviewTimeline";
-import { AppraisalActivityEntry } from "./AppraisalActivityHistory";
+import type { ActivityEntry } from "@/types/appraisal";
 import FeedbackRequestModal from "./FeedbackRequestModal";
 import FeedbackRequestsCard from "./FeedbackRequestsCard";
 import { useT } from "@/hooks/useI18n";
@@ -26,7 +26,7 @@ interface ApiReview {
   cycle_manager_review_due: string | null;
   self_submitted_at: string | null;
   manager_submitted_at: string | null;
-  activity_history: AppraisalActivityEntry[];
+  activity_history: ActivityEntry[];
 }
 
 interface Props {
@@ -34,13 +34,14 @@ interface Props {
 }
 
 function cycleOpenedDate(review: ApiReview | null | undefined): string | null {
-  const opened = review?.activity_history?.find(entry => entry.label === "Cycle opened");
+  // "added_to_cycle" is logged when HR launches the cycle; "Cycle opened" is the derived entry of appraisals from before the log.
+  const opened = review?.activity_history?.find(entry => entry.action === "added_to_cycle" || entry.label === "Cycle opened");
   return opened?.at ?? null;
 }
 
 export default function GrowthTab({ onNavigateToAppraisals }: Props) {
   const t = useT();
-  const { data: goals, loading, error, refetch } = useFetch<GrowthGoal[]>(API.performance.myGoals);
+  const { data: goals, loading, error } = useFetch<GrowthGoal[]>(API.performance.myGoals);
   const { data: review } = useFetch<ApiReview>(API.performance.myReview);
   const [showFeedbackModal, setShowFeedbackModal] = useState(false);
   const [feedbackKey, setFeedbackKey] = useState(0);
@@ -76,7 +77,7 @@ export default function GrowthTab({ onNavigateToAppraisals }: Props) {
       <FeedbackRequestsCard refreshKey={feedbackKey} />
 
       <div className="grid-2" style={{ alignItems: "stretch", marginBottom: 16 }}>
-        <GrowthGoalsCard cycleName={cycleName} goals={list} loading={loading} error={error} refetch={refetch} />
+        <GrowthGoalsCard cycleName={cycleName} goals={list} loading={loading} error={error} onOpenAppraisal={onNavigateToAppraisals} />
         {hasCycle ? (
           <GrowthReviewTimeline
             input={{

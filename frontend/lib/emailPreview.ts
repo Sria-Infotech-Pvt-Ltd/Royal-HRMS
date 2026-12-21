@@ -26,6 +26,16 @@ export function normalizeExtraContext(
   return out;
 }
 
+/** Typed text shown inside an email preview exactly as the server sends it (the server escapes it too). */
+export function escapeHtml(text: string): string {
+  return text
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#x27;");
+}
+
 /**
  * Renders template variable placeholders with real values.
  * Leaves any unrecognised {variable} visible so the user can see what remains.

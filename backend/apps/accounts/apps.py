@@ -17,6 +17,8 @@ class AccountsConfig(AppConfig):
 
     def ready(self):
         import apps.accounts.signals  # noqa: F401
+        from core.person_names import connect_person_name_formatting
+        connect_person_name_formatting()  # people's names are saved as "Ravi Kumar", whichever way they come in
 
         from django.db.models.signals import post_migrate
         post_migrate.connect(_sync_permissions, sender=self)

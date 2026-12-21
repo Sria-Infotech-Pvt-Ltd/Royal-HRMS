@@ -9,6 +9,7 @@ import type { DocumentTypeConfig } from "@/types/documentTypeConfig";
 import { STATES } from "@/app/dashboard/settings/company/_data";
 import type { StageFilterValue } from "@/lib/employeeLifecycle";
 import type { AccountStatus, EmployeeLifecycle, EmploymentStage, OnboardingStage } from "@/types/employeeLifecycle";
+import type { AccountAccess } from "@/types/accountAccess";
 
 export type EmployeeStatus = "active" | "onboarding" | "inactive";
 
@@ -60,6 +61,10 @@ export interface Employee {
   accountStatus?: AccountStatus;
   /** Temporarily locked after failed logins; not the same as Disabled. */
   accountLocked?: boolean;
+  /** Sign-in access: "disabled" when an administrator switched it off or the person has left. */
+  accountAccess?: AccountAccess;
+  /** Sign-in switched off by an administrator (Disable Employee); employment is unchanged. */
+  loginDisabled?: boolean;
   /** Display label for the raw onboarding status (Not Started ... Completed). */
   onboardingStage?: OnboardingStage;
   /** "probation" | "confirmed" — flipped exactly once by the Confirmation action. */
@@ -583,6 +588,8 @@ export function apiToEmployee(u: ApiEmployee): Employee {
     employmentStage: u.employment_stage,
     accountStatus: u.account_status,
     accountLocked: u.account_locked === true,
+    accountAccess: u.account_access,
+    loginDisabled: u.login_disabled === true,
     onboardingStage: u.onboarding_stage,
     employmentStatus: u.employment_status || "probation",
     employeeType: u.employee_type ?? "",
@@ -644,9 +651,19 @@ export function directoryStatusLabel(e: Pick<Employee, "status" | "lastWorkingDa
   return "Active";
 }
 
+/** The Status badge. "Disabled" while an administrator has switched the person's sign-in off: shown instead of the
+    employment status so a disabled account never reads "Active". Employment itself is unchanged (payroll, attendance and
+    headcount still count them; only leaving makes someone "Exited", which a disabled sign-in never hides). */
+export type StatusBadgeLabel = DirectoryStatusLabel | "Disabled";
+
+export function statusBadgeLabel(e: Pick<Employee, "status" | "lastWorkingDay" | "awaitingActivation" | "loginDisabled">): StatusBadgeLabel {
+  const employment = directoryStatusLabel(e);
+  return e.loginDisabled && employment !== "Exited" ? "Disabled" : employment;
+}
+
 /** Whose onboarding history (with "Resend Onboarding Email") the status pill opens. Both statuses are people who still have to
     set their password through an emailed link; the server accepts a resend for exactly these (a pending activation). The
     "Awaiting activation" ones, whose hire is complete but whose invitation may have failed, are the ones that most need it. */
-export function canResendOnboardingEmail(label: DirectoryStatusLabel): boolean {
+export function canResendOnboardingEmail(label: StatusBadgeLabel): boolean {
   return label === "Onboarding" || label === "Awaiting activation";
 }

@@ -48,3 +48,15 @@ class ExternalWebhookThrottle(ExternalAPIKeyThrottle):
     pushes once per affected employee, so a burst from a big project would otherwise eat the polling budget of the
     read-only employees API (shared 'external_api' scope) and get the rest of the burst answered with 429."""
     scope = 'external_webhook'
+
+
+class AccountAdministrationRateThrottle(UserRateThrottle):
+    """Disabling or enabling sign-in, per administrator. The rate lives here, not in settings, so it ships with the view."""
+    scope = 'account_administration'
+    rate = '30/hour'
+
+
+class AdminPasswordResetRateThrottle(UserRateThrottle):
+    """Resetting another person's password, per administrator: a burst of resets is a takeover pattern, not routine HR work."""
+    scope = 'admin_password_reset'
+    rate = '20/hour'

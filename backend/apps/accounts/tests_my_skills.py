@@ -1,11 +1,14 @@
-"""My Profile → Skills & Certificates: an employee adds skills one by one, each with an optional certificate."""
+"""My Profile → Skills & Certificates: an employee adds skills one by one, each with an optional certificate.
+
+Adding and removing follow the profile self-edit permission (employees.edit_own_profile), so this person holds it;
+tests_employee_skills covers an employee without it (read-only)."""
 from django.core.cache import cache
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import TestCase
 from django.urls import reverse
 from rest_framework.test import APIClient
 
-from apps.accounts.factories import make_user
+from apps.accounts.factories import make_role, make_user
 from apps.accounts.models import EmployeeSkill
 
 
@@ -16,8 +19,9 @@ def _pdf(name='certificate.pdf'):
 class MySkillsTests(TestCase):
     def setUp(self):
         cache.clear()
-        self.employee = make_user('skills.employee@test.com', employee_id='EMPSK001')
-        self.other = make_user('skills.other@test.com', employee_id='EMPSK002')
+        self_editor = make_role('skills_self_editor', permission_codenames=['employees.edit_own_profile'])
+        self.employee = make_user('skills.employee@test.com', role=self_editor, employee_id='EMPSK001')
+        self.other = make_user('skills.other@test.com', role=self_editor, employee_id='EMPSK002')
         self.client = APIClient()
         self.client.force_authenticate(user=self.employee)
         self.url = reverse('my-skills')

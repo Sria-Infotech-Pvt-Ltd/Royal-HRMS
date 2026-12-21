@@ -1,9 +1,8 @@
 "use client";
 
-// Announcements for the employee workspace: everything visible to this person,
-// newest and pinned first, filterable by category, opening in a read-only
-// detail view. Posting and editing stay on the management page; nothing here
-// changes an announcement except the reader's own like.
+// Announcements for the employee workspace: everything visible to this person, newest and pinned first, filterable by category
+// and by "Unread", opening in a read-only detail view. Posting and editing stay on the management page; nothing here changes an
+// announcement except the reader's own like and their read state.
 
 import { useEffect, useMemo, useState } from "react";
 import { useFetch } from "@/hooks/useFetch";
@@ -20,18 +19,21 @@ interface Props {
   openAnnouncementId?: number | null;
 }
 
+type Override = Partial<Pick<Announcement, "has_reacted" | "reactions_count" | "is_read">>;
+
 const PAGE_SIZE = 10;
 
-function noop() { /* employees cannot edit or delete from this tab */ }
+function noop() { /* employees cannot edit or archive from this tab */ }
 
 export default function EssAnnouncementsTab({ openAnnouncementId = null }: Props) {
   const t = useT();
   const [category, setCategory] = useState("");
+  const [unreadOnly, setUnreadOnly] = useState(false);
   const [page, setPage] = useState(1);
   const [openId, setOpenId] = useState<number | null>(openAnnouncementId);
-  const [reactedOverrides, setReactedOverrides] = useState<Record<number, { has_reacted: boolean; reactions_count: number }>>({});
+  const [overrides, setOverrides] = useState<Record<number, Override>>({});
 
-  const listUrl = `${API.announcements.list}?page=${page}&page_size=${PAGE_SIZE}${category ? `&category=${category}` : ""}`;
+  const listUrl = `${API.announcements.list}?page=${page}&page_size=${PAGE_SIZE}${category ? `&category=${category}` : ""}${unreadOnly ? "&unread=1" : ""}`;
   const { data: meta, loading, error, refetch } = useFetch<PageMeta>(listUrl);
 
   // The linked announcement may not be on the current page (or may be older than the list shows): fetch it by id.
@@ -42,26 +44,28 @@ export default function EssAnnouncementsTab({ openAnnouncementId = null }: Props
   const currentUserId = useMemo(() => getStoredUser()?.userId ?? null, []);
 
   function withOverride(announcement: Announcement): Announcement {
-    const override = reactedOverrides[announcement.id];
-    // Employees never get edit/delete controls here, whatever the server says about the poster's rights.
-    return { ...announcement, can_edit: false, ...(override ?? {}) };
+    // Employees never get edit/archive controls here, whatever the server says about the poster's rights.
+    return { ...announcement, can_edit: false, ...(overrides[announcement.id] ?? {}) };
+  }
+
+  function override(id: number, change: Override) {
+    setOverrides(previous => ({ ...previous, [id]: { ...previous[id], ...change } }));
   }
 
   async function toggleReact(announcement: Announcement) {
     const current = withOverride(announcement);
     const delta = current.has_reacted ? -1 : 1;
-    setReactedOverrides(prev => ({
-      ...prev,
-      [announcement.id]: { has_reacted: !current.has_reacted, reactions_count: Math.max(0, current.reactions_count + delta) },
-    }));
+    override(announcement.id, { has_reacted: !current.has_reacted, reactions_count: Math.max(0, current.reactions_count + delta) });
     try {
       await clientApi.post(API.announcements.react(announcement.id));
     } catch {
-      setReactedOverrides(prev => { const next = { ...prev }; delete next[announcement.id]; return next; });
+      override(announcement.id, { has_reacted: current.has_reacted, reactions_count: current.reactions_count });
     }
   }
 
   const results = (meta?.results ?? []).map(withOverride);
+  const readHere = (meta?.results ?? []).filter(item => item.is_read === false && overrides[item.id]?.is_read).length;
+  const unreadCount = Math.max(0, (meta?.unread_count ?? 0) - readHere);
   const opened = openId
     ? (results.find(a => a.id === openId) ?? (linked && linked.id === openId ? withOverride(linked) : null))
     : null;
@@ -76,9 +80,18 @@ export default function EssAnnouncementsTab({ openAnnouncementId = null }: Props
       </div>
 
       <div className="ann-filter-bar">
+        <button
+          type="button"
+          aria-pressed={unreadOnly}
+          onClick={() => { setUnreadOnly(!unreadOnly); setPage(1); }}
+          className={`btn ${unreadOnly ? "btn-filled" : "btn-ghost"}`}
+        >
+          <i className="ti ti-point-filled" aria-hidden="true" /> {t("Unread")}{meta?.unread_count !== undefined ? ` (${unreadCount})` : ""}
+        </button>
         {FILTERS.map(filter => (
           <button
             key={filter.value}
+            type="button"
             onClick={() => { setCategory(filter.value); setPage(1); }}
             className={`btn ${category === filter.value ? "btn-filled" : "btn-ghost"}`}
             suppressHydrationWarning
@@ -105,7 +118,7 @@ export default function EssAnnouncementsTab({ openAnnouncementId = null }: Props
         <div className="empty-state">
           <i className="ti ti-speakerphone" />
           <h3>{t("No announcements")}</h3>
-          <p>{category ? t("Nothing in this category right now.") : t("You are all caught up.")}</p>
+          <p>{unreadOnly ? t("You have read every announcement.") : category ? t("Nothing in this category right now.") : t("You are all caught up.")}</p>
         </div>
       )}
 
@@ -121,7 +134,7 @@ export default function EssAnnouncementsTab({ openAnnouncementId = null }: Props
               ann={announcement}
               onOpen={selected => setOpenId(selected.id)}
               onEdit={noop}
-              onDelete={noop}
+              onArchive={noop}
               onToggleReact={toggleReact}
             />
           ))}
@@ -147,6 +160,7 @@ export default function EssAnnouncementsTab({ openAnnouncementId = null }: Props
           announcement={opened}
           isOwn={opened.posted_by === currentUserId}
           onToggleReact={toggleReact}
+          onRead={id => override(id, { is_read: true })}
           onClose={() => setOpenId(null)}
         />
       )}

@@ -22,7 +22,9 @@ from rest_framework import status
 
 from core.permissions import has_perm as _has_perm
 from core.responses import error, success, get_client_ip
-from apps.accounts.models import AuditLog, EmployeeDocument, HireAction, HireActionDocument, User
+from apps.accounts.models import (
+    AuditLog, EmployeeCodeSeries, EmployeeDocument, EmployeeIdSeriesExhausted, HireAction, HireActionDocument, User,
+)
 from apps.accounts.services_placement import assign_position
 from apps.accounts.services_access_guards import assignment_refusal
 from apps.accounts.services_approver_assignment import FIELD_KINDS, AssignmentError, set_leave_l1_override, validate_assignments
@@ -310,6 +312,18 @@ class HireActionCompleteView(APIView):
             return error('Hire action not found or already completed.', http_status=status.HTTP_404_NOT_FOUND)
         if not action.employment_type or not action.reserved_employee_id:
             return error('Set Employment type (step 2) before hiring — the employee number has not been reserved yet.')
+        if User.objects.filter(employee_id=action.reserved_employee_id).exists():
+            # The reserved number was since given to someone else: reserve a fresh one rather than create a duplicate ID,
+            # and stop here so HR sees the new number before the employee is created.
+            try:
+                action.reserved_employee_id = EmployeeCodeSeries.generate_employee_id_for_type(action.employment_type)
+            except EmployeeIdSeriesExhausted as exc:
+                return error(str(exc))
+            action.save(update_fields=['reserved_employee_id', 'updated_at'])
+            return error(
+                f'The employee number reserved for this hire is already in use, so {action.reserved_employee_id} has been '
+                'reserved instead. Press Hire again to continue.',
+            )
 
         draft = action.draft_data
         first_name = (draft.get('first_name') or '').strip()
@@ -348,6 +362,13 @@ class HireActionCompleteView(APIView):
         try:
             chosen_approvers = validate_assignments(None, {key: draft[key] for key in FIELD_KINDS if draft.get(key)})
         except AssignmentError as exc:
+            return error(exc.message, data={exc.field: exc.message})
+
+        # Skills & Expertise (Employment step): checked before anything is created, written with the other records below.
+        from apps.accounts.services_employee_skills import SkillValidationError, clean_skill_lists, replace_skills
+        try:
+            primary_skills, secondary_skills = clean_skill_lists(draft.get('primary_skills'), draft.get('secondary_skills'))
+        except SkillValidationError as exc:
             return error(exc.message, data={exc.field: exc.message})
 
         # Never emailed: the new hire sets their own password through the onboarding invite link (see
@@ -421,6 +442,8 @@ class HireActionCompleteView(APIView):
 
             _assign_salary_and_tax(user, draft, request.user)
             _apply_wizard_records(user, draft)
+            if primary_skills or secondary_skills:
+                replace_skills(user, primary_skills, secondary_skills, actor=request.user, ip_address=get_client_ip(request))
             _copy_hire_action_documents(user, action, reviewer=request.user)
 
             # Assessments are opt-in per hire (assigned manually, e.g. from

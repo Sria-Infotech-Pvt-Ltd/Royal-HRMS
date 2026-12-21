@@ -114,9 +114,9 @@ if DATABASES['default'].get('ENGINE') != 'django.db.backends.postgresql':
     raise ImproperlyConfigured('DATABASE_URL must be a postgresql:// URL (this app supports PostgreSQL only).')
 from core.db_settings import apply_local_debug_options, default_conn_max_age, health_checks_enabled  # noqa: E402
 
-# Production/UAT (DEBUG=False): 60 s, exactly as before. Local DEBUG: 0 (see core/db_settings.py for why). DB_CONN_MAX_AGE
-# in the environment overrides either.
-DATABASES['default']['CONN_MAX_AGE'] = env.int('DB_CONN_MAX_AGE', default=default_conn_max_age(DEBUG))
+# 0 in every environment: each request closes its connection when it ends. Under ASGI (Daphne) a kept-open connection is
+# never reused and piles up until garbage collection (core/db_settings.py). DB_CONN_MAX_AGE in the environment overrides it.
+DATABASES['default']['CONN_MAX_AGE'] = env.int('DB_CONN_MAX_AGE', default=default_conn_max_age())
 # Several people/sessions share one Neon server, and the shared `test_neondb` is often mid-migration for someone else.
 # TEST_DB_SUFFIX=<name> runs the tests on a private `test_neondb_<name>` database instead (use with --keepdb to reuse it).
 if env('TEST_DB_SUFFIX', default=''):
@@ -381,6 +381,12 @@ CELERY_BEAT_SCHEDULE = {
     'expire-stale-hire-drafts': {
         'task':     'apps.accounts.tasks.expire_stale_hire_drafts',
         'schedule': crontab(hour=2, minute=10),
+    },
+    # Every minute — publishes scheduled announcements whose publish time has come, through the same idempotent publish service as
+    # the Publish button (apps.announcements.services_publish), so nobody is notified twice.
+    'publish-due-announcements': {
+        'task':     'apps.announcements.tasks.publish_due_announcements',
+        'schedule': 60.0,  # seconds
     },
     # Runs every 5 minutes — detects employees past shift_end + grace with no clock-out.
     'check-missing-clockouts': {

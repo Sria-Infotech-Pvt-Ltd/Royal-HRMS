@@ -93,13 +93,23 @@ class PayrollSettings(models.Model):
     # Gratuity provisioning is not otherwise computed anywhere in payroll
     # today (the only existing gratuity figure, SeparationSettlement.gratuity_amount,
     # is a manual one-off entered at separation, not an accrual rate) — this
-    # backs the Hire wizard's CTC-preview "Gratuity Provision" row via the new
-    # estimate_salary_breakdown() service, following the same configurable-
-    # rate convention as eps_rate/edli_rate above rather than hardcoding the
-    # standard 4.81%-of-Basic+DA formula inline.
+    # is the monthly gratuity provision the payroll engine accrues on statutory wages (services_ctc_breakdown.py) and
+    # the CTC preview shows, following the same configurable-rate convention as eps_rate/edli_rate above.
     gratuity_rate = models.DecimalField(
         max_digits=5, decimal_places=2, default=4.81,
         help_text='Employer gratuity provision % of Basic+DA (standard formula: 15/26/12)',
+    )
+
+    # Compensation policy: which employer contributions are paid out of the employee's CTC (CTC = gross earnings + the
+    # included contributions) and which are paid over and above it. A company code can override the employer PF choice
+    # (BranchPayrollConfig.employer_pf_in_ctc). Employer contributions are never deducted from take-home pay either way.
+    ctc_includes_employer_pf = models.BooleanField(
+        default=True, help_text='Employer PF (EPF + EPS) is part of CTC.',
+    )
+    ctc_includes_employer_esi = models.BooleanField(default=True, help_text='Employer ESI is part of CTC.')
+    ctc_includes_gratuity = models.BooleanField(default=True, help_text='The monthly gratuity provision is part of CTC.')
+    ctc_includes_edli_admin = models.BooleanField(
+        default=False, help_text='EDLI and EPF administration charges are part of CTC.',
     )
 
     created_at = models.DateTimeField(auto_now_add=True)
@@ -131,12 +141,12 @@ class StatutoryConfig(models.Model):
         related_name='statutory_config',
     )
 
-    # A company rule, not a statutory one: an employee whose full-month gross is at or below this amount has no PF, ESI,
-    # PT or LWF calculated, neither their own share nor the employer's. 0 (the default) switches it off, so every
-    # deduction follows only its own settings.
+    # A company rule, not a statutory one: an employee whose full-month gross is at or below this amount has no PT or LWF
+    # calculated, neither their own share nor the employer's. PF and ESI are statutory and follow their own ceilings: a
+    # company setting cannot waive them (December 2026). 0 (the default) switches it off.
     deduction_free_gross_limit = models.DecimalField(
         max_digits=12, decimal_places=2, default=0,
-        help_text='Full-month gross at or below this: no PF, ESI, PT or LWF (employee or employer share). 0 = off.',
+        help_text='Full-month gross at or below this: no PT or LWF (employee or employer share). PF and ESI still apply. 0 = off.',
     )
 
     # Professional Tax
@@ -197,7 +207,7 @@ class StatutoryConfig(models.Model):
         return f'StatutoryConfig – {self.state.name}'
 
     def is_deduction_free(self, full_month_gross):
-        """True when the salary limit is on and this full-month gross is at or below it: no statutory deductions."""
+        """True when the salary limit is on and this full-month gross is at or below it: no PT or LWF (PF and ESI apply)."""
         limit = self.deduction_free_gross_limit or 0
         return limit > 0 and full_month_gross <= limit
 
@@ -263,6 +273,11 @@ class SalaryComponent(models.Model):
     # only used when the structure's HRA component is deliberately switched
     # to this calculation type.
     CALC_METRO_HRA = 'metro_hra_of_basic'
+    # A fixed yearly amount paid monthly (value / 12).
+    CALC_FIXED_ANNUAL = 'fixed_annual'
+    # A share of the month's gross earnings (services_ctc_earnings): the whole earnings pool when a component balances
+    # earnings to CTC, otherwise the other earnings grossed up.
+    CALC_PCT_GROSS = 'percentage_of_gross'
     CALCULATION_TYPE_CHOICES = [
         (CALC_PCT_CTC, '% of CTC'),
         (CALC_PCT_BASIC, '% of Basic'),
@@ -270,6 +285,15 @@ class SalaryComponent(models.Model):
         (CALC_FIXED, 'Fixed Amount'),
         (CALC_BALANCE_CTC, 'Balances earnings to CTC'),
         (CALC_METRO_HRA, 'Metro HRA (50%/40% of Basic)'),
+        (CALC_FIXED_ANNUAL, 'Fixed Annual Amount'),
+        (CALC_PCT_GROSS, '% of Gross'),
+    ]
+
+    # How the component counts toward statutory wages (apps/payroll/services_statutory_wages.py). Empty: the usual
+    # treatment for its name (HRA, conveyance, ... excluded; everything else part of wages).
+    WAGE_TREATMENT_CHOICES = [
+        ('wages', 'Part of statutory wages'),
+        ('excluded', 'Excluded allowance (counts toward the 50% limit)'),
     ]
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
@@ -287,6 +311,7 @@ class SalaryComponent(models.Model):
         help_text='Percentage (e.g. 40.00 for 40%) or fixed rupee amount',
     )
     is_taxable = models.BooleanField(default=True)
+    wage_treatment = models.CharField(max_length=20, choices=WAGE_TREATMENT_CHOICES, blank=True, default='')
     is_active = models.BooleanField(default=True)
     order = models.PositiveSmallIntegerField(default=0)
     created_at = models.DateTimeField(auto_now_add=True)
@@ -358,13 +383,39 @@ class BranchPayrollConfig(models.Model):
         (PF_WAGE_BASIC_PLUS_ALLOWANCES, 'Basic + all allowances except HRA (2019 EPFO ruling)'),
     ]
 
+    PF_INHERIT = 'inherit'
+    PF_APPLICABLE = 'applicable'
+    PF_EXEMPT = 'exempt'
+    PF_APPLICABILITY_CHOICES = [
+        (PF_INHERIT, 'Use system default (applicable)'),
+        (PF_APPLICABLE, 'Applicable'),
+        (PF_EXEMPT, 'Legally exempt establishment'),
+    ]
+    BASIS_STATUTORY = 'statutory'
+    BASIS_HIGHER_WAGES = 'higher_wages'
+    PF_BASIS_CHOICES = [
+        ('', 'Use system default (statutory capped wages)'),
+        (BASIS_STATUTORY, 'Statutory capped wages'),
+        (BASIS_HIGHER_WAGES, 'Approved higher wages'),
+    ]
+
+    # The override in force today; its dated history is BranchPayrollConfigRevision (payroll uses the revision in force
+    # for each period). Empty / null = use the system default, never "zero" or "no".
+    pf_applicability = models.CharField(max_length=20, choices=PF_APPLICABILITY_CHOICES, default=PF_INHERIT)
+    # Kept in step with pf_applicability (False only for an exempt establishment) for older readers.
     pf_applicable = models.BooleanField(default=True)
-    pf_employee_rate = models.DecimalField(max_digits=5, decimal_places=2, default=12.00)
-    pf_employer_rate = models.DecimalField(max_digits=5, decimal_places=2, default=12.00)
+    pf_employee_rate = models.DecimalField(max_digits=5, decimal_places=2, null=True, blank=True)
+    pf_employer_rate = models.DecimalField(max_digits=5, decimal_places=2, null=True, blank=True)
+    pf_contribution_basis = models.CharField(max_length=20, choices=PF_BASIS_CHOICES, blank=True, default='')
     pf_wage_ceiling = models.DecimalField(
-        max_digits=10, decimal_places=2, default=15000.00,
-        help_text='PF is calculated on min(pf_wage_basis amount, this ceiling)',
+        max_digits=10, decimal_places=2, null=True, blank=True,
+        help_text='Approved higher wages only: cap on the contribution base. Empty = the statutory ceiling in force.',
     )
+    employer_pf_in_ctc = models.BooleanField(
+        null=True, blank=True, help_text='Employer PF part of CTC. Empty = the company setting (PayrollSettings).',
+    )
+    pf_effective_from = models.DateField(null=True, blank=True)
+    override_reason = models.CharField(max_length=500, blank=True)
     pf_wage_basis = models.CharField(
         max_length=25, choices=PF_WAGE_BASIS_CHOICES, default=PF_WAGE_BASIC_ONLY,
         help_text=(
@@ -461,6 +512,9 @@ class EmployeeSalaryConfig(models.Model):
     pay_scale_group = models.CharField(max_length=5, blank=True)
     pay_scale_level = models.CharField(max_length=3, blank=True)
     basic_percent = models.PositiveSmallIntegerField(default=40, help_text='Basic as a percentage of monthly CTC')
+    # Part of annual_ctc paid as annual / performance pay, not monthly. Payroll pays the fixed part monthly
+    # ((annual_ctc - annual_variable_pay) / 12) and never spreads the variable part into monthly take-home pay.
+    annual_variable_pay = models.DecimalField(max_digits=12, decimal_places=2, default=0)
     earnings_override = models.JSONField(default=dict, blank=True, help_text='Monthly overrides keyed by SalaryComponent id (or a legacy earning code: basic, da, hra, conv, med, lta)')
     is_active = models.BooleanField(default=True)
     created_at = models.DateTimeField(auto_now_add=True)
@@ -714,6 +768,24 @@ class EmployeePayslip(models.Model):
     # existed (never backfilled automatically for real, already-paid cycles —
     # see the backfill note in services_income_tax.py's module docstring).
     income_tax = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+
+    # December 2026 calculation engine (services_ctc_breakdown). pf_employer stays the employer's total PF (EPF + EPS).
+    vpf_employee = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+    pf_eps_employer = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+    pf_epf_employer = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+    edli_employer = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+    pf_admin_employer = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+    gratuity_provision = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+    employer_contributions_total = models.DecimalField(max_digits=12, decimal_places=2, default=0)
+    statutory_wages = models.DecimalField(max_digits=12, decimal_places=2, null=True, blank=True)
+    # Inputs and outputs of the calculation (statutory wages, PF base, rates, ceilings, configuration sources, zero
+    # reasons, issues), kept with the payslip so a released payslip shows exactly how it was worked out.
+    calculation_details = models.JSONField(default=dict, blank=True)
+    calculation_version = models.CharField(max_length=20, blank=True)
+    # Set when the CTC, structure or statutory configuration behind an unreleased payslip changed after it was
+    # calculated: payroll must be recomputed before payslips are dispatched.
+    is_outdated = models.BooleanField(default=False)
+    outdated_reason = models.CharField(max_length=200, blank=True)
 
     # One-time adjustments (additions/deductions/arrears) applied before net pay
     adjustments_earning   = models.DecimalField(max_digits=10, decimal_places=2, default=0)
@@ -1100,3 +1172,5 @@ from apps.payroll.models_payroll_status import EmployeePayrollStatus  # noqa: E4
 from apps.payroll.models_ops_v2 import PayrollOpsV2Entitlement  # noqa: E402,F401
 # Payroll committee (L1) approval of a calculated cycle.
 from apps.payroll.models_committee import PayrollCommitteeDecision  # noqa: E402,F401
+# Effective-dated company code PF overrides and employee PF settings.
+from apps.payroll.models_pf_config import BranchPayrollConfigRevision, EmployeePFSettings  # noqa: E402,F401

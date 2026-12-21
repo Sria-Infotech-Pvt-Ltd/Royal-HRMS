@@ -231,7 +231,7 @@ export default function ProfileClient({ session }: { session: SessionPayload }) 
       />
 
       {/* ── Skills & Certificates — added one by one, true self-service ── */}
-      <ProfileSkillsCard />
+      <ProfileSkillsCard canEdit={canEditOwnProfile} />
 
       {/* ── Face ID — true self-service, no approval needed ── */}
       {!faceTabHidden && (

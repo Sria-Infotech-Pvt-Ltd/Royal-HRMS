@@ -14,10 +14,11 @@ class AnnouncementReactionInline(admin.TabularInline):
 
 @admin.register(Announcement)
 class AnnouncementAdmin(admin.ModelAdmin):
-    list_display  = ('title', 'category', 'visibility', 'target_org_unit', 'target_branch', 'is_pinned', 'send_email', 'views_count', 'posted_by', 'created_at')
-    list_filter   = ('category', 'visibility', 'is_pinned', 'send_email')
+    list_display  = ('title', 'status', 'priority', 'category', 'visibility', 'target_org_unit', 'target_branch', 'is_pinned', 'send_email', 'views_count', 'posted_by', 'published_at', 'created_at')
+    list_filter   = ('status', 'priority', 'category', 'visibility', 'is_pinned', 'send_email')
     search_fields = ('title', 'body')
-    readonly_fields = ('views_count', 'created_at', 'updated_at')
+    # Status and the publish/archive stamps change only through services_publish (it also records recipients and notifies them).
+    readonly_fields = ('views_count', 'status', 'published_at', 'published_by', 'archived_at', 'archived_by', 'created_at', 'updated_at')
     date_hierarchy = 'created_at'
     inlines       = [AnnouncementReactionInline]
 

@@ -10,13 +10,14 @@ from django.db.models import Q
 MAX_SEARCH_LENGTH = 100
 DEFAULT_SORT = 'newest'
 
-# Pinned posts always stay on top; the choice only decides the order within pinned and within the rest. `id` is the final
-# tie-breaker so pagination never shows a row twice or skips one when posts share a timestamp or a count.
+# Pinned posts always stay on top; the choice only decides the order within pinned and within the rest. "Newest" is by the time an
+# announcement reached people (published_at), so a post written last week and scheduled for today shows as today's. `id` is the
+# final tie-breaker so pagination never shows a row twice or skips one when posts share a timestamp or a count.
 SORT_ORDERINGS = {
-    'newest':    ('-is_pinned', '-created_at', '-id'),
-    'oldest':    ('-is_pinned', 'created_at', 'id'),
-    'reactions': ('-is_pinned', '-reaction_count', '-created_at', '-id'),
-    'views':     ('-is_pinned', '-views_count', '-created_at', '-id'),
+    'newest':    ('-is_pinned', '-published_at', '-created_at', '-id'),
+    'oldest':    ('-is_pinned', 'published_at', 'created_at', 'id'),
+    'reactions': ('-is_pinned', '-reaction_count', '-published_at', '-id'),
+    'views':     ('-is_pinned', '-views_count', '-published_at', '-id'),
 }
 _TRUE_VALUES = {'1', 'true', 'yes'}
 
@@ -33,7 +34,7 @@ def parse_options(params) -> dict:
 
 def apply_list_options(queryset, params):
     """`queryset` narrowed by the search text (title or body) and the pinned switch, then ordered. The queryset must already carry
-    the `reaction_count` annotation the 'reactions' sort uses (views._visible_qs adds it)."""
+    the `reaction_count` annotation the 'reactions' sort uses (services_feed.decorate adds it)."""
     options = parse_options(params)
     if options['search']:
         queryset = queryset.filter(Q(title__icontains=options['search']) | Q(body__icontains=options['search']))

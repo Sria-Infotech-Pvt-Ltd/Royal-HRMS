@@ -23,7 +23,7 @@ const FILTERS: { value: SalarySetupFilter; label: string }[] = [
 
 export default function SalarySetupTab() {
   const t = useT();
-  const { list, summary, search, setSearch, status, changeStatus, page, setPage, save, correctEffectiveFrom, setPayrollActive } = useSalarySetup();
+  const { list, summary, search, setSearch, status, changeStatus, branch, changeBranch, page, setPage, save, correctEffectiveFrom, setPayrollActive } = useSalarySetup();
   const canEdit = usePermission("payroll.edit");
   const { data: structures } = useFetch<SalaryStructureListItem[]>(API.payroll.structures);
   const [editing, setEditing] = useState<SalarySetupRow | null>(null);
@@ -33,6 +33,7 @@ export default function SalarySetupTab() {
 
   const rows = list.data?.results ?? [];
   const totals = summary.data;
+  const branches = totals?.branches ?? [];
 
   function flash(text: string, isError = false) {
     setMessage({ text, isError });
@@ -100,6 +101,12 @@ export default function SalarySetupTab() {
         </div>
       )}
 
+      {/* The server lists, counts and assigns salaries for permanent employees only (services_salary_setup_eligibility). */}
+      <div className="alert alert-info" style={{ marginBottom: 0 }}>
+        <i className="ti ti-info-circle" />
+        <span>{t("Salary Setup is available for permanent employees only.")}</span>
+      </div>
+
       {message && <div className={`alert ${message.isError ? "alert-error" : "alert-success"}`}><i className={`ti ${message.isError ? "ti-alert-circle" : "ti-circle-check"}`} />{message.text}</div>}
       {list.error && <div className="alert alert-error" role="alert">{list.error}</div>}
 
@@ -107,6 +114,10 @@ export default function SalarySetupTab() {
         <div className="card-header">
           <div className="card-title"><i className="ti ti-currency-rupee" /> {t("Employee Salary Configuration")}</div>
           <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+            <select className="field-input field-select" style={{ width: 180 }} value={branch} onChange={event => changeBranch(event.target.value)} aria-label={t("Filter by branch")}>
+              <option value="">{t("All branches")}</option>
+              {branches.map(name => <option key={name} value={name}>{name}</option>)}
+            </select>
             <select className="field-input field-select" style={{ width: 170 }} value={status} onChange={event => changeStatus(event.target.value as SalarySetupFilter)} aria-label={t("Filter employees")}>
               {FILTERS.map(filter => <option key={filter.value} value={filter.value}>{t(filter.label)}</option>)}
             </select>
@@ -118,8 +129,10 @@ export default function SalarySetupTab() {
         </div>
 
         {list.loading && <div style={{ padding: 24, textAlign: "center", color: "var(--on-variant)" }}><i className="ti ti-loader-2 animate-spin" /> {t("Loading…")}</div>}
-        {!list.loading && rows.length === 0 && <div style={{ padding: 24, textAlign: "center", color: "var(--on-variant)", fontSize: 13 }}>{t("No employees found.")}</div>}
-        {rows.length > 0 && <SalarySetupTable rows={rows} onEdit={setEditing} onTogglePayrollActive={canEdit ? setStatusChange : undefined} />}
+        {!list.loading && rows.length === 0 && <div style={{ padding: 24, textAlign: "center", color: "var(--on-variant)", fontSize: 13 }}>{t("No eligible permanent employees found.")}</div>}
+        {rows.length > 0 && (
+          <SalarySetupTable rows={rows} onEdit={setEditing} onTogglePayrollActive={canEdit ? setStatusChange : undefined} />
+        )}
 
         {list.data && list.data.total_pages > 1 && (
           <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", padding: "12px 20px", borderTop: "1px solid var(--outline-v)" }}>

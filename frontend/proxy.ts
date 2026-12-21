@@ -1,60 +1,12 @@
 import { NextRequest, NextResponse } from "next/server";
+import { ROUTE_PERMISSIONS, holdsRoutePermission, protectedRouteFor } from "@/lib/routeAccess";
 
 // Same names as lib/auth.ts (AUTH_COOKIE) and backend apps/accounts/services_session.py (ACCESS_COOKIE).
 const AUTH_COOKIE = "aira_hrms_auth";
 const ACCESS_COOKIE = "aira_access_token";
 
-const ROUTE_PERMISSIONS: Record<string, string | string[]> = {
-  "/dashboard/announcements": "announcements.view",
-  "/dashboard/interview-list": "recruitment.view",
-  "/dashboard/hr": "employees.view",
-  // Also hosts the Onboarding Approvals tab (?tab=onboarding) — an HR user
-  // with onboarding.approve but not recruitment.view must still be able to
-  // reach it; recruitment.view alone would otherwise gate out anyone whose
-  // job is only reviewing onboarding submissions, not candidates.
-  "/dashboard/candidate-review": ["recruitment.view", "onboarding.approve"],
-  // /dashboard/assessments intentionally absent — every employee can view
-  // their own assigned assessments here, not just assessments.* holders
-  // (same self-service reasoning as /dashboard/separation below). The page
-  // itself picks admin management vs. EmployeeMyAssessments based on
-  // permission (see app/dashboard/assessments/page.tsx's isAdminView check).
-  // Client-side redirects straight to /dashboard/candidate-review?tab=onboarding
-  // — this route's own guard must accept the exact same permissions as that
-  // real destination, or the redirect never gets a chance to fire.
-  "/dashboard/onboarding-approvals": ["recruitment.view", "onboarding.approve"],
-  "/dashboard/email-logs": "email_logs.view",
-  "/dashboard/employees": "employees.view",
-  "/dashboard/org-chart": "org_chart.view",
-  // The menu (and the branch list API) use branches.view; settings.view stays accepted so nobody loses access they had.
-  "/dashboard/branches": ["branches.view", "settings.view"],
-  // The menu entry and the picker API both need facial_recognition.approve; without a rule here anyone signed in could open the
-  // page by typing its address and then be refused by every request it makes.
-  "/dashboard/face-id-registrations": "facial_recognition.approve",
-  "/dashboard/attendance": "attendance.view",
-  "/dashboard/payroll": "payroll.view",
-  "/dashboard/leave": "leave.view",
-  "/dashboard/expenses": "expenses.view",
-  "/dashboard/approvals": ["leave.approve", "expenses.approve", "payroll.edit", "employees.approve", "employees.raise_action", "facial_recognition.approve", "timesheet.approve", "payroll.committee_approve", "payroll.attendance_signoff", "payroll.query_respond"],
-  // /dashboard/separation intentionally absent — every employee can create
-  // and view their own separation request, not just Manager/HR (same
-  // self-service reasoning as my-payslip/my-attendance above). The page
-  // itself scopes what each viewer sees and can do
-  // (see app/dashboard/separation/_access.ts).
-  "/dashboard/documents": "documents.view",
-  // Anyone who can run at least one report. Each report still needs its own permission on the server, so this only
-  // decides who may open the screen; a person with none of them sees an empty list.
-  "/dashboard/reports": ["reports.view", "employees.export", "attendance.view", "leave.approve", "wfh.approve", "separation.approve", "facial_recognition.approve", "recruitment.view", "timesheet.report"],
-  // The Audit Log page lives at /dashboard/settings/audit and its API needs audit.view. This used to be keyed as
-  // "/dashboard/audit" (a path that does not exist), so the page fell under "/dashboard/settings" and needed
-  // settings.view as well — anyone holding audit.view alone was sent back to the dashboard. The longest matching
-  // route wins, so this entry now decides.
-  "/dashboard/settings/audit": "audit.view",
-  "/dashboard/performance": ["performance.manage_cycles", "performance.review_team"],
-  "/dashboard/settings": "settings.view",
-  "/dashboard/settings/leave-policy": "settings.view",
-  "/dashboard/settings/leave-credit-rules": "settings.view",
-  "/dashboard/settings/holiday-calendar": "settings.view",
-};
+// The permission each protected page needs, and the longest-match rule, live in lib/routeAccess.ts so the dashboards can
+// link only to pages this guard will open.
 
 function decodeJwtPayload(token: string): Record<string, unknown> {
   try {
@@ -241,16 +193,10 @@ export function proxy(request: NextRequest) {
 
   // Permission check for protected dashboard routes
   if (isAuthenticated && pathname.startsWith("/dashboard")) {
-    const matchedRoute = Object.keys(ROUTE_PERMISSIONS)
-      .filter(r => pathname === r || pathname.startsWith(r + "/"))
-      .sort((a, b) => b.length - a.length)[0];
+    const matchedRoute = protectedRouteFor(pathname);
 
     if (matchedRoute) {
-      const needed = ROUTE_PERMISSIONS[matchedRoute];
-      const permissions = getPermissions(request);
-      const hasPermission = Array.isArray(needed)
-        ? needed.some(p => permissions.includes(p))
-        : permissions.includes(needed);
+      const hasPermission = holdsRoutePermission(ROUTE_PERMISSIONS[matchedRoute], getPermissions(request));
       // A payroll attendance sign-off waiting on this person (backend apps/payroll/signoff.py, re-read on every token refresh):
       // they are emailed to approve it on Approvals > Attendance Approval, so that page must open for them.
       const hasPayrollSignoff = matchedRoute === "/dashboard/approvals" && getJwtPayload(request).has_payroll_signoff === true;

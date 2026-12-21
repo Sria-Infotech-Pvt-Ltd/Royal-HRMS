@@ -3,70 +3,13 @@
 
 import { formatDate, formatDateTime } from "@/lib/formatDate";
 import { tr } from "@/lib/i18n/tr";
-import type { AnnouncementAttachment, AnnouncementLink } from "@/lib/announcementAttachments";
-import type { Category } from "@/lib/announcementCategories";
+import type { FormVisibility } from "@/types/announcement";
 
 // The types, their labels, pills and badge colours live in one shared file; re-exported so existing imports from here still work.
 export { CATEGORIES, FILTERS, CAT_BADGE, CAT_LABEL, type Category } from "@/lib/announcementCategories";
-export type Visibility    = "all" | "department" | "branch";
-// The Branch field is now its own always-present field in the form, separate
-// from Visibility — so the form only ever chooses between these two; "branch"
-// targeting is derived from the Branch field instead (see handleSave).
-export type FormVisibility = "all" | "department";
-
-export interface Announcement {
-  id:                     number;
-  title:                  string;
-  body:                   string;
-  category:               Category;
-  visibility:             Visibility;
-  target_org_unit:        string | null;
-  target_org_unit_name:   string;
-  target_branch:          number | null;
-  target_branch_name:     string;
-  is_pinned:              boolean;
-  send_email:             boolean;
-  posted_by:              string | null;
-  posted_by_name:         string;
-  posted_by_role:         string;
-  views_count:            number;
-  reactions_count:        number;
-  has_reacted:            boolean;
-  can_edit:               boolean;
-  /** Images and PDFs attached to the announcement, and its external links (empty when there are none). */
-  attachments?:           AnnouncementAttachment[];
-  links?:                 AnnouncementLink[];
-  created_at:             string;
-  updated_at:             string;
-}
-
-export interface PageMeta {
-  count:           number;
-  /** How many posts match the category / search / pinned options (count is the whole feed). Absent from older servers. */
-  filtered_count?: number;
-  page:            number;
-  page_size:       number;
-  total_pages:     number;
-  pinned_count:    number;
-  total_reactions: number;
-  total_views:     number;
-  results:         Announcement[];
-}
-
-export interface Branch     { id: number; branch_name: string; branch_code: string }
-
-export type FormState = {
-  title:             string;
-  body:              string;
-  category:          Category | "";
-  visibility:        FormVisibility;
-  target_org_unit:   string;
-  target_branch:     string;
-  is_pinned:         boolean;
-  send_email:        boolean;
-};
-
-export type FormErrors = Partial<Record<keyof FormState, string>>;
+// The API shapes live in types/announcement.ts and the form in lib/announcementForm.ts; re-exported for existing imports.
+export type { Announcement, Branch, FormVisibility, PageMeta, Visibility } from "@/types/announcement";
+export { EMPTY_FORM, type FormErrors, type FormState } from "@/lib/announcementForm";
 
 // ─── Constants ────────────────────────────────────────────────────────────────
 
@@ -74,12 +17,6 @@ export const VISIBILITY_OPTIONS: { value: FormVisibility; label: string }[] = [
   { value: "all",        label: "All Employees" },
   { value: "department", label: "By Department" },
 ];
-
-export const EMPTY_FORM: FormState = {
-  title: "", body: "", category: "", visibility: "all",
-  target_org_unit: "", target_branch: "",
-  is_pinned: false, send_email: true,
-};
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
@@ -112,5 +49,3 @@ const AVATAR_COLORS = [
 export function avatarColor(name: string) {
   return AVATAR_COLORS[name.charCodeAt(0) % AVATAR_COLORS.length];
 }
-
-export function viewKey(id: number) { return `ann_viewed_${id}`; }

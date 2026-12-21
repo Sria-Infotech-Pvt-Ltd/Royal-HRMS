@@ -3,6 +3,8 @@ import uuid
 from django.conf import settings
 from django.db import models
 
+from apps.performance.models_appraisal import CycleConfigFields, GoalKpiFields, ReviewWorkflowFields
+
 
 # ─── Review Cycle ───────────────────────────────────────────────────────────────
 
@@ -16,7 +18,7 @@ CYCLE_STATUS_CHOICES = [
 ]
 
 
-class ReviewCycle(models.Model):
+class ReviewCycle(CycleConfigFields):
     """One performance-review period (e.g. "Q3 2026"). Only one cycle should
     be 'active' at a time in practice (enforced at the view layer, not the
     DB, the same way this codebase leaves single-active-record invariants
@@ -45,13 +47,17 @@ class ReviewCycle(models.Model):
 
 # ─── Goal ────────────────────────────────────────────────────────────────────
 
-GOAL_ON_TRACK  = 'on_track'
-GOAL_AT_RISK   = 'at_risk'
-GOAL_COMPLETED = 'completed'
+GOAL_NOT_STARTED  = 'not_started'
+GOAL_ON_TRACK     = 'on_track'
+GOAL_AT_RISK      = 'at_risk'
+GOAL_COMPLETED    = 'completed'
+GOAL_NOT_ACHIEVED = 'not_achieved'
 GOAL_STATUS_CHOICES = [
+    (GOAL_NOT_STARTED,  'Not Started'),
     (GOAL_ON_TRACK,  'On Track'),
     (GOAL_AT_RISK,   'At Risk'),
     (GOAL_COMPLETED, 'Completed'),
+    (GOAL_NOT_ACHIEVED, 'Not Achieved'),
 ]
 
 # Shared 1-5 self/manager rating scale — defined once here (rather than
@@ -62,7 +68,7 @@ RATING_CHOICES = [
 ]
 
 
-class Goal(models.Model):
+class Goal(GoalKpiFields):
     """A single goal an employee (or their manager, on their behalf) sets
     for one review cycle. Plain CRUD — no approval workflow, matching the
     mockup's own read-only-until-cycle-opens framing rather than inventing
@@ -109,23 +115,34 @@ class Goal(models.Model):
 
 # ─── Performance Review ─────────────────────────────────────────────────────────
 
+# The stored values of the original stages are kept (self_review = the manager's turn) so existing rows stay valid.
 REVIEW_NOT_STARTED    = 'not_started'
+REVIEW_SELF_DRAFT     = 'self_draft'
 REVIEW_RETURNED       = 'returned'
 REVIEW_SELF_REVIEW    = 'self_review'
 REVIEW_HR_CALIBRATION = 'hr_calibration'
+REVIEW_FINAL_APPROVAL = 'final_approval'
+REVIEW_APPROVED       = 'approved'
 REVIEW_PUBLISHED      = 'published'
+REVIEW_ACKNOWLEDGED   = 'acknowledged'
 REVIEW_COMPLETED      = 'completed'
+REVIEW_CANCELLED      = 'cancelled'
 REVIEW_STATUS_CHOICES = [
     (REVIEW_NOT_STARTED,    'Not Started'),
-    (REVIEW_RETURNED,       'Returned for Changes'),
-    (REVIEW_SELF_REVIEW,    'Awaiting Manager Review'),
-    (REVIEW_HR_CALIBRATION, 'Awaiting HR Calibration'),
+    (REVIEW_SELF_DRAFT,     'Self-Review Draft'),
+    (REVIEW_RETURNED,       'Returned for Correction'),
+    (REVIEW_SELF_REVIEW,    'Manager Review Pending'),
+    (REVIEW_HR_CALIBRATION, 'HR Calibration Pending'),
+    (REVIEW_FINAL_APPROVAL, 'Final Approval Pending'),
+    (REVIEW_APPROVED,       'Approved / Ready to Publish'),
     (REVIEW_PUBLISHED,      'Published'),
+    (REVIEW_ACKNOWLEDGED,   'Acknowledged'),
     (REVIEW_COMPLETED,      'Completed'),
+    (REVIEW_CANCELLED,      'Cancelled'),
 ]
 
 
-class PerformanceReview(models.Model):
+class PerformanceReview(ReviewWorkflowFields):
     """One row per (employee, cycle) — self-review fields and manager-review
     fields both live on this one row rather than a generic multi-stage table
     like SeparationApprovalStage, since there are exactly four real steps
@@ -191,21 +208,30 @@ class PerformanceReview(models.Model):
 
     def recompute_status(self) -> None:
         """Mirrors SeparationRequest's own derive-on-every-action convention
-        — call after changing any of the four milestone fields, before
-        saving. `hr_calibrated_at` is an audit timestamp for when HR signed
-        off, but doesn't get its own status — the review stays
-        'hr_calibration' (awaiting the publish step) until `published_at`
-        is actually set."""
-        if self.acknowledged_at:
-            self.status = REVIEW_COMPLETED
+        — call after changing any milestone field, before saving; status is
+        never set by hand, and every action checks the current stage first,
+        so no stage can be skipped. HR calibration done without approval yet
+        is "final approval pending" (a cycle that needs no approval sets
+        approved_at together with hr_calibrated_at). Completed = acknowledged
+        in a closed cycle."""
+        if self.cancelled_at:
+            self.status = REVIEW_CANCELLED
+        elif self.acknowledged_at:
+            self.status = REVIEW_COMPLETED if self.cycle.status == CYCLE_CLOSED else REVIEW_ACKNOWLEDGED
         elif self.published_at:
             self.status = REVIEW_PUBLISHED
+        elif self.approved_at:
+            self.status = REVIEW_APPROVED
+        elif self.hr_calibrated_at:
+            self.status = REVIEW_FINAL_APPROVAL
         elif self.manager_submitted_at:
             self.status = REVIEW_HR_CALIBRATION
         elif self.self_submitted_at:
             self.status = REVIEW_SELF_REVIEW
         elif self.returned_at:
             self.status = REVIEW_RETURNED
+        elif self.self_draft_saved_at:
+            self.status = REVIEW_SELF_DRAFT
         else:
             self.status = REVIEW_NOT_STARTED
 
@@ -257,3 +283,6 @@ from apps.performance.models_v2 import (  # noqa: E402,F401
 from apps.performance.models_v2b import (  # noqa: E402,F401
     FeedbackNote, PeerNomination, PeerFeedback, GoalAlignment, PerformanceOutcomeAction,
 )
+
+# Appraisal workflow - activity history and evidence attachments.
+from apps.performance.models_appraisal_records import ReviewEvent, ReviewAttachment  # noqa: E402,F401

@@ -152,6 +152,7 @@ def _component_fields(component):
         'is_taxable': component.is_taxable,
         'is_active': component.is_active,
         'order': component.order,
+        'wage_treatment': component.wage_treatment,
     }
 
 

@@ -3292,6 +3292,42 @@ html[data-theme="dark"] {
 .perf-cycle > footer { display: flex; align-items: center; gap: 8px; }
 .perf-new-cycle { min-height: 140px; justify-content: center; cursor: pointer; font: inherit; }
 .perf-new-cycle:hover { border-color: var(--primary); }
+/* Appraisal workflow: cards, detail sections, forms and evidence (HR hub, reviewer, approver and My appraisal). */
+.perf-cards { grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); margin-bottom: 0; }
+.perf-filters { flex-wrap: wrap; }
+.perf-funnel-bar .tone-error { background: var(--crit); }
+.perf-badges { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.perf-detail-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.perf-section { display: flex; flex-direction: column; gap: 12px; }
+.perf-section-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.perf-section-head h2 { display: inline-flex; align-items: center; gap: 6px; }
+.perf-section > p { margin: 0; }
+.perf-form { display: flex; flex-direction: column; gap: 12px; }
+.perf-choice { display: flex; flex-wrap: wrap; gap: 16px; font-size: 13px; }
+.perf-choice label { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; }
+.perf-reason { display: flex; flex-direction: column; gap: 8px; width: 100%; }
+.perf-inline { display: flex; gap: 8px; margin-top: 6px; }
+.perf-inline select { width: auto; }
+.perf-goals td { vertical-align: top; }
+.perf-goals td > small, .perf-goals td > strong, .perf-goals td > span { display: block; }
+.perf-goals tfoot td { font-weight: 700; }
+.perf-weight-off, .perf-weight-off td { color: var(--crit); }
+.perf-rating-cell { display: flex; flex-direction: column; gap: 6px; min-width: 180px; }
+.perf-scores { display: inline-flex; flex-wrap: wrap; gap: 8px; font-size: 12.5px; color: var(--muted); }
+.perf-scores strong { color: var(--ink); }
+.perf-files, .perf-activity { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.perf-files li { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 13px; }
+.perf-activity li { display: flex; flex-direction: column; gap: 2px; padding-bottom: 8px; border-bottom: 1px solid var(--line-soft); font-size: 13px; }
+.perf-activity li p { margin: 2px 0 0; }
+.perf-upload { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-top: 12px; }
+.perf-upload select { width: auto; max-width: 260px; }
+.perf-fieldset { border: 1px solid var(--line); border-radius: var(--r-field); padding: 12px 14px; margin: 0 0 16px; }
+.perf-check { display: flex; align-items: flex-start; gap: 10px; padding: 6px 0; cursor: pointer; }
+.perf-check span { display: flex; flex-direction: column; gap: 2px; font-size: 13px; }
+.perf-checks { display: flex; flex-wrap: wrap; gap: 8px 16px; }
+.perf-check-inline { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; cursor: pointer; }
+.perf-narrow { width: 84px; }
+.perf-approvals { margin-top: 18px; }
 @media (prefers-reduced-motion: reduce) { .perf-tab, .perf-track-fill, .perf-funnel-bar > span, .perf-quick-tile { transition: none; } }
 .perf-stack > .stats-grid, .perf-stack > .card { margin: 0; }
 

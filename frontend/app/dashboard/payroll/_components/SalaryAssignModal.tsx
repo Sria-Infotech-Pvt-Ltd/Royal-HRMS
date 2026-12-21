@@ -12,6 +12,9 @@ import type { SalaryStructureListItem } from "@/types/payroll";
 import type { SalaryEditChanges, SalarySetupRow } from "@/types/salarySetup";
 import { formatDate } from "@/lib/formatDate";
 import { useT } from "@/hooks/useI18n";
+import { useCtcPreview } from "@/hooks/useCtcPreview";
+import { useVisiblePayLines } from "@/hooks/useVisiblePayLines";
+import CtcBreakdownPreview from "./CtcBreakdownPreview";
 
 interface Props {
   employee: SalarySetupRow;
@@ -24,20 +27,33 @@ interface Props {
 }
 
 const formatRupees = (amount: number | string) => `₹${Number(amount).toLocaleString("en-IN", { minimumFractionDigits: 0 })}`;
+const wholeRupees = (amount: string | undefined) => (amount ? String(Math.round(Number(amount))) : "");
+
+interface Form { annualCtc: string; variablePay: string; effectiveFrom: string; structure: string; isPayrollActive: boolean }
 
 export default function SalaryAssignModal({ employee, structures, canChangePayrollStatus, onClose, onSave }: Props) {
   const t = useT();
   const current = employee.salary;
-  const [annualCtc, setAnnualCtc] = useState(current ? String(Math.round(Number(current.annual_ctc))) : "");
-  const [effectiveFrom, setEffectiveFrom] = useState(current?.effective_from ?? new Date().toISOString().split("T")[0]);
-  const [structure, setStructure] = useState(current?.salary_structure ?? "");
-  const [isPayrollActive, setIsPayrollActive] = useState(employee.payroll_active);
+  const [form, setForm] = useState<Form>({
+    annualCtc: wholeRupees(current?.annual_ctc),
+    variablePay: Number(current?.annual_variable_pay ?? 0) > 0 ? wholeRupees(current?.annual_variable_pay) : "",
+    effectiveFrom: current?.effective_from ?? new Date().toISOString().split("T")[0],
+    structure: current?.salary_structure ?? "",
+    isPayrollActive: employee.payroll_active,
+  });
   const [isSaving, setIsSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const { annualCtc, variablePay, effectiveFrom, structure, isPayrollActive } = form;
+  const setField = <K extends keyof Form>(key: K, value: Form[K]) => setForm(prev => ({ ...prev, [key]: value }));
+  const ctcPreview = useCtcPreview({
+    employeeId: employee.uuid, annualCtc, annualVariablePay: variablePay, effectiveFrom, structureId: structure,
+  });
+  const visibleLineCodes = useVisiblePayLines();
 
   const isStatusChanged = isPayrollActive !== employee.payroll_active;
+  const isVariableEdited = (Number(variablePay || 0)) !== Math.round(Number(current?.annual_variable_pay ?? 0));
   const isPayEdited = current
-    ? annualCtc !== String(Math.round(Number(current.annual_ctc))) || structure !== (current.salary_structure ?? "")
+    ? annualCtc !== wholeRupees(current.annual_ctc) || structure !== (current.salary_structure ?? "") || isVariableEdited
     : annualCtc.trim() !== "";
   // Same pay on a different date corrects the current record's date. (Sent as a new salary, the server would answer
   // "no change": the same pay dated differently is not a new revision, so the date used to be silently dropped.)
@@ -60,9 +76,17 @@ export default function SalaryAssignModal({ employee, structures, canChangePayro
     const amount = Number(annualCtc);
     if (annualCtc.trim() === "") { setError(t("Enter the annual CTC.")); return; }
     if (!Number.isFinite(amount) || amount <= 0) { setError(t("Annual CTC must be a number greater than 0.")); return; }
+    const variable = Number(variablePay || 0);
+    if (!Number.isFinite(variable) || variable < 0 || variable > amount) {
+      setError(t("Annual variable pay must be between 0 and the annual CTC."));
+      return;
+    }
     await saveChanges({
       ...unchangedSalary,
-      salary: { annual_ctc: annualCtc, effective_from: effectiveFrom, salary_structure: structure || null },
+      salary: {
+        annual_ctc: annualCtc, annual_variable_pay: String(variable), effective_from: effectiveFrom,
+        salary_structure: structure || null,
+      },
     });
   }
 
@@ -81,7 +105,7 @@ export default function SalaryAssignModal({ employee, structures, canChangePayro
     <Modal
       title={<><i className="ti ti-currency-rupee" style={{ marginRight: 8 }} />{current ? t("Update CTC") : t("Assign CTC")} — {employee.full_name}</>}
       onClose={onClose}
-      maxWidth={480}
+      maxWidth={640}
       footer={
         <>
           <button className="btn btn-ghost" type="button" onClick={onClose}>{t("Cancel")}</button>
@@ -104,26 +128,32 @@ export default function SalaryAssignModal({ employee, structures, canChangePayro
         )}
         <div className="form-row cols-2">
           <div className="field-group">
-            <label className="field-label">{t("Annual CTC (₹) *")}</label>
-            <input type="number" className="field-input" min={0} step={1000} placeholder={t("e.g. 600000")} value={annualCtc} onChange={event => setAnnualCtc(event.target.value)} />
-            {annualCtc && Number(annualCtc) > 0 && <span style={{ fontSize: 11, color: "var(--on-variant)", marginTop: 4, display: "block" }}>{t("Monthly: {amount}", { amount: formatRupees(Number(annualCtc) / 12) })}</span>}
+            <label className="field-label" htmlFor="ctc-annual">{t("Annual CTC (₹) *")}</label>
+            <input id="ctc-annual" type="number" className="field-input" min={0} step={1000} placeholder={t("e.g. 600000")} value={annualCtc} onChange={event => setField("annualCtc", event.target.value)} />
+          </div>
+          <div className="field-group">
+            <label className="field-label" htmlFor="ctc-variable">{t("Annual Variable Pay (₹)")}</label>
+            <input id="ctc-variable" type="number" className="field-input" min={0} step={1000} placeholder="0" value={variablePay} onChange={event => setField("variablePay", event.target.value)} />
+            <span style={{ fontSize: 11, color: "var(--on-variant)", marginTop: 4, display: "block" }}>{t("Part of the CTC; never spread into monthly pay.")}</span>
           </div>
           <div className="field-group">
             <label className="field-label">{t("Effective From *")}</label>
-            <DateInput className="field-input" value={effectiveFrom} onChange={setEffectiveFrom} />
+            <DateInput className="field-input" value={effectiveFrom} onChange={value => setField("effectiveFrom", value)} />
           </div>
         </div>
         <div className="field-group">
           <label className="field-label">{t("Salary Structure Override")}</label>
-          <select className="field-input field-select" value={structure} onChange={event => setStructure(event.target.value)}>
+          <select className="field-input field-select" value={structure} onChange={event => setField("structure", event.target.value)}>
             <option value="">{t("— Use Company Code / company default —")}</option>
             {structures.filter(item => item.is_active).map(item => <option key={item.id} value={item.id}>{item.name}{item.is_default ? ` ${t("(Default)")}` : ""}</option>)}
           </select>
         </div>
+        <CtcBreakdownPreview preview={ctcPreview.preview} loading={ctcPreview.loading} error={ctcPreview.error}
+          visibleLineCodes={visibleLineCodes} />
         {canChangePayrollStatus && (
           <div className="field-group">
             <label className="field-label">{t("Status")}</label>
-            <select className="field-input field-select" value={isPayrollActive ? "active" : "inactive"} onChange={event => setIsPayrollActive(event.target.value === "active")}>
+            <select className="field-input field-select" value={isPayrollActive ? "active" : "inactive"} onChange={event => setField("isPayrollActive", event.target.value === "active")}>
               <option value="active">{t("Active")}</option>
               <option value="inactive">{t("Inactive")}</option>
             </select>

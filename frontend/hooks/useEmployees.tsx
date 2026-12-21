@@ -12,6 +12,7 @@ import type { EmployeeStatCard } from "@/app/dashboard/employees/_components/Emp
 import { downloadCsv, employeesToCsv } from "@/lib/exportEmployeesCsv";
 import { confirmDialog } from "@/components/DialogProvider";
 import { filterQueryParams } from "@/lib/employeeLifecycle";
+import type { AccountAccessFilter } from "@/types/accountAccess";
 import type { EmploymentStageCounts } from "@/types/employeeLifecycle";
 
 // total == active + onboarding + notice_period; probation is a subset of active (see backend services_headcount).
@@ -46,6 +47,8 @@ export function useEmployees() {
   const [status, setStatus] = useState<"all" | EmployeeStatusFilter>("all");
   // "all", an employment type (Permanent, Contract...) or "unassigned": the API's ?employee_type=.
   const [employmentType, setEmploymentType] = useState("all");
+  // Sign-in access (Enabled / Disabled): the API's ?account_access=, separate from the employment Status filter.
+  const [accountAccess, setAccountAccess] = useState<AccountAccessFilter>("all");
   const [exporting, setExporting] = useState(false);
   const [toggling, setToggling] = useState<string | null>(null);
   const [page, setPage] = useState(1);
@@ -61,7 +64,9 @@ export function useEmployees() {
 
   const fetchEmployees = useCallback(async (
     q = "", p = 1,
-    overrides?: { branch?: string; dept?: string; status?: "all" | EmployeeStatusFilter; employmentType?: string },
+    overrides?: {
+      branch?: string; dept?: string; status?: "all" | EmployeeStatusFilter; employmentType?: string; accountAccess?: AccountAccessFilter;
+    },
   ) => {
     const requestId = ++employeeRequestId.current;
     setLoading(true);
@@ -70,12 +75,14 @@ export function useEmployees() {
     const effDept   = overrides?.dept   ?? dept;
     const effStatus = overrides?.status ?? status;
     const effType   = overrides?.employmentType ?? employmentType;
+    const effAccess = overrides?.accountAccess ?? accountAccess;
     try {
       const params: Record<string, string | number> = { page: p };
       if (q)                  params.search     = q;
       if (effBranch !== "all") params.branch     = effBranch;
       if (effDept   !== "all") params.department = effDept;
       if (effType   !== "all") params.employee_type = effType;
+      if (effAccess !== "all") params.account_access = effAccess;
       Object.assign(params, filterQueryParams(effStatus));
       const { data } = await clientApi.get<{
         data: { results: ApiEmployee[]; count: number; page: number; total_pages: number };
@@ -93,7 +100,7 @@ export function useEmployees() {
     } finally {
       if (requestId === employeeRequestId.current) setLoading(false);
     }
-  }, [branch, dept, status, employmentType]);
+  }, [branch, dept, status, employmentType, accountAccess]);
 
   // Runs on mount, and again whenever a filter changes (fetchEmployees'
   // identity changes with branch/dept/status/employment type) — always resets
@@ -155,7 +162,7 @@ export function useEmployees() {
   }
 
   function clearFilters() {
-    setSearch(""); setBranch("all"); setDept("all"); setStatus("all"); setEmploymentType("all");
+    setSearch(""); setBranch("all"); setDept("all"); setStatus("all"); setEmploymentType("all"); setAccountAccess("all");
     // fetchEmployees's closure still holds the PRE-clear branch/dept/status
     // (setState above is async/batched, so this call runs before those
     // updates land) — most visibly after an AI Assist filter is applied,
@@ -163,7 +170,7 @@ export function useEmployees() {
     // showing the AI-Assist-filtered rows. Passing explicit overrides
     // (the same mechanism applyFilters already uses) makes this call
     // actually query with "all" instead of the stale values.
-    fetchEmployees("", 1, { branch: "all", dept: "all", status: "all", employmentType: "all" });
+    fetchEmployees("", 1, { branch: "all", dept: "all", status: "all", employmentType: "all", accountAccess: "all" });
   }
 
   // AI Assist's answer is a whole new set of filters: it has no employment type, so that resets to all too.
@@ -175,8 +182,9 @@ export function useEmployees() {
     setBranch(nextBranch);
     setDept(nextDept);
     setEmploymentType("all");
+    setAccountAccess("all");
     setSearch(result.search);
-    fetchEmployees(result.search, 1, { branch: nextBranch, dept: nextDept, status: nextStatus, employmentType: "all" });
+    fetchEmployees(result.search, 1, { branch: nextBranch, dept: nextDept, status: nextStatus, employmentType: "all", accountAccess: "all" });
   }
 
   // Downloads the full currently-filtered set (not just the loaded page) as
@@ -190,6 +198,7 @@ export function useEmployees() {
       if (branch !== "all") params.branch     = branch;
       if (dept   !== "all") params.department = dept;
       if (employmentType !== "all") params.employee_type = employmentType;
+      if (accountAccess !== "all") params.account_access = accountAccess;
       Object.assign(params, filterQueryParams(status));
       const { data } = await clientApi.get<{ data: { results: ApiEmployee[] } }>(API.employees.list, { params });
       const rows = data.data?.results ?? [];
@@ -274,7 +283,10 @@ export function useEmployees() {
     dept, setDept,
     status, setStatus,
     employmentType, setEmploymentType,
-    hasActiveFilters: !!(search || branch !== "all" || dept !== "all" || status !== "all" || employmentType !== "all"),
+    accountAccess, setAccountAccess,
+    hasActiveFilters: !!(
+      search || branch !== "all" || dept !== "all" || status !== "all" || employmentType !== "all" || accountAccess !== "all"
+    ),
     page, totalPages, totalCount,
     branchOptions, deptOptions, stats,
     exporting, toggling,

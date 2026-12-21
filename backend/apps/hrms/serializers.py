@@ -70,9 +70,11 @@ class ExpenseSerializer(serializers.ModelSerializer):
         model  = Expense
         fields = [
             'expense_number', 'expense_ref', 'title', 'category', 'amount', 'expense_date',
-            'description', 'status', 'receipts',
+            'description', 'status', 'remarks', 'receipts',
             'employee_name', 'employee_code', 'employee_email', 'branch_name', 'created_at',
         ]
+        # The approver's reason: set only by the approve / reject decision, never by an edit.
+        read_only_fields = ['remarks']
 
     def get_employee_code(self, obj: Expense) -> str:
         return (obj.employee.employee_id or '') if obj.employee_id else ''

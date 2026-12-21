@@ -23,7 +23,7 @@ import ProfileSkillsCard from "./ProfileSkillsCard";
 
 function skill(overrides: Partial<EmployeeSkill>): EmployeeSkill {
   return {
-    id: "skill-1", skill_name: "Python", certificate_name: "", certificate_size: null, certificate_url: null,
+    id: "skill-1", skill_name: "Python", is_primary: false, certificate_name: "", certificate_size: null, certificate_url: null,
     created_at: "2026-12-04T09:00:00Z", ...overrides,
   };
 }
@@ -39,7 +39,7 @@ afterEach(() => cleanup());
 
 describe("ProfileSkillsCard", () => {
   it("adds a skill with its certificate, then clears the form for the next one", async () => {
-    render(<ProfileSkillsCard />);
+    render(<ProfileSkillsCard canEdit />);
     const name = screen.getByLabelText("Skill name") as HTMLInputElement;
     const file = new File(["%PDF-1.4"], "python.pdf", { type: "application/pdf" });
     fireEvent.change(name, { target: { value: "  Python  " } });
@@ -56,7 +56,7 @@ describe("ProfileSkillsCard", () => {
   });
 
   it("adds a skill without a certificate", async () => {
-    render(<ProfileSkillsCard />);
+    render(<ProfileSkillsCard canEdit />);
     fireEvent.change(screen.getByLabelText("Skill name"), { target: { value: "Tally ERP" } });
     fireEvent.click(screen.getByRole("button", { name: /Add/ }));
     await waitFor(() => expect(post).toHaveBeenCalledTimes(1));
@@ -66,7 +66,7 @@ describe("ProfileSkillsCard", () => {
 
   it("cannot add without a name, and shows the server's reason when it refuses", async () => {
     post.mockRejectedValue({ response: { status: 400, data: { message: "This skill is already on your profile." } } });
-    render(<ProfileSkillsCard />);
+    render(<ProfileSkillsCard canEdit />);
     expect(screen.getByRole("button", { name: /Add/ }).hasAttribute("disabled")).toBe(true);
     fireEvent.change(screen.getByLabelText("Skill name"), { target: { value: "Python" } });
     fireEvent.click(screen.getByRole("button", { name: /Add/ }));
@@ -79,7 +79,7 @@ describe("ProfileSkillsCard", () => {
       skill({ id: "skill-1", skill_name: "Python", certificate_name: "python.pdf", certificate_size: 2048, certificate_url: "http://localhost:8000/api/employees/me/skills/skill-1/certificate/" }),
       skill({ id: "skill-2", skill_name: "Forklift operation" }),
     ];
-    render(<ProfileSkillsCard />);
+    render(<ProfileSkillsCard canEdit />);
     expect(screen.getByText("python.pdf · 2 KB")).toBeTruthy();
     expect(screen.getByText("No certificate")).toBeTruthy();
     expect(screen.getByRole("link", { name: "Preview document" }).getAttribute("href")).toContain("/skills/skill-1/certificate/");
@@ -91,9 +91,18 @@ describe("ProfileSkillsCard", () => {
   it("keeps the skill when removing is not confirmed", async () => {
     isConfirmed = false;
     skills = [skill({ id: "skill-1" })];
-    render(<ProfileSkillsCard />);
+    render(<ProfileSkillsCard canEdit />);
     fireEvent.click(screen.getByRole("button", { name: "Remove" }));
     await new Promise(resolve => setTimeout(resolve, 0));
     expect(remove).not.toHaveBeenCalled();
+  });
+
+  it("is read-only without the profile self-edit permission, and marks primary and secondary skills", () => {
+    skills = [skill({ id: "a", skill_name: "Python", is_primary: true }), skill({ id: "b", skill_name: "Git" })];
+    render(<ProfileSkillsCard canEdit={false} />);
+    expect(screen.queryByLabelText("Skill name")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Remove" })).toBeNull();
+    expect(screen.getByText("Primary")).toBeTruthy();
+    expect(screen.getByText("Secondary")).toBeTruthy();
   });
 });

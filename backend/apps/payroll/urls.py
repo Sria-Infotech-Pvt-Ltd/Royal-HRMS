@@ -2,6 +2,11 @@ from django.urls import path
 
 from apps.payroll.views.settings import PayrollSettingsView
 from apps.payroll.views.salary_preview import SalaryPreviewView
+from apps.payroll.views.company_code_pf import (
+    CompanyCodePfConfigView,
+    CompanyCodePfResetView,
+    EmployeePFSettingsView,
+)
 from apps.payroll.views.structures import (
     CompanyAllowanceListCreateView,
     CompanyAllowanceDetailView,
@@ -62,6 +67,7 @@ from apps.payroll.views.tax_declarations import (
 from apps.payroll.views.payslip_emails import ResendPayslipEmailsView
 from apps.payroll.views.payslips import (
     CyclePayslipListView,
+    CycleCalculationIssuesView,
     EmployeePayslipHistoryView,
     PayslipDetailView,
     UpdatePayslipReimbBonusView,
@@ -111,6 +117,9 @@ urlpatterns = [
     path('branch-config/', BranchPayrollConfigListView.as_view(), name='branch-config-list'),
     path('branch-config/<uuid:pk>/', BranchPayrollConfigDetailView.as_view(), name='branch-config-detail'),
     path('branch-config/by-branch/<uuid:branch_pk>/', BranchPayrollConfigByBranchView.as_view(), name='branch-config-by-branch'),
+    path('company-code-pf/<int:branch_pk>/', CompanyCodePfConfigView.as_view(), name='company-code-pf'),
+    path('company-code-pf/<int:branch_pk>/reset/', CompanyCodePfResetView.as_view(), name='company-code-pf-reset'),
+    path('employee-pf-settings/<uuid:employee_pk>/', EmployeePFSettingsView.as_view(), name='employee-pf-settings'),
 
     # ── Employee salary config (CTC assignment) ──────────────────────────────
     path('salary-setup/', SalarySetupListView.as_view(), name='salary-setup-list'),
@@ -158,6 +167,7 @@ urlpatterns = [
 
     # ── Payslips (HR) ────────────────────────────────────────────────────────
     path('cycles/<uuid:cycle_pk>/payslips/', CyclePayslipListView.as_view(), name='cycle-payslip-list'),
+    path('cycles/<uuid:cycle_pk>/calculation-issues/', CycleCalculationIssuesView.as_view(), name='cycle-calculation-issues'),
     path('cycles/<uuid:cycle_pk>/payslips/dispatch/', DispatchPayslipsView.as_view(), name='payslip-dispatch'),
     path('cycles/<uuid:cycle_pk>/payslips/resend-emails/', ResendPayslipEmailsView.as_view(), name='payslip-resend-emails'),
     path('cycles/<uuid:cycle_pk>/expense-summary/', ExpenseSummaryForCycleView.as_view(), name='cycle-expense-summary'),

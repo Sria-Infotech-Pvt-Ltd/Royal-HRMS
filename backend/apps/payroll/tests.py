@@ -273,23 +273,34 @@ class PayrollConfigValidationTests(TestCase):
 
     # --- BranchPayrollConfig ---
 
-    def test_branch_config_rejects_pf_employee_rate_over_100(self):
-        resp = self.client.post(reverse('branch-config-list'), {
-            'branch': str(self.branch.id), 'pf_employee_rate': '150.00',
-        }, format='json')
-        self.assertEqual(resp.status_code, 400)
+    # PF values are set through the company code PF endpoint (validated, dated, audited); the branch config endpoint
+    # only assigns the salary structure and ignores PF fields sent to it.
 
-    def test_branch_config_rejects_negative_pf_wage_ceiling(self):
-        resp = self.client.post(reverse('branch-config-list'), {
-            'branch': str(self.branch.id), 'pf_wage_ceiling': '-1',
-        }, format='json')
-        self.assertEqual(resp.status_code, 400)
+    def _put_company_code_pf(self, **body):
+        # A payroll user changes PF only for their own company code.
+        User.objects.filter(pk=self.user.pk).update(branch=self.branch.branch_name)
+        return self.client.put(reverse('company-code-pf', args=[self.branch.pk]),
+                               {'effective_from': '2026-12-01', **body}, format='json')
 
-    def test_branch_config_accepts_valid_rates(self):
+    def test_company_code_pf_rejects_pf_employee_rate_over_100(self):
+        resp = self._put_company_code_pf(pf_employee_rate='150.00')
+        self.assertEqual(resp.status_code, 400)
+        self.assertIn('pf_employee_rate', resp.data['data']['errors'])
+
+    def test_company_code_pf_rejects_negative_pf_wage_ceiling(self):
+        resp = self._put_company_code_pf(pf_contribution_basis='higher_wages', pf_wage_ceiling='-1', override_reason='Test')
+        self.assertEqual(resp.status_code, 400)
+        self.assertIn('pf_wage_ceiling', resp.data['data']['errors'])
+
+    def test_branch_config_ignores_pf_values_sent_to_it(self):
         resp = self.client.post(reverse('branch-config-list'), {
-            'branch': str(self.branch.id), 'pf_employee_rate': '12.00', 'pf_employer_rate': '12.00',
+            'branch': str(self.branch.id), 'pf_employee_rate': '150.00', 'pf_wage_ceiling': '-1',
         }, format='json')
         self.assertEqual(resp.status_code, 201, resp.data)
+        from apps.payroll.models import BranchPayrollConfig
+        config = BranchPayrollConfig.objects.get(branch=self.branch)
+        self.assertIsNone(config.pf_employee_rate)
+        self.assertIsNone(config.pf_wage_ceiling)
 
     # --- StatutoryConfig ---
 

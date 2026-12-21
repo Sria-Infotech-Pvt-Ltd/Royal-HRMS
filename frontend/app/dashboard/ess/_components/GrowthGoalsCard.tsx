@@ -1,130 +1,52 @@
 "use client";
 
-// The "<Cycle> goals" card on Growth — a read-only-styled list (bold title,
-// "<description> · Due <date>", uppercase status pill) matching the
-// reference mockup, plus the existing goal-creation/status/delete controls
-// underneath. Goal creation has no other entry point in this app (no HR-side
-// goal-setting screen exists yet — see performance/_client.tsx), so that
-// working flow is kept, just moved below the read-only list rather than
-// removed to chase the screenshot's exact framing.
+// The "<Cycle> goals" card on Growth: the KRA / KPI goals assigned to the employee for the cycle, with weightage, target
+// date, status and progress. Goals are assigned by the manager or HR (not created by the employee); progress, achievement
+// and self-ratings are recorded on the Appraisals tab.
 
-import { useState } from "react";
-import clientApi from "@/lib/clientApi";
-import { API } from "@/lib/api/endpoints";
 import { formatDate } from "@/lib/formatDate";
-import ConfirmModal from "@/components/ConfirmModal";
-import DateInput from "@/components/shared/DateInput";
+import { goalStatusLabel } from "@/lib/performanceHub";
 import { useT } from "@/hooks/useI18n";
+import type { AppraisalGoal } from "@/types/appraisal";
 
-export interface GrowthGoal {
-  id: string;
-  title: string;
-  description: string;
-  target_metric: string;
-  due_date: string | null;
-  status: "on_track" | "at_risk" | "completed";
-}
+export type GrowthGoal = Pick<AppraisalGoal, "id" | "kra_name" | "title" | "description" | "target_metric" | "due_date" | "status" | "weight_percent" | "completion_percent">;
 
-const STATUS_LABEL: Record<string, string> = { on_track: "ON TRACK", at_risk: "AT RISK", completed: "COMPLETED" };
-const STATUS_BADGE: Record<string, string> = { on_track: "badge-success", at_risk: "badge-warn", completed: "badge-info" };
-
-interface RowProps {
-  goal: GrowthGoal;
-  onStatusChange: (id: string, status: string) => void;
-  onRemove: (goal: GrowthGoal) => void;
-}
-
-function GoalRow({ goal, onStatusChange, onRemove }: RowProps) {
-  const t = useT();
-  return (
-    <div style={{ padding: "14px 0", borderBottom: "1px solid var(--outline-v)", display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
-      <div style={{ minWidth: 0 }}>
-        <div style={{ fontWeight: 600 }}>{goal.title}</div>
-        <div style={{ fontSize: 12.5, color: "var(--on-variant)", marginTop: 2 }}>
-          {goal.description || goal.target_metric || "—"} · {t("Due {date}", { date: goal.due_date ? formatDate(goal.due_date) : "—" })}
-        </div>
-      </div>
-      <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-        <span className={`badge ${STATUS_BADGE[goal.status]}`}>{t(STATUS_LABEL[goal.status])}</span>
-        <select
-          className="field-input field-select"
-          style={{ padding: "3px 6px", fontSize: 11 }}
-          value={goal.status}
-          onChange={e => onStatusChange(goal.id, e.target.value)}
-          title={t("Update status")}
-        >
-          {Object.entries(STATUS_LABEL).map(([k, v]) => <option key={k} value={k}>{t(v)}</option>)}
-        </select>
-        <button className="btn btn-ghost btn-sm" onClick={() => onRemove(goal)} title={t("Remove goal")} aria-label={t("Remove goal")}>
-          <i className="ti ti-trash" />
-        </button>
-      </div>
-    </div>
-  );
-}
+const STATUS_BADGE: Record<string, string> = {
+  not_started: "badge-neutral", on_track: "badge-success", at_risk: "badge-warn", completed: "badge-info", not_achieved: "badge-error",
+};
 
 interface Props {
   cycleName: string | null;
   goals: GrowthGoal[];
   loading: boolean;
   error: string | null;
-  refetch: () => void;
+  onOpenAppraisal: () => void;
 }
 
-export default function GrowthGoalsCard({ cycleName, goals, loading, error, refetch }: Props) {
+function GoalRow({ goal }: { goal: GrowthGoal }) {
   const t = useT();
-  const [title, setTitle] = useState("");
-  const [targetMetric, setTargetMetric] = useState("");
-  const [dueDate, setDueDate] = useState("");
-  const [adding, setAdding] = useState(false);
-  const [addErr, setAddErr] = useState<string | null>(null);
-  const [rowErr, setRowErr] = useState<string | null>(null);
-  const [removing, setRemoving] = useState<GrowthGoal | null>(null);
-  const [removeSaving, setRemoveSaving] = useState(false);
+  const details = [
+    goal.kra_name,
+    goal.target_metric || goal.description,
+    goal.weight_percent === null ? "" : t("{percent}% weight", { percent: goal.weight_percent }),
+    t("Due {date}", { date: goal.due_date ? formatDate(goal.due_date) : "—" }),
+  ].filter(Boolean);
+  return (
+    <div style={{ padding: "14px 0", borderBottom: "1px solid var(--outline-v)", display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
+      <div style={{ minWidth: 0 }}>
+        <div style={{ fontWeight: 600 }}>{goal.title}</div>
+        <div style={{ fontSize: 12.5, color: "var(--on-variant)", marginTop: 2 }}>{details.join(" · ")}</div>
+      </div>
+      <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+        {goal.completion_percent !== null && <span className="perf-muted">{t("{percent}% done", { percent: goal.completion_percent })}</span>}
+        <span className={`badge ${STATUS_BADGE[goal.status] ?? "badge-neutral"}`}>{t(goalStatusLabel(goal.status))}</span>
+      </div>
+    </div>
+  );
+}
 
-  function extractError(err: unknown, fallback: string): string {
-    return (err as { response?: { data?: { message?: string } } })?.response?.data?.message ?? fallback;
-  }
-
-  async function handleAdd(): Promise<void> {
-    setAddErr(null);
-    setAdding(true);
-    try {
-      await clientApi.post(API.performance.myGoals, { title, target_metric: targetMetric, due_date: dueDate || null });
-      setTitle(""); setTargetMetric(""); setDueDate("");
-      refetch();
-    } catch (err: unknown) {
-      setAddErr(extractError(err, t("Failed to add goal. Is there an active review cycle?")));
-    } finally {
-      setAdding(false);
-    }
-  }
-
-  async function updateStatus(id: string, status: string): Promise<void> {
-    setRowErr(null);
-    try {
-      await clientApi.patch(API.performance.myGoalDetail(id), { status });
-      refetch();
-    } catch (err: unknown) {
-      setRowErr(extractError(err, t("Failed to update goal status.")));
-    }
-  }
-
-  async function confirmRemove(): Promise<void> {
-    if (!removing) return;
-    setRemoveSaving(true);
-    setRowErr(null);
-    try {
-      await clientApi.delete(API.performance.myGoalDetail(removing.id));
-      setRemoving(null);
-      refetch();
-    } catch (err: unknown) {
-      setRowErr(extractError(err, t("Failed to remove goal.")));
-    } finally {
-      setRemoveSaving(false);
-    }
-  }
-
+export default function GrowthGoalsCard({ cycleName, goals, loading, error, onOpenAppraisal }: Props) {
+  const t = useT();
   return (
     <div className="card mb-16">
       <div className="card-header">
@@ -132,66 +54,26 @@ export default function GrowthGoalsCard({ cycleName, goals, loading, error, refe
       </div>
       <div style={{ padding: "4px 20px 0" }}>
         <p style={{ margin: 0, fontSize: 12.5, color: "var(--on-variant)" }}>
-          {cycleName ? t("Current goals are read-only until the review cycle opens for edits.") : t("No review cycle is open right now.")}
+          {cycleName ? t("Your manager or HR assigns your goals. Record your progress on the Appraisals tab.") : t("No review cycle is open right now.")}
         </p>
       </div>
-
-      <div style={{ padding: "8px 20px 4px" }}>
+      <div style={{ padding: "8px 20px 16px" }}>
         {error && <div className="alert alert-error mb-16">{error}</div>}
-        {rowErr && <div className="alert alert-error mb-16">{rowErr}</div>}
         {loading ? (
           <div className="empty-state"><i className="ti ti-loader-2 spin" /><h3>{t("Loading…")}</h3></div>
         ) : goals.length === 0 ? (
           <div className="empty-state">
             <i className="ti ti-target-arrow" />
             <h3>{t("No goals yet")}</h3>
-            <p>{cycleName ? t("Add a goal below for the active review cycle.") : t("No review cycle is open right now, so goals can't be added yet. They can be added once HR opens a cycle.")}</p>
+            <p>{cycleName ? t("Your manager or HR has not assigned goals for this cycle yet.") : t("Goals appear here once HR launches a review cycle.")}</p>
           </div>
         ) : (
-          goals.map(g => (
-            <GoalRow key={g.id} goal={g} onStatusChange={updateStatus} onRemove={setRemoving} />
-          ))
+          goals.map(goal => <GoalRow key={goal.id} goal={goal} />)
+        )}
+        {cycleName && goals.length > 0 && (
+          <button type="button" className="btn btn-ghost btn-sm" style={{ marginTop: 12 }} onClick={onOpenAppraisal}><i className="ti ti-edit" /> {t("Update progress")}</button>
         )}
       </div>
-
-      {removing && (
-        <ConfirmModal
-          title={t("Remove this goal?")}
-          body={t("This permanently removes \"{title}\" from {cycle}.", { title: removing.title, cycle: cycleName ?? t("the active cycle") })}
-          confirmLabel={t("Remove Goal")}
-          danger
-          saving={removeSaving}
-          onConfirm={confirmRemove}
-          onCancel={() => setRemoving(null)}
-        />
-      )}
-
-      {/* No point offering to add a goal against a cycle that doesn't exist
-          — cycleName is only ever set from the active cycle's own name (see
-          GrowthTab), so its absence here means there's nothing to add one to. */}
-      {cycleName && (
-        <div style={{ padding: "16px 20px 20px", borderTop: "1px solid var(--outline-v)", marginTop: 8 }}>
-          <div style={{ fontSize: 12, fontWeight: 700, color: "var(--on-variant)", marginBottom: 10 }}>{t("ADD A GOAL")}</div>
-          {addErr && <div className="alert alert-error mb-16">{addErr}</div>}
-          <div className="form-row cols-2" style={{ marginBottom: 12 }}>
-            <div className="field-group">
-              <label className="field-label">{t("Title")}</label>
-              <input className="field-input" value={title} onChange={e => setTitle(e.target.value)} placeholder={t("e.g. Improve platform reliability")} />
-            </div>
-            <div className="field-group">
-              <label className="field-label">{t("Target")}</label>
-              <input className="field-input" value={targetMetric} onChange={e => setTargetMetric(e.target.value)} placeholder={t("e.g. Reduce incidents by 20%")} />
-            </div>
-            <div className="field-group">
-              <label className="field-label">{t("Due date")}</label>
-              <DateInput className="field-input" value={dueDate} onChange={isoDate => setDueDate(isoDate)} />
-            </div>
-          </div>
-          <button className="btn btn-filled" onClick={handleAdd} disabled={adding || !title.trim()}>
-            {adding ? t("Adding…") : t("Add goal")}
-          </button>
-        </div>
-      )}
     </div>
   );
 }

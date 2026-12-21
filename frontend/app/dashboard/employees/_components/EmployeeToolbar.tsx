@@ -1,13 +1,20 @@
 "use client";
 
 // The directory's filter bar, laid out as the reference's `.toolbar`: search, Department, Employee Type, Location,
-// Status, then "Clear filters" (and Bulk Import for those who can hire) on the right. Every control filters the
+// Status, Account Status (sign-in access, not employment), then "Clear filters" (and Bulk Import for those who can hire) on the right. Every control filters the
 // server-side list (all of them together); scope is enforced by the API regardless of what is shown here.
 
 import BranchFilterSelect from "@/components/BranchFilterSelect";
 import { useT } from "@/hooks/useI18n";
 import { EMPLOYMENT_TYPES, UNASSIGNED_EMPLOYMENT_TYPE } from "@/lib/employmentType";
 import type { EmployeeStatusFilter } from "../_data";
+import type { AccountAccessFilter } from "@/types/accountAccess";
+
+const ACCOUNT_ACCESS_OPTIONS: { value: AccountAccessFilter; label: string }[] = [
+  { value: "all", label: "All Accounts" },
+  { value: "enabled", label: "Enabled Accounts" },
+  { value: "disabled", label: "Disabled Accounts" },
+];
 
 interface StatusFilterOption { value: "all" | EmployeeStatusFilter; label: string }
 
@@ -30,6 +37,9 @@ interface Props {
   status: "all" | EmployeeStatusFilter;
   statusFilters: StatusFilterOption[];
   onStatusChange: (value: "all" | EmployeeStatusFilter) => void;
+  /** Sign-in access: everyone, enabled or disabled accounts. */
+  accountAccess: AccountAccessFilter;
+  onAccountAccessChange: (value: AccountAccessFilter) => void;
   hasActiveFilters: boolean;
   onClearFilters: () => void;
   canImport: boolean;
@@ -39,7 +49,7 @@ interface Props {
 export default function EmployeeToolbar({
   search, onSearchChange, onSearchSubmit, searching, branch, branchOptions, onBranchChange, isAdmin, userBranch,
   dept, deptOptions, onDeptChange, employmentType, onEmploymentTypeChange, status, statusFilters, onStatusChange,
-  hasActiveFilters, onClearFilters, canImport, onBulkImport,
+  accountAccess, onAccountAccessChange, hasActiveFilters, onClearFilters, canImport, onBulkImport,
 }: Props) {
   const t = useT();
   return (
@@ -96,6 +106,14 @@ export default function EmployeeToolbar({
         onChange={event => onStatusChange(event.target.value as "all" | EmployeeStatusFilter)}
       >
         {statusFilters.map(option => <option key={option.value} value={option.value}>{t(option.label)}</option>)}
+      </select>
+
+      {/* Sign-in access, not employment: an Active employee can have a Disabled account. */}
+      <select
+        className="sel" value={accountAccess} aria-label={t("Account Status")} suppressHydrationWarning
+        onChange={event => onAccountAccessChange(event.target.value as AccountAccessFilter)}
+      >
+        {ACCOUNT_ACCESS_OPTIONS.map(option => <option key={option.value} value={option.value}>{t(option.label)}</option>)}
       </select>
 
       <span className="spacer" />

@@ -55,7 +55,7 @@ class AttendanceFreeBase(TestCase):
         self.structure = SalaryStructure.objects.create(name='Attendance-free structure', is_default=True)
         SalaryComponent.objects.create(
             structure=self.structure, name='Basic', component_type=SalaryComponent.TYPE_EARNING,
-            calculation_type=SalaryComponent.CALC_PCT_CTC, value=Decimal('100'), order=0,
+            calculation_type=SalaryComponent.CALC_BALANCE_CTC, value=Decimal('0'), order=0,   # all the CTC left for earnings
         )
         state = State.objects.create(name='Attendance Free State', code='AF')
         StatutoryConfig.objects.create(
@@ -106,17 +106,19 @@ class CalculationTests(AttendanceFreeBase):
         self.assertEqual(result['created_count'], 1)
         self.assertFalse(AttendanceRecord.objects.exists())   # nothing artificial was created
         slip = self._payslip(cycle)
-        self.assertEqual(slip.gross_earnings, Decimal('20000'))
+        # CTC 20,000/month, Nov 2026 (PF ceiling 25,000); employer PF, ESI, gratuity inside CTC: 20,000-1,999-542-801.
+        self.assertEqual(slip.gross_earnings, Decimal('16658'))
         self.assertEqual((slip.lop_days, slip.lop_deduction), (Decimal('0'), Decimal('0')))
         self.assertEqual(slip.total_working_days, 26)   # the configured working days (Payroll Rules default)
-        # Employee deductions: PF 12% of the 15,000 ceiling, ESI 0.75% (gross under 21,000), PT slab, monthly LWF, TDS.
-        self.assertEqual((slip.pf_wage_base, slip.pf_employee), (Decimal('15000'), Decimal('1800')))
-        self.assertEqual(slip.esi_employee, Decimal('150'))
+        # Employee deductions: PF 12% of 16,658, ESI 0.75% rounded up (gross under 21,000), PT slab, monthly LWF, TDS.
+        self.assertEqual((slip.pf_wage_base, slip.pf_employee), (Decimal('16658'), Decimal('1999')))
+        self.assertEqual(slip.esi_employee, Decimal('125'))
         self.assertEqual((slip.pt_deduction, slip.lwf_employee), (Decimal('200'), Decimal('20')))
-        self.assertEqual(slip.income_tax, estimate_monthly_tds(Decimal('20000'), 'new', None))
-        # Employer contributions stay separate from the employee's deductions.
-        self.assertEqual((slip.pf_employer, slip.esi_employer, slip.lwf_employer), (Decimal('1800'), Decimal('650'), Decimal('40')))
-        self.assertEqual(slip.total_deductions, Decimal('1800') + Decimal('150') + Decimal('200') + Decimal('20') + slip.income_tax)
+        self.assertEqual(slip.income_tax, estimate_monthly_tds(Decimal('16658'), 'new', None))
+        # Employer contributions stay separate from the employee's deductions and never reduce net pay.
+        self.assertEqual((slip.pf_employer, slip.esi_employer, slip.lwf_employer), (Decimal('1999'), Decimal('542'), Decimal('40')))
+        self.assertEqual(slip.gratuity_provision, Decimal('801'))
+        self.assertEqual(slip.total_deductions, Decimal('1999') + Decimal('125') + Decimal('200') + Decimal('20') + slip.income_tax)
         self.assertEqual(slip.net_pay, slip.gross_earnings - slip.total_deductions)
 
     def test_identical_salary_setups_are_paid_identically_whatever_the_attendance(self):
@@ -153,7 +155,7 @@ class CalculationTests(AttendanceFreeBase):
         slip = self._payslip(cycle)
         self.assertEqual((slip.adjustments_deduction, slip.adjustments_earning), (Decimal('500'), Decimal('1000')))
         self.assertEqual(slip.net_pay, slip.gross_earnings + Decimal('1000') - slip.total_deductions)
-        self.assertEqual(round(self._payslip(cycle, joiner).gross_earnings, 2), Decimal('10000.00'))   # joined: 15 of 30 days
+        self.assertEqual(round(self._payslip(cycle, joiner).gross_earnings, 2), Decimal('8329.00'))   # 15/30 of 16,658
 
     def test_an_approved_last_working_day_is_the_termination_date_even_after_the_last_attendance(self):
         leaver = User(is_active=False)

@@ -10,7 +10,7 @@ const EMPLOYEE: SalarySetupRow = {
   uuid: "employee-uuid", employee_id: "EMP00071", full_name: "Test Person", department: "Ops", branch: "Pune Office",
   salary: {
     id: "record-id", annual_ctc: "1100000.00", monthly_ctc: "91666.67", effective_from: "2024-07-06",
-    salary_structure: null, structure_name: null, reason_note: "",
+    salary_structure: null, structure_name: null, reason_note: "", annual_variable_pay: "0.00",
   },
   state: "configured", payroll_ready: true, payroll_active: true, blockers: [],
 };
@@ -48,7 +48,8 @@ describe("SalaryAssignModal", () => {
     fireEvent.change(screen.getByPlaceholderText("e.g. 600000"), { target: { value: "1200000" } });
     fireEvent.change(effective, { target: { value: "01-12-2026" } });
     expect(await saved(onSave)).toEqual({
-      salary: { annual_ctc: "1200000", effective_from: "2026-12-01", salary_structure: null },
+      // Variable pay is part of Annual CTC and is sent with it; this employee has none.
+      salary: { annual_ctc: "1200000", annual_variable_pay: "0", effective_from: "2026-12-01", salary_structure: null },
       correctedEffectiveFrom: null, payrollActive: null,
     });
   });

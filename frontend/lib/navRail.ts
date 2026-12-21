@@ -3,7 +3,9 @@
 // Admin. Presentation only: which pages a person sees is still decided by buildNav, and every route and API keeps enforcing
 // its own permission.
 
-import { SELF_SERVICE_NAV_IDS, WORKSPACE_DUPLICATE_NAV_IDS, type NavItem } from "@/lib/navConfig";
+import {
+  HR_DASHBOARD_NAV_ITEM, SELF_SERVICE_NAV_IDS, WORKSPACE_DUPLICATE_NAV_IDS, type NavItem,
+} from "@/lib/navConfig";
 
 export interface RailGroup {
   id: string;
@@ -23,7 +25,7 @@ export const RAIL_SECTIONS: readonly RailSection[] = [
   { id: "me", label: "Me", icon: "ti-user-circle", pageIds: ["ess", "my-attendance", "my-requests", "my-payslips", "my-assessments", "referrals", "my-interviews"] },
   { id: "inbox", label: "Inbox", icon: "ti-inbox", pageIds: ["approvals"] },
   { id: "team", label: "Team", icon: "ti-users-group", pageIds: ["team-dashboard", "performance"] },
-  { id: "org", label: "Org", icon: "ti-building", pageIds: ["employees", "org-chart", "branches", "documents", "separation"] },
+  { id: "org", label: "Org", icon: "ti-building", pageIds: ["employees", "org-chart", "password-management", "branches", "documents", "separation"] },
   { id: "engage", label: "Engage", icon: "ti-speakerphone", pageIds: ["announcements"] },
   { id: "hire", label: "Hire", icon: "ti-briefcase", pageIds: ["interview-list", "candidate-review", "assessments"] },
   { id: "time", label: "Time", icon: "ti-clock", pageIds: ["attendance", "leave", "work-from-home", "face-id-registrations"] },
@@ -32,6 +34,33 @@ export const RAIL_SECTIONS: readonly RailSection[] = [
 ];
 
 const FALLBACK_SECTION_ID = "admin";
+
+interface RoleHomeOptions {
+  hasHrDashboard: boolean;
+  isTeamManager: boolean;
+  isSuperuser: boolean;
+}
+
+/**
+ * The rail's pages for a person's role. For HR and team managers the generic "Dashboard" link is left out: /dashboard only
+ * sends them on to My Workspace (already under Me) or to the Manager Dashboard, so Home would repeat another entry. Their own
+ * dashboard is not a rail entry either: the rail logo opens it (railLogoPath), and for a manager it is also the landing page
+ * and in the profile menu. So HR and managers have no Home section (both removed at the user's request, 18 Dec 2026). A
+ * superuser's Dashboard is the Workforce dashboard, so it stays. Presentation only: /dashboard and every other route keep
+ * their own guards.
+ */
+export function railItemsWithRoleHomes(navItems: NavItem[], { hasHrDashboard, isTeamManager, isSuperuser }: RoleHomeOptions): NavItem[] {
+  const dropsDashboard = !isSuperuser && (hasHrDashboard || isTeamManager);
+  return dropsDashboard ? navItems.filter(item => item.id !== "dashboard") : navItems;
+}
+
+/**
+ * Where the rail logo leads: HR (not a superuser) to the HR Dashboard, which has no rail entry of its own; everyone else to
+ * /dashboard, which opens their home (the superuser's Workforce dashboard, a manager's Manager Dashboard, otherwise My Workspace).
+ */
+export function railLogoPath({ hasHrDashboard, isSuperuser }: Pick<RoleHomeOptions, "hasHrDashboard" | "isSuperuser">): string {
+  return hasHrDashboard && !isSuperuser ? HR_DASHBOARD_NAV_ITEM.path : "/dashboard";
+}
 
 /**
  * The pages for the rail on the employee workspace (/dashboard/ess): the workspace already has tabs for the self-service

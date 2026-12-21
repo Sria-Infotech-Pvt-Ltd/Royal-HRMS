@@ -1,47 +1,55 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { confirmDialog } from "@/components/DialogProvider";
+import { useApprovalQueue } from "@/hooks/useApprovalQueue";
 import { useT } from "@/hooks/useI18n";
 import { usePerformanceHub } from "@/hooks/usePerformanceHub";
-import { filterReviews, needsHr, reviewStage, type StageFilter } from "@/lib/performanceHub";
-import type { ApiReview } from "@/types/performanceHub";
+import { statCardLabel } from "@/lib/performanceHub";
+import type { AppraisalStatus } from "@/types/appraisal";
+import type { ApiCycle, HubFilters, StatCardKey } from "@/types/performanceHub";
 import PerformanceHeader, { type HubTab } from "./PerformanceHeader";
+import HubFilterBar from "./HubFilterBar";
 import OverviewTab from "./OverviewTab";
 import ReviewQueueTab from "./ReviewQueueTab";
+import ApprovalsTab from "./ApprovalsTab";
 import CyclesTab from "./CyclesTab";
+import SettingsTab from "./SettingsTab";
 import CreateCycleModal from "./CreateCycleModal";
-import ReviewActionModal from "./ReviewActionModal";
+import CyclePreviewModal from "./CyclePreviewModal";
+import AppraisalDetailModal from "./AppraisalDetailModal";
 
-/** Performance, as HR runs it: an overview, the review queue, and the cycles. */
-export default function PerformanceHub() {
+type Dialog = { kind: "create" } | { kind: "preview"; cycle: ApiCycle } | { kind: "review"; id: string } | null;
+
+/** Performance, as HR runs it: real-count overview, the review queue, approvals (for approvers), cycles and settings. */
+export default function PerformanceHub({ canApprove }: { canApprove: boolean }) {
   const t = useT();
   const router = useRouter();
   const hub = usePerformanceHub();
+  const approvals = useApprovalQueue(canApprove);
   const [tab, setTab] = useState<HubTab>("overview");
-  const [search, setSearch] = useState("");
-  const [stage, setStage] = useState<StageFilter>("");
-  const [showCreate, setShowCreate] = useState(false);
-  const [reviewing, setReviewing] = useState<ApiReview | null>(null);
+  const [dialog, setDialog] = useState<Dialog>(null);
   const [today] = useState(() => new Date());
 
-  const reviews = useMemo(() => hub.data?.reviews ?? [], [hub.data]);
-  const visible = useMemo(() => filterReviews(reviews, search, stage), [reviews, search, stage]);
-  const needsHrCount = useMemo(() => reviews.filter(review => needsHr(reviewStage(review))).length, [reviews]);
-
-  const goBack = () => {
-    if (window.history.length > 1) router.back();
-    else router.push("/dashboard");
+  const tabs: HubTab[] = canApprove ? ["overview", "queue", "approvals", "cycles", "settings"] : ["overview", "queue", "cycles", "settings"];
+  const stats = hub.data?.stats ?? null;
+  const timelineCycle = hub.cycles.find(cycle => cycle.id === hub.filters.cycle) ?? hub.cycles.find(cycle => cycle.status === "active") ?? null;
+  const refreshAll = () => { hub.reload(); approvals.reload(); };
+  const openQueue = (patch: Partial<HubFilters>) => { hub.updateFilters({ card: "", status: "", ...patch }); setTab("queue"); };
+  const openLaunch = (id: string) => {
+    const cycle = hub.cycles.find(item => item.id === id);
+    if (cycle) setDialog({ kind: "preview", cycle });
   };
-  const openQueue = (nextStage: StageFilter) => { setStage(nextStage); setSearch(""); setTab("queue"); };
   const closeCycle = async (id: string) => {
-    if (await confirmDialog(t("Close this review cycle? Closed cycles cannot be reopened."))) hub.close(id);
+    if (await confirmDialog(t("Close this review cycle? Appraisals still in progress keep their status; closed cycles cannot be reopened."))) hub.closeCycle(id);
   };
+  const goBack = () => (window.history.length > 1 ? router.back() : router.push("/dashboard"));
 
   return (
     <div className="cand-page">
-      <PerformanceHeader tab={tab} onTab={setTab} onBack={goBack} needsHrCount={needsHrCount} cycleCount={hub.cycles.length} />
+      <PerformanceHeader tab={tab} tabs={tabs} onTab={setTab} onBack={goBack}
+        badges={{ queue: stats ? stats.hr_pending + stats.ready_to_publish : 0, approvals: approvals.data?.count ?? 0, cycles: hub.cycles.length }} />
 
       {hub.error && (
         <div className="alert alert-error"><i className="ti ti-alert-circle" /><div>{hub.error}</div>
@@ -50,30 +58,37 @@ export default function PerformanceHub() {
       )}
 
       <div id="perf-panel" role="tabpanel" aria-labelledby={`perf-tab-${tab}`} className="perf-panel">
+        {(tab === "overview" || tab === "queue") && (
+          <HubFilterBar filters={hub.filters} cycles={hub.data?.cycles ?? []} branches={hub.branches} departments={hub.data?.filters.departments ?? []}
+            employeeTypes={hub.data?.filters.employee_types ?? []} showSearch={tab === "queue"} onChange={hub.updateFilters} onClear={hub.clearFilters} />
+        )}
         {tab === "overview" && (
-          <OverviewTab
-            data={hub.data} cycles={hub.cycles} today={today} isLoading={hub.isLoading} busyId={hub.busyId}
-            onOpenQueue={openQueue} onOpenCycles={() => setTab("cycles")} onCreate={() => setShowCreate(true)}
-            onActivate={hub.activate} onReview={setReviewing} onChanged={hub.reload}
-          />
+          <OverviewTab stats={stats} cycle={timelineCycle} drafts={hub.cycles.filter(cycle => cycle.status === "draft")} today={today} isLoading={hub.isLoading}
+            onOpenCard={(card: StatCardKey) => openQueue({ card })} onOpenStatus={(status: AppraisalStatus) => openQueue({ status })}
+            onOpenCycles={() => setTab("cycles")} onCreate={() => setDialog({ kind: "create" })} onLaunch={openLaunch} />
         )}
         {tab === "queue" && (
-          <ReviewQueueTab
-            cycle={hub.data?.cycle ?? null} reviews={reviews} visible={visible} today={today} isLoading={hub.isLoading}
-            search={search} onSearch={setSearch} stage={stage} onStage={setStage} onClear={() => { setSearch(""); setStage(""); }}
-            onReview={setReviewing} onChanged={hub.reload}
-          />
+          <ReviewQueueTab data={hub.data} filters={hub.filters} isLoading={hub.isLoading} cardLabel={t(statCardLabel(hub.filters.card))}
+            onFilter={hub.updateFilters} onOpen={id => setDialog({ kind: "review", id })} />
+        )}
+        {tab === "approvals" && (
+          <ApprovalsTab data={approvals.data} isLoading={approvals.isLoading} error={approvals.error} onPage={approvals.setPage} onOpen={id => setDialog({ kind: "review", id })} />
         )}
         {tab === "cycles" && (
-          <CyclesTab
-            cycles={hub.cycles} today={today} isLoading={hub.isLoading} busyId={hub.busyId} error={hub.actionError} onDismissError={hub.clearActionError}
-            onCreate={() => setShowCreate(true)} onActivate={hub.activate} onClose={closeCycle}
-          />
+          <CyclesTab cycles={hub.cycles} today={today} isLoading={hub.isLoading} busyId={hub.busyId} error={hub.actionError} onDismissError={hub.clearActionError}
+            onCreate={() => setDialog({ kind: "create" })} onLaunch={openLaunch} onClose={closeCycle} />
         )}
+        {tab === "settings" && <SettingsTab />}
       </div>
 
-      {showCreate && <CreateCycleModal onClose={() => setShowCreate(false)} onCreated={() => { setShowCreate(false); hub.reload(); setTab("cycles"); }} />}
-      {reviewing && <ReviewActionModal review={reviewing} onClose={() => setReviewing(null)} onSaved={() => { setReviewing(null); hub.reload(); }} />}
+      {dialog?.kind === "create" && (
+        <CreateCycleModal branches={hub.branches} departmentSuggestions={hub.data?.filters.departments ?? []} onClose={() => setDialog(null)}
+          onCreated={cycle => { hub.reload(); setDialog({ kind: "preview", cycle }); }} />
+      )}
+      {dialog?.kind === "preview" && (
+        <CyclePreviewModal cycle={dialog.cycle} onClose={() => { setDialog(null); hub.reload(); }} onLaunched={() => { setDialog(null); hub.reload(); setTab("overview"); }} />
+      )}
+      {dialog?.kind === "review" && <AppraisalDetailModal reviewId={dialog.id} onClose={() => setDialog(null)} onChanged={refreshAll} />}
     </div>
   );
 }

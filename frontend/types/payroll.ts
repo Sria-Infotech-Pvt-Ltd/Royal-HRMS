@@ -1,3 +1,5 @@
+import type { PayslipCalculationDetails } from "./payrollCtc";
+
 export interface PayrollSettings {
   id: string;
   cycle_start_day: number;
@@ -14,8 +16,15 @@ export interface PayrollSettings {
   basic_pay_visible_lines: string[];
   eps_rate: string;
   edli_rate: string;
+  /** Read-only: the engine uses the dated statutory EDLI ceiling. */
   edli_wage_ceiling: string;
   epf_admin_rate: string;
+  gratuity_rate: string;
+  /** What Annual CTC already contains (a company code may override the employer PF one). Settings admin only. */
+  ctc_includes_employer_pf: boolean;
+  ctc_includes_employer_esi: boolean;
+  ctc_includes_gratuity: boolean;
+  ctc_includes_edli_admin: boolean;
   created_at: string;
   updated_at: string;
 }
@@ -31,11 +40,15 @@ export interface SalaryComponent {
     | "percentage_of_basic_plus_da"
     | "fixed"
     | "balance_to_ctc"
-    | "metro_hra_of_basic";
+    | "metro_hra_of_basic"
+    | "fixed_annual"
+    | "percentage_of_gross";
   value: string;
   is_taxable: boolean;
   is_active: boolean;
   order: number;
+  /** Statutory wages (PF, gratuity): "" = by the component's name (HRA, conveyance, overtime... excluded). */
+  wage_treatment?: "" | "wages" | "excluded";
   effective_from: string;
   reset_override: boolean;
   affected_employee_count: number;
@@ -113,9 +126,15 @@ export interface BranchPayrollConfig {
   structure_name: string | null;
   resolved_salary_structure: string | null;
   pf_applicable: boolean;
-  pf_employee_rate: string;
-  pf_employer_rate: string;
-  pf_wage_ceiling: string;
+  /** PF values are read-only here: they change through the company code PF endpoint (API.payroll.companyCodePf). */
+  pf_applicability: "inherit" | "applicable" | "exempt";
+  pf_employee_rate: string | null;
+  pf_employer_rate: string | null;
+  pf_contribution_basis: "" | "statutory" | "higher_wages";
+  pf_wage_ceiling: string | null;
+  employer_pf_in_ctc: boolean | null;
+  pf_effective_from: string | null;
+  override_reason: string;
   created_at: string;
   updated_at: string;
 }
@@ -150,6 +169,8 @@ export interface EmployeeSalaryConfig {
   pay_scale_level: string;
   basic_percent: number;
   earnings_override: Record<string, number>;
+  /** Part of annual_ctc paid as variable pay: never spread into monthly pay. */
+  annual_variable_pay: string;
   /** The employee's own tax-regime election (read-only here). */
   employee_tax_regime: "old" | "new" | "";
   is_active: boolean;
@@ -290,8 +311,26 @@ export interface EmployeePayslip {
   pt_deduction: string;
   lwf_employee: string;
   lwf_employer: string;
+  income_tax: string;
+  adjustments_earning: string;
+  adjustments_deduction: string;
+  other_deductions?: Record<string, number>;
   total_deductions: string;
   net_pay: string;
+  // Written by the payroll engine (empty / null on payslips calculated before it).
+  pf_wage_base: string | null;
+  vpf_employee: string;
+  pf_eps_employer: string;
+  pf_epf_employer: string;
+  edli_employer: string;
+  pf_admin_employer: string;
+  gratuity_provision: string;
+  employer_contributions_total: string;
+  statutory_wages: string | null;
+  calculation_details: PayslipCalculationDetails | Record<string, never>;
+  calculation_version: string;
+  is_outdated: boolean;
+  outdated_reason: string;
   status: "draft" | "sent" | "acknowledged" | "queried" | "resolved" | "paid";
   payslip_pdf: string | null;
   sent_at: string | null;

@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { useT } from "@/hooks/useI18n";
-import { canResendOnboardingEmail, directoryStatusLabel, fullName, initials, personAvatarTint, reportingManagerDisplay, type DirectoryStatusLabel, type Employee } from "../_data";
+import { canResendOnboardingEmail, directoryStatusLabel, fullName, initials, personAvatarTint, reportingManagerDisplay, statusBadgeLabel, type Employee, type StatusBadgeLabel } from "../_data";
 import type { StatusPillTone } from "@/components/employees/StatusPill";
 import Avatar from "./Avatar";
 import EmployeeRowActionsMenu, { type RowAction } from "./EmployeeRowActionsMenu";
@@ -13,15 +13,17 @@ import StatusPill from "@/components/employees/StatusPill";
 import { formatDateSlash } from "@/lib/formatDate";
 import { lifecycleNote } from "@/lib/employeeLifecycle";
 import { usePermission } from "@/hooks/usePermission";
+import { useEmployeeAccountMenu } from "@/hooks/useEmployeeAccountMenu";
 import type { ActionType } from "./PerformActionFields/types";
+import EmployeeAccountDialogs from "./EmployeeAccountDialogs";
 
 // The Employee Directory reference shows dd/mm/yyyy, so the table (like its drawer) uses the slash style.
 function slashDate(iso: string | null | undefined): string {
   return formatDateSlash(iso) || "—";
 }
 
-const STATUS_TONE: Record<DirectoryStatusLabel, StatusPillTone> = {
-  Active: "success", Onboarding: "warn", "Awaiting activation": "warn", "Notice Period": "error", Exited: "neutral",
+const STATUS_TONE: Record<StatusBadgeLabel, StatusPillTone> = {
+  Active: "success", Onboarding: "warn", "Awaiting activation": "warn", "Notice Period": "error", Exited: "neutral", Disabled: "error",
 };
 
 const LIFECYCLE_TONE = { info: "var(--info)", warn: "var(--warn)", crit: "var(--crit)" } as const;
@@ -40,7 +42,8 @@ interface Props {
 export default function EmployeeTableRow({ employee: e, canEditOnboarding, canEdit, toggling, onOpen, onToggleStatus, onActionApplied }: Props) {
   const t = useT();
   const router = useRouter();
-  const rowStatus = directoryStatusLabel(e);
+  const rowStatus = directoryStatusLabel(e);   // employment (notice period, probation); the badge shows a disabled sign-in
+  const badge = statusBadgeLabel(e);
   const lifecycle = lifecycleNote(e.employmentStage, e.dateOfJoining, e.accountLocked === true);
   const canManageOnboarding = usePermission("employees.reset_password") && canEdit;
   const [isHistoryOpen, setIsHistoryOpen] = useState(false);
@@ -51,6 +54,8 @@ export default function EmployeeTableRow({ employee: e, canEditOnboarding, canEd
   const canRaiseAction = usePermission("employees.raise_action");
   const canConfirm = usePermission("employees.confirm");
   const [initialActionType, setInitialActionType] = useState<ActionType | undefined>();
+  // Disable / Enable Employee and Reset Password: sign-in only, for account administrators (not on their own row).
+  const accountMenu = useEmployeeAccountMenu({ uuid: e.uuid, loginDisabled: e.loginDisabled, isExited });
 
   const actions: RowAction[] = [
     { label: "View", icon: "ti-eye", onClick: () => onOpen(e.id) },
@@ -85,6 +90,7 @@ export default function EmployeeTableRow({ employee: e, canEditOnboarding, canEd
     ...(canEdit && isExited
       ? [{ label: "Activate", icon: "ti-user-check", tone: "success", onClick: () => onToggleStatus(e) } satisfies RowAction]
       : []),
+    ...accountMenu.actions,
   ];
 
   return (
@@ -111,7 +117,7 @@ export default function EmployeeTableRow({ employee: e, canEditOnboarding, canEd
         {e.location || <span style={{ color: "var(--faint)" }}>—</span>}
       </div>
       <div>
-        {canResendOnboardingEmail(rowStatus) && e.uuid ? (
+        {canResendOnboardingEmail(badge) && e.uuid ? (
           // Its own click area: a click on the pill, or anywhere inside the dialog it opens (React hands portal clicks up to
           // the row), must not also open the employee's detail panel, which the whole row does on click.
           <div onClick={ev => ev.stopPropagation()}>
@@ -121,10 +127,10 @@ export default function EmployeeTableRow({ employee: e, canEditOnboarding, canEd
                 title={t("Onboarding history, and resend the invitation email")}
                 style={{ background: "none", border: 0, padding: 0, cursor: "pointer" }}
               >
-                <StatusPill label={t(rowStatus)} tone={STATUS_TONE[rowStatus]} />
+                <StatusPill label={t(badge)} tone={STATUS_TONE[badge]} />
               </button>
             ) : (
-              <StatusPill label={t(rowStatus)} tone={STATUS_TONE[rowStatus]} />
+              <StatusPill label={t(badge)} tone={STATUS_TONE[badge]} />
             )}
             {/* Always there for someone who is still onboarding, whether the email was sent, opened, expired or failed. Without
                 the permission it is shown but switched off, with the reason, instead of silently missing. */}
@@ -140,7 +146,7 @@ export default function EmployeeTableRow({ employee: e, canEditOnboarding, canEd
             )}
           </div>
         ) : (
-          <StatusPill label={t(rowStatus)} tone={STATUS_TONE[rowStatus]} />
+          <span title={badge === "Disabled" ? t("Sign-in is disabled. Employment is unchanged.") : undefined}><StatusPill label={t(badge)} tone={STATUS_TONE[badge]} /></span>
         )}
         {lifecycle && (
           <div className="text-[11px]" style={{ color: LIFECYCLE_TONE[lifecycle.tone], marginTop: 2 }}>{lifecycle.text}</div>
@@ -169,6 +175,15 @@ export default function EmployeeTableRow({ employee: e, canEditOnboarding, canEd
               setInitialActionType(undefined);
             }}
             onApplied={onActionApplied}
+          />
+        )}
+        {accountMenu.dialog && e.uuid && (
+          <EmployeeAccountDialogs
+            dialog={accountMenu.dialog} onClose={accountMenu.closeDialog} onChanged={onActionApplied}
+            target={{
+              uuid: e.uuid, name: fullName(e), code: e.code, department: e.orgUnitName || e.department,
+              designation: e.designation, isDisabled: e.loginDisabled === true,
+            }}
           />
         )}
       </div>

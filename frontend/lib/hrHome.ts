@@ -2,6 +2,7 @@
 // existing workflow APIs return, so nothing on the screen is typed in by hand. A count that has no data source is
 // represented as null and shown as a dash.
 import { tr } from "@/lib/i18n/tr";
+import { buildApprovalsLink } from "@/lib/approvalLink";
 import type { KindCount } from "@/lib/approvalOverview";
 
 export interface PendingRequestRow {
@@ -9,7 +10,20 @@ export interface PendingRequestRow {
   label: string;
   sub: string;
   count: number;
+  /** The Approvals tab this row opens, already filtered to what it counts. */
+  href: string;
 }
+
+/** Links from the HR and Manager dashboards into the screens their figures come from. */
+export const HR_HOME_LINKS = {
+  employees: "/dashboard/employees",
+  approvals: "/dashboard/approvals",
+  pendingApprovals: "/dashboard/approvals?section=approvals&status=pending",
+  faceApprovals: "/dashboard/approvals?section=face_registration",
+  recruitment: "/dashboard/interview-list",
+  onboarding: "/dashboard/candidate-review?tab=onboarding",
+  attendance: "/dashboard/attendance",
+} as const;
 
 interface PendingInput {
   /** Per-workflow counts, or null when the viewer cannot approve those workflows. */
@@ -20,6 +34,16 @@ interface PendingInput {
 
 const hasKind = (team: KindCount[], kind: KindCount["kind"]) => team.some(count => count.kind === kind);
 const pendingOf = (team: KindCount[], kind: KindCount["kind"]) => team.find(count => count.kind === kind)?.pending ?? 0;
+const pendingLink = (kind: KindCount["kind"]) => buildApprovalsLink({ type: kind, status: "pending" });
+
+/** "Other Requests" counts two workflows: open the one that has requests waiting (or the only one the viewer approves);
+    when both do, open every pending request. */
+function otherRequestsLink(team: KindCount[]): string {
+  const kinds = (["attendance_correction", "separation"] as const).filter(kind => hasKind(team, kind));
+  const waiting = kinds.filter(kind => pendingOf(team, kind) > 0);
+  const only = waiting.length === 1 ? waiting[0] : kinds.length === 1 ? kinds[0] : null;
+  return only ? pendingLink(only) : HR_HOME_LINKS.pendingApprovals;
+}
 
 /**
  * The rows of "My Pending Requests", in the order the design shows them. A workflow the viewer cannot approve has no row
@@ -28,14 +52,14 @@ const pendingOf = (team: KindCount[], kind: KindCount["kind"]) => team.find(coun
 export function pendingRequestRows({ team, face }: PendingInput): PendingRequestRow[] {
   const rows: PendingRequestRow[] = [];
   const kinds = team ?? [];
-  if (face !== null) rows.push({ key: "face", label: tr("Face Registration"), sub: tr("Employees awaiting approval"), count: face });
-  if (hasKind(kinds, "leave")) rows.push({ key: "leave", label: tr("Leave Requests"), sub: tr("L1/L2 approvals pending"), count: pendingOf(kinds, "leave") });
-  if (hasKind(kinds, "wfh")) rows.push({ key: "wfh", label: tr("Work From Home"), sub: tr("WFH requests for approval"), count: pendingOf(kinds, "wfh") });
-  if (hasKind(kinds, "expense")) rows.push({ key: "expense", label: tr("Expense Requests"), sub: tr("Claims awaiting review"), count: pendingOf(kinds, "expense") });
+  if (face !== null) rows.push({ key: "face", label: tr("Face Registration"), sub: tr("Employees awaiting approval"), count: face, href: HR_HOME_LINKS.faceApprovals });
+  if (hasKind(kinds, "leave")) rows.push({ key: "leave", label: tr("Leave Requests"), sub: tr("L1/L2 approvals pending"), count: pendingOf(kinds, "leave"), href: pendingLink("leave") });
+  if (hasKind(kinds, "wfh")) rows.push({ key: "wfh", label: tr("Work From Home"), sub: tr("WFH requests for approval"), count: pendingOf(kinds, "wfh"), href: pendingLink("wfh") });
+  if (hasKind(kinds, "expense")) rows.push({ key: "expense", label: tr("Expense Requests"), sub: tr("Claims awaiting review"), count: pendingOf(kinds, "expense"), href: pendingLink("expense") });
   if (hasKind(kinds, "attendance_correction") || hasKind(kinds, "separation")) {
     rows.push({
       key: "other", label: tr("Other Requests"), sub: tr("Regularization, separation"),
-      count: pendingOf(kinds, "attendance_correction") + pendingOf(kinds, "separation"),
+      count: pendingOf(kinds, "attendance_correction") + pendingOf(kinds, "separation"), href: otherRequestsLink(kinds),
     });
   }
   return rows;

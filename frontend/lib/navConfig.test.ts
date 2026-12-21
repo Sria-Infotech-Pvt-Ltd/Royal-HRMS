@@ -1,7 +1,6 @@
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { buildNav, groupNav, isSection, profileMenuItems, withHomeLinks, withTeamLink, workspaceNav, type BarEntry } from "./navConfig";
+import { ROUTE_PERMISSIONS } from "./routeAccess";
 
 const ADMIN_PERMISSIONS = [
   "announcements.view", "recruitment.view", "assessments.view", "facial_recognition.approve", "employees.view",
@@ -194,13 +193,12 @@ describe("Reports navigation", () => {
   });
 
   it.each([["reports", "reports.view"], ["approvals", "leave.approve"]])(
-    "lets the %s menu item and its route guard in proxy.ts accept exactly the same permissions, so a link is never shown that the guard refuses",
+    "lets the %s menu item and its route guard (proxy.ts, via lib/routeAccess) accept exactly the same permissions, so a link is never shown that the guard refuses",
     (id, grantingPermission) => {
       const item = buildNav([grantingPermission]).find(entry => !isSection(entry) && entry.id === id);
       const menuRule = item && !isSection(item) && Array.isArray(item.permission) ? [...item.permission].sort() : [];
-      const source = readFileSync(join(process.cwd(), "proxy.ts"), "utf-8");
-      const guard = new RegExp(String.raw`"/dashboard/${id}":\s*\[([^\]]*)\]`).exec(source)?.[1] ?? "";
-      const routeRule = [...guard.matchAll(/"([^"]+)"/g)].map(match => match[1]).sort();
+      const guard = ROUTE_PERMISSIONS[`/dashboard/${id}`];
+      const routeRule = Array.isArray(guard) ? [...guard].sort() : [];
       expect(menuRule.length).toBeGreaterThan(0);
       expect(routeRule).toEqual(menuRule);
     },
@@ -215,5 +213,45 @@ describe("Reports navigation", () => {
   it("puts Reports in the workspace top bar for HR and managers, never for an employee", () => {
     expect(pagesIn(workspaceBar(SAMREEN_HR_PERMISSIONS))).toContain("Reports");
     expect(pagesIn(workspaceBar(EMPLOYEE_PERMISSIONS))).not.toContain("Reports");
+  });
+});
+
+describe("Admin Changed Employee Passwords navigation", () => {
+  const workforceOf = (permissions: string[]) => {
+    const menu = groupsFor(permissions).bar.find(entry => entry.kind === "menu" && entry.title === "Workforce");
+    return menu && menu.kind === "menu" ? menu.items.map(item => item.label) : [];
+  };
+
+  it("sits under Organization in Workforce for someone who may manage accounts (reset password AND edit)", () => {
+    expect(workforceOf([...ADMIN_PERMISSIONS, "employees.reset_password", "employees.edit"])).toEqual([
+      "Employees", "Organization Management", "Admin Changed Employee Passwords", "Performance", "Company Codes",
+    ]);
+  });
+
+  it("stays hidden with only one of the two permissions", () => {
+    expect(workforceOf([...ADMIN_PERMISSIONS, "employees.reset_password"])).not.toContain("Admin Changed Employee Passwords");
+    expect(workforceOf([...ADMIN_PERMISSIONS, "employees.edit"])).not.toContain("Admin Changed Employee Passwords");
+  });
+});
+
+describe("Performance navigation", () => {
+  const hasPerformance = (permissions: string[]) => buildNav(permissions).some(entry => !isSection(entry) && entry.id === "performance");
+
+  it("shows Performance to HR who run appraisals (manage_cycles) and to managers who review their team", () => {
+    expect(hasPerformance([...EMPLOYEE_PERMISSIONS, "performance.manage_cycles"])).toBe(true);
+    expect(hasPerformance([...EMPLOYEE_PERMISSIONS, "performance.review_team"])).toBe(true);
+  });
+
+  it("does not show it to an ordinary employee, or to an approver-only user (they open it from their approval link)", () => {
+    expect(hasPerformance(EMPLOYEE_PERMISSIONS.filter(permission => !permission.startsWith("performance.")))).toBe(false);
+    expect(hasPerformance(["employees.approve"])).toBe(false);
+  });
+
+  it("is only shown to people the route guard lets in", () => {
+    const item = buildNav(["performance.manage_cycles"]).find(entry => !isSection(entry) && entry.id === "performance");
+    const menuRule = item && !isSection(item) && Array.isArray(item.permission) ? item.permission : [];
+    const guard = ROUTE_PERMISSIONS["/dashboard/performance"];
+    expect(menuRule.length).toBeGreaterThan(0);
+    expect(menuRule.every(permission => Array.isArray(guard) && guard.includes(permission))).toBe(true);
   });
 });

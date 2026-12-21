@@ -13,6 +13,8 @@ import {
   ModalError,
   ReleasedPayrollNote,
   VALUE_FREE_CALCULATIONS,
+  WAGE_TREATMENT_OPTIONS,
+  componentValueLabel,
   componentValueProblem,
   isEngineNamedComponent,
   serverMessage,
@@ -35,6 +37,7 @@ interface EditForm {
   calculation_type: SalaryComponent["calculation_type"];
   value: string;
   is_taxable: boolean;
+  wage_treatment: NonNullable<SalaryComponent["wage_treatment"]>;
   effective_from: string;
 }
 
@@ -56,6 +59,7 @@ export default function EditSalaryComponentModal({
     calculation_type: component.calculation_type,
     value: String(Number(component.value)),
     is_taxable: component.is_taxable,
+    wage_treatment: component.wage_treatment ?? "",
     effective_from: initialDate,
   }));
   const [saving, setSaving] = useState(false);
@@ -66,7 +70,9 @@ export default function EditSalaryComponentModal({
   const settingsChanged = form.name.trim() !== component.name
     || form.calculation_type !== component.calculation_type
     || (isValueUsed && Number(form.value) !== Number(component.value))
-    || form.is_taxable !== component.is_taxable;
+    || form.is_taxable !== component.is_taxable
+    || form.wage_treatment !== (component.wage_treatment ?? "");
+  const isDeduction = component.component_type === "deduction";
   const newDate = form.effective_from;
   const hasChanges = settingsChanged || newDate !== initialDate;
   // Payroll changes from the earlier of the two dates: a change moved later stops applying from its old date. Inside
@@ -89,6 +95,7 @@ export default function EditSalaryComponentModal({
         calculation_type: form.calculation_type,
         value: isValueUsed ? form.value : "0",
         is_taxable: form.is_taxable,
+        wage_treatment: isDeduction ? "" : form.wage_treatment,
         effective_from: newDate,
         // This edit takes the place of the change the row shows, moved to the new date when the date was changed
         // (keep_current_settings left out: the old settings do not stay in force until then).
@@ -149,7 +156,7 @@ export default function EditSalaryComponentModal({
               ))}
             </select>
           </Field>
-          <Field label={form.calculation_type === "fixed" ? t("Amount (₹)") : t("Percentage (%)")} required={isValueUsed}>
+          <Field label={t(componentValueLabel(form.calculation_type))} required={isValueUsed}>
             <input
               type="number"
               step="0.01"
@@ -180,6 +187,18 @@ export default function EditSalaryComponentModal({
             text={t("Payroll up to {date} has already been released; those payslips stay as issued. Recompute any open payroll to use this change.", { date: releasedUntil })}
           />
         </Field>
+        {!isDeduction && (
+          <Field label={t("Statutory wages (PF, ESI, gratuity)")}>
+            <select
+              value={form.wage_treatment}
+              // Safe: the only options are WAGE_TREATMENT_OPTIONS' values.
+              onChange={event => update({ wage_treatment: event.target.value as EditForm["wage_treatment"] })}
+              className={`${INPUT_CLASS} field-select`}
+            >
+              {WAGE_TREATMENT_OPTIONS.map(option => <option key={option.value} value={option.value}>{t(option.label)}</option>)}
+            </select>
+          </Field>
+        )}
         <label className="flex items-center gap-2 py-1 text-[13px] text-[var(--on-bg)] cursor-pointer">
           <input
             type="checkbox"

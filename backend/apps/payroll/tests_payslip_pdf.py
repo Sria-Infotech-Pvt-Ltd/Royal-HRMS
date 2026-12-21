@@ -1,5 +1,6 @@
 """The payslip PDF: every amount printed exactly as stored, Indian formatting, masking, the layout cases (logo, no logo, unreadable
-logo, long names, many components, zero deductions) and where each stored line is placed. Synthetic data only; no database."""
+logo, long names, many components, zero deductions), where each stored line is placed, and the logo handling (trimmed margin, brand
+colours taken from the logo). Synthetic data only; no database."""
 import datetime
 import io
 import re
@@ -13,10 +14,16 @@ from pypdf import PdfReader
 
 from apps.payroll import services_payslip_pdf
 from apps.payroll.services_payslip_pdf_data import build_payslip_document, deduction_lines, earnings_lines
-from apps.payroll.services_payslip_pdf_format import amount_in_words, format_days, format_inr, mask_identifier
+from apps.payroll.services_payslip_pdf_format import (
+    amount_in_words, format_day_count, format_days, format_inr, format_long_date, mask_identifier,
+)
+from apps.payroll.services_payslip_pdf_header import website_url
+from apps.payroll.services_pdf_branding import logo_accent_colours, trim_transparent_padding
 
 ACCOUNT, PAN, AADHAAR = '001234567890', 'ABCDE1234F', '999999990019'
-CYCLE = SimpleNamespace(cycle_start=datetime.date(2026, 9, 1), cycle_end=datetime.date(2026, 9, 30), pay_date=datetime.date(2026, 10, 1))
+# A historical run calculated with attendance (its payslip below carries loss of pay); a run created now is attendance free.
+CYCLE = SimpleNamespace(cycle_start=datetime.date(2026, 9, 1), cycle_end=datetime.date(2026, 9, 30), pay_date=datetime.date(2026, 10, 1),
+                        payroll_method='attendance_based')
 
 
 def _png() -> bytes:
@@ -39,7 +46,7 @@ class _Logo:
 def _company(logo=None):
     return SimpleNamespace(
         company_name='Example Technologies Pvt Ltd', address='Plot 1, Example Park', city='Hyderabad', state='Telangana',
-        pin_code='500081', primary_email='hr@example.com', website='', cin='', support_email='payroll@example.com',
+        pin_code='500081', primary_email='hr@example.com', website='www.example.com', cin='', support_email='payroll@example.com',
         date_format='DD-MM-YYYY', logo=_Logo(logo) if logo is not None else None,
     )
 
@@ -63,6 +70,8 @@ def _payslip(**overrides):
         lwf_employee=Decimal('0'), lwf_employer=Decimal('0'), income_tax=Decimal('2416.67'),
         adjustments_earning=Decimal('1000.00'), adjustments_deduction=Decimal('0'),
         total_deductions=Decimal('9162.12'), net_pay=Decimal('50437.88'),
+        # The model's defaults for the fields the payroll engine adds: a record calculated before it (no EPF/EPS split).
+        vpf_employee=Decimal('0'), pf_eps_employer=Decimal('0'), pf_epf_employer=Decimal('0'), calculation_version='',
     )
     values.update(overrides)
     return SimpleNamespace(**values)
@@ -72,11 +81,9 @@ YTD = {'gross': Decimal('351600.00'), 'net': Decimal('301234.56'), 'income_tax':
        'total_deductions': Decimal('51365.44'), 'periods': 6, 'period_label': 'April 2026 – September 2026 (FY 2026-27)'}
 
 
-def _render(slip, company=None, ytd=YTD, gratuity_rate=Decimal('4.81')):
-    with mock.patch.object(services_payslip_pdf, 'Company') as company_model, \
-            mock.patch.object(services_payslip_pdf, 'PayrollSettings') as settings_model:
+def _render(slip, company=None, ytd=YTD):
+    with mock.patch.object(services_payslip_pdf, 'Company') as company_model:
         company_model.objects.first.return_value = company or _company()
-        settings_model.objects.first.return_value = SimpleNamespace(gratuity_rate=gratuity_rate)
         pdf = services_payslip_pdf.render_payslip_pdf(slip, ytd=ytd)
     reader = PdfReader(io.BytesIO(pdf))
     return pdf, reader, [page.extract_text() for page in reader.pages]
@@ -108,6 +115,18 @@ class FormatTests(SimpleTestCase):
     def test_days_print_without_trailing_zeros(self):
         self.assertEqual([format_days(26), format_days(Decimal('1.5')), format_days(Decimal('2.0'))], ['26', '1.5', '2'])
 
+    def test_paid_and_lop_days_keep_their_fractions_to_two_decimals(self):
+        self.assertEqual([format_day_count(26), format_day_count(Decimal('20.5')), format_day_count(0)], ['26.00', '20.50', '0.00'])
+
+    def test_the_pay_date_is_written_out_in_full(self):
+        self.assertEqual(format_long_date(datetime.date(2026, 10, 1)), '1 October 2026')
+        self.assertEqual(format_long_date(None), '')
+
+    def test_only_a_well_formed_website_becomes_a_link(self):
+        self.assertEqual(website_url('www.example.com'), 'https://www.example.com')
+        self.assertEqual(website_url('https://example.com/careers'), 'https://example.com/careers')
+        self.assertEqual([website_url('not a site'), website_url('javascript:alert(1)'), website_url('')], ['', '', ''])
+
     def test_identifiers_show_only_the_last_four_characters(self):
         self.assertEqual(mask_identifier(ACCOUNT), 'XXXX7890')
         self.assertEqual(mask_identifier(PAN), 'XXXX234F')
@@ -129,6 +148,7 @@ class StoredTotalsPlacementTests(SimpleTestCase):
         slip = _payslip(reimbursements=Decimal('2000.00'), gross_earnings=gross, total_deductions=total, net_pay=gross - total)
         lines, outside_gross = earnings_lines(slip)
         self.assertEqual((outside_gross, sum(line.amount for line in lines)), (Decimal('0'), gross))
+        self.assertIn('Adjustments & Arrears', [line.label for line in lines])   # counted in gross: an earnings line
         self.assertNotIn('Canteen', [line.label for line in deduction_lines(slip)])
 
     def test_typed_bonus_entries_are_listed_when_they_add_up_to_the_stored_bonus(self):
@@ -141,24 +161,33 @@ class StoredTotalsPlacementTests(SimpleTestCase):
     def test_a_record_that_does_not_add_up_is_logged_by_id_only_and_its_stored_totals_are_printed(self):
         slip = _payslip(net_pay=Decimal('12345.67'))
         with self.assertLogs('apps.payroll.services_payslip_pdf_data', 'WARNING') as logs:
-            document = build_payslip_document(slip, gratuity_rate=0, ytd=None, date_format='DD-MM-YYYY')
+            document = build_payslip_document(slip, ytd=None, date_format='DD-MM-YYYY')
         self.assertEqual(document.net_pay, Decimal('12345.67'))
         self.assertIn('payslip-1', logs.output[0])
         self.assertNotRegex(logs.output[0], r'\d+\.\d{2}')   # no amount in the log
 
 
 class DocumentTests(SimpleTestCase):
-    def test_missing_details_are_left_out_and_identifiers_are_masked(self):
-        fields = dict(build_payslip_document(_payslip(), gratuity_rate=0, ytd=None, date_format='DD-MM-YYYY').employee_fields)
-        self.assertEqual((fields['Account number'], fields['PAN']), ('XXXX7890', 'XXXX234F'))
-        self.assertNotIn('PF number', fields)   # empty on record
+    def test_core_details_keep_their_place_with_a_dash_and_identifiers_are_masked(self):
+        fields = build_payslip_document(_payslip(), ytd=None, date_format='DD-MM-YYYY').employee_fields
+        self.assertEqual([label for label, _ in fields][:10], [
+            'Employee Name', 'Employee ID', 'Designation', 'Department', 'Work Location', 'Date of Joining', 'PF Number', 'UAN',
+            'Bank Name', 'Account Number'])
+        fields = dict(fields)
+        self.assertEqual((fields['Account Number'], fields['PAN']), ('XXXX7890', 'XXXX234F'))
+        self.assertEqual(fields['PF Number'], '—')   # empty on record: a dash, so the grid keeps its shape
+        self.assertNotIn('ESI Number', fields)        # optional and empty on record: left out
         self.assertNotIn(AADHAAR, ' '.join(fields.values()))
-        bare = build_payslip_document(_payslip(employee=_employee(with_profile=False)), gratuity_rate=0, ytd=None, date_format='DD-MM-YYYY')
-        self.assertFalse({'Bank', 'Account number', 'PAN', 'UAN'} & set(dict(bare.employee_fields)))
+        bare = dict(build_payslip_document(_payslip(employee=_employee(with_profile=False)), ytd=None, date_format='DD-MM-YYYY').employee_fields)
+        self.assertEqual({bare[label] for label in ('Bank Name', 'Account Number', 'UAN', 'PF Number')}, {'—'})
+        self.assertNotIn('PAN', bare)
 
-    def test_attendance_uses_working_days_not_calendar_days(self):
-        attendance = dict(build_payslip_document(_payslip(), gratuity_rate=0, ytd=None, date_format='DD-MM-YYYY').attendance)
-        self.assertEqual((attendance['Working days'], attendance['Loss of pay (LOP) days'], attendance['Paid days']), ('22', '1.5', '20.5'))
+    def test_attendance_shows_the_pay_month_and_working_days_not_calendar_days_and_no_pay_period(self):
+        attendance = build_payslip_document(_payslip(), ytd=None, date_format='DD-MM-YYYY').attendance
+        self.assertEqual([label for label, _ in attendance], ['Pay Month', 'Working Days', 'Paid Days', 'Loss of Pay (LOP) Days'])
+        attendance = dict(attendance)
+        self.assertEqual(attendance['Pay Month'], 'September 2026')
+        self.assertEqual((attendance['Working Days'], attendance['Loss of Pay (LOP) Days'], attendance['Paid Days']), ('22', '1.50', '20.50'))
 
 
 class RenderTests(SimpleTestCase):
@@ -166,12 +195,13 @@ class RenderTests(SimpleTestCase):
         slip = _payslip()
         _, _, pages = _render(slip)
         text = '\n'.join(pages)
-        gratuity = Decimal('1443.00')   # 30,000.00 basic x 4.81 %
         stored = {slip.basic, slip.hra, slip.special_allowance, Decimal('1600.00'), Decimal('750.00'), slip.gross_earnings,
-                  slip.lop_deduction, slip.pf_employee, slip.pt_deduction, slip.income_tax, slip.adjustments_earning,
-                  slip.total_deductions, slip.net_pay, slip.pf_employer, gratuity, slip.pf_employer + gratuity,
-                  *(YTD[key] for key in ('gross', 'net', 'income_tax', 'total_deductions'))}
-        self.assertEqual(_printed_amounts(text), stored)
+                  slip.lop_deduction, slip.pf_employee, slip.pt_deduction, slip.income_tax,
+                  slip.total_deductions, slip.net_pay, slip.pf_employer, *(YTD[key] for key in ('gross', 'net', 'income_tax'))}
+        days = {Decimal('20.50'), Decimal('1.50')}   # paid and LOP days, printed to two decimals
+        self.assertEqual(_printed_amounts(text), stored | days)   # so the 1,000.00 adjustment paid outside gross is not printed
+        self.assertNotIn('Adjustments & Arrears', text)   # paid outside gross: left out by product decision (net pay includes it)
+        self.assertNotIn('Gratuity', text)   # an accrual, not pay: never printed
         self.assertIn(amount_in_words(slip.net_pay), ' '.join(text.split()))
         self.assertIn('₹50,437.88', text)
 
@@ -179,9 +209,14 @@ class RenderTests(SimpleTestCase):
         _, reader, pages = _render(_payslip())
         self.assertEqual(len(pages), 1)
         self.assertIn('Page 1 of 1', pages[0])
-        self.assertIn('Confidential – For Employee Use Only', pages[0])
-        self.assertNotIn('CONFIDENTIAL', pages[0])
+        self.assertEqual(pages[0].count('CONFIDENTIAL'), 1)   # the footer line only: no diagonal watermark
+        self.assertIn('CONFIDENTIAL — FOR EMPLOYEE USE ONLY', pages[0])
+        for heading in ('EMPLOYEE & PAYROLL DETAILS', 'ATTENDANCE & PAYMENT SUMMARY', 'EARNINGS & DEDUCTIONS', 'NET SALARY PAYABLE',
+                        'AMOUNT IN WORDS', 'YEAR-TO-DATE SUMMARY', 'EMPLOYER CONTRIBUTIONS', 'PAYSLIP'):
+            self.assertIn(heading, pages[0])   # letter-spaced headings still extract as words
         self.assertNotIn('Calendar days', pages[0])
+        self.assertNotIn('Payslip No', pages[0])   # no payslip number exists on record, so none is invented
+        self.assertNotIn('Pay Period', pages[0])   # left out of the attendance summary by request
         for font in reader.pages[0]['/Resources']['/Font'].values():
             font = font.get_object()
             if '/DescendantFonts' in font:
@@ -208,8 +243,9 @@ class RenderTests(SimpleTestCase):
         )
         pages = _render(slip)[2]
         self.assertGreater(len(pages), 1)
-        self.assertIn('Earnings', pages[1])
+        self.assertIn('EARNINGS & DEDUCTIONS (CONTINUED)', pages[1])
         self.assertIn('EMP-0001', pages[1])
+        self.assertIn('Gross Earnings', pages[-1])   # the totals print once, at the end
         self.assertIn(f'Page 2 of {len(pages)}', pages[1])
 
     def test_zero_deductions_and_no_year_to_date(self):
@@ -217,4 +253,51 @@ class RenderTests(SimpleTestCase):
                         pt_deduction=Decimal('0'), income_tax=Decimal('0'), total_deductions=Decimal('0'), net_pay=Decimal('59600.00'))
         text = '\n'.join(_render(slip, ytd=None)[2])
         self.assertIn('No deductions this period', text)
-        self.assertNotIn('YEAR TO DATE', text)
+        self.assertNotIn('YEAR-TO-DATE', text)
+
+    def test_header_shows_city_state_country_and_links_the_email_and_website(self):
+        _, reader, pages = _render(_payslip())
+        self.assertIn('Hyderabad, Telangana, India', pages[0])
+        self.assertIn('1 October 2026', pages[0])   # the pay date, written out
+        links = {annotation.get_object()['/A']['/URI'] for annotation in reader.pages[0]['/Annots']}
+        self.assertEqual(links, {'mailto:hr@example.com', 'https://www.example.com'})
+
+
+def _logo_png(size=(200, 200), margin=0, quadrants=False, colour=(23, 43, 73, 255)) -> bytes:
+    """A synthetic logo: a block of colour (or four coloured blocks: blue left, magenta top, yellow right, green bottom)
+    inside a fully transparent margin."""
+    image = Image.new('RGBA', (size[0] + 2 * margin, size[1] + 2 * margin), (0, 0, 0, 0))
+    if quadrants:
+        half_w, half_h, third = size[0] // 2, size[1] // 2, size[0] // 3
+        blocks = [((0, half_h - 20), (0, 159, 227)), ((half_w - 20, 0), (236, 0, 125)),
+                  ((size[0] - third, half_h - 20), (255, 184, 0)), ((half_w - 20, size[1] - third), (0, 155, 77))]
+        for (x, y), rgb in blocks:
+            image.paste((*rgb, 255), (margin + x, margin + y, margin + x + 40, margin + y + 40))
+    else:
+        image.paste(colour, (margin, margin, margin + size[0], margin + size[1]))
+    buffer = io.BytesIO()
+    image.save(buffer, format='PNG')
+    return buffer.getvalue()
+
+
+class LogoBrandingTests(SimpleTestCase):
+    def test_the_transparent_margin_is_trimmed_and_the_artwork_kept_exactly(self):
+        logo = _logo_png(size=(120, 60), margin=50)
+        trimmed = Image.open(io.BytesIO(trim_transparent_padding(logo)))
+        self.assertEqual(trimmed.size, (120, 60))
+        self.assertEqual(trimmed.getpixel((0, 0)), (23, 43, 73, 255))
+
+    def test_a_logo_without_transparency_or_margin_is_used_as_uploaded(self):
+        opaque = io.BytesIO()
+        Image.new('RGB', (80, 40), (255, 255, 255)).save(opaque, format='PNG')
+        for data in (opaque.getvalue(), _logo_png(margin=0)):
+            self.assertEqual(trim_transparent_padding(data), data)
+
+    def test_a_multi_colour_logo_gives_its_colours_in_order_around_the_mark(self):
+        colours = logo_accent_colours(_logo_png(quadrants=True, margin=10))
+        self.assertEqual(colours, ('#009FE3', '#EC007D', '#FFB800', '#009B4D'))   # left, top, right, bottom
+
+    def test_a_one_colour_or_unreadable_logo_gives_no_brand_colours(self):
+        self.assertEqual(logo_accent_colours(_logo_png(colour=(200, 30, 30, 255))), ())
+        with self.assertLogs('apps.payroll.services_pdf_branding', 'WARNING'):
+            self.assertEqual(logo_accent_colours(b'not an image'), ())

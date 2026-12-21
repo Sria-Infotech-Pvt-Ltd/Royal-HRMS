@@ -6,6 +6,14 @@
 .rvbtn.pri{border:0;background:var(--brand);color:var(--onbrand);font-weight:700}
 .rvbtn.pri:hover{background:var(--brand-2)}
 .rvbtn.ghost{border-color:transparent;background:none;color:var(--muted)}
+/* Destructive confirmation (Disable Employee) and the account dialogs' read-only facts and one-time password box. */
+.rvbtn.danger{border:0;background:var(--crit);color:var(--onbrand);font-weight:700}
+.rvbtn.danger:hover{filter:brightness(.94)}
+.acct-facts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 16px;margin:4px 0 14px}
+.acct-facts dt{font-size:11px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:var(--faint)}
+.acct-facts dd{margin:2px 0 0;font-size:13.5px;color:var(--ink)}
+.acct-secret{display:flex;align-items:center;gap:8px;padding:10px 12px;border:1px dashed var(--line);border-radius:var(--r-field);background:var(--sunken);font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:15px;letter-spacing:.04em;color:var(--ink)}
+@media(max-width:560px){.acct-facts{grid-template-columns:1fr}}
 .rvbtn:disabled{opacity:.45;cursor:default}
 .drawer.emp-drawer{width:min(860px,94vw);border-left:1px solid var(--line);box-shadow:-20px 0 50px rgba(0,0,0,.22);background:var(--surface)}
 .emp-record{display:flex;flex-direction:column;gap:12px}
@@ -33,6 +41,47 @@
 /* Nine columns with Employment Type after Department (aira-theme.css's .tbl-h/.tr grid has eight). Status keeps room for its
    longest pill ("Awaiting activation"). Narrower screens scroll the table sideways inside .tbl-wrap, never the page. */
 .tbl-h.grid-cols-emp,.tr.grid-cols-emp{grid-template-columns:1.9fr 1.3fr 1.25fr .9fr .9fr 1.3fr .85fr 1.15fr 46px;min-width:1080px}
+/* Organization > Admin Changed Employee Passwords: one bordered panel with seven columns, sized to its rows (the page scrolls,
+   the table never does). Where the columns would not fit, each employee becomes a card with the column names as labels. Measured on the panel,
+   not the window, because the navigation rail takes a varying part of the window. */
+.pwd-page{display:flex;flex-direction:column;gap:14px}
+.pwd-page .pagehead h1{font-size:26px}
+.pwd-page .panel{flex:none;min-height:0;border-radius:12px;container-type:inline-size}
+.pwd-page .toolbar{padding:12px 20px}
+.pwd-page .toolbar .search{flex:0 1 340px}
+.pwd-page .toolbar .sel{max-width:260px}
+.pwd-page .tbl-wrap{flex:none;overflow:visible;scrollbar-gutter:auto}
+.pwd-page .rows{min-width:0}
+.pwd-page .grid-cols-pwd{grid-template-columns:minmax(0,1.4fr) minmax(0,1fr) minmax(0,1.1fr) minmax(84px,.6fr) minmax(192px,1.1fr) minmax(0,1fr) 196px;gap:16px;min-width:0}
+.pwd-page .tbl-h{position:static;padding:10px 20px}
+.pwd-page .tr{padding:11px 20px;font-size:13px;color:var(--ink-2);cursor:default}
+.pwd-page .tr:hover{background:var(--surface-2)}
+.pwd-page .tr>div{min-width:0;overflow-wrap:anywhere}
+.pwd-page .pager{padding:12px 20px}
+.pwd-page .pgbtns{flex-wrap:wrap}
+.pwd-main{font-weight:600;color:var(--ink)}
+.pwd-sub{margin-top:2px;font-size:11.5px;color:var(--muted)}
+.pwd-none{color:var(--muted)}
+.pwd-secret{display:flex;align-items:center;gap:2px}
+.pwd-value{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:13px;color:var(--ink);min-width:0;margin-right:6px}
+.pwd-icon{flex:none;width:28px;height:28px;display:inline-flex;align-items:center;justify-content:center;border:0;border-radius:7px;background:none;color:var(--muted);font-size:16px}
+.pwd-icon:hover{background:var(--brand-tint);color:var(--brand-ink)}
+.pwd-actions{display:flex;align-items:center;gap:4px}
+.pwd-actions .rvbtn{height:32px;min-width:0}
+.pwd-actions .rvbtn span{overflow:hidden;text-overflow:ellipsis}
+.pwd-actions .rvbtn:not(.ghost):not(:disabled):hover{border-color:var(--brand);background:var(--brand-tint);color:var(--brand-ink)}
+.pwd-actions .rvbtn.ghost{flex:none;padding:0 9px;font-size:16px}
+.pwd-note{padding:48px 20px;text-align:center;font-size:13px;color:var(--muted)}
+.pwd-note p{margin:0}
+.pwd-note .rvbtn{margin-top:12px}
+@container (max-width:1040px){
+  .pwd-page .tbl-h{display:none}
+  .pwd-page .tr.grid-cols-pwd{grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-items:start;gap:10px 16px;padding:14px 20px}
+  .pwd-page .pwd-who,.pwd-page .pwd-actions{grid-column:1/-1}
+  .pwd-page .tr>div[data-label]::before{content:attr(data-label);display:block;margin-bottom:2px;font-size:11px;font-weight:600;color:var(--muted)}
+}
+@container (min-width:640px) and (max-width:1040px){.pwd-page .tr.grid-cols-pwd{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media (max-width:640px){.pwd-page .toolbar .search,.pwd-page .toolbar .sel{flex:1 1 100%;max-width:100%}}
 /* Phones: the filters share each row evenly instead of keeping their natural width, so none runs past the screen edge. */
 @media (max-width:640px){.emp-fit .toolbar>.sel{flex:1 1 150px;min-width:0;max-width:100%}}
 
@@ -67,3 +116,16 @@
 
 .rvbtn.is-blocked{opacity:.65}
 .rvbtn.pri.is-blocked:hover{background:var(--brand)}
+
+/* Skills & Expertise multi-value input (components/SkillTagInput.tsx): chips inside a field-styled box, suggestions below. */
+.skill-tags label{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.skill-tags-clear{border:0;background:none;padding:0;font-size:11.5px;font-weight:700;color:var(--brand);cursor:pointer}
+.skill-tags-box{display:flex;flex-wrap:wrap;align-items:center;gap:6px;height:auto;min-height:40px;padding:6px 8px;cursor:text}
+.skill-tags-box.is-disabled{cursor:default;opacity:.7}
+.skill-tags-box .chip{display:inline-flex;align-items:center;gap:4px;font-size:12px}
+.skill-tags-box .chip button{border:0;background:none;padding:0;line-height:1;color:inherit;cursor:pointer;opacity:.75}
+.skill-tags-box .chip button:hover{opacity:1}
+.skill-tags-box input{flex:1 1 120px;min-width:120px;border:0;outline:0;background:transparent;font:inherit;color:var(--ink);padding:4px 2px}
+.skill-tags-list{list-style:none;margin:4px 0 0;padding:4px;border:1px solid var(--line);border-radius:var(--r-field);background:var(--surface);box-shadow:0 8px 20px rgba(0,0,0,.08)}
+.skill-tags-list li{padding:7px 10px;border-radius:8px;font-size:13px;color:var(--ink-2);cursor:pointer}
+.skill-tags-list li.is-on,.skill-tags-list li:hover{background:var(--brand-tint);color:var(--brand-ink)}

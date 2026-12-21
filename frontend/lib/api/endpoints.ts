@@ -19,9 +19,13 @@ export const API = {
 
   announcements: {
     list: "/announcements/",
+    manage: "/announcements/manage/",
     detail: (id: string | number) => `/announcements/${id}/`,
     view: (id: string | number) => `/announcements/${id}/view/`,
     react: (id: string | number) => `/announcements/${id}/react/`,
+    read: (id: string | number) => `/announcements/${id}/read/`,
+    publish: (id: string | number) => `/announcements/${id}/publish/`,
+    archive: (id: string | number) => `/announcements/${id}/archive/`,
   },
 
   branches: {
@@ -90,10 +94,19 @@ export const API = {
     myApprovals: "/employees/me/approvals/",
     mySkills: "/employees/me/skills/",
     mySkill: (id: string) => `/employees/me/skills/${id}/`,
+    /** Primary and secondary skills on an employee record (GET; PUT replaces both lists). `id` is the employee's UUID. */
+    skills: (id: string) => `/employees/${id}/skills/`,
+    skillSuggestions: "/skills/suggestions/",
     documents: (id: string) => `/employees/${id}/documents/`,
     photo: (id: string) => `/employees/${id}/photo/`,
     customFileFields: (id: string) => `/employees/${id}/custom-file-fields/`,
-    resetPassword: (id: string) => `/employees/${id}/reset-password/`,
+    changePassword: (id: string) => `/employees/${id}/change-password/`,
+    /** Organization > Admin Changed Employee Passwords: each employee's latest administrator password change, and one employee's history. */
+    passwords: "/password-management/",
+    passwordHistory: (id: string) => `/password-management/employees/${id}/history/`,
+    /** Sign-in access (employment unchanged). `id` is the employee's UUID. */
+    accountDisable: (id: string) => `/employees/${id}/account/disable/`,
+    accountEnable: (id: string) => `/employees/${id}/account/enable/`,
     resendInvite: (id: string) => `/employees/${id}/resend-invite/`,
     inviteStatus: (id: string) => `/employees/${id}/invite-status/`,
     onboardingHistory: (id: string) => `/employees/${id}/onboarding-history/`,
@@ -329,6 +342,24 @@ export const API = {
     acknowledgeReview: (id: string) => `/performance/reviews/${id}/acknowledge/`,
     hrQueue:           "/performance/reviews/hr-queue/",
     bannerSummary:     "/performance/banner-summary/",
+    cyclePreview:      (id: string) => `/performance/cycles/${id}/preview/`,
+    cycleLaunch:       (id: string) => `/performance/cycles/${id}/launch/`,
+    ratingScales:      "/performance/rating-scales/",
+    ratingScaleDetail: (id: string) => `/performance/rating-scales/${id}/`,
+    templates:         "/performance/templates/",
+    templateDetail:    (id: string) => `/performance/templates/${id}/`,
+    approvalQueue:     "/performance/reviews/approvals/",
+    reviewGoalDetail:  (id: string, goalId: string) => `/performance/reviews/${id}/goals/${goalId}/`,
+    reviewAttachments: (id: string) => `/performance/reviews/${id}/attachments/`,
+    reviewAttachmentDetail: (id: string, attachmentId: string) => `/performance/reviews/${id}/attachments/${attachmentId}/`,
+    returnToManager:   (id: string) => `/performance/reviews/${id}/return-to-manager/`,
+    assignReviewer:    (id: string) => `/performance/reviews/${id}/assign-reviewer/`,
+    approveReview:     (id: string) => `/performance/reviews/${id}/approve/`,
+    returnToHR:        (id: string) => `/performance/reviews/${id}/return-to-hr/`,
+    incrementDecision: (id: string) => `/performance/reviews/${id}/increment-decision/`,
+    promotionDecision: (id: string) => `/performance/reviews/${id}/promotion-decision/`,
+    applyIncrement:    (id: string) => `/performance/reviews/${id}/apply-increment/`,
+    cancelReview:      (id: string) => `/performance/reviews/${id}/cancel/`,
   },
 
   separation: {
@@ -564,6 +595,8 @@ export const API = {
     branchConfig: "/payroll/branch-config/",
     branchConfigDetail: (id: string) => `/payroll/branch-config/${id}/`,
     branchConfigByBranch: (branchId: string) => `/payroll/branch-config/by-branch/${branchId}/`,
+    companyCodePf: (branchId: string) => `/payroll/company-code-pf/${branchId}/`,
+    companyCodePfReset: (branchId: string) => `/payroll/company-code-pf/${branchId}/reset/`,
 
     // Employee salary config (CTC)
     salarySetup: "/payroll/salary-setup/",
@@ -600,6 +633,7 @@ export const API = {
 
     // Payslips (HR)
     cyclePayslips: (cycleId: string) => `/payroll/cycles/${cycleId}/payslips/`,
+    cycleCalculationIssues: (cycleId: string) => `/payroll/cycles/${cycleId}/calculation-issues/`,
     dispatchPayslips: (cycleId: string) => `/payroll/cycles/${cycleId}/payslips/dispatch/`,
     resendPayslipEmails: (cycleId: string) => `/payroll/cycles/${cycleId}/payslips/resend-emails/`,
     expenseSummary: (cycleId: string) => `/payroll/cycles/${cycleId}/expense-summary/`,

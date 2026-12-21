@@ -216,6 +216,18 @@ class EmploymentTypeReservationTests(HireWizardTestCase):
         self.assertEqual(permanent_series.next_sequence, permanent_before + 1)
         self.assertTrue(first_id)
 
+    def test_reserved_number_taken_meanwhile_is_replaced_not_duplicated(self):
+        action = self._set_employment_type(self._create_draft(), 'Permanent')
+        taken = action.reserved_employee_id
+        make_user('took-the-number@test.com', employee_type='Permanent', employee_id=taken)
+
+        resp = self._complete(action)
+        self.assertEqual(resp.status_code, 400, resp.data)
+        action.refresh_from_db()
+        self.assertNotEqual(action.reserved_employee_id, taken)
+        self.assertIn(action.reserved_employee_id, resp.data['message'])
+        self.assertEqual(action.status, HireAction.STATUS_DRAFT)
+
 
 class DocumentUploadTests(HireWizardTestCase):
     def setUp(self):

@@ -140,6 +140,7 @@ function EmployeesPageInner() {
           isAdmin={emp.isAdmin} userBranch={emp.userBranch}
           dept={emp.dept} deptOptions={emp.deptOptions} onDeptChange={emp.setDept}
           employmentType={emp.employmentType} onEmploymentTypeChange={emp.setEmploymentType}
+          accountAccess={emp.accountAccess} onAccountAccessChange={emp.setAccountAccess}
           status={emp.status} statusFilters={STATUS_FILTERS} onStatusChange={emp.setStatus}
           hasActiveFilters={emp.hasActiveFilters} onClearFilters={emp.clearFilters}
           canImport={canCreate} onBulkImport={() => setShowImport(true)}

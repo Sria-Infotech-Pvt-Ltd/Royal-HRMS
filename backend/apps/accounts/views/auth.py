@@ -188,6 +188,17 @@ class LoginView(APIView):
                 http_status=status.HTTP_403_FORBIDDEN,
             )
 
+        # Sign-in switched off by an administrator (employment unchanged), and an administrator's temporary password past its
+        # expiry: told only after the right password, like a deactivated account above.
+        from apps.accounts.services_account_access import (
+            DISABLED_MESSAGE, TEMPORARY_PASSWORD_EXPIRED_MESSAGE, temporary_password_expired,
+        )
+        if user.login_disabled:
+            AuditLog.objects.create(user=user, action='login_refused_disabled', module='accounts', ip_address=get_client_ip(request))
+            return error(DISABLED_MESSAGE, http_status=status.HTTP_403_FORBIDDEN)
+        if temporary_password_expired(user):
+            return error(TEMPORARY_PASSWORD_EXPIRED_MESSAGE, http_status=status.HTTP_403_FORBIDDEN)
+
         ip = get_client_ip(request)
         user.reset_failed_login(ip_address=ip)
         from apps.accounts.services_onboarding import on_first_login
@@ -236,10 +247,14 @@ class TokenRefreshAPIView(APIView):
         serializer = FreshClaimsTokenRefreshSerializer(data={'refresh': refresh_str})
         try:
             serializer.is_valid(raise_exception=True)
+            validated = serializer.validated_data
         except (TokenError, InvalidToken):
-            return error('Token is invalid or expired.', http_status=status.HTTP_401_UNAUTHORIZED)
+            # Rotated moments ago but the new cookies never arrived (a reload mid-refresh): accepted for a short while.
+            from apps.accounts.tokens import reissue_within_grace
+            validated = reissue_within_grace(refresh_str)
+            if validated is None:
+                return error('Token is invalid or expired.', http_status=status.HTTP_401_UNAUTHORIZED)
         from apps.accounts.services_session import is_persistent, set_access_cookie, set_refresh_cookie
-        validated = serializer.validated_data
         # Keep the "Remember me" choice: a session-only sign-in must not turn into a 7-day cookie when it refreshes.
         # The rotated refresh token carries the claim; without rotation, the presented token still does.
         persistent = is_persistent(RefreshToken(validated.get('refresh', refresh_str), verify=False))
@@ -257,6 +272,8 @@ class LogoutView(APIView):
         from apps.accounts.services_session import REFRESH_COOKIE, delete_auth_cookies
         refresh_str = request.COOKIES.get(REFRESH_COOKIE)
         if refresh_str:
+            from apps.accounts.services_refresh_grace import forget_rotation
+            forget_rotation(refresh_str)   # a signed-out token gets no grace period either
             try:
                 RefreshToken(refresh_str).blacklist()
             except TokenError:
@@ -286,7 +303,8 @@ class ForgotPasswordView(APIView):
         return self._send_otp(email)
 
     def _send_otp(self, email):
-        user = User.objects.filter(email__iexact=email, is_active=True).first()
+        # A disabled sign-in gets no code: it is answered exactly like an unknown address.
+        user = User.objects.filter(email__iexact=email, is_active=True, login_disabled=False).first()
         if not user:
             # Same response regardless of whether the account exists, to
             # prevent attackers from enumerating registered email addresses
@@ -336,7 +354,7 @@ class VerifyOTPView(APIView):
 
     def _verify(self, email, otp_input):
         try:
-            user = User.objects.get(email__iexact=email, is_active=True)
+            user = User.objects.get(email__iexact=email, is_active=True, login_disabled=False)
         except User.DoesNotExist:
             # Same answer as a real account with no code pending, so this step cannot be used to test which emails exist.
             return error('No OTP found. Please request a new OTP.')
@@ -408,12 +426,14 @@ class ResetPasswordView(APIView):
         user = token_obj.user
         is_activation = token_obj.purpose == PasswordResetToken.PURPOSE_INVITE
 
-        update_fields = ['password', 'must_change_password', 'failed_login_attempts', 'locked_until']
+        # A reset never touches login_disabled: a disabled account stays disabled with its new password.
+        update_fields = ['password', 'must_change_password', 'failed_login_attempts', 'locked_until', 'temporary_password_expires_at']
         with transaction.atomic():
             user.set_password(new_password)
             user.must_change_password   = False
             user.failed_login_attempts  = 0
             user.locked_until           = None
+            user.temporary_password_expires_at = None
             if is_activation and user.account_activated_at is None:
                 user.account_activated_at = timezone.now()
                 update_fields.append('account_activated_at')
@@ -494,10 +514,11 @@ class InviteCheckView(APIView):
 
 class AdminResetCheckView(APIView):
     """GET /password-reset-link/<uuid:token>/ — public, unauthenticated
-    check backing the admin-triggered-reset landing page. Mirrors
-    InviteCheckView but for PURPOSE_RESET tokens issued by
-    EmployeePasswordResetView — no onboarding-specific link-opened
-    tracking, since this employee isn't a new hire."""
+    check backing the reset-link landing page. Mirrors InviteCheckView
+    but for PURPOSE_RESET tokens: forgot-password links, and links the
+    administrator "Reset Password" action sent before it was removed
+    (14 Dec 2026) until they expire — no onboarding-specific
+    link-opened tracking, since this employee isn't a new hire."""
     permission_classes = [AllowAny]
 
     def get(self, request, token):
@@ -535,14 +556,28 @@ class ChangePasswordView(APIView):
         if not user.check_password(old_password):
             return error('Current password is incorrect.')
 
+        from apps.accounts.services_account_access import TEMPORARY_PASSWORD_EXPIRED_MESSAGE, temporary_password_expired
+        if temporary_password_expired(user):
+            return error(TEMPORARY_PASSWORD_EXPIRED_MESSAGE, http_status=status.HTTP_403_FORBIDDEN)
+        if new_password == old_password:
+            return error('Choose a new password that is different from your current one.')
+        # The serializer already applied the password rules; this adds the check against the person's own details.
+        from django.contrib.auth.password_validation import validate_password
+        from django.core.exceptions import ValidationError as DjangoValidationError
+        try:
+            validate_password(new_password, user=user)
+        except DjangoValidationError as exc:
+            return error(' '.join(exc.messages))
+
         # A forced change-on-first-login (temp-password creation flows land
         # here once authenticated) counts as account activation, same as the
         # invite-link flow in ResetPasswordView._reset() above — it's the
         # employee's first real password set, just reached a different way.
         is_first_activation = user.must_change_password and user.account_activated_at is None
-        update_fields = ['password', 'must_change_password']
+        update_fields = ['password', 'must_change_password', 'temporary_password_expires_at']
         user.set_password(new_password)
         user.must_change_password = False
+        user.temporary_password_expires_at = None   # the temporary password stops working with the change
         if is_first_activation:
             user.account_activated_at = timezone.now()
             update_fields.append('account_activated_at')

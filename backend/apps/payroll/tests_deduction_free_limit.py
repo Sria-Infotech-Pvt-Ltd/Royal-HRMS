@@ -1,5 +1,14 @@
-"""The company's salary limit for statutory deductions (StatutoryConfig.deduction_free_gross_limit): an employee whose
-full-month gross is at or below it has no PF, ESI, PT or LWF, neither their own share nor the employer's. 0 = off."""
+"""The company's salary limit (StatutoryConfig.deduction_free_gross_limit): an employee whose full-month gross is at or
+below it has no PT or LWF, neither their own share nor the employer's. 0 = off. PF and ESI are statutory and follow their
+own rules (PF wage ceiling, ESI wage ceiling and switch): a company setting cannot waive them.
+
+Expected figures are worked by hand (structure: Basic balances earnings to CTC, i.e. it is the whole earnings pool; April
+2026: PF ceiling 15,000; default
+CTC policy: employer PF, employer ESI and the 4.81% gratuity provision inside CTC):
+  CTC 15,000: pool P = 15,000 - PF 1,499 (12% of 12,493) - ESI 407 (3.25% of 12,493, rounded up) - gratuity 601 = 12,493
+  CTC 20,000: P = 20,000 - PF 1,800 (12% of the 15,000 ceiling) - ESI 548 - gratuity 810 = 16,842
+  CTC 30,000: P = 30,000 - PF 1,800 - ESI 0 (gross above 21,000) - gratuity 1,294 = 26,906
+"""
 from __future__ import annotations
 
 from decimal import Decimal
@@ -26,7 +35,7 @@ class DeductionFreeLimitTests(TestCase):
         cls.structure = SalaryStructure.objects.create(name='Deduction limit structure')
         SalaryComponent.objects.create(
             structure=cls.structure, name='Basic', component_type=SalaryComponent.TYPE_EARNING,
-            calculation_type=SalaryComponent.CALC_PCT_CTC, value=Decimal('100'), order=0,
+            calculation_type=SalaryComponent.CALC_BALANCE_CTC, value=Decimal('0'), order=0,   # all the CTC left for earnings
         )
         cls.state = State.objects.create(name='LimitState', code='LS')
         cls.statutory = StatutoryConfig.objects.create(
@@ -52,25 +61,33 @@ class DeductionFreeLimitTests(TestCase):
         for field in STATUTORY_FIELDS:
             self.assertGreater(result[field], 0, field)
 
-    def test_a_salary_at_the_limit_has_no_statutory_deductions_at_all(self):
-        result = self._payslip('15000', limit='15000')
-        for field in STATUTORY_FIELDS:
+    def test_a_salary_at_the_limit_has_no_pt_or_lwf_but_still_pays_pf_and_esi(self):
+        result = self._payslip('15000', limit='15000')   # gross 12,493: at or below the limit
+        self.assertEqual(result['gross_earnings'], Decimal('12493'))
+        for field in ('pt_deduction', 'lwf_employee', 'lwf_employer'):
             self.assertEqual(result[field], 0, field)
-        self.assertEqual(result['pf_wage_base'], 0)
-        self.assertEqual(result['net_pay'], result['gross_earnings'] - result['income_tax'])
+        self.assertEqual(result['pf_employee'], Decimal('1499'))    # 12% of 12,493 = 1,499.16
+        self.assertEqual(result['pf_employer'], Decimal('1499'))
+        self.assertEqual(result['esi_employee'], Decimal('94'))     # 0.75% of 12,493 = 93.70, rounded up
+        self.assertEqual(result['esi_employer'], Decimal('407'))    # 3.25% of 12,493 = 406.02, rounded up
+        self.assertEqual(result['net_pay'], Decimal('12493') - Decimal('1499') - Decimal('94') - result['income_tax'])
+        self.assertIn('no PT or LWF', result['calculation_details']['pt']['note'])   # the zero carries its reason
 
     def test_a_salary_above_the_limit_pays_its_deductions(self):
-        result = self._payslip('15001', limit='15000')
-        self.assertEqual(result['pf_employee'], Decimal('1800.00'))   # 12% of the 15,000 PF ceiling
+        result = self._payslip('20000', limit='15000')   # gross 16,842: above the limit
+        self.assertEqual(result['gross_earnings'], Decimal('16842'))
+        self.assertEqual(result['pf_employee'], Decimal('1800'))   # 12% of the 15,000 PF ceiling
         self.assertEqual(result['pt_deduction'], Decimal('200'))
-        self.assertGreater(result['esi_employee'], 0)   # ESI follows its own switch: off it in the state config to stop it
+        self.assertEqual(result['lwf_employee'], Decimal('20'))
+        self.assertEqual(result['esi_employee'], Decimal('127'))   # 0.75% of 16,842 = 126.32, rounded up
 
     def test_the_limit_uses_the_full_month_salary_not_a_part_month(self):
-        # 30,000 a month, joined mid-cycle: half a month paid (15,000) but the salary is above the limit.
+        # 30,000 a month (full-month gross 26,906), joined mid-cycle: half a month paid (13,453), below the limit, but the
+        # full-month salary is above it, so PT is still due.
         result = self._payslip('30000', limit='15000', proration_factor=Decimal('0.5'))
-        self.assertEqual(result['gross_earnings'], Decimal('15000.0'))
+        self.assertEqual(result['gross_earnings'], Decimal('13453'))
         self.assertGreater(result['pf_employee'], 0)
-        self.assertGreater(result['pt_deduction'], 0)
+        self.assertEqual(result['pt_deduction'], Decimal('200'))
 
 
 class DeductionFreeLimitApiTests(TestCase):

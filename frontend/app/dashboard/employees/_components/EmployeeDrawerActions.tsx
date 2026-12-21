@@ -8,11 +8,15 @@
 //   Leave             : leave.view
 // A Payroll Admin therefore sees Basic pay + Leave; a Reporting Manager sees
 // Perform an action (raise) + Leave; HR sees all three.
+// Disable / Enable Employee and Reset Password (sign-in only) are added for an account administrator when the server says
+// they may act on this employee (can_manage_account: not themselves, nobody with higher access).
 
 import { useState } from "react";
 import { useT } from "@/hooks/useI18n";
 import { usePermission } from "@/hooks/usePermission";
-import type { Employee } from "../_data";
+import { useEmployeeAccountMenu } from "@/hooks/useEmployeeAccountMenu";
+import { fullName, type Employee } from "../_data";
+import EmployeeAccountDialogs from "./EmployeeAccountDialogs";
 import PerformActionModal from "./PerformActionModal";
 import EmployeeBasicPayModal from "./EmployeeBasicPayModal";
 import EmployeeLeaveModal from "./EmployeeLeaveModal";
@@ -24,9 +28,12 @@ interface Props {
   /** Called after an action is applied/raised so the drawer can refresh its history. */
   onChanged: () => void;
   isExited?: boolean;
+  /** From the employee detail: this viewer may disable/enable/reset this employee's sign-in. */
+  canManageAccount?: boolean;
+  isLoginDisabled?: boolean;
 }
 
-export default function EmployeeDrawerActions({ employee, onChanged, isExited = false }: Props) {
+export default function EmployeeDrawerActions({ employee, onChanged, isExited = false, canManageAccount = false, isLoginDisabled = false }: Props) {
   const t = useT();
   const canEdit   = usePermission("employees.edit");
   const canRaise  = usePermission("employees.raise_action");
@@ -35,9 +42,11 @@ export default function EmployeeDrawerActions({ employee, onChanged, isExited = 
   const canEditPay = usePermission("payroll.edit");
   const canEditRecord = canEdit;
   const [open, setOpen] = useState<Open>(null);
+  const accountMenu = useEmployeeAccountMenu({ uuid: employee.uuid, loginDisabled: isLoginDisabled, isExited });
+  const accountActions = canManageAccount ? accountMenu.actions : [];
 
   const canAct = (canEdit || canRaise) && !isExited;
-  if (!canAct && !canPay && !canLeave) return null;
+  if (!canAct && !canPay && !canLeave && accountActions.length === 0) return null;
 
   return (
     <>
@@ -45,6 +54,12 @@ export default function EmployeeDrawerActions({ employee, onChanged, isExited = 
         {canAct   && <button className="rvbtn" type="button" onClick={() => setOpen("action")}>{t("Perform an action")}</button>}
         {canPay   && <button className="rvbtn" type="button" onClick={() => setOpen("pay")}>{t("Basic pay")}</button>}
         {canLeave && <button className="rvbtn" type="button" onClick={() => setOpen("leave")}>{t("Leave")}</button>}
+        {accountActions.map(action => (
+          <button key={action.label} className="rvbtn" type="button" onClick={action.onClick}
+                  style={action.tone === "danger" ? { color: "var(--crit)" } : undefined}>
+            <i className={`ti ${action.icon}`} aria-hidden="true" /> {t(action.label)}
+          </button>
+        ))}
       </div>
       <div className="hint">
         {canEditRecord
@@ -61,6 +76,15 @@ export default function EmployeeDrawerActions({ employee, onChanged, isExited = 
       )}
       {open === "pay"   && <EmployeeBasicPayModal employee={employee} onClose={() => { setOpen(null); onChanged(); }} />}
       {open === "leave" && <EmployeeLeaveModal employee={employee} onClose={() => setOpen(null)} />}
+      {accountMenu.dialog && employee.uuid && (
+        <EmployeeAccountDialogs
+          dialog={accountMenu.dialog} onClose={accountMenu.closeDialog} onChanged={onChanged}
+          target={{
+            uuid: employee.uuid, name: fullName(employee), code: employee.code,
+            department: employee.orgUnitName || employee.department, designation: employee.designation, isDisabled: isLoginDisabled,
+          }}
+        />
+      )}
     </>
   );
 }

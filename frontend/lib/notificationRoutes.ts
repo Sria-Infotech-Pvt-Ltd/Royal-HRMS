@@ -23,6 +23,8 @@ export const MODULE_ROUTES: Record<NotificationModule, string> = {
   system:         "/dashboard",
   // Fallback only: a timesheet notice opens its own place (see timesheetRoute below).
   timesheet:      "/dashboard/ess?tab=timesheet",
+  // The employee's own appraisal (goals assigned, returned for correction, outcome published).
+  performance:    "/dashboard/ess?tab=appraisals",
 };
 
 /** Payroll attendance sign-off (Approvals > Attendance Approval). */
@@ -49,6 +51,8 @@ export const APPROVER_ROUTES: Partial<Record<NotificationModule, string>> = {
   facial_recognition: "/dashboard/approvals?section=face_registration",
   // A payroll notice to an approver is a cycle's attendance sign-off (manager L1 or HR L2): both happen on this tab.
   payroll:        PAYROLL_SIGNOFF_ROUTE,
+  // An appraisal waiting for a reviewer, HR or an approver: the Performance page shows each of them their own queue.
+  performance:    "/dashboard/performance",
 };
 
 /** System notifications that concern one employee carry a `reference_id` saying where to go. */

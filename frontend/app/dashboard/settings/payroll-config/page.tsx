@@ -12,6 +12,7 @@ import { DEFAULT_VISIBLE_PAY_LINE_CODES, PAY_BREAKUP_LINE_GROUPS } from "@/lib/p
 import SalaryStructuresTab from "./_components/SalaryStructuresTab";
 import StatutoryConfigTab from "./_components/StatutoryConfigTab";
 import BranchConfigTab from "./_components/BranchConfigTab";
+import CtcPolicySection from "./_components/CtcPolicySection";
 import AllowanceCatalogueTab from "./_components/AllowanceCatalogueTab";
 import CommitteeApprovalSettings from "./_components/CommitteeApprovalSettings";
 
@@ -26,10 +27,9 @@ const TABS: { id: TabId; icon: string; label: string }[] = [
 ];
 
 // Rates the server needs as numbers: an emptied box would otherwise be sent as "" and refused with a field code.
-const REQUIRED_RATE_FIELDS: { key: "eps_rate" | "edli_rate" | "edli_wage_ceiling" | "epf_admin_rate"; label: string }[] = [
+const REQUIRED_RATE_FIELDS: { key: "eps_rate" | "edli_rate" | "epf_admin_rate"; label: string }[] = [
   { key: "eps_rate", label: "EPS Rate (%)" },
   { key: "edli_rate", label: "EDLI Rate (%)" },
-  { key: "edli_wage_ceiling", label: "EDLI Wage Ceiling (₹)" },
   { key: "epf_admin_rate", label: "EPF Admin Rate (%)" },
 ];
 
@@ -276,13 +276,8 @@ export default function PayrollConfigPage() {
                   </div>
                   <div>
                     <label className="block text-[12px] font-semibold mb-1" style={{ color: "var(--on-bg)" }}>{t("EDLI Wage Ceiling (₹)")}</label>
-                    <div className="text-[11px] mb-2" style={{ color: "var(--outline)" }}>{t("Monthly wage cap for EDLI computation")}</div>
-                    <input
-                      type="number" step="1" min={0}
-                      value={draft.edli_wage_ceiling ?? ""}
-                      onChange={e => set("edli_wage_ceiling", e.target.value)}
-                      className="w-full rounded-lg border border-[var(--outline-v)] text-sm px-3 py-2 text-[var(--on-bg)] focus:outline-none focus:ring-2 focus:ring-[var(--primary-c)]"
-                    />
+                    <div className="text-[11px] mb-2" style={{ color: "var(--outline)" }}>{t("Dated statutory ceiling: ₹15,000, then ₹25,000 from 17 Sep 2026")}</div>
+                    <div className="field-static">{t("Follows the PF wage ceiling in force")}</div>
                   </div>
                   <div>
                     <label className="block text-[12px] font-semibold mb-1" style={{ color: "var(--on-bg)" }}>{t("EPF Admin Rate (%)")}</label>
@@ -296,6 +291,8 @@ export default function PayrollConfigPage() {
                   </div>
                 </div>
               </div>
+
+              <CtcPolicySection draft={draft} canEdit={canEditCommittee} onChange={(key, value) => set(key, value)} />
 
               {/* Basic Pay editor visibility */}
               <div className="px-5 py-5 border-b border-[var(--outline-v)]">
@@ -406,9 +403,11 @@ function Toggle({
         <div className="text-[13px] font-semibold" style={{ color: "var(--on-bg)" }}>{label}</div>
         <div className="text-[11px] mt-0.5" style={{ color: "var(--outline)" }}>{description}</div>
       </div>
+      {/* bg-[color:...]: Tailwind 2.2 emits no CSS for bg-[var(--x)], which left the switch track invisible. */}
       <button
+        type="button" role="switch" aria-checked={value} aria-label={label}
         onClick={() => onChange(!value)}
-        className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors ${value ? "bg-[var(--primary)]" : "bg-[var(--bg-high)]"}`}
+        className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors ${value ? "bg-[color:var(--primary)]" : "bg-[color:var(--bg-high)] border border-[color:var(--outline)]"}`}
       >
         <span className={`inline-block h-4 w-4 rounded-full shadow transition-transform ${value ? "translate-x-6" : "translate-x-1"}`} style={{ background: "var(--surface)" }} />
       </button>

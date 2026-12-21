@@ -61,12 +61,6 @@ export interface ApiMe {
   };
 }
 
-// Only the field this screen needs — the full PayrollSettings record has many
-// more (cycle days, EPF/ESI rates for HR config screens, etc).
-export interface ApiPayrollSettings {
-  gratuity_rate: string;
-}
-
 // Only the fields this screen needs from EmployeeTaxDeclaration (see TaxTab.tsx
 // for the full shape) — used solely to show the real FY label + review status
 // in the "tax declaration window" side note.

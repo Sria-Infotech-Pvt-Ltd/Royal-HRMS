@@ -424,7 +424,7 @@ def _build_team_attendance(team_ids, team_size, today, AttendanceRecord, User):
         .filter(employee_id__in=team_ids, date=today)
         .select_related('employee')
         .only(
-            'status', 'first_punch_in', 'last_punch_out',
+            'status', 'work_mode', 'first_punch_in', 'last_punch_out',
             'employee__id', 'employee__full_name',
             'employee__employee_id', 'employee__designation',
         )
@@ -442,6 +442,8 @@ def _build_team_attendance(team_ids, team_size, today, AttendanceRecord, User):
             'clock_in':      str(rec.first_punch_in)[:5]  if rec.first_punch_in  else None,
             'clock_out':     str(rec.last_punch_out)[:5]  if rec.last_punch_out  else None,
             'status':        rec.status,
+            # 'wfh' when an approved work-from-home request covers the day (set on the record, like the Attendance page reads it).
+            'work_mode':     rec.work_mode,
         })
 
     # Team members without a record today — mark absent
@@ -459,6 +461,7 @@ def _build_team_attendance(team_ids, team_size, today, AttendanceRecord, User):
                 'clock_in':      None,
                 'clock_out':     None,
                 'status':        AttendanceRecord.STATUS_ABSENT,
+                'work_mode':     None,
             })
 
     # Present first, then alphabetical

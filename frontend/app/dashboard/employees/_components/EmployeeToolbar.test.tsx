@@ -8,6 +8,7 @@ afterEach(cleanup);
 
 function mount(props: { employmentType?: string; hasActiveFilters?: boolean } = {}) {
   const onEmploymentTypeChange = vi.fn();
+  const onAccountAccessChange = vi.fn();
   const onClearFilters = vi.fn();
   render(
     <EmployeeToolbar
@@ -16,12 +17,28 @@ function mount(props: { employmentType?: string; hasActiveFilters?: boolean } = 
       dept="all" deptOptions={["Engineering"]} onDeptChange={vi.fn()}
       employmentType={props.employmentType ?? "all"} onEmploymentTypeChange={onEmploymentTypeChange}
       status="all" statusFilters={[{ value: "all", label: "All Statuses" }, { value: "active", label: "Active" }]}
-      onStatusChange={vi.fn()} hasActiveFilters={props.hasActiveFilters ?? false} onClearFilters={onClearFilters}
+      onStatusChange={vi.fn()} accountAccess="all" onAccountAccessChange={onAccountAccessChange}
+      hasActiveFilters={props.hasActiveFilters ?? false} onClearFilters={onClearFilters}
       canImport={false} onBulkImport={vi.fn()}
     />,
   );
-  return { onEmploymentTypeChange, onClearFilters, typeSelect: screen.getByRole("combobox", { name: "Employee Type" }) };
+  return {
+    onEmploymentTypeChange, onAccountAccessChange, onClearFilters,
+    typeSelect: screen.getByRole("combobox", { name: "Employee Type" }),
+    accountSelect: screen.getByRole("combobox", { name: "Account Status" }),
+  };
 }
+
+describe("EmployeeToolbar > Account Status", () => {
+  it("offers All, Enabled and Disabled accounts, separate from the employment Status filter", () => {
+    const { accountSelect, onAccountAccessChange } = mount();
+    expect(within(accountSelect).getAllByRole("option").map(option => option.textContent))
+      .toEqual(["All Accounts", "Enabled Accounts", "Disabled Accounts"]);
+    expect(screen.getByRole("combobox", { name: "Status" })).not.toBe(accountSelect);
+    fireEvent.change(accountSelect, { target: { value: "disabled" } });
+    expect(onAccountAccessChange).toHaveBeenCalledWith("disabled");
+  });
+});
 
 describe("EmployeeToolbar > Employee Type", () => {
   it("starts on All Employee Types and offers every employment type the backend accepts, plus Not assigned", () => {

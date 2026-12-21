@@ -135,6 +135,8 @@ class Expense(models.Model):
     expense_date = models.DateField()
     description  = models.TextField(blank=True, default='')
     status       = models.CharField(max_length=20, choices=STATUS_CHOICES, default=STATUS_PENDING, db_index=True)
+    # The approver's reason or note, saved with the approve / reject decision (a reason is required to reject).
+    remarks      = models.TextField(blank=True, default='')
     # Set when this expense is paid out via a payroll payslip
     disbursed_in_payslip = models.ForeignKey(
         'payroll.EmployeePayslip',

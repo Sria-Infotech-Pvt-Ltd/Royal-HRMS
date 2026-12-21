@@ -1,6 +1,7 @@
 "use client";
 
-// Edit record > Employment — the reference layout: JOB DETAILS / POSITION & REPORTING / WORK SETUP / COMPENSATION.
+// Edit record > Employment — the reference layout: JOB DETAILS / POSITION & REPORTING / WORK SETUP / COMPENSATION /
+// SKILLS & EXPERTISE (primary and secondary skills, saved to the employee's skills on Save changes).
 // Org unit and grade follow the chosen position. Weekly off, shift, attendance scheme, leave plan, salary
 // structure and work email have no post-hire write path yet (see the note at the top of EditRecordModal.tsx):
 // they render and can be changed here but are not sent on save.
@@ -9,7 +10,9 @@ import { useMemo } from "react";
 import DateInput from "@/components/shared/DateInput";
 import { useT } from "@/hooks/useI18n";
 import type { EmploymentDraft } from "../../hire/[hireActionId]/_components/EmploymentStep";
-import { useEmploymentLookups } from "@/hooks/useEmploymentLookups";import { EMPLOYMENT_TYPES } from "@/lib/employmentType";
+import { useEmploymentLookups } from "@/hooks/useEmploymentLookups";
+import { EMPLOYMENT_TYPES } from "@/lib/employmentType";
+import SkillsExpertiseSection from "@/components/employees/SkillsExpertiseSection";
 
 const WORK_MODES: [string, string][] = [["office", "Office"], ["hybrid", "Hybrid"], ["remote", "Remote"]];
 const ATTENDANCE_SCHEMES: [string, string][] = [["standard", "Standard – Office"], ["flexible", "Flexible"], ["shift_based", "Shift-based"]];
@@ -164,6 +167,8 @@ export default function EditRecordEmploymentStep({ value, onChange, positionTitl
               onChange={e => set("annual_ctc", e.target.value)} placeholder="800000" /></div>
           <div className="hint">{t("Total fixed cost to company per year, excluding variable pay and bonus.")}</div></div>
       </div>
+
+      <SkillsExpertiseSection value={value} onChange={skills => onChange({ ...value, ...skills })} />
     </div>
   );
 }

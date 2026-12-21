@@ -3,7 +3,7 @@
 
 import { tr } from "@/lib/i18n/tr";
 import { formatRecordDate } from "@/lib/performAction";
-import { directoryStatusLabel, reportingManagerDisplay, type Employee, type FieldOption } from "@/app/dashboard/employees/_data";
+import { reportingManagerDisplay, statusBadgeLabel, type Employee, type FieldOption } from "@/app/dashboard/employees/_data";
 import type {
   ActionHistoryRow, EmployeeDetailSnapshot, FieldDiffRow,
 } from "@/app/dashboard/employees/_components/PerformActionFields/types";
@@ -84,7 +84,7 @@ export function buildNotChangedRows(values: PerformActionValues, context: Perfor
     { key: "org_unit", label: tr("Org unit"), value: orgUnitLabel },
     { key: "work_location", label: tr("Work location"), value: detail?.work_location || employee.location || "—" },
     { key: "reporting_manager", label: tr("Reporting manager"), value: reportingManagerDisplay(currentManagerName, employee.noManagerByDesign) },
-    { key: "employment_status", label: tr("Status"), value: tr(directoryStatusLabel(employee)) },
+    { key: "employment_status", label: tr("Status"), value: tr(statusBadgeLabel(employee)) },
     { key: "record_range", label: tr("Current record"), value: currentRecord ? `${formatRecordDate(currentRecord.effective_from)} → ${formatRecordDate(currentRecord.effective_to)}` : "—" },
   ];
   return rows

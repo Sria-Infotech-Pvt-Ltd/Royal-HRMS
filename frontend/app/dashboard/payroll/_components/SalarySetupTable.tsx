@@ -77,7 +77,7 @@ export default function SalarySetupTable({ rows, onEdit, onTogglePayrollActive }
                   {row.payroll_active ? t("Active") : t("Inactive")}
                 </button>
               </td>
-              <td>
+              <td style={{ whiteSpace: "nowrap" }}>
                 <button className="btn btn-ghost btn-sm" type="button" onClick={() => onEdit(row)}>
                   <i className={`ti ${row.salary ? "ti-edit" : "ti-plus"}`} />{" "}{row.salary ? t("Edit") : t("Assign")}
                 </button>

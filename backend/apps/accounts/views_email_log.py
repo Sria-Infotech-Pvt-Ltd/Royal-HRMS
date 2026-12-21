@@ -30,6 +30,7 @@ from apps.accounts import services_onboarding as onboarding
 from apps.accounts.models import AuditLog, EmailLog, User
 from apps.accounts.serializers_email_log import EmailLogDetailSerializer, EmailLogSerializer
 from apps.accounts.services_email_resend import INVITE_TEMPLATE, resend_blocked_reason
+from apps.accounts.services_smtp_errors import describe_smtp_error
 from apps.accounts.utils import resend_logged_email
 from apps.accounts.views_reset_password import _can_manage_accounts
 
@@ -166,9 +167,11 @@ class EmailLogResendView(APIView):
         try:
             new_log = resend_logged_email(log, triggered_by=request.user)
         except Exception as exc:
-            failed_log = EmailLog.objects.filter(resend_of=log).order_by('-created_at').first()
+            failed_log = EmailLog.objects.select_related('smtp_settings').filter(resend_of=log).order_by('-created_at').first()
             data = EmailLogSerializer(failed_log).data if failed_log else None
-            return error(f'Resend failed: {exc}', data=data, http_status=status.HTTP_502_BAD_GATEWAY)
+            # The raw error stays on the failed log row; the reply says what it means (502: the mail server, not this API, failed).
+            host = failed_log.smtp_settings.host if failed_log and failed_log.smtp_settings else None
+            return error(f'Resend failed. {describe_smtp_error(exc, host)}', data=data, http_status=status.HTTP_502_BAD_GATEWAY)
 
         data = EmailLogSerializer(new_log).data
         if log.had_attachments:

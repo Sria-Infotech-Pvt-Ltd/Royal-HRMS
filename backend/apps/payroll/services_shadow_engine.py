@@ -165,9 +165,14 @@ def compute_payslip_via_new_data(
     pf_wage_base = Decimal('0')
     if pf_applicable:
         pf_default = _resolve_rate('PF', None) or {'employee_rate': '12.00', 'employer_rate': '12.00', 'wage_ceiling': '15000.00'}
-        pf_ceiling = branch_config.pf_wage_ceiling if branch_config else Decimal(pf_default['wage_ceiling'])
-        pf_emp_rate = branch_config.pf_employee_rate if branch_config else Decimal(pf_default['employee_rate'])
-        pf_er_rate = branch_config.pf_employer_rate if branch_config else Decimal(pf_default['employer_rate'])
+        # A company code value left empty inherits the default (BranchPayrollConfig: null = system default).
+        def _override_or(field, default_key):
+            value = getattr(branch_config, field, None) if branch_config else None
+            return value if value is not None else Decimal(pf_default[default_key])
+
+        pf_ceiling = _override_or('pf_wage_ceiling', 'wage_ceiling')
+        pf_emp_rate = _override_or('pf_employee_rate', 'employee_rate')
+        pf_er_rate = _override_or('pf_employer_rate', 'employer_rate')
         pf_wage_basis = branch_config.pf_wage_basis if branch_config else BranchPayrollConfig.PF_WAGE_BASIC_ONLY
         if pf_wage_basis == BranchPayrollConfig.PF_WAGE_BASIC_PLUS_ALLOWANCES:
             uncapped_pf_wage = basic + special_allowance + other_earnings_total

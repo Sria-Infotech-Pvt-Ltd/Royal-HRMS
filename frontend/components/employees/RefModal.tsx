@@ -21,9 +21,11 @@ interface Props {
   note?: ReactNode;
   /** Right side of the footer — buttons. */
   actions: ReactNode;
+  /** Narrower than the standard 740px, for a short form. */
+  maxWidth?: number;
 }
 
-export default function RefModal({ title, accent, subtitle, onClose, closeDisabled = false, children, note, actions }: Props) {
+export default function RefModal({ title, accent, subtitle, onClose, closeDisabled = false, children, note, actions, maxWidth }: Props) {
   const t = useT();
   const titleId = useId();
   const pressedOnBackdrop = useRef(false);
@@ -42,7 +44,7 @@ export default function RefModal({ title, accent, subtitle, onClose, closeDisabl
       onMouseDown={event => { pressedOnBackdrop.current = event.target === event.currentTarget; }}
       onClick={event => { if (pressedOnBackdrop.current && event.target === event.currentTarget && !closeDisabled) onClose(); }}
     >
-      <div className="modal sm ref-modal" role="dialog" aria-modal="true" aria-labelledby={titleId}>
+      <div className="modal sm ref-modal" role="dialog" aria-modal="true" aria-labelledby={titleId} style={maxWidth ? { maxWidth } : undefined}>
         <div className="modal-head">
           <div>
             <h2 id={titleId}>{title} <em className="hl">{accent}</em></h2>

@@ -16,6 +16,10 @@ describe("notificationRoute", () => {
     expect(notificationRoute({ module: "system", reference_id: "employee:" })).toBe("/dashboard")
     expect(notificationRoute({ module: "system", reference_id: "whatever" })).toBe("/dashboard")
   })
+  it("opens the employee's own appraisal, and the Performance page for whoever must act on one", () => {
+    expect(notificationRoute({ module: "performance", reference_id: "abc" })).toBe("/dashboard/ess?tab=appraisals")
+    expect(notificationRoute({ module: "performance", reference_id: "abc", is_for_approver: true })).toBe("/dashboard/performance")
+  })
   it("keeps every other module on its fixed page, ignoring the reference", () => {
     expect(notificationRoute({ module: "leave", reference_id: "employee:1" })).toBe("/dashboard/ess?tab=leave")
     expect(notificationRoute({ module: "payroll", reference_id: "" })).toBe(MODULE_ROUTES.payroll)

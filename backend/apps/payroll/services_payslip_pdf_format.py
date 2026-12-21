@@ -117,12 +117,22 @@ def format_date(value, date_format: str = DEFAULT_DATE_FORMAT) -> str:
     return value.strftime(_DATE_PATTERNS.get(date_format, _DATE_PATTERNS[DEFAULT_DATE_FORMAT]))
 
 
+def format_long_date(value) -> str:
+    """'30 October 2026': unambiguous whatever the company's numeric date format, for the payslip's header."""
+    return f'{value.day} {value:%B %Y}' if value else ''
+
+
 def format_days(value) -> str:
     """26 -> '26', 1.5 -> '1.5': attendance days as people write them, without trailing zeros."""
     days = Decimal(str(value if value is not None else 0))
     if days == days.to_integral_value():
         return str(int(days))
     return f'{days.normalize():f}'
+
+
+def format_day_count(value) -> str:
+    """26 -> '26.00', 1.5 -> '1.50': paid and loss-of-pay days, which can be fractional, always to two decimals."""
+    return f'{Decimal(str(value if value is not None else 0)).quantize(PAISE, rounding=ROUND_HALF_UP):f}'
 
 
 def mask_identifier(value, visible: int = 4) -> str:

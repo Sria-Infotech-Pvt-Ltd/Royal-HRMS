@@ -77,11 +77,18 @@ class BranchPayrollConfigDetailView(APIView):
             return error('Only HR admin can remove Company Code payroll configs.', http_status=403)
 
         config = get_object_or_404(BranchPayrollConfig, pk=pk)
+        # Deleting the row would delete its dated PF history with it: a company code with history is reset instead.
+        if config.revisions.exists():
+            return error(
+                'This company code has PF configuration history. Use "Reset to System Defaults" with an effective '
+                'date instead: the history is kept.',
+                http_status=409,
+            )
         branch_name = config.branch.branch_name
         config.delete()
         logger.info(
-            'BranchPayrollConfig for %s removed by %s — reverting to system defaults',
-            branch_name, request.user.email,
+            'BranchPayrollConfig for %s removed by user %s — reverting to system defaults',
+            branch_name, request.user.pk,
         )
         return success('Company Code config removed. Company Code will use system defaults.')
 

@@ -102,11 +102,42 @@ def _resolve_pf_wage_base(ps: EmployeePayslip, branch_config_by_name: dict) -> D
         uncapped = basic + (ps.special_allowance or _ZERO) + _other_earnings_total(ps)
     else:
         uncapped = basic
-    return min(uncapped, branch_config.pf_wage_ceiling)
+    ceiling = branch_config.pf_wage_ceiling if branch_config.pf_wage_ceiling is not None else _PF_FALLBACK_CEILING
+    return min(uncapped, ceiling)
 
 
 def _other_earnings_total(ps: EmployeePayslip) -> Decimal:
     return sum((Decimal(str(v)) for v in (ps.other_earnings or {}).values()), _ZERO)
+
+
+def _engine_wages_and_contributions(ps: EmployeePayslip) -> dict:
+    """A payslip calculated by the payroll engine: the ECR uses exactly what it stored (services_pf_calculation), so the
+    return matches the payslip, including the dated ceiling, EPS stopping at 58, EPS-ineligible members and VPF."""
+    pf = (ps.calculation_details or {}).get('pf', {})
+    return {
+        'epf_wages': ps.pf_wage_base or _ZERO,
+        'eps_wages': Decimal(str(pf.get('eps_wages', '0'))),
+        'edli_wages': Decimal(str(pf.get('edli_wages', '0'))),
+        'epf_contribution': (ps.pf_employee or _ZERO) + (ps.vpf_employee or _ZERO),
+        'eps_contribution': ps.pf_eps_employer or _ZERO,
+        'epf_eps_difference': ps.pf_epf_employer or _ZERO,
+    }
+
+
+def _legacy_wages_and_contributions(ps, branch_config_by_name, eps_rate, edli_wage_ceil) -> dict:
+    """A payslip from before the engine stored its PF split: the reconstruction used when it was filed, unchanged."""
+    basic = ps.basic or _ZERO
+    pf_wage = _resolve_pf_wage_base(ps, branch_config_by_name)
+    epf_contrib = ps.pf_employee or _ZERO
+    eps_contrib = (pf_wage * eps_rate).quantize(Decimal('1'), rounding=ROUND_HALF_UP)
+    return {
+        'epf_wages': basic,
+        'eps_wages': pf_wage,
+        'edli_wages': min(basic, edli_wage_ceil),
+        'epf_contribution': epf_contrib,
+        'eps_contribution': eps_contrib,
+        'epf_eps_difference': max(_ZERO, epf_contrib - eps_contrib),
+    }
 
 
 def _compute_ecr_rows(cycle: PayrollCycle, settings: PayrollSettings) -> list:
@@ -135,12 +166,11 @@ def _compute_ecr_rows(cycle: PayrollCycle, settings: PayrollSettings) -> list:
         emp     = ps.employee
         profile = getattr(emp, 'profile', None)
 
-        basic        = ps.basic or _ZERO
         gross        = ps.gross_earnings or _ZERO
-        pf_wage      = _resolve_pf_wage_base(ps, branch_config_by_name)
-        epf_contrib  = ps.pf_employee or _ZERO                   # employee 12%
-        eps_contrib  = (pf_wage * eps_rate).quantize(Decimal('1'), rounding=ROUND_HALF_UP)
-        epf_diff     = max(_ZERO, epf_contrib - eps_contrib)
+        values = (
+            _engine_wages_and_contributions(ps) if ps.calculation_version
+            else _legacy_wages_and_contributions(ps, branch_config_by_name, eps_rate, edli_wage_ceil)
+        )
         ncp_days     = _round_int(ps.lop_days or _ZERO)
 
         rows.append({
@@ -149,12 +179,13 @@ def _compute_ecr_rows(cycle: PayrollCycle, settings: PayrollSettings) -> list:
             'uan':                (profile.uan_number        if profile else '') or '',
             'name_as_per_aadhar': (profile.name_as_per_aadhar if profile else '') or '',
             'gross_wages':        _round_int(gross),
-            'basic_wages':        _round_int(basic),
-            'pension_wages':      _round_int(pf_wage),
-            'edli_wages':         _round_int(min(basic, edli_wage_ceil)),
-            'epf_contribution':   _round_int(epf_contrib),
-            'eps_contribution':   int(eps_contrib),
-            'epf_eps_difference': _round_int(epf_diff),
+            # EPF wages (the ECR column; the key keeps its old name for the file builders below).
+            'basic_wages':        _round_int(values['epf_wages']),
+            'pension_wages':      _round_int(values['eps_wages']),
+            'edli_wages':         _round_int(values['edli_wages']),
+            'epf_contribution':   _round_int(values['epf_contribution']),
+            'eps_contribution':   _round_int(values['eps_contribution']),
+            'epf_eps_difference': _round_int(values['epf_eps_difference']),
             'ncp_days':           ncp_days,
             # Carried through for validate_ecr()'s reconciliation checks —
             # not part of the EPFO column layout, harmless extra dict key
@@ -183,7 +214,7 @@ def _build_ecr_xlsx(cycle: PayrollCycle, rows: list) -> bytes:
     headers = [
         'Sr No', 'Employee Name', 'UAN',
         'Employee Name as per Aadhar',
-        'Gross Wages', 'Basic Wages', 'Pension Wages', 'EDLI Wages',
+        'Gross Wages', 'EPF Wages', 'EPS Wages', 'EDLI Wages',
         'EPF Contribution', 'EPS Contribution', 'EPF and EPS Difference', 'NCP',
     ]
     col_widths = [6, 28, 14, 30, 12, 12, 12, 12, 14, 14, 20, 6]
@@ -264,7 +295,7 @@ def _build_ecr_pdf(cycle: PayrollCycle, rows: list) -> bytes:
 
     headers = [
         'Sr No', 'Employee Name', 'UAN', 'Employee Name\nas per Aadhar',
-        'Gross\nWages', 'Basic\nWages', 'Pension\nWages', 'EDLI\nWages',
+        'Gross\nWages', 'EPF\nWages', 'EPS\nWages', 'EDLI\nWages',
         'EPF\nContribution', 'EPS\nContribution', 'EPF-EPS\nDifference', 'NCP',
     ]
     table_data = [headers]
