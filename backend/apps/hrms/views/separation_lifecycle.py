@@ -54,8 +54,9 @@ def can_manage(user, sep_request) -> bool:
 def lifecycle_actions(user, sep_request) -> dict:
     allowed = (sep_request.status == SEP_APPROVED and not sep_request.separated_at
                and can_manage(user, sep_request))
-    past = sep_request.proposed_last_working_day < timezone.localdate()
-    return {'withdraw': allowed, 'change_last_working_day': allowed, 'process_separation': allowed and past}
+    # From the last working day itself (HR decides when on that day), not only the day after.
+    due = sep_request.proposed_last_working_day <= timezone.localdate()
+    return {'withdraw': allowed, 'change_last_working_day': allowed, 'process_separation': allowed and due}
 
 
 def _get(request, request_id):
@@ -137,8 +138,8 @@ class SeparationProcessView(APIView):
             return error('Confirm to separate this employee.')
         if sep_request.status != SEP_APPROVED or sep_request.separated_at:
             return error('Only an approved separation that has not been processed can be processed.')
-        if sep_request.proposed_last_working_day >= timezone.localdate():
-            return error('The last working day has not passed yet.')
+        if sep_request.proposed_last_working_day > timezone.localdate():
+            return error('The employee can be separated from the last working day onwards.')
         summary = separate_employee(sep_request, actor=request.user)
         if summary is None:
             return error('This separation has already been processed.')

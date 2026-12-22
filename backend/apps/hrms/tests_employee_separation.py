@@ -463,6 +463,27 @@ class BacklogAndSettingsTests(Base):
         self.assertEqual(hr.post(url, {'confirm': True}, format='json').status_code, 400)  # only once
         self.assertEqual(hr.get(reverse('separation-backlog')).data['data'], [])
 
+    def test_hr_can_process_on_the_last_working_day_but_not_before(self):
+        hr = self.client_for(self.hr)
+        req = _approved(self.emp, _days(1))
+        url = reverse('separation-process', args=[req.pk])
+        self.assertFalse(hr.get(reverse('separation-request-detail', args=[req.pk]))
+                         .data['data']['lifecycle_actions']['process_separation'])
+        r = hr.post(url, {'confirm': True}, format='json')
+        self.assertEqual(r.status_code, 400)
+        self.assertIn('from the last working day onwards', r.data['message'])
+        self.emp.refresh_from_db()
+        self.assertTrue(self.emp.is_active)
+
+        req.proposed_last_working_day = TODAY
+        req.save(update_fields=['proposed_last_working_day'])
+        self.assertTrue(hr.get(reverse('separation-request-detail', args=[req.pk]))
+                        .data['data']['lifecycle_actions']['process_separation'])
+        r = hr.post(url, {'confirm': True}, format='json')
+        self.assertEqual(r.status_code, 200, r.data)
+        self.emp.refresh_from_db()
+        self.assertFalse(self.emp.is_active)
+
     def test_backlog_respects_branch(self):
         _approved(self.emp, _days(-20))
         other = make_user('sep.hrc@test.com', role=self.hr_role, branch='Beta', employee_id='SHC')

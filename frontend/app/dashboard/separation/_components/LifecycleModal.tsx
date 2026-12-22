@@ -63,7 +63,7 @@ export default function LifecycleModal({ action, employeeName, lastWorkingDay, s
               <div className="alert alert-warn mb-16">
                 <i className="ti ti-alert-triangle" />
                 <div>
-                  The last working day was {fmtDate(lastWorkingDay)}. The employee&apos;s account is deactivated and they are
+                  Last working day: {fmtDate(lastWorkingDay)}. The employee&apos;s account is deactivated and they are
                   signed out everywhere. Leave and work-from-home requests for dates after the last working day are cancelled,
                   and their pending approvals are reassigned. Face ID data is kept. This cannot be undone.
                 </div>
