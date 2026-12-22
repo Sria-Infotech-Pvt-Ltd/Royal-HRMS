@@ -3602,3 +3602,263 @@ clean, vitest 447/447 (one file needs `jsdom`, not installed locally).
 -   Production check (read-only), revisions without component copies:
     `tenant_command backfill_salary_components --schema=<schema>` (dry run only).
 -   Optional: same month label in the payroll list and Run Payroll (§38).
+
+# 40. Application changes and operations log (2026-12-02 → 2026-12-21)
+
+Continues §39. Compiled 2026-12-21 from git (branch `production`, source of truth
+for code) and the two working chats of this period. "Confirmed" = server output was
+seen; "not confirmed" = commands were given but no output was pasted — check with
+`showmigrations` before relying on it. Secrets and `.env` secret values are not
+recorded; employees by employee ID only, candidates not named.
+
+## Commits (branch `production`, in order)
+| Commit | Date | Change | Migrations / packages |
+|---|---|---|---|
+| `3db7a52c` | 12-03 | Payroll salary import: keeps a higher client Annual CTC (note shown), rejects a lower one; Assign CTC refuses a lower CTC; Salary Setup branch filter, server-side counts, 50 per page; §39 of this file | — |
+| `e96d6f71` | 12-03 | Searchable people picker (`GET /payroll/approval-rules/people/`) for approval rules L1/L2, Payroll Branch Access, Reassign — no 50-employee cap | — |
+| `753dd90d` | 12-07 | New-company onboarding copies GSTIN and address into Company Info (no backfill) | — |
+| `916622df` | 12-07 | Payroll per branch: Salary Days Basis (working / calendar / fixed 30) and "Deduct LOP" switch (on); leave LOP, joining/last-day proration and final-month pay only from `lop_rules_from` (empty by default); missing/incomplete attendance warnings | payroll `0023` |
+| `acead290` | 12-09 | Announcements: end date / "Show on Dashboard Until", per-user dismiss, "Expired" badge. Payroll attendance-gap gate (blocks the run; HR/Admin override with mandatory reason, audited); attendance/leave/WFH locked from Payslips Published | announcements `0003` |
+| `e8651f85` | 12-11 | Payroll automation (automatic cycles + auto close, per company, off by default; private server-side payslip PDF; pending-request gate); training clock-in block (opt-in per course); Projects: assign only Active projects, delete unused projects (audited); MinIO storage for training videos; automatic late clock-in approval requests (approver → Branch Admin fallback, in-app only) | payroll `0024`, training `0004`, `0005`; **boto3 1.44.23** |
+| `adacd4d1` `c3d8ac4a` `139b231f` `3e4026a7` | 12-11 | In-app confirmation dialogs instead of browser pop-ups (Projects, Training, Assessments, My Learning); token refresh on onboarding assessments; searchable assessment picker with eligibility reasons; assessment delete refused when it has results / course / attempts / is an active default | — |
+| `d2e42608` | 12-12 | HLS streaming for MinIO training videos (flags, off by default), ffprobe duration, Retry, `convert_training_videos_hls` command | training `0006`; **hls.js** |
+| `fb3ffc4a` | 12-12 | package-lock: restore vitest's optional `yaml` entry (npm ci on the server's npm 10) | — |
+| `86b3d5ca` | 12-14 | Email template categories (add / rename / delete; read-only for `settings.view`) | — |
+| `524a3738` | 12-14 | Optimized fast-start H.264 MP4 (≤1080p) is the primary training playback; HLS optional via `TRAINING_VIDEO_OUTPUT` | training `0007` |
+| `5b34ea6f` | 12-14 | Training Assign tab: existing assignments shown locked with status; new vs already-assigned preview | — |
+| `aa997bd1` | 12-14 | Email Templates list returns all templates (was cut at 20) | — |
+| `f0868d27` | 12-15 | Appraisals guided New Template / New Cycle, safe delete of scales and templates; Recruitment Phase 1 status checks, Send/Resend Login fixes | — |
+| `f7191553` `131b1aa9` | 12-15 | Onboarding fields; onboarding portal required markers, document/PAN check, Face ID fail-safe, progress, draft save, fresher rule | — |
+| `ae5f911c` | 12-15 | Onboarding approval gate on all APIs, approval status fixes, Alternative Email field, Employee Details statutory fixes | accounts `0104`, `0105` |
+| `d4cccb45` | 12-16 | Experience records, employee Excel export, alternate email, `employees.view_all` scope (granted only to roles whose branchless users already had company-wide access); onboarding approval keeps its own scope | accounts `0106`, `0107` (backfill), `0108` |
+| `eb648b8b` | 12-16 | Interview Done / Selected blocked before the interview has taken place | — |
+| `ce9d81d8` | 12-16 | Interview rounds, Schedule Next Interview, Reopen / Reapply, duplicate-email privacy | recruitment `0015` |
+| `3b6fe97f` | 12-16 | Onboarding emails always carry a working portal link (`FRONTEND_URL/login?company_code=` fallback; optional Portal URL in Company Info) | accounts `0109` |
+| `fad67ea2` | 12-16 | Nominee Details in onboarding and employee profile | accounts `0110` |
+| `def3df44` | 12-17 | Payroll-days override (manual / Excel, reason, audit); component-wise earned salary; reconciled totals; negative-net block | payroll `0025` |
+| `bca87e8f` | 12-17 | "Scheduled working days" salary basis; Performance Allowance (PA) component role; Total PF column | payroll `0026` |
+| `e644a8f2` | 12-18 | PF on Monthly (default) or Earned wages + PF rounding; branch-wise PA withholding / release ledger (off by default) | payroll `0027` |
+| `7b55f118` | 12-18 | Separation Phase 1: employment end, access cut-off, Termination / Absconding, `separation_backlog_report`, new permission `separation.terminate` (not assigned) | accounts `0111`, hrms `0038` |
+| `04c8b467` | 12-18 | Employment type Full-time / Part-time with effective-dated history, shift-based Part-time attendance, leave eligibility by employment type | accounts `0112` |
+| `f836206e` `de30774b` | 12-18 | Assigned shift shown on My Attendance, Employee Profile and My Profile | — |
+| `8441f30b` `cb330bf6` | 12-18 | Pre-Payroll Reminder (company-wide, off by default), Send Payroll Reminder button, "Send test email to me" | payroll `0028` |
+| `cc4fccd5` | 12-18 | Recruitment: public application forms, shareable links and QR codes (`/apply/<company>/<token>/`, rate limit 20/hour) | recruitment `0016`, notifications `0011`; **qrcode, @types/qrcode** |
+| `f4bbdbe7` | 12-18 | package-lock: restore vitest's `yaml` entry again (after qrcode was added) | — |
+| `6a1e1741` | 12-18 | Interview Scheduled only through the interview form (status API refuses it without a date); no going back to Pending/Screening once scheduled; Branch Admins manage their own application forms | — |
+| `b0d1f7d7` | 12-18 | Permission label: `separation.terminate` shown as "Initiate Employee Termination" | — |
+| `df9cb0a3` | 12-18 | Interviewer emails: invitation / updated details / cancellation (Reject, Reopen) / reassignment; candidate cancellation email; queued after commit, duplicate-safe | recruitment `0017` (3 email templates) |
+| `8d4e99be` | 12-18 | Application Forms moved to Settings → Modules (route `/dashboard/settings/application-forms`, needs `recruitment.view`); Interview List → Application Links manages links only | — |
+| `32154b3b` `59e428da` | 12-18 | Application forms: Multi-select field type, shown as a dropdown with checkboxes | — |
+
+**New packages:** backend `boto3`; frontend `hls.js`, `qrcode`, `@types/qrcode`.
+After a package change the server needs `pip install -r requirements.txt` /
+`npm ci`. Lockfile rule: if `npm ci` fails with "Missing: yaml … from lock file",
+the local npm 11 dropped vitest's optional `yaml` entry — restore it (see
+`fb3ffc4a`, `f4bbdbe7`), never run `npm install` on the server.
+
+## Migrations in this period
+announcements `0003`; payroll `0023`–`0028`; training `0004`–`0007`;
+accounts `0104`–`0112`; hrms `0038`; recruitment `0015`–`0017`;
+notifications `0011`. All are additive (new fields/tables, seeds of
+templates/permissions, `0107` experience backfill).
+
+Confirmed on the server: training `0003`–`0007`; payroll `0024`, `0025`,
+`0027`; accounts `0111` + hrms `0038` (tenant_ris); recruitment `0017` templates
+active in all 7 tenants (implies `0015`, `0016`). Not confirmed by output (check
+with `.venv/bin/python manage.py showmigrations <app>`): payroll `0023`, `0026`,
+`0028`; announcements `0003`; accounts `0104`–`0110`, `0112`; notifications `0011`.
+
+## New server configuration
+**`.env` keys added (values not recorded here)** — training video storage:
+`TRAINING_VIDEO_STORAGE` (`cloudinary` default / `minio`), `TRAINING_MINIO_VIDEO_MAX_MB`
+(500), `MINIO_ENDPOINT_URL`, `MINIO_PUBLIC_URL`, `MINIO_TRAINING_BUCKET`,
+`MINIO_ACCESS_KEY`, `MINIO_SECRET_KEY`, `MINIO_REGION`, `MINIO_SIGNED_URL_TTL_SECONDS`
+(1800); conversion: `TRAINING_HLS_CONVERT`, `TRAINING_HLS_PLAYBACK` (both default
+off), `TRAINING_VIDEO_OUTPUT` (`mp4` default / `hls`), `TRAINING_HLS_QUEUE`
+(`training_video`), `FFMPEG_BIN`, `FFPROBE_BIN`, `TRAINING_HLS_FFMPEG_THREADS`,
+`TRAINING_HLS_NICE`, `TRAINING_HLS_TMP_DIR`, `TRAINING_HLS_MIN_FREE_MB`,
+`TRAINING_HLS_MAX_ATTEMPTS`; separation: `AUTO_SEPARATION_ALLOWED` (default off).
+
+**Live state seen:** `TRAINING_VIDEO_STORAGE=minio` (since 12-11, backup
+`.env.bak-2026-12-11-1011`), `TRAINING_HLS_PLAYBACK=True`, `TRAINING_VIDEO_OUTPUT`
+not set (= mp4). `TRAINING_HLS_CONVERT` was set to True on 12-14 (backup
+`.env.bak-2026-12-14-hlsconvert`), but the restart afterwards was not confirmed and
+a later check in the other chat still read False — **verify the live value**.
+`AUTO_SEPARATION_ALLOWED` is False. `FRONTEND_URL=https://royalhrms.com`.
+
+**MinIO:** on 127.0.0.1:9000 (API) / 9001 (console); bucket check "bucket OK";
+uploaded training videos only, under `<tenant schema>/training/videos/`; everything
+else stays on Cloudinary. Incomplete-multipart cleanup after 1 day was approved but
+the `mc ilm` rule was **not** applied.
+
+**Supervisor (all in `/etc/supervisor/conf.d/royalhrms.conf`)** — full RoyalHRMS
+program list now:
+
+| Program | Purpose | Logs (`/var/log/royalhrms/`) |
+|---|---|---|
+| `royalhrms_backend` | Daphne, 127.0.0.1:8001 | `backend.{out,err}.log` |
+| `royalhrms_frontend` | Next.js | `frontend.{out,err}.log` |
+| `royalhrms_celery_worker` | default queue | `celery_worker.{out,err}.log` |
+| `royalhrms_celery_beat` | scheduler | `celery_beat.{out,err}.log` |
+| `royalhrms_celery_video` (new) | `nice -n 19 … celery -Q training_video --concurrency=1`, `ROYALHRMS_VIDEO_WORKER=1`, `stopwaitsecs=3600` | `celery_video.{out,err}.log` |
+| `royalhrms_upload` (new) | Gunicorn 127.0.0.1:8015, 2 sync workers, timeout 900 — training-material uploads | `upload.{out,err}.log` |
+
+Nginx sends the training-material upload endpoint to 8015 with a 520 MB body
+limit and 900 s timeout (as stated by the user; config not pasted). Port 8003
+belongs to CareerBuddy. FFmpeg 6.1.1 installed; ~148 GB free (12-14). Restart
+RoyalHRMS programs by name — **never `supervisorctl restart all`** (other
+applications run on this server).
+
+**New Celery beat jobs** (`config/settings.py`; need `royalhrms_celery_beat` restart):
+| Job | Schedule (IST) | Effect |
+|---|---|---|
+| `process-due-separations` | daily 00:05 | separates employees past their approved last working day — does nothing while `AUTO_SEPARATION_ALLOWED` is off |
+| `create-scheduled-payroll-cycles` | daily 00:45 | automatic payroll cycles (companies that turned it on) |
+| `close-scheduled-payroll-cycles` | hourly :20 | closes Paid cycles after the payslip query window |
+| `send-prepayroll-reminders` | every 15 min | Pre-Payroll Reminder (off by default) |
+| `training-hls-recover` | every 10 min | re-queues lost video conversions (only with `TRAINING_HLS_CONVERT` on) |
+
+Throttle added: `public_application` 20/hour.
+
+## Production operations (confirmed by output unless stated)
+-   **12-03** tenant_ris: `appraisal`, `performance`, `projects` added to
+    `enabled_modules` directly (no plan assigned — RIS has none). User reported
+    done; no output pasted.
+-   **12-07** tenant_ris: two login emails changed (System Admin account and
+    Branch Admin RISP2309P) with `/home/royalhrms/update_employee_emails.py`;
+    passwords unchanged; DB backup first
+    (`/home/royalhrms/backup_before_email_change_20261207_092808.dump`). 13 other
+    employees waiting for new addresses.
+-   **12-11** deploy of `e8651f85` (+ `139b231f`, `3e4026a7`): `git pull` was
+    blocked by edits made directly on the server (MaterialsEditor.tsx,
+    trainingComponents.test.tsx, my-learning page) — backed up to
+    `/home/royalhrms/server-edits-<timestamp>` and reset; tree clean since 12-14.
+    MinIO switched on (above); `royalhrms_upload` running. Before this the user
+    restore-tested a fresh DB backup (7 tenant schemas); daily PostgreSQL backups
+    run at 02:00 IST; Supervisor, Nginx and `.env` configs were backed up.
+-   **12-11** tenant_ris: 5 assessments × 10 questions imported (70 % pass,
+    2 attempts, no time limit; "VERIFY PASSED"); import script was a one-off in
+    `/tmp/assessment_import`, not committed.
+-   **12-11** read-only: tenant_ris attendance settings 09:30–18:30, 10-min grace,
+    45-min break, full day 8 h, every 4 late marks → half-day LOP; attendance
+    correction rule = Branch Admin for L1 and L2. A missing late request for
+    RISM1112G was a clock-in before the deploy, not a bug.
+-   **12-12** tenant_ris: new role `cmd` ("Chairman & Managing Director (CMD)"),
+    copy of COO's 41 permissions, assigned to RISR0105R via shell; audit entries
+    written.
+-   **12-12** HLS deploy: first `npm ci` failed on the lockfile → `fb3ffc4a`, then
+    build OK; training `0006` applied.
+-   **12-14** deploys of `86b3d5ca` and `524a3738` (training `0007`), all six
+    programs restarted. Video conversions in tenant_ris (originals kept, progress
+    rows untouched): Skill Up (`--reconvert`, 110.7 MB → 11.2 MB; its HLS copy
+    ~49.5 MB kept), Code of Conduct, POSH, Security Policies, Do's & Don'ts (rerun
+    under `nohup` after an SSH drop). The proposed `TRAINING_VIDEO_OUTPUT=hls` was
+    not applied.
+-   **12-16** read-only: `portal_url` empty in all 7 tenants; `portal_invite`
+    active everywhere.
+-   **12-17** deploy of `def3df44` (payroll `0024`, `0025`), backend, frontend,
+    worker, beat restarted. `bca87e8f`: frontend build seen; restarts first failed
+    because of wrong program names (`royalhrms-backend`, `royalhrms:*`).
+-   **12-17** read-only payroll review tenant_ris: Hyderabad had no branch config
+    and no Telangana statutory config; Surat config edited three times on 12-17 by
+    a Branch Admin (employer PF 12 % → 13 %); Hyderabad November cycle at
+    payslips_generated (32 payslips), not transferred, untouched. tenant_ris
+    casual and menstrual leave (and tenant_demo2026 menstrual, maternity) are
+    restricted to Full-time.
+-   **12-18** deploy of `e644a8f2`: payroll `0027` in tenant_ris; existing cycles
+    unchanged. HR configured through the UI: `lop_rules_from` = 2026-11-01;
+    Hyderabad scheduled working days, LOP on, component-wise, round up, PF on
+    monthly wages, PA withholding off; Surat calendar days, LOP on, component-wise,
+    **PA withholding on by mistake** (user said corrected; not re-checked); a
+    Telangana statutory config (ESI on, PT off, LWF off; screenshot only).
+-   **12-18** separation migrations applied in tenant_ris; no role holds
+    `separation.terminate`. One Surat employee's last working day moved from
+    30 Oct to 21 Dec (reactivation seen only on a screenshot).
+-   **12-18** recruitment deploys: recruitment `0017` templates active in all 7
+    tenants; backend, frontend, worker, beat restarted. Application forms exist
+    only in tenant_demo2026 (2 forms, 2 links); tenant_nexa001 has Recruitment
+    disabled. One tenant_demo2026 candidate is at Interview Scheduled with no
+    interview date — HR to correct via Edit (no automatic change).
+-   Deploys not confirmed by output: `e96d6f71`, `753dd90d`, `916622df`,
+    `aa997bd1`, `5b34ea6f`, `f0868d27`, `131b1aa9`, `ae5f911c`, `d4cccb45`,
+    `eb648b8b`, `3b6fe97f`, `fad67ea2`, `04c8b467`, `8441f30b`, `cb330bf6`,
+    `8d4e99be`, `32154b3b`, `59e428da` (the user saw several of these working).
+
+## Problems hit and how to avoid them
+-   `royalhrms` has no sudo: run `manage.py`, `git`, `npm` as royalhrms; only
+    `supervisorctl` as root. Root `git` gives "dubious ownership". A script once ran
+    `manage.py` as root — check for root-owned files under the app directory.
+-   No `python` or `venv/` on the server: use `backend/.venv/bin/python`.
+-   `tenant_command --schema=` takes the full schema name (`tenant_ris`, not `ris`).
+-   Program names use underscores (`royalhrms_backend`, …); placeholders such as
+    `<VENV>` must not be pasted literally.
+-   Don't edit files on the server — they block `git pull`.
+-   Long one-off jobs (video conversion) must run under `nohup`/`screen`.
+-   Training video buffering for far-away viewers came from ~315 ms round trip;
+    optimized MP4 fixed it for the user. TCP BBR was proposed, not applied.
+-   Ubuntu "System restart required" banner since 12-14 — reboot not scheduled.
+
+## Decisions recorded
+-   RIS: no subscription plan; modules added directly.
+-   Payroll: `lop_rules_from` per company (no hardcoded date); LOP switch per
+    branch; automatic payroll off by default, never auto Mark Paid, close only
+    after Paid, cancelled cycles never recreated; attendance gap = audited
+    override, never auto-absent / auto-LOP; PF/ESI/PT and ESIC export unchanged;
+    PF stays calculated by payroll (import "PF 13 %" column removed). Hyderabad:
+    scheduled working days (Sundays excluded); Surat: calendar days; rules from
+    2026-11-01. Do not recompute Hyderabad November, change attendance / weekly-off
+    records or start bank transfers; no Earned-wages PF, PA withholding or PT slabs
+    before the consultant confirms. PA mapped per employee via Assign CTC
+    (effective 2026-11-01), shared structure unchanged.
+-   Announcements: existing posts get no automatic expiry.
+-   Late clock-in requests: approver first, Branch Admin fallback, in-app only,
+    employee clock-ins only.
+-   Project deletion: only projects with no recorded hours; System Admin or
+    non-branch-limited `projects.manage`.
+-   Training: clock-in block opt-in per course, after the due date, no exemptions;
+    MinIO 500 MB, 30-min signed URLs, MP4 (H.264/AAC) only, no Replace Video, no
+    direct-to-MinIO uploads; optimized MP4 primary, HLS optional; HLS files not to
+    be deleted without approval.
+-   Onboarding: no Aadhaar number field; employee scope "Option B".
+-   Separation: `AUTO_SEPARATION_ALLOWED` stays off until final-month payroll
+    proration (Payroll 1a/1b) is built and verified; `separation.terminate` not
+    granted to any role yet.
+-   Part-time: available to all companies; leave-policy changes only after client
+    confirmation.
+-   Recruitment: one candidate per email (no DB uniqueness yet); public API never
+    reveals whether an email is registered; Application Forms under Settings,
+    links under Interview List; Branch Admins (Recruitment → Edit) manage only the
+    forms they created; interviewer and cancellation emails as in `df9cb0a3`;
+    bulk import emails left as a separate task.
+
+## Open items
+-   Verify the live `TRAINING_HLS_CONVERT` value and restart `royalhrms_backend`,
+    `royalhrms_celery_video` if it was changed; apply the MinIO multipart-cleanup
+    rule; Skill Up HLS copy cleanup awaits approval.
+-   Fix detected video durations shown to HR (POSH, Security Policies,
+    Do's & Don'ts).
+-   Run `showmigrations` for the "not confirmed" migrations above in all tenants.
+-   HR: re-check Surat PA withholding is off; Hyderabad November on hold (Saturday
+    schedule for 35 employees on Sat+Sun weekly off from 2026-11-02, PA mapping for
+    31 employees, 3 eligible employees without salary, 1 deactivated employee with
+    a November payslip); consultant sign-off on 13 % employer PF (Surat,
+    Hyderabad), PF on earned Basic and rounding, Telangana PT, PA withholding.
+-   tenant_ris August 2026 cycle still `attendance_pending`; November cycle did not
+    use the approval rules.
+-   Separation: HR to press "Separate Employee" for the Surat employee on or after
+    2026-12-22; their November / December attendance is missing.
+-   13 tenant_ris employee emails still waiting for new addresses.
+-   Pre-Payroll Reminder: keep disabled; test with "Send test email to me".
+-   tenant_demo2026: correct the candidate at Interview Scheduled with no date.
+-   Recruitment: bulk-import interview emails (separate task); duplicate-email check
+    before adding DB uniqueness.
+-   RIS minimum full-day hours read 8.00 on 12-11 and 7.50 on 12-17 — confirm which
+    is intended and who changed it.
+-   Decide: hide expired announcements from employees; keep or remove view-only
+    attendance for Payroll Branch Access (§39); which role gets
+    `separation.terminate`; tenant_ris Part-time eligibility for casual / menstrual
+    leave.
+-   Six other screens still have the 50-employee picker cap; optional DejaVu font
+    for ₹ in PDFs; review the `0108` "kept for" output.
+-   Schedule the OS reboot (CareerBuddy and other apps share the server — plan it
+    with their owners).
