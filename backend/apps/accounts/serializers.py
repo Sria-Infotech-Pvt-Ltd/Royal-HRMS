@@ -203,12 +203,14 @@ class SMTPSettingsSerializer(serializers.ModelSerializer):
         instance = self.instance
         new_name = attrs.get('name', getattr(instance, 'name', None))
         if new_name:
-            qs = SMTPSettings.objects.filter(name__iexact=new_name)
+            # Only the active config reserves its name — inactive ones can be reused.
+            qs = SMTPSettings.objects.filter(name__iexact=new_name, is_active=True)
             if instance:
                 qs = qs.exclude(pk=instance.pk)
             if qs.exists():
                 raise serializers.ValidationError(
-                    {'name': f'An SMTP config named "{new_name}" already exists.'}
+                    {'name': f'The active SMTP config is already named "{new_name}". '
+                             f'Use a different name, or deactivate it first.'}
                 )
 
         smtp_type = attrs.get('smtp_type', getattr(instance, 'smtp_type', SMTPSettings.SMTPType.LOCAL))

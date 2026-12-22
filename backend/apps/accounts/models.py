@@ -1266,7 +1266,10 @@ class SMTPSettings(models.Model):
         EMAIL_ID          = 'email_id',          'Email ID'
         PERSONAL_EMAIL_ID = 'personal_email_id', 'Personal Email ID'
 
-    name                = models.CharField(max_length=100, unique=True)
+    # Not globally unique: an inactive config's name can be reused. Uniqueness is
+    # enforced among active configs only (see Meta.constraints) and, case-insensitively,
+    # in SMTPSettingsSerializer.validate().
+    name                = models.CharField(max_length=100)
     smtp_type           = models.CharField(
                               max_length=10,
                               choices=SMTPType.choices,
@@ -1307,6 +1310,12 @@ class SMTPSettings(models.Model):
         db_table         = 'hrms_smtp_settings'
         verbose_name     = 'SMTP Settings'
         verbose_name_plural = 'SMTP Settings'
+        constraints = [
+            models.UniqueConstraint(
+                fields=['name'], condition=models.Q(is_active=True),
+                name='hrms_smtp_settings_active_name_uniq',
+            ),
+        ]
 
     def __str__(self) -> str:
         status = 'active' if self.is_active else 'inactive'

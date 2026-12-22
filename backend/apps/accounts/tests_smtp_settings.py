@@ -1,6 +1,6 @@
 """Regression tests for SMTP Settings CRUD and activation — no prior test
 coverage exercised this at all. Covers field validation (port range,
-blank host/username, malformed from/bcc email), name-uniqueness on both
+blank host/username, malformed from/bcc email), active-name uniqueness on both
 create and rename, permission gating (settings.edit only), and the
 single-active-config invariant on activation.
 """
@@ -66,19 +66,26 @@ class SMTPSettingsValidationTests(TestCase):
         resp = self.client.post(reverse('smtp-list'), self._payload(bcc_email='also-not-valid'), format='json')
         self.assertEqual(resp.status_code, 400)
 
-    def test_duplicate_name_rejected_on_create(self):
-        # SMTPSettingsSerializer.validate() checks name uniqueness itself
-        # (case-insensitive) before the view ever attempts the insert — 400,
-        # not 409. The view's IntegrityError->409 catch only exists as a
-        # fallback for a genuine race between two concurrent submissions,
-        # which this single-request test doesn't exercise.
+    def test_name_of_active_config_cannot_be_reused(self):
+        # Only the active config reserves its name (case-insensitive).
         first = self.client.post(reverse('smtp-list'), self._payload(), format='json')
         self.assertEqual(first.status_code, 201, first.data)
-        second = self.client.post(reverse('smtp-list'), self._payload(host='smtp2.example.com'), format='json')
+        self.client.post(reverse('smtp-activate', args=[first.data['data']['id']]))
+        second = self.client.post(reverse('smtp-list'), self._payload(name='primary smtp'), format='json')
         self.assertEqual(second.status_code, 400)
 
-    def test_duplicate_name_rejected_on_rename(self):
+    def test_name_of_inactive_config_can_be_reused(self):
+        first = self.client.post(reverse('smtp-list'), self._payload(), format='json')
+        self.assertEqual(first.status_code, 201, first.data)
+        # New configs start inactive, so the same name is free again.
+        second = self.client.post(reverse('smtp-list'), self._payload(host='smtp2.example.com'), format='json')
+        self.assertEqual(second.status_code, 201, second.data)
+        self.client.post(reverse('smtp-activate', args=[second.data['data']['id']]))
+        self.assertEqual(SMTPSettings.objects.filter(name='Primary SMTP', is_active=True).count(), 1)
+
+    def test_rename_to_active_configs_name_rejected(self):
         first = self.client.post(reverse('smtp-list'), self._payload(name='Config A'), format='json')
+        self.client.post(reverse('smtp-activate', args=[first.data['data']['id']]))
         second = self.client.post(reverse('smtp-list'), self._payload(name='Config B'), format='json')
         self.assertEqual(second.status_code, 201, second.data)
         resp = self.client.patch(
