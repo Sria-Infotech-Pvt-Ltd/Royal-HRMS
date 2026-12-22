@@ -28,6 +28,8 @@ function CodeEmailBadge({ status, at }: { status: SmartGeoEmployee["codeEmail"][
   return <Pill colour={CODE_EMAIL_COLOUR[status]} label={`${t(CODE_EMAIL_LABEL[status])}${when ? ` · ${when}` : ""}`} />;
 }
 
+const ACTION_STYLE = { width: "100%", justifyContent: "center", padding: "7px 8px", fontSize: 12.5, whiteSpace: "nowrap" } as const;
+
 export type RowAction = "turnOn" | "turnOff" | "phoneCode" | "removePhone";
 
 interface EmployeeTableProps {
@@ -89,15 +91,14 @@ export default function EmployeeTable({ rows, isLoading, selected, canChange, ca
               <td style={{ verticalAlign: "middle" }}>{row.isEnabled && row.deviceState !== "active" ? <CodeEmailBadge status={row.codeEmail.status} at={row.codeEmail.at} /> : "—"}</td>
               <td style={{ textAlign: "right", whiteSpace: "nowrap", verticalAlign: "middle" }}>
                 {canChange && (
-                  <>
-                    <button className="btn btn-ghost" onClick={() => onAction(row.isEnabled ? "turnOff" : "turnOn", row)}>
+                  <div style={{ display: "grid", gridTemplateColumns: "88px 104px 120px", gap: 8, justifyContent: "end" }}>
+                    <button className="btn btn-ghost" style={ACTION_STYLE} onClick={() => onAction(row.isEnabled ? "turnOff" : "turnOn", row)}>
                       {row.isEnabled ? t("Turn off") : t("Turn on")}
                     </button>
-                    {row.isEnabled && <button className="btn btn-ghost" onClick={() => onAction("phoneCode", row)}>{t("Phone code")}</button>}
-                    {row.deviceState !== "none" && row.deviceState !== "revoked" && (
-                      <button className="btn btn-ghost" onClick={() => onAction("removePhone", row)}>{t("Remove phone")}</button>
-                    )}
-                  </>
+                    {row.isEnabled ? <button className="btn btn-ghost" style={ACTION_STYLE} onClick={() => onAction("phoneCode", row)}>{t("Phone code")}</button> : <span />}
+                    {row.deviceState !== "none" && row.deviceState !== "revoked"
+                      ? <button className="btn btn-ghost" style={ACTION_STYLE} onClick={() => onAction("removePhone", row)}>{t("Remove phone")}</button> : <span />}
+                  </div>
                 )}
               </td>
             </tr>

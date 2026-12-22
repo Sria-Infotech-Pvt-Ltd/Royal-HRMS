@@ -10,7 +10,7 @@ interface Props { summary: Summary | undefined; isLoading: boolean; scopeLabel: 
 
 function Stat({ label, value, total, tone }: { label: string; value: number; total?: number; tone: string }) {
   return (
-    <div style={{ display: "flex", alignItems: "center", gap: 10, padding: "8px 12px", borderRadius: 10, border: "1px solid var(--outline-v)", background: "var(--surface)", minWidth: 0 }}>
+    <div style={{ display: "flex", alignItems: "center", gap: 10, padding: "10px 14px", borderRadius: 10, border: "1px solid var(--outline-v)", background: "var(--surface)", minWidth: 0 }}>
       <span aria-hidden="true" style={{ width: 4, alignSelf: "stretch", borderRadius: 4, background: tone, flex: "none" }} />
       <span style={{ minWidth: 0 }}>
         <span style={{ display: "block", fontSize: 11, fontWeight: 700, letterSpacing: ".04em", textTransform: "uppercase", color: "var(--on-variant)", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{label}</span>
@@ -26,7 +26,7 @@ function Ring({ percent, label }: { percent: number; label: string }) {
   const radius = 26;
   const length = 2 * Math.PI * radius;
   return (
-    <div role="img" aria-label={`${label}: ${percent}%`} style={{ position: "relative", width: 64, height: 64, flex: "none" }}>
+    <div role="img" aria-label={`${label}: ${percent}%`} style={{ position: "relative", width: 64, height: 64, flex: "none", alignSelf: "center" }}>
       <svg width="64" height="64" viewBox="0 0 64 64" aria-hidden="true">
         <circle cx="32" cy="32" r={radius} fill="none" stroke="var(--bg-mid)" strokeWidth="7" />
         <circle cx="32" cy="32" r={radius} fill="none" stroke="#2e9d55" strokeWidth="7" strokeLinecap="round" strokeDasharray={`${(percent / 100) * length} ${length}`} transform="rotate(-90 32 32)" />
@@ -63,14 +63,14 @@ export default function SmartGeoSummary({ summary, isLoading, scopeLabel }: Prop
   const { phone, codeEmail } = summary;
   const percent = summary.switchedOn === 0 ? 0 : Math.round((phone.registered / summary.switchedOn) * 100);
   return (
-    <section className="card" aria-label={t("Roll-out progress")}>
+    <section className="card" style={{ marginBottom: 16 }} aria-label={t("Roll-out progress")}>
       <div className="card-header" style={{ padding: "10px 16px" }}>
         <div className="card-title" style={{ fontSize: 14 }}><i className="ti ti-chart-donut-3" /> {t("Roll-out progress")} <span style={{ fontWeight: 500, color: "var(--on-variant)" }}>· {scopeLabel}</span></div>
       </div>
       <div className="card-body" style={{ display: "grid", gap: 10, padding: "12px 16px" }}>
-        <div style={{ display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
+        <div style={{ display: "flex", alignItems: "stretch", gap: 14, flexWrap: "wrap" }}>
           <Ring percent={percent} label={t("Registered")} />
-          <div style={{ flex: 1, display: "grid", gap: 8, gridTemplateColumns: "repeat(auto-fit, minmax(140px, 1fr))", minWidth: 0 }}>
+          <div style={{ flex: 1, display: "grid", gap: 10, gridTemplateColumns: "repeat(auto-fit, minmax(140px, 1fr))", minWidth: 0 }}>
             <Stat label={t("People")} value={summary.people} tone="var(--primary)" />
             <Stat label={t("Switched on")} value={summary.switchedOn} total={summary.people} tone="#2e86de" />
             <Stat label={t("Phone registered")} value={phone.registered} total={summary.switchedOn} tone="#2e9d55" />
