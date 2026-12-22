@@ -7913,3 +7913,8 @@ Still open: legal review of consent v3 wording; security sign-off for head-turn-
 - 2026-12-22: Smart Geo screen is responsive: at 640px and below each people row becomes a card (smartGeoTable.css) and the summary tiles go two per row. Other pages not audited yet.
 - 2026-12-22: Employees directory (<=760px) and the Attendance daily list (<=640px) show each row as a labelled card on phones (directory-theme.css, attendanceTable.css); desktop unchanged. Attendance month view and other tabs not audited yet.
 - 2026-12-22: Certificates: new Settings > Certificates (own designs and list, apart from PDF letters and email designs). Landscape certificate page drawn in code (letter_certificate.py: gold/silver/royal/emerald/burgundy frame, seal, bundled OFL fonts in accounts/fonts/), design style editable per design, 'Look' option on heading blocks, 'Internship certificate' template sent and kept with the completion email. Migration accounts 0247 (run migrate; seeds the Classic certificate design and template; the company values row and signatory name are left for HR to fill in). Attendance month view (calendar header, list view) also made phone-friendly.
+
+## SMTP settings: inactive configs can reuse a name (2026-12-22)
+- `SMTPSettings.name` is no longer globally unique. Only the active config reserves its name (partial unique constraint `hrms_smtp_settings_active_name_uniq`, migration 0246, plus a case-insensitive check in `SMTPSettingsSerializer.validate`).
+- Why: adding a new config with the name of a deactivated one failed with "SMTP Settings with this name already exists".
+- Tests: `apps.accounts.tests_smtp_settings` (19 pass). `npm run build` passes. Deploy must run migration 0246.
