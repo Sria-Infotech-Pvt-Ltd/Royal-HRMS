@@ -21,6 +21,7 @@ const OWN_BACK_PREFIXES = [
   "/dashboard/settings/assessment-config",
   "/dashboard/settings/attendance-config",
   "/dashboard/settings/audit",
+  "/dashboard/settings/certificates",
   "/dashboard/settings/company",
   "/dashboard/settings/email-design",
   "/dashboard/settings/email-templates",

@@ -69,6 +69,8 @@ export default function LetterBlockFields({ block, variables, onChange }: Props)
         <TextField label={t("Heading")} value={str(p.text)} onChange={text => onChange({ text })} />
         <ChoiceField label={t("Text size")} value={str(p.size, "md")} onChange={size => onChange({ size })}
           choices={[{ id: "sm", label: t("Small") }, { id: "md", label: t("Medium") }, { id: "lg", label: t("Large") }, { id: "xl", label: t("Extra large") }]} />
+        <ChoiceField label={t("Look")} value={str(p.style, "plain")} onChange={style => onChange({ style })}
+          choices={[{ id: "plain", label: t("Plain") }, { id: "display", label: t("Large capitals (certificate)") }, { id: "script", label: t("Flowing script (certificate)") }]} />
         <AlignField value={str(p.align, "center")} onChange={align => onChange({ align })} />
         <ToggleField label={t("Underline")} value={flag(p.underline, true)} onChange={underline => onChange({ underline })} />
       </>)

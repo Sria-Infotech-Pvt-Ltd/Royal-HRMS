@@ -5,7 +5,7 @@ import { ChoiceField, ColourField, NumberField, TextField, ToggleField } from "@
 import { useT } from "@/hooks/useI18n"
 import type { FooterColumn, PageDesign } from "@/types/letter"
 
-interface Props {
+export interface PageDesignCardProps {
   design: PageDesign
   onSave: (design: PageDesign) => void
   /** Absent when there is no active letter to draw the design on. */
@@ -29,7 +29,7 @@ function ImageSlot({ label, url, onPick, onRemove }: { label: string; url: strin
 }
 
 /** One page design: banner and footer images, the footer's text columns, colours, margins, font. Edit, then Save. */
-export default function PageDesignCard({ design, onSave, onPreview, onUseForAll, onDelete, onUpload, onRemoveImage }: Props) {
+export default function PageDesignCard({ design, onSave, onPreview, onUseForAll, onDelete, onUpload, onRemoveImage }: PageDesignCardProps) {
   const t = useT()
   const [draft, setDraft] = useState(design)
   const set = (patch: Partial<PageDesign>) => setDraft(current => ({ ...current, ...patch }))

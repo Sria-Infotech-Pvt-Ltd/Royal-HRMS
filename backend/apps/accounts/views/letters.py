@@ -7,7 +7,8 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.views import APIView
 
 from apps.accounts.letter_blocks import BLOCK_TYPES, LetterError
-from apps.accounts.models import AuditLog, LetterTemplate
+from apps.accounts.letter_seed_data import CERTIFICATE_STARTER
+from apps.accounts.models import AuditLog, LetterPageDesign, LetterTemplate
 from apps.accounts.services_letter import (
     VARIABLES, draw_pdf, duplicate_template, effective_design, restore_version, sample_context, save_template,
 )
@@ -44,7 +45,10 @@ class LetterTemplateListView(APIView):
     permission_classes = [IsAuthenticated, CanManageRoles]
 
     def get(self, request):
-        page, paginator = paginate(LetterTemplate.objects.all(), request)
+        # Certificates have their own list (Settings > Certificates); the PDF letters list never shows them, and the other way round.
+        wants_certificates = request.query_params.get('kind') == 'certificate'
+        queryset = LetterTemplate.objects.filter(letter_type='certificate') if wants_certificates else LetterTemplate.objects.exclude(letter_type='certificate')
+        page, paginator = paginate(queryset, request)
         return success('Letters retrieved.', data=paginated_data(paginator, page, [_summary(item) for item in page.object_list]))
 
     def post(self, request):
@@ -57,6 +61,11 @@ class LetterTemplateListView(APIView):
         while LetterTemplate.objects.filter(code=code).exists():
             code, n = f'{base}-{n}', n + 1
         template = LetterTemplate(code=code, name=name, letter_type=letter_type)
+        if letter_type == 'certificate':
+            template.page_design = LetterPageDesign.objects.filter(layout='certificate').order_by('-is_default', 'name').first()
+            save_template(template, CERTIFICATE_STARTER, request.user, note='Created')
+            _audit(request, 'letter_created', template, {'name': name})
+            return success('Certificate created.', data=_detail(template), http_status=status.HTTP_201_CREATED)
         starter = {'blocks': [{'id': 'b1', 'type': 'meta', 'props': {'left': 'Ref: {reference}', 'right': '{letter_date}'}},
                               {'id': 'b2', 'type': 'heading', 'props': {'text': name.upper(), 'size': 'lg'}},
                               {'id': 'b3', 'type': 'paragraph', 'props': {'html': '<p>Dear {employee_name},</p><p>Write your letter here.</p>'}}]}

@@ -13,6 +13,7 @@ MAX_COLUMNS = 5
 MAX_TEXT = 2000
 ALIGNS = ('left', 'center', 'right', 'justify')
 HEADING_SIZES = ('sm', 'md', 'lg', 'xl')
+HEADING_STYLES = ('plain', 'display', 'script')   # display: large spaced capitals in the accent colour; script: the flowing name line of a certificate
 
 
 class LetterError(ValueError):
@@ -46,7 +47,8 @@ def _normalise_props(kind: str, props: dict) -> dict:
         return {'left': _text(props.get('left'), 200), 'right': _text(props.get('right'), 200)}
     if kind == 'heading':
         return {'text': _text(props.get('text'), 300), 'size': choice(props.get('size'), HEADING_SIZES, 'md'),
-                'align': choice(props.get('align'), ALIGNS, 'center'), 'underline': bool(props.get('underline', True))}
+                'align': choice(props.get('align'), ALIGNS, 'center'), 'underline': bool(props.get('underline', True)),
+                'style': choice(props.get('style'), HEADING_STYLES, 'plain')}
     if kind == 'paragraph':
         return {'html': clean_rich_text(_text(props.get('html'), 20000)), 'align': choice(props.get('align'), ALIGNS, 'justify')}
     if kind == 'section':
@@ -92,9 +94,9 @@ def normalise_data(data) -> dict:
 
 
 def normalise_footer_columns(value) -> list[dict]:
-    """Up to 4 footer columns, each a short title and up to 4 short lines."""
+    """Up to 6 footer columns (a certificate lists its values here), each a short title and up to 4 short lines."""
     columns = []
-    for item in (value if isinstance(value, list) else [])[:4]:
+    for item in (value if isinstance(value, list) else [])[:6]:
         if isinstance(item, dict):
             columns.append({'title': _text(item.get('title'), 60), 'lines': [_text(line, 80) for line in (item.get('lines') or [])[:4]]})
     return columns

@@ -15,8 +15,8 @@ function messageFrom(error: unknown, fallback: string): string {
 }
 
 /** The letters list and what can be done to a letter from it: create, copy, switch on or off. */
-export function useLetterList() {
-  const list = useFetch<LetterListPayload>(`${API.settings.letterTemplates}?page_size=100`)
+export function useLetterList(kind: "letter" | "certificate" = "letter") {
+  const list = useFetch<LetterListPayload>(`${API.settings.letterTemplates}?page_size=100${kind === "certificate" ? "&kind=certificate" : ""}`)
 
   const run = useCallback(async <T,>(request: () => Promise<{ data: { data: T } }>, fallback: string): Promise<ActionOutcome<T>> => {
     try {
@@ -38,8 +38,8 @@ export function useLetterList() {
 }
 
 /** The page designs and their changes (settings, images). */
-export function usePageDesigns() {
-  const list = useFetch<PageDesign[]>(API.settings.letterPageDesigns)
+export function usePageDesigns(layout: "letter" | "certificate" = "letter") {
+  const list = useFetch<PageDesign[]>(layout === "certificate" ? `${API.settings.letterPageDesigns}?layout=certificate` : API.settings.letterPageDesigns)
 
   const run = useCallback(async (request: () => Promise<unknown>, fallback: string): Promise<ActionOutcome> => {
     try {
@@ -53,7 +53,7 @@ export function usePageDesigns() {
 
   return {
     designs: list.data ?? [], isLoading: list.loading, error: list.error, reload: list.refetch,
-    create: () => run(() => clientApi.post(API.settings.letterPageDesigns, {}), "Could not create the page design."),
+    create: () => run(() => clientApi.post(API.settings.letterPageDesigns, { layout }), "Could not create the page design."),
     save: (design: PageDesign) => run(() => clientApi.put(API.settings.letterPageDesign(design.id), design), "Could not save the page design."),
     remove: (id: string) => run(() => clientApi.delete(API.settings.letterPageDesign(id)), "Could not delete the page design."),
     useForAll: (id: string) => run(() => clientApi.post(API.settings.letterPageDesignUseForAll(id), {}), "Could not apply the page design to all letters."),

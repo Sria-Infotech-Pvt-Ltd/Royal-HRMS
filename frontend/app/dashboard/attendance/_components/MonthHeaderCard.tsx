@@ -79,7 +79,7 @@ export default function MonthHeaderCard({
             <button className="btn btn-ghost btn-sm" onClick={() => onMonthStep(-1)} aria-label={t("Previous month")}><i className="ti ti-chevron-left" /></button>
             <span aria-live="polite" style={{ fontWeight: 700, fontSize: 15, minWidth: 130, textAlign: "center", color: "var(--on-bg)" }}>{formatMonthLabel(month)}</span>
             <button className="btn btn-ghost btn-sm" onClick={() => onMonthStep(1)} disabled={!canGoNextMonth} aria-label={t("Next month")}><i className="ti ti-chevron-right" /></button>
-            {!isCurrentMonth && <button className="btn btn-ghost btn-sm" onClick={onThisMonth}>{t("This month")}</button>}
+            {!isCurrentMonth && <button className="btn btn-ghost btn-sm" style={{ whiteSpace: "nowrap" }} onClick={onThisMonth}>{t("This month")}</button>}
           </div>
           <div role="group" aria-label={t("View")} style={{ display: "inline-flex", padding: 3, borderRadius: 999, background: "var(--bg-low)", border: "1px solid var(--outline-v)" }}>
             {(["calendar", "list"] as const).map(mode => (

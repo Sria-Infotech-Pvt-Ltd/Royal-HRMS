@@ -56,6 +56,19 @@ export interface PageDesign {
   margin_side_mm: number
   show_page_number: boolean
   is_default: boolean
+  /** "letter" for the PDF letters, "certificate" for certificates; each has its own list of designs. */
+  layout: "letter" | "certificate"
+  accent_color: string
+  style: CertificateStyle
+}
+
+export interface CertificateStyle {
+  title_font: string
+  script_font: string
+  values_font: string
+  frame: string
+  show_seal: boolean
+  show_values: boolean
 }
 
 export interface LetterListPayload {

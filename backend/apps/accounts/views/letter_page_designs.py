@@ -8,6 +8,7 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.views import APIView
 
 from apps.accounts.letter_blocks import LetterError
+from apps.accounts.letter_certificate import clean_style
 from apps.accounts.models import AuditLog, LetterPageDesign, LetterTemplate
 from apps.accounts.services_letter import update_page_design
 from apps.accounts.views.shared import CanManageRoles
@@ -33,6 +34,7 @@ def _data(design: LetterPageDesign) -> dict:
         'footer_columns': design.footer_columns, 'footer_bg': design.footer_bg, 'footer_text': design.footer_text,
         'footer_height_mm': design.footer_height_mm, 'font': design.font, 'font_size': design.font_size,
         'margin_side_mm': design.margin_side_mm, 'show_page_number': design.show_page_number, 'is_default': design.is_default,
+        'layout': design.layout, 'accent_color': design.accent_color, 'style': clean_style(design.style),
     }
 
 
@@ -45,10 +47,12 @@ class PageDesignListView(APIView):
     permission_classes = [IsAuthenticated, CanManageRoles]
 
     def get(self, request):
-        return success('Page designs retrieved.', data=[_data(item) for item in LetterPageDesign.objects.all()[:100]])
+        layout = 'certificate' if request.query_params.get('layout') == 'certificate' else 'letter'   # each kind of design has its own list
+        return success('Page designs retrieved.', data=[_data(item) for item in LetterPageDesign.objects.filter(layout=layout)[:100]])
 
     def post(self, request):
-        design = LetterPageDesign(name=f'Page design {LetterPageDesign.objects.count() + 1}')
+        is_certificate = request.data.get('layout') == 'certificate'
+        design = LetterPageDesign(name=f'{"Certificate design" if is_certificate else "Page design"} {LetterPageDesign.objects.count() + 1}')
         try:
             update_page_design(design, request.data)
         except LetterError as exc:
@@ -98,9 +102,11 @@ class PageDesignUseForAllView(APIView):
         if design is None:
             return error('Page design not found.', http_status=status.HTTP_404_NOT_FOUND)
         with transaction.atomic():
-            LetterPageDesign.objects.exclude(pk=design.pk).update(is_default=False)
+            LetterPageDesign.objects.filter(layout=design.layout).exclude(pk=design.pk).update(is_default=False)
             LetterPageDesign.objects.filter(pk=design.pk).update(is_default=True)
-            moved = LetterTemplate.objects.exclude(page_design=design).update(page_design=design)
+            # Only the kind it belongs to moves: a certificate design never takes over the PDF letters, and the other way round.
+            kind = LetterTemplate.objects.filter(letter_type='certificate') if design.layout == 'certificate' else LetterTemplate.objects.exclude(letter_type='certificate')
+            moved = kind.exclude(page_design=design).update(page_design=design)
         _audit(request, 'letter_page_design_saved', design, {'used_for_all_letters': moved})
         return success(f'{moved} letter(s) now use this page design.', data={'moved': moved})
 

@@ -85,6 +85,27 @@ INTERNSHIP_TERMINATION = _internship('INTERNSHIP TERMINATION LETTER',
     '<b>{last_working_date}</b>, and that the company will not be offering you employment after the internship.</p>'
     '<p>We thank you for your time with us and wish you well in your career.</p>')
 
+def _certificate(subtitle, body_html):
+    """A certificate's wording: the big title, a subtitle, the name line and the citation, then the signature on the right.
+    The signatory's name and title are left for HR to type into the signature block (Settings > Certificates); none is fixed here."""
+    return {'blocks': [
+        {'id': 'c1', 'type': 'heading', 'props': {'text': 'Certificate', 'size': 'xl', 'align': 'center', 'underline': False, 'style': 'display'}},
+        {'id': 'c2', 'type': 'heading', 'props': {'text': subtitle, 'size': 'lg', 'align': 'center', 'underline': False, 'style': 'display'}},
+        {'id': 'c3', 'type': 'spacer', 'props': {'height_mm': 4}},
+        {'id': 'c4', 'type': 'heading', 'props': {'text': 'The following certificate is given to', 'size': 'sm', 'align': 'center', 'underline': False, 'style': 'display'}},
+        {'id': 'c5', 'type': 'heading', 'props': {'text': '{employee_name}', 'size': 'lg', 'align': 'center', 'underline': False, 'style': 'script'}},
+        {'id': 'c6', 'type': 'divider', 'props': {'color': '#111111', 'thickness': 1}},
+        {'id': 'c7', 'type': 'paragraph', 'props': {'html': body_html, 'align': 'center'}},
+        {'id': 'c8', 'type': 'signature', 'props': {'lines': ['Authorised Signatory', '{company_name}'], 'align': 'right', 'space_mm': 12}},
+    ]}
+
+
+CERTIFICATE_INTERNSHIP = _certificate('of Internship',
+    '<p>In recognition of their outstanding performance and successful completion of the internship at {company_name} as '
+    'an {designation}, from {internship_start} to {last_working_date}.</p>')
+
+CERTIFICATE_STARTER = _certificate('of Achievement', '<p>Write the reason for the certificate here.</p>')
+
 STARTERS = [
     ('offer-letter', 'Offer letter', 'offer', OFFER),
     ('appointment-letter', 'Appointment letter', 'appointment', APPOINTMENT),
@@ -93,6 +114,7 @@ STARTERS = [
     ('internship-completion-letter', 'Internship completion letter', 'internship', INTERNSHIP_COMPLETION),
     ('internship-employment-offer', 'Offer of employment (after internship)', 'internship', INTERNSHIP_EMPLOYMENT_OFFER),
     ('internship-termination-letter', 'Internship termination letter', 'internship', INTERNSHIP_TERMINATION),
+    ('internship-certificate', 'Internship certificate', 'certificate', CERTIFICATE_INTERNSHIP),
 ]
 
 DEFAULT_FOOTER = [

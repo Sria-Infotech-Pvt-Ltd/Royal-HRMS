@@ -35,12 +35,14 @@ LETTER_EMPLOYMENT_OFFER = 'internship_employment_offer'
 LETTER_TERMINATION = 'internship_termination_letter'
 
 
-# The PDF letter (Settings > Letters (PDF)) attached to each internship email. A letter that is archived or missing is simply not attached.
+# The PDFs attached to each internship email: letters (Settings > Letters (PDF)) and, with the completion email, the certificate
+# (Settings > Certificates). One that is archived or missing is simply not attached.
+CERTIFICATE_CODE = 'internship-certificate'
 PDF_LETTER_CODES = {
-    LETTER_OFFER: 'internship-offer-letter',
-    LETTER_COMPLETION: 'internship-completion-letter',
-    LETTER_EMPLOYMENT_OFFER: 'internship-employment-offer',
-    LETTER_TERMINATION: 'internship-termination-letter',
+    LETTER_OFFER: ('internship-offer-letter',),
+    LETTER_COMPLETION: ('internship-completion-letter', CERTIFICATE_CODE),
+    LETTER_EMPLOYMENT_OFFER: ('internship-employment-offer',),
+    LETTER_TERMINATION: ('internship-termination-letter',),
 }
 
 
@@ -124,26 +126,34 @@ def _context(user: User, effective_date: date) -> dict:
 def _pdf_attachments(user: User, email_template: str, effective_date: date) -> list[tuple[str, bytes, str]]:
     """The PDF that goes with this email: [] when HR has no active PDF letter for it; a drawing failure raises, so the mail is reported as
     not sent instead of going out without the letter HR expects."""
-    code = PDF_LETTER_CODES.get(email_template)
-    if not code or not LetterTemplate.objects.filter(code=code, is_active=True).exists():
+    codes = _active_codes(email_template)
+    if not codes:
         return []
     extra = {
         'designation': user.designation or 'Intern', 'internship_start': format_date_display(user.date_of_joining, '%d %B %Y'),
         'internship_end': format_date_display(internship_end_date(user), '%d %B %Y'), 'period_months': str(user.internship_period_months or ''),
         'last_working_date': format_date_display(effective_date, '%d %B %Y'),
     }
-    file_name, pdf = letter_for_employee(code, user, extra=extra)
-    return [(file_name, pdf, 'application/pdf')]
+    attachments = []
+    for code in codes:
+        file_name, pdf = letter_for_employee(code, user, extra=extra)
+        attachments.append((file_name, pdf, 'application/pdf'))
+    return attachments
+
+
+def _active_codes(email_template: str) -> list[str]:
+    """The PDF letter codes this email carries that HR has switched on, in the order their attachments are made."""
+    wanted = PDF_LETTER_CODES.get(email_template, ())
+    active = set(LetterTemplate.objects.filter(code__in=wanted, is_active=True).values_list('code', flat=True))
+    return [code for code in wanted if code in active]
 
 
 def _keep_copies(user: User, email_template: str, attachments: list[tuple[str, bytes, str]], acting_user) -> None:
     """Keep the PDF that was just emailed on the employee's record (the same 'Issued letters' list the Issue letter button uses). The mail has
     already gone out, so a failure here is logged and never reported as an unsent letter."""
-    template = LetterTemplate.objects.filter(code=PDF_LETTER_CODES.get(email_template, '')).first()
-    if template is None:
-        return
     try:
-        for file_name, pdf, _mime in attachments:
+        for code, (file_name, pdf, _mime) in zip(_active_codes(email_template), attachments):
+            template = LetterTemplate.objects.get(code=code)
             IssuedLetter.objects.create(employee=user, template=template, letter_name=template.name, template_version=template.version,
                                         file_name=file_name, pdf=pdf, emailed_to=user.email, issued_by=acting_user)
     except Exception:  # noqa: BLE001 - see the docstring

@@ -1,0 +1,3 @@
+Fonts used for certificate designs (bundled so certificates look the same on every server).
+Playfair Display, Cormorant Garamond, Cinzel, Great Vibes, Allura, Parisienne, Josefin Sans and Montserrat are from Google Fonts and
+are licensed under the SIL Open Font License 1.1 (see OFL.txt for the licence text; each family's copyright holders are named in its font file).
