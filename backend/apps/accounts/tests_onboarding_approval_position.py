@@ -14,7 +14,7 @@ from django.test import TestCase
 from django.urls import reverse
 from rest_framework.test import APIClient
 
-from apps.accounts.factories import make_role, make_user
+from apps.accounts.factories import make_role, make_user, verify_required_documents
 from apps.accounts.models import OrgUnit, Placement, Position, User
 from apps.accounts.services_placement import assign_position
 
@@ -54,6 +54,7 @@ class OnboardingApprovalPositionTests(TestCase):
             assign_position(user, self.position, effective_from=date(2026, 10, 1), created_by=self.hr_user)
         user.onboarding_status = User.ONBOARDING_SUBMITTED
         user.save(update_fields=['onboarding_status'])
+        verify_required_documents(user)
         return user
 
     def test_approval_succeeds_without_position_when_already_assigned(self):

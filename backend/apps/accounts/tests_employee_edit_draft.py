@@ -13,7 +13,7 @@ from django.test import TestCase
 from django.urls import reverse
 from rest_framework.test import APIClient
 
-from apps.accounts.factories import make_role, make_user
+from apps.accounts.factories import make_role, make_user, TEST_BRANCH_NAME
 from apps.accounts.models import AuditLog, EmployeeEditDraft
 
 
@@ -22,8 +22,8 @@ class EmployeeEditDraftTests(TestCase):
         cache.clear()
         self.client = APIClient()
         self.hr_role = make_role('edit_draft_hr', permission_codenames=['employees.edit'])
-        self.hr_user = make_user('hr-editdraft@test.com', role=self.hr_role, password='TestPass123!')
-        self.target = make_user('target-editdraft@test.com', employee_id='EMP91001')
+        self.hr_user = make_user('hr-editdraft@test.com', role=self.hr_role, password='TestPass123!', branch=TEST_BRANCH_NAME)
+        self.target = make_user('target-editdraft@test.com', employee_id='EMP91001', branch=TEST_BRANCH_NAME)
         self.client.force_authenticate(user=self.hr_user)
         self.url = reverse('employee-edit-draft', args=['EMP91001'])
         self.resume_url = reverse('employee-edit-draft-resume', args=['EMP91001'])
@@ -83,7 +83,7 @@ class EmployeeEditDraftTests(TestCase):
 
     def test_without_employees_edit_permission_403s(self):
         plain_role = make_role('edit_draft_plain')
-        plain_user = make_user('plain-editdraft@test.com', role=plain_role, password='TestPass123!')
+        plain_user = make_user('plain-editdraft@test.com', role=plain_role, password='TestPass123!', branch=TEST_BRANCH_NAME)
         self.client.force_authenticate(user=plain_user)
         resp = self.client.post(self.url, {'data': {}, 'last_step': 0}, format='json')
         self.assertEqual(resp.status_code, 403)
@@ -92,7 +92,7 @@ class EmployeeEditDraftTests(TestCase):
         self.client.post(self.url, {'data': {'secret': 'hr-one'}, 'last_step': 1}, format='json')
 
         other_hr_role = make_role('edit_draft_hr2', permission_codenames=['employees.edit'])
-        other_hr = make_user('hr2-editdraft@test.com', role=other_hr_role, password='TestPass123!')
+        other_hr = make_user('hr2-editdraft@test.com', role=other_hr_role, password='TestPass123!', branch=TEST_BRANCH_NAME)
         self.client.force_authenticate(user=other_hr)
 
         resp = self.client.get(self.url)
@@ -132,9 +132,9 @@ class DraftIndicatorTests(TestCase):
         cache.clear()
         self.client = APIClient()
         role = make_role('draft_flag_hr', permission_codenames=['employees.edit', 'employees.view'])
-        self.hr_user = make_user('hr-draftflag@test.com', role=role, password='TestPass123!')
-        self.other_hr = make_user('hr2-draftflag@test.com', role=make_role('draft_flag_hr2', permission_codenames=['employees.edit', 'employees.view']), password='TestPass123!')
-        self.target = make_user('target-draftflag@test.com', employee_id='EMP91002')
+        self.hr_user = make_user('hr-draftflag@test.com', role=role, password='TestPass123!', branch=TEST_BRANCH_NAME)
+        self.other_hr = make_user('hr2-draftflag@test.com', role=make_role('draft_flag_hr2', permission_codenames=['employees.edit', 'employees.view']), password='TestPass123!', branch=TEST_BRANCH_NAME)
+        self.target = make_user('target-draftflag@test.com', employee_id='EMP91002', branch=TEST_BRANCH_NAME)
         EmployeeEditDraft.objects.create(employee=self.target, created_by=self.hr_user, data={'a': 1}, last_step=4)
 
     def _list_row(self, user):

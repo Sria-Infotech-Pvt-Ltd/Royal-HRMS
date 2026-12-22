@@ -68,8 +68,12 @@ class LeaveStatsView(APIView):
             if not (_has_perm(request.user, 'employees.view') or has_approve):
                 return error('Permission denied.', http_status=status.HTTP_403_FORBIDDEN)
             from apps.accounts.models import User
+            from apps.accounts.views.shared import _employee_out_of_scope_strict
             stats_user = User.objects.filter(employee_id=employee_id_param).first()
-            if not stats_user:
+            # Same scoping as the leave list/record/policy endpoints: managers see direct reports only, branch-scoped
+            # roles their own branch. Without it any employees.view / leave.approve holder could read any employee's
+            # leave balances by changing employee_id (ATT-014). Out of scope is reported as not found.
+            if not stats_user or (stats_user.pk != request.user.pk and _employee_out_of_scope_strict(request.user, stats_user)):
                 return error('Employee not found.', http_status=status.HTTP_404_NOT_FOUND)
 
         own_scope = scope == 'own' or not has_approve or stats_user is not None

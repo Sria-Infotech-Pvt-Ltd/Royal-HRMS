@@ -10,7 +10,7 @@ from django.test import TestCase
 from django.urls import reverse
 from rest_framework.test import APIClient
 
-from apps.accounts.factories import make_role, make_user
+from apps.accounts.factories import make_role, make_user, TEST_BRANCH_NAME
 from apps.accounts.tests_profile_photo import _make_image_upload
 
 
@@ -25,12 +25,11 @@ class EmployeePhotoUploadTests(TestCase):
         cache.clear()
         self.client = APIClient()
         self.hr_role = make_role('hr_admin_photo_test', permission_codenames=['employees.edit'])
-        self.hr_user = make_user('hr-photo@test.com', role=self.hr_role, password='TestPass123!')
+        self.hr_user = make_user('hr-photo@test.com', role=self.hr_role, password='TestPass123!', branch=TEST_BRANCH_NAME)
         self.employee_role = make_role('employee_photo_test', permission_codenames=[])
         self.employee = make_user(
             'employee-photo@test.com', role=self.employee_role, password='TestPass123!',
-            full_name='Photo Test', employee_id='EMPPHOTO1',
-        )
+            full_name='Photo Test', employee_id='EMPPHOTO1', branch=TEST_BRANCH_NAME)
         _login(self.client, 'hr-photo@test.com')
 
     def test_hr_can_upload_employee_photo(self):
@@ -45,7 +44,7 @@ class EmployeePhotoUploadTests(TestCase):
 
     def test_without_permission_is_forbidden(self):
         plain_role = make_role('employee_photo_noperm_test', permission_codenames=[])
-        plain_user = make_user('plain-photo@test.com', role=plain_role, password='TestPass123!')
+        plain_user = make_user('plain-photo@test.com', role=plain_role, password='TestPass123!', branch=TEST_BRANCH_NAME)
         client = APIClient()
         _login(client, 'plain-photo@test.com')
         upload = _make_image_upload(50_000, filename='photo.png')

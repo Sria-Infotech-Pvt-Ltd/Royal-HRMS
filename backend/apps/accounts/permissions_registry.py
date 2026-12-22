@@ -92,6 +92,17 @@ CODE_DEFINED_PERMISSIONS = [
         True,
     ),
     (
+        'attendance.punch_field', 'attendance', 'punch_field',
+        'Punch in Field or Client Location mode, which is not checked against an office geofence. Without it only Office and '
+        'Work From Home punches are accepted.',
+        True,
+    ),
+    (
+        'attendance.punch_remote_office', 'attendance', 'punch_remote_office',
+        'Punch in Remote Office mode without an office geofence. Employees whose work mode is Remote or Hybrid do not need it.',
+        True,
+    ),
+    (
         'auto_attendance.manage', 'auto_attendance', 'manage',
         'Smart Geo Attendance: turn the feature on or off, enable employees, manage their devices and reminder settings, '
         'and review recovery requests. Does not change official attendance or payroll.',

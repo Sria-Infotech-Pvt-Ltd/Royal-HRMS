@@ -127,7 +127,10 @@ class TwoLevelLeaveFlowTests(TestCase):
         done = self._apply(start=self.monday + datetime.timedelta(days=7)).data['data']['id']
         self._decide(self.manager, done, 'approve')
         self._decide(self.hr, done, 'approve')
-        self.assertEqual(self._as(self.employee).patch(reverse('leave-request-detail', kwargs={'request_id': done}), {}, format='json').status_code, 400)
+        # ATT-010: approved leave that has not started can be cancelled (balance restored); a second cancel is refused.
+        done_url = reverse('leave-request-detail', kwargs={'request_id': done})
+        self.assertEqual(self._as(self.employee).patch(done_url, {}, format='json').status_code, 200)
+        self.assertEqual(self._as(self.employee).patch(done_url, {}, format='json').status_code, 400)
 
     def test_you_cannot_apply_twice_for_the_same_days_nor_beyond_your_balance(self):
         self.assertEqual(self._apply().status_code, 201)

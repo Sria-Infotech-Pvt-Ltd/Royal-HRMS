@@ -67,6 +67,11 @@ def place_in_seat(user: User, profile: AccessProfile) -> Position:
     return seat
 
 
+# Users in tests belong to one shared branch unless a test names another: branch scoping is default-deny, so a user without
+# a branch can no longer reach other people's records (ACC-001).
+TEST_BRANCH_NAME = 'Test Branch'
+
+
 def make_user(email: str, role: AccessProfile | None = None, password: str = 'TestPass123!', **extra) -> User:
     full_name = extra.pop('full_name', 'Test User')
     # Test fixtures predate account_activated_at (added for the Onboarding-
@@ -85,3 +90,17 @@ def make_user(email: str, role: AccessProfile | None = None, password: str = 'Te
     if role is not None and role.has_access:
         place_in_seat(user, role)
     return user
+
+
+def verify_required_documents(user) -> None:
+    """Give `user` a Verified document of every required, visible type, so the onboarding-approval document check
+    (HRM-08) passes. Rows point at a placeholder path: nothing is uploaded to the file store."""
+    from apps.accounts.models import EmployeeDocument
+    from core.cache_service import DocumentTypeConfigCacheService
+    for config in DocumentTypeConfigCacheService.get_all():
+        if config.visible and config.required:
+            EmployeeDocument.objects.update_or_create(
+                user=user, document_type=config.type_key,
+                defaults={'file': f'tests/{config.type_key}.pdf', 'file_name': f'{config.type_key}.pdf', 'file_size': 1,
+                          'verification_status': EmployeeDocument.VERIFICATION_VERIFIED},
+            )

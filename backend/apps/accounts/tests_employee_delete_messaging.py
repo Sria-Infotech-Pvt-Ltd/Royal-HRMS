@@ -14,7 +14,7 @@ from django.test import TestCase
 from django.urls import reverse
 from rest_framework.test import APIClient
 
-from apps.accounts.factories import make_role, make_user
+from apps.accounts.factories import make_role, make_user, TEST_BRANCH_NAME
 
 
 class EmployeeDeleteMessagingTests(TestCase):
@@ -22,9 +22,9 @@ class EmployeeDeleteMessagingTests(TestCase):
         cache.clear()
         self.client = APIClient()
         hr_role = make_role('hr_delete_msg_test', permission_codenames=['employees.delete'])
-        self.hr_user = make_user('hr-deletemsg@test.com', role=hr_role, password='TestPass123!')
+        self.hr_user = make_user('hr-deletemsg@test.com', role=hr_role, password='TestPass123!', branch=TEST_BRANCH_NAME)
         self.client.force_authenticate(user=self.hr_user)
-        self.target = make_user('target-deletemsg@test.com', role=make_role('employee_delete_msg_test'), employee_id='EMP91001')
+        self.target = make_user('target-deletemsg@test.com', role=make_role('employee_delete_msg_test'), employee_id='EMP91001', branch=TEST_BRANCH_NAME)
 
     def test_delete_message_does_not_claim_full_deletion(self):
         resp = self.client.delete(reverse('employee-detail', args=['EMP91001']))

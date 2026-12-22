@@ -17,7 +17,7 @@ from django.urls import reverse
 from rest_framework.test import APIClient
 
 import apps.accounts.tests_hire_wizard as wizard
-from apps.accounts.factories import make_role, make_user
+from apps.accounts.factories import make_role, make_user, verify_required_documents
 from apps.accounts.models import (
     BaselinePermission, EmployeePermission, OrgUnit, Permission, Placement, Position, PositionPermission, User,
 )
@@ -218,6 +218,7 @@ class OnboardingApprovalDoorTests(_GuardFixtures):
         # A candidate whose onboarding was just submitted has no joining date yet: approval sets it (today) before placing them in
         # the seat. (make_user's default past joining date would make that placement overlap a seat the test already assigned.)
         user = make_user(email, employee_id=employee_id, branch=BRANCH, onboarding_status=User.ONBOARDING_SUBMITTED, date_of_joining=None)
+        verify_required_documents(user)
         return user
 
     def _approve(self, actor, user, position) -> int:

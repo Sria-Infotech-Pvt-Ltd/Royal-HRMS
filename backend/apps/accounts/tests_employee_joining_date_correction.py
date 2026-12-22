@@ -9,7 +9,7 @@ from django.test import TestCase
 from django.urls import reverse
 from rest_framework.test import APIClient
 
-from apps.accounts.factories import make_role, make_user
+from apps.accounts.factories import make_role, make_user, TEST_BRANCH_NAME
 from apps.accounts.models import AuditLog, User
 
 
@@ -19,12 +19,11 @@ class JoiningDateCorrectionTests(TestCase):
         self.client = APIClient()
         hr_role = make_role('hr_joining_fix', permission_codenames=['employees.edit', 'employees.view'])
         admin_role = make_role('admin_joining_fix', permission_codenames=['employees.edit', 'employees.view', 'settings.edit'])
-        self.hr = make_user('hr-doj@test.com', role=hr_role, password='TestPass123!')
-        self.admin = make_user('admin-doj@test.com', role=admin_role, password='TestPass123!')
+        self.hr = make_user('hr-doj@test.com', role=hr_role, password='TestPass123!', branch=TEST_BRANCH_NAME)
+        self.admin = make_user('admin-doj@test.com', role=admin_role, password='TestPass123!', branch=TEST_BRANCH_NAME)
         self.employee = make_user(
             'emp-doj@test.com', password='TestPass123!', employee_id='10000999', full_name='Doj Person',
-            date_of_joining=datetime.date(2026, 3, 2), onboarding_status=User.ONBOARDING_COMPLETE,
-        )
+            date_of_joining=datetime.date(2026, 3, 2), onboarding_status=User.ONBOARDING_COMPLETE, branch=TEST_BRANCH_NAME)
         self.url = reverse('employee-detail', args=[self.employee.employee_id])
 
     def _put(self, user, doj):

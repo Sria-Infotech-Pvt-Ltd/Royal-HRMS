@@ -7,7 +7,7 @@ from django.test import TestCase
 from django.urls import reverse
 from rest_framework.test import APIClient
 
-from apps.accounts.factories import make_role, make_user
+from apps.accounts.factories import make_role, make_user, TEST_BRANCH_NAME
 from apps.accounts.models import AuditLog
 from apps.accounts.services_work_location import follow_branch_change, work_location_for_branch
 from apps.branch.models import Branch, City, State
@@ -25,7 +25,7 @@ class WorkLocationTests(TestCase):
         _branch('Kondapur', 'KDP01', 'Plot 14, Cyber Towers, Kondapur')
         _branch('Mulugu', 'MLG01', 'Main Road, Mulugu')
         role = make_role('hr_work_location_test', permission_codenames=['employees.edit', 'employees.view'])
-        self.hr_user = make_user('hr-wl@test.com', role=role)
+        self.hr_user = make_user('hr-wl@test.com', role=role, branch='Kondapur')  # HR edits employees of their own branch
         self.client = APIClient()
         self.client.force_authenticate(user=self.hr_user)
 

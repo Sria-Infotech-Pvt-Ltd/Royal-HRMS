@@ -43,17 +43,17 @@ _DENIED = 'You do not have permission to perform this action.'
 
 def _can_access_candidate(user, candidate) -> bool:
     """
-    True for org-wide access (settings.edit) or users with no branch set.
-    Otherwise the candidate's branch must match the user's own branch —
+    True for org-wide access (settings.edit). Everyone else must belong to the candidate's branch —
     a recruitment.edit/view holder should only reach candidates in their own
     branch, not company-wide, mirroring the branch scoping used for leave and
-    expense requests.
+    expense requests. A user with no branch set is NOT treated as unrestricted (ACC-001): that used to open every
+    branch's candidates to any recruiter whose own profile had no branch.
     """
     if _has_perm(user, 'settings.edit'):
         return True
     user_branch = (getattr(user, 'branch', '') or '').strip()
     if not user_branch:
-        return True
+        return False
     candidate_branch = candidate.branch.branch_name if candidate.branch else ''
     return candidate_branch.strip().lower() == user_branch.lower()
 
@@ -73,9 +73,8 @@ def _scoped_candidate_branch(request, *, required: bool = True):
     required=True (creating a new candidate — no existing branch to fall
     back on) errors clearly if the caller's own account has no branch set.
     required=False (editing a candidate the caller can already access per
-    _can_access_candidate, which treats a branchless non-admin as
-    unrestricted) instead leaves the client's data untouched in that edge
-    case, matching that same leniency rather than newly blocking the edit.
+    _can_access_candidate, which refuses a branchless non-admin) leaves the
+    client's data untouched in that edge case.
     """
     data = request.data.copy() if hasattr(request.data, 'copy') else dict(request.data)
     if _has_perm(request.user, 'settings.edit'):

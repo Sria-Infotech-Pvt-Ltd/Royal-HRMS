@@ -21,7 +21,7 @@ from django.utils import timezone
 from apps.accounts import services_employee_import_invites as invites
 from apps.accounts import services_employee_import_job as job_module
 from apps.accounts import tasks_employee_import as tasks
-from apps.accounts.factories import make_user
+from apps.accounts.factories import make_user, TEST_BRANCH_NAME
 from apps.accounts.models import AuditLog, Company, EmailLog, EmployeeImportInvite, EmployeeImportJobError, PasswordResetToken, User
 from apps.accounts.services_employee_import_invite_policy import InviteSendingHeld, invites_enabled
 from apps.accounts.tests_employee_bulk_import import INVITE
@@ -129,7 +129,7 @@ class RowConflictTests(_JobCase):
         def create(importer, result, ip_address):
             failure = failures.get(result.values['email'])
             if failure is not None:
-                make_user(result.values['email'], employee_id=f'PT{result.row:03}')      # a partial write that must be rolled back
+                make_user(result.values['email'], employee_id=f'PT{result.row:03}', branch=TEST_BRANCH_NAME)      # a partial write that must be rolled back
                 raise failure
             return real(importer, result, ip_address)
         with mock.patch.object(job_module, '_create_one', side_effect=create), mock.patch(INVITE):
@@ -150,7 +150,7 @@ class RowConflictTests(_JobCase):
         def validate_then_lose_the_race(importer, parsed):
             results = real_validate(importer, parsed)
             if not User.objects.filter(email='asha2@import.test').exists():
-                make_user('asha2@import.test', employee_id='RACE01')                          # a concurrent hire commits in the gap
+                make_user('asha2@import.test', employee_id='RACE01', branch=TEST_BRANCH_NAME)                          # a concurrent hire commits in the gap
             return results
         job = self.new_queued_job([self.row(n) for n in range(1, 4)])
         with mock.patch.object(job_module, 'validate_rows', side_effect=validate_then_lose_the_race), mock.patch(INVITE):

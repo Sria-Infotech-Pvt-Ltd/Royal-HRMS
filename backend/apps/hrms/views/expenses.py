@@ -11,7 +11,7 @@ from rest_framework.views import APIView
 
 from core.pagination import paginate, paginated_data
 from core.permissions import has_perm as _has_perm
-from core.responses import error, first_error, get_client_ip, success
+from core.responses import error, first_error, get_client_ip, success, validation_message
 from ..services_expense_decision import ExpenseDecisionError, clean_remarks, record_decision, send_decision_email
 
 from ..models import (
@@ -134,7 +134,7 @@ class ExpenseListCreateView(APIView):
             try:
                 validate_receipt_file(receipt_file)
             except Exception as exc:
-                return error(str(exc))
+                return error(validation_message(exc))
 
         serializer = ExpenseCreateSerializer(data=request.data)
         if not serializer.is_valid():
@@ -216,7 +216,7 @@ class ExpenseDetailView(APIView):
             try:
                 validate_receipt_file(f)
             except Exception as exc:
-                return str(exc)
+                return validation_message(exc)
         return None
 
     # ── READ ─────────────────────────────────────────────────────────────────
@@ -269,8 +269,9 @@ class ExpenseDetailView(APIView):
         if 'status' in request.data:
             return self._handle_approval(request, expense, expense_number)
 
-        has_approve = _has_perm(request.user, 'expenses.approve')
-        if not has_approve and expense.employee_id != request.user.id:
+        # Maker-checker (PAY-025): only the submitter edits the claim. An approver may approve or reject what was
+        # submitted, never change its amount, category or date first.
+        if expense.employee_id != request.user.id:
             return error('Only the submitter can edit an expense.', http_status=status.HTTP_403_FORBIDDEN)
         if expense.status != STATUS_PENDING:
             return error('Only pending expenses can be edited.', http_status=status.HTTP_409_CONFLICT)
@@ -303,8 +304,9 @@ class ExpenseDetailView(APIView):
         if 'status' in request.data:
             return self._handle_approval(request, expense, expense_number)
 
-        has_approve = _has_perm(request.user, 'expenses.approve')
-        if not has_approve and expense.employee_id != request.user.id:
+        # Maker-checker (PAY-025): only the submitter edits the claim. An approver may approve or reject what was
+        # submitted, never change its amount, category or date first.
+        if expense.employee_id != request.user.id:
             return error('Only the submitter can edit an expense.', http_status=status.HTTP_403_FORBIDDEN)
         if expense.status != STATUS_PENDING:
             return error('Only pending expenses can be edited.', http_status=status.HTTP_409_CONFLICT)

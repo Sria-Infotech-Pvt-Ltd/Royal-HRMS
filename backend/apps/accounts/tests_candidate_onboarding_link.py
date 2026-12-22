@@ -19,7 +19,8 @@ from django.urls import reverse
 from django.utils import timezone
 from rest_framework.test import APIClient
 
-from apps.accounts.factories import make_role, make_user
+from apps.accounts.factories import make_role, make_user, verify_required_documents, TEST_BRANCH_NAME
+from apps.accounts.tests_employee_scope import make_branch
 from apps.accounts.models import AuditLog, OrgUnit, PasswordResetToken, Position, User
 from apps.accounts.services_onboarding import start_onboarding
 from apps.recruitment.models import Candidate, CandidateEmail
@@ -37,11 +38,11 @@ class _RecruitmentPathFixtures(TestCase):
     def setUp(self):
         cache.clear()
         self.hr = make_user('olink_hr@test.com', employee_id='OL001', full_name='Hema HR',
-                            role=make_role('olink_hr', permission_codenames=['recruitment.edit', 'recruitment.view', 'onboarding.approve']))
+                            role=make_role('olink_hr', permission_codenames=['recruitment.edit', 'recruitment.view', 'onboarding.approve']), branch=TEST_BRANCH_NAME)
         self.hr_client = APIClient()
         self.hr_client.force_authenticate(user=self.hr)
         self.position = Position.objects.create(org_unit=OrgUnit.objects.create(name='Olink Unit'), title='Engineer', grade='L2')
-        self.candidate = Candidate.objects.create(name='Candice Candidate', email='olink.candidate@test.com',
+        self.candidate = Candidate.objects.create(branch=make_branch('TST-BR', TEST_BRANCH_NAME), name='Candice Candidate', email='olink.candidate@test.com',
                                                   position_applied='Engineer', status=Candidate.STATUS_SELECTED)
 
     def _send_link(self, candidate=None):
@@ -63,7 +64,7 @@ class _RecruitmentPathFixtures(TestCase):
 class SendingTheOnboardingLinkTests(_RecruitmentPathFixtures):
     def test_only_a_selected_candidate_can_be_sent_the_link(self):
         for status_value in (Candidate.STATUS_PENDING, Candidate.STATUS_INTERVIEW_DONE, Candidate.STATUS_REJECTED):
-            candidate = Candidate.objects.create(name='X', email=f'olink.{status_value}@test.com', position_applied='Engineer', status=status_value)
+            candidate = Candidate.objects.create(branch=make_branch('TST-BR', TEST_BRANCH_NAME), name='X', email=f'olink.{status_value}@test.com', position_applied='Engineer', status=status_value)
             response, sender = self._send_link(candidate)
             self.assertEqual(response.status_code, 400, status_value)
             sender.assert_not_called()
@@ -123,7 +124,7 @@ class SendingTheOnboardingLinkTests(_RecruitmentPathFixtures):
         self.assertIn('could not be sent', response.json()['message'])
 
     def test_an_hr_user_without_recruitment_edit_cannot_send_it(self):
-        plain = make_user('olink_plain@test.com', employee_id='OL002', role=make_role('olink_plain'))
+        plain = make_user('olink_plain@test.com', employee_id='OL002', role=make_role('olink_plain'), branch=TEST_BRANCH_NAME)
         client = APIClient()
         client.force_authenticate(user=plain)
         self.assertEqual(client.post(reverse('candidate-send-portal-login', args=[self.candidate.pk]), {}, format='json').status_code, 403)
@@ -239,9 +240,10 @@ class ActivationOnlyAfterApprovalTests(_RecruitmentPathFixtures):
         self._open(self._live_link(), self.session)
         self.user = self._portal_user()
         User.objects.filter(pk=self.user.pk).update(onboarding_status=User.ONBOARDING_SUBMITTED)
+        verify_required_documents(self.user)
 
     def _approve(self):
-        hr = make_user('olink_approver@test.com', employee_id='OL003', role=make_role('olink_approver', permission_codenames=['onboarding.approve', 'settings.edit']))
+        hr = make_user('olink_approver@test.com', employee_id='OL003', role=make_role('olink_approver', permission_codenames=['onboarding.approve', 'settings.edit']), branch=TEST_BRANCH_NAME)
         client = APIClient()
         client.force_authenticate(user=hr)
         with patch('apps.accounts.utils.send_activation_invite', side_effect=_activation_stub) as sender, \
@@ -309,10 +311,10 @@ class DirectHirePathTests(TestCase):
     def setUp(self):
         cache.clear()
         self.hr = make_user('direct_hr@test.com', employee_id='DH001', role=make_role(
-            'direct_hr', permission_codenames=['employees.view', 'employees.create', 'onboarding.approve']))
+            'direct_hr', permission_codenames=['employees.view', 'employees.create', 'onboarding.approve']), branch=TEST_BRANCH_NAME)
         self.client = APIClient()
         self.client.force_authenticate(user=self.hr)
-        self.hire = make_user('direct_hire@test.com', employee_id='DH010', onboarding_status=User.ONBOARDING_COMPLETE)
+        self.hire = make_user('direct_hire@test.com', employee_id='DH010', onboarding_status=User.ONBOARDING_COMPLETE, branch=TEST_BRANCH_NAME)
         with patch('apps.accounts.utils.send_activation_invite', side_effect=_activation_stub):
             start_onboarding(self.hire, actor=self.hr)           # what completing a hire does
         self.hire.refresh_from_db()

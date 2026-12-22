@@ -6,6 +6,7 @@ from django.urls import reverse
 from rest_framework.test import APIClient
 
 from apps.accounts.factories import make_role, make_user
+from apps.accounts.tests_employee_scope import make_branch
 from apps.accounts.models import User
 from apps.attendance.models import AttendanceRecord
 from apps.hrms.models import REQ_APPROVED, REQ_PENDING, WorkFromHomeRequest
@@ -21,9 +22,12 @@ def wfh_request(employee, start, end, status):
 
 class EmployeeMonthWfhTests(TestCase):
     def setUp(self):
+        branch = make_branch('WFH-M', 'WFH Month Branch')  # HR sees an employee only from their own branch
         self.admin = make_user('wfh-month-admin@test.com', make_role('r_wfhmonth', permission_codenames=['attendance.view']),
-                               full_name='Admin', employee_id='WM0', onboarding_status=User.ONBOARDING_COMPLETE)
-        self.employee = make_user('wfh-month-emp@test.com', employee_id='WM1', full_name='Samreen')
+                               full_name='Admin', employee_id='WM0', onboarding_status=User.ONBOARDING_COMPLETE,
+                               branch=branch.branch_name)
+        self.employee = make_user('wfh-month-emp@test.com', employee_id='WM1', full_name='Samreen',
+                                  branch=branch.branch_name)
 
     def month(self):
         client = APIClient()

@@ -6,7 +6,7 @@ from django.test import TestCase
 from django.urls import reverse
 from rest_framework.test import APIClient
 
-from apps.accounts.factories import make_role, make_user
+from apps.accounts.factories import make_role, make_user, TEST_BRANCH_NAME
 from apps.accounts.models import AuditLog
 from apps.accounts.services_contact_change import is_mobile_changed
 
@@ -18,11 +18,10 @@ class HrContactEditTests(TestCase):
         cache.clear()
         self.client = APIClient()
         hr_role = make_role('hr_contact_edit_test', permission_codenames=['employees.edit', 'employees.view'])
-        self.hr_user = make_user('hr-contact@test.com', role=hr_role)
+        self.hr_user = make_user('hr-contact@test.com', role=hr_role, branch=TEST_BRANCH_NAME)
         self.employee = make_user(
-            'typo.employee@test.com', full_name='Pat Chester', phone='9876543210', employee_id='EMPCONTACT1',
-        )
-        self.other = make_user('someone.else@test.com', phone='+91 91234 56780', employee_id='EMPCONTACT2')
+            'typo.employee@test.com', full_name='Pat Chester', phone='9876543210', employee_id='EMPCONTACT1', branch=TEST_BRANCH_NAME)
+        self.other = make_user('someone.else@test.com', phone='+91 91234 56780', employee_id='EMPCONTACT2', branch=TEST_BRANCH_NAME)
         self.url = reverse('employee-detail', args=[self.employee.employee_id])
         self.client.force_authenticate(user=self.hr_user)
 
@@ -107,7 +106,7 @@ class HrContactEditTests(TestCase):
     # ---- who may edit ----
     def test_a_role_without_edit_permission_cannot_change_either_field(self):
         employee_role = make_role('plain_employee_contact_test', permission_codenames=[])
-        plain_user = make_user('plain@test.com', role=employee_role, employee_id='EMPCONTACT3')
+        plain_user = make_user('plain@test.com', role=employee_role, employee_id='EMPCONTACT3', branch=TEST_BRANCH_NAME)
         self.client.force_authenticate(user=plain_user)
         response = self._patch({'phone': '9876511111', 'email': 'x@test.com', 'confirm_login_email_change': True})
         self.assertEqual(response.status_code, 403)
@@ -122,9 +121,9 @@ class OldEmailAccessEndsTests(TestCase):
         cache.clear()
         self.client = APIClient()
         hr_role = make_role('hr_old_email_test', permission_codenames=['employees.edit', 'employees.view'])
-        self.client.force_authenticate(user=make_user('hr-old-email@test.com', role=hr_role))
-        self.employee = make_user('old.address@test.com', employee_id='EMPOLD0001')
-        self.bystander = make_user('bystander@test.com', employee_id='EMPOLD0002')
+        self.client.force_authenticate(user=make_user('hr-old-email@test.com', role=hr_role, branch=TEST_BRANCH_NAME))
+        self.employee = make_user('old.address@test.com', employee_id='EMPOLD0001', branch=TEST_BRANCH_NAME)
+        self.bystander = make_user('bystander@test.com', employee_id='EMPOLD0002', branch=TEST_BRANCH_NAME)
         self.url = reverse('employee-detail', args=[self.employee.employee_id])
 
     def _sessions(self, user):

@@ -77,8 +77,9 @@ class CandidateListCreateView(APIView):
         # for settings.edit holders, mirroring leave/expense list scoping.
         is_admin = _has_perm(request.user, 'settings.edit')
         user_branch = (getattr(request.user, 'branch', '') or '').strip()
-        if not is_admin and user_branch:
-            qs = qs.filter(branch__branch_name__iexact=user_branch)
+        if not is_admin:
+            # A non-admin with no branch sees nothing rather than every branch (ACC-001).
+            qs = qs.filter(branch__branch_name__iexact=user_branch) if user_branch else qs.none()
 
         if s := request.query_params.get('status'):
             if s in {Candidate.STATUS_PENDING, Candidate.STATUS_SELECTED, Candidate.STATUS_REJECTED}:
@@ -182,7 +183,11 @@ class CandidateListCreateView(APIView):
             return error('Cannot delete more than 100 candidates at once.',
                          http_status=status.HTTP_400_BAD_REQUEST)
 
-        qs        = Candidate.objects.filter(pk__in=ids)
+        qs = Candidate.objects.filter(pk__in=ids).select_related('branch')
+        # Same branch rule as deleting one candidate (_can_access_candidate): a caller outside the candidate's
+        # branch cannot delete it in bulk either. Out-of-scope ids are dropped as if they did not exist (HRM-10).
+        in_scope_ids = [c.pk for c in qs if _can_access_candidate(request.user, c)]
+        qs        = qs.filter(pk__in=in_scope_ids)
         deletable = qs.exclude(status=Candidate.STATUS_CONVERTED).exclude(portal_credentials_sent=True)
         skipped   = qs.count() - deletable.count()
 
@@ -193,16 +198,19 @@ class CandidateListCreateView(APIView):
                 http_status=status.HTTP_409_CONFLICT,
             )
 
-        for candidate in deletable:
-            AuditLog.objects.create(
-                user=request.user, action='candidate_deleted', module='recruitment',
-                object_id=str(candidate.pk),
-                changes={'name': candidate.name},
-                branch=candidate.branch.branch_name if candidate.branch else '',
-                ip_address=get_client_ip(request),
-            )
-        count = deletable.count()
-        deletable.delete()
+        # Audit rows and the deletion commit together or not at all.
+        with transaction.atomic():
+            to_delete = list(deletable.select_for_update(of=('self',)))
+            for candidate in to_delete:
+                AuditLog.objects.create(
+                    user=request.user, action='candidate_deleted', module='recruitment',
+                    object_id=str(candidate.pk),
+                    changes={'name': candidate.name},
+                    branch=candidate.branch.branch_name if candidate.branch else '',
+                    ip_address=get_client_ip(request),
+                )
+            count = len(to_delete)
+            Candidate.objects.filter(pk__in=[c.pk for c in to_delete]).delete()
 
         msg = f'{count} candidate(s) deleted.'
         if skipped:

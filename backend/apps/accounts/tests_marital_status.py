@@ -4,7 +4,7 @@ from django.test import TestCase
 from django.urls import reverse
 from rest_framework.test import APIClient
 
-from apps.accounts.factories import make_role, make_user
+from apps.accounts.factories import make_role, make_user, TEST_BRANCH_NAME
 from apps.accounts.models import EmployeeProfile
 
 
@@ -12,8 +12,8 @@ class MaritalStatusTests(TestCase):
     def setUp(self):
         cache.clear()
         role = make_role('hr_marital_test', permission_codenames=['employees.edit', 'employees.view'])
-        self.hr_user = make_user('hr-marital@test.com', role=role)
-        self.employee = make_user('marital.employee@test.com', employee_id='EMPMARITAL1')
+        self.hr_user = make_user('hr-marital@test.com', role=role, branch=TEST_BRANCH_NAME)
+        self.employee = make_user('marital.employee@test.com', employee_id='EMPMARITAL1', branch=TEST_BRANCH_NAME)
         self.client = APIClient()
         self.client.force_authenticate(user=self.hr_user)
         self.url = reverse('employee-detail', args=[self.employee.employee_id])

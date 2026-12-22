@@ -2,6 +2,7 @@
 
 import type { SalarySetupRow } from "@/types/salarySetup";
 import { useT } from "@/hooks/useI18n";
+import "./payrollTable.css";
 
 const formatRupees = (amount: number | string) => `₹${Number(amount).toLocaleString("en-IN", { minimumFractionDigits: 0 })}`;
 
@@ -21,7 +22,7 @@ export default function SalarySetupTable({ rows, onEdit, onTogglePayrollActive }
   const t = useT();
   return (
     <div className="table-wrap">
-      <table>
+      <table className="pr-cards">
         <thead>
           <tr>
             <th>{t("Employee")}</th>
@@ -39,19 +40,19 @@ export default function SalarySetupTable({ rows, onEdit, onTogglePayrollActive }
         <tbody>
           {rows.map(row => (
             <tr key={row.uuid} style={rowStyle(row)}>
-              <td>
+              <td data-cell="name">
                 <div style={{ fontWeight: 600, fontSize: 13 }}>{row.full_name}</div>
                 <div style={{ fontSize: 11, color: "var(--on-variant)" }}>{row.employee_id}</div>
               </td>
-              <td style={{ fontSize: 13 }}>{row.department || "—"}</td>
-              <td style={{ fontSize: 13 }}>{row.branch || "—"}</td>
-              <td style={{ textAlign: "right", fontWeight: 600 }}>
+              <td data-label={t("Org Unit")} style={{ fontSize: 13 }}>{row.department || "—"}</td>
+              <td data-label={t("Company Code")} style={{ fontSize: 13 }}>{row.branch || "—"}</td>
+              <td data-label={t("Annual CTC")} style={{ textAlign: "right", fontWeight: 600 }}>
                 {row.salary ? formatRupees(row.salary.annual_ctc) : <span style={{ color: "var(--warn)", fontSize: 12 }}>{t("Not set")}</span>}
               </td>
-              <td style={{ textAlign: "right", fontSize: 13, color: "var(--on-variant)" }}>{row.salary ? formatRupees(row.salary.monthly_ctc) : "—"}</td>
-              <td style={{ fontSize: 12, color: "var(--on-variant)" }}>{row.salary?.effective_from ?? "—"}</td>
-              <td style={{ fontSize: 12, color: "var(--on-variant)" }}>{row.salary?.structure_name ?? (row.salary ? t("Default") : "—")}</td>
-              <td style={{ fontSize: 12 }}>
+              <td data-label={t("Monthly CTC")} style={{ textAlign: "right", fontSize: 13, color: "var(--on-variant)" }}>{row.salary ? formatRupees(row.salary.monthly_ctc) : "—"}</td>
+              <td data-label={t("Effective From")} style={{ fontSize: 12, color: "var(--on-variant)" }}>{row.salary?.effective_from ?? "—"}</td>
+              <td data-label={t("Structure")} style={{ fontSize: 12, color: "var(--on-variant)" }}>{row.salary?.structure_name ?? (row.salary ? t("Default") : "—")}</td>
+              <td data-label={t("Payroll")} style={{ fontSize: 12 }}>
                 {!row.payroll_active ? (
                   <span style={{ color: "var(--on-variant)" }}><i className="ti ti-ban" /> {row.blockers[0]}</span>
                 ) : row.payroll_ready ? (
@@ -62,7 +63,7 @@ export default function SalarySetupTable({ rows, onEdit, onTogglePayrollActive }
                   </span>
                 )}
               </td>
-              <td>
+              <td data-label={t("Status")}>
                 <button
                   type="button"
                   className={`badge ${row.payroll_active ? "badge-success" : "badge-neutral"}`}
@@ -77,7 +78,7 @@ export default function SalarySetupTable({ rows, onEdit, onTogglePayrollActive }
                   {row.payroll_active ? t("Active") : t("Inactive")}
                 </button>
               </td>
-              <td style={{ whiteSpace: "nowrap" }}>
+              <td data-cell="actions" style={{ whiteSpace: "nowrap" }}>
                 <button className="btn btn-ghost btn-sm" type="button" onClick={() => onEdit(row)}>
                   <i className={`ti ${row.salary ? "ti-edit" : "ti-plus"}`} />{" "}{row.salary ? t("Edit") : t("Assign")}
                 </button>

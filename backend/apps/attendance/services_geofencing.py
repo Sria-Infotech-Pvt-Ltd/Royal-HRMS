@@ -422,11 +422,48 @@ def _validate_wfh(
     )
 
 
+# ATT-001: modes that skip the office geofence must be authorised on the server; the mode the client sends is never trusted.
+# Field and client-location punches need the attendance.punch_field permission (granted per position, per employee or via the
+# company baseline). Remote-office punches need attendance.punch_remote_office, or an employee whose own work mode
+# (User.work_mode) is Remote or Hybrid.
+FIELD_PUNCH_PERMISSION = 'attendance.punch_field'
+REMOTE_OFFICE_PUNCH_PERMISSION = 'attendance.punch_remote_office'
+_REMOTE_WORK_MODES = ('remote', 'hybrid')
+
+MODE_NOT_AUTHORISED_MESSAGE = (
+    'You are not authorised to punch in %s mode. Use Office or Work From Home, or ask HR to enable this mode for you.'
+)
+
+
+def _mode_not_authorised(employee, label: str) -> GeofenceResult:
+    logger.warning('Attendance mode %s refused for employee %s (not authorised)', label, getattr(employee, 'pk', None))
+    return GeofenceResult(
+        is_allowed=False, is_inside_geofence=None, calculated_distance=None,
+        branch=_resolve_employee_branch(employee),
+        rejection_message=MODE_NOT_AUTHORISED_MESSAGE % label,
+    )
+
+
+def _validate_field(employee, employee_lat, employee_lon, employee_accuracy=None) -> GeofenceResult:
+    from core.permissions import has_perm
+    if not has_perm(employee, FIELD_PUNCH_PERMISSION):
+        return _mode_not_authorised(employee, 'Field / Client Location')
+    return _validate_no_geofence(employee, employee_lat, employee_lon, employee_accuracy)
+
+
+def _validate_remote_office(employee, employee_lat, employee_lon, employee_accuracy=None) -> GeofenceResult:
+    from core.permissions import has_perm
+    is_remote_worker = (getattr(employee, 'work_mode', '') or '').lower() in _REMOTE_WORK_MODES
+    if not (is_remote_worker or has_perm(employee, REMOTE_OFFICE_PUNCH_PERMISSION)):
+        return _mode_not_authorised(employee, 'Remote Office')
+    return _validate_no_geofence(employee, employee_lat, employee_lon, employee_accuracy)
+
+
 # Strategy map — add a new mode here to support it
 _MODE_VALIDATORS = {
     'office':          _validate_office,
     'wfh':             _validate_wfh,
-    'field':           _validate_no_geofence,
-    'client_location': _validate_no_geofence,
-    'remote_office':   _validate_no_geofence,
+    'field':           _validate_field,
+    'client_location': _validate_field,
+    'remote_office':   _validate_remote_office,
 }

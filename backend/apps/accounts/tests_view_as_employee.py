@@ -7,7 +7,7 @@ from django.test import TestCase
 from rest_framework.test import APIClient
 from rest_framework_simplejwt.tokens import RefreshToken
 
-from apps.accounts.factories import make_role, make_user
+from apps.accounts.factories import make_role, make_user, TEST_BRANCH_NAME
 from apps.accounts.models import AuditLog, EmployeePermission, Permission
 
 ME_URL = '/api/employees/me/'
@@ -25,9 +25,9 @@ def _client_for(user, view_as=None):
 class ViewAsEmployeeTests(TestCase):
     def setUp(self):
         cache.clear()
-        self.superuser = make_user('va-admin@test.com', is_superuser=True, full_name='Admin Person')
-        self.employee = make_user('va-employee@test.com', role=make_role('va_employee'), full_name='Target Employee', employee_id='VAE001')
-        self.other = make_user('va-other@test.com', role=make_role('va_other'), full_name='Other Person', employee_id='VAE002')
+        self.superuser = make_user('va-admin@test.com', is_superuser=True, full_name='Admin Person', branch=TEST_BRANCH_NAME)
+        self.employee = make_user('va-employee@test.com', role=make_role('va_employee'), full_name='Target Employee', employee_id='VAE001', branch=TEST_BRANCH_NAME)
+        self.other = make_user('va-other@test.com', role=make_role('va_other'), full_name='Other Person', employee_id='VAE002', branch=TEST_BRANCH_NAME)
         self.permission, _ = Permission.objects.get_or_create(
             codename='employees.view_workspace', defaults={'module': 'employees', 'action': 'view_workspace'},
         )

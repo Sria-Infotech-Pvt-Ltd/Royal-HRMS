@@ -1412,6 +1412,9 @@ class EmailDesign(models.Model):
     header_style        = models.CharField(max_length=10, default='white')
     show_company_name   = models.BooleanField(default=False)
     show_header_divider = models.BooleanField(default=False)
+    # A picture across the top (replaces the logo header) and one along the bottom (replaces the footer text), made from an uploaded design.
+    banner_image = models.ImageField(upload_to=email_design_image_upload_path, null=True, blank=True)
+    footer_image = models.ImageField(upload_to=email_design_image_upload_path, null=True, blank=True)
     created_at   = models.DateTimeField(auto_now_add=True)
     updated_at   = models.DateTimeField(auto_now=True)
     updated_by   = models.ForeignKey(
@@ -1421,9 +1424,6 @@ class EmailDesign(models.Model):
                        blank=True,
                        related_name='email_design_updates',
                    )
-    # A picture across the top (replaces the logo header) and one along the bottom (replaces the footer text), made from an uploaded design.
-    banner_image = models.ImageField(upload_to=email_design_image_upload_path, null=True, blank=True)
-    footer_image = models.ImageField(upload_to=email_design_image_upload_path, null=True, blank=True)
 
     class Meta:
         db_table = 'hrms_email_design'

@@ -15,7 +15,7 @@ from rest_framework.test import APIClient
 
 import apps.accounts.tests_hire_wizard as wizard
 from apps.accounts import services_onboarding as onboarding
-from apps.accounts.factories import make_role, make_user
+from apps.accounts.factories import make_role, make_user, TEST_BRANCH_NAME
 from apps.accounts.models import Company, OnboardingEvent, PasswordResetToken, User
 from apps.accounts.services_headcount import get_headcount
 
@@ -36,8 +36,8 @@ class OnboardingTestBase(TestCase):
         self.addCleanup(build_patcher.stop)
         self.build.return_value.send.return_value = None
         role = make_role('onb_admin', permission_codenames=['employees.reset_password', 'employees.edit', 'employees.view'])
-        self.admin = make_user('onb-admin@test.com', role=role, password='TestPass123!')
-        self.hire = make_user('onb-hire@test.com', employee_id='EMPON001', password='Placeholder1!', must_change_password=True)
+        self.admin = make_user('onb-admin@test.com', role=role, password='TestPass123!', branch=TEST_BRANCH_NAME)
+        self.hire = make_user('onb-hire@test.com', employee_id='EMPON001', password='Placeholder1!', must_change_password=True, branch=TEST_BRANCH_NAME)
         self.hire.onboarding_status = User.ONBOARDING_COMPLETE
         self.hire.save(update_fields=['onboarding_status'])
         self.client = APIClient()
@@ -241,7 +241,7 @@ class CorrectEmailTests(OnboardingTestBase):
 
 class PermissionTests(OnboardingTestBase):
     def test_history_needs_account_management_permission(self):
-        plain = make_user('onb-plain@test.com', role=make_role('onb_plain'), password='TestPass123!')
+        plain = make_user('onb-plain@test.com', role=make_role('onb_plain'), password='TestPass123!', branch=TEST_BRANCH_NAME)
         client = APIClient()
         client.force_authenticate(user=plain)
         self.assertEqual(client.get(reverse('employee-onboarding-history', args=[self.hire.id])).status_code, 403)
@@ -254,11 +254,11 @@ class MigrationBackfillTests(TestCase):
 
         from django.apps import apps
 
-        user = make_user('onb-backfill@test.com', employee_id='EMPON009', must_change_password=True)
+        user = make_user('onb-backfill@test.com', employee_id='EMPON009', must_change_password=True, branch=TEST_BRANCH_NAME)
         PasswordResetToken.objects.create(
             user=user, purpose=PasswordResetToken.PURPOSE_INVITE, expires_at=timezone.now() + timedelta(hours=5),
         )
-        untouched = make_user('onb-backfill2@test.com', employee_id='EMPON010', must_change_password=True)
+        untouched = make_user('onb-backfill2@test.com', employee_id='EMPON010', must_change_password=True, branch=TEST_BRANCH_NAME)
         importlib.import_module('apps.accounts.migrations.0206_onboarding_events_activation_pending').mark_users_with_unused_invites(apps, None)
         user.refresh_from_db()
         untouched.refresh_from_db()
@@ -300,7 +300,7 @@ class EmailLogInvitationResendTests(OnboardingTestBase):
         super().setUp()
         from apps.accounts.models import EmailLog
         role = make_role('onb_log_admin', permission_codenames=['employees.reset_password', 'employees.edit', 'employees.view', 'email_logs.view', 'email_logs.resend'])
-        self.log_admin = make_user('onb-log-admin@test.com', role=role, password='TestPass123!')
+        self.log_admin = make_user('onb-log-admin@test.com', role=role, password='TestPass123!', branch=TEST_BRANCH_NAME)
         self.client.force_authenticate(user=self.log_admin)
         self.log = EmailLog.objects.create(
             recipient_email=self.hire.email, subject='Welcome', body_html='[one-time link not stored]', template_name='onboarding_invite',
@@ -335,7 +335,7 @@ class EmailLogInvitationResendTests(OnboardingTestBase):
 
     def test_it_needs_the_right_to_manage_invites_not_only_the_right_to_resend_emails(self):
         role = make_role('onb_resend_only', permission_codenames=['email_logs.view', 'email_logs.resend'])
-        self.client.force_authenticate(user=make_user('onb-resend-only@test.com', role=role, password='TestPass123!'))
+        self.client.force_authenticate(user=make_user('onb-resend-only@test.com', role=role, password='TestPass123!', branch=TEST_BRANCH_NAME))
         self._start()
         self.assertEqual(self._resend().status_code, 403)
 

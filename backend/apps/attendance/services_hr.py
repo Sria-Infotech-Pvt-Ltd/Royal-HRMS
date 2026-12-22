@@ -380,6 +380,7 @@ def get_attendance_list(filters: dict) -> list[dict]:
 def get_attendance_detail(
     record_id: str, target_date: datetime.date, employee_id_str: str,
     employee_ids: list[str] | None = None,
+    can_access=None,
 ) -> dict | None:
     """
     Return full detail with punch list for one employee on a date.
@@ -387,6 +388,10 @@ def get_attendance_detail(
     employee_ids: when provided (a manager's direct reports), the record's
     employee must be in this set or None is returned (same as not-found) —
     prevents a manager from looking up an arbitrary employee's record by ID.
+
+    can_access: optional callable(employee) -> bool; when it returns False the
+    result is None (same as not-found). The view passes the single-record
+    branch/manager gate so HR in one branch cannot read another branch's record.
     """
     try:
         if record_id:
@@ -400,6 +405,8 @@ def get_attendance_detail(
         return None
 
     if employee_ids is not None and str(record.employee_id) not in {str(i) for i in employee_ids}:
+        return None
+    if can_access is not None and not can_access(record.employee):
         return None
 
     punches = (

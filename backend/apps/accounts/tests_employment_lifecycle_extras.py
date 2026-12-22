@@ -13,7 +13,7 @@ from django.urls import reverse
 from django.utils import timezone
 from rest_framework.test import APIClient
 
-from apps.accounts.factories import make_role, make_user
+from apps.accounts.factories import make_role, make_user, TEST_BRANCH_NAME
 from apps.accounts.models import OrgUnit, Position, User
 from apps.accounts.models_actions import ActionType, EmploymentAction
 from apps.accounts.services_placement import assign_position
@@ -28,7 +28,7 @@ class ScheduledActionApplyTests(TestCase):
     def setUp(self):
         self.unit = OrgUnit.objects.create(name='Ops')
         self.position_a = Position.objects.create(org_unit=self.unit, title='Ops Exec', grade='L1')
-        self.employee = make_user('scheduledemp@test.com', password='TestPass123!')
+        self.employee = make_user('scheduledemp@test.com', password='TestPass123!', branch=TEST_BRANCH_NAME)
         self.employee.employment_status = User.EMPLOYMENT_STATUS_PROBATION
         self.employee.save(update_fields=['employment_status'])
         assign_position(self.employee, self.position_a, effective_from=timezone.localdate() - timedelta(days=60))
@@ -85,7 +85,7 @@ class ScheduledActionApplyTests(TestCase):
         )
 
         other_position = Position.objects.create(org_unit=self.unit, title='Ops Exec 2', grade='L1')
-        other_employee = make_user('scheduledemp2@test.com', password='TestPass123!')
+        other_employee = make_user('scheduledemp2@test.com', password='TestPass123!', branch=TEST_BRANCH_NAME)
         other_employee.employment_status = User.EMPLOYMENT_STATUS_PROBATION
         other_employee.save(update_fields=['employment_status'])
         assign_position(other_employee, other_position, effective_from=timezone.localdate() - timedelta(days=60))
@@ -122,8 +122,8 @@ class AsOfAndTimelineViewTests(TestCase):
         self.position_b = Position.objects.create(org_unit=self.unit, title='Senior Analyst', grade='L2')
 
         self.hr_role = make_role('hr_lifecycle_test', permission_codenames=['employees.view'])
-        self.hr_user = make_user('hr-lifecycle@test.com', role=self.hr_role, password='TestPass123!')
-        self.employee = make_user('lifecycleemp@test.com', password='TestPass123!', full_name='Lifecycle Employee')
+        self.hr_user = make_user('hr-lifecycle@test.com', role=self.hr_role, password='TestPass123!', branch=TEST_BRANCH_NAME)
+        self.employee = make_user('lifecycleemp@test.com', password='TestPass123!', full_name='Lifecycle Employee', branch=TEST_BRANCH_NAME)
         self.employee.employee_id = 'EMP88001'
         self.employee.save(update_fields=['employee_id'])
 

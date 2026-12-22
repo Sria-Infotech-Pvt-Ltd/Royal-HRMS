@@ -3,6 +3,7 @@
 import { useT } from "@/hooks/useI18n";
 import { formatPayAmount } from "@/lib/formatMoney";
 import type { EligibleEmployee } from "@/types/payroll";
+import "./payrollTable.css";
 
 interface Props {
   employees: EligibleEmployee[];
@@ -19,7 +20,7 @@ export default function PayrollEmployeesTable({ employees, selection }: Props) {
   const t = useT();
   return (
     <div className="table-wrap" style={{ maxHeight: 460, overflowY: "auto" }}>
-      <table style={{ fontVariantNumeric: "tabular-nums" }}>
+      <table className="pr-cards" style={{ fontVariantNumeric: "tabular-nums" }}>
         <thead style={{ position: "sticky", top: 0, zIndex: 1 }}>
           <tr>
             {selection && (
@@ -43,7 +44,7 @@ export default function PayrollEmployeesTable({ employees, selection }: Props) {
                 style={{ cursor: selection ? "pointer" : "default", opacity: isSelected ? 1 : 0.55 }}
               >
                 {selection && (
-                  <td onClick={event => event.stopPropagation()}>
+                  <td data-cell="select" onClick={event => event.stopPropagation()}>
                     <input
                       type="checkbox"
                       checked={isSelected}
@@ -52,16 +53,16 @@ export default function PayrollEmployeesTable({ employees, selection }: Props) {
                     />
                   </td>
                 )}
-                <td>
+                <td data-cell="name">
                   <div style={{ fontWeight: 600, fontSize: 13 }}>{employee.full_name}</div>
                   <div style={{ fontSize: 11, color: "var(--on-variant)" }}>{employee.employee_id}</div>
                 </td>
-                <td style={{ fontSize: 13 }}>
+                <td data-label={t("Department")} style={{ fontSize: 13 }}>
                   {employee.department || "—"}
                   {employee.designation && <div style={{ fontSize: 11, color: "var(--on-variant)" }}>{employee.designation}</div>}
                 </td>
-                <td style={{ fontSize: 13 }}>{employee.branch || "—"}</td>
-                <td style={{ textAlign: "right", fontWeight: 600 }}>{employee.annual_ctc ? formatPayAmount(employee.annual_ctc) : "—"}</td>
+                <td data-label={t("Company Code")} style={{ fontSize: 13 }}>{employee.branch || "—"}</td>
+                <td data-label={t("Annual CTC")} style={{ textAlign: "right", fontWeight: 600 }}>{employee.annual_ctc ? formatPayAmount(employee.annual_ctc) : "—"}</td>
               </tr>
             );
           })}

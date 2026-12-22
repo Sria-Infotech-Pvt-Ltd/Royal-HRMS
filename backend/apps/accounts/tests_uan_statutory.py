@@ -6,7 +6,7 @@ from django.test import TestCase
 from django.urls import reverse
 from rest_framework.test import APIClient
 
-from apps.accounts.factories import make_role, make_user
+from apps.accounts.factories import make_role, make_user, TEST_BRANCH_NAME
 from apps.accounts.models import AuditLog, EmployeeProfile, HireAction, OrgUnit, Position
 
 FULL_UAN = '123456789012'
@@ -15,7 +15,7 @@ FULL_UAN = '123456789012'
 class HireDraftUanTests(TestCase):
     def setUp(self):
         role = make_role('hr_uan_hire_test', permission_codenames=['employees.create'])
-        self.hr_user = make_user('hr-uan-hire@test.com', role=role)
+        self.hr_user = make_user('hr-uan-hire@test.com', role=role, branch=TEST_BRANCH_NAME)
         unit = OrgUnit.objects.create(name='Engineering')
         position = Position.objects.create(org_unit=unit, title='Software Engineer', grade='L2')
         self.action = HireAction.objects.create(
@@ -49,8 +49,8 @@ class EmployeeUanTests(TestCase):
     def setUp(self):
         cache.clear()
         role = make_role('hr_uan_emp_test', permission_codenames=['employees.edit', 'employees.view', 'employees.view_sensitive'])
-        self.hr_user = make_user('hr-uan-emp@test.com', role=role)
-        self.employee = make_user('uan.employee@test.com', employee_id='EMPUAN0001')
+        self.hr_user = make_user('hr-uan-emp@test.com', role=role, branch=TEST_BRANCH_NAME)
+        self.employee = make_user('uan.employee@test.com', employee_id='EMPUAN0001', branch=TEST_BRANCH_NAME)
         EmployeeProfile.objects.create(user=self.employee, uan_number=FULL_UAN)
         self.client = APIClient()
         self.client.force_authenticate(user=self.hr_user)
@@ -93,7 +93,7 @@ class WipedStatutoryIdsReportTests(TestCase):
     def _hired(self, email, code, draft_data, profile_uan='', profile_esi=''):
         unit = OrgUnit.objects.get_or_create(name='Engineering')[0]
         position = Position.objects.create(org_unit=unit, title=f'Engineer {code}', grade='L2')
-        employee = make_user(email, employee_id=code)
+        employee = make_user(email, employee_id=code, branch=TEST_BRANCH_NAME)
         EmployeeProfile.objects.create(user=employee, uan_number=profile_uan, esi_number=profile_esi)
         HireAction.objects.create(
             reason=HireAction.REASON_NEW_POSITION, effective_from=datetime.date.today(), position=position,

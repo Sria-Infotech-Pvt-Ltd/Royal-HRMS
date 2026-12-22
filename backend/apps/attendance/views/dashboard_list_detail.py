@@ -137,6 +137,7 @@ class HRAttendanceDetailView(APIView):
             target_date=target_date,
             employee_id_str=employee_id_str,
             employee_ids=_manager_scope_employee_ids(request.user),
+            can_access=lambda employee: _manager_can_access_employee(request.user, employee),
         )
         if not detail:
             return error('Attendance record not found.', http_status=404)

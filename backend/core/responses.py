@@ -26,6 +26,20 @@ def error(
     )
 
 
+def validation_message(exc: Exception) -> str:
+    """The plain message of a caught validation error. str() of a DRF ValidationError is the repr of its detail list
+    ("[ErrorDetail(string='...', code='invalid')]"), which must never reach a user (UX-1)."""
+    detail = getattr(exc, 'detail', None)
+    if detail is None:
+        return str(exc)
+    while isinstance(detail, (list, tuple, dict)):
+        if isinstance(detail, dict):
+            detail = next(iter(detail.values()), '')
+        else:
+            detail = detail[0] if detail else ''
+    return str(detail)
+
+
 def first_error(serializer_errors: dict) -> str:
     """Return the first human-readable message from a DRF serializer errors dict.
 

@@ -16,7 +16,7 @@ from django.test import TestCase, override_settings
 from django.urls import reverse
 from rest_framework.test import APIClient
 
-from apps.accounts.factories import make_role, make_user
+from apps.accounts.factories import make_role, make_user, TEST_BRANCH_NAME
 from apps.accounts.models import ExternalAPIKey
 from apps.hrms.models import ProjectAssignment, ProjectAssignmentEvent, ProjectSyncLog
 from apps.hrms.services_project_sync import ProjectSyncError, reconcile_all_employees
@@ -273,14 +273,14 @@ class SyncLogAndAlertTests(PushTestCase):
         alert.assert_called_once_with('EMP99999')
 
     def test_known_employee_is_matched(self):
-        make_user('known@test.com', role=make_role('known_role'), employee_id='EMP00050')
+        make_user('known@test.com', role=make_role('known_role'), employee_id='EMP00050', branch=TEST_BRANCH_NAME)
         resp = self.push('EMP00050', [_row(1)])
         self.assertTrue(resp.data['data']['is_matched'])
         self.assertEqual(ProjectSyncLog.objects.get(employee_code='EMP00050').status, 'success')
 
     def test_admins_are_notified_about_unmatched_employee_once_a_day(self):
         from apps.notifications.models import Notification
-        admin = make_user('padmin@test.com', role=make_role('padmin_role', permission_codenames=['settings.edit']))
+        admin = make_user('padmin@test.com', role=make_role('padmin_role', permission_codenames=['settings.edit']), branch=TEST_BRANCH_NAME)
         self.push('EMP99998', [_row(1)])
         self.push('EMP99998', [_row(1)])
         notifications = Notification.objects.filter(user=admin, notification_type='project_sync_alert')
@@ -358,11 +358,11 @@ class WorkStatusPermissionTests(PushTestCase):
     def setUp(self):
         super().setUp()
         plain = make_role('ws_plain')
-        self.manager = make_user('ws-mgr@test.com', role=make_role('ws_mgr', can_manage_team=True), employee_id='EMP00020')
-        self.employee = make_user('ws-emp@test.com', role=plain, employee_id='EMP00021', reporting_manager=self.manager)
-        self.stranger = make_user('ws-str@test.com', role=plain, employee_id='EMP00022')
-        self.other_manager = make_user('ws-mgr2@test.com', role=make_role('ws_mgr2', can_manage_team=True), employee_id='EMP00023')
-        self.hr = make_user('ws-hr@test.com', role=make_role('ws_hr', permission_codenames=['employees.view']), employee_id='EMP00024')
+        self.manager = make_user('ws-mgr@test.com', role=make_role('ws_mgr', can_manage_team=True), employee_id='EMP00020', branch=TEST_BRANCH_NAME)
+        self.employee = make_user('ws-emp@test.com', role=plain, employee_id='EMP00021', reporting_manager=self.manager, branch=TEST_BRANCH_NAME)
+        self.stranger = make_user('ws-str@test.com', role=plain, employee_id='EMP00022', branch=TEST_BRANCH_NAME)
+        self.other_manager = make_user('ws-mgr2@test.com', role=make_role('ws_mgr2', can_manage_team=True), employee_id='EMP00023', branch=TEST_BRANCH_NAME)
+        self.hr = make_user('ws-hr@test.com', role=make_role('ws_hr', permission_codenames=['employees.view']), employee_id='EMP00024', branch=TEST_BRANCH_NAME)
         self.push('EMP00021', [_row(1, assignment_start_date='2026-01-01', assignment_end_date='2026-03-01',
                                     assignment_status='completed', assignment_status_display='Completed'),
                                _row(2, project_id=99, project_name='Current One', assignment_start_date='2026-04-01',
@@ -456,7 +456,7 @@ class ProjectSyncStatusTests(PushTestCase):
         return client.get(reverse('project-sync-status'))
 
     def test_admin_sees_health_failures_and_unmatched_ids(self):
-        admin = make_user('sync-admin@test.com', role=make_role('sync_admin', permission_codenames=['settings.view']))
+        admin = make_user('sync-admin@test.com', role=make_role('sync_admin', permission_codenames=['settings.view']), branch=TEST_BRANCH_NAME)
         self.push('EMP99997', [_row(1)])
         self.client.post(self.url, {'projects': []}, format='json', HTTP_X_API_KEY=RAW_KEY)
         data = self.get(admin).data['data']
@@ -466,7 +466,7 @@ class ProjectSyncStatusTests(PushTestCase):
         self.assertGreaterEqual(data['logs']['count'], 2)
 
     def test_non_admin_is_forbidden(self):
-        employee = make_user('sync-emp@test.com', role=make_role('sync_plain'))
+        employee = make_user('sync-emp@test.com', role=make_role('sync_plain'), branch=TEST_BRANCH_NAME)
         self.assertEqual(self.get(employee).status_code, 403)
 
 
@@ -475,8 +475,8 @@ class EmployeeProjectsDashboardTests(TestCase):
         cache.clear()
         self.queued_pulls = _block_real_task_queue(self)
         role = make_role('project_dash_role')
-        self.employee = make_user('proj1@test.com', role=role, employee_id='EMP00010')
-        self.other = make_user('proj2@test.com', role=role, employee_id='EMP00011')
+        self.employee = make_user('proj1@test.com', role=role, employee_id='EMP00010', branch=TEST_BRANCH_NAME)
+        self.other = make_user('proj2@test.com', role=role, employee_id='EMP00011', branch=TEST_BRANCH_NAME)
         self.client = APIClient()
         self.client.force_authenticate(self.employee)
         self.url = '/api/dashboard/employee/projects/'

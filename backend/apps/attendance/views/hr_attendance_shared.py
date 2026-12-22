@@ -6,7 +6,7 @@ Views: validate input → call service → return response.
 """
 from __future__ import annotations
 
-from core.access import can_manage_team
+from core.access import can_manage_team, employee_in_scope
 import datetime
 import logging
 
@@ -98,16 +98,20 @@ def _manager_scope_employee_ids(user) -> list[str] | None:
 
 def _manager_can_access_employee(user, employee) -> bool:
     """
-    Single-record gate for manager-scoped users: True when this user is not
-    manager-scoped (HR/system_admin, no restriction) or when `employee` is
-    one of their own direct reports. Used by views that act on one specific
-    employee/record rather than a filtered list, where a queryset filter
-    can't apply.
+    Single-record gate. Unrestricted users (settings.edit, as in _branch_scope)
+    pass; a manager-scoped user passes only for their own direct reports; any
+    other user (HR with attendance permissions) passes only for employees in
+    their own branch, via core.access.employee_in_scope. Used by views that act
+    on one specific employee/record rather than a filtered list, where a
+    queryset filter can't apply. The branch check is what stops HR in branch A
+    reading or editing branch B's attendance by changing the employee id (ATT-002).
     """
-    employee_ids = _manager_scope_employee_ids(user)
-    if employee_ids is None:
+    if _is_unrestricted(user):
         return True
-    return str(employee.pk) in {str(i) for i in employee_ids}
+    employee_ids = _manager_scope_employee_ids(user)
+    if employee_ids is not None:
+        return str(employee.pk) in {str(i) for i in employee_ids}
+    return employee_in_scope(user, employee)
 
 
 def _get_policy_or_error(policy_id):
