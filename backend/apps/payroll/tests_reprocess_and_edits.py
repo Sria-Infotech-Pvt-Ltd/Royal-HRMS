@@ -144,6 +144,23 @@ class LopEditTests(Fixture):
                                identity_snapshot={'salary_days_basis': 'calendar_days', 'salary_days': 30})
         self.assertEqual(esi_employee_share(slip, statutory), D('0'))
 
+    def test_pt_follows_the_earned_gross_not_the_monthly_rate(self):
+        # Wage register: =IF(earned gross > 12,000, 200, 0). 15,000 a month is charged;
+        # with 10 LOP days the salary earned falls under 12,000 and PT is 0.
+        StatutoryConfig.objects.filter(state=self.state).update(pt_applicable=True, pt_slabs=[
+            {'min': 0, 'max': 11999, 'amount': 0}, {'min': 12000, 'max': None, 'amount': 200}])
+        cycle = self.run_cycle(ctc='180000')
+        p = self.payslip(cycle, self.emp_a)
+        self.assertGreaterEqual(p.earned_gross, D('12000'))
+        self.assertEqual(p.pt_deduction, D('200'))
+
+        self.set_lop(cycle, self.emp_a, 10)
+        p = self.payslip(cycle, self.emp_a)
+        self.assertGreaterEqual(self.components(p), D('12000'))      # the monthly rate is still over 12,000
+        self.assertLess(p.earned_gross, D('12000'))
+        self.assertEqual(p.pt_deduction, D('0'))
+        self.assertEqual(p.net_pay, p.gross_earnings - p.total_deductions)
+
     def test_pf_pt_lwf_unchanged_by_lop_edit(self):
         cycle = self.run_cycle()
         slip = self.payslip(cycle, self.emp_a)

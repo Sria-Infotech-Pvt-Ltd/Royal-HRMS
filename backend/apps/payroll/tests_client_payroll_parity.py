@@ -448,12 +448,14 @@ class ITTeamScenarioTests(ParityFixture):
         self.attendance(e, *NOV, statuses={d: 'absent' for d in (NOV[0] + datetime.timedelta(days=i) for i in range(30))
                                            if d.weekday() != 6})
         cycle = self.process(NOV, self.it_branch)
-        why = (DEFECT, 'Nothing earned, but PF (full Basic) and PT (full gross) are still deducted: negative net pay')
+        why = (DEFECT, 'Nothing earned, but PF (full Basic) is still deducted: negative net pay')
         p, r = self.outcome('SC-IT-ABS', 'Full-month absence', e, cycle, 0,
-                            overrides={'PF Employee': why, 'PF Employer': why, 'Professional Tax': why,
+                            overrides={'PF Employee': why, 'PF Employer': why,
                                        'Net Pay': why, 'Total Deductions (excl. LOP)': why, 'Final Payable': why})
-        self.assertEqual((p.lop_days, p.lop_deduction, p.net_pay), (D('25.0'), D('26667.00'), D('-1880.00')))
-        self.assertEqual(r['Net Pay'], (DEFECT, D('-1880.00')))
+        self.assertEqual((p.lop_days, p.lop_deduction, p.pt_deduction, p.net_pay),
+                         (D('25.0'), D('26667.00'), D('0.00'), D('-1680.00')))
+        self.assertEqual(r['Professional Tax'][0], MATCH)        # PT on the earned gross (nothing earned)
+        self.assertEqual(r['Net Pay'], (DEFECT, D('-1680.00')))
 
     def test_advance_recovery(self):
         e = self.it_employee('SC-IT-ADV')
@@ -581,12 +583,12 @@ class InternalScenarioTests(ParityFixture):
         cycle = self.process(SEP, self.int_branch)
         policy = (CONFIG, 'Fixed-30 deducts only the 26 absent working days, so the 4 Sundays are still paid; the '
                           'sheet pays 0 days. Needs a policy decision (weekly offs around absence / sandwich rule)')
-        pt = (DEFECT, 'PT is charged on the full monthly gross (15,000), not the 2,000 actually earned')
         p, r = self.outcome('SC-INT-ABS', 'Full-month absence', e, cycle, 0, comps=INT_GRADE_B,
-                            overrides={'*': policy, 'Professional Tax': pt})
+                            overrides={'*': policy})
+        # PT on the 2,000 actually earned, not the 15,000 monthly gross.
         self.assertEqual((p.lop_days, p.lop_deduction, p.pt_deduction, p.net_pay),
-                         (D('26.0'), D('13000.00'), D('200.00'), D('1800.00')))
-        self.assertEqual(r['Professional Tax'][0], DEFECT)
+                         (D('26.0'), D('13000.00'), D('0.00'), D('2000.00')))
+        self.assertEqual(r['Professional Tax'][0], MATCH)
 
     def test_calendar_day_basis_versus_the_30_day_sheet(self):
         e = self.int_employee('SC-INT-CAL')

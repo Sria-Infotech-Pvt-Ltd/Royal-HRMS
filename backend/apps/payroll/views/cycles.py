@@ -255,7 +255,10 @@ def _compute_employee_payslip(
 
     # PT
     pt_on = statutory and getattr(salary_config, 'pt_applicable', None) is not False
-    pt = Decimal(str(statutory.compute_pt(gross))) if pt_on else Decimal('0')
+    # PT on the salary earned for the month (after LOP / days not employed), as the
+    # wage register does (=IF(earned gross > 12,000, 200, 0)), not on the full monthly rate.
+    pt_gross = sum((r['earned'] for r in rows), Decimal('0'))
+    pt = Decimal(str(statutory.compute_pt(pt_gross))) if pt_on else Decimal('0')
 
     # LWF — only charged in the state's configured due cycle(s); see _lwf_due_this_cycle().
     lwf_due = _lwf_due_this_cycle(statutory, cycle_month)
