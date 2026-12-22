@@ -186,6 +186,17 @@ export interface PayslipDayBreakdown {
   /** Attendance counts saved at processing; null on payslips computed before they were saved. */
   attendance: Record<"present" | "late" | "half_day" | "absent" | "weekly_off" | "holiday" | "on_leave"
     | "incomplete" | "no_record", number> & { paid_leave: string } | null;
+  /** Mid-month salary revision: each revision's days and monthly salary; null / absent otherwise. */
+  salary_split?: SalarySplitPart[] | null;
+}
+
+export interface SalarySplitPart {
+  from: string;
+  to: string;
+  days: number;
+  annual_ctc: string;
+  monthly_ctc: string;
+  monthly_gross: string;
 }
 
 interface DaysSource {

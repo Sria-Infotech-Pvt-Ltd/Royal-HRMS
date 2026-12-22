@@ -1085,7 +1085,9 @@ class SalaryDaysBasisTests(SalaryFixtureMixin, TestCase):
         self.assertFalse(EmployeePayslip.objects.filter(cycle=feb).exclude(employee=emp_c).exists())
 
     def test_lop_edit_uses_the_basis_saved_with_the_payslip(self):
-        self.assign(self.emp_b, ctc='180000', effective='2026-01-02')            # 14,000 gross: ESI applies
+        # Same date: replaces the setUp salary for the whole month (a later date would now
+        # split January between the two salaries — tests_mid_month_revision).
+        self.assign(self.emp_b, ctc='180000', effective='2026-01-01')            # 14,000 gross: ESI applies
         self.basis(BranchPayrollConfig.SALARY_DAYS_CALENDAR)
         start, end = datetime.date(2026, 1, 1), datetime.date(2026, 1, 31)
         self.attendance(self.emp_b, start, end)

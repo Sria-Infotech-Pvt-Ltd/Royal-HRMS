@@ -198,6 +198,85 @@ def applicable_configs(employee_ids, on_or_before) -> dict:
     return out
 
 
+def revision_segments(revisions: list[EmployeeSalaryConfig], start, end) -> list:
+    """
+    [(revision, from, to), ...] — the revisions in force during start..end, in date
+    order, by the same rule as _applicable. One segment when nothing changes inside
+    the period; more when a revision starts after `start` (a mid-month increment).
+    The last segment's revision is always _applicable(revisions, end). Days before
+    the first revision in force belong to the first segment (as before, a joiner's
+    days outside employment are handled as not-employed days, not here).
+    """
+    from datetime import timedelta
+    last = _applicable(revisions, end)
+    if last is None:
+        return []
+    starts = sorted({start} | {r.effective_from for r in revisions if start < r.effective_from <= end})
+    segments = []
+    for i, day in enumerate(starts):
+        cfg = _applicable(revisions, day)
+        seg_end = starts[i + 1] - timedelta(days=1) if i + 1 < len(starts) else end
+        if segments and segments[-1][0] is None:          # days before the first revision join it
+            segments[-1] = (cfg, segments[-1][1], seg_end)
+        elif segments and (cfg is None or segments[-1][0].pk == cfg.pk):
+            segments[-1] = (segments[-1][0], segments[-1][1], seg_end)
+        else:
+            segments.append((cfg, day, seg_end))
+    if segments and segments[-1][0] is None:        # defensive: never expected (last is in force)
+        segments[-1] = (last, segments[-1][1], segments[-1][2])
+    return segments
+
+
+def applicable_segments(employee_ids, start, end) -> dict:
+    """{employee_id: revision_segments(...)} for a cycle start..end (components prefetched)."""
+    by_employee: dict = {}
+    for cfg in (
+        EmployeeSalaryConfig.objects
+        .filter(employee_id__in=employee_ids)
+        .select_related('salary_structure', 'template_structure')
+        .prefetch_related('components')
+        .order_by('created_at')
+    ):
+        by_employee.setdefault(cfg.employee_id, []).append(cfg)
+    return {employee_id: revision_segments(revisions, start, end) for employee_id, revisions in by_employee.items()}
+
+
+def blend_specs(parts) -> list[ComponentSpec]:
+    """
+    Mid-month salary revision: one set of monthly components that pays each revision
+    for its share of the month. parts = [(specs, monthly_ctc, weight), ...] with the
+    weights adding up to 1 (days under that revision / month days), latest revision
+    last. Each component = sum of (its monthly amount under a revision x weight),
+    as a fixed monthly amount; LOP, proration, PF, ESI and PT then work on these
+    amounts exactly as for any month. A component in only one revision counts for
+    that revision's days only. Name, type, role and "prorate" come from the latest
+    revision that has the component.
+    """
+    merged: dict = {}
+    order: list = []
+    for specs, monthly_ctc, weight in parts:
+        calculate(specs, monthly_ctc)
+        for s in specs:
+            if not s.is_enabled:
+                continue
+            named = s.role in _NAMED_ROLES and not s.is_deduction
+            key = ('role', s.role) if named else (s.component_type == SalaryComponent.TYPE_DEDUCTION, s.name)
+            amount = s.amount * weight
+            if key in merged:
+                prev = merged[key]
+                merged[key] = ComponentSpec(
+                    name=s.name, component_type=s.component_type, calculation_type=SalaryComponent.CALC_FIXED,
+                    role=s.role, value=prev.value + amount, order=s.order, is_taxable=s.is_taxable,
+                    is_enabled=True, prorate=s.prorate, source_component_id=s.source_component_id)
+            else:
+                order.append(key)
+                merged[key] = ComponentSpec(
+                    name=s.name, component_type=s.component_type, calculation_type=SalaryComponent.CALC_FIXED,
+                    role=s.role, value=amount, order=s.order, is_taxable=s.is_taxable,
+                    is_enabled=True, prorate=s.prorate, source_component_id=s.source_component_id)
+    return [merged[k] for k in order]
+
+
 def specs_for_revision(config: EmployeeSalaryConfig, employee, *, branch_config=_UNSET, default_structure=_UNSET,
                        structure_specs=None):
     """(specs, structure used) — the revision's own components, else the live structure (older revisions)."""

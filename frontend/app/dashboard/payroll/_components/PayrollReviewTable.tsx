@@ -17,6 +17,11 @@ const num = (v: unknown) => {
 export const inr = (v: unknown) =>
   `₹${num(v).toLocaleString("en-IN", { minimumFractionDigits: 0, maximumFractionDigits: 2 })}`;
 const days = (v: unknown) => num(v).toLocaleString("en-IN", { maximumFractionDigits: 2 });
+/** "2026-11-16" → "16 Nov". */
+const fmtDay = (iso: string) => {
+  const t = new Date(`${iso}T00:00:00`);
+  return Number.isNaN(t.getTime()) ? iso : t.toLocaleDateString("en-IN", { day: "2-digit", month: "short" });
+};
 
 type Group = "days" | "salary" | "deductions" | "employer" | "ctc";
 const GROUPS: { key: Group; label: string }[] = [
@@ -128,6 +133,16 @@ export function PayslipReviewDetail({ p }: { p: EmployeePayslip }) {
             ? "Component-wise earned salary: each component × pay days ÷ month days (no separate LOP deduction)."
             : "Components at their monthly value; LOP is shown as a deduction."}
         </div>
+        {d?.salary_split && d.salary_split.length > 1 && (
+          <div style={{ fontSize: 11, color: "var(--warning, #b7791f)", marginTop: 6 }}>
+            Salary revised this month — monthly amounts above combine both salaries by days:
+            {d.salary_split.map(s => (
+              <div key={s.from}>
+                {fmtDay(s.from)} – {fmtDay(s.to)}: {s.days} days at {inr(s.monthly_gross)}/month
+              </div>
+            ))}
+          </div>
+        )}
       </Section>
 
       <Section title="Deductions">

@@ -98,4 +98,17 @@ describe("Payroll Run review — Phase 2", () => {
     expect(detail).toContain("Entered in Payroll Days (Excel import)");
     expect(detail).toContain("attendance LOP was 3");
   });
+
+  it("explains a mid-month salary revision", () => {
+    const p = slip();
+    const split = [
+      { from: "2026-11-01", to: "2026-11-15", days: 15, annual_ctc: "240000", monthly_ctc: "20000.00", monthly_gross: "20000.00" },
+      { from: "2026-11-16", to: "2026-11-30", days: 15, annual_ctc: "300000", monthly_ctc: "25000.00", monthly_gross: "25000.00" },
+    ];
+    const html = renderToStaticMarkup(<PayslipReviewDetail p={{ ...p, day_breakdown: { ...p.day_breakdown!, salary_split: split } }} />);
+    expect(html).toContain("Salary revised this month");
+    expect(html).toContain("15 days at ₹20,000/month");
+    expect(html).toContain("15 days at ₹25,000/month");
+    expect(renderToStaticMarkup(<PayslipReviewDetail p={p} />)).not.toContain("Salary revised this month");
+  });
 });

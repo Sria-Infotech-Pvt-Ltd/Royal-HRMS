@@ -43,7 +43,8 @@ from apps.payroll.services_payroll_approval import (
 )
 from apps.payroll import services_earned_salary as earned_salary
 from apps.payroll.services_salary_components import (
-    applicable_configs, calculate, resolve_template_structure, specs_for_revision, specs_from_structure,
+    applicable_configs, applicable_segments, blend_specs, calculate, resolve_template_structure, specs_for_revision,
+    specs_from_structure,
 )
 
 logger = logging.getLogger(__name__)
@@ -857,6 +858,9 @@ def _run_payroll_processing(cycle: PayrollCycle, selected_employee_codes=None) -
     # By effective date, so a future-dated revision doesn't leave the months
     # before it without a salary (see services_salary_components._applicable).
     salary_config_by_employee = applicable_configs(employee_ids, cycle.cycle_end)
+    # A revision starting inside the cycle (mid-month increment): each revision is
+    # paid for its own days (mid_month_components).
+    segments_by_employee = applicable_segments(employee_ids, cycle.cycle_start, cycle.cycle_end)
 
     # ── Bulk fetch: every branch referenced by these employees ─────────────
     # (was: Branch.objects.filter(branch_name=employee.branch).first() inside the loop)
@@ -941,6 +945,14 @@ def _run_payroll_processing(cycle: PayrollCycle, selected_employee_codes=None) -
         if components is None:
             skipped.append(f'{employee.full_name} (no structure)')
             continue
+        salary_split = None
+        segments = segments_by_employee.get(employee.id) or []
+        if len(segments) > 1 and segments[-1][0].pk == salary_config.pk:
+            components, salary_split = mid_month_components(
+                segments, employee, branch_config, default_structure, _components_for)
+            if components is None:
+                skipped.append(f'{employee.full_name} (no structure for an earlier salary revision this month)')
+                continue
         statutory = _statutory_for(branch_obj.state) if branch_obj else None
         adjustments = adjustments_by_employee.get(employee.id, [])
 
@@ -948,6 +960,8 @@ def _run_payroll_processing(cycle: PayrollCycle, selected_employee_codes=None) -
         emp_working_days, emp_lop = d['working_days'], d['lop_days']
         days_basis, salary_days = d['salary_days_basis'], d['salary_days']
         not_employed_days, rule_snapshot = d['not_employed_days'], d['snapshot']
+        if salary_split:
+            rule_snapshot['salary_split'] = salary_split
         # HR's payroll-days override replaces the calculated LOP (attendance, leave
         # and late marks) — never added to it. Kept through Recompute.
         override = overrides.get(employee.id)
@@ -1050,6 +1064,38 @@ def _run_payroll_processing(cycle: PayrollCycle, selected_employee_codes=None) -
 
 
 _NON_WORKING_STATUSES = frozenset({AttendanceRecord.STATUS_WEEKLY_OFF, AttendanceRecord.STATUS_HOLIDAY})
+
+
+def mid_month_components(segments, employee, branch_config, default_structure, structure_specs):
+    """
+    (components, split) for a cycle with more than one salary revision in force
+    (revision_segments): each revision's monthly components x its days / the month's
+    days, added up per component (blend_specs). Days are calendar days, less the
+    branch's non-payable weekdays when it has any (Calendar days basis). Everything
+    after this (LOP, proration, PF, ESI, PT) works on these amounts as for any month.
+    split: what each revision paid, saved with the payslip. (None, None) when an
+    earlier revision has no salary structure.
+    """
+    excluded = excluded_weekdays(branch_config)
+    days = [payable_days(start, end, excluded) for _cfg, start, end in segments]
+    total = sum(days)
+    if not total:                                   # every day non-payable: nothing to split by
+        days = [(end - start).days + 1 for _cfg, start, end in segments]
+        total = sum(days)
+    parts, split = [], []
+    for (cfg, start, end), n in zip(segments, days):
+        specs, _structure = specs_for_revision(cfg, employee, branch_config=branch_config,
+                                               default_structure=default_structure, structure_specs=structure_specs)
+        if specs is None:
+            return None, None
+        weight = Decimal(n) / Decimal(total)
+        parts.append((specs, cfg.monthly_ctc, weight))
+        split.append({'revision_id': str(cfg.pk), 'from': start.isoformat(), 'to': end.isoformat(), 'days': n,
+                      'annual_ctc': str(cfg.annual_ctc), 'monthly_ctc': str(paise(cfg.monthly_ctc))})
+    blended = blend_specs(parts)
+    for (specs, _ctc, _w), row in zip(parts, split):
+        row['monthly_gross'] = str(paise(calculate(specs, _ctc).gross))
+    return blended, split
 
 
 def excluded_weekdays(branch_config) -> frozenset:
@@ -1182,6 +1228,8 @@ def payslip_day_breakdown(payslip) -> dict:
         # attendance / manual / import (payroll-days override); LOP calculated from attendance.
         'lop_source': snap.get('lop_source') or 'attendance',
         'attendance_lop_days': _days(snap['attendance_lop_total']) if snap.get('attendance_lop_total') else None,
+        # Mid-month salary revision: each revision's days and monthly salary (None otherwise).
+        'salary_split': snap.get('salary_split'),
     }
 
 
