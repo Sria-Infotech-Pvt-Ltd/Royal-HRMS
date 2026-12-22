@@ -7922,3 +7922,5 @@ Still open: legal review of consent v3 wording; security sign-off for head-turn-
 ## Onboarding Approvals: "Open profile" opens the HR record (2026-12-22)
 - For approved rows the button now links to `/dashboard/employees?open=<id>` (the full-record drawer). `/dashboard/employees/<id>` redirects to the read-only "Me" workspace, which is not the HR record.
 - `npm run build` passes.
+
+- 2026-12-22: Attendance Corrections, Invalid punches, Unpunches, Weekly off (assignment and patterns) and OT records tables show as labelled cards at 640px and below (attendanceTable.css, class att-cards). Attendance Settings tab not checked.

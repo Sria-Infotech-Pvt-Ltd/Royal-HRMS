@@ -1,5 +1,6 @@
 "use client";
 
+import "./attendanceTable.css";
 import { useCallback, useEffect, useState } from "react";
 import { useT } from "@/hooks/useI18n";
 import { tr } from "@/lib/i18n/tr";
@@ -196,7 +197,7 @@ export default function WeeklyOffPatternsCard() {
           <div style={{ fontSize: 13, color: "var(--on-variant)" }}>{t("No patterns created yet.")}</div>
         ) : (
           <div className="table-wrap">
-            <table>
+            <table className="att-cards">
               <thead>
                 <tr>
                   <th>{t("Pattern")}</th>
@@ -215,18 +216,18 @@ export default function WeeklyOffPatternsCard() {
                       : undefined;
                   return (
                     <tr key={p.id}>
-                      <td>
+                      <td data-cell="name">
                         <div style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
                           <span style={{ fontWeight: 600 }}>{p.name}</span>
                           {p.is_default && <span className="badge badge-primary" style={{ fontSize: 10 }}>{t("Default")}</span>}
                           {!p.is_active && <span className="badge badge-neutral" style={{ fontSize: 10 }}>{t("Inactive")}</span>}
                         </div>
                       </td>
-                      <td style={{ fontSize: 12, color: "var(--on-variant)" }}>{daysSummary(p)}</td>
-                      <td style={{ fontSize: 12, color: "var(--on-variant)" }}>
+                      <td data-label={t("Weekly Off Days")} style={{ fontSize: 12, color: "var(--on-variant)" }}>{daysSummary(p)}</td>
+                      <td data-label={t("Usage")} style={{ fontSize: 12, color: "var(--on-variant)" }}>
                         {p.assigned_employee_count === 1 ? t("{count} employee", { count: p.assigned_employee_count }) : t("{count} employees", { count: p.assigned_employee_count })}
                       </td>
-                      <td style={{ textAlign: "right", whiteSpace: "nowrap" }}>
+                      <td data-cell="actions" style={{ textAlign: "right", whiteSpace: "nowrap" }}>
                         <button className="btn btn-ghost btn-sm" title={t("Edit")} onClick={() => openEdit(p)} suppressHydrationWarning aria-label={t("Edit")}>
                           <i className="ti ti-edit" />
                         </button>
