@@ -251,13 +251,18 @@ def fmt_minutes(minutes: int) -> str:
     return f'{hours}h {mins:02d}m'
 
 
-def late_details(employee, record) -> dict | None:
+_UNSET = object()
+
+
+def late_details(employee, record, shift=_UNSET) -> dict | None:
     """Shift, actual Clock In and how late it was — computed from the recorded
-    first punch and the employee's effective shift for that day (nothing stored)."""
+    first punch and the employee's effective shift for that day (nothing stored).
+    `shift`: that effective shift when the caller already resolved it (lists)."""
     if record is None or not record.first_punch_in:
         return None
-    from core.cache_service import ShiftCacheService
-    shift = ShiftCacheService.get_effective(employee, record.date)
+    if shift is _UNSET:
+        from core.cache_service import ShiftCacheService
+        shift = ShiftCacheService.get_effective(employee, record.date)
     if shift is None:
         return None
     start = datetime.datetime.combine(record.date, shift.start_time)

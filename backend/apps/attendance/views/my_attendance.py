@@ -419,6 +419,7 @@ class MyCorrectionsListView(APIView):
             date_from=ser.validated_data['date_from'],
             date_to=ser.validated_data['date_to'],
             kind=ser.validated_data['kind'],
+            lazy=True,      # only the requested page's rows are built
         )
         page_obj, paginator = paginate(rows, request)
         return success(

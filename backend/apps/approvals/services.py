@@ -85,6 +85,30 @@ def acts_for(user, req, stage: str, kind: str) -> bool:
     ).exists()
 
 
+def acts_for_checker(user, kind: str):
+    """acts_for(user, req, stage, kind) for many requests of one kind (a review
+    queue page): same answers, but the user's delegations and escalations are
+    each loaded once — on first need — instead of once per request row."""
+    loaded = {}
+
+    def check(req, stage: str) -> bool:
+        if not user or req.employee_id == user.id:
+            return False
+        designated = _designated(req, stage)
+        if designated:
+            if 'delegators' not in loaded:
+                loaded['delegators'] = delegator_ids(user, kind)
+            if designated in loaded['delegators']:
+                return True
+        if 'escalated' not in loaded:
+            loaded['escalated'] = set(ApprovalEscalation.objects.filter(
+                target=user, kind=kind, action=ApprovalEscalation.ACTION_ESCALATED,
+            ).values_list('request_id', 'stage'))
+        return (req.pk, stage) in loaded['escalated']
+
+    return check
+
+
 def scope_q(user, kind: str) -> Q:
     """Requests this user may act on through delegation or escalation (for the review queues)."""
     pending, l2 = 'pending', 'l2_pending'

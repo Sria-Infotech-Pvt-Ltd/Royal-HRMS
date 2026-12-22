@@ -7,8 +7,13 @@
 // registration approval, or verify it against an approved one at clock-in) is
 // entirely up to the caller — this hook knows nothing about either.
 import { useCallback, useEffect, useRef, useState, type RefObject } from "react";
+// face-api.js is imported directly here (no longer re-exported by loadModels,
+// which now loads it on demand). This hook is only reached through the face
+// capture modals, which their callers load with next/dynamic, so the library
+// stays out of every route's first-load JS.
+import * as faceapi from "face-api.js";
 import {
-  faceapi, loadDetectionModels, loadRecognitionModel, isDetectionReady, isRecognitionReady,
+  loadDetectionModels, loadRecognitionModel, isDetectionReady, isRecognitionReady,
   getModelLoadProgress, subscribeModelLoadProgress, getModelLoadInfo, describeModelLoadFailure,
 } from "@/lib/faceApi/loadModels";
 import { isValidDescriptor } from "@/lib/faceApi/descriptor";

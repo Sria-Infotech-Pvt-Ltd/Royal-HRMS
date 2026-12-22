@@ -2,12 +2,12 @@
 
 import { useState, useEffect, useCallback, useMemo, useRef } from "react";
 import { useRouter } from "next/navigation";
+import dynamic from "next/dynamic";
 import clientApi, { markIntentionalLogout, refreshSession } from "@/lib/clientApi";
 import { API } from "@/lib/api/endpoints";
 import { getStoredUser, setOnboardingStatus, clearAuth } from "@/lib/auth";
 import { alternateEmailError } from "@/lib/alternateEmail";
 import DocPreviewModal from "@/components/DocPreviewModal";
-import FaceRegistrationModal from "@/components/FaceRegistrationModal";
 import type { FaceRegistrationRequest } from "@/types/faceRegistration";
 import type { OnboardingFieldConfigByStep, CustomFieldFileValue } from "@/types/onboardingFieldConfig";
 import type { DocumentTypeConfig } from "@/types/documentTypeConfig";
@@ -22,6 +22,10 @@ import { NomineeRecordsEditor } from "@/components/NomineeRecordsEditor";
 import {
   NOMINEE_SETTING_KEY, nomineePayload, nomineeProblem, type NomineeRecord,
 } from "@/lib/nomineeRecords";
+
+// Loaded on demand (next/dynamic, client-only) only when the modal is opened,
+// so face-api.js and the capture engine are not part of this route's first-load JS.
+const FaceRegistrationModal = dynamic(() => import("@/components/FaceRegistrationModal"), { ssr: false });
 
 // Previous employer / designation / reason for leaving are entered as a list
 // of experience records (PUT /onboarding/experiences/); the backend copies

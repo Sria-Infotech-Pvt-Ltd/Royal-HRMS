@@ -542,6 +542,61 @@ class ShiftCacheService:
         return cls._global_default()
 
     @classmethod
+    def get_effective_many(cls, pairs: list) -> dict:
+        """
+        get_effective() for many (employee, date) pairs — e.g. the late days on
+        one page of the corrections list — with ONE assignment query instead of
+        one per pair. Returns {(employee_id, date): _Shift}.
+
+        Same answer as get_effective() for every pair: the covering assignment
+        with the latest effective_from, else the global default. A pair whose
+        latest covering assignments share the same effective_from (where the
+        single-pair query's pick is not defined by its ORDER BY), or any lookup
+        failure, is resolved by get_effective() itself.
+        """
+        pairs = [(e, d) for e, d in pairs if e is not None]
+        if not pairs:
+            return {}
+        from django.db.models import Q
+
+        from apps.attendance.models import EmployeeShiftAssignment
+        try:
+            rows = list(
+                EmployeeShiftAssignment.objects
+                .filter(employee_id__in={e.pk for e, _ in pairs}, effective_from__lte=max(d for _, d in pairs))
+                .filter(Q(effective_to__isnull=True) | Q(effective_to__gte=min(d for _, d in pairs)))
+                .select_related('policy')
+            )
+        except Exception:
+            logger.warning('Bulk shift assignment lookup failed for %d pair(s)', len(pairs))
+            rows = None
+        result: dict = {}
+        default = None      # the global default, resolved once (as get_effective_map does)
+        for employee, for_date in pairs:
+            key = (employee.pk, for_date)
+            if key in result:
+                continue
+            if rows is None:
+                result[key] = cls.get_effective(employee, for_date)
+                continue
+            covering = [a for a in rows if a.employee_id == employee.pk and a.effective_from <= for_date
+                        and (a.effective_to is None or a.effective_to >= for_date)]
+            if not covering:
+                if default is None:
+                    default = cls._global_default()
+                result[key] = default
+                continue
+            latest = max(a.effective_from for a in covering)
+            top = [a for a in covering if a.effective_from == latest]
+            if len(top) > 1:
+                result[key] = cls.get_effective(employee, for_date)
+                continue
+            p = top[0].policy
+            result[key] = cls._Shift(p.start_time, p.end_time, p.grace_period, p.policy_code, p.break_duration,
+                                     p.minimum_working_hours)
+        return result
+
+    @classmethod
     def get_effective_map(cls, employee_ids: list, for_date: date) -> dict:
         """
         Bulk resolution for many employees on one date — ONE query regardless

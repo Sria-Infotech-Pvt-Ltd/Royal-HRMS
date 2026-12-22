@@ -1,7 +1,87 @@
+import contextvars
+
+from asgiref.sync import iscoroutinefunction, markcoroutinefunction
 from django.conf import settings
+from django.db import connection
+from django.db.models.signals import post_delete, post_save
 from rest_framework.permissions import BasePermission
 
 _SAFE_METHODS = frozenset(('GET', 'HEAD', 'OPTIONS'))
+
+
+# ── Per-request role-permission memo ──────────────────────────────────────────
+# A list screen used to ask the database "does this role hold X?" once per
+# row (has_perm in a serializer / per-row approval check). While a read-only
+# request (GET/HEAD/OPTIONS) is being handled, RequestPermissionMemoMiddleware
+# turns that into one query per role: the role's codenames are loaded once
+# and every later check of the same role in that request is answered from
+# that set. The answer is exactly what the per-check query would return
+# (the role's RolePermission rows, nothing is cached across requests).
+# Outside such a request — writes, Celery tasks, management commands,
+# WebSocket consumers, tests calling services directly — the memo is off and
+# every check queries the database as before.
+_ROLE_CODENAMES_MEMO: contextvars.ContextVar = contextvars.ContextVar('hrms_role_codenames_memo', default=None)
+
+
+def role_holds(role, *codenames: str) -> bool:
+    """True if `role` has a RolePermission for any of `codenames` — the same as
+    role.role_permissions.filter(permission__codename__in=codenames).exists()
+    (no superuser / settings.edit bypass; callers add those themselves)."""
+    memo = _ROLE_CODENAMES_MEMO.get()
+    if memo is None:
+        return role.role_permissions.filter(permission__codename__in=codenames).exists()
+    key = (getattr(connection, 'schema_name', None), role.pk)
+    held = memo.get(key)
+    if held is None:
+        held = memo[key] = frozenset(role.role_permissions.values_list('permission__codename', flat=True))
+    return not held.isdisjoint(codenames)
+
+
+def _clear_role_codenames_memo(**kwargs) -> None:
+    memo = _ROLE_CODENAMES_MEMO.get()
+    if memo:
+        memo.clear()
+
+
+# A role's permissions changing in the middle of a request (not expected in a
+# read-only request) drops the memo, so no later check sees the old set.
+post_save.connect(_clear_role_codenames_memo, sender='accounts.RolePermission',
+                  dispatch_uid='core.permissions.role_codenames_memo.save')
+post_delete.connect(_clear_role_codenames_memo, sender='accounts.RolePermission',
+                    dispatch_uid='core.permissions.role_codenames_memo.delete')
+
+
+class RequestPermissionMemoMiddleware:
+    """Enables the role-permission memo above for the duration of one
+    read-only request; always off for writes and after the response.
+
+    Sync and async capable: under ASGI (daphne) the memo is set in the
+    request's own task context, which the sync view thread inherits."""
+
+    sync_capable = True
+    async_capable = True
+
+    def __init__(self, get_response):
+        self.get_response = get_response
+        self._is_async = iscoroutinefunction(get_response)
+        if self._is_async:
+            markcoroutinefunction(self)
+
+    def __call__(self, request):
+        if self._is_async:
+            return self._acall(request)
+        _ROLE_CODENAMES_MEMO.set({} if request.method in _SAFE_METHODS else None)
+        try:
+            return self.get_response(request)
+        finally:
+            _ROLE_CODENAMES_MEMO.set(None)
+
+    async def _acall(self, request):
+        _ROLE_CODENAMES_MEMO.set({} if request.method in _SAFE_METHODS else None)
+        try:
+            return await self.get_response(request)
+        finally:
+            _ROLE_CODENAMES_MEMO.set(None)
 
 
 def has_perm(user, codename: str) -> bool:
@@ -37,9 +117,7 @@ def has_perm(user, codename: str) -> bool:
     # signal — checking it here (permission-based) instead of a hardcoded
     # role name means any role actually granted settings.edit gets the same
     # bypass, and revoking it from system_admin would actually revoke it.
-    return user.role.role_permissions.filter(
-        permission__codename__in={codename, 'settings.edit'}
-    ).exists()
+    return role_holds(user.role, codename, 'settings.edit')
 
 
 def is_branch_restricted(user) -> bool:
@@ -60,7 +138,7 @@ def can_edit_settings(user) -> bool:
         return False
     if getattr(user, 'is_superuser', False):
         return True
-    return bool(user.role and user.role.role_permissions.filter(permission__codename='settings.edit').exists())
+    return bool(user.role and role_holds(user.role, 'settings.edit'))
 
 
 class RequiresSecureTransport(BasePermission):
@@ -108,9 +186,7 @@ class HasSettingsPermission(BasePermission):
         if not request.user.role:
             return False
         codename = 'settings.view' if request.method in _SAFE_METHODS else 'settings.edit'
-        return request.user.role.role_permissions.filter(
-            permission__codename=codename
-        ).exists()
+        return role_holds(request.user.role, codename)
 
 
 class HasCompletedOnboarding(BasePermission):

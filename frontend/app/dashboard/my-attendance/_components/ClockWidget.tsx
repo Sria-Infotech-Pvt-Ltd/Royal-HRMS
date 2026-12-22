@@ -1,14 +1,19 @@
 "use client";
 
 import { useRef, useState } from "react";
+import dynamic from "next/dynamic";
 import { useClockWidget } from "@/hooks/useClockWidget";
 import { useFetch } from "@/hooks/useFetch";
 import { API } from "@/lib/api/endpoints";
-import FaceVerificationModal from "@/components/FaceVerificationModal";
 import TrainingBlockedModal from "@/components/TrainingBlockedModal";
 import type { PunchLocation } from "@/types/attendance";
 import { formatShift } from "@/lib/attendanceToday";
 import type { WorkFromHomeRequest } from "@/types/workFromHome";
+
+// Loaded on demand (next/dynamic, client-only) so face-api.js and the capture
+// engine are not part of this route's first-load JS. The modal renders nothing
+// while closed, so there is no SSR output to lose.
+const FaceVerificationModal = dynamic(() => import("@/components/FaceVerificationModal"), { ssr: false });
 
 // Local calendar date, not UTC (Date.toISOString() would misdate the hours
 // just after local midnight, e.g. 12:30 AM IST is still UTC "yesterday" —

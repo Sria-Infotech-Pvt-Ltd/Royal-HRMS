@@ -119,6 +119,9 @@ MIDDLEWARE = [
     'django.contrib.auth.middleware.AuthenticationMiddleware',
     'django.contrib.messages.middleware.MessageMiddleware',
     'django.middleware.clickjacking.XFrameOptionsMiddleware',
+    # Read-only requests: each role's permission codenames are loaded once per
+    # request instead of one query per has_perm() check (core/permissions.py).
+    'core.permissions.RequestPermissionMemoMiddleware',
 ]
 
 ROOT_URLCONF = 'config.urls'

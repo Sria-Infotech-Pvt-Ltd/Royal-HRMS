@@ -1,11 +1,16 @@
 "use client";
 
 import { useRef, useState } from "react";
+import dynamic from "next/dynamic";
 import { useClockWidget } from "@/hooks/useClockWidget";
 import CorrectionModal from "@/app/dashboard/my-attendance/_components/CorrectionModal";
-import FaceVerificationModal from "@/components/FaceVerificationModal";
 import TrainingBlockedModal from "@/components/TrainingBlockedModal";
 import type { AttendanceMode, PunchLocation } from "@/types/attendance";
+
+// Loaded on demand (next/dynamic, client-only) so face-api.js and the capture
+// engine are not part of this route's first-load JS. The modal renders nothing
+// while closed, so there is no SSR output to lose.
+const FaceVerificationModal = dynamic(() => import("@/components/FaceVerificationModal"), { ssr: false });
 
 const MODE: AttendanceMode = "office";
 

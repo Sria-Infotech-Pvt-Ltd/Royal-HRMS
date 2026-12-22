@@ -2,11 +2,16 @@
 
 import { useEffect, useRef, useState } from "react";
 import { usePathname } from "next/navigation";
+import dynamic from "next/dynamic";
 import { useCurrentUser } from "@/hooks/useCurrentUser";
 import { useVoiceCommand } from "@/hooks/useVoiceCommand";
 import { useVoiceMutePreference } from "@/hooks/useVoiceMutePreference";
 import VoiceConversationPanel from "@/components/VoiceConversationPanel";
-import FaceVerificationModal from "@/components/FaceVerificationModal";
+
+// Loaded on demand (next/dynamic, client-only) so face-api.js and the capture
+// engine are not part of every route's first-load JS. It is only rendered
+// inside an active conversation, so most page views never download it.
+const FaceVerificationModal = dynamic(() => import("@/components/FaceVerificationModal"), { ssr: false });
 
 // One button, one size — no separate idle-orb/expanded-row states any more.
 // Clicking it always opens the same VoiceConversationPanel (greeting phase,

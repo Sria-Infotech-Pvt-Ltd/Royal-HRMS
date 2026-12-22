@@ -1,7 +1,7 @@
 import logging
 
 from django.db import transaction
-from django.db.models import Prefetch
+from django.db.models import Count, Prefetch
 from rest_framework import status
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.views import APIView
@@ -10,7 +10,9 @@ from core.pagination import paginate, paginated_data
 from core.permissions import has_perm as _has_perm
 from core.responses import error, first_error, success
 
-from ..models import Assessment, AssessmentItem, AssessmentSettings, CandidateAssignment
+from ..models import (
+    Assessment, AssessmentItem, AssessmentSection, AssessmentSettings, CandidateAssignment, CandidateResponse,
+)
 from ..serializers import (
     AssessmentCreateSerializer,
     AssessmentItemCreateSerializer,
@@ -76,11 +78,19 @@ class AssessmentListCreateView(APIView):
     def get(self, request):
         if not _has_perm(request.user, 'assessments.view'):
             return error('Permission denied.', http_status=status.HTTP_403_FORBIDDEN)
+        # Everything the serializer reads per assessment / section / item /
+        # candidate is loaded here in a fixed number of queries (counts and
+        # section breakdowns come from these, not one query per row).
         assignments_qs = CandidateAssignment.objects.select_related(
             'candidate', 'employee',
+        ).prefetch_related(
+            Prefetch('responses', queryset=CandidateResponse.objects.filter(is_correct=True),
+                     to_attr='_correct_responses'),
         ).order_by('-created_at')
         queryset = Assessment.objects.prefetch_related(
-            'items',
+            Prefetch('items', queryset=AssessmentItem.objects.select_related('section')),
+            Prefetch('sections', queryset=AssessmentSection.objects.annotate(
+                _item_count=Count('items')).order_by('order')),
             Prefetch('assignments', queryset=assignments_qs),
         ).all()
         if request.query_params.get('active_only'):

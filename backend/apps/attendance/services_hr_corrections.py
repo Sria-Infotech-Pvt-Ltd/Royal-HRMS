@@ -87,20 +87,27 @@ def _can_hr_access_request(hr_user, correction: AttendanceCorrection) -> bool:
     return (getattr(correction.employee, 'branch', '') or '').strip() == branch
 
 
-def _can_approve_at_stage(user, correction: AttendanceCorrection, stage: str) -> bool:
+def _can_approve_at_stage(user, correction: AttendanceCorrection, stage: str, acts=None) -> bool:
     """
     Mirrors leave.py's _can_approve_at_stage — enforces that only the
     designated approver for the current stage may act, so permission alone
     cannot let someone jump the queue or act at the wrong stage.
+
+    `acts` — optional apps.approvals.services.acts_for_checker(user, 'attendance')
+    shared by every row of one list (same answers as acts_for, fewer queries).
     """
     if _has_perm(user, 'settings.edit'):
         return True
     if _is_branch_admin(user):
         return _branch_admin_covers(user, correction.employee)
     # Delegate of this stage's approver, or the request was escalated to this user.
-    from apps.approvals.services import acts_for
-    if acts_for(user, correction, stage, 'attendance'):
-        return True
+    if acts is not None:
+        if acts(correction, stage):
+            return True
+    else:
+        from apps.approvals.services import acts_for
+        if acts_for(user, correction, stage, 'attendance'):
+            return True
 
     if stage == 'l1':
         if correction.l1_approver_id:
@@ -233,21 +240,7 @@ def submit_correction(
     )
 
 
-def list_corrections(
-    user,
-    branch: str = '',
-    department: str = '',
-    status_filter: str = '',
-    kind: str = '',
-    missing_proof: bool = False,
-) -> list[dict]:
-    """
-    Return correction requests visible to `user`, newest first.
-
-    status_filter: 'pending' | 'l2_pending' | 'approved' | 'rejected' | 'resubmit' | '' (all)
-    kind:          'punch' | 'late_justification' | '' (all)
-    missing_proof: late justifications without an uploaded proof
-    """
+def _corrections_queryset(user, branch, department, status_filter, kind, missing_proof):
     employee_qs = User.objects.filter(is_active=True)
     if branch:
         employee_qs = employee_qs.filter(branch=branch)
@@ -258,7 +251,7 @@ def list_corrections(
         AttendanceCorrection.objects
         .filter(_approval_scope_filter(user))
         .filter(employee__in=employee_qs)
-        .select_related('employee', 'reviewed_by', 'l1_approver', 'l2_approver')
+        .select_related(*_ROW_RELATED)
         .order_by('-created_at')
     )
     qs = _filter_status(qs, status_filter)
@@ -267,8 +260,31 @@ def list_corrections(
     if missing_proof:
         qs = qs.filter(kind=AttendanceCorrection.KIND_LATE).filter(
             Q(supporting_document__isnull=True) | Q(supporting_document=''))
+    return qs
 
-    return [_build_row(c, user) for c in qs]
+
+def list_corrections(
+    user,
+    branch: str = '',
+    department: str = '',
+    status_filter: str = '',
+    kind: str = '',
+    missing_proof: bool = False,
+    lazy: bool = False,
+):
+    """
+    Return correction requests visible to `user`, newest first.
+
+    status_filter: 'pending' | 'l2_pending' | 'approved' | 'rejected' | 'resubmit' | '' (all)
+    kind:          'punch' | 'late_justification' | '' (all)
+    missing_proof: late justifications without an uploaded proof
+    lazy:          return a CorrectionRows sequence (rows built only for the
+                   slice a paginator asks for) instead of a list of every row
+    """
+    qs = _corrections_queryset(user, branch, department, status_filter, kind, missing_proof)
+    if lazy:
+        return CorrectionRows(qs, user=user)
+    return _build_rows(list(qs), user=user)
 
 
 def list_my_corrections(
@@ -277,18 +293,20 @@ def list_my_corrections(
     date_from: datetime.date | None = None,
     date_to: datetime.date | None = None,
     kind: str = '',
-) -> list[dict]:
+    lazy: bool = False,
+):
     """
     Return `employee`'s own correction requests, newest first — for the
     employee-facing "My Corrections" screen (as opposed to list_corrections()
     above, which is scoped to what a manager/HR reviewer is allowed to act on).
 
     status_filter: 'pending' | 'l2_pending' | 'approved' | 'rejected' | '' (all)
+    lazy:          see list_corrections()
     """
     qs = (
         AttendanceCorrection.objects
         .filter(employee=employee)
-        .select_related('employee', 'reviewed_by', 'l1_approver', 'l2_approver')
+        .select_related(*_ROW_RELATED)
         .order_by('-created_at')
     )
     qs = _filter_status(qs, status_filter)
@@ -299,7 +317,43 @@ def list_my_corrections(
     if kind:
         qs = qs.filter(kind=kind)
 
-    return [_build_row(c, viewer=employee) for c in qs]
+    if lazy:
+        return CorrectionRows(qs, viewer=employee)
+    return _build_rows(list(qs), viewer=employee)
+
+
+class CorrectionRows:
+    """
+    The rows of a correction queryset, built only for the slice that is asked
+    for — the list endpoints hand this to the paginator, so only the requested
+    page is built (instead of every matching request, then sliced).
+
+    Length and order are the queryset's own: its ids are read once, in the
+    queryset's order, and a slice builds exactly those requests in that order.
+    """
+
+    def __init__(self, qs, user=None, viewer=None):
+        self._qs = qs
+        self._user = user
+        self._viewer = viewer
+        self._pks = None
+
+    def _ids(self) -> list:
+        if self._pks is None:
+            self._pks = list(self._qs.values_list('pk', flat=True))
+        return self._pks
+
+    def __len__(self) -> int:
+        return len(self._ids())
+
+    def __getitem__(self, index):
+        if not isinstance(index, slice):
+            position = range(len(self))[index]
+            return self[position:position + 1][0]
+        pks = self._ids()[index]
+        by_pk = AttendanceCorrection.objects.select_related(*_ROW_RELATED).in_bulk(pks)
+        # A request removed between the two queries is simply left out.
+        return _build_rows([by_pk[pk] for pk in pks if pk in by_pk], user=self._user, viewer=self._viewer)
 
 
 def approve_correction(correction_id: str, actioning_user, remarks: str = '') -> dict:
@@ -505,24 +559,74 @@ def _write_correction_audit(correction: AttendanceCorrection, actioning_user, *,
     )
 
 
-def _build_row(c: AttendanceCorrection, user=None, viewer=None) -> dict:
+_ROW_RELATED = ('employee', 'reviewed_by', 'l1_approver', 'l2_approver')
+_RECORD_FIELDS = ('date', 'first_punch_in', 'last_punch_out', 'is_late', 'late_excused', 'status')
+_LOOKUP = object()     # _build_row: "not preloaded — query it here"
+
+
+def _build_rows(corrections: list, user=None, viewer=None) -> list[dict]:
+    """_build_row for many requests with the per-row lookups done in bulk: the
+    days' AttendanceRecords (one query), the reviewer's delegations /
+    escalations (once each) and the late days' shifts (one query). Each row
+    is the same dict _build_row returns for that request on its own."""
+    if not corrections:
+        return []
+    from apps.attendance.models import AttendanceRecord
+    records = {
+        (r.employee_id, r.date): r
+        for r in AttendanceRecord.objects.filter(
+            employee_id__in={c.employee_id for c in corrections},
+            date__in={c.date for c in corrections},
+        ).only('employee', *_RECORD_FIELDS)
+    }
+    acts = None
+    if user:
+        from apps.approvals.services import acts_for_checker
+        acts = acts_for_checker(user, 'attendance')
+    shifts = _late_shifts(corrections, records)
+    return [
+        _build_row(c, user, viewer, record=records.get((c.employee_id, c.date)), acts=acts,
+                   shift=shifts.get(c.pk, _LOOKUP))
+        for c in corrections
+    ]
+
+
+def _late_shifts(corrections: list, records: dict) -> dict:
+    """{correction pk: effective shift} for the late requests whose late
+    details need one (late_details: a record with a first Clock In)."""
+    wanted = []
+    for c in corrections:
+        record = records.get((c.employee_id, c.date))
+        if c.kind == AttendanceCorrection.KIND_LATE and record is not None and record.first_punch_in:
+            wanted.append((c, record.date))
+    if not wanted:
+        return {}
+    from core.cache_service import ShiftCacheService
+    resolved = ShiftCacheService.get_effective_many([(c.employee, day) for c, day in wanted])
+    return {c.pk: resolved[(c.employee_id, day)] for c, day in wanted}
+
+
+def _build_row(c: AttendanceCorrection, user=None, viewer=None, *, record=_LOOKUP, acts=None,
+               shift=_LOOKUP) -> dict:
     """One request. `user` = the reviewer (decides can_action, as before);
     `viewer` = whoever sees the row (decides whether the medical proof is
     offered; the employee's own list passes only viewer). A file URL is never
-    included — proof is streamed by CorrectionDocumentView after the same check."""
+    included — proof is streamed by CorrectionDocumentView after the same check.
+    record / acts / shift: preloaded by _build_rows (left out: looked up here)."""
     can_action = False
     if user and c.status == AttendanceCorrection.STATUS_PENDING:
-        can_action = _can_approve_at_stage(user, c, 'l1')
+        can_action = _can_approve_at_stage(user, c, 'l1', acts)
     elif user and c.status == AttendanceCorrection.STATUS_L2_PENDING:
-        can_action = _can_approve_at_stage(user, c, 'l2')
+        can_action = _can_approve_at_stage(user, c, 'l2', acts)
 
     employee = c.employee
 
     # Original (as-punched) times for that date, for context alongside what was requested.
-    from apps.attendance.models import AttendanceRecord
-    record = AttendanceRecord.objects.filter(employee=employee, date=c.date).only(
-        'date', 'first_punch_in', 'last_punch_out', 'is_late', 'late_excused', 'status',
-    ).first()
+    if record is _LOOKUP:
+        from apps.attendance.models import AttendanceRecord
+        record = AttendanceRecord.objects.filter(employee=employee, date=c.date).only(
+            *_RECORD_FIELDS,
+        ).first()
     original_in  = record.first_punch_in.strftime('%H:%M') if record and record.first_punch_in else None
     original_out = record.last_punch_out.strftime('%H:%M') if record and record.last_punch_out else None
 
@@ -551,11 +655,11 @@ def _build_row(c: AttendanceCorrection, user=None, viewer=None) -> dict:
         'reviewed_by':        c.reviewed_by.full_name if c.reviewed_by else None,
         'reviewed_at':        c.reviewed_at.strftime('%Y-%m-%d %H:%M') if c.reviewed_at else None,
         'created_at':         c.created_at.strftime('%Y-%m-%d %H:%M'),
-        **_late_fields(c, record, viewer or user),
+        **_late_fields(c, record, viewer or user, shift),
     }
 
 
-def _late_fields(c: AttendanceCorrection, record, user) -> dict:
+def _late_fields(c: AttendanceCorrection, record, user, shift=_LOOKUP) -> dict:
     is_late = c.kind == AttendanceCorrection.KIND_LATE
     out = {
         'kind':             c.kind,
@@ -582,7 +686,8 @@ def _late_fields(c: AttendanceCorrection, record, user) -> dict:
         'can_add_explanation':  bool(user) and user.id == c.employee_id and awaiting
                                 and c.date <= timezone.localdate() <= late.deadline_for(c.date),
         'closed_automatically': auto_closed,
-        'late_details':         late.late_details(c.employee, record),
+        'late_details':         (late.late_details(c.employee, record) if shift is _LOOKUP
+                                 else late.late_details(c.employee, record, shift=shift)),
         'explanation':          c.notes or '',
         'has_document':         has_doc,
         'can_view_document':    can_view,

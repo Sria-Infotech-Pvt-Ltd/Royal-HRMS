@@ -36,11 +36,36 @@
 //   * a 30 s no-progress stall timeout per file with one automatic retry;
 //   * a recognition self-test (exactly 128 finite values) before "ready".
 // Nothing here touches thresholds, liveness, the quality gate or matching.
-import * as faceapi from "face-api.js";
+//
+// face-api.js itself (~660 KB of JS incl. TensorFlow.js) is NOT imported
+// statically here: this module's state/subscription helpers are used by the
+// dashboard-wide preloader (preload.ts) and the loading-message hook, and a
+// static import made every route ship the library in its first-load JS. The
+// library is fetched on demand by loadFaceApiLibrary() as the first step of a
+// model load (the preload, or the face flow itself), in parallel with the
+// model-file download, so it is in place before any inference is needed.
+import type * as FaceApi from "face-api.js";
 import { isFaceLoaderV2 } from "./flowConfig";
 import { isValidDescriptor } from "./descriptor";
 
 const MODEL_URL = "/models";
+
+type FaceApiModule = typeof FaceApi;
+let faceApiLibrary: Promise<FaceApiModule> | null = null;
+
+/**
+ * Loads the face-api.js library chunk once (shared by every caller). On failure
+ * the cached promise is cleared so a retry ("Try Again") re-requests the chunk.
+ */
+export function loadFaceApiLibrary(): Promise<FaceApiModule> {
+  if (!faceApiLibrary) {
+    faceApiLibrary = import("face-api.js").catch((err: unknown) => {
+      faceApiLibrary = null;
+      throw err;
+    });
+  }
+  return faceApiLibrary;
+}
 
 /** A model file that makes no progress for this long is aborted (then retried once). */
 export const MODEL_STALL_TIMEOUT_MS = 30_000;
@@ -324,7 +349,7 @@ function makeWarmupCanvas(size: number): HTMLCanvasElement {
  * spent while the employee is already standing in front of the camera. Never
  * throws - a failed warm-up only means that cost is paid on first real use.
  */
-async function warmUpDetection(): Promise<void> {
+async function warmUpDetection(faceapi: FaceApiModule): Promise<void> {
   try {
     await faceapi.tinyFaceDetector(makeWarmupCanvas(224), new faceapi.TinyFaceDetectorOptions({ inputSize: 224, scoreThreshold: 0.5 }));
     await faceapi.nets.faceLandmark68Net.detectLandmarks(makeWarmupCanvas(112));
@@ -333,7 +358,7 @@ async function warmUpDetection(): Promise<void> {
   }
 }
 
-async function warmUpRecognition(): Promise<void> {
+async function warmUpRecognition(faceapi: FaceApiModule): Promise<void> {
   try {
     await faceapi.nets.faceRecognitionNet.computeFaceDescriptor(makeWarmupCanvas(150));
   } catch {
@@ -349,7 +374,7 @@ async function warmUpRecognition(): Promise<void> {
  * submitted vector would be rejected by the server as a mismatch and count
  * towards the employee's lockout. Only the vector's length is ever reported.
  */
-async function selfTestRecognition(): Promise<void> {
+async function selfTestRecognition(faceapi: FaceApiModule): Promise<void> {
   let output: ArrayLike<number>;
   try {
     output = await faceapi.nets.faceRecognitionNet.computeFaceDescriptor(makeWarmupCanvas(150)) as ArrayLike<number>;
@@ -377,15 +402,16 @@ export function loadDetectionModels(): Promise<void> {
     beginAttemptIfNeeded();
     let received = 0;
     const total = Object.values(DETECTION_FILES).reduce((a, b) => a + b, 0);
+    // The library chunk downloads in parallel with the model files.
+    const library = loadFaceApiLibrary();
     const download = prefetchAll(DETECTION_FILES, n => { received += n; setProgress((received / total) * 0.9); }, true)
       .then(() => { setInfo({ phase: "preparing" }); });
     detectionDownload = download;
-    detectionPromise = download
-      .then(() => Promise.all([
+    detectionPromise = Promise.all([download, library])
+      .then(([, faceapi]) => Promise.all([
         faceapi.nets.tinyFaceDetector.loadFromUri(MODEL_URL),
         faceapi.nets.faceLandmark68Net.loadFromUri(MODEL_URL),
-      ]))
-      .then(() => warmUpDetection())
+      ]).then(() => warmUpDetection(faceapi)))
       .then(() => { detectionReady = true; setProgress(1); refreshReadyState(); })
       .catch((err: unknown) => {
         detectionPromise = null;
@@ -423,15 +449,15 @@ export function loadRecognitionModel(): Promise<void> {
       const detectionFilesIn = detectionDownload ?? Promise.resolve();
       const recognitionDownload = detectionFilesIn.then(() => prefetchAll(RECOGNITION_FILES, () => undefined, false));
       recognitionPromise = Promise.all([detection, recognitionDownload])
-        .then(() => faceapi.nets.faceRecognitionNet.loadFromUri(MODEL_URL))
-        .then(() => selfTestRecognition())
+        .then(() => loadFaceApiLibrary())
+        .then(faceapi => faceapi.nets.faceRecognitionNet.loadFromUri(MODEL_URL).then(() => selfTestRecognition(faceapi)))
         .then(() => { recognitionReady = true; refreshReadyState(); })
         .catch(fail);
     } else {
       recognitionPromise = detection
         .then(() => prefetchAll(RECOGNITION_FILES, () => undefined, false))
-        .then(() => faceapi.nets.faceRecognitionNet.loadFromUri(MODEL_URL))
-        .then(() => warmUpRecognition())
+        .then(() => loadFaceApiLibrary())
+        .then(faceapi => faceapi.nets.faceRecognitionNet.loadFromUri(MODEL_URL).then(() => warmUpRecognition(faceapi)))
         .then(() => { recognitionReady = true; refreshReadyState(); })
         .catch(fail);
     }
@@ -482,6 +508,7 @@ export function modelLoadingMessage(phase: ModelLoadPhase): string {
 
 /** Test-only: forget everything so each test starts from a cold loader. */
 export function __resetModelLoaderForTests(): void {
+  faceApiLibrary = null;
   detectionPromise = null;
   detectionDownload = null;
   recognitionPromise = null;
@@ -492,5 +519,3 @@ export function __resetModelLoaderForTests(): void {
   cacheTally.miss = 0;
   info = { state: "idle", phase: "preparing", failureReason: null, cache: "unknown" };
 }
-
-export { faceapi };

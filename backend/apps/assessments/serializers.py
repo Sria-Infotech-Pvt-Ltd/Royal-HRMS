@@ -26,18 +26,33 @@ def _to_embed_url(url: str) -> str:
     return url
 
 
+def _prefetched(instance, name: str):
+    """The prefetch_related() result for `name` on `instance`, or None."""
+    return getattr(instance, '_prefetched_objects_cache', {}).get(name)
+
+
 def _section_breakdown(assignment: CandidateAssignment) -> list:
     sections = list(assignment.assessment.sections.all())
     if not sections:
         return []
-    quiz_items = list(
-        assignment.assessment.items
-            .filter(item_type=AssessmentItem.TYPE_QUIZ)
-            .values('id', 'section_id')
-    )
-    correct_ids = frozenset(
-        assignment.responses.filter(is_correct=True).values_list('item_id', flat=True)
-    )
+    items = _prefetched(assignment.assessment, 'items')
+    if items is not None:
+        # Same rows as the query below, from the list view's prefetch.
+        quiz_items = [{'id': i.id, 'section_id': i.section_id}
+                      for i in items if i.item_type == AssessmentItem.TYPE_QUIZ]
+    else:
+        quiz_items = list(
+            assignment.assessment.items
+                .filter(item_type=AssessmentItem.TYPE_QUIZ)
+                .values('id', 'section_id')
+        )
+    correct = getattr(assignment, '_correct_responses', None)
+    if correct is not None:
+        correct_ids = frozenset(r.item_id for r in correct)
+    else:
+        correct_ids = frozenset(
+            assignment.responses.filter(is_correct=True).values_list('item_id', flat=True)
+        )
     section_map = {s.id: s for s in sections}
     section_items: dict = defaultdict(list)
     for item in quiz_items:
@@ -97,7 +112,8 @@ class AssessmentSectionSerializer(serializers.ModelSerializer):
         fields = ['id', 'title', 'order', 'score', 'item_count', 'created_at']
 
     def get_item_count(self, obj: AssessmentSection) -> int:
-        return obj.items.count()
+        annotated = getattr(obj, '_item_count', None)     # annotated by the list view
+        return annotated if annotated is not None else obj.items.count()
 
 
 class AssessmentSectionCreateSerializer(serializers.ModelSerializer):
@@ -188,14 +204,21 @@ class AssessmentSerializer(serializers.ModelSerializer):
     def get_assigned_count(self, obj: Assessment) -> int:
         return obj.assignments.count()
 
+    @staticmethod
+    def _status_count(obj: Assessment, status: str) -> int:
+        prefetched = _prefetched(obj, 'assignments')
+        if prefetched is not None:      # list view: counted from its prefetch
+            return sum(1 for a in prefetched if a.status == status)
+        return obj.assignments.filter(status=status).count()
+
     def get_pending_count(self, obj: Assessment) -> int:
-        return obj.assignments.filter(status=CandidateAssignment.STATUS_PENDING).count()
+        return self._status_count(obj, CandidateAssignment.STATUS_PENDING)
 
     def get_in_progress_count(self, obj: Assessment) -> int:
-        return obj.assignments.filter(status=CandidateAssignment.STATUS_IN_PROGRESS).count()
+        return self._status_count(obj, CandidateAssignment.STATUS_IN_PROGRESS)
 
     def get_completed_count(self, obj: Assessment) -> int:
-        return obj.assignments.filter(status=CandidateAssignment.STATUS_COMPLETE).count()
+        return self._status_count(obj, CandidateAssignment.STATUS_COMPLETE)
 
     def get_effective_max_attempts(self, obj: Assessment) -> int:
         return obj.effective_max_attempts(self._settings())

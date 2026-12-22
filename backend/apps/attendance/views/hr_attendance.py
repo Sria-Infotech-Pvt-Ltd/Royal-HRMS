@@ -862,6 +862,7 @@ class HRCorrectionListView(APIView):
             status_filter=ser.validated_data['status'],
             kind=ser.validated_data['kind'],
             missing_proof=ser.validated_data['missing_proof'],
+            lazy=True,      # only the requested page's rows are built
         )
         page_obj, paginator = paginate(rows, request)
         return success(

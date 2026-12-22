@@ -4,6 +4,8 @@ import re
 from django.db.models import Q
 from rest_framework import serializers
 
+from core.permissions import role_holds
+
 from .models import (
     APPROVAL_PENDING,
     CarryForwardLog,
@@ -344,14 +346,16 @@ class LeavePolicyUpdateSerializer(serializers.ModelSerializer):
 class _LeaveTypeLabelMixin:
     """leave_type_display = the name HR gave the leave type (e.g. "Pink Leave" for
     menstrual_leave). Django's get_leave_type_display() only knows the built-in
-    choices and returned the raw key for custom types. One query per serializer
-    (shared across a list)."""
+    choices and returned the raw key for custom types. Read once per serializer
+    (shared across a list) from the leave-policy list cache, which is cleared
+    whenever a LeavePolicy is saved or deleted (apps.hrms.signals)."""
 
     def get_leave_type_display(self, obj) -> str:
         labels = getattr(self, '_leave_type_labels', None)
         if labels is None:
-            labels = dict(LeavePolicy.objects.exclude(leave_type_label='')
-                          .values_list('leave_type', 'leave_type_label'))
+            from core.cache_service import LeavePolicyCacheService
+            labels = {p.leave_type: p.leave_type_label
+                      for p in LeavePolicyCacheService.get_all() if p.leave_type_label != ''}
             self._leave_type_labels = labels
         return (labels.get(obj.leave_type) or dict(LEAVE_TYPE_CHOICES).get(obj.leave_type)
                 or obj.leave_type.replace('_', ' ').title())
@@ -459,7 +463,7 @@ class LeaveRequestSerializer(_LeaveTypeLabelMixin, serializers.ModelSerializer):
         is_pending = obj.status in ('pending', 'l2_pending')
         has_perm = (
             user.role is not None
-            and user.role.role_permissions.filter(permission__codename='leave.approve').exists()
+            and role_holds(user.role, 'leave.approve')
         )
         return has_perm and not is_own and is_pending
 
@@ -549,7 +553,7 @@ class WorkFromHomeRequestSerializer(serializers.ModelSerializer):
         is_pending = obj.status in ('pending', 'l2_pending')
         has_perm = (
             user.role is not None
-            and user.role.role_permissions.filter(permission__codename='wfh.approve').exists()
+            and role_holds(user.role, 'wfh.approve')
         )
         return has_perm and not is_own and is_pending
 

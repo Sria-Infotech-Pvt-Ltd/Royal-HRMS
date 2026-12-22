@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState, type ReactNode } from "react";
+import dynamic from "next/dynamic";
 import { useFetch } from "@/hooks/useFetch";
 import { NOT_ASSIGNED, assignedName } from "@/lib/assignedPerson";
 import clientApi from "@/lib/clientApi";
@@ -11,7 +12,6 @@ import type { DocumentTypeConfig } from "@/types/documentTypeConfig";
 import { useFaceRegistrationCard } from "@/hooks/useFaceRegistrationCard";
 import Avatar from "@/app/dashboard/employees/_components/Avatar";
 import ChangePasswordForm from "./ChangePasswordForm";
-import FaceRegistrationModal from "@/components/FaceRegistrationModal";
 import ProfilePhotoModal from "@/components/ProfilePhotoModal";
 import SeparationCard from "./_components/SeparationCard";
 import OnboardingDynamicField from "@/components/OnboardingDynamicField";
@@ -26,6 +26,10 @@ import { ExperienceRecordsList } from "@/components/ExperienceRecordsEditor";
 import type { ExperienceRecord } from "@/lib/experienceRecords";
 import { NomineeRecordsList } from "@/components/NomineeRecordsEditor";
 import { NOMINEE_SETTING_KEY, type NomineeRecord } from "@/lib/nomineeRecords";
+
+// Loaded on demand (next/dynamic, client-only) only when the modal is opened,
+// so face-api.js and the capture engine are not part of this route's first-load JS.
+const FaceRegistrationModal = dynamic(() => import("@/components/FaceRegistrationModal"), { ssr: false });
 
 // The signed-in employee's own previous-experience records (read-only here;
 // HR edits them on Employee Details).

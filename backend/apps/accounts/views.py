@@ -3205,7 +3205,8 @@ class EmployeeListCreateView(APIView):
 
         qs = (
             User.objects
-            .select_related('role', 'profile', 'reporting_manager')
+            # hr / reporting_approver: read for every row by _employee_dict.
+            .select_related('role', 'profile', 'reporting_manager', 'hr', 'reporting_approver')
             .prefetch_related('employee_documents')
             .prefetch_related('custom_field_files')
             .prefetch_related('employment_type_changes')
