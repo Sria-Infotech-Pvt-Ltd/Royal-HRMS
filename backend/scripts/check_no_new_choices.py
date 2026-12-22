@@ -157,6 +157,14 @@ ALLOWED_CHOICES_FIELDS = {
     'hrms.WFHSavedLocation.location_source', 'hrms.WorkFromHomeRequest.location_source',
     'platform_core.PositionAssignment.scope_type',
     'recruitment.InterviewFeedback.rating', 'recruitment.InterviewFeedback.recommendation',
+    # Added later: fixed engine switches and workflow states the code branches on (not values an admin adds), so plain enums.
+    'accounts.User.internship_outcome',
+    'announcements.Announcement.priority', 'announcements.Announcement.status',
+    'payroll.BranchPayrollConfig.pf_applicability', 'payroll.BranchPayrollConfig.pf_contribution_basis',
+    'payroll.PayrollSettings.formula_rounding', 'payroll.PayrollSettings.journal_group_by',
+    'payroll.PayrollSettings.net_pay_rounding', 'payroll.PayrollSettings.payment_days_divisor',
+    'payroll.PayrollSettings.payroll_based_on', 'payroll.PayrollSettings.unmarked_day_rule',
+    'payroll.SalaryComponent.wage_treatment',
 }
 
 _CLASS_RE = re.compile(r'^class (\w+)\(')
