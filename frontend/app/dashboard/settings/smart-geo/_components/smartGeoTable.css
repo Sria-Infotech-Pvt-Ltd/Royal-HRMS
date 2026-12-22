@@ -1,0 +1,14 @@
+/* Smart Geo people table: on a phone each row becomes a small card (name on top, labelled details, then the action buttons). */
+@media (max-width: 640px) {
+  .sg-table thead { display: none; }
+  .sg-table, .sg-table tbody { display: block; }
+  .sg-table tr { display: grid; grid-template-columns: 28px 1fr 1fr; gap: 8px 12px; padding: 12px; border-bottom: 1px solid var(--outline-v); }
+  .sg-table td { display: block; padding: 0 !important; border: 0 !important; min-width: 0; }
+  .sg-table td[data-cell="select"] { grid-row: 1; grid-column: 1; align-self: center; }
+  .sg-table td[data-cell="name"] { grid-row: 1; grid-column: 2 / 4; }
+  .sg-table td[data-label]::before { content: attr(data-label); display: block; margin-bottom: 3px; font-size: 10.5px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: var(--on-variant); }
+  .sg-table td[data-cell="branch"], .sg-table td[data-cell="geo"], .sg-table td[data-cell="phone"], .sg-table td[data-cell="email"] { grid-column: 2 / 4; display: flex; align-items: center; justify-content: space-between; }
+  .sg-table td[data-label]::before { margin: 0; }
+  .sg-table td[data-cell="actions"] { grid-column: 1 / 4; }
+  .sg-table td[data-cell="actions"] > div { grid-template-columns: repeat(3, minmax(0, 1fr)) !important; justify-content: stretch !important; }
+}

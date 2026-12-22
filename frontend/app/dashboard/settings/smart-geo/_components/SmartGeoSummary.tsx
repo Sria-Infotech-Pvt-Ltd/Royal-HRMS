@@ -13,7 +13,7 @@ function Stat({ label, value, total, tone }: { label: string; value: number; tot
     <div style={{ display: "flex", alignItems: "center", gap: 10, padding: "10px 14px", borderRadius: 10, border: "1px solid var(--outline-v)", background: "var(--surface)", minWidth: 0 }}>
       <span aria-hidden="true" style={{ width: 4, alignSelf: "stretch", borderRadius: 4, background: tone, flex: "none" }} />
       <span style={{ minWidth: 0 }}>
-        <span style={{ display: "block", fontSize: 11, fontWeight: 700, letterSpacing: ".04em", textTransform: "uppercase", color: "var(--on-variant)", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{label}</span>
+        <span style={{ display: "block", fontSize: 11, fontWeight: 700, letterSpacing: ".04em", textTransform: "uppercase", color: "var(--on-variant)", lineHeight: 1.25 }}>{label}</span>
         <span style={{ fontSize: 20, fontWeight: 800, lineHeight: 1.2, color: "var(--on-bg)" }}>
           {value}{total !== undefined && <span style={{ fontSize: 12, fontWeight: 600, color: "var(--on-variant)" }}> / {total}</span>}
         </span>
@@ -70,7 +70,7 @@ export default function SmartGeoSummary({ summary, isLoading, scopeLabel }: Prop
       <div className="card-body" style={{ display: "grid", gap: 10, padding: "12px 16px" }}>
         <div style={{ display: "flex", alignItems: "stretch", gap: 14, flexWrap: "wrap" }}>
           <Ring percent={percent} label={t("Registered")} />
-          <div style={{ flex: 1, display: "grid", gap: 10, gridTemplateColumns: "repeat(auto-fit, minmax(140px, 1fr))", minWidth: 0 }}>
+          <div style={{ flex: "1 1 280px", display: "grid", gap: 10, gridTemplateColumns: "repeat(auto-fit, minmax(130px, 1fr))", minWidth: 0 }}>
             <Stat label={t("People")} value={summary.people} tone="var(--primary)" />
             <Stat label={t("Switched on")} value={summary.switchedOn} total={summary.people} tone="#2e86de" />
             <Stat label={t("Phone registered")} value={phone.registered} total={summary.switchedOn} tone="#2e9d55" />

@@ -1,6 +1,7 @@
 "use client";
 
 // A branch's people with their Smart Geo and phone state, a tick box each, and the actions for one person.
+import "./smartGeoTable.css";
 import { useT } from "@/hooks/useI18n";
 import { DEVICE_STATE_LABEL } from "@/lib/smartGeoText";
 import type { SmartGeoEmployee } from "@/types/smartGeo";
@@ -51,7 +52,7 @@ export default function EmployeeTable({ rows, isLoading, selected, canChange, ca
 
   return (
     <div className="table-wrap" style={{ border: "1px solid var(--outline-v)", borderRadius: 14, overflow: "hidden" }}>
-      <table style={{ width: "100%", tableLayout: "auto", verticalAlign: "middle" }}>
+      <table className="sg-table" style={{ width: "100%", tableLayout: "auto", verticalAlign: "middle" }}>
         <thead>
           <tr>
             <th style={{ width: 36 }}>
@@ -71,11 +72,11 @@ export default function EmployeeTable({ rows, isLoading, selected, canChange, ca
           {!isLoading && rows.length === 0 && <tr><td colSpan={showBranch ? 7 : 6} style={{ textAlign: "center", padding: 28, color: "var(--on-variant)" }}>{t("No employees found in this branch.")}</td></tr>}
           {rows.map(row => (
             <tr key={row.employeeId}>
-              <td style={{ verticalAlign: "middle" }}>
+              <td data-cell="select" style={{ verticalAlign: "middle" }}>
                 <input type="checkbox" aria-label={t("Select {name}", { name: row.name })} checked={selected.has(row.employeeId)} disabled={!canChange || !canSelect}
                   onChange={() => onToggle(row.employeeId)} />
               </td>
-              <td style={{ verticalAlign: "middle" }}>
+              <td data-cell="name" style={{ verticalAlign: "middle" }}>
                 <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
                   <span aria-hidden="true" style={{ width: 36, height: 36, borderRadius: "50%", flex: "none", display: "grid", placeItems: "center", fontSize: 13, fontWeight: 800, color: "#fff", background: "linear-gradient(135deg, var(--primary), color-mix(in srgb, var(--primary) 55%, #fff))" }}>{initials(row.name)}</span>
                   <span>
@@ -85,11 +86,11 @@ export default function EmployeeTable({ rows, isLoading, selected, canChange, ca
                   </span>
                 </div>
               </td>
-              {showBranch && <td style={{ verticalAlign: "middle" }}>{row.branchName || "—"}</td>}
-              <td style={{ verticalAlign: "middle" }}><Pill colour={row.isEnabled ? "#2e86de" : "#8a8f98"} label={row.isEnabled ? t("On") : t("Off")} /></td>
-              <td style={{ verticalAlign: "middle" }}>{row.codePending && row.deviceState !== "active" ? <Pill colour="#2e86de" label={t("Code waiting")} /> : <Pill colour={DEVICE_COLOUR[row.deviceState]} label={t(DEVICE_STATE_LABEL[row.deviceState])} />}</td>
-              <td style={{ verticalAlign: "middle" }}>{row.isEnabled && row.deviceState !== "active" ? <CodeEmailBadge status={row.codeEmail.status} at={row.codeEmail.at} /> : "—"}</td>
-              <td style={{ textAlign: "right", whiteSpace: "nowrap", verticalAlign: "middle" }}>
+              {showBranch && <td data-cell="branch" data-label={t("Branch")} style={{ verticalAlign: "middle" }}>{row.branchName || "—"}</td>}
+              <td data-cell="geo" data-label={t("Smart Geo")} style={{ verticalAlign: "middle" }}><Pill colour={row.isEnabled ? "#2e86de" : "#8a8f98"} label={row.isEnabled ? t("On") : t("Off")} /></td>
+              <td data-cell="phone" data-label={t("Phone")} style={{ verticalAlign: "middle" }}>{row.codePending && row.deviceState !== "active" ? <Pill colour="#2e86de" label={t("Code waiting")} /> : <Pill colour={DEVICE_COLOUR[row.deviceState]} label={t(DEVICE_STATE_LABEL[row.deviceState])} />}</td>
+              <td data-cell="email" data-label={t("Code email")} style={{ verticalAlign: "middle" }}>{row.isEnabled && row.deviceState !== "active" ? <CodeEmailBadge status={row.codeEmail.status} at={row.codeEmail.at} /> : "—"}</td>
+              <td data-cell="actions" style={{ textAlign: "right", whiteSpace: "nowrap", verticalAlign: "middle" }}>
                 {canChange && (
                   <div style={{ display: "grid", gridTemplateColumns: "88px 104px 120px", gap: 8, justifyContent: "end" }}>
                     <button className="btn btn-ghost" style={ACTION_STYLE} onClick={() => onAction(row.isEnabled ? "turnOff" : "turnOn", row)}>
