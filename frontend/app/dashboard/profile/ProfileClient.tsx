@@ -19,6 +19,7 @@ import CustomFieldFileUpload from "@/components/CustomFieldFileUpload";
 import DocPreviewModal from "@/components/DocPreviewModal";
 import { formatNoticePeriod } from "@/lib/noticePeriod";
 import { formatShift, type ShiftInfo } from "@/lib/attendanceToday";
+import { identityNumberLine } from "@/lib/identityNumbers";
 import type { CustomFieldFileValue, OnboardingFieldConfig, OnboardingFieldConfigByStep } from "@/types/onboardingFieldConfig";
 import { alternateEmailError } from "@/lib/alternateEmail";
 import { ExperienceRecordsList } from "@/components/ExperienceRecordsEditor";
@@ -80,6 +81,8 @@ interface ProfileSub {
   emergency_phone:        string | null;
   emergency_email:        string | null;
   alternate_email?:       string | null;
+  /** Shown under the PAN Card document (own profile only). */
+  pan_number?:            string | null;
   custom_field_values:    Record<string, string> | null;
 }
 
@@ -876,6 +879,7 @@ export default function ProfileClient({ session }: { session: SessionPayload }) 
               {docEntries.map((doc, i) => {
                 const uploaded  = !!doc.fileUrl;
                 const uploading = uploadingDocType === doc.documentType;
+                const idNumber  = identityNumberLine(doc.documentType, p, Object.values(fieldConfig).flat());
                 return (
                   <div key={doc.documentType} style={{
                     display: "flex", alignItems: "center", gap: 10,
@@ -888,6 +892,11 @@ export default function ProfileClient({ session }: { session: SessionPayload }) 
                     />
                     <div style={{ flex: 1, minWidth: 0 }}>
                       <div style={{ fontSize: 13, color: "var(--on-bg)" }}>{doc.name}</div>
+                      {idNumber && (
+                        <div style={{ fontSize: 12, color: "var(--on-bg)", fontVariantNumeric: "tabular-nums", letterSpacing: "0.02em" }}>
+                          {idNumber}
+                        </div>
+                      )}
                       <div style={{ fontSize: 11, color: "var(--on-variant)" }}>
                         {uploading ? "Uploading…" : uploaded ? fmtBytes(doc.fileSize ?? 0) : "Not uploaded"}
                       </div>
