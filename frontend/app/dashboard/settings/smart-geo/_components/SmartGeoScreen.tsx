@@ -11,6 +11,7 @@ import BranchPicker from "./BranchPicker";
 import BulkBar from "./BulkBar";
 import EmployeeTable, { type RowAction } from "./EmployeeTable";
 import SmartGeoActionDialogs, { type PendingAction } from "./SmartGeoActionDialogs";
+import SmartGeoDayModal from "./SmartGeoDayModal";
 import SmartGeoMasterCard from "./SmartGeoMasterCard";
 import RolloutFilters, { type RolloutFilter } from "./RolloutFilters";
 import SmartGeoSummary from "./SmartGeoSummary";
@@ -30,6 +31,7 @@ export default function SmartGeoScreen() {
   const [filter, setFilter] = useState<RolloutFilter>("");
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
   const [action, setAction] = useState<PendingAction | null>(null);
+  const [dayFor, setDayFor] = useState<SmartGeoEmployee | null>(null);
   const summary = useSmartGeoSummary(branchId);
   const employees = useSmartGeoEmployees(branchId, 1, search.trim(), filter);
   const rows = employees.page?.results ?? [];
@@ -45,7 +47,8 @@ export default function SmartGeoScreen() {
     setSelected(current => { const next = new Set(current); if (!next.delete(employeeId)) next.add(employeeId); return next; });
   }
   function handleRowAction(kind: RowAction, employee: SmartGeoEmployee) {
-    if (kind === "phoneCode") setAction({ kind: "phoneCode", person: personRef(employee) });
+    if (kind === "viewDay") setDayFor(employee);
+    else if (kind === "phoneCode") setAction({ kind: "phoneCode", person: personRef(employee) });
     else if (kind === "removePhone") setAction({ kind: "removePhone", person: personRef(employee) });
     else setAction({ kind: "setEnabled", isEnabled: kind === "turnOn", people: [personRef(employee)] });
   }
@@ -84,6 +87,7 @@ export default function SmartGeoScreen() {
           )}
         </div>
       </div>
+      {dayFor && <SmartGeoDayModal employeeId={dayFor.employeeId} employeeName={dayFor.name} onClose={() => setDayFor(null)} />}
       <SmartGeoActionDialogs
         branchId={branchId} action={action} onClose={closeAction}
         onChanged={() => { employees.refetch(); branchList.refetch(); summary.refetch(); }}

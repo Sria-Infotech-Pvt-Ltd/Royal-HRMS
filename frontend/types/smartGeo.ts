@@ -92,3 +92,35 @@ export interface SmartGeoBranchSummary extends Omit<SmartGeoSummary, "byBranch">
   isActive: boolean;
   hasGeofence: boolean;
 }
+
+/** One stay at the office (INSIDE) or time away between two stays (OUTSIDE). An open one has started and not ended: endAt is null. */
+export interface SmartGeoPeriod {
+  kind: "INSIDE" | "OUTSIDE";
+  startAt: string;
+  endAt: string | null;
+  seconds: number;
+  confidence: string | null;
+  isOpen: boolean;
+}
+
+/** One employee-day from the server: no coordinates, evidence only while the person is in shadow mode. */
+export interface SmartGeoDay {
+  workingDate: string;
+  /** False means nothing was recorded. That is not an absence. */
+  hasData: boolean;
+  status: string;
+  reviewRequired: boolean;
+  currentState: "INSIDE" | "OUTSIDE" | "UNKNOWN";
+  firstInAt: string | null;
+  lastOutAt: string | null;
+  timesIn: number;
+  timesOut: number;
+  periods: SmartGeoPeriod[];
+  totals: { confirmedSeconds: number; observedSeconds: number; unverifiedSeconds: number; outsideSeconds: number };
+  officialAttendanceNotice: string;
+}
+
+/** The signed-in employee's own Smart Geo state; only `feature` is used by the day card. */
+export interface SmartGeoMyConfig {
+  feature: string;
+}

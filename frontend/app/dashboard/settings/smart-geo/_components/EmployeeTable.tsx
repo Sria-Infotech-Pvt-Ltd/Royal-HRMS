@@ -31,7 +31,7 @@ function CodeEmailBadge({ status, at }: { status: SmartGeoEmployee["codeEmail"][
 
 const ACTION_STYLE = { width: "100%", justifyContent: "center", padding: "7px 8px", fontSize: 12.5, whiteSpace: "nowrap" } as const;
 
-export type RowAction = "turnOn" | "turnOff" | "phoneCode" | "removePhone";
+export type RowAction = "turnOn" | "turnOff" | "phoneCode" | "removePhone" | "viewDay";
 
 interface EmployeeTableProps {
   rows: SmartGeoEmployee[];
@@ -92,13 +92,14 @@ export default function EmployeeTable({ rows, isLoading, selected, canChange, ca
               <td data-cell="email" data-label={t("Code email")} style={{ verticalAlign: "middle" }}>{row.isEnabled && row.deviceState !== "active" ? <CodeEmailBadge status={row.codeEmail.status} at={row.codeEmail.at} /> : "—"}</td>
               <td data-cell="actions" style={{ textAlign: "right", whiteSpace: "nowrap", verticalAlign: "middle" }}>
                 {canChange && (
-                  <div style={{ display: "grid", gridTemplateColumns: "88px 104px 120px", gap: 8, justifyContent: "end" }}>
+                  <div style={{ display: "grid", gridTemplateColumns: "88px 104px 120px 64px", gap: 8, justifyContent: "end" }}>
                     <button className="btn btn-ghost" style={ACTION_STYLE} onClick={() => onAction(row.isEnabled ? "turnOff" : "turnOn", row)}>
                       {row.isEnabled ? t("Turn off") : t("Turn on")}
                     </button>
                     {row.isEnabled ? <button className="btn btn-ghost" style={ACTION_STYLE} onClick={() => onAction("phoneCode", row)}>{t("Phone code")}</button> : <span />}
                     {row.deviceState !== "none" && row.deviceState !== "revoked"
                       ? <button className="btn btn-ghost" style={ACTION_STYLE} onClick={() => onAction("removePhone", row)}>{t("Remove phone")}</button> : <span />}
+                    <button className="btn btn-ghost" style={ACTION_STYLE} onClick={() => onAction("viewDay", row)}>{t("Day")}</button>
                   </div>
                 )}
               </td>

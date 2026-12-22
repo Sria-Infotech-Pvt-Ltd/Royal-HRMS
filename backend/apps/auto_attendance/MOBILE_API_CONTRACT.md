@@ -156,6 +156,29 @@ DELETE push/token/                                                 (on sign-out)
 ```
 Needs an active device, eligibility and consent; otherwise the same codes as upload. The server sends: notification title and body (generic), `data: {"type":"VERIFY_FACE"}`, Android channel `face_verification`, high priority. While the app is open Android shows no banner; refresh the card instead.
 
+## 8b. The employee's day (new): times in and out
+```
+GET day/?date=YYYY-MM-DD      (same sign-in as today/ and timeline/)
+```
+Answers 200 for any valid date. It is the employee's OWN day only, with no coordinates. `date` missing or not `YYYY-MM-DD` gives 400 `INVALID_DATE`.
+```
+data: {
+  "workingDate": "2026-12-22", "hasData": true,
+  "status": "NO_RECORDED_EVENTS|REVIEW_REQUIRED|INCOMPLETE|PROVISIONAL|COMPLETED_OBSERVED", "reviewRequired": false,
+  "currentState": "INSIDE|OUTSIDE|UNKNOWN",
+  "firstInAt": "<ISO time>|null", "lastOutAt": "<ISO time>|null",
+  "timesIn": 3, "timesOut": 3,
+  "periods": [ { "kind": "INSIDE|OUTSIDE", "startAt": "<ISO>", "endAt": "<ISO>|null", "seconds": 6600,
+                 "confidence": "CONFIRMED|OBSERVED|UNVERIFIED|ADMIN|VERIFIED|null", "isOpen": false } ],
+  "totals": { "confirmedSeconds": 27900, "observedSeconds": 0, "unverifiedSeconds": 0, "outsideSeconds": 4500 },
+  "officialAttendanceNotice": "<show exactly as sent>"
+}
+```
+- `periods` are in time order. `INSIDE` is a stay at the office, `OUTSIDE` is time away between two stays. `isOpen: true` means it has started and not ended (`endAt` is null); `seconds` then counts up to now.
+- `timesIn` = number of stays; `timesOut` = number of stays that ended (the open one is not counted). A trailing "outside" after the last departure of a finished day is not listed.
+- `hasData: false` means nothing was recorded for that day. It is NOT an absence.
+- Times are UTC; show them in the office timezone (`config/.office.timezone`). Show `officialAttendanceNotice` exactly: in shadow mode this is evidence only, not the official attendance.
+
 ## 9. Recovery and corrections
 Employee: `GET recovery/` (paged), `POST recovery/` `{ "workingDate", "kind": "ADD_EVENT"|"CORRECT_TIME"|"EXCLUDE_EVENT", "payload": {...}, "reason": "3-300 chars" }` (201), `POST recovery/<id>/cancel/`. Approver: `GET recovery/approvals/`, `POST recovery/<id>/decision/` `{ "approve": bool, "remarks": "", "basisRevision": "<optional 32 hex>" }`. Status `pending | l2_pending | approved | rejected | cancelled`. Payload shapes and error codes (`INVALID_CORRECTION`, `INVALID_DATE`, `INVALID_REASON`, `ALREADY_DECIDED` 409, `REVISION_CONFLICT` 409, `NOT_AUTHORIZED` 403) are in `MOBILE_TEAM_PROMPT.md` section 11. Approval fixes only the Smart Geo summary; official attendance is handled by HR.
 

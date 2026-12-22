@@ -484,6 +484,11 @@ export const API = {
     branchBulk:      (branchId: number) => `/attendance/auto/admin/branches/${branchId}/eligibility/bulk/`,
     openEnrollment:  (employeeId: string) => `/attendance/auto/admin/employees/${employeeId}/device/open-enrollment/`,
     revokeDevice:    (employeeId: string) => `/attendance/auto/admin/employees/${employeeId}/device/revoke/`,
+    /** One employee's day for a manager: times in and out, every period inside and outside. Date is YYYY-MM-DD. */
+    employeeDay:     (employeeId: string, date: string) => `/attendance/auto/admin/employees/${employeeId}/day/?date=${date}`,
+    /** The signed-in employee's own Smart Geo state, and their own day. */
+    myConfig:        "/attendance/auto/config/",
+    myDay:           (date: string) => `/attendance/auto/day/?date=${date}`,
   },
 
   attendance: {
