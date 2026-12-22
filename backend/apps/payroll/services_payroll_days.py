@@ -88,14 +88,14 @@ def _fmt(d) -> str:
     return format(Decimal(str(d)).normalize(), 'f')
 
 
-def lock_reason(cycle) -> str | None:
-    """Why payroll days can't be changed for the cycle now, or None."""
+def lock_reason(cycle, subject: str = 'payroll days') -> str | None:
+    """Why payroll days (or `subject`, e.g. adjustments) can't be changed for the cycle now, or None."""
     if cycle.status not in EDITABLE_STATUSES:
-        return f'The payroll run is {cycle.get_status_display().lower()}; payroll days can no longer be changed.'
+        return f'The payroll run is {cycle.get_status_display().lower()}; {subject} can no longer be changed.'
     if cycle.payslips.exclude(status=EmployeePayslip.STATUS_DRAFT).exists():
-        return 'Payslips have been sent to employees; payroll days can no longer be changed.'
+        return f'Payslips have been sent to employees; {subject} can no longer be changed.'
     if SalaryTransferBatch.objects.filter(cycle=cycle).exists():
-        return 'A salary transfer exists for this run; payroll days can no longer be changed.'
+        return f'A salary transfer exists for this run; {subject} can no longer be changed.'
     return None
 
 

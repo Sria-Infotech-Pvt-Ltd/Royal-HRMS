@@ -5,6 +5,8 @@ import { API } from "@/lib/api/endpoints";
 import { useFetch } from "@/hooks/useFetch";
 import clientApi from "@/lib/clientApi";
 import Modal from "@/components/Modal";
+import { useConfirmDialog } from "@/components/ConfirmDialog";
+import { useToast } from "@/components/ToastProvider";
 import PersonPicker from "@/app/dashboard/payroll/_components/PersonPicker";
 
 // Payroll Attendance approval rules (company default + per branch) and
@@ -102,6 +104,8 @@ function RulesCard({ opts, data, loading, error, refetch }: {
   const [editing, setEditing] = useState<PayrollRule | null>(null);    // the rule being edited (for labels)
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
+  const { showToast } = useToast();
+  const { confirm: confirmRemove, dialog: removeDialog, busy: removing } = useConfirmDialog();
   const rules = data?.rules ?? [];
   const companyAdmin = data?.is_company_admin ?? false;
   // Branch Admin: only their own branch (the company default is read-only for them).
@@ -130,10 +134,20 @@ function RulesCard({ opts, data, loading, error, refetch }: {
     } catch (e) { setErr(errMsg(e, "Could not save the rule.")); }
     finally { setBusy(false); }
   }
-  async function remove(r: PayrollRule) {
-    if (!confirm(`Remove the payroll approval rule for ${r.branch?.branch_name ?? "the company default"}?`)) return;
-    try { await clientApi.delete(API.payroll.approvalRule(r.id)); refetch(); }
-    catch (e) { alert(errMsg(e, "Could not remove the rule.")); }
+  function remove(r: PayrollRule) {
+    confirmRemove({
+      title: "Remove approval rule",
+      confirmLabel: "Remove Rule",
+      danger: true,
+      message: <>Remove the payroll approval rule for <strong>{r.branch?.branch_name ?? "the company default"}</strong>?</>,
+      action: async () => {
+        try {
+          await clientApi.delete(API.payroll.approvalRule(r.id));
+          refetch();
+          showToast("Payroll approval rule removed.", "success");
+        } catch (e) { showToast(errMsg(e, "Could not remove the rule."), "error"); }
+      },
+    });
   }
 
   return (
@@ -167,13 +181,16 @@ function RulesCard({ opts, data, loading, error, refetch }: {
                   <td style={{ padding: "10px 12px", textAlign: "right", whiteSpace: "nowrap" }}>
                     {r.editable ? (<>
                       <button className="btn btn-ghost btn-sm" onClick={() => open(r)}><i className="ti ti-edit" /> Edit</button>
-                      <button className="btn btn-ghost btn-sm" onClick={() => remove(r)}><i className="ti ti-trash" /></button>
+                      <button className="btn btn-ghost btn-sm" onClick={() => remove(r)} disabled={removing}
+                              aria-label={`Remove the approval rule for ${r.branch?.branch_name ?? "the company default"}`}><i className="ti ti-trash" /></button>
                     </>) : <span style={{ fontSize: 12, color: "var(--on-variant)" }}>System Admin only</span>}
                   </td>
                 </tr>))}</tbody>
             </table>
           </div>
         )}
+
+      {removeDialog}
 
       {form && (
         <Modal title="Payroll attendance approval rule" onClose={() => setForm(null)} maxWidth={480}

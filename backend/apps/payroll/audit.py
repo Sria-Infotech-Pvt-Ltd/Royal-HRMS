@@ -39,7 +39,7 @@ def snapshot(instance) -> dict:
 
 
 def log_change(request, action: str, object_id, before: dict | None, after: dict | None,
-               *, redact=(), extra: dict | None = None) -> None:
+               *, redact=(), extra: dict | None = None, branch: str | None = None) -> None:
     """before=None → created (records after); after=None → removed (records
     before); otherwise only fields whose value changed. A no-op update with
     nothing changed writes nothing."""
@@ -61,7 +61,8 @@ def log_change(request, action: str, object_id, before: dict | None, after: dict
             return
     if extra:
         changes.update(extra)
+    fields = {'branch': branch} if branch else {}       # the record's branch, for branch-scoped audit views
     AuditLog.objects.create(
         user=request.user, action=action, module='payroll', object_id=str(object_id),
-        changes=changes, ip_address=get_client_ip(request),
+        changes=changes, ip_address=get_client_ip(request), **fields,
     )

@@ -45,9 +45,6 @@ REQUIRED = {'employee_code': 'Employee Code', 'type': 'Type', 'label': 'Label', 
 
 _TYPES = {PayrollAdjustment.ADDITION, PayrollAdjustment.DEDUCTION, PayrollAdjustment.ARREAR}
 _MAX_AMOUNT = Decimal('100000000')          # amount is max_digits=10, decimal_places=2
-# Payslips already sent to employees or paid: their adjustments can't change.
-_LOCKED = (PayrollCycle.STATUS_PROCESSING, PayrollCycle.STATUS_QUERY_WINDOW_OPEN,
-           PayrollCycle.STATUS_PAID, PayrollCycle.STATUS_CLOSED)
 
 CREATE, ERROR = 'create', 'error'
 
@@ -68,15 +65,33 @@ def _amount(raw: str) -> tuple[Decimal | None, str | None]:
     return value, None
 
 
-def _cycles_for(month: date) -> dict:
-    """{branch name or None (company-wide): [statuses]} for the month's non-cancelled cycles."""
-    out = defaultdict(list)
-    for status, branch in (PayrollCycle.objects
-                           .filter(cycle_start__year=month.year, cycle_start__month=month.month)
-                           .exclude(status=PayrollCycle.STATUS_CANCELLED)
-                           .values_list('status', 'branch__branch_name')):
-        out[branch].append(status)
-    return out
+def month_cycles(month: date, *, for_update: bool = False) -> list:
+    """The month's non-cancelled payroll runs — those starting in `month`, i.e. the runs that
+    read its adjustments (processing uses cycle_start's month). for_update (inside a
+    transaction): row-locks them, so a run can't be finalised while adjustments change."""
+    qs = (PayrollCycle.objects.filter(cycle_start__year=month.year, cycle_start__month=month.month)
+          .exclude(status=PayrollCycle.STATUS_CANCELLED).select_related('branch').order_by('pk'))
+    if for_update:
+        qs = qs.select_for_update(of=('self',))
+    return list(qs)
+
+
+def covers(cycle, employee) -> bool:
+    """The run pays `employee`'s branch (a company-wide run pays every branch)."""
+    return cycle.branch_id is None or cycle.branch.branch_name == employee.branch
+
+
+def lock_problem(employee, month: date, cycles: list, *, verb: str = 'added') -> str | None:
+    """Why `employee`'s adjustments for `month` can't be added / deleted now (the run paying
+    them is past calculation, sent, or transferred — services_payroll_days.lock_reason), or None."""
+    from apps.payroll.services_payroll_days import lock_reason
+    for cycle in cycles:
+        if covers(cycle, employee):
+            reason = lock_reason(cycle, subject='adjustments')
+            if reason:
+                return (f'{month:%B %Y} payroll is already sent to employees or paid — adjustments can no '
+                        f'longer be {verb} for this month. {reason}')
+    return None
 
 
 def plan(rows: list[dict], *, month: date, in_scope) -> list[dict]:
@@ -90,7 +105,7 @@ def plan(rows: list[dict], *, month: date, in_scope) -> list[dict]:
         (a.employee_id, a.type, a.label.strip().lower(), a.amount)
         for a in PayrollAdjustment.objects.filter(month=month)
     }
-    cycles = _cycles_for(month)
+    cycles = month_cycles(month)
     seen: dict = {}
 
     out = []
@@ -135,11 +150,10 @@ def plan(rows: list[dict], *, month: date, in_scope) -> list[dict]:
                                 'if it really should be added twice.')
             seen.setdefault(key, idx)
         if employee is not None and not problems:
-            statuses = cycles.get(employee.branch, []) + cycles.get(None, [])
-            if any(s in _LOCKED for s in statuses):
-                problems.append(f'{month_label} payroll is already sent to employees or paid — '
-                                'adjustments can no longer be added for this month.')
-            elif PayrollCycle.STATUS_PAYSLIPS_GENERATED in statuses:
+            locked = lock_problem(employee, month, cycles)
+            if locked:
+                problems.append(locked)
+            elif any(c.status == PayrollCycle.STATUS_PAYSLIPS_GENERATED for c in cycles if covers(c, employee)):
                 p['message'] = (f'{month_label} payroll is already calculated — run the calculation again '
                                 'to apply this adjustment.')
 
@@ -165,13 +179,15 @@ def public(rows: list[dict]) -> list[dict]:
 
 @transaction.atomic
 def apply(rows: list[dict], *, month: date, user) -> int:
-    """Saves every row of a plan that has no errors (the caller checks that)."""
+    """Saves every row of a plan that has no errors (the caller checks that).
+    Each saved row keeps its adjustment in r['_adjustment'] (for the audit log)."""
+    to_create = [r for r in rows if r['status'] == CREATE]
     created = PayrollAdjustment.objects.bulk_create([
         PayrollAdjustment(employee=r['_employee'], month=month, type=r['type'], label=r['label'],
                           amount=r['_amount'], created_by=user)
-        for r in rows if r['status'] == CREATE
+        for r in to_create
     ])
-    for r in rows:
-        if r['status'] == CREATE:
-            r['status'] = 'created'
+    for r, adjustment in zip(to_create, created):
+        r['status'] = 'created'
+        r['_adjustment'] = adjustment
     return len(created)

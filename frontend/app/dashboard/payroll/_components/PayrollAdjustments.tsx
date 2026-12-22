@@ -1,7 +1,9 @@
 "use client";
 
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import Modal from "@/components/Modal";
+import { useConfirmDialog } from "@/components/ConfirmDialog";
+import { useToast } from "@/components/ToastProvider";
 import AdjustmentImportModal from "./AdjustmentImportModal";
 import { useFetch } from "@/hooks/useFetch";
 import { usePermission } from "@/hooks/usePermission";
@@ -56,6 +58,42 @@ function getPageNumbers(current: number, total: number): (number | "…")[] {
   return pages;
 }
 
+/** Body of the delete confirmation: which adjustment, and that payslips need a Recompute. */
+export function AdjustmentDeleteMessage({ row, inRun, monthLabel }: {
+  row: Pick<Adjustment, "employee_name" | "employee_code" | "type" | "label" | "amount">;
+  /** Inside a payroll run (the run shows its own Recompute banner) vs the standalone Adjustments tab. */
+  inRun: boolean;
+  monthLabel: string;
+}) {
+  const detail: [string, ReactNode][] = [
+    ["Employee", <>{row.employee_name}{row.employee_code ? ` (${row.employee_code})` : ""}</>],
+    ["Type", <span key="type" className={`badge ${TYPE_BADGE[row.type] ?? "badge-neutral"}`}>{TYPE_LABELS[row.type] ?? row.type}</span>],
+    ["Description", row.label],
+    ["Amount", `₹${Number(row.amount).toLocaleString("en-IN", { minimumFractionDigits: 2 })}`],
+  ];
+  return (
+    <>
+      <div style={{ marginBottom: 12 }}>This adjustment will be deleted:</div>
+      <table style={{ width: "100%", fontSize: 13, borderCollapse: "collapse", marginBottom: 12 }}>
+        <tbody>
+          {detail.map(([k, v]) => (
+            <tr key={k}>
+              <td style={{ padding: "4px 12px 4px 0", color: "var(--on-variant)", whiteSpace: "nowrap", verticalAlign: "top" }}>{k}</td>
+              <td style={{ padding: "4px 0", fontWeight: 500 }}>{v}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <div className="alert alert-warn" style={{ fontSize: 13, margin: 0 }}>
+        <i className="ti ti-info-circle" />{" "}
+        {inRun
+          ? <>Recompute the payroll after deleting to update the payslips.</>
+          : <>If payroll for {monthLabel} is already computed, Recompute it to apply this change.</>}
+      </div>
+    </>
+  );
+}
+
 interface Props {
   /** Inside a Payroll Run: the run's payroll month ("YYYY-MM", the month of the
    *  cycle start — the month processing reads adjustments for). Hides the
@@ -81,6 +119,8 @@ export default function PayrollAdjustments({ fixedMonth, editable = true, onChan
   const [errMsg,    setErrMsg]    = useState("");
   const [addErr,    setAddErr]    = useState("");
   const [showImport, setShowImport] = useState(false);
+  const { showToast } = useToast();
+  const { confirm: confirmDelete, dialog: deleteDialog, busy: deleting } = useConfirmDialog();
 
   const param = monthParam(month, year);
   const { data, loading, refetch } = useFetch<AdjustmentListResponse>(
@@ -104,23 +144,34 @@ export default function PayrollAdjustments({ fixedMonth, editable = true, onChan
     else setPage(1);
   }
 
-  async function handleDelete(id: string) {
-    if (!confirm("Delete this adjustment?")) return;
+  function handleDelete(row: Adjustment) {
     setErrMsg("");
-    try {
-      await clientApi.delete(API.payroll.adjustmentDetail(id));
-      // If that was the last row on a page beyond the first, step back a
-      // page instead of landing on a now-empty page.
-      if (rows.length === 1 && page > 1) {
-        setPage(p => p - 1);
-      } else {
-        refetch();
-      }
-      setSaveMsg("Adjustment deleted.");
-      onChanged?.();
-    } catch {
-      setErrMsg("Failed to delete adjustment.");
-    }
+    confirmDelete({
+      title: "Delete adjustment",
+      confirmLabel: "Delete Adjustment",
+      danger: true,
+      message: <AdjustmentDeleteMessage row={row} inRun={!!fixedMonth} monthLabel={`${month} ${year}`} />,
+      action: async () => {
+        try {
+          await clientApi.delete(API.payroll.adjustmentDetail(row.id));
+          // If that was the last row on a page beyond the first, step back a
+          // page instead of landing on a now-empty page.
+          if (rows.length === 1 && page > 1) {
+            setPage(p => p - 1);
+          } else {
+            refetch();
+          }
+          setSaveMsg("");
+          showToast("Adjustment deleted.", "success");
+          onChanged?.();
+        } catch (err: unknown) {
+          const msg = (err as { response?: { data?: { message?: string } } })?.response?.data?.message
+            || "Failed to delete adjustment.";
+          setErrMsg(msg);
+          showToast(msg, "error");
+        }
+      },
+    });
   }
 
   return (
@@ -206,7 +257,8 @@ export default function PayrollAdjustments({ fixedMonth, editable = true, onChan
                   <td style={{ fontSize: 12, color: "var(--on-variant)" }}>{row.created_by_name}</td>
                   {canEdit && (
                     <td>
-                      <button className="btn btn-ghost btn-sm" style={{ color: "var(--error)" }} onClick={() => handleDelete(row.id)}>
+                      <button className="btn btn-ghost btn-sm" style={{ color: "var(--error)" }} onClick={() => handleDelete(row)}
+                              disabled={deleting} aria-label={`Delete adjustment for ${row.employee_name}`}>
                         <i className="ti ti-trash" />
                       </button>
                     </td>
@@ -261,6 +313,8 @@ export default function PayrollAdjustments({ fixedMonth, editable = true, onChan
           )}
         </div>
       )}
+
+      {deleteDialog}
 
       {showImport && (
         <AdjustmentImportModal

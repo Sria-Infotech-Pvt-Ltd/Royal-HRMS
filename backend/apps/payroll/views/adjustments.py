@@ -36,6 +36,13 @@ def _parse_month(value) -> date | None:
         return None
 
 
+def _audit_fields(adjustment, employee) -> dict:
+    """What payroll_adjustment_added / _removed record (actor and IP come from log_change)."""
+    return {'employee_id': employee.employee_id or str(employee.pk), 'branch': employee.branch or '',
+            'month': adjustment.month.strftime('%Y-%m'), 'type': adjustment.type,
+            'label': adjustment.label, 'amount': f'{Decimal(adjustment.amount):.2f}'}
+
+
 def _branch_scope(user):
     """(scope, error response). Company-wide payroll users (settings.edit /
     superuser) see every adjustment; everyone else only their own branch's
@@ -142,23 +149,31 @@ class PayrollAdjustmentListCreateView(APIView):
         employee = serializer.validated_data['employee']
         if (branch is not None or problem) and not (employee.branch and salary_employee_in_scope(request.user, employee)):
             return error('You can only add adjustments for employees in your payroll branches.', http_status=403)
-        if serializer.validated_data.get('type') == PayrollAdjustment.PA_RELEASE:
-            # Performance Allowance release: only from the outstanding balance, less releases
-            # already entered (one amount is never released twice). Paid through the month's
-            # payroll run — its approvals, review, dispatch and bank transfer.
-            from apps.payroll.services_pa_withholding import release_problem
-            with transaction.atomic():
+        month = serializer.validated_data['month']
+        # The month's payroll runs stay row-locked until the adjustment and its audit entry are
+        # saved, so a run can't be finalised in between (same lock as Payroll Days).
+        with transaction.atomic():
+            locked = adj_imp.lock_problem(employee, month, adj_imp.month_cycles(month, for_update=True))
+            if locked:
+                return error(locked)
+            if serializer.validated_data.get('type') == PayrollAdjustment.PA_RELEASE:
+                # Performance Allowance release: only from the outstanding balance, less releases
+                # already entered (one amount is never released twice). Paid through the month's
+                # payroll run — its approvals, review, dispatch and bank transfer.
+                from apps.payroll.services_pa_withholding import release_problem
                 User.objects.select_for_update().filter(pk=employee.pk).first()   # one release check at a time
-                problem = release_problem(employee.id, serializer.validated_data.get('amount'),
-                                          serializer.validated_data.get('month'))
+                problem = release_problem(employee.id, serializer.validated_data.get('amount'), month)
                 if problem:
                     return error(problem)
                 adjustment = serializer.save(created_by=request.user)
-            log_change(request, 'payroll_pa_release_added', adjustment.pk, None, {
-                'employee_id': employee.employee_id, 'month': adjustment.month.strftime('%Y-%m'),
-                'amount': str(adjustment.amount), 'label': adjustment.label})
-        else:
-            adjustment = serializer.save(created_by=request.user)
+                log_change(request, 'payroll_pa_release_added', adjustment.pk, None, {
+                    'employee_id': employee.employee_id, 'month': adjustment.month.strftime('%Y-%m'),
+                    'amount': str(adjustment.amount), 'label': adjustment.label})
+            else:
+                adjustment = serializer.save(created_by=request.user)
+                log_change(request, 'payroll_adjustment_added', adjustment.pk, None,
+                           _audit_fields(adjustment, employee), extra={'source': 'manual'},
+                           branch=employee.branch)
         logger.info('PayrollAdjustment %s created by %s', adjustment.id, request.user.email)
         return success('Adjustment added.', PayrollAdjustmentSerializer(adjustment).data, http_status=201)
 
@@ -174,12 +189,23 @@ class PayrollAdjustmentDeleteView(APIView):
         qs, problem = _in_scope(PayrollAdjustment.objects.all(), request.user)
         if problem:
             return problem
-        adjustment = get_object_or_404(qs, pk=pk)
-        if adjustment.type == PayrollAdjustment.PA_RELEASE:
-            log_change(request, 'payroll_pa_release_removed', adjustment.pk, {
-                'employee_id': adjustment.employee.employee_id, 'month': adjustment.month.strftime('%Y-%m'),
-                'amount': str(adjustment.amount), 'label': adjustment.label}, None)
-        adjustment.delete()
+        with transaction.atomic():
+            # Row lock: two deletes at once → one deletes (and audits), the other gets 404.
+            adjustment = get_object_or_404(
+                qs.select_for_update(of=('self',)).select_related('employee'), pk=pk)
+            locked = adj_imp.lock_problem(adjustment.employee, adjustment.month,
+                                          adj_imp.month_cycles(adjustment.month, for_update=True), verb='deleted')
+            if locked:
+                return error(locked)
+            if adjustment.type == PayrollAdjustment.PA_RELEASE:
+                log_change(request, 'payroll_pa_release_removed', adjustment.pk, {
+                    'employee_id': adjustment.employee.employee_id, 'month': adjustment.month.strftime('%Y-%m'),
+                    'amount': str(adjustment.amount), 'label': adjustment.label}, None)
+            else:
+                log_change(request, 'payroll_adjustment_removed', adjustment.pk,
+                           _audit_fields(adjustment, adjustment.employee), None,
+                           branch=adjustment.employee.branch)
+            adjustment.delete()
         logger.info('PayrollAdjustment %s deleted by %s', pk, request.user.email)
         return success('Adjustment deleted.')
 
@@ -224,11 +250,29 @@ class PayrollAdjustmentBulkImportView(APIView):
         if bad:
             return error(f'{bad} of {len(plan)} row(s) have errors. Nothing was imported — fix them and '
                          'upload the file again.', data=data())
-        imported = adj_imp.apply(plan, month=month, user=request.user)
-        log_change(request, 'payroll_adjustments_imported', '', None, {
-            'month': month.strftime('%Y-%m'), 'imported': imported,
-            'employees': sorted({r['employee_code'] for r in plan if r['status'] == 'created'}),
-        })
+        # All or nothing: re-check every row against the month's payroll runs, row-locked until the
+        # adjustments and their audit entries are saved (a run finalised after the preview blocks the file).
+        with transaction.atomic():
+            cycles = adj_imp.month_cycles(month, for_update=True)
+            for r in plan:
+                if r['status'] == adj_imp.CREATE:
+                    locked = adj_imp.lock_problem(r['_employee'], month, cycles)
+                    if locked:
+                        r.update(status=adj_imp.ERROR, message=locked)
+            bad = adj_imp.summarise(plan)[adj_imp.ERROR]
+            if bad:
+                return error(f'{bad} of {len(plan)} row(s) have errors. Nothing was imported — fix them and '
+                             'upload the file again.', data=data())
+            imported = adj_imp.apply(plan, month=month, user=request.user)
+            for r in plan:
+                if r['status'] == 'created':
+                    log_change(request, 'payroll_adjustment_added', r['_adjustment'].pk, None,
+                               _audit_fields(r['_adjustment'], r['_employee']), extra={'source': 'import'},
+                               branch=r['_employee'].branch)
+            log_change(request, 'payroll_adjustments_imported', '', None, {
+                'month': month.strftime('%Y-%m'), 'imported': imported,
+                'employees': sorted({r['employee_code'] for r in plan if r['status'] == 'created'}),
+            })
         logger.info('Bulk import: %d adjustments created for month %s by %s', imported, month, request.user.email)
         return success(f'{imported} adjustment(s) imported.', {'imported': imported, 'row_errors': [], **data()},
                        http_status=201)
