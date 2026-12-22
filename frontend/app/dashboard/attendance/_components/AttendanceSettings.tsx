@@ -1,6 +1,7 @@
 "use client";
 
 import type { ReactNode } from "react";
+import "./attendanceTable.css";
 import { useT } from "@/hooks/useI18n";
 import { useAttendanceSettings } from "@/hooks/useAttendanceSettings";
 import type { AttendanceSettingsForm } from "@/types/attendanceSettings";
@@ -201,7 +202,7 @@ export default function AttendanceSettings({ companion }: { companion?: Companio
               {fieldErr("punch_rules", "early_exit_grace_minutes") && <span style={{ fontSize: 11, color: "var(--error)", marginTop: 4, display: "block" }}>{fieldErr("punch_rules", "early_exit_grace_minutes")}</span>}
             </div>
           </div>
-          <div className="field-group" style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 16, marginTop: 16 }}>
+          <div className="field-group att-setting-row" style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 16, marginTop: 16 }}>
             <div>
               <div className="field-label" style={{ marginBottom: 2 }}>{t("Treat every day below the full day as a Half Day")}</div>
               <span style={{ fontSize: 11, color: "var(--on-variant)" }}>{t("Off (recommended): a finished day of the half-day limit or fewer is a Half Day; a day above it but short of the full-day minimum stays Present and is shown as “hours not completed” with the minutes short. On: every day below the full-day minimum is a Half Day.")}</span>
@@ -211,7 +212,7 @@ export default function AttendanceSettings({ companion }: { companion?: Companio
               onChange={() => setForm(f => ({ ...f, punch_rules: { ...f.punch_rules, short_hours_as_half_day: !f.punch_rules.short_hours_as_half_day } }))}
             />
           </div>
-          <div className="field-group" style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 16, marginTop: 16 }}>
+          <div className="field-group att-setting-row" style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 16, marginTop: 16 }}>
             <div>
               <div className="field-label" style={{ marginBottom: 2 }}>{t("Work-from-home requests may start in the past")}</div>
               <span style={{ fontSize: 11, color: "var(--on-variant)" }}>{t("How many days back an employee can request work from home. Not allowed (recommended): today or a later date only, because an approved request for a past day relabels that day after the fact and the home-location check cannot be met.")}</span>
@@ -290,7 +291,7 @@ export default function AttendanceSettings({ companion }: { companion?: Companio
           </div>
         </div>
         <div className="card-body">
-          <div className="field-group" style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 16, marginBottom: 16 }}>
+          <div className="field-group att-setting-row" style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 16, marginBottom: 16 }}>
             <div>
               <div className="field-label" style={{ marginBottom: 2 }}>{t("Forgive late arrival when full hours are completed")}</div>
               <span style={{ fontSize: 11, color: "var(--on-variant)" }}>{t("Someone who arrives after the grace period but works the full-day hours is marked Present and gets no late mark. The late arrival stays as a note.")}</span>

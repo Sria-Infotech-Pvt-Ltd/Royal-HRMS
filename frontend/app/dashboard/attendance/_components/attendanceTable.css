@@ -31,3 +31,9 @@
   .att-cards td[data-cell="actions"] { text-align: left !important; }
   .att-cards td[data-label]::before { content: attr(data-label); display: block; margin-bottom: 2px; font-size: 10.5px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: var(--on-variant); font-family: inherit; }
 }
+
+/* Attendance rules: a setting with its switch or menu beside the text stacks on a phone, everything left-aligned and menus full width. */
+@media (max-width: 640px) {
+  .att-setting-row { flex-direction: column !important; align-items: flex-start !important; gap: 10px !important; }
+  .att-setting-row > select { width: 100%; max-width: none !important; }
+}

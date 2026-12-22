@@ -7924,3 +7924,4 @@ Still open: legal review of consent v3 wording; security sign-off for head-turn-
 - `npm run build` passes.
 
 - 2026-12-22: Attendance Corrections, Invalid punches, Unpunches, Weekly off (assignment and patterns) and OT records tables show as labelled cards at 640px and below (attendanceTable.css, class att-cards). Attendance Settings tab not checked.
+- 2026-12-22: Attendance Settings tab checked on a phone: no sideways scroll; the three switch/menu rows now stack left-aligned with full-width menus (class att-setting-row in attendanceTable.css).
