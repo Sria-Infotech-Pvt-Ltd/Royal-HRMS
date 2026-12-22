@@ -144,16 +144,24 @@ interface EventSources {
   holidays: { id: string; name: string; date: string; is_optional?: boolean }[];
   anniversaries: { key: string; full_name: string; anniversary_date: string; years_completed: number }[];
   payroll: { cycle_label: string; pay_date: string; cycle_status: string } | null;
+  birthdays?: { employee_id: string; full_name: string; date_of_birth: string; days_until: number }[];   // from each profile's date of birth
 }
 
 /** The next few dated events from today on: holidays, work anniversaries and the payroll pay date, soonest first. */
-export function upcomingEvents({ today, holidays, anniversaries, payroll }: EventSources, limit = 4): DashboardEvent[] {
+export function upcomingEvents({ today, holidays, anniversaries, payroll, birthdays = [] }: EventSources, limit = 4): DashboardEvent[] {
   const events: DashboardEvent[] = [];
   for (const holiday of holidays) {
     events.push({ key: `holiday-${holiday.id}`, date: holiday.date, title: holiday.name, detail: holiday.is_optional ? tr("Optional holiday") : tr("Company holiday"), tag: tr("Holiday"), tone: "ok", href: "/dashboard/leave?tab=calendar" });
   }
   for (const person of anniversaries) {
     events.push({ key: `anniversary-${person.key}`, date: person.anniversary_date, title: tr("{name}'s work anniversary", { name: person.full_name }), detail: tr("{years} years with the company", { years: person.years_completed }), tag: tr("People"), tone: "info", href: "/dashboard/employees" });
+  }
+  for (const person of birthdays) {
+    // The next occurrence of the birthday: this year's date, or next year's once it has passed.
+    const [, month, day] = person.date_of_birth.slice(0, 10).split("-");
+    let date = `${today.slice(0, 4)}-${month}-${day}`;
+    if (date < today) date = `${Number(today.slice(0, 4)) + 1}-${month}-${day}`;
+    events.push({ key: `birthday-${person.employee_id}`, date, title: tr("{name}'s birthday", { name: person.full_name }), detail: tr("Send your wishes"), tag: tr("Birthday"), tone: "warn", href: "/dashboard/employees" });
   }
   const isPaid = payroll && ["paid", "closed", "cancelled"].includes(payroll.cycle_status);
   if (payroll && !isPaid && payroll.pay_date) {

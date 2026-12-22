@@ -18,7 +18,7 @@ logger = logging.getLogger(__name__)
 _DENIED = 'You do not have permission to perform this action.'
 
 _TTL_LIFECYCLE = 60 * 60   # 1 h
-_TTL_BIRTHDAYS = 6 * 3600  # 6 h
+_TTL_BIRTHDAYS = 300  # 5 min, so a newly saved date of birth shows up quickly
 
 
 # ─── Shared Birthday Helpers ──────────────────────────────────────────────────

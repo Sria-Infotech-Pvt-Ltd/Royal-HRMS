@@ -1,5 +1,7 @@
 "use client";
 
+import { useState } from "react";
+import ColourCustomPicker from "@/components/ColourCustomPicker";
 import { useT } from "@/hooks/useI18n";
 import { CUSTOM_COLOUR_KEYS, CUSTOM_COLOUR_LABELS, wasAdjusted, type CustomColourKey, type CustomColours } from "@/lib/themeColors";
 
@@ -30,21 +32,31 @@ function shownColour(key: CustomColourKey, custom: CustomColours): string {
 export default function CustomColourEditor({ custom, onChange }: CustomColourEditorProps) {
   const t = useT();
   const hasAny = Object.keys(custom).length > 0;
+  const [openKey, setOpenKey] = useState<CustomColourKey | null>(null);
   return (
     <div>
       <div style={{ display: "grid", gap: 6 }}>
         {CUSTOM_COLOUR_KEYS.map(key => (
-          <label key={key} style={{ display: "flex", alignItems: "center", gap: 10, fontSize: 12.5, fontWeight: 600, color: "var(--ink)" }}>
-            <input type="color" aria-label={t(CUSTOM_COLOUR_LABELS[key])} value={shownColour(key, custom)}
-              onChange={event => onChange({ ...custom, [key]: event.target.value.toLowerCase() })}
-              style={{ width: 30, height: 26, padding: 0, border: "1px solid var(--line)", borderRadius: 6, background: "none", cursor: "pointer" }} />
-            <span style={{ flex: 1 }}>{t(CUSTOM_COLOUR_LABELS[key])}</span>
-            {custom[key] && (
-              <button type="button" aria-label={`${t("Reset")}: ${t(CUSTOM_COLOUR_LABELS[key])}`} onClick={() => onChange(without(custom, key))} style={{ border: 0, background: "none", color: "var(--muted)", cursor: "pointer", fontSize: 12 }}>
-                <i className="ti ti-x" aria-hidden="true" />
+          <div key={key}>
+            <div style={{ display: "flex", alignItems: "center", gap: 10, fontSize: 12.5, fontWeight: 600, color: "var(--ink)" }}>
+              <span style={{ flex: 1 }}>{t(CUSTOM_COLOUR_LABELS[key])}</span>
+              <button type="button" aria-label={t(CUSTOM_COLOUR_LABELS[key])} aria-expanded={openKey === key} onClick={() => setOpenKey(openKey === key ? null : key)}
+                style={{ display: "flex", alignItems: "center", gap: 8, width: 132, height: 34, padding: "0 10px", borderRadius: 10, cursor: "pointer", fontSize: 12.5, fontFamily: "monospace", color: "var(--ink)", background: "var(--surface)", border: `1.5px solid ${openKey === key ? "var(--brand)" : "var(--line)"}` }}>
+                <span aria-hidden="true" style={{ width: 16, height: 16, borderRadius: "50%", background: shownColour(key, custom), boxShadow: "inset 0 0 0 1px rgba(0,0,0,.2)" }} />
+                {shownColour(key, custom).toUpperCase()}
               </button>
+              {custom[key] && (
+                <button type="button" aria-label={`${t("Reset")}: ${t(CUSTOM_COLOUR_LABELS[key])}`} onClick={() => onChange(without(custom, key))} style={{ border: 0, background: "none", color: "var(--muted)", cursor: "pointer", fontSize: 12 }}>
+                  <i className="ti ti-x" aria-hidden="true" />
+                </button>
+              )}
+            </div>
+            {openKey === key && (
+              <div style={{ margin: "8px 0 6px", padding: 12, borderRadius: 12, border: "1px solid var(--line)", background: "var(--surface)", boxShadow: "0 8px 24px rgba(16,24,40,.12)" }}>
+                <ColourCustomPicker value={shownColour(key, custom)} onChange={() => undefined} onApply={colour => { onChange({ ...custom, [key]: colour.toLowerCase() }); setOpenKey(null); }} />
+              </div>
             )}
-          </label>
+          </div>
         ))}
       </div>
       {wasAdjusted(custom) && (

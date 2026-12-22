@@ -56,6 +56,7 @@ export function usePageDesigns() {
     create: () => run(() => clientApi.post(API.settings.letterPageDesigns, {}), "Could not create the page design."),
     save: (design: PageDesign) => run(() => clientApi.put(API.settings.letterPageDesign(design.id), design), "Could not save the page design."),
     remove: (id: string) => run(() => clientApi.delete(API.settings.letterPageDesign(id)), "Could not delete the page design."),
+    useForAll: (id: string) => run(() => clientApi.post(API.settings.letterPageDesignUseForAll(id), {}), "Could not apply the page design to all letters."),
     uploadImage: (id: string, slot: "banner" | "footer", file: File) => {
       const form = new FormData()
       form.append("slot", slot); form.append("file", file)

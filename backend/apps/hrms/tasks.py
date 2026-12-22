@@ -362,7 +362,7 @@ def send_birthday_wishes(self):
     """
     from apps.accounts.models import BirthdaySettings, Company, EmployeeProfile
     from apps.accounts.utils import send_template_email
-    from apps.hrms.birthday_utils import get_peers
+    from apps.accounts.models import User
     from apps.notifications.signals import _notify
 
     try:
@@ -431,9 +431,13 @@ def send_birthday_wishes(self):
                 'birthday', 'birthday', str(employee.id), employee,
             )
 
-            for peer in get_peers(employee):
+            # Every active colleague gets the wish prompt, not only teammates under the same manager.
+            colleagues = User.objects.filter(is_active=True).exclude(id=employee.id)
+            if employee.reporting_manager_id:
+                colleagues = colleagues.exclude(id=employee.reporting_manager_id)   # the manager has their own message below
+            for peer in colleagues:
                 _notify(
-                    peer, '🎂 Team Birthday Today',
+                    peer, '🎂 Birthday Today',
                     birthday_settings.team_notification_template.format(employee_name=name),
                     'birthday', 'birthday', str(employee.id),
                 )

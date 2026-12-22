@@ -3,6 +3,10 @@
 import { useEffect, useRef } from "react"
 import { usePromptDialog } from "@/components/DialogProvider"
 import { useT } from "@/hooks/useI18n"
+import RichToolbar from "@/components/RichToolbar"
+import { useFetch } from "@/hooks/useFetch"
+import { API } from "@/lib/api/endpoints"
+import type { EmailDesign } from "@/types/emailDesign"
 
 interface Props {
   label: string
@@ -11,18 +15,14 @@ interface Props {
   onChange: (html: string) => void
 }
 
-const TOOLS: { command: string; icon: string; label: string }[] = [
-  { command: "bold", icon: "ti-bold", label: "Bold" },
-  { command: "italic", icon: "ti-italic", label: "Italic" },
-  { command: "underline", icon: "ti-underline", label: "Underline" },
-  { command: "insertUnorderedList", icon: "ti-list", label: "Bulleted list" },
-]
-
 /** A small rich text box: bold, italic, underline, list, link, and a menu to drop a template variable at the cursor. The server keeps only safe tags. */
 export default function RichTextField({ label, value, variables, onChange }: Props) {
   const t = useT()
   const box = useRef<HTMLDivElement>(null)
   const ask = usePromptDialog()
+  // The company's mail colours, shown as "Theme colours" in the colour panel (empty if the design cannot be read).
+  const design = useFetch<EmailDesign>(API.settings.emailDesign)
+  const themeColours = design.data ? [design.data.accent_color, design.data.hero_color] : []
 
   // Show new content only when it differs from what is typed, so the cursor never jumps while typing.
   useEffect(() => {
@@ -31,6 +31,7 @@ export default function RichTextField({ label, value, variables, onChange }: Pro
 
   function run(command: string, argument?: string) {
     box.current?.focus()
+    document.execCommand("styleWithCSS", false, "true")   // colours and sizes as inline styles, which the server keeps
     document.execCommand(command, false, argument)
     if (box.current) onChange(box.current.innerHTML)
   }
@@ -48,13 +49,8 @@ export default function RichTextField({ label, value, variables, onChange }: Pro
   return (
     <div className="field-group">
       <div className="field-label">{label}</div>
-      <div style={{ display: "flex", flexWrap: "wrap", gap: 4, marginBottom: 6 }}>
-        {TOOLS.map(tool => (
-          <button key={tool.command} type="button" className="btn btn-ghost btn-sm" aria-label={t(tool.label)} title={t(tool.label)} onMouseDown={event => event.preventDefault()} onClick={() => run(tool.command)}>
-            <i className={`ti ${tool.icon}`} />
-          </button>
-        ))}
-        <button type="button" className="btn btn-ghost btn-sm" aria-label={t("Link")} title={t("Link")} onMouseDown={event => event.preventDefault()} onClick={addLink}><i className="ti ti-link" /></button>
+      <RichToolbar isBasic themeColours={themeColours} onCommand={(command, argument) => { if (command === "createLink") void addLink(); else run(command, argument) }} />
+      <div style={{ display: "flex", flexWrap: "wrap", gap: 4, margin: "6px 0" }}>
         {variables.length > 0 && (
           <select className="field-input field-select" aria-label={t("Insert variable")} value="" style={{ width: "auto", minWidth: 130 }}
             onChange={event => { if (event.target.value) run("insertText", `{${event.target.value}}`) }}>

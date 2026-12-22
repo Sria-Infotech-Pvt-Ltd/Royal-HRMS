@@ -2,6 +2,7 @@ from rest_framework import serializers
 
 from apps.accounts.email_layouts import DEFAULT_THEME, HEADER_STYLES, HEX_COLOR, LOGO_POSITIONS, LOGO_SIZES, DesignTheme
 from apps.accounts.models import EmailDesign
+from apps.accounts.services_email_design import image_url
 
 
 def _hex(value: str) -> str:
@@ -19,12 +20,20 @@ class EmailDesignSerializer(serializers.ModelSerializer):
     header_style = serializers.ChoiceField(choices=HEADER_STYLES, required=False, default=DEFAULT_THEME.header_style)
     show_company_name = serializers.BooleanField(required=False, default=DEFAULT_THEME.show_company_name)
     show_header_divider = serializers.BooleanField(required=False, default=DEFAULT_THEME.show_header_divider)
+    banner_url = serializers.SerializerMethodField()
+    footer_url = serializers.SerializerMethodField()
 
     class Meta:
         model = EmailDesign
         fields = ['accent_color', 'hero_color', 'show_title_band', 'footer_note', 'logo_position', 'logo_size', 'header_style',
-                  'show_company_name', 'show_header_divider', 'updated_at']
+                  'show_company_name', 'show_header_divider', 'banner_url', 'footer_url', 'updated_at']
         read_only_fields = ['updated_at']
+
+    def get_banner_url(self, row) -> str | None:
+        return image_url(row.banner_image) or None
+
+    def get_footer_url(self, row) -> str | None:
+        return image_url(row.footer_image) or None
 
     def validate_accent_color(self, value: str) -> str:
         return _hex(value)
@@ -55,4 +64,4 @@ def default_design_data() -> dict:
     return {'accent_color': DEFAULT_THEME.accent, 'hero_color': DEFAULT_THEME.hero, 'show_title_band': DEFAULT_THEME.show_band,
             'footer_note': '', 'logo_position': DEFAULT_THEME.logo_position, 'logo_size': DEFAULT_THEME.logo_size,
             'header_style': DEFAULT_THEME.header_style, 'show_company_name': DEFAULT_THEME.show_company_name,
-            'show_header_divider': DEFAULT_THEME.show_header_divider, 'updated_at': None}
+            'show_header_divider': DEFAULT_THEME.show_header_divider, 'banner_url': None, 'footer_url': None, 'updated_at': None}

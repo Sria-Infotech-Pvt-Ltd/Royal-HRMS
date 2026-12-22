@@ -2,24 +2,10 @@
 
 import { useT } from "@/hooks/useI18n"
 
-const HEX = /^#[0-9a-fA-F]{6}$/
-
 interface BaseProps { label: string }
 
-export function ColourField({ label, value, onChange }: BaseProps & { value: string; onChange: (value: string) => void }) {
-  const isOk = HEX.test(value)
-  return (
-    <div className="field-group">
-      <label className="field-label">{label}</label>
-      <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
-        <input type="color" aria-label={label} value={isOk ? value : "#ffffff"} onChange={event => onChange(event.target.value)}
-          style={{ width: 40, height: 34, padding: 2, border: "1px solid var(--border)", borderRadius: 8, background: "none", cursor: "pointer" }} />
-        <input className="field-input" aria-label={`${label} (#rrggbb)`} value={value} maxLength={7} spellCheck={false}
-          onChange={event => onChange(event.target.value)} style={{ maxWidth: 120, fontFamily: "monospace" }} />
-      </div>
-    </div>
-  )
-}
+// The colour setting of the block editors: the shared Standard / Custom colour panel.
+export { default as ColourField } from "@/components/ColourField"
 
 export function TextField({ label, value, onChange, placeholder }: BaseProps & { value: string; onChange: (value: string) => void; placeholder?: string }) {
   return (

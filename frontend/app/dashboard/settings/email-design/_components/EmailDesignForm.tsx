@@ -1,6 +1,7 @@
 "use client"
 
 import { useT } from "@/hooks/useI18n"
+import ColourField from "@/components/ColourField"
 import { FOOTER_NOTE_MAX, type TemplateOption } from "@/hooks/useEmailDesign"
 import type { EmailDesignDraft } from "@/types/emailDesign"
 import EmailDesignHeaderOptions from "./EmailDesignHeaderOptions"
@@ -20,26 +21,6 @@ interface EmailDesignFormProps {
   onSendTest: () => void
 }
 
-const HEX_COLOR = /^#[0-9a-fA-F]{6}$/
-
-interface ColourFieldProps { label: string; hint: string; value: string; onChange: (value: string) => void }
-
-function ColourField({ label, hint, value, onChange }: ColourFieldProps) {
-  const t = useT()
-  const isOk = HEX_COLOR.test(value)
-  return (
-    <div className="field-group">
-      <label className="field-label">{label}</label>
-      <div style={{ display: "flex", gap: 10, alignItems: "center" }}>
-        <input type="color" aria-label={label} value={isOk ? value : "#000000"} onChange={event => onChange(event.target.value)}
-          style={{ width: 44, height: 38, padding: 2, border: "1px solid var(--border)", borderRadius: 8, background: "none", cursor: "pointer" }} />
-        <input className="field-input" aria-label={`${label} (#rrggbb)`} value={value} maxLength={7} spellCheck={false} onChange={event => onChange(event.target.value)} style={{ maxWidth: 140, fontFamily: "monospace" }} />
-      </div>
-      <div style={{ fontSize: 12, color: isOk ? "var(--text-3)" : "var(--error)", marginTop: 4 }}>{isOk ? hint : t("Use a colour like #4f46e5 (a # and six hex digits).")}</div>
-    </div>
-  )
-}
-
 /** The controls of the mail design: two colours, the title band switch, the footer note, which template to preview with, and the actions. */
 export default function EmailDesignForm(props: EmailDesignFormProps) {
   const t = useT()
@@ -47,8 +28,8 @@ export default function EmailDesignForm(props: EmailDesignFormProps) {
   return (
     <section className="card" aria-label={t("Design")} style={{ padding: 20, display: "grid", gap: 6, alignContent: "start" }}>
       <EmailDesignHeaderOptions draft={draft} onChange={onChange} />
-      <ColourField label={t("Accent colour")} hint={t("Buttons, links and highlights.")} value={draft.accent_color} onChange={value => onChange({ accent_color: value })} />
-      <ColourField label={t("Title band colour")} hint={t("The dark start colour of the title band.")} value={draft.hero_color} onChange={value => onChange({ hero_color: value })} />
+      <ColourField themeColours={[draft.accent_color, draft.hero_color]} label={t("Accent colour")} hint={t("Buttons, links and highlights.")} value={draft.accent_color} onChange={value => onChange({ accent_color: value })} />
+      <ColourField themeColours={[draft.accent_color, draft.hero_color]} label={t("Title band colour")} hint={t("The dark start colour of the title band.")} value={draft.hero_color} onChange={value => onChange({ hero_color: value })} />
       <label style={{ display: "flex", alignItems: "center", gap: 10, fontSize: 14, margin: "6px 0 10px" }}>
         <input type="checkbox" checked={draft.show_title_band} onChange={event => onChange({ show_title_band: event.target.checked })} />
         {t("Show the title band")}

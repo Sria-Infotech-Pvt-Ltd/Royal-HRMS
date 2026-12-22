@@ -186,6 +186,7 @@ export const API = {
     letterPageDesignFromPdf: "/settings/letters/page-designs/from-pdf/",
     letterPageDesigns: "/settings/letters/page-designs/",
     letterPageDesign: (id: string) => `/settings/letters/page-designs/${id}/`,
+    letterPageDesignUseForAll: (id: string) => `/settings/letters/page-designs/${id}/use-for-all/`,
     letterPageDesignImage: (id: string) => `/settings/letters/page-designs/${id}/image/`,
 
     emailLayoutVersions: (id: number) => `/settings/email-templates/${id}/layout/versions/`,
@@ -194,6 +195,12 @@ export const API = {
     emailDesign: "/settings/email-design/",
     emailDesignPreview: "/settings/email-design/preview/",
     emailDesignTestSend: "/settings/email-design/test-send/",
+    emailDesignImage: (slot: "banner" | "footer") => `/settings/email-design/image/?slot=${slot}`,
+    emailDesignPresets: "/settings/email-designs/",
+    emailDesignPreset: (id: string) => `/settings/email-designs/${id}/`,
+    emailDesignPresetDefault: (id: string) => `/settings/email-designs/${id}/make-default/`,
+    emailDesignImportPreview: "/settings/email-designs/import/preview/",
+    emailDesignImport: "/settings/email-designs/import/",
     approvalRules: "/settings/approval-rules/",
     assessmentConfig: "/assessments/settings/",
     onboardingFields: {

@@ -8,6 +8,9 @@ import type { FooterColumn, PageDesign } from "@/types/letter"
 interface Props {
   design: PageDesign
   onSave: (design: PageDesign) => void
+  /** Absent when there is no active letter to draw the design on. */
+  onPreview?: (id: string) => void
+  onUseForAll: (id: string) => void
   onDelete: (id: string) => void
   onUpload: (id: string, slot: "banner" | "footer", file: File) => void
   onRemoveImage: (id: string, slot: "banner" | "footer") => void
@@ -26,14 +29,20 @@ function ImageSlot({ label, url, onPick, onRemove }: { label: string; url: strin
 }
 
 /** One page design: banner and footer images, the footer's text columns, colours, margins, font. Edit, then Save. */
-export default function PageDesignCard({ design, onSave, onDelete, onUpload, onRemoveImage }: Props) {
+export default function PageDesignCard({ design, onSave, onPreview, onUseForAll, onDelete, onUpload, onRemoveImage }: Props) {
   const t = useT()
   const [draft, setDraft] = useState(design)
   const set = (patch: Partial<PageDesign>) => setDraft(current => ({ ...current, ...patch }))
   const setColumn = (index: number, patch: Partial<FooterColumn>) => set({ footer_columns: draft.footer_columns.map((column, at) => (at === index ? { ...column, ...patch } : column)) })
 
   return (
-    <div className="card" style={{ padding: 16 }}>
+    <div className="card" style={{ padding: 18, minWidth: 0 }}>
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, marginBottom: 12 }}>
+        <span style={{ fontSize: 11, fontWeight: 700, letterSpacing: "0.06em", textTransform: "uppercase", color: "var(--on-variant)" }}>{t("Page design")}</span>
+        {design.is_default
+          ? <span className="badge badge-success"><i className="ti ti-circle-check" /> {t("Default for new letters")}</span>
+          : <span className="badge badge-neutral">{t("Not the default")}</span>}
+      </div>
       <TextField label={t("Name")} value={draft.name} onChange={name => set({ name })} />
       <ImageSlot label={t("Banner image (top of every page)")} url={design.banner_url} onPick={file => onUpload(design.id, "banner", file)} onRemove={() => onRemoveImage(design.id, "banner")} />
       <NumberField label={t("Banner height (mm)")} value={draft.banner_height_mm} min={10} max={60} onChange={banner_height_mm => set({ banner_height_mm })} />
@@ -56,9 +65,11 @@ export default function PageDesignCard({ design, onSave, onDelete, onUpload, onR
       <NumberField label={t("Side margin (mm)")} value={draft.margin_side_mm} min={12} max={40} onChange={margin_side_mm => set({ margin_side_mm })} />
       <ToggleField label={t("Show page numbers")} value={draft.show_page_number} onChange={show_page_number => set({ show_page_number })} />
       <ToggleField label={t("Use for new letters")} value={draft.is_default} onChange={is_default => set({ is_default })} />
-      <div style={{ display: "flex", gap: 8, marginTop: 10 }}>
-        <button type="button" className="btn btn-filled btn-sm" onClick={() => onSave(draft)}><i className="ti ti-device-floppy" /> {t("Save")}</button>
-        <button type="button" className="btn btn-ghost btn-sm" onClick={() => onDelete(design.id)}><i className="ti ti-trash" /> {t("Delete")}</button>
+      <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 8, marginTop: 16, paddingTop: 14, borderTop: "1px solid var(--outline-v)" }}>
+        <button type="button" className="btn btn-filled btn-sm" style={{ whiteSpace: "nowrap" }} onClick={() => onSave(draft)}><i className="ti ti-device-floppy" /> {t("Save")}</button>
+        {onPreview && <button type="button" className="btn btn-outline btn-sm" style={{ whiteSpace: "nowrap" }} onClick={() => onPreview(design.id)}><i className="ti ti-eye" /> {t("Preview")}</button>}
+        <button type="button" className="btn btn-outline btn-sm" style={{ whiteSpace: "nowrap" }} onClick={() => onUseForAll(design.id)}><i className="ti ti-files" /> {t("Use for all letters")}</button>
+        <button type="button" className="btn btn-ghost btn-sm" style={{ marginLeft: "auto", color: "var(--error)" }} aria-label={t("Delete")} title={t("Delete")} onClick={() => onDelete(design.id)}><i className="ti ti-trash" /></button>
       </div>
     </div>
   )

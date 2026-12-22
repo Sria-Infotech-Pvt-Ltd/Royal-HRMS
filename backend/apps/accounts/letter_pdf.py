@@ -42,7 +42,7 @@ def _rich_flowables(html: str, align: str, styles: _Styles, context: dict) -> li
             style = ParagraphStyle('li', parent=styles.body[align], leftIndent=16, bulletIndent=4, spaceAfter=2)
             flowables.append(Paragraph(item['markup'], style, bulletText=bullet))
         else:
-            flowables.append(Paragraph(item['markup'], styles.body[align]))
+            flowables.append(Paragraph(item['markup'], styles.body[item.get('align') or align]))
     return flowables
 
 

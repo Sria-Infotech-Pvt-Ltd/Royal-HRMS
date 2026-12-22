@@ -1,13 +1,14 @@
 """Settings > Letters (PDF) > Page designs: the banner, footer band, margins and font shared by many letters."""
 import logging
 
+from django.db import transaction
 from rest_framework import status
 from rest_framework.parsers import FormParser, JSONParser, MultiPartParser
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.views import APIView
 
 from apps.accounts.letter_blocks import LetterError
-from apps.accounts.models import AuditLog, LetterPageDesign
+from apps.accounts.models import AuditLog, LetterPageDesign, LetterTemplate
 from apps.accounts.services_letter import update_page_design
 from apps.accounts.views.shared import CanManageRoles
 from core.file_validation import validate_file_content
@@ -85,6 +86,23 @@ class PageDesignDetailView(APIView):
         design.delete()
         _audit(request, 'letter_page_design_deleted', design, {})
         return success('Page design deleted.')
+
+
+class PageDesignUseForAllView(APIView):
+    """POST: this design becomes the default AND every letter is moved onto it. Letters are pinned to a design when they are
+    created, so the default alone never changes a letter that already has one."""
+    permission_classes = [IsAuthenticated, CanManageRoles]
+
+    def post(self, request, pk):
+        design = LetterPageDesign.objects.filter(pk=pk).first()
+        if design is None:
+            return error('Page design not found.', http_status=status.HTTP_404_NOT_FOUND)
+        with transaction.atomic():
+            LetterPageDesign.objects.exclude(pk=design.pk).update(is_default=False)
+            LetterPageDesign.objects.filter(pk=design.pk).update(is_default=True)
+            moved = LetterTemplate.objects.exclude(page_design=design).update(page_design=design)
+        _audit(request, 'letter_page_design_saved', design, {'used_for_all_letters': moved})
+        return success(f'{moved} letter(s) now use this page design.', data={'moved': moved})
 
 
 class PageDesignImageView(APIView):

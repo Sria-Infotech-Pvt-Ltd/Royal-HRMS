@@ -15,13 +15,18 @@ from apps.accounts.views_onboarding_status import (
 )
 from apps.accounts.views_external_api import ExternalEmployeeBasicListView, ExternalEmployeeDetailView
 from apps.accounts.views.security import SignOutEveryoneView
-from apps.accounts.views.email_design import EmailDesignPreviewView, EmailDesignTestSendView, EmailDesignView
+from apps.accounts.views.email_design import EmailDesignImageView, EmailDesignPreviewView, EmailDesignTestSendView, EmailDesignView
+from apps.accounts.views.email_design_presets import (
+    ImportCreateView, ImportPreviewView, PresetDetailView, PresetListView, PresetMakeDefaultView,
+)
 from apps.accounts.views.email_shell_preview import EmailShellPreviewView
 from apps.accounts.views.email_layout import (
     EmailLayoutPreviewView, EmailLayoutVersionDetailView, EmailLayoutVersionsView, EmailLayoutView,
 )
 from apps.accounts.views.letter_pdf_import import PageDesignFromPdfView, PdfPagePreviewView
-from apps.accounts.views.letter_page_designs import PageDesignDetailView, PageDesignImageView, PageDesignListView
+from apps.accounts.views.letter_page_designs import (
+    PageDesignDetailView, PageDesignImageView, PageDesignListView, PageDesignUseForAllView,
+)
 from apps.accounts.views.letter_issue import (
     EmployeeIssuedLetterView, EmployeeLetterIssueView, EmployeeLetterPreviewView, EmployeeLettersView,
 )
@@ -463,11 +468,18 @@ urlpatterns = [
     path('settings/letters/page-designs/from-pdf/',     PageDesignFromPdfView.as_view(),       name='letter-page-design-from-pdf'),
     path('settings/letters/page-designs/',              PageDesignListView.as_view(),          name='letter-page-designs'),
     path('settings/letters/page-designs/<uuid:pk>/',    PageDesignDetailView.as_view(),        name='letter-page-design'),
+    path('settings/letters/page-designs/<uuid:pk>/use-for-all/', PageDesignUseForAllView.as_view(), name='letter-page-design-use-for-all'),
     path('settings/letters/page-designs/<uuid:pk>/image/', PageDesignImageView.as_view(),      name='letter-page-design-image'),
     path('settings/email-templates/shell-preview/',     EmailShellPreviewView.as_view(),       name='email-template-shell-preview'),
     path('settings/email-templates/resolve-context/',   ResolveTemplateVariablesView.as_view(), name='email-template-resolve-context'),
     path('settings/email-design/',                      EmailDesignView.as_view(),             name='email-design'),
     path('settings/email-design/preview/',              EmailDesignPreviewView.as_view(),      name='email-design-preview'),
+    path('settings/email-design/image/',                EmailDesignImageView.as_view(),        name='email-design-image'),
+    path('settings/email-designs/',                     PresetListView.as_view(),              name='email-design-presets'),
+    path('settings/email-designs/import/preview/',      ImportPreviewView.as_view(),           name='email-design-import-preview'),
+    path('settings/email-designs/import/',              ImportCreateView.as_view(),            name='email-design-import'),
+    path('settings/email-designs/<uuid:pk>/',           PresetDetailView.as_view(),            name='email-design-preset'),
+    path('settings/email-designs/<uuid:pk>/make-default/', PresetMakeDefaultView.as_view(),    name='email-design-preset-default'),
     path('settings/email-design/test-send/',            EmailDesignTestSendView.as_view(),     name='email-design-test-send'),
 
     # Document Center (admin)

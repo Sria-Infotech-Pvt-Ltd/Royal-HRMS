@@ -23,12 +23,13 @@ function dayParts(iso: string): { month: string; day: string } {
 export default function UpcomingEventsCard({ data }: { data: WorkforceDashboardData }) {
   const t = useT();
   const today = useAfterMount(todayIso, "");   // the viewer's own day, read after mount
-  const { holidays, lifecycle, payroll } = data;
+  const { holidays, lifecycle, payroll, birthdays } = data;
   const events = today ? upcomingEvents({
     today,
     holidays: holidays.data?.holidays ?? [],
     anniversaries: lifecycle.data?.upcoming_anniversaries?.employees ?? [],
     payroll: payroll.data,
+    birthdays: birthdays.data ?? [],
   }) : [];
 
   return (
@@ -37,7 +38,7 @@ export default function UpcomingEventsCard({ data }: { data: WorkforceDashboardD
         <span className="wfx-head-ico">{WfIcon.calendar}</span>
         <div>
           <h2 id="wfx-events-title">{t("Upcoming events")}</h2>
-          <p>{t("Holidays, anniversaries and pay day")}</p>
+          <p>{t("Holidays, birthdays, anniversaries and pay day")}</p>
         </div>
         <Link href="/dashboard/leave?tab=calendar" className="wf-link">{t("View calendar")}</Link>
       </header>

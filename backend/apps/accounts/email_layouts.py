@@ -35,6 +35,8 @@ class DesignTheme:
     header_style: str = 'white'          # white | tinted | accent | dark
     show_company_name: bool = False      # company name beside the logo
     show_header_divider: bool = False    # thin line under the header
+    banner_url: str = ''                 # a picture across the top; replaces the logo header
+    footer_url: str = ''                 # a picture along the bottom; replaces the footer text
 
 
 DEFAULT_THEME = DesignTheme()
@@ -115,7 +117,14 @@ def _logo_image(company_name: str, logo_url: str, theme: DesignTheme, on_colour:
     return f'<table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr><td bgcolor="#ffffff" style="background:#ffffff;border-radius:10px;padding:6px 10px;">{image}</td></tr></table>'
 
 
+def _picture_row(url: str, alt: str) -> str:
+    return (f'<tr><td style="padding:0;line-height:0;font-size:0;"><img src="{escape(url, quote=True)}" alt="{escape(alt)}" width="600" '
+            f'style="display:block;width:100%;max-width:600px;height:auto;border:0;" /></td></tr>')
+
+
 def _header(company_name: str, logo_url: str, theme: DesignTheme = DEFAULT_THEME) -> str:
+    if theme.banner_url:
+        return _picture_row(theme.banner_url, company_name)
     background, text = _header_background(theme)
     on_colour = theme.header_style in ('accent', 'dark')
     name_html = (f'<span style="font-size:{18 if logo_url else 20}px;font-weight:700;letter-spacing:-0.2px;color:{text};">'
@@ -143,7 +152,9 @@ def _hero(heading: str, theme: DesignTheme) -> str:
     )
 
 
-def _footer(company_name: str, website: str, address: str, note: str) -> str:
+def _footer(company_name: str, website: str, address: str, note: str, footer_url: str = '') -> str:
+    if footer_url:
+        return _picture_row(footer_url, company_name)
     # The registered address is added automatically. If the footer note already contains it (typed in by hand), print it once: the note wins.
     note_text = (note or '').lower()
     shown_address = '' if address and address.lower() in note_text else address
@@ -173,7 +184,7 @@ def premium_email_wrapper(body: str, company_name: str, logo_url: str, website: 
     {_header(name, logo_url, theme)}
     {_hero(heading, theme)}
     <tr><td style="padding:34px 40px 30px;font-family:{FONT};font-size:15px;line-height:1.7;color:{INK};">{_style_bare_tags(body, theme.accent)}</td></tr>
-    {_footer(name, website, address, theme.footer_note)}
+    {_footer(name, website, address, theme.footer_note, theme.footer_url)}
   </table>
 </td></tr>
 </table>

@@ -37,7 +37,13 @@ function writePrefs(prefs: Prefs) {
 export function useSettingsPrefs() {
   const [prefs, setPrefs] = useState<Prefs>(EMPTY);
 
-  useEffect(() => { setPrefs(readPrefs()); }, []);
+  useEffect(() => {
+    setPrefs(readPrefs());
+    // Keep several open tabs in step: a pin made in one tab shows in the others.
+    const onStorage = (event: StorageEvent) => { if (event.key === STORAGE_KEY) setPrefs(readPrefs()); };
+    window.addEventListener("storage", onStorage);
+    return () => window.removeEventListener("storage", onStorage);
+  }, []);
 
   const update = useCallback((change: (previous: Prefs) => Prefs) => {
     setPrefs(previous => {

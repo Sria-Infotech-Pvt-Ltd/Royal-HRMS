@@ -21,6 +21,7 @@ from core.storage import (
     AuthenticatedImageKitStorage,
     company_logo_upload_path,
     document_center_upload_path,
+    email_design_image_upload_path,
     email_template_attachment_upload_path,
     profile_photo_upload_path,
 )
@@ -1411,6 +1412,9 @@ class EmailDesign(models.Model):
                        blank=True,
                        related_name='email_design_updates',
                    )
+    # A picture across the top (replaces the logo header) and one along the bottom (replaces the footer text), made from an uploaded design.
+    banner_image = models.ImageField(upload_to=email_design_image_upload_path, null=True, blank=True)
+    footer_image = models.ImageField(upload_to=email_design_image_upload_path, null=True, blank=True)
 
     class Meta:
         db_table = 'hrms_email_design'
@@ -3316,3 +3320,6 @@ from .models_letter import IssuedLetter, LetterPageDesign, LetterTemplate, Lette
 
 # Administrator password changes, for Organization > Admin Changed Employee Passwords (additive) — see models_password_history.py.
 from .models_password_history import EmployeePasswordChange  # noqa: E402,F401
+
+# Saved email designs made from an uploaded image, PDF or Word file (additive) — see models_email_design_preset.py.
+from .models_email_design_preset import EmailDesignPreset  # noqa: E402,F401

@@ -4,8 +4,10 @@ import { useRouter } from "next/navigation"
 import { useConfirm, usePromptDialog } from "@/components/DialogProvider"
 import { useToast } from "@/components/ToastProvider"
 import { useT } from "@/hooks/useI18n"
+import { useState } from "react"
 import { useLetterList } from "@/hooks/useLetterLists"
 import type { ActionOutcome } from "@/hooks/useLetterLists"
+import LetterPreviewModal from "./LetterPreviewModal"
 
 /** The letter templates: open one to edit it, make a new one, copy, archive or bring back an archived one. */
 export default function LetterList() {
@@ -15,6 +17,7 @@ export default function LetterList() {
   const ask = usePromptDialog()
   const { showToast } = useToast()
   const list = useLetterList()
+  const [previewing, setPreviewing] = useState<{ id: string; name: string } | null>(null)
 
   const report = (outcome: ActionOutcome<unknown>, done: string) => showToast(outcome.isOk ? done : outcome.message, outcome.isOk ? "success" : "error")
 
@@ -45,6 +48,7 @@ export default function LetterList() {
               {letter.letter_type_label} · {t("Version")} {letter.version}{letter.is_active ? "" : ` · ${t("Archived")}`}
             </div>
             <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+              <button type="button" className="btn btn-outline btn-sm" aria-label={t("Preview {name}", { name: letter.name })} title={t("Preview")} onClick={() => setPreviewing({ id: letter.id, name: letter.name })}><i className="ti ti-eye" /> {t("Preview")}</button>
               <button type="button" className="btn btn-ghost btn-sm" onClick={() => router.push(`/dashboard/settings/letters/${letter.id}`)}><i className="ti ti-pencil" /> {t("Edit")}</button>
               <button type="button" className="btn btn-ghost btn-sm" onClick={async () => report(await list.duplicate(letter.id), t("Letter copied."))}><i className="ti ti-copy" /> {t("Duplicate")}</button>
               {letter.is_active
@@ -54,6 +58,7 @@ export default function LetterList() {
           </div>
         ))}
       </div>
+      {previewing && <LetterPreviewModal title={previewing.name} letterId={previewing.id} onClose={() => setPreviewing(null)} />}
       {list.letters.length === 0 && <div style={{ padding: 16, color: "var(--on-variant)" }}>{t("No letters yet.")}</div>}
     </div>
   )
