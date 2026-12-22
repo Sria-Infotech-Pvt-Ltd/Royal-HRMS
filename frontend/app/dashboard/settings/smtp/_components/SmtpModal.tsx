@@ -46,7 +46,7 @@ export default function SmtpModal({ entry, saving, onClose, onSave }: Props) {
   }
 
   async function handleSave() {
-    const errs = validateSmtpForm(form, isAddMode);
+    const errs = validateSmtpForm(form);
     if (Object.keys(errs).length) { setErrors(errs); return; }
     await onSave(form);
   }
@@ -215,13 +215,10 @@ export default function SmtpModal({ entry, saving, onClose, onSave }: Props) {
                 <div className="field-group">
                   <label className="field-label">
                     {t("Password")}
-                    {isAddMode
-                      ? <span style={{ color: "var(--error)", marginLeft: 4 }}>*</span>
-                      : <span style={{ fontSize: 11, color: "var(--outline)", marginLeft: 6 }}>{t("leave blank to keep current")}</span>
-                    }
+                    <span style={{ color: "var(--error)", marginLeft: 4 }}>*</span>
                   </label>
                   <input className="field-input" type="password"
-                    placeholder={isAddMode ? t("SMTP password / App password") : t("New password (optional)")}
+                    placeholder={t("SMTP password / App password")}
                     value={form.password}
                     onChange={e => { patch({ password: e.target.value }); clearErr("password"); }}
                     suppressHydrationWarning />

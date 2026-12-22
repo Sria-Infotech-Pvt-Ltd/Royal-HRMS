@@ -116,14 +116,14 @@ export function formToPayload(form: SmtpForm): Record<string, unknown> {
 
 // ─── Validation ───────────────────────────────────────────────────────────────
 
-export function validateSmtpForm(form: SmtpForm, isAdd: boolean): SmtpFormErrors {
+export function validateSmtpForm(form: SmtpForm): SmtpFormErrors {
   const e: SmtpFormErrors = {};
   if (!form.name.trim())      e.name      = tr("Configuration name is required");
   if (!form.fromEmail.trim()) e.fromEmail = tr("From email is required");
   if (form.smtpType === "local") {
     if (!form.host.trim())     e.host     = tr("Host is required");
     if (!form.username.trim()) e.username = tr("Username is required");
-    if (isAdd && !form.password.trim()) e.password = tr("Password is required");
+    if (!form.password.trim()) e.password = tr("Password is required");
   }
   return e;
 }

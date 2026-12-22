@@ -11,7 +11,7 @@ from django.db.models import Count, Q
 from django.utils import timezone
 
 from apps.auto_attendance.models import AutoDeviceRegistry, EmployeeAutoEligibility
-from apps.auto_attendance.services import admin_ops, audit, device_lifecycle, enrollment_email, geofence, phone_code_requests
+from apps.auto_attendance.services import admin_ops, audit, device_lifecycle, enrollment_email, enrollment_summary, geofence, phone_code_requests
 from apps.auto_attendance.services.eligibility import current_row
 from apps.auto_attendance.services.errors import AutoApiError
 from apps.auto_attendance.services.scope import scope_branch_id
@@ -26,7 +26,7 @@ _EMAIL_TO_CODE_STATUS = {
 }
 
 
-def _visible_branches(admin):
+def visible_branches(admin):
     queryset = Branch.objects.order_by('branch_name')
     allowed = scope_branch_id(admin)
     return queryset if allowed is None else queryset.filter(pk=allowed)
@@ -34,7 +34,7 @@ def _visible_branches(admin):
 
 def branch_in_scope(admin, branch_id) -> Branch:
     """The branch, or the same 404 for a missing branch and one outside the admin's scope."""
-    branch = _visible_branches(admin).filter(pk=branch_id).first()
+    branch = visible_branches(admin).filter(pk=branch_id).first()
     if branch is None:
         raise AutoApiError('NOT_FOUND', 'Branch not found.', 404)
     return branch
@@ -43,7 +43,7 @@ def branch_in_scope(admin, branch_id) -> Branch:
 def branch_rows(admin) -> list[dict]:
     """Every branch the admin may manage, with whether it can be switched on and how many people are in and enabled."""
     user_model = get_user_model()
-    branches = list(_visible_branches(admin))
+    branches = list(visible_branches(admin))
     people = dict(
         user_model.objects.filter(is_active=True, branch_fk__in=branches).values('branch_fk').annotate(total=Count('pk')).values_list('branch_fk', 'total'),
     )
@@ -57,13 +57,57 @@ def branch_rows(admin) -> list[dict]:
     } for branch in branches]
 
 
-def employee_queryset(branch, search: str = ''):
-    """The branch's active employees, optionally narrowed by a name or employee-code search."""
-    queryset = get_user_model().objects.filter(is_active=True, branch_fk=branch).order_by('full_name', 'pk')
+STATUS_FILTERS = ('on', 'off', 'registered', 'needs_phone', 'code_waiting', 'email_problem')
+
+
+def employee_queryset(branch, search: str = '', status: str = ''):
+    """The branch's active employees, optionally narrowed by a name or employee-code search and a roll-out status."""
+    return _scoped_employees(get_user_model().objects.filter(is_active=True, branch_fk=branch), search, status)
+
+
+def all_employee_queryset(admin, search: str = '', status: str = ''):
+    """Active employees of every branch this admin may manage (the all-branches view of the screen)."""
+    return _scoped_employees(get_user_model().objects.filter(is_active=True, branch_fk__in=list(visible_branches(admin))), search, status)
+
+
+def _scoped_employees(queryset, search: str, status: str):
+    queryset = queryset.select_related('branch_fk').order_by('full_name', 'pk')
     search = search.strip()[:100]
     if search:
         queryset = queryset.filter(Q(full_name__icontains=search) | Q(employee_id__icontains=search))
-    return queryset
+    return queryset.filter(pk__in=_ids_with_status(queryset, status)) if status in STATUS_FILTERS else queryset
+
+
+def _ids_with_status(queryset, status: str) -> list:
+    """The people in `queryset` who match one roll-out filter: switched on or off, phone registered, still needing a phone, and so on."""
+    people = list(queryset.select_related(None).only('pk', 'email'))
+    ids = [person.pk for person in people]
+    on = set(EmployeeAutoEligibility.objects.filter(employee_id__in=ids, effective_to__isnull=True, is_enabled=True).values_list('employee_id', flat=True))
+    if status == 'on':
+        return list(on)
+    if status == 'off':
+        return [pk for pk in ids if pk not in on]
+    registries = {registry.employee_id: registry for registry in AutoDeviceRegistry.objects.filter(employee_id__in=on)}
+    active = {AutoDeviceRegistry.STATE_ACTIVE, AutoDeviceRegistry.STATE_SUSPENDED}
+    registered = [pk for pk in on if registries.get(pk) and registries[pk].state in active]
+    if status == 'registered':
+        return registered
+    needs = [person for person in people if person.pk in on and person.pk not in set(registered)]
+    if status == 'needs_phone':
+        return [person.pk for person in needs]
+    if status == 'code_waiting':
+        return [person.pk for person in needs if enrollment_summary.is_code_waiting(registries.get(person.pk))]
+    last = enrollment_summary.latest_code_emails([person.pk for person in needs])   # email_problem: the last email failed, or there is no address
+    return [person.pk for person in needs if not (person.email or '').strip() or (last.get(str(person.pk)) or {}).get('status') == enrollment_email.STATUS_FAILED]
+
+
+def _email_info(last, employee) -> dict:
+    """Where this person's phone-code email stands: sent, failed, no address on file, or never emailed."""
+    if not (employee.email or '').strip():
+        return {'status': 'no_email', 'at': None}
+    if last is None:
+        return {'status': 'not_emailed', 'at': None}
+    return {'status': last['status'], 'at': last['at']}
 
 
 def employee_rows(employees) -> list[dict]:
@@ -72,15 +116,19 @@ def employee_rows(employees) -> list[dict]:
     rows = {row.employee_id: row for row in EmployeeAutoEligibility.objects.filter(employee_id__in=ids, effective_to__isnull=True)}
     registries = {registry.employee_id: registry for registry in AutoDeviceRegistry.objects.filter(employee_id__in=ids)}
     asked = phone_code_requests.open_request_times(ids)
+    last_email = enrollment_summary.latest_code_emails(ids)
     result = []
     for employee in employees:
         eligibility, registry = rows.get(employee.pk), registries.get(employee.pk)
         result.append({
             'employeeId': str(employee.pk), 'employeeCode': employee.employee_id, 'name': employee.full_name,
+            'branchId': employee.branch_fk_id, 'branchName': employee.branch_fk.branch_name if employee.branch_fk_id else '',
             'isEnabled': bool(eligibility and eligibility.is_enabled), 'mode': eligibility.mode if eligibility else None,
             'monitoringBranchId': eligibility.monitoring_branch_id if eligibility else None,
             'deviceState': registry.state if registry else 'none',
             'codeRequestedAt': asked.get(str(employee.pk)),
+            'codePending': enrollment_summary.is_code_waiting(registry),
+            'codeEmail': _email_info(last_email.get(str(employee.pk)), employee),
         })
     return result
 

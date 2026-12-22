@@ -475,8 +475,12 @@ export const API = {
   smartGeo: {
     settings:        "/attendance/auto/admin/settings/",
     branches:        "/attendance/auto/admin/branches/",
-    branchEmployees: (branchId: number, page: number, search: string) =>
-      `/attendance/auto/admin/branches/${branchId}/employees/?page=${page}&page_size=100&search=${encodeURIComponent(search)}`,
+    branchEmployees: (branchId: number, page: number, search: string, status = "") =>
+      `/attendance/auto/admin/branches/${branchId}/employees/?page=${page}&page_size=100&search=${encodeURIComponent(search)}&status=${status}`,
+    summary:         "/attendance/auto/admin/branches/summary/",
+    branchSummary:   (branchId: number) => `/attendance/auto/admin/branches/${branchId}/summary/`,
+    allEmployees:    (page: number, search: string, status = "") =>
+      `/attendance/auto/admin/branches/all/employees/?page=${page}&page_size=100&search=${encodeURIComponent(search)}&status=${status}`,
     branchBulk:      (branchId: number) => `/attendance/auto/admin/branches/${branchId}/eligibility/bulk/`,
     openEnrollment:  (employeeId: string) => `/attendance/auto/admin/employees/${employeeId}/device/open-enrollment/`,
     revokeDevice:    (employeeId: string) => `/attendance/auto/admin/employees/${employeeId}/device/revoke/`,

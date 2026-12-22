@@ -26,11 +26,17 @@ export interface SmartGeoEmployee {
   employeeId: string;
   employeeCode: string;
   name: string;
+  branchId: number | null;
+  branchName: string;
   isEnabled: boolean;
   mode: "shadow" | "live" | null;
   monitoringBranchId: number | null;
   deviceState: SmartGeoDeviceState;
   codeRequestedAt: string | null; // set while the employee is waiting for HR to give a new phone code
+  /** A phone code was made for this person and has not expired or been used. */
+  codePending: boolean;
+  /** Where the phone-code email stands: sent, failed, no address on file, or never emailed. */
+  codeEmail: { status: "sent" | "failed" | "no_email" | "not_emailed"; at: string | null };
 }
 
 export interface SmartGeoEmployeePage {
@@ -65,4 +71,24 @@ export interface SmartGeoEnrollment {
   enrollmentExpiresAt: string;
   /** Whether the server could email the code to the employee. Absent when no email was requested. */
   emailStatus?: "sent" | "failed" | "no_email";
+}
+
+/** Roll-out counts for one branch, or for every branch the manager may manage when branchId is null. */
+export interface SmartGeoSummary {
+  branchId: number | null;
+  people: number;
+  switchedOn: number;
+  switchedOff: number;
+  /** Of the people switched on. */
+  phone: { registered: number; suspended: number; codeWaiting: number; noPhone: number };
+  /** Of the people switched on who still have no phone: where their code email stands. */
+  codeEmail: { emailed: number; failed: number; noAddress: number; notEmailed: number };
+  /** Only on the all-branches summary: the same counts for each branch. */
+  byBranch?: SmartGeoBranchSummary[];
+}
+
+export interface SmartGeoBranchSummary extends Omit<SmartGeoSummary, "byBranch"> {
+  name: string;
+  isActive: boolean;
+  hasGeofence: boolean;
 }

@@ -9,6 +9,7 @@ const employeeHook = { page: null as SmartGeoEmployeePage | null, loading: false
 const actions = { isBusy: false, setBranchEmployees: vi.fn(), openEnrollment: vi.fn(), revokeDevice: vi.fn() };
 vi.mock("@/hooks/useSmartGeoBranches", () => ({ useSmartGeoBranches: () => branchHook }));
 vi.mock("@/hooks/useSmartGeoEmployees", () => ({ useSmartGeoEmployees: () => employeeHook }));
+vi.mock("@/hooks/useSmartGeoSummary", () => ({ useSmartGeoSummary: () => ({ summary: { branchId: null, people: 2, switchedOn: 1, switchedOff: 1, phone: { registered: 1, suspended: 0, codeWaiting: 0, noPhone: 0 }, codeEmail: { emailed: 0, failed: 0, noAddress: 0, notEmailed: 0 } }, loading: false, error: null, refetch: vi.fn() }) }));
 vi.mock("@/hooks/useSmartGeoActions", () => ({ useSmartGeoActions: () => actions }));
 vi.mock("@/hooks/useSmartGeoSettings", () => ({ useSmartGeoSettings: () => ({ settings: { isEnabled: true }, loading: false, error: null, status: null, isSaving: false, setEnabled: vi.fn() }) }));
 
@@ -18,8 +19,8 @@ const KONDAPUR: SmartGeoBranch = { branchId: 1, name: "Kondapur", isActive: true
 const PAGE: SmartGeoEmployeePage = {
   count: 2, page: 1, page_size: 100, total_pages: 1,
   results: [
-    { employeeId: "e1", employeeCode: "EMP001", name: "Asha Rao", isEnabled: false, mode: null, monitoringBranchId: null, deviceState: "none", codeRequestedAt: null },
-    { employeeId: "e2", employeeCode: "EMP002", name: "Ravi Kumar", isEnabled: true, mode: "shadow", monitoringBranchId: 1, deviceState: "active", codeRequestedAt: null },
+    { employeeId: "e1", branchId: 1, branchName: "Kondapur", employeeCode: "EMP001", name: "Asha Rao", isEnabled: false, mode: null, monitoringBranchId: null, deviceState: "none", codeRequestedAt: null, codePending: false, codeEmail: { status: "not_emailed", at: null } },
+    { employeeId: "e2", branchId: 1, branchName: "Kondapur", employeeCode: "EMP002", name: "Ravi Kumar", isEnabled: true, mode: "shadow", monitoringBranchId: 1, deviceState: "active", codeRequestedAt: null, codePending: false, codeEmail: { status: "not_emailed", at: null } },
   ],
 };
 
@@ -40,9 +41,10 @@ function typeReason(text: string) {
 }
 
 describe("SmartGeoScreen", () => {
-  it("shows no people until a branch is chosen, then the branch's people with how many are on", () => {
+  it("shows everyone in every branch until one branch is chosen, then that branch with how many are on", () => {
     render(<SmartGeoScreen />);
-    expect(screen.queryByText("Asha Rao")).toBeNull();
+    expect(screen.getByText("Asha Rao")).toBeTruthy();
+    expect(screen.getByText(/Choose a branch to tick several people/)).toBeTruthy();
     fireEvent.change(screen.getByLabelText("Branch"), { target: { value: "1" } });
     expect(screen.getByText("Asha Rao")).toBeTruthy();
     expect(screen.getByText("0 of 2 people are switched on.")).toBeTruthy();
