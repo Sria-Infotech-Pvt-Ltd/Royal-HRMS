@@ -3,6 +3,7 @@
 // The Team Day View table: five columns instead of nine. Clock in and out share one cell, hours and overtime share one, and the
 // whole row opens the day's detail. Employee, Time and Status can be sorted.
 
+import "./attendanceTable.css";
 import type { AttendanceRow } from "@/types/attendance";
 import { useT } from "@/hooks/useI18n";
 import { PALETTE, statusColour, tint } from "./attendancePalette";
@@ -55,7 +56,7 @@ export default function AttendanceTable({ rows, loading, sort, onSortChange, onO
   const t = useT();
   return (
     <div className="table-wrap">
-      <table>
+      <table className="att-table">
         <thead>
           <tr>
             <SortHeader label="Employee" sortKey="name" sort={sort} onSortChange={onSortChange} />
@@ -74,7 +75,7 @@ export default function AttendanceTable({ rows, loading, sort, onSortChange, onO
               key={`${row.record_id ?? row.employee_id ?? "row"}-${index}`} tabIndex={0} aria-label={t("Open {name}", { name: row.name })} style={{ cursor: "pointer" }}
               onClick={() => onOpen(row)} onKeyDown={event => { if (event.key === "Enter") onOpen(row); }}
             >
-              <td>
+              <td data-cell="name">
                 <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
                   <div aria-hidden="true" style={{ width: 34, height: 34, borderRadius: "50%", background: "color-mix(in srgb, var(--brand) 10%, transparent)", color: "var(--primary)", fontSize: 11, fontWeight: 700, display: "grid", placeItems: "center", flexShrink: 0 }}>{row.initials}</div>
                   <div>
@@ -83,12 +84,12 @@ export default function AttendanceTable({ rows, loading, sort, onSortChange, onO
                   </div>
                 </div>
               </td>
-              <td>
+              <td data-label={t("Department")}>
                 <div style={{ fontSize: 13 }}>{row.department}</div>
                 <div style={{ fontSize: 11.5, color: "var(--on-variant)" }}>{row.branch}</div>
               </td>
-              <td><TimeCell row={row} /></td>
-              <td>
+              <td data-label={t("Time")}><TimeCell row={row} /></td>
+              <td data-label={t("Hours")}>
                 {isBlank(row.total_hours) ? <span style={{ color: "var(--outline)" }}>—</span> : (
                   <span style={MONO}>
                     {row.total_hours}
@@ -96,8 +97,8 @@ export default function AttendanceTable({ rows, loading, sort, onSortChange, onO
                   </span>
                 )}
               </td>
-              <td><StatusPill statusKey={row.status_key} label={row.status} /></td>
-              <td style={{ textAlign: "right", color: "var(--outline)" }}><i className="ti ti-chevron-right" aria-hidden="true" /></td>
+              <td data-label={t("Status")}><StatusPill statusKey={row.status_key} label={row.status} /></td>
+              <td data-cell="chevron" style={{ textAlign: "right", color: "var(--outline)" }}><i className="ti ti-chevron-right" aria-hidden="true" /></td>
             </tr>
           ))}
         </tbody>

@@ -1,0 +1,10 @@
+/* Attendance list on a phone: each row becomes a card (person and status on top, then labelled time and hours). */
+@media (max-width: 640px) {
+  .att-table thead { display: none; }
+  .att-table, .att-table tbody { display: block; }
+  .att-table tr { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 12px; padding: 12px 14px; border-bottom: 1px solid var(--outline-v); }
+  .att-table td { display: block; padding: 0 !important; border: 0 !important; min-width: 0; }
+  .att-table td[data-cell="name"] { grid-column: 1 / 3; }
+  .att-table td[data-cell="chevron"] { display: none; }
+  .att-table td[data-label]::before { content: attr(data-label); display: block; margin-bottom: 2px; font-size: 10.5px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: var(--on-variant); }
+}

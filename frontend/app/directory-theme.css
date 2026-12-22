@@ -129,3 +129,14 @@
 .skill-tags-list{list-style:none;margin:4px 0 0;padding:4px;border:1px solid var(--line);border-radius:var(--r-field);background:var(--surface);box-shadow:0 8px 20px rgba(0,0,0,.08)}
 .skill-tags-list li{padding:7px 10px;border-radius:8px;font-size:13px;color:var(--ink-2);cursor:pointer}
 .skill-tags-list li.is-on,.skill-tags-list li:hover{background:var(--brand-tint);color:var(--brand-ink)}
+
+/* Employee directory on a phone: each row becomes a card (person on top, labelled details in two columns, the menu in the corner). */
+.emp-table-min{min-width:1140px}
+@media (max-width:760px){
+  .emp-table-min,.emp-fit .rows{min-width:0}
+  .tbl-h.grid-cols-emp{display:none}
+  .tr.grid-cols-emp{grid-template-columns:repeat(2,minmax(0,1fr));min-width:0;align-items:start;gap:10px 16px;padding:14px 16px;position:relative}
+  .tr.grid-cols-emp .emp-who{grid-column:1/-1;padding-right:40px}
+  .tr.grid-cols-emp .emp-actions{position:absolute;top:10px;right:10px}
+  .tr.grid-cols-emp>div[data-label]::before{content:attr(data-label);display:block;margin-bottom:2px;font-size:11px;font-weight:600;color:var(--muted)}
+}
