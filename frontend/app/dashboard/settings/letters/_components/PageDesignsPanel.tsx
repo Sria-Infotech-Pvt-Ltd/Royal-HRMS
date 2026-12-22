@@ -31,7 +31,7 @@ export default function PageDesignsPanel() {
       </div>
       <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(min(320px, 100%), 1fr))", gap: 12 }}>
         {designs.designs.map(design => (
-          <PageDesignCard key={`${design.id}-${design.banner_url}-${design.footer_url}`} design={design}
+          <PageDesignCard key={`${design.id}-${design.banner_url}-${design.footer_url}-${design.is_default}`} design={design}
             onSave={async value => report(await designs.save(value), t("Page design saved."))}
             onDelete={async id => { if (await confirm(t("Delete this page design?"))) report(await designs.remove(id), t("Page design deleted.")) }}
             onUpload={async (id, slot, file) => report(await designs.uploadImage(id, slot, file), t("Image saved."))}
