@@ -7918,3 +7918,7 @@ Still open: legal review of consent v3 wording; security sign-off for head-turn-
 - `SMTPSettings.name` is no longer globally unique. Only the active config reserves its name (partial unique constraint `hrms_smtp_settings_active_name_uniq`, migration 0246, plus a case-insensitive check in `SMTPSettingsSerializer.validate`).
 - Why: adding a new config with the name of a deactivated one failed with "SMTP Settings with this name already exists".
 - Tests: `apps.accounts.tests_smtp_settings` (19 pass). `npm run build` passes. Deploy must run migration 0246.
+
+## Onboarding Approvals: "Open profile" opens the HR record (2026-12-22)
+- For approved rows the button now links to `/dashboard/employees?open=<id>` (the full-record drawer). `/dashboard/employees/<id>` redirects to the read-only "Me" workspace, which is not the HR record.
+- `npm run build` passes.

@@ -61,8 +61,9 @@ function ActionCell({ row, canApprove, onReview }: { row: ApprovalUser; canAppro
     return <span className="badge badge-neutral" title={t("Waiting for the employee to correct and resubmit")}>{t("Awaiting resubmission")}</span>;
   }
   if (isApprovedStatus(row.onboarding_status)) {
-    // The review drawer is for deciding; an approved person has moved on to the employee list, so open their profile instead.
-    return <Link className="btn btn-sm btn-ghost" href={`/dashboard/employees/${row.id}`}><i className="ti ti-user" /> {t("Open profile")}</Link>;
+    // The review drawer is for deciding; an approved person has moved on to the employee list, so open their HR record instead.
+    // /dashboard/employees/<id> would show their read-only "Me" workspace, not the record; ?open= opens the full-record drawer.
+    return <Link className="btn btn-sm btn-ghost" href={`/dashboard/employees?open=${encodeURIComponent(row.id)}`}><i className="ti ti-user" /> {t("Open profile")}</Link>;
   }
   if (!canApprove) return null;
   const isPending = row.onboarding_status === "submitted";
