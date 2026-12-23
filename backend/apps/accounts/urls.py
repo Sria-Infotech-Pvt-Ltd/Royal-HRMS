@@ -23,7 +23,7 @@ from apps.accounts.views.email_shell_preview import EmailShellPreviewView
 from apps.accounts.views.email_layout import (
     EmailLayoutPreviewView, EmailLayoutVersionDetailView, EmailLayoutVersionsView, EmailLayoutView,
 )
-from apps.accounts.views.letter_pdf_import import PageDesignFromPdfView, PdfPagePreviewView
+from apps.accounts.views.letter_pdf_import import CertificateDesignFromFileView, PageDesignFromPdfView, PdfPagePreviewView
 from apps.accounts.views.letter_page_designs import (
     PageDesignDetailView, PageDesignImageView, PageDesignListView, PageDesignUseForAllView,
 )
@@ -466,6 +466,7 @@ urlpatterns = [
     path('settings/letters/preview/',                   LetterPreviewView.as_view(),           name='letter-preview'),
     path('settings/letters/pdf-import/preview/',        PdfPagePreviewView.as_view(),          name='letter-pdf-import-preview'),
     path('settings/letters/page-designs/from-pdf/',     PageDesignFromPdfView.as_view(),       name='letter-page-design-from-pdf'),
+    path('settings/letters/page-designs/certificate-from-file/', CertificateDesignFromFileView.as_view(), name='letter-certificate-design-from-file'),
     path('settings/letters/page-designs/',              PageDesignListView.as_view(),          name='letter-page-designs'),
     path('settings/letters/page-designs/<uuid:pk>/',    PageDesignDetailView.as_view(),        name='letter-page-design'),
     path('settings/letters/page-designs/<uuid:pk>/use-for-all/', PageDesignUseForAllView.as_view(), name='letter-page-design-use-for-all'),

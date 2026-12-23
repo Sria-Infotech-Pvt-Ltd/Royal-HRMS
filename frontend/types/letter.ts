@@ -63,6 +63,15 @@ export interface PageDesign {
   style: CertificateStyle
 }
 
+/** A box over the artwork that hides text already printed in it; x, y, w, h are fractions of the page from the top left. colour "" copies the artwork's colour around the box. */
+export interface CoverArea {
+  x: number
+  y: number
+  w: number
+  h: number
+  colour: string
+}
+
 export interface CertificateStyle {
   title_font: string
   script_font: string
@@ -73,6 +82,7 @@ export interface CertificateStyle {
   inset_top_mm: number
   inset_bottom_mm: number
   inset_side_mm: number
+  covers: CoverArea[]
 }
 
 export interface LetterListPayload {

@@ -6,6 +6,7 @@ values row (the design's footer columns) come from the page design, so HR change
 """
 import logging
 import math
+import re
 from pathlib import Path
 
 from reportlab.lib.colors import HexColor
@@ -37,8 +38,9 @@ FRAME_COLOURS = {
     'emerald': ('Emerald', ('#9be7c4', '#2faa78', '#1b7a54', '#0c4a33'), ('#b6efd6', '#1f8a60')),
     'burgundy': ('Burgundy', ('#f0a0b0', '#b8334f', '#7e1f36', '#44101e'), ('#f3b8c4', '#8f2640')),
 }
+MAX_COVERS = 24
 DEFAULT_STYLE = {'title_font': 'playfair', 'script_font': 'great_vibes', 'values_font': 'josefin', 'frame': 'gold', 'show_seal': True, 'show_values': True,
-                 'inset_top_mm': 34, 'inset_bottom_mm': 38, 'inset_side_mm': 40}
+                 'inset_top_mm': 34, 'inset_bottom_mm': 38, 'inset_side_mm': 40, 'covers': []}
 # How far in from the page edge the wording sits when the design has its own background artwork (so it stays inside the artwork's border).
 INSET_LIMITS = (10, 90)
 VALUE_DOTS = ('#f5b041', '#58b947', '#1f4fa8', '#d81b60', '#555555')
@@ -58,12 +60,52 @@ def clean_style(value) -> dict:
     for key in ('show_seal', 'show_values'):
         if key in value:
             out[key] = bool(value[key])
+    out['covers'] = clean_covers(value.get('covers'))
     for key in ('inset_top_mm', 'inset_bottom_mm', 'inset_side_mm'):
         try:
             out[key] = min(max(int(value.get(key, out[key])), INSET_LIMITS[0]), INSET_LIMITS[1])
         except (TypeError, ValueError):
             pass
     return out
+
+
+def _fraction(raw) -> float | None:
+    try:
+        number = float(raw)
+    except (TypeError, ValueError):
+        return None
+    return min(max(number, 0.0), 1.0) if number == number else None   # a NaN is refused too
+
+
+def clean_covers(raw) -> list[dict]:
+    """The boxes drawn over the artwork to hide text already printed in it: {x, y, w, h} as fractions of the page measured from the top
+    left, plus a colour (#rrggbb, or '' to copy the artwork's own colour around the box). Bad boxes are dropped."""
+    covers = []
+    for item in (raw if isinstance(raw, list) else [])[:MAX_COVERS]:
+        if not isinstance(item, dict):
+            continue
+        x, y, w, h = (_fraction(item.get(key)) for key in ('x', 'y', 'w', 'h'))
+        if None in (x, y, w, h) or w < 0.01 or h < 0.01:
+            continue
+        colour = str(item.get('colour') or '')
+        covers.append({'x': x, 'y': y, 'w': min(w, 1 - x), 'h': min(h, 1 - y), 'colour': colour if re.fullmatch(r'#[0-9a-fA-F]{6}', colour) else ''})
+    return covers
+
+
+def _surrounding_colour(image, box: dict) -> str:
+    """The colour of the artwork just outside a box (the average of a thin ring around it), so the cover blends into the background."""
+    try:
+        picture = image._image.convert('RGB')   # the PIL picture behind reportlab's ImageReader
+        width, height = picture.size
+        pad = max(2, int(min(width, height) * 0.006))
+        left, top = int(box['x'] * width), int(box['y'] * height)
+        right, bottom = int((box['x'] + box['w']) * width), int((box['y'] + box['h']) * height)
+        ring = [picture.getpixel((min(max(px, 0), width - 1), min(max(py, 0), height - 1)))
+                for px, py in ((left - pad, top - pad), (right + pad, top - pad), (left - pad, bottom + pad), (right + pad, bottom + pad),
+                               ((left + right) // 2, top - pad), ((left + right) // 2, bottom + pad), (left - pad, (top + bottom) // 2), (right + pad, (top + bottom) // 2))]
+        return '#%02x%02x%02x' % tuple(sum(pixel[i] for pixel in ring) // len(ring) for i in range(3))
+    except Exception:  # noqa: BLE001 - never fail a certificate over a colour guess; white is the safe fallback
+        return '#ffffff'
 
 
 def register_font(key: str, table: dict) -> str:
@@ -232,10 +274,17 @@ class CertificateFrame:
             self.side, self.top, self.bottom = (self.style[key] * mm for key in ('inset_side_mm', 'inset_top_mm', 'inset_bottom_mm'))
         self.body_font = register_font(self.style['title_font'], TITLE_FONTS)
 
+    def _draw_covers(self, canvas, width: float, height: float) -> None:
+        """Fill each cover box so text already printed in the artwork is hidden (the wording blocks print on top afterwards)."""
+        for box in self.style['covers']:
+            canvas.setFillColor(HexColor(box['colour'] or _surrounding_colour(self.background, box)))
+            canvas.rect(box['x'] * width, height - (box['y'] + box['h']) * height, box['w'] * width, box['h'] * height, stroke=0, fill=1)
+
     def draw(self, canvas, doc) -> None:
         width, height = PAGE
         if self.background is not None:
             canvas.drawImage(self.background, 0, 0, width=width, height=height, preserveAspectRatio=False)
+            self._draw_covers(canvas, width, height)
             return
         _, stops, seal = FRAME_COLOURS[self.style['frame']]
         _draw_frame(canvas, stops)

@@ -9,6 +9,7 @@ import { useState } from "react"
 import CertificateDesignCard from "./CertificateDesignCard"
 import PageDesignCard from "./PageDesignCard"
 import LetterPreviewModal from "./LetterPreviewModal"
+import CertificateFromFileModal from "./CertificateFromFileModal"
 import PdfCropModal from "./PdfCropModal"
 
 interface Props { layout?: "letter" | "certificate" }
@@ -33,7 +34,7 @@ export default function PageDesignsPanel({ layout = "letter" }: Props) {
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 8, marginBottom: 12 }}>
         <div style={{ fontSize: 13, color: "var(--on-variant)" }}>{isCertificate ? t("Create as many certificate designs as you like: choose the fonts, colours and frame, then pick one for each certificate.") : t("Set the look of the page once and use it for many letters. Use {company_name}, {company_address} and {company_website} in the footer.")}</div>
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-          {!isCertificate && <button type="button" className="btn btn-outline btn-sm" onClick={() => setIsImporting(true)}><i className="ti ti-file-import" /> {t("Create from a PDF")}</button>}
+          <button type="button" className="btn btn-outline btn-sm" onClick={() => setIsImporting(true)}><i className="ti ti-file-import" /> {isCertificate ? t("Create from a PDF or image") : t("Create from a PDF")}</button>
           <button type="button" className="btn btn-filled btn-sm" onClick={async () => report(await designs.create(), t("Page design created."))}><i className="ti ti-plus" /> {isCertificate ? t("New certificate design") : t("New page design")}</button>
         </div>
       </div>
@@ -49,7 +50,8 @@ export default function PageDesignsPanel({ layout = "letter" }: Props) {
         ))}
       </div>
       {previewing && sampleLetter && <LetterPreviewModal title={previewing.name} letterId={sampleLetter.id} pageDesignId={previewing.id} onClose={() => setPreviewing(null)} />}
-      {isImporting && <PdfCropModal onClose={() => setIsImporting(false)} onCreated={() => { setIsImporting(false); designs.reload(); showToast(t("Page design created from the PDF."), "success") }} />}
+      {isImporting && isCertificate && <CertificateFromFileModal onClose={() => setIsImporting(false)} onCreated={() => { setIsImporting(false); designs.reload(); showToast(t("Certificate design created."), "success") }} />}
+      {isImporting && !isCertificate && <PdfCropModal onClose={() => setIsImporting(false)} onCreated={() => { setIsImporting(false); designs.reload(); showToast(t("Page design created from the PDF."), "success") }} />}
     </div>
   )
 }

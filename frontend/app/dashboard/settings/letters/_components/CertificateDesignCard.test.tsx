@@ -11,7 +11,7 @@ const DESIGN: PageDesign = {
   id: "d1", name: "Classic certificate", banner_url: null, background_url: null, banner_height_mm: 28, banner_first_page_only: false, footer_url: null,
   footer_columns: [{ title: "Integrity", lines: [] }], footer_bg: "#0b2a5b", footer_text: "#ffffff", footer_height_mm: 22, font: "serif", font_size: 11,
   margin_side_mm: 34, show_page_number: false, is_default: true, layout: "certificate", accent_color: "#d81b60",
-  style: { title_font: "playfair", script_font: "great_vibes", values_font: "josefin", frame: "gold", show_seal: true, show_values: true, inset_top_mm: 34, inset_bottom_mm: 38, inset_side_mm: 40 },
+  style: { title_font: "playfair", script_font: "great_vibes", values_font: "josefin", frame: "gold", show_seal: true, show_values: true, inset_top_mm: 34, inset_bottom_mm: 38, inset_side_mm: 40, covers: [] },
 }
 
 function mount() {

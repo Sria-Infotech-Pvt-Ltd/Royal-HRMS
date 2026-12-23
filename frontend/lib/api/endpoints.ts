@@ -184,6 +184,7 @@ export const API = {
     letterPreview: "/settings/letters/preview/",
     letterPdfPreview: "/settings/letters/pdf-import/preview/",
     letterPageDesignFromPdf: "/settings/letters/page-designs/from-pdf/",
+    letterCertificateFromFile: "/settings/letters/page-designs/certificate-from-file/",
     letterPageDesigns: "/settings/letters/page-designs/",
     letterPageDesign: (id: string) => `/settings/letters/page-designs/${id}/`,
     letterPageDesignUseForAll: (id: string) => `/settings/letters/page-designs/${id}/use-for-all/`,

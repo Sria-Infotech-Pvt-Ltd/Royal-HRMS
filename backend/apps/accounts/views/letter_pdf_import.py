@@ -3,19 +3,21 @@ import base64
 import json
 import logging
 import uuid
+from io import BytesIO
 
 from django.core.files.base import ContentFile
 from django.db import transaction
+from PIL import Image
 from rest_framework import status
 from rest_framework.parsers import FormParser, MultiPartParser
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.views import APIView
 
-from apps.accounts.letter_pdf_import import MAX_PDF_BYTES, PdfImportError, cut_areas, preview_first_page
+from apps.accounts.letter_pdf_import import MAX_PDF_BYTES, PdfImportError, cut_areas, dominant_colours, preview_first_page
 from apps.accounts.models import AuditLog, LetterPageDesign
 from apps.accounts.services_letter import update_page_design
 from apps.accounts.letter_blocks import LetterError
-from apps.accounts.views.letter_page_designs import _data
+from apps.accounts.views.letter_page_designs import _background_file, _data
 from apps.accounts.views.shared import CanManageRoles
 from core.file_validation import validate_file_content
 from core.responses import error, get_client_ip, success
@@ -96,3 +98,50 @@ class PageDesignFromPdfView(APIView):
         AuditLog.objects.create(user=request.user, action='letter_page_design_saved', module='settings', object_id=str(design.pk),
                                 changes={'page_design': design.name, 'created_from_pdf': True}, ip_address=get_client_ip(request))
         return success('Page design created from the PDF.', data=_data(design), http_status=status.HTTP_201_CREATED)
+
+
+class CertificateDesignFromFileView(APIView):
+    """POST multipart {file, name} -> a new certificate design whose full-page artwork is the file: a PDF (first page, landscape),
+    a PNG or a JPEG. The design's accent colour is taken from the artwork's main colour; everything else keeps its defaults."""
+    permission_classes = [IsAuthenticated, CanManageRoles]
+    parser_classes = [MultiPartParser, FormParser]
+
+    @transaction.atomic
+    def post(self, request):
+        upload = request.FILES.get('file')
+        if upload is None:
+            return error('Choose a PDF, PNG or JPEG file.')
+        if upload.size > MAX_PDF_BYTES:
+            return error('The file must be 5 MB or smaller.')
+        if upload.content_type not in ('application/pdf', 'image/png', 'image/jpeg'):
+            return error('Only a PDF, PNG or JPEG can be used.')
+        problem = validate_file_content(upload, upload.content_type)
+        if problem:
+            return error(problem)
+        artwork, problem = _background_file(upload)
+        if artwork is None:
+            logger.warning('Certificate artwork refused (%s, %s bytes, %s): %s', upload.content_type, upload.size, upload.name, problem)
+            return error(problem)
+        values = {'name': str(request.data.get('name') or 'Certificate design from file'), 'layout': 'certificate'}
+        colours = _main_colours(artwork)
+        if colours:
+            values['accent_color'] = colours[0]
+        try:
+            design = update_page_design(LetterPageDesign(name=values['name']), values)
+        except LetterError as exc:
+            return error(str(exc))
+        design.background_image.save(f'certificate-{uuid.uuid4().hex[:10]}.png' if artwork.name.endswith('.png') else artwork.name, artwork, save=True)
+        AuditLog.objects.create(user=request.user, action='letter_page_design_saved', module='settings', object_id=str(design.pk),
+                                changes={'page_design': design.name, 'created_from_file': True}, ip_address=get_client_ip(request))
+        return success('Certificate design created.', data=_data(design), http_status=status.HTTP_201_CREATED)
+
+
+def _main_colours(artwork) -> list[str]:
+    """The artwork's brand colours, most common first (an unreadable picture just gives none)."""
+    try:
+        artwork.seek(0)
+        image = Image.open(BytesIO(artwork.read())).convert('RGB')
+        artwork.seek(0)
+        return dominant_colours(image)
+    except Exception:  # noqa: BLE001 - the accent colour is a nicety; never fail the design over it
+        return []
