@@ -205,8 +205,15 @@ class TokenAndAuthorizationTests(DeviceFlowBase):
         self.assertEqual((response.status_code, response.json()['data']['code'], response.json()['data']['retryable']), (401, 'DEVICE_TOKEN_EXPIRED', True))
 
     def test_session_logout_hook_runs_from_the_real_logout_view(self):
-        self.session.post('/api/logout/') if False else device_lifecycle.suspend_for_session_end([self.user.pk])
+        """The REAL logout endpoint (not the service called directly) suspends the phone and kills a token minted before it."""
+        token = self.token()
+        self.assertEqual(self.ingest([self.ev()], token=token).status_code, 200)  # the token works before logout
+        response = self.session.post('/api/logout/')
+        self.assertEqual(response.status_code, 200)
         self.assertEqual(AutoDeviceRegistry.objects.get(employee=self.user).state, 'suspended')
+        rejected = self.ingest([self.ev()], token=token)
+        self.assertEqual((rejected.status_code, rejected.json()['data']['code']), (401, 'DEVICE_TOKEN_INVALID'))
+        self.assertEqual(self.mint().json()['data']['code'], 'AUTHORIZATION_SUSPENDED')
 
 
 class IngestTests(DeviceFlowBase):
