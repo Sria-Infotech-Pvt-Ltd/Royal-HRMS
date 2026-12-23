@@ -19,7 +19,7 @@ interface Props {
   otherKind: "primary" | "secondary";
   placeholder?: string;
   disabled?: boolean;
-  /** Ask the server for suggestions (needs employees.create or employees.edit). */
+  /** Ask the server for suggestions (names already in use are offered only to people who manage records). */
   isSuggesting?: boolean;
   /** The server's message for this field, if it refused the list. */
   serverError?: string | null;

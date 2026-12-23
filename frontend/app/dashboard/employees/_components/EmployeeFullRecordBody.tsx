@@ -18,7 +18,7 @@ import { SectionCard, Row, ageYears, titleCase, STATUS_CHIP } from "./EmployeeDr
 import EmployeeDrawerLeaveCard from "./EmployeeDrawerLeaveCard";
 import EmployeeDrawerActions from "./EmployeeDrawerActions";
 import AccountStatusValue from "./AccountStatusValue";
-import SkillChips from "@/components/employees/SkillChips";
+import EmployeeSkillsRows from "./EmployeeSkillsRows";
 import type { AccountAccessDetails } from "@/types/accountAccess";
 import ApprovalAssignmentsSection from "./ApprovalAssignmentsSection";
 import EditJoiningDateControl from "./EditJoiningDateControl";
@@ -139,6 +139,7 @@ interface EmployeeDetailSensitive {
   };
   reporting_manager?: { name: string | null } | null;
   position_grade?: string | null;
+  uuid?: string;
   /** Skills & Expertise (Employment & Assignment). */
   primary_skills?: string[];
   secondary_skills?: string[];
@@ -295,8 +296,10 @@ export default function EmployeeFullRecordBody({ employee, mode = "admin", onCha
           />
           <Row label={t("Account status")} valueNode={<AccountStatusValue loginDisabled={employee.loginDisabled} details={detail?.account_access_details} />} />
           {/* Skills & Expertise */}
-          <Row label={t("Primary skills")} valueNode={<SkillChips skills={detail?.primary_skills} kind="primary" />} />
-          <Row label={t("Secondary skills")} valueNode={<SkillChips skills={detail?.secondary_skills} kind="secondary" />} />
+          <EmployeeSkillsRows
+            employeeUuid={detail?.uuid ?? ""} primarySkills={detail?.primary_skills} secondarySkills={detail?.secondary_skills}
+            canEdit={isSelf} onSaved={() => { refetchDetail(); refetchAuditTrail(); }}
+          />
         </SectionCard>
 
         {canViewApprovers && employee.code && <ApprovalAssignmentsSection employeeCode={employee.code} />}

@@ -139,11 +139,12 @@ def _delete_certificates(files) -> None:
             logger.warning('Could not delete a removed skill certificate file', exc_info=True)
 
 
-def suggestions(query: str) -> list[str]:
-    """Skill names to offer while typing: the skill master first, then names already used on employee records."""
+def suggestions(query: str, is_including_used: bool = True) -> list[str]:
+    """Skill names to offer while typing: the skill master first, then (unless is_including_used is False) names already used
+    on employee records, which are other people's free text and so only for those who manage records."""
     term = normalize_skill(query)[:MAX_SKILL_LENGTH]
     masters = SkillMaster.objects.filter(is_active=True)
-    used = EmployeeSkill.objects.exclude(skill_text='')
+    used = EmployeeSkill.objects.exclude(skill_text='') if is_including_used else EmployeeSkill.objects.none()
     if term:
         masters = masters.filter(name__icontains=term)
         used = used.filter(skill_text__icontains=term)
