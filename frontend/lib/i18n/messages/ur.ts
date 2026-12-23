@@ -8896,7 +8896,7 @@ export const URDU: Readonly<Record<string, string>> = {
   "The employee can sign in with this password at once, on web and mobile, and is signed out everywhere else. They are emailed that an administrator changed their password; the password itself is never emailed.": "ملازم اس پاس ورڈ سے فوراً ویب اور موبائل پر سائن ان کر سکتا ہے، اور باقی ہر جگہ سے سائن آؤٹ ہو جاتا ہے۔ انہیں ای میل کی جاتی ہے کہ منتظم نے ان کا پاس ورڈ تبدیل کیا؛ پاس ورڈ خود کبھی ای میل نہیں کیا جاتا۔",
   "Employee password changed successfully. The employee can now log in using the new password.": "ملازم کا پاس ورڈ کامیابی سے تبدیل کر دیا گیا۔ ملازم اب نئے پاس ورڈ سے لاگ ان کر سکتا ہے۔",
   "Employee password changed successfully. The account is disabled, so the employee can log in only after an administrator enables it.": "ملازم کا پاس ورڈ کامیابی سے تبدیل کر دیا گیا۔ اکاؤنٹ غیر فعال ہے، اس لیے منتظم کے فعال کرنے کے بعد ہی ملازم لاگ ان کر سکے گا۔",
-  // Organization > Admin Changed Employee Passwords
+  // Organization > Changed Passwords
   "Copy Password": "پاسورڈ کاپی کریں",
   "Branch / Company Code": "شاخ / کمپنی کوڈ",
   "All company codes": "تمام کمپنی کوڈ",
@@ -8909,8 +8909,8 @@ export const URDU: Readonly<Record<string, string>> = {
   "password changes": "پاسورڈ تبدیلیاں",
   "Passwords": "پاسورڈز",
   "New Password": "نیا پاسورڈ",
-  "Admin Changed Employee Passwords": "ایڈمن کے تبدیل کردہ ملازمین کے پاسورڈز",
-  "Admin Changed Employee": "ایڈمن کے تبدیل کردہ ملازمین کے",
+  "Changed Passwords": "تبدیل شدہ پاسورڈز",
+  "Changed": "تبدیل شدہ",
   "No administrator has changed an employee's password yet.": "ابھی تک کسی ایڈمن نے کسی ملازم کا پاسورڈ تبدیل نہیں کیا۔",
   "Not retrievable": "دوبارہ حاصل نہیں کیا جا سکتا",
   "Until you refresh or sign out": "ریفریش یا سائن آؤٹ کرنے تک",
@@ -8922,7 +8922,7 @@ export const URDU: Readonly<Record<string, string>> = {
   "Search by employee name or ID": "ملازم کے نام یا آئی ڈی سے تلاش کریں",
   "You do not have permission to view employee passwords.": "آپ کو ملازمین کے پاسورڈ دیکھنے کی اجازت نہیں ہے۔",
   "You cannot change your own password here.": "آپ یہاں اپنا پاسورڈ تبدیل نہیں کر سکتے۔",
-  "Give it to the employee in person or by phone. After you close this window, you can still see it under Admin Changed Employee Passwords until you refresh the page or sign out.": "اسے ملازم کو ذاتی طور پر یا فون پر بتائیں۔ یہ ونڈو بند کرنے کے بعد بھی آپ اسے صفحہ ریفریش یا سائن آؤٹ کرنے تک ایڈمن کے تبدیل کردہ ملازمین کے پاسورڈ والے صفحے پر دیکھ سکتے ہیں۔",
+  "Give it to the employee in person or by phone. After you close this window, you can still see it under Changed Passwords until you refresh the page or sign out.": "اسے ملازم کو ذاتی طور پر یا فون پر بتائیں۔ یہ ونڈو بند کرنے کے بعد بھی آپ اسے صفحہ ریفریش یا سائن آؤٹ کرنے تک تبدیل شدہ پاسورڈز والے صفحے پر دیکھ سکتے ہیں۔",
   "Reject & Send Email": "مسترد کریں اور ای میل بھیجیں",
   "Whole appraisal": "کارکردگی کا پورا جائزہ",
   "The file is larger than 5 MB.": "فائل 5 MB سے بڑی ہے۔",

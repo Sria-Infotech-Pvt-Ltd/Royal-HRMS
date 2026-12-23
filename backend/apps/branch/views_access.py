@@ -13,6 +13,7 @@ from django.db import IntegrityError, transaction
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.views import APIView
 
+from core.employee_order import employee_id_order
 from core.permissions import has_perm as _has_perm
 from core.responses import error, first_error, success
 
@@ -42,7 +43,7 @@ class EmployeeBranchAccessListCreateView(APIView):
         qs = (
             EmployeeBranchAccess.objects
             .select_related('employee', 'branch')
-            .order_by('employee__full_name', '-is_primary')
+            .order_by(*employee_id_order('employee'), '-is_primary')
         )
         # Same scoping as every other branch-scoped list in this codebase —
         # a non-org-wide user only sees their own branch's access records.

@@ -14,6 +14,7 @@ from collections import defaultdict
 
 from django.contrib.auth import get_user_model
 
+from core.employee_order import employee_id_order
 from apps.attendance.models import AttendancePunch
 
 logger = logging.getLogger(__name__)
@@ -229,7 +230,7 @@ def get_unpunches(
             status=AttendanceRecord.STATUS_INCOMPLETE,
         )
         .select_related('employee')
-        .order_by('employee__full_name')
+        .order_by(*employee_id_order('employee'))
     )
 
     # Employees who already submitted a pending correction for this date

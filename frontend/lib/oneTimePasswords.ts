@@ -1,4 +1,4 @@
-// The passwords this administrator has assigned with Change Password, so Organization > Admin Changed Employee Passwords can
+// The passwords this administrator has assigned with Change Password, so Organization > Changed Passwords can
 // show or copy them. Held in this browser tab's memory only: never sent back by the server, never in a cookie or browser
 // storage. There is no time limit (the user's decision, 16 Dec 2026); they are gone on sign-out or an expired session (lib/auth
 // clearAuth), and when the page is refreshed, closed or left. Each one is tied to the

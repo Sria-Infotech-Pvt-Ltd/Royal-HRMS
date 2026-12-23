@@ -8896,7 +8896,7 @@ export const MARATHI: Readonly<Record<string, string>> = {
   "The employee can sign in with this password at once, on web and mobile, and is signed out everywhere else. They are emailed that an administrator changed their password; the password itself is never emailed.": "कर्मचारी या पासवर्डने लगेच वेब आणि मोबाइलवर साइन इन करू शकतो, आणि इतर सर्व ठिकाणांहून साइन आउट होतो. प्रशासकाने त्यांचा पासवर्ड बदलला असा ईमेल त्यांना पाठवला जातो; पासवर्ड स्वतः कधीही ईमेल केला जात नाही.",
   "Employee password changed successfully. The employee can now log in using the new password.": "कर्मचाऱ्याचा पासवर्ड यशस्वीरित्या बदलला. कर्मचारी आता नवीन पासवर्डने लॉग इन करू शकतो.",
   "Employee password changed successfully. The account is disabled, so the employee can log in only after an administrator enables it.": "कर्मचाऱ्याचा पासवर्ड यशस्वीरित्या बदलला. खाते निष्क्रिय आहे, त्यामुळे प्रशासकाने ते सक्रिय केल्यानंतरच कर्मचारी लॉग इन करू शकेल.",
-  // Organization > Admin Changed Employee Passwords
+  // Organization > Changed Passwords
   "Copy Password": "पासवर्ड कॉपी करा",
   "Branch / Company Code": "शाखा / कंपनी कोड",
   "All company codes": "सर्व कंपनी कोड",
@@ -8909,8 +8909,8 @@ export const MARATHI: Readonly<Record<string, string>> = {
   "password changes": "पासवर्ड बदल",
   "Passwords": "पासवर्ड",
   "New Password": "नवीन पासवर्ड",
-  "Admin Changed Employee Passwords": "ॲडमिनने बदललेले कर्मचारी पासवर्ड",
-  "Admin Changed Employee": "ॲडमिनने बदललेले कर्मचारी",
+  "Changed Passwords": "बदललेले पासवर्ड",
+  "Changed": "बदललेले",
   "No administrator has changed an employee's password yet.": "अद्याप कोणत्याही ॲडमिनने कर्मचाऱ्याचा पासवर्ड बदललेला नाही.",
   "Not retrievable": "पुन्हा मिळवता येत नाही",
   "Until you refresh or sign out": "रिफ्रेश किंवा साइन आउट करेपर्यंत",
@@ -8922,7 +8922,7 @@ export const MARATHI: Readonly<Record<string, string>> = {
   "Search by employee name or ID": "कर्मचाऱ्याचे नाव किंवा आयडीने शोधा",
   "You do not have permission to view employee passwords.": "तुम्हाला कर्मचारी पासवर्ड पाहण्याची परवानगी नाही.",
   "You cannot change your own password here.": "तुम्ही येथे स्वतःचा पासवर्ड बदलू शकत नाही.",
-  "Give it to the employee in person or by phone. After you close this window, you can still see it under Admin Changed Employee Passwords until you refresh the page or sign out.": "तो कर्मचाऱ्याला प्रत्यक्ष किंवा फोनवर सांगा. ही विंडो बंद केल्यानंतरही तुम्ही तो पेज रिफ्रेश किंवा साइन आउट करेपर्यंत ॲडमिनने बदललेले कर्मचारी पासवर्ड पेजवर पाहू शकता.",
+  "Give it to the employee in person or by phone. After you close this window, you can still see it under Changed Passwords until you refresh the page or sign out.": "तो कर्मचाऱ्याला प्रत्यक्ष किंवा फोनवर सांगा. ही विंडो बंद केल्यानंतरही तुम्ही तो पेज रिफ्रेश किंवा साइन आउट करेपर्यंत बदललेले पासवर्ड पेजवर पाहू शकता.",
   "Reject & Send Email": "नाकारा आणि ईमेल पाठवा",
   "Whole appraisal": "संपूर्ण मूल्यमापन",
   "The file is larger than 5 MB.": "फाइल 5 MB पेक्षा मोठी आहे.",

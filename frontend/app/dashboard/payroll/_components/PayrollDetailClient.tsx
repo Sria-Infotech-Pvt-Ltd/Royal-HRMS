@@ -1,6 +1,5 @@
 "use client";
 
-import Link from "next/link";
 import { useState } from "react";
 import { useUrlTab } from "@/hooks/useUrlTab";
 import { usePermission } from "@/hooks/usePermission";
@@ -107,13 +106,8 @@ export default function PayrollDetailClient({ initialTab, onBack }: { initialTab
             )}
           </div>
         </div>
-        {(!runWizard || onBack) && (
+        {((!runWizard && canCreate) || onBack) && (
           <div className="page-actions">
-            {!runWizard && (
-              <Link href="/dashboard/payroll/setup" className="btn btn-ghost btn-sm">
-                <i className="ti ti-adjustments-horizontal" /> {t("Payroll setup")}
-              </Link>
-            )}
             {!runWizard && canCreate && (
               <button className="btn btn-filled btn-sm" onClick={() => openFresh()}>
                 <i className="ti ti-player-play" />

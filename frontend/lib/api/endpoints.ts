@@ -106,7 +106,7 @@ export const API = {
     photo: (id: string) => `/employees/${id}/photo/`,
     customFileFields: (id: string) => `/employees/${id}/custom-file-fields/`,
     changePassword: (id: string) => `/employees/${id}/change-password/`,
-    /** Organization > Admin Changed Employee Passwords: each employee's latest administrator password change, and one employee's history. */
+    /** Organization > Changed Passwords: each employee's latest administrator password change, and one employee's history. */
     passwords: "/password-management/",
     passwordHistory: (id: string) => `/password-management/employees/${id}/history/`,
     /** Sign-in access (employment unchanged). `id` is the employee's UUID. */

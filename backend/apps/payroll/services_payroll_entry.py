@@ -19,6 +19,7 @@ from django.db import IntegrityError, transaction
 from django.db.models import Exists, Prefetch, Q
 from django.utils import timezone
 
+from core.employee_order import employee_id_order
 from apps.accounts.models import User
 from apps.accounts.services_lifecycle_status import _applicable_separations, ended_separation_q, joined_q
 from apps.hrms.models import SEP_APPROVED, SeparationRequest
@@ -66,7 +67,7 @@ def entry_employees(start: date, end: date, filters: dict | None = None) -> list
         from apps.accounts.services_approval import filter_queryset_by_department_name
         employees = filter_queryset_by_department_name(employees, chosen['department'])
     approved = Prefetch('separation_requests', queryset=SeparationRequest.objects.filter(status=SEP_APPROVED), to_attr='directory_approved_separations')
-    return list(employees.prefetch_related(approved).order_by('employee_id'))
+    return list(employees.prefetch_related(approved).order_by(*employee_id_order()))
 
 
 def _company_lock() -> None:

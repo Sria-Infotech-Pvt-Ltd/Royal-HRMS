@@ -12,6 +12,7 @@ from datetime import timedelta
 from django.db import transaction
 from django.utils import timezone
 
+from core.employee_order import employee_id_order
 from core.access import excluded_from_headcount
 
 from apps.performance.models import (
@@ -44,7 +45,7 @@ def _candidates(cycle):
         people = people.filter(department__in=cycle.departments)
     if cycle.employee_types:
         people = people.filter(employee_type__in=cycle.employee_types)
-    return people.select_related('reporting_manager', 'reporting_approver').order_by('full_name')
+    return people.select_related('reporting_manager', 'reporting_approver').order_by(*employee_id_order())
 
 
 def _busy_elsewhere(cycle) -> dict:

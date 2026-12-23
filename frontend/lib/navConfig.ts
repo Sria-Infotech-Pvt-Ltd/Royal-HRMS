@@ -39,7 +39,7 @@ export const ALL_NAV: NavEntry[] = [
   { id: "employees", icon: "ti-id-badge", label: "Employees", path: "/dashboard/employees", permission: "employees.view" },
   { id: "org-chart", icon: "ti-sitemap", label: "Organization Management", path: "/dashboard/org-chart", permission: "org_chart.view", topNavLabel: "Organization" },
   // Account administrators only: the same two permissions as Change Password (apps/accounts/views_password_management.py).
-  { id: "password-management", icon: "ti-password", label: "Admin Changed Employee Passwords", path: "/dashboard/password-management", permission: "employees.reset_password", alsoRequires: ["employees.edit"], topNavLabel: "Passwords" },
+  { id: "password-management", icon: "ti-password", label: "Changed Passwords", path: "/dashboard/password-management", permission: "employees.reset_password", alsoRequires: ["employees.edit"], topNavLabel: "Passwords" },
   // Performance nav item removed for now (admin-side review-cycle management
   // page) — the ESS "Growth"/"Appraisals" self-service tabs still use the
   // same apps.performance backend and are unaffected; only this top-level

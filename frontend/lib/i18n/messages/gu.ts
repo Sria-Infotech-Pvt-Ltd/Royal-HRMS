@@ -8896,7 +8896,7 @@ export const GUJARATI: Readonly<Record<string, string>> = {
   "The employee can sign in with this password at once, on web and mobile, and is signed out everywhere else. They are emailed that an administrator changed their password; the password itself is never emailed.": "કર્મચારી આ પાસવર્ડથી તરત વેબ અને મોબાઇલ પર સાઇન ઇન કરી શકે છે, અને બીજે બધેથી સાઇન આઉટ થાય છે. વહીવટકર્તાએ પાસવર્ડ બદલ્યો છે તેવો ઇમેઇલ તેમને મોકલાય છે; પાસવર્ડ પોતે ક્યારેય ઇમેઇલ થતો નથી.",
   "Employee password changed successfully. The employee can now log in using the new password.": "કર્મચારીનો પાસવર્ડ સફળતાપૂર્વક બદલાયો. કર્મચારી હવે નવા પાસવર્ડથી લૉગ ઇન કરી શકે છે.",
   "Employee password changed successfully. The account is disabled, so the employee can log in only after an administrator enables it.": "કર્મચારીનો પાસવર્ડ સફળતાપૂર્વક બદલાયો. ખાતું નિષ્ક્રિય છે, તેથી વહીવટકર્તા તેને સક્રિય કરે પછી જ કર્મચારી લૉગ ઇન કરી શકશે.",
-  // Organization > Admin Changed Employee Passwords
+  // Organization > Changed Passwords
   "Copy Password": "પાસવર્ડ કૉપિ કરો",
   "Branch / Company Code": "શાખા / કંપની કોડ",
   "All company codes": "બધા કંપની કોડ",
@@ -8909,8 +8909,8 @@ export const GUJARATI: Readonly<Record<string, string>> = {
   "password changes": "પાસવર્ડ ફેરફારો",
   "Passwords": "પાસવર્ડ",
   "New Password": "નવો પાસવર્ડ",
-  "Admin Changed Employee Passwords": "એડમિને બદલેલા કર્મચારી પાસવર્ડ",
-  "Admin Changed Employee": "એડમિને બદલેલા કર્મચારી",
+  "Changed Passwords": "બદલેલા પાસવર્ડ",
+  "Changed": "બદલેલા",
   "No administrator has changed an employee's password yet.": "હજી સુધી કોઈ એડમિને કોઈ કર્મચારીનો પાસવર્ડ બદલ્યો નથી.",
   "Not retrievable": "પાછો મેળવી શકાતો નથી",
   "Until you refresh or sign out": "રિફ્રેશ કે સાઇન આઉટ કરો ત્યાં સુધી",
@@ -8922,7 +8922,7 @@ export const GUJARATI: Readonly<Record<string, string>> = {
   "Search by employee name or ID": "કર્મચારીના નામ અથવા ID થી શોધો",
   "You do not have permission to view employee passwords.": "તમને કર્મચારી પાસવર્ડ જોવાની પરવાનગી નથી.",
   "You cannot change your own password here.": "તમે અહીં તમારો પોતાનો પાસવર્ડ બદલી શકતા નથી.",
-  "Give it to the employee in person or by phone. After you close this window, you can still see it under Admin Changed Employee Passwords until you refresh the page or sign out.": "તે કર્મચારીને રૂબરૂ અથવા ફોન પર જણાવો. આ વિન્ડો બંધ કર્યા પછી પણ તમે તેને પેજ રિફ્રેશ કે સાઇન આઉટ કરો ત્યાં સુધી એડમિને બદલેલા કર્મચારી પાસવર્ડ પેજ પર જોઈ શકો છો.",
+  "Give it to the employee in person or by phone. After you close this window, you can still see it under Changed Passwords until you refresh the page or sign out.": "તે કર્મચારીને રૂબરૂ અથવા ફોન પર જણાવો. આ વિન્ડો બંધ કર્યા પછી પણ તમે તેને પેજ રિફ્રેશ કે સાઇન આઉટ કરો ત્યાં સુધી બદલેલા પાસવર્ડ પેજ પર જોઈ શકો છો.",
   "Reject & Send Email": "નામંજૂર કરો અને ઇમેઇલ મોકલો",
   "Whole appraisal": "સમગ્ર મૂલ્યાંકન સમીક્ષા",
   "The file is larger than 5 MB.": "ફાઇલ 5 MB કરતાં મોટી છે.",

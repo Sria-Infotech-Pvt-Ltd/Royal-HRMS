@@ -8896,7 +8896,7 @@ export const TAMIL: Readonly<Record<string, string>> = {
   "The employee can sign in with this password at once, on web and mobile, and is signed out everywhere else. They are emailed that an administrator changed their password; the password itself is never emailed.": "ஊழியர் இந்தக் கடவுச்சொல்லுடன் உடனே வலை மற்றும் மொபைலில் உள்நுழையலாம், மற்ற எல்லா இடங்களிலிருந்தும் வெளியேற்றப்படுவார். நிர்வாகி அவரது கடவுச்சொல்லை மாற்றியதாக அவருக்கு மின்னஞ்சல் அனுப்பப்படும்; கடவுச்சொல் ஒருபோதும் மின்னஞ்சலில் அனுப்பப்படாது.",
   "Employee password changed successfully. The employee can now log in using the new password.": "ஊழியரின் கடவுச்சொல் வெற்றிகரமாக மாற்றப்பட்டது. ஊழியர் இப்போது புதிய கடவுச்சொல்லுடன் உள்நுழையலாம்.",
   "Employee password changed successfully. The account is disabled, so the employee can log in only after an administrator enables it.": "ஊழியரின் கடவுச்சொல் வெற்றிகரமாக மாற்றப்பட்டது. கணக்கு முடக்கப்பட்டுள்ளதால், நிர்வாகி அதை இயக்கிய பிறகே ஊழியர் உள்நுழைய முடியும்.",
-  // Organization > Admin Changed Employee Passwords
+  // Organization > Changed Passwords
   "Copy Password": "கடவுச்சொல்லை நகலெடு",
   "Branch / Company Code": "கிளை / நிறுவன குறியீடு",
   "All company codes": "அனைத்து நிறுவன குறியீடுகள்",
@@ -8909,8 +8909,8 @@ export const TAMIL: Readonly<Record<string, string>> = {
   "password changes": "கடவுச்சொல் மாற்றங்கள்",
   "Passwords": "கடவுச்சொற்கள்",
   "New Password": "புதிய கடவுச்சொல்",
-  "Admin Changed Employee Passwords": "நிர்வாகி மாற்றிய ஊழியர் கடவுச்சொற்கள்",
-  "Admin Changed Employee": "நிர்வாகி மாற்றிய ஊழியர்",
+  "Changed Passwords": "மாற்றப்பட்ட கடவுச்சொற்கள்",
+  "Changed": "மாற்றப்பட்ட",
   "No administrator has changed an employee's password yet.": "இதுவரை எந்த நிர்வாகியும் ஊழியரின் கடவுச்சொல்லை மாற்றவில்லை.",
   "Not retrievable": "மீட்டெடுக்க முடியாது",
   "Until you refresh or sign out": "புதுப்பிக்கும் அல்லது வெளியேறும் வரை",
@@ -8922,7 +8922,7 @@ export const TAMIL: Readonly<Record<string, string>> = {
   "Search by employee name or ID": "ஊழியர் பெயர் அல்லது ஐடி மூலம் தேடுங்கள்",
   "You do not have permission to view employee passwords.": "ஊழியர் கடவுச்சொற்களைப் பார்க்க உங்களுக்கு அனுமதி இல்லை.",
   "You cannot change your own password here.": "உங்கள் சொந்த கடவுச்சொல்லை இங்கே மாற்ற முடியாது.",
-  "Give it to the employee in person or by phone. After you close this window, you can still see it under Admin Changed Employee Passwords until you refresh the page or sign out.": "இதை ஊழியரிடம் நேரில் அல்லது தொலைபேசியில் தெரிவிக்கவும். இந்த சாளரத்தை மூடிய பிறகும் பக்கத்தைப் புதுப்பிக்கும் அல்லது வெளியேறும் வரை நிர்வாகி மாற்றிய ஊழியர் கடவுச்சொற்கள் பக்கத்தில் இதைப் பார்க்கலாம்.",
+  "Give it to the employee in person or by phone. After you close this window, you can still see it under Changed Passwords until you refresh the page or sign out.": "இதை ஊழியரிடம் நேரில் அல்லது தொலைபேசியில் தெரிவிக்கவும். இந்த சாளரத்தை மூடிய பிறகும் பக்கத்தைப் புதுப்பிக்கும் அல்லது வெளியேறும் வரை மாற்றப்பட்ட கடவுச்சொற்கள் பக்கத்தில் இதைப் பார்க்கலாம்.",
   "Reject & Send Email": "நிராகரித்து மின்னஞ்சல் அனுப்பு",
   "Whole appraisal": "முழு செயல்திறன் மதிப்பீடு",
   "The file is larger than 5 MB.": "கோப்பு 5 MB-ஐ விடப் பெரியது.",

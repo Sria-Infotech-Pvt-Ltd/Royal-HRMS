@@ -57,7 +57,7 @@ export default function AttendanceTab({ onMutated, status, onStatusChange }: Pro
   const [branchInput, setBranchInput]   = useState("");
   const [department, setDepartment]     = useState("");
   const [searchText, setSearchText]     = useState("");
-  const [sort, setSort]                 = useState<SortState>({ by: "name", dir: "asc" });
+  const [sort, setSort]                 = useState<SortState>({ by: "employee_id", dir: "asc" });
   const [page, setPage]                 = useState(1);
   const [showImport, setShowImport]     = useState(false);
   const [viewingId, setViewingId]       = useState<string | null>(null);

@@ -12,6 +12,7 @@ from decimal import Decimal
 
 from django.db.models import Count, Max, Q, QuerySet, Sum
 
+from core.employee_order import employee_id_order
 from apps.attendance.models_timesheet import STATUS_APPROVED, STATUS_SUBMITTED, TimesheetEntry
 from apps.attendance.services_timesheet_access import team_queryset
 from apps.attendance.services_timesheet_common import INTERNAL_LABEL, hours_text, monday_of
@@ -60,7 +61,7 @@ def employee_wise(user, params: dict):
         _hours(s.billable_hours), _hours(s.total_hours - s.billable_hours), _hours(Decimal(s.attendance_minutes) / 60),
         _text(s.submitted_at.date()) if s.submitted_at else '', 'Yes' if s.is_late else 'No', _person(s.approver), _person(s.decided_by),
         _text(s.decided_at.date()) if s.decided_at else '',
-    ] for s in sheets.order_by('employee__employee_id', '-week_start')[:MAX_ROWS]]
+    ] for s in sheets.order_by(*employee_id_order('employee'), '-week_start')[:MAX_ROWS]]
     return ReportData(headers, rows)
 
 
@@ -92,7 +93,7 @@ def billable_split(user, params: dict):
         _entries(_scoped(user, params))
         .values('line__timesheet__employee__employee_id', 'line__timesheet__employee__full_name')
         .annotate(total=Sum('hours'), billable=Sum('hours', filter=Q(line__is_billable=True)))
-        .order_by('line__timesheet__employee__employee_id')
+        .order_by(*employee_id_order('line__timesheet__employee'))
     )
     headers = ['Employee ID', 'Name', 'Total hours', 'Billable hours', 'Non-billable hours', 'Billable %']
     rows = []

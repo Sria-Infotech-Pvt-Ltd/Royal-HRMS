@@ -15,6 +15,7 @@ from collections import defaultdict
 from datetime import date
 from decimal import Decimal
 
+from core.employee_order import employee_id_order
 from apps.accounts.models import EmployeeProfile, User
 from apps.accounts.services_approval import filter_queryset_by_department_name
 from apps.attendance.models import AttendanceRecord
@@ -50,7 +51,7 @@ def filtered_slips(params: dict):
         people = filter_queryset_by_department_name(people, params['department'].strip())
     if any(params.get(key) for key in FILTER_KEYS):
         slips = slips.filter(employee_id__in=people.values('pk'))
-    return slips.order_by('employee__employee_id', 'period_start')
+    return slips.order_by(*employee_id_order('employee'), 'period_start')
 
 
 def _who(slip) -> dict:

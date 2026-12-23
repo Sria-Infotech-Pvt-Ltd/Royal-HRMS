@@ -1,6 +1,7 @@
 
 from __future__ import annotations
 
+from core.employee_order import employee_id_order
 from apps.accounts.services_access_guards import assignment_refusal
 
 from core.access import can_manage_team
@@ -237,7 +238,7 @@ class EmployeeListCreateView(APIView):
             .prefetch_related(*_directory_prefetches())
             .filter(is_active__in=[True, False])
             .exclude(employee_id='')   # portal candidates have no employee_id until onboarding is approved
-            .order_by('-date_joined')
+            .order_by(*employee_id_order())
         )
 
         # Managers (role.can_manage_team) only see their own direct reports — not

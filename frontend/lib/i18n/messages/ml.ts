@@ -8896,7 +8896,7 @@ export const MALAYALAM: Readonly<Record<string, string>> = {
   "The employee can sign in with this password at once, on web and mobile, and is signed out everywhere else. They are emailed that an administrator changed their password; the password itself is never emailed.": "ജീവനക്കാരന് ഈ പാസ്‌വേഡ് ഉപയോഗിച്ച് ഉടൻ വെബിലും മൊബൈലിലും സൈൻ ഇൻ ചെയ്യാം, മറ്റെല്ലായിടത്തുനിന്നും സൈൻ ഔട്ട് ആകും. ഒരു അഡ്മിനിസ്ട്രേറ്റർ പാസ്‌വേഡ് മാറ്റിയെന്ന് അവർക്ക് ഇമെയിൽ ചെയ്യുന്നു; പാസ്‌വേഡ് ഒരിക്കലും ഇമെയിൽ ചെയ്യില്ല.",
   "Employee password changed successfully. The employee can now log in using the new password.": "ജീവനക്കാരന്റെ പാസ്‌വേഡ് വിജയകരമായി മാറ്റി. ജീവനക്കാരന് ഇപ്പോൾ പുതിയ പാസ്‌വേഡ് ഉപയോഗിച്ച് ലോഗിൻ ചെയ്യാം.",
   "Employee password changed successfully. The account is disabled, so the employee can log in only after an administrator enables it.": "ജീവനക്കാരന്റെ പാസ്‌വേഡ് വിജയകരമായി മാറ്റി. അക്കൗണ്ട് പ്രവർത്തനരഹിതമാണ്, അതിനാൽ ഒരു അഡ്മിനിസ്ട്രേറ്റർ പ്രവർത്തനക്ഷമമാക്കിയ ശേഷം മാത്രമേ ജീവനക്കാരന് ലോഗിൻ ചെയ്യാനാകൂ.",
-  // Organization > Admin Changed Employee Passwords
+  // Organization > Changed Passwords
   "Copy Password": "പാസ്‌വേഡ് പകർത്തുക",
   "Branch / Company Code": "ശാഖ / കമ്പനി കോഡ്",
   "All company codes": "എല്ലാ കമ്പനി കോഡുകളും",
@@ -8909,8 +8909,8 @@ export const MALAYALAM: Readonly<Record<string, string>> = {
   "password changes": "പാസ്‌വേഡ് മാറ്റങ്ങൾ",
   "Passwords": "പാസ്‌വേഡുകൾ",
   "New Password": "പുതിയ പാസ്‌വേഡ്",
-  "Admin Changed Employee Passwords": "അഡ്മിൻ മാറ്റിയ ജീവനക്കാരുടെ പാസ്‌വേഡുകൾ",
-  "Admin Changed Employee": "അഡ്മിൻ മാറ്റിയ ജീവനക്കാരുടെ",
+  "Changed Passwords": "മാറ്റിയ പാസ്‌വേഡുകൾ",
+  "Changed": "മാറ്റിയ",
   "No administrator has changed an employee's password yet.": "ഇതുവരെ ഒരു അഡ്മിനും ജീവനക്കാരുടെ പാസ്‌വേഡ് മാറ്റിയിട്ടില്ല.",
   "Not retrievable": "വീണ്ടെടുക്കാനാവില്ല",
   "Until you refresh or sign out": "പുതുക്കുന്നതുവരെയോ സൈൻ ഔട്ട് ചെയ്യുന്നതുവരെയോ",
@@ -8922,7 +8922,7 @@ export const MALAYALAM: Readonly<Record<string, string>> = {
   "Search by employee name or ID": "ജീവനക്കാരുടെ പേരോ ഐഡിയോ ഉപയോഗിച്ച് തിരയുക",
   "You do not have permission to view employee passwords.": "ജീവനക്കാരുടെ പാസ്‌വേഡുകൾ കാണാൻ നിങ്ങൾക്ക് അനുമതിയില്ല.",
   "You cannot change your own password here.": "നിങ്ങളുടെ സ്വന്തം പാസ്‌വേഡ് ഇവിടെ മാറ്റാനാവില്ല.",
-  "Give it to the employee in person or by phone. After you close this window, you can still see it under Admin Changed Employee Passwords until you refresh the page or sign out.": "ഇത് ജീവനക്കാരനെ നേരിട്ടോ ഫോണിലൂടെയോ അറിയിക്കുക. ഈ വിൻഡോ അടച്ചതിനുശേഷവും പേജ് പുതുക്കുന്നതുവരെയോ സൈൻ ഔട്ട് ചെയ്യുന്നതുവരെയോ അഡ്മിൻ മാറ്റിയ ജീവനക്കാരുടെ പാസ്‌വേഡുകൾ പേജിൽ ഇത് കാണാം.",
+  "Give it to the employee in person or by phone. After you close this window, you can still see it under Changed Passwords until you refresh the page or sign out.": "ഇത് ജീവനക്കാരനെ നേരിട്ടോ ഫോണിലൂടെയോ അറിയിക്കുക. ഈ വിൻഡോ അടച്ചതിനുശേഷവും പേജ് പുതുക്കുന്നതുവരെയോ സൈൻ ഔട്ട് ചെയ്യുന്നതുവരെയോ മാറ്റിയ പാസ്‌വേഡുകൾ പേജിൽ ഇത് കാണാം.",
   "Reject & Send Email": "നിരസിച്ച് ഇമെയിൽ അയയ്ക്കുക",
   "Whole appraisal": "മുഴുവൻ അപ്രൈസൽ",
   "The file is larger than 5 MB.": "ഫയൽ 5 MB-യിൽ കൂടുതലാണ്.",

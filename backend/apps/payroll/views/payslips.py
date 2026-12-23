@@ -7,6 +7,7 @@ from django.shortcuts import get_object_or_404
 from django.http import HttpResponse
 from rest_framework.views import APIView
 from rest_framework.permissions import IsAuthenticated
+from core.employee_order import employee_id_order
 from core.permissions import HasCompletedOnboardingStatus
 
 from core.responses import success, error, get_client_ip
@@ -84,7 +85,7 @@ class CyclePayslipListView(APIView):
             branch_obj = _resolve_user_branch(request.user)
             if branch_obj is None or cycle.branch_id != branch_obj.id:
                 return error('Payroll cycle not found.', http_status=404)
-        payslips = cycle.payslips.select_related('employee').order_by('employee__full_name')
+        payslips = cycle.payslips.select_related('employee').order_by(*employee_id_order('employee'))
 
         page_obj, paginator = paginate(payslips, request)
         page = list(page_obj.object_list)

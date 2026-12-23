@@ -1,6 +1,6 @@
 "use client";
 
-// Filters for Admin Changed Employee Passwords, in the directory's `.toolbar` style: one search box for the employee's name or
+// Filters for Changed Passwords, in the directory's `.toolbar` style: one search box for the employee's name or
 // ID, then company code, department and employee type. The choices come with the list: the company codes and departments of the
 // employees the viewer may manage, and the configured employment types. All filters apply together.
 

@@ -71,7 +71,7 @@ def payable_rows(entry: PayrollEntry) -> tuple:
     slips = list(entry_slips(entry))
     profiles = _profiles(slips)
     rows, excluded = [], {'withheld': 0, 'no_net_pay': 0, 'no_bank_details': 0}
-    for slip in sorted(slips, key=lambda item: item.employee.employee_id or ''):
+    for slip in sorted(slips, key=lambda item: (len(item.employee.employee_id or ''), item.employee.employee_id or '')):
         profile = profiles.get(slip.employee_id)
         if slip.status == SalarySlip.STATUS_WITHHELD:
             excluded['withheld'] += 1

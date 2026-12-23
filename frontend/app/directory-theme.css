@@ -41,7 +41,7 @@
 /* Nine columns with Employment Type after Department (aira-theme.css's .tbl-h/.tr grid has eight). Status keeps room for its
    longest pill ("Awaiting activation"). Narrower screens scroll the table sideways inside .tbl-wrap, never the page. */
 .tbl-h.grid-cols-emp,.tr.grid-cols-emp{grid-template-columns:1.9fr 1.3fr 1.25fr .9fr .9fr 1.3fr .85fr 1.15fr 46px;min-width:1080px}
-/* Organization > Admin Changed Employee Passwords: one bordered panel with seven columns, sized to its rows (the page scrolls,
+/* Organization > Changed Passwords: one bordered panel with seven columns, sized to its rows (the page scrolls,
    the table never does). Where the columns would not fit, each employee becomes a card with the column names as labels. Measured on the panel,
    not the window, because the navigation rail takes a varying part of the window. */
 .pwd-page{display:flex;flex-direction:column;gap:14px}

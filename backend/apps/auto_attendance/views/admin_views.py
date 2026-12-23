@@ -2,6 +2,7 @@
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.views import APIView
 
+from core.employee_order import employee_id_order
 from apps.accounts.models import User
 from apps.auto_attendance import serializers
 from apps.auto_attendance.models import AutoCorrection, AutoDailySummary, AutoRejectedEvent, EmployeeAutoEligibility
@@ -62,7 +63,7 @@ class AdminEmployeesView(AdminAPIView):
     @mapped
     def get(self, request):
         self.require_manage(request)
-        queryset = EmployeeAutoEligibility.objects.filter(effective_to__isnull=True).select_related('employee').order_by('employee__full_name')
+        queryset = EmployeeAutoEligibility.objects.filter(effective_to__isnull=True).select_related('employee').order_by(*employee_id_order('employee'))
         branch_id = scope_branch_id(request.user)
         if branch_id is not None:
             queryset = queryset.filter(monitoring_branch_id=branch_id)

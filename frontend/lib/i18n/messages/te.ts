@@ -8896,7 +8896,7 @@ export const TELUGU: Readonly<Record<string, string>> = {
   "The employee can sign in with this password at once, on web and mobile, and is signed out everywhere else. They are emailed that an administrator changed their password; the password itself is never emailed.": "ఉద్యోగి ఈ పాస్‌వర్డ్‌తో వెంటనే వెబ్ మరియు మొబైల్‌లో సైన్ ఇన్ చేయవచ్చు, మిగతా అన్ని చోట్ల నుండి సైన్ అవుట్ అవుతారు. నిర్వాహకుడు వారి పాస్‌వర్డ్ మార్చినట్లు వారికి ఇమెయిల్ వస్తుంది; పాస్‌వర్డ్ ఎప్పుడూ ఇమెయిల్ చేయబడదు.",
   "Employee password changed successfully. The employee can now log in using the new password.": "ఉద్యోగి పాస్‌వర్డ్ విజయవంతంగా మార్చబడింది. ఉద్యోగి ఇప్పుడు కొత్త పాస్‌వర్డ్‌తో లాగిన్ కావచ్చు.",
   "Employee password changed successfully. The account is disabled, so the employee can log in only after an administrator enables it.": "ఉద్యోగి పాస్‌వర్డ్ విజయవంతంగా మార్చబడింది. ఖాతా నిలిపివేయబడింది, కాబట్టి నిర్వాహకుడు ప్రారంభించిన తర్వాతే ఉద్యోగి లాగిన్ కాగలరు.",
-  // Organization > Admin Changed Employee Passwords
+  // Organization > Changed Passwords
   "Copy Password": "పాస్‌వర్డ్ కాపీ చేయండి",
   "Branch / Company Code": "శాఖ / కంపెనీ కోడ్",
   "All company codes": "అన్ని కంపెనీ కోడ్‌లు",
@@ -8909,8 +8909,8 @@ export const TELUGU: Readonly<Record<string, string>> = {
   "password changes": "పాస్‌వర్డ్ మార్పులు",
   "Passwords": "పాస్‌వర్డ్‌లు",
   "New Password": "కొత్త పాస్‌వర్డ్",
-  "Admin Changed Employee Passwords": "అడ్మిన్ మార్చిన ఉద్యోగి పాస్‌వర్డ్‌లు",
-  "Admin Changed Employee": "అడ్మిన్ మార్చిన ఉద్యోగి",
+  "Changed Passwords": "మార్చిన పాస్‌వర్డ్‌లు",
+  "Changed": "మార్చిన",
   "No administrator has changed an employee's password yet.": "ఇప్పటివరకు ఏ అడ్మిన్ కూడా ఉద్యోగి పాస్‌వర్డ్‌ను మార్చలేదు.",
   "Not retrievable": "తిరిగి పొందలేరు",
   "Until you refresh or sign out": "రిఫ్రెష్ లేదా సైన్ అవుట్ చేసే వరకు",
@@ -8922,7 +8922,7 @@ export const TELUGU: Readonly<Record<string, string>> = {
   "Search by employee name or ID": "ఉద్యోగి పేరు లేదా ID తో వెతకండి",
   "You do not have permission to view employee passwords.": "ఉద్యోగి పాస్‌వర్డ్‌లను చూడటానికి మీకు అనుమతి లేదు.",
   "You cannot change your own password here.": "మీ స్వంత పాస్‌వర్డ్‌ను ఇక్కడ మార్చలేరు.",
-  "Give it to the employee in person or by phone. After you close this window, you can still see it under Admin Changed Employee Passwords until you refresh the page or sign out.": "దీన్ని ఉద్యోగికి నేరుగా లేదా ఫోన్‌లో తెలియజేయండి. ఈ విండో మూసిన తర్వాత కూడా మీరు పేజీని రిఫ్రెష్ లేదా సైన్ అవుట్ చేసే వరకు అడ్మిన్ మార్చిన ఉద్యోగి పాస్‌వర్డ్‌ల పేజీలో దీన్ని చూడవచ్చు.",
+  "Give it to the employee in person or by phone. After you close this window, you can still see it under Changed Passwords until you refresh the page or sign out.": "దీన్ని ఉద్యోగికి నేరుగా లేదా ఫోన్‌లో తెలియజేయండి. ఈ విండో మూసిన తర్వాత కూడా మీరు పేజీని రిఫ్రెష్ లేదా సైన్ అవుట్ చేసే వరకు మార్చిన పాస్‌వర్డ్‌ల పేజీలో దీన్ని చూడవచ్చు.",
   "Reject & Send Email": "తిరస్కరించి ఈమెయిల్ పంపండి",
   "Whole appraisal": "మొత్తం మదింపు",
   "The file is larger than 5 MB.": "ఫైల్ 5 MB కంటే పెద్దదిగా ఉంది.",

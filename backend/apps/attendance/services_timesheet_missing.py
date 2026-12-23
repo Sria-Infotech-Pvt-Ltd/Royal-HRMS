@@ -7,6 +7,7 @@ import datetime
 
 from django.db.models import QuerySet
 
+from core.employee_order import employee_id_order
 from apps.accounts.models import User
 from apps.attendance.models_timesheet import Timesheet
 from apps.attendance.services_timesheet_access import PERM_APPROVE, PERM_REPORT
@@ -26,7 +27,7 @@ def missing_queryset(actor, week_start: datetime.date, as_of: datetime.date | No
     people = employees_to_remind(week_start, as_of or today()).exclude(pk=actor.pk)
     if not actor.is_superuser:
         people = people.filter(employees_in_scope(actor))
-    return people.order_by('full_name', 'email')
+    return people.order_by(*employee_id_order(), 'email')
 
 
 def missing_rows(people: list, week_start: datetime.date, as_of: datetime.date | None = None) -> list[dict]:

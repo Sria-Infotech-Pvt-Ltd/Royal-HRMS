@@ -26,7 +26,8 @@ export function tabCount(key: StatusTab["key"], chips: SummaryChips | undefined)
   return chips[key] ?? 0;
 }
 
-export type SortKey = "name" | "clock_in" | "status";
+/** "employee_id" is the order the list opens in; the column headers offer the others. */
+export type SortKey = "employee_id" | "name" | "clock_in" | "status";
 export interface SortState { by: SortKey; dir: "asc" | "desc" }
 
 /** Clicking the column that is already sorted flips the direction; clicking another column sorts it ascending. */

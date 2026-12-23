@@ -8,6 +8,7 @@ from django.db.models import Q
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.views import APIView
 
+from core.employee_order import employee_id_order
 from core.pagination import paginate, paginated_data
 from core.responses import error, first_error, success
 
@@ -36,7 +37,7 @@ class TeamReviewListView(APIView):
                    .filter(Q(manager=user) | Q(employee__reporting_manager=user))
                    .exclude(employee=user).exclude(status=REVIEW_CANCELLED)
                    .select_related('employee', 'employee__branch_fk', 'cycle', 'manager')
-                   .order_by('employee__full_name', 'cycle__period_start'))
+                   .order_by(*employee_id_order('employee'), 'cycle__period_start'))
         page, paginator = paginate(reviews, request, default_page_size=100)
         rows = AppraisalReviewSerializer(page.object_list, many=True, context={'request': request}).data
         return success('Team reviews retrieved.', paginated_data(paginator, page, rows))

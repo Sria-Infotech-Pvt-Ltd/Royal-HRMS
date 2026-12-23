@@ -1,6 +1,6 @@
 "use client";
 
-// One employee's administrator password changes, newest first (Organization > Admin Changed Employee Passwords > View History).
+// One employee's administrator password changes, newest first (Organization > Changed Passwords > View History).
 
 import { useState } from "react";
 import { useFetch } from "@/hooks/useFetch";

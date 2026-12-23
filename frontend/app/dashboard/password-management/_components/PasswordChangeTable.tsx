@@ -1,6 +1,6 @@
 "use client";
 
-// The Admin Changed Employee Passwords table: one row per employee, the most recent change first. It grows with its rows (the
+// The Changed Passwords table: one row per employee, the most recent change first. It grows with its rows (the
 // page scrolls, not the table) and turns into one card per employee where the columns would not fit (directory-theme.css,
 // .pwd-page).
 
@@ -42,7 +42,7 @@ export default function PasswordChangeTable({ rows, loading, error, isFiltered, 
     return <div className="tbl-wrap pwd-note"><p role="status">{reason}</p></div>;
   }
   return (
-    <div className="tbl-wrap" role="table" aria-label={t("Admin Changed Employee Passwords")}>
+    <div className="tbl-wrap" role="table" aria-label={t("Changed Passwords")}>
       <div className="tbl-h grid-cols-pwd" role="row">
         {COLUMNS.map(column => <div key={column} role="columnheader">{t(column)}</div>)}
       </div>

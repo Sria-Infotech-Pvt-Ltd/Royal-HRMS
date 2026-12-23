@@ -26,6 +26,7 @@ from django.utils import timezone
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.views import APIView
 
+from core.employee_order import employee_id_order
 from core.date_utils import format_date_display
 from core.permissions import has_perm as _has_perm
 from core.responses import error, get_client_ip, success
@@ -165,7 +166,7 @@ class ConfirmSalaryTransferView(APIView):
             return error("This cycle's salary transfer has already been confirmed.")
 
         payslips = list(
-            cycle.payslips.select_related('employee', 'employee__profile')
+            cycle.payslips.select_related('employee', 'employee__profile').order_by(*employee_id_order('employee'))
         )
         # Evidence for the audit entry: how many the employees confirmed themselves and how many were deemed accepted.
         deemed_count = cycle.payslips.filter(_deemed_accepted(timezone.now())).count()
@@ -303,7 +304,7 @@ class SalaryTransferFileDownloadView(APIView):
             'Employee ID', 'Beneficiary Name', 'Account Number', 'IFSC Code',
             'Bank Name', 'Amount', 'Transfer Mode',
         ])
-        for item in batch.items.select_related('employee').order_by('employee__full_name'):
+        for item in batch.items.select_related('employee').order_by(*employee_id_order('employee')):
             writer.writerow([
                 item.employee.employee_id or '',
                 item.account_holder_name,

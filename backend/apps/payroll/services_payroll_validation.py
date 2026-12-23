@@ -9,6 +9,7 @@ excluded employee newly due PF, a configuration the statutory rules no longer al
 from collections import OrderedDict
 from decimal import Decimal
 
+from core.employee_order import employee_id_order
 from apps.payroll.models import EmployeePayslip
 
 TOLERANCE = Decimal('0.01')
@@ -41,7 +42,7 @@ def _stored_reconciliation(slip: EmployeePayslip, groups, name) -> None:
 
 def cycle_calculation_issues(cycle) -> dict:
     groups: OrderedDict = OrderedDict()
-    payslips = list(cycle.payslips.select_related('employee').order_by('employee__full_name'))
+    payslips = list(cycle.payslips.select_related('employee').order_by(*employee_id_order('employee')))
     for slip in payslips:
         name = slip.employee.full_name
         if slip.is_outdated:

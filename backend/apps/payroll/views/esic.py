@@ -22,6 +22,7 @@ from django.http import HttpResponse
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.views import APIView
 
+from core.employee_order import employee_id_order
 from core.responses import error
 from apps.payroll.models import EmployeePayslip, PayrollCycle
 from .ecr import _get_authorized_cycle
@@ -47,7 +48,7 @@ def _compute_esic_rows(cycle: PayrollCycle) -> list:
         EmployeePayslip.objects
         .filter(cycle=cycle)
         .select_related('employee', 'employee__profile')
-        .order_by('employee__full_name')
+        .order_by(*employee_id_order('employee'))
     )
 
     for ps in payslips:

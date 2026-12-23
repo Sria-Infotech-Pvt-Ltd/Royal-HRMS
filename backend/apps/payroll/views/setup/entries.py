@@ -25,6 +25,7 @@ from apps.payroll.services_payroll_entry_actions import cancel_entry, entry_summ
 from apps.payroll.services_payroll_entry_report import validation_report
 from apps.payroll.tasks import run_payroll_entry
 from apps.payroll.views.setup.shared import SetupView, invalid, page_of, refused
+from core.employee_order import employee_id_order
 from core.permissions import has_perm
 from core.responses import success
 
@@ -103,7 +104,7 @@ class EntryErrorsView(EntryView):
 
     def get(self, request, pk):
         entry = get_object_or_404(PayrollEntry, pk=pk)
-        failed = entry.employees.filter(status=PayrollEntryEmployee.STATUS_FAILED).select_related('employee')
+        failed = entry.employees.filter(status=PayrollEntryEmployee.STATUS_FAILED).select_related('employee').order_by(*employee_id_order('employee'))
         return page_of(request, failed, EntryErrorSerializer, 'Failed employees retrieved.')
 
 
