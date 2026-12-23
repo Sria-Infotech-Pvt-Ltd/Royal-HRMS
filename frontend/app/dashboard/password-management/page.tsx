@@ -1,6 +1,6 @@
 "use client";
 
-// Organization > Admin Changed Employee Passwords: only the employees whose password an administrator has changed (Employees >
+// Organization > Changed Passwords: only the employees whose password an administrator has changed (Employees >
 // Actions > Change Password), one row each, with who changed it last and when, and Change Password / View History. A password
 // assigned in this tab, here or from Employees, can be shown and copied in its row until a refresh or sign-out. Open to the same people
 // as Change Password (Employees: reset password AND edit); proxy.ts guards the route and the server checks every API call.
@@ -48,7 +48,7 @@ function EmployeePasswords() {
 
   return (
     <div className="pwd-page">
-      <div className="pagehead"><h1>{t("Admin Changed Employee")} <em className="hl">{t("Passwords")}</em></h1></div>
+      <div className="pagehead"><h1>{t("Changed")} <em className="hl">{t("Passwords")}</em></h1></div>
 
       <section className="panel">
         <PasswordChangeToolbar filters={passwords.filters} choices={page} isSearching={passwords.list.loading}

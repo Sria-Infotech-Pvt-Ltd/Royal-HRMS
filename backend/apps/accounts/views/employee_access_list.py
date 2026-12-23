@@ -18,6 +18,7 @@ from rest_framework import status
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.views import APIView
 
+from core.employee_order import employee_id_order
 from apps.accounts.models import Permission, Placement, PositionPermission, User
 from core.access import _covers_today, baseline_codenames, holders_of_position
 from core.pagination import paginate, paginated_data
@@ -30,7 +31,7 @@ ACCESS_FILTERS = ('extra', 'superuser', 'no_seat')
 
 
 def _filtered_users(params):
-    users = User.objects.filter(is_active=True).order_by('full_name')
+    users = User.objects.filter(is_active=True).order_by(*employee_id_order())
     search = params.get('search', '').strip()
     if search:
         users = users.filter(Q(full_name__icontains=search) | Q(email__icontains=search) | Q(employee_id__icontains=search))

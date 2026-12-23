@@ -7,7 +7,7 @@
 import type { OnboardingFieldConfigByStep } from "@/types/onboardingFieldConfig";
 import type { DocumentTypeConfig } from "@/types/documentTypeConfig";
 import { STATES } from "@/app/dashboard/settings/company/_data";
-import type { StageFilterValue } from "@/lib/employeeLifecycle";
+import type { OnboardedFilterValue, StageFilterValue } from "@/lib/employeeLifecycle";
 import type { AccountStatus, EmployeeLifecycle, EmploymentStage, OnboardingStage } from "@/types/employeeLifecycle";
 import type { AccountAccess } from "@/types/accountAccess";
 
@@ -20,7 +20,7 @@ export type EmployeeStatus = "active" | "onboarding" | "inactive";
 // have their own per-row status value since the table shows them via
 // employmentStatus / the Notice Period pill instead.
 // Stage values ("stage:pre_joining" ...) are sent as the `employment_stage` parameter instead (see lib/employeeLifecycle).
-export type EmployeeStatusFilter = EmployeeStatus | "probation" | "notice_period" | StageFilterValue;
+export type EmployeeStatusFilter = EmployeeStatus | "probation" | "notice_period" | StageFilterValue | OnboardedFilterValue;
 export type Gender = "male" | "female" | "transgender";
 
 /** A single field's value bag — every detail value lives here keyed by FieldDef.key */

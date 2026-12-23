@@ -3,13 +3,11 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import clientApi from "@/lib/clientApi";
 import { API } from "@/lib/api/endpoints";
 import { getStoredUser } from "@/lib/auth";
-import { useToast } from "@/components/ToastProvider";
 import {
   apiToEmployee, fullName,
   type ApiEmployee, type Employee, type EmployeeStatusFilter,
 } from "@/app/dashboard/employees/_data";
 import type { EmployeeStatCard } from "@/app/dashboard/employees/_components/EmployeeStatCards";
-import { downloadCsv, employeesToCsv } from "@/lib/exportEmployeesCsv";
 import { confirmDialog } from "@/components/DialogProvider";
 import { filterQueryParams } from "@/lib/employeeLifecycle";
 import type { AccountAccessFilter } from "@/types/accountAccess";
@@ -34,7 +32,6 @@ const EMPTY_STATS: EmployeeStats = {
 /** Data-fetching + filter state for the Employee Directory list/stats — the
  * page component only composes UI around what this returns. */
 export function useEmployees() {
-  const { showToast } = useToast();
   const [isAdmin, setIsAdmin] = useState(false);
   const [userBranch, setUserBranch] = useState("");
 
@@ -49,7 +46,6 @@ export function useEmployees() {
   const [employmentType, setEmploymentType] = useState("all");
   // Sign-in access (Enabled / Disabled): the API's ?account_access=, separate from the employment Status filter.
   const [accountAccess, setAccountAccess] = useState<AccountAccessFilter>("all");
-  const [exporting, setExporting] = useState(false);
   const [toggling, setToggling] = useState<string | null>(null);
   const [page, setPage] = useState(1);
   const [totalPages, setTotalPages] = useState(1);
@@ -187,29 +183,15 @@ export function useEmployees() {
     fetchEmployees(result.search, 1, { branch: nextBranch, dept: nextDept, status: nextStatus, employmentType: "all", accountAccess: "all" });
   }
 
-  // Downloads the full currently-filtered set (not just the loaded page) as
-  // CSV — a second request with a large page_size, same params fetchEmployees
-  // already builds, so "Export" always reflects the active filters.
-  async function handleExport() {
-    setExporting(true);
-    try {
-      const params: Record<string, string | number> = { page: 1, page_size: 1000 };
-      if (search)          params.search     = search;
-      if (branch !== "all") params.branch     = branch;
-      if (dept   !== "all") params.department = dept;
-      if (employmentType !== "all") params.employee_type = employmentType;
-      if (accountAccess !== "all") params.account_access = accountAccess;
-      Object.assign(params, filterQueryParams(status));
-      const { data } = await clientApi.get<{ data: { results: ApiEmployee[] } }>(API.employees.list, { params });
-      const rows = data.data?.results ?? [];
-      downloadCsv(employeesToCsv(rows), `employee-directory-${new Date().toISOString().slice(0, 10)}.csv`);
-      showToast(tr("Employee directory exported."), "success");
-    } catch {
-      showToast(tr("Could not export the employee directory. Please try again."), "error");
-    } finally {
-      setExporting(false);
-    }
-  }
+  // The table's current filters as API query parameters, for the Excel export: the file holds the people the table shows.
+  const exportFilters: Record<string, string> = {
+    ...(search.trim() ? { search: search.trim() } : {}),
+    ...(branch !== "all" ? { branch } : {}),
+    ...(dept !== "all" ? { department: dept } : {}),
+    ...(employmentType !== "all" ? { employee_type: employmentType } : {}),
+    ...(accountAccess !== "all" ? { account_access: accountAccess } : {}),
+    ...filterQueryParams(status),
+  };
 
   async function toggleStatus(employee: Employee) {
     const isCurrentlyActive = employee.status !== "inactive";
@@ -289,8 +271,8 @@ export function useEmployees() {
     ),
     page, totalPages, totalCount,
     branchOptions, deptOptions, stats,
-    exporting, toggling,
+    toggling, exportFilters,
     fetchEmployees, refreshStats, refetchAll,
-    handlePageChange, handleExport, toggleStatus, clearFilters, applyFilters,
+    handlePageChange, toggleStatus, clearFilters, applyFilters,
   };
 }

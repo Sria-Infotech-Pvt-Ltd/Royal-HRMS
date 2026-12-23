@@ -11,6 +11,7 @@ from apps.payroll.services_salary_masters import MastersError
 from apps.payroll.services_salary_slip import cancel_slip, create_slip, recalculate_slip, submit_slip
 from apps.payroll.services_salary_slip_pdf import render_salary_slip_pdf
 from apps.payroll.views.setup.shared import SetupView, invalid, page_of, refused
+from core.employee_order import employee_id_order
 from core.responses import error, success
 
 
@@ -28,7 +29,7 @@ class SlipListView(SetupView):
             slips = slips.filter(status=params['status'])
         if params.get('period_start'):
             slips = slips.filter(period_start=params['period_start'])
-        return page_of(request, slips, SalarySlipSerializer, 'Salary slips retrieved.')
+        return page_of(request, slips.order_by('-period_start', *employee_id_order('employee')), SalarySlipSerializer, 'Salary slips retrieved.')
 
     def post(self, request):
         serializer = SlipRequestSerializer(data=request.data)

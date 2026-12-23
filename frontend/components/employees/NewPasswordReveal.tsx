@@ -2,7 +2,7 @@
 
 // Shown right after Change Password succeeds from Employees: the password the administrator just assigned, with Copy Password,
 // so they can pass it to the employee in person or by phone. The server never returns or keeps it. After this dialog closes it
-// can still be shown on Organization > Admin Changed Employee Passwords until a refresh or sign-out (lib/oneTimePasswords), then
+// can still be shown on Organization > Changed Passwords until a refresh or sign-out (lib/oneTimePasswords), then
 // never again.
 
 import { useRef, useState } from "react";
@@ -40,7 +40,7 @@ export default function NewPasswordReveal({ password }: Props) {
       <p role="status" style={{ fontSize: 12.5, color: copyState === "failed" ? "var(--crit)" : "var(--muted)" }}>
         {copyState === "failed"
           ? t("Could not copy. Select the password and copy it yourself.")
-          : t("Give it to the employee in person or by phone. After you close this window, you can still see it under Admin Changed Employee Passwords until you refresh the page or sign out.")}
+          : t("Give it to the employee in person or by phone. After you close this window, you can still see it under Changed Passwords until you refresh the page or sign out.")}
       </p>
     </div>
   );

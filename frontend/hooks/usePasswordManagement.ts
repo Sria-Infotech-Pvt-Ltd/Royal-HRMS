@@ -1,6 +1,6 @@
 "use client";
 
-// Organization > Admin Changed Employee Passwords: the server-paginated list of employees whose password an administrator has
+// Organization > Changed Passwords: the server-paginated list of employees whose password an administrator has
 // changed, the search box and the company code, department and employee type filters. The server decides who may see which
 // employees (branch scope) and lists only the changed ones; these filters only narrow what it returns. The list is read again
 // after a change made here and when the person comes back to this tab, so a change made from Employees in another tab, or by

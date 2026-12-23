@@ -26,18 +26,19 @@ class PreviewAndRunTests(CtcFixture):
         data = self._preview()
         summary = data['summary']
         self.assertEqual(D(summary['monthly_ctc']), D('50000'))
-        self.assertEqual(D(summary['gross_monthly']), D('47000'))
-        self.assertEqual(D(summary['included_employer_contributions_monthly']), D('3000'))
+        self.assertEqual(D(summary['gross_monthly']), D('50000'))
+        self.assertEqual(D(summary['included_employer_contributions_monthly']), D('0'))   # all on top of CTC
+        self.assertEqual(D(summary['employer_contributions_monthly']), D('5020'))
         self.assertEqual(D(summary['employee_deductions_monthly']), D('3200'))
-        self.assertEqual(D(summary['net_monthly']), D('43800'))
-        self.assertEqual(D(summary['gross_annual']), D('564000'))
+        self.assertEqual(D(summary['net_monthly']), D('46800'))
+        self.assertEqual(D(summary['gross_annual']), D('600000'))
         self.assertTrue(summary['net_is_estimated'])   # no tax declaration for the year
         earnings = {row['label']: D(row['monthly']) for row in data['earnings']}
-        self.assertEqual(earnings, {'Basic': D('20000'), 'HRA': D('8000'), 'Special Allowance': D('19000')})
+        self.assertEqual(earnings, {'Basic': D('20000'), 'HRA': D('8000'), 'Special Allowance': D('22000')})
         employer = {row['key']: (D(row['monthly']), row['included_in_ctc']) for row in data['employer_contributions']}
-        self.assertEqual(employer['pf_eps'], (D('2083'), True))
-        self.assertEqual(employer['pf_epf'], (D('917'), True))
-        self.assertEqual(employer['gratuity'], (D('1876'), False))
+        self.assertEqual(employer['pf_eps'], (D('1250'), False))
+        self.assertEqual(employer['pf_epf'], (D('1750'), False))
+        self.assertEqual(employer['gratuity'], (D('2020'), False))
         self.assertTrue(data['calculation_details']['ctc']['reconciled'])
 
     def test_a_record_that_started_long_ago_is_previewed_under_todays_rules(self):
@@ -56,14 +57,14 @@ class PreviewAndRunTests(CtcFixture):
         self.assertEqual(slip.gross_earnings, D(preview['summary']['gross_monthly']))
         self.assertEqual(slip.net_pay, D(preview['summary']['net_monthly']))
         self.assertEqual(slip.monthly_ctc, D('50000'))
-        self.assertNotEqual(slip.gross_earnings, slip.monthly_ctc)   # monthly CTC is not paid as gross
+        self.assertEqual(slip.gross_earnings, slip.monthly_ctc)   # employer contributions are paid on top of CTC
         self.assertEqual(slip.calculation_details['pf']['contribution_base'], '25000.00')
 
     def test_variable_pay_is_not_spread_into_monthly_pay(self):
-        # Fixed CTC 5,40,000 -> 45,000 a month; P + 3,000 = 45,000 -> gross 42,000 (wages 35,280, above the ceiling).
+        # Fixed CTC 5,40,000 -> 45,000 a month = gross 45,000 (annual CTC 6,00,000 would be 50,000).
         data = self._preview(annual_variable_pay='60000')
         self.assertEqual(D(data['summary']['monthly_fixed_ctc']), D('45000'))
-        self.assertEqual(D(data['summary']['gross_monthly']), D('42000'))
+        self.assertEqual(D(data['summary']['gross_monthly']), D('45000'))
         self.assertEqual(D(data['summary']['annual_variable_pay']), D('60000'))
 
     def test_preview_refuses_variable_pay_above_the_ctc(self):
@@ -108,8 +109,8 @@ class OutdatedAndValidationTests(CtcFixture):
         _run_payroll_processing(cycle)
         slip.refresh_from_db()
         self.assertFalse(slip.is_outdated)
-        # 7,20,000: monthly 60,000; P + 3,000 = 60,000 -> gross 57,000.
-        self.assertEqual(slip.gross_earnings, D('57000'))
+        # 7,20,000: monthly 60,000 = gross 60,000.
+        self.assertEqual(slip.gross_earnings, D('60000'))
 
     def test_released_payslips_are_never_marked_outdated(self):
         cycle = self._processed_cycle()
@@ -119,7 +120,7 @@ class OutdatedAndValidationTests(CtcFixture):
         config.save()
         slip = EmployeePayslip.objects.get(cycle=cycle)
         self.assertFalse(slip.is_outdated)
-        self.assertEqual(slip.gross_earnings, D('47000'))
+        self.assertEqual(slip.gross_earnings, D('50000'))
 
     def test_payslip_from_the_previous_calculation_blocks_dispatch(self):
         cycle = self._processed_cycle()
@@ -136,10 +137,10 @@ class OutdatedAndValidationTests(CtcFixture):
         self.assertEqual(len(data['results']), 1)
         totals = data['totals']
         self.assertEqual(totals['payslip_count'], 3)
-        self.assertEqual(D(totals['gross_earnings']), D('141000'))
+        self.assertEqual(D(totals['gross_earnings']), D('150000'))
         self.assertEqual(D(totals['employee_deductions']), D('9600'))
-        self.assertEqual(D(totals['employer_contributions']), D('14628'))   # 3 x 4,876 (testing_ctc_fixtures)
-        self.assertEqual(D(totals['net_pay']), D('131400'))
+        self.assertEqual(D(totals['employer_contributions']), D('15060'))   # 3 x 5,020 (testing_ctc_fixtures)
+        self.assertEqual(D(totals['net_pay']), D('140400'))
         self.assertEqual(D(totals['monthly_ctc']), D('150000'))
 
     def test_another_company_codes_payroll_user_cannot_read_the_validation(self):
@@ -154,11 +155,11 @@ class OutputsTests(CtcFixture):
         cycle = self._cycle()
         _run_payroll_processing(cycle)
         row = _compute_ecr_rows(cycle, PayrollSettings.objects.first())[0]
-        self.assertEqual(
-            (row['basic_wages'], row['pension_wages'], row['edli_wages']), (25000, 25000, 25000),
+        self.assertEqual(   # pension (EPS) wages on the 15,000 EPS wage ceiling, PF and EDLI on the 25,000 PF ceiling
+            (row['basic_wages'], row['pension_wages'], row['edli_wages']), (25000, 15000, 25000),
         )
         self.assertEqual(
-            (row['epf_contribution'], row['eps_contribution'], row['epf_eps_difference']), (3000, 2083, 917),
+            (row['epf_contribution'], row['eps_contribution'], row['epf_eps_difference']), (3000, 1250, 1750),
         )
 
     def test_payslip_pdf_lists_employer_epf_and_eps_separately_outside_deductions(self):
@@ -167,10 +168,10 @@ class OutputsTests(CtcFixture):
         slip = EmployeePayslip.objects.select_related('employee', 'cycle').get(cycle=cycle)
         document = build_payslip_document(slip, ytd=None, date_format='%d %b %Y')
         employer = {line.label: line.amount for line in document.employer_lines}
-        self.assertEqual(employer, {'Employer PF (EPF)': D('917'), 'Employer Pension (EPS)': D('2083')})
+        self.assertEqual(employer, {'Employer PF (EPF)': D('1750'), 'Employer Pension (EPS)': D('1250')})
         deductions = {line.label for line in document.deductions}
         self.assertNotIn('Employer PF (EPF)', deductions)
-        self.assertEqual(document.net_pay, D('43800'))
+        self.assertEqual(document.net_pay, D('46800'))
 
 
 class StructureFormulaTests(CtcFixture):
@@ -190,15 +191,8 @@ class StructureFormulaTests(CtcFixture):
             calculation_type=SalaryComponent.CALC_PCT_CTC, value=D('34'),
         )
 
-    def test_using_the_whole_ctc_without_a_balancing_component_is_refused_when_contributions_come_out_of_ctc(self):
-        self._special_as_plain_percentage()   # 40 + 16 + 34 = 90; adding 10 makes 100, nothing left for employer PF
-        response = self._add(name='Bonus Allowance', calculation_type=SalaryComponent.CALC_PCT_CTC, value='10')
-        self.assertEqual(response.status_code, 400)
-        self.assertIn('Balances earnings to CTC', response.json()['message'])
-
-    def test_using_the_whole_ctc_is_allowed_when_contributions_are_paid_over_and_above(self):
-        PayrollSettings.objects.update(ctc_includes_employer_pf=False, ctc_includes_employer_esi=False,
-                                       ctc_includes_gratuity=False, ctc_includes_edli_admin=False)
+    def test_using_the_whole_ctc_without_a_balancing_component_is_allowed(self):
+        # 40 + 16 + 34 = 90; adding 10 makes 100. Employer contributions are paid on top of CTC, so nothing is left over.
         self._special_as_plain_percentage()
         response = self._add(name='Bonus Allowance', calculation_type=SalaryComponent.CALC_PCT_CTC, value='10')
         self.assertEqual(response.status_code, 201, response.content)

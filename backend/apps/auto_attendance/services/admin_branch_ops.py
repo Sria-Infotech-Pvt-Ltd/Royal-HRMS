@@ -10,6 +10,7 @@ from django.db import transaction
 from django.db.models import Count, Q
 from django.utils import timezone
 
+from core.employee_order import employee_id_order
 from apps.auto_attendance.models import AutoDeviceRegistry, EmployeeAutoEligibility
 from apps.auto_attendance.services import admin_ops, audit, device_lifecycle, enrollment_email, geofence, phone_code_requests
 from apps.auto_attendance.services.eligibility import current_row
@@ -59,7 +60,7 @@ def branch_rows(admin) -> list[dict]:
 
 def employee_queryset(branch, search: str = ''):
     """The branch's active employees, optionally narrowed by a name or employee-code search."""
-    queryset = get_user_model().objects.filter(is_active=True, branch_fk=branch).order_by('full_name', 'pk')
+    queryset = get_user_model().objects.filter(is_active=True, branch_fk=branch).order_by(*employee_id_order(), 'pk')
     search = search.strip()[:100]
     if search:
         queryset = queryset.filter(Q(full_name__icontains=search) | Q(employee_id__icontains=search))

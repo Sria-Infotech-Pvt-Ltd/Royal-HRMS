@@ -1,3 +1,4 @@
+from core.employee_order import employee_id_order
 from core.access import can_manage_team
 import logging
 
@@ -176,7 +177,7 @@ class CycleAttendanceSummaryView(APIView):
                 holiday_days    = Count('id', filter=Q(status='holiday')),
                 total_minutes   = Sum('total_working_minutes'),
             )
-            .order_by('employee__full_name')
+            .order_by(*employee_id_order('employee'))
         )
 
         # Per-manager approval rows for this cycle

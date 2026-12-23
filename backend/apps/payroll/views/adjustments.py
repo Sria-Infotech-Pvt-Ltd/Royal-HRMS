@@ -8,6 +8,7 @@ from django.shortcuts import get_object_or_404
 from rest_framework.views import APIView
 from rest_framework.permissions import IsAuthenticated
 
+from core.employee_order import employee_id_order
 from core.responses import success, error, first_error
 from core.pagination import paginate, paginated_data
 from core.permissions import has_perm as _has_perm
@@ -43,7 +44,7 @@ class PayrollAdjustmentListCreateView(APIView):
             return error('Access denied.', http_status=403)
         month = _parse_month(request.query_params.get('month'))
         qs = PayrollAdjustment.objects.select_related('employee', 'created_by').order_by(
-            'month', 'employee__full_name', 'type',
+            'month', *employee_id_order('employee'), 'type',
         )
         if month:
             qs = qs.filter(month=month)

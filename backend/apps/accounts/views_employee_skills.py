@@ -1,10 +1,11 @@
 """Primary and secondary skills on an employee record (Employment & Assignment → Skills & Expertise).
 
 GET /employees/<uuid:pk>/skills/   the employee themself, or employees.view inside the viewer's scope
-PUT /employees/<uuid:pk>/skills/   {primary_skills: [...], secondary_skills: [...]}: employees.edit inside scope; replaces both
-                                   lists (services_employee_skills), audit-logged with before and after
-GET /skills/suggestions/?q=        names to offer while typing (skill master, then names already in use): people who may
-                                   create or edit employee records
+PUT /employees/<uuid:pk>/skills/   {primary_skills: [...], secondary_skills: [...]}: the employee themself (no approval), or
+                                   employees.edit inside scope; replaces both lists (services_employee_skills), audit-logged
+                                   with before and after
+GET /skills/suggestions/?q=        names to offer while typing: the skill master for everyone, plus names already in use on
+                                   employee records for people who may create or edit those records
 """
 from __future__ import annotations
 
@@ -25,7 +26,7 @@ class EmployeeSkillsView(APIView):
     def _employee(self, request, pk, *, for_edit: bool):
         is_self = str(request.user.pk) == str(pk)
         if for_edit:
-            if not has_perm(request.user, 'employees.edit'):
+            if not is_self and not has_perm(request.user, 'employees.edit'):
                 return None, error('You do not have permission to edit employee skills.', http_status=403)
         elif not is_self and not has_perm(request.user, 'employees.view'):
             return None, error('You do not have permission to perform this action.', http_status=403)
@@ -39,7 +40,9 @@ class EmployeeSkillsView(APIView):
         if refusal is not None:
             return refusal
         data = skill_lists(employee)
-        data['can_edit'] = has_perm(request.user, 'employees.edit') and not _employee_out_of_branch_scope(request.user, employee)
+        data['can_edit'] = employee.pk == request.user.pk or (
+            has_perm(request.user, 'employees.edit') and not _employee_out_of_branch_scope(request.user, employee)
+        )
         return success('Skills retrieved.', data=data)
 
     def put(self, request, pk):
@@ -60,6 +63,6 @@ class SkillSuggestionsView(APIView):
     permission_classes = [IsAuthenticated]
 
     def get(self, request):
-        if not (has_perm(request.user, 'employees.edit') or has_perm(request.user, 'employees.create')):
-            return error('You do not have permission to perform this action.', http_status=403)
-        return success('Skill suggestions retrieved.', data={'results': suggestions(request.query_params.get('q', ''))})
+        can_see_used_names = has_perm(request.user, 'employees.edit') or has_perm(request.user, 'employees.create')
+        names = suggestions(request.query_params.get('q', ''), is_including_used=can_see_used_names)
+        return success('Skill suggestions retrieved.', data={'results': names})

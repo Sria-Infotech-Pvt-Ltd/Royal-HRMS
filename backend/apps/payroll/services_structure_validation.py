@@ -59,29 +59,15 @@ def _total(earnings, calculation_type) -> Decimal:
 
 
 def _percentage_error(earnings, *, has_balance: bool) -> str | None:
+    # Employer contributions are paid on top of CTC, so percentages of CTC may add up to exactly 100%.
     pct_ctc = _total(earnings, SalaryComponent.CALC_PCT_CTC)
     if pct_ctc > 100:
         return f'Percentages of CTC add up to {pct_ctc}%; they cannot exceed 100%.'
-    if pct_ctc == 100 and not has_balance and _contributions_paid_from_ctc():
-        return ('Percentages of CTC add up to 100%, which leaves nothing for the employer contributions paid out of CTC '
-                '(PF, ESI, gratuity). Make one component, usually Special Allowance, "Balances earnings to CTC".')
     pct_gross = _total(earnings, SalaryComponent.CALC_PCT_GROSS)
     if pct_gross >= 100 and not has_balance:
         return (f'Percentages of Gross add up to {pct_gross}%. Without a component that balances earnings to CTC they must '
                 'stay below 100%.')
     return None
-
-
-def _contributions_paid_from_ctc() -> bool:
-    """True when the company's CTC policy pays any employer contribution out of CTC (Payroll Run Settings)."""
-    from apps.payroll.models import PayrollSettings
-
-    settings = PayrollSettings.objects.first()
-    if settings is None:
-        return True   # the defaults include employer PF, ESI and gratuity in CTC
-    return any(getattr(settings, flag, False) for flag in (
-        'ctc_includes_employer_pf', 'ctc_includes_employer_esi', 'ctc_includes_gratuity', 'ctc_includes_edli_admin',
-    ))
 
 
 def structure_error_with(structure, effective_from, *, component_id=None, new_config=None) -> str | None:

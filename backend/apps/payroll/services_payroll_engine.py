@@ -85,10 +85,9 @@ def calculate_payslip(inputs: EngineInputs, extras: PeriodExtras, *, structure, 
         pf.employee_pf + pf.vpf + costs.esi_employee + pt + lwf_employee + income_tax + structure_deductions
         + adj_deduction
     )
-    # EDLI and PF admin charges are charged to employees (out of CTC) only when What Annual CTC Includes switches them on.
-    # Off, they are an establishment cost the company pays with the monthly PF challan, which EPFO works out from the ECR
-    # wages (still reported: pf.edli_wages), so they are not calculated per employee.
-    edli, admin = (pf.edli, pf.admin) if inputs.policy.edli_admin else (ZERO, ZERO)
+    # EDLI and PF admin charges are an establishment cost the company pays with the monthly PF challan, which EPFO works
+    # out from the ECR wages (still reported: pf.edli_wages), so they are not calculated per employee.
+    edli = admin = ZERO
     employer_total = pf.employer_total + costs.esi_employer + lwf_employer + costs.gratuity + edli + admin
     issues = collect_issues(inputs, resolved, costs, ctc_check, limited, extras)
     details = _details(inputs, extras, pool, ctc_check, costs, factor, issues, limited, pt, income_tax)
@@ -137,7 +136,10 @@ def _details(inputs, extras, pool, ctc_check, costs, factor, issues, limited, pt
         },
         'statutory_wages': costs.wages.as_dict(),
         'pf': {**costs.pf.as_dict(inputs.pf, costs.wages.wages / factor if factor else ZERO), **extras.pf_meta},
-        'esi': {'note': costs.esi_note, 'state': statutory.state.name if statutory is not None else None},
+        'esi': {
+            'note': costs.esi_note, 'state': statutory.state.name if statutory is not None else None,
+            'wage': money(costs.esi_wage),
+        },
         'gratuity': {'rate': str(inputs.gratuity_rate), 'provision': money(costs.gratuity)},
         'pt': {
             'state': statutory.state.name if statutory is not None else None,

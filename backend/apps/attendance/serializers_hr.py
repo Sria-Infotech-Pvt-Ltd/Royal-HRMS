@@ -27,7 +27,7 @@ class AttendanceListFilterSerializer(serializers.Serializer):
     search     = serializers.CharField(required=False, allow_blank=True, default='')
     sort_by    = serializers.ChoiceField(
         choices=['name', 'employee_id', 'department', 'branch', 'clock_in', 'status'],
-        required=False, default='name',
+        required=False, default='employee_id',
     )
     sort_dir   = serializers.ChoiceField(
         choices=['asc', 'desc'], required=False, default='asc',

@@ -20,6 +20,7 @@ from django.utils.dateparse import parse_datetime
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.views import APIView
 
+from core.employee_order import employee_id_order
 from core.pagination import paginate, paginated_data
 from core.responses import error, get_client_ip, success
 from apps.accounts.authentication_external import ExternalAPIKeyAuthentication
@@ -110,7 +111,7 @@ class ExternalEmployeeBasicListView(APIView):
         users = (
             User.objects.select_related('reporting_manager')
             .exclude(Q(employee_id__isnull=True) | Q(employee_id=''))
-            .order_by('employee_id')
+            .order_by(*employee_id_order())
         )
 
         include_inactive = request.query_params.get('include_inactive', '').lower() == 'true'

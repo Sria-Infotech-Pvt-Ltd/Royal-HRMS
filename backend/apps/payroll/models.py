@@ -101,9 +101,9 @@ class PayrollSettings(models.Model):
         help_text='Employer gratuity provision % of Basic+DA (standard formula: 15/26/12)',
     )
 
-    # Compensation policy: which employer contributions are paid out of the employee's CTC (CTC = gross earnings + the
-    # included contributions) and which are paid over and above it. A company code can override the employer PF choice
-    # (BranchPayrollConfig.employer_pf_in_ctc). Employer contributions are never deducted from take-home pay either way.
+    # NO LONGER USED (Dec 2026): employer contributions are always paid on top of CTC (CTC = gross earnings), as in
+    # Frappe HR (services_ctc_breakdown.EMPLOYER_COSTS_ON_TOP). The four columns below are kept so no data is lost;
+    # nothing reads them and the API no longer offers them.
     ctc_includes_employer_pf = models.BooleanField(
         default=True, help_text='Employer PF (EPF + EPS) is part of CTC.',
     )
@@ -465,6 +465,7 @@ class BranchPayrollConfig(models.Model):
         max_digits=10, decimal_places=2, null=True, blank=True,
         help_text='Approved higher wages only: cap on the contribution base. Empty = the statutory ceiling in force.',
     )
+    # NO LONGER USED (Dec 2026): employer PF is always paid on top of CTC. Kept so no data is lost; nothing reads it.
     employer_pf_in_ctc = models.BooleanField(
         null=True, blank=True, help_text='Employer PF part of CTC. Empty = the company setting (PayrollSettings).',
     )
@@ -1234,4 +1235,6 @@ from apps.payroll.models_accounting import PayrollJournal, PayrollJournalLine, S
 # Payroll committee (L1) approval of a calculated cycle.
 from apps.payroll.models_committee import PayrollCommitteeDecision  # noqa: E402,F401
 # Effective-dated company code PF overrides and employee PF settings.
-from apps.payroll.models_pf_config import BranchPayrollConfigRevision, EmployeePFSettings  # noqa: E402,F401
+from apps.payroll.models_pf_config import (  # noqa: E402,F401
+    BranchPayrollConfigRevision, EmployeePFSettings, EpsWageCeilingRevision,
+)

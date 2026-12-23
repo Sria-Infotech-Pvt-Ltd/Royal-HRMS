@@ -13,9 +13,9 @@ import { DEFAULT_VISIBLE_PAY_LINE_CODES, PAY_BREAKUP_LINE_GROUPS } from "@/lib/p
 import SalaryStructuresTab from "./_components/SalaryStructuresTab";
 import StatutoryConfigTab from "./_components/StatutoryConfigTab";
 import BranchConfigTab from "./_components/BranchConfigTab";
-import CtcPolicySection from "./_components/CtcPolicySection";
 import AllowanceCatalogueTab from "./_components/AllowanceCatalogueTab";
 import CommitteeApprovalSettings from "./_components/CommitteeApprovalSettings";
+import EpsCeilingFields from "./_components/EpsCeilingFields";
 
 type TabId = "run" | "structures" | "allowances" | "statutory" | "branch";
 
@@ -293,9 +293,15 @@ export default function PayrollConfigPage() {
                     />
                   </div>
                 </div>
+                {/* A new ceiling needs its own start date, so changing the amount clears the date for the admin to choose. */}
+                <EpsCeilingFields
+                  ceiling={draft.eps_wage_ceiling ?? ""}
+                  effectiveFrom={draft.eps_wage_ceiling_from ?? ""}
+                  canEdit={canEditCommittee}
+                  onCeilingChange={value => setForm(prev => ({ ...prev, eps_wage_ceiling: value, eps_wage_ceiling_from: prev.eps_wage_ceiling_from ?? "" }))}
+                  onEffectiveFromChange={isoDate => set("eps_wage_ceiling_from", isoDate)}
+                />
               </div>
-
-              <CtcPolicySection draft={draft} canEdit={canEditCommittee} onChange={(key, value) => set(key, value)} />
 
               {/* Basic Pay editor visibility */}
               <div className="px-5 py-5 border-b border-[var(--outline-v)]">

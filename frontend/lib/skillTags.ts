@@ -48,6 +48,11 @@ export function removeSkill(current: string[], skill: string): string[] {
   return current.filter(existing => existing !== skill);
 }
 
+/** The same skills, whatever their order (the server keeps its own order). */
+export function hasSameSkills(left: string[], right: string[]): boolean {
+  return left.length === right.length && left.every(skill => right.includes(skill));
+}
+
 /** Suggestions not already chosen in either list. */
 export function availableSuggestions(suggestions: string[], current: string[], other: string[]): string[] {
   const chosen = [...current, ...other];

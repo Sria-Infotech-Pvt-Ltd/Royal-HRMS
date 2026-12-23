@@ -6,8 +6,8 @@ from django.db.models.signals import post_delete, post_save, pre_save
 from django.dispatch import receiver
 
 from apps.payroll.models import (
-    BranchPayrollConfig, EmployeePFSettings, EmployeeSalaryConfig, PayrollSettings, SalaryComponent, SalaryComponentRevision,
-    StatutoryConfig,
+    BranchPayrollConfig, EmployeePFSettings, EmployeeSalaryConfig, EpsWageCeilingRevision, PayrollSettings, SalaryComponent,
+    SalaryComponentRevision, StatutoryConfig,
 )
 from apps.payroll.services_payroll_outdated import (
     mark_all_payslips_outdated, mark_branch_payslips_outdated, mark_employee_payslips_outdated,
@@ -16,7 +16,6 @@ from apps.payroll.services_payroll_outdated import (
 
 _PAY_SETTINGS_FIELDS = (
     'eps_rate', 'edli_rate', 'epf_admin_rate', 'gratuity_rate', 'default_working_days_per_month',
-    'ctc_includes_employer_pf', 'ctc_includes_employer_esi', 'ctc_includes_gratuity', 'ctc_includes_edli_admin',
 )
 
 
@@ -61,6 +60,11 @@ def _statutory_changed(sender, instance, **kwargs):
         mark_branch_payslips_outdated(branch_name, 'The state statutory configuration changed.')
 
 
+@receiver([post_save, post_delete], sender=EpsWageCeilingRevision)
+def _eps_ceiling_changed(sender, instance, **kwargs):
+    mark_all_payslips_outdated('The EPS wage ceiling changed.')
+
+
 @receiver(pre_save, sender=PayrollSettings)
 def _remember_pay_settings(sender, instance, **kwargs):
     previous = sender.objects.filter(pk=instance.pk).values(*_PAY_SETTINGS_FIELDS).first() if instance.pk else None
@@ -77,4 +81,4 @@ def _pay_settings_changed(sender, instance, created, **kwargs):
         return sender._meta.get_field(field).to_python(getattr(instance, field))
 
     if any(previous[field] != stored(field) for field in _PAY_SETTINGS_FIELDS):
-        mark_all_payslips_outdated('Company payroll settings (statutory rates or CTC policy) changed.')
+        mark_all_payslips_outdated('Company payroll settings (statutory rates) changed.')

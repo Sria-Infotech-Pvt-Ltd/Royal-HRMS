@@ -10,6 +10,7 @@ from django.shortcuts import get_object_or_404
 from rest_framework.views import APIView
 from rest_framework.permissions import IsAuthenticated
 
+from core.employee_order import employee_id_order
 from core.responses import success, error, get_client_ip
 from core.pagination import paginate, paginated_data
 from core.permissions import has_perm as _has_perm
@@ -161,7 +162,7 @@ class CycleEligibleEmployeesView(APIView):
 
         employees = list(
             _eligible_employees_qs(cycle)
-            .order_by('full_name')
+            .order_by(*employee_id_order())
             .values('id', 'employee_id', 'full_name', 'department', 'designation', 'branch')
         )
         with_ctc, without_ctc = split_by_ctc(employees, cycle.cycle_end)

@@ -48,6 +48,7 @@ export default function ProfileClient({ session }: { session: SessionPayload }) 
   const [uploadingDocType, setUploadingDocType] = useState<string | null>(null);
 
   const [showRecord, setShowRecord] = useState(false);
+  const [skillsVersion, setSkillsVersion] = useState(0);   // reloads the skills card after a change in the full record
   const [showEdit, setShowEdit] = useState(false);
   const [showCorrection, setShowCorrection] = useState(false);
   const [savedJustNow, setSavedJustNow] = useState(false);
@@ -231,7 +232,7 @@ export default function ProfileClient({ session }: { session: SessionPayload }) 
       />
 
       {/* ── Skills & Certificates — added one by one, true self-service ── */}
-      <ProfileSkillsCard canEdit={canEditOwnProfile} />
+      <ProfileSkillsCard key={skillsVersion} />
 
       {/* ── Face ID — true self-service, no approval needed ── */}
       {!faceTabHidden && (
@@ -261,6 +262,7 @@ export default function ProfileClient({ session }: { session: SessionPayload }) 
           employee={toDrawerEmployee(profile, photoUrl)}
           mode="self"
           onClose={() => setShowRecord(false)}
+          onChanged={() => setSkillsVersion(version => version + 1)}
           onRequestCorrection={() => {
             setShowRecord(false);
             // Self-editing is only offered when the account actually holds

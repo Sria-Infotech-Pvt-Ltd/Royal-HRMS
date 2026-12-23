@@ -23,6 +23,7 @@ from django.contrib.auth import get_user_model
 from django.db import transaction
 from django.utils import timezone
 
+from core.employee_order import employee_id_order
 from core.date_utils import format_date_display
 
 logger = logging.getLogger(__name__)
@@ -121,7 +122,7 @@ def detect_and_mark_unpunches(
             ],
         )
         .select_related('employee')
-        .order_by('employee__full_name')
+        .order_by(*employee_id_order('employee'))
     )
 
     if not open_records:

@@ -5,6 +5,7 @@ person: never the employee, their reviewer or the HR user who calibrated it (ser
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.views import APIView
 
+from core.employee_order import employee_id_order
 from core.pagination import paginate, paginated_data
 from core.responses import success
 
@@ -75,7 +76,7 @@ class ApprovalQueueView(APIView):
     def get(self, request):
         user = request.user
         candidates = (reviews_in_scope(user).filter(status__in=DECIDABLE + APPLICABLE).exclude(employee=user)
-                      .select_related(*ROW_RELATIONS).order_by('employee__full_name'))
+                      .select_related(*ROW_RELATIONS).order_by(*employee_id_order('employee')))
         waiting, actions = [], {}
         for review in candidates:
             if not (can_approve(user, review) or can_decide_compensation(user, review)

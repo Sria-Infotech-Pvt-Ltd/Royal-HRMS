@@ -75,6 +75,9 @@ export const API = {
     list: "/employees/",
     stats: "/employees/stats/",
     headcount: "/employees/headcount/",
+    /** Excel export of the directory: POST { fields } returns the .xlsx; both take the directory's filters as query parameters. */
+    export: "/employees/export/",
+    exportFields: "/employees/export/fields/",
     hrList: "/employees/hrs/",
     managerList: "/employees/managers/",
     bulkAssignManager: "/employees/bulk-assign-manager/",
@@ -106,7 +109,7 @@ export const API = {
     photo: (id: string) => `/employees/${id}/photo/`,
     customFileFields: (id: string) => `/employees/${id}/custom-file-fields/`,
     changePassword: (id: string) => `/employees/${id}/change-password/`,
-    /** Organization > Admin Changed Employee Passwords: each employee's latest administrator password change, and one employee's history. */
+    /** Organization > Changed Passwords: each employee's latest administrator password change, and one employee's history. */
     passwords: "/password-management/",
     passwordHistory: (id: string) => `/password-management/employees/${id}/history/`,
     /** Sign-in access (employment unchanged). `id` is the employee's UUID. */

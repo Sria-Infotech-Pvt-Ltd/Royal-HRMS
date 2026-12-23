@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-// Change Password (Employees > Actions, Organization > Admin Changed Employee Passwords): name, ID and registered e-mail read-only;
+// Change Password (Employees > Actions, Organization > Changed Passwords): name, ID and registered e-mail read-only;
 // new password twice with Show / Hide; the confirmation checked before sending; one request for a double click; the server's
 // own message shown, success or refusal; after a success the password is shown once with Copy Password, then gone.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -88,7 +88,7 @@ describe("Change Password", () => {
     expect(screen.getByRole("button", { name: "Change Password" })).toBeTruthy();
   });
 
-  it("is only the name, the ID and the two fields on Admin Changed Employee Passwords, and leaves the result to that page", async () => {
+  it("is only the name, the ID and the two fields on Changed Passwords, and leaves the result to that page", async () => {
     post.mockResolvedValue({ data: { message: SUCCESS, data: { email_sent: false, account_access: "enabled", change_id: "change-1" } } });
     const onChanged = vi.fn();
     render(<ChangePasswordModal employeeUuid="emp-uuid" isSimple onClose={vi.fn()} onChanged={onChanged} />);

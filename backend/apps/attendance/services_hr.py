@@ -12,6 +12,7 @@ from django.core.cache import cache
 from django.db import transaction
 from django.db.models import Count, OuterRef, Subquery, Q
 
+from core.employee_order import employee_id_order
 from apps.accounts.services_headcount import current_workforce
 from apps.accounts.services_placement import org_unit_name_for, org_unit_names_for
 from apps.attendance.models import AttendanceRecord, AttendancePunch, EmployeeWeeklyOffAssignment
@@ -275,7 +276,7 @@ def get_attendance_list(filters: dict) -> list[dict]:
     employee_ids = filters.get('employee_ids')
     status_f     = filters.get('status', '')
     search       = filters.get('search', '').strip()
-    sort_by      = filters.get('sort_by', 'name')
+    sort_by      = filters.get('sort_by', 'employee_id')
     sort_dir     = filters.get('sort_dir', 'asc')
 
     # Blank joining date: not listed (flagged in the directory for HR correction) rather than shown Absent every day.
@@ -335,14 +336,16 @@ def get_attendance_list(filters: dict) -> list[dict]:
             employee_qs = employee_qs.filter(_status=status_f)
 
     _sort_map = {
-        'name': 'full_name', 'employee_id': 'employee_id',
+        'name': 'full_name',
         'department': 'department', 'branch': 'branch',
         'clock_in': '_clock_in', 'status': '_status',
     }
-    order_field = _sort_map.get(sort_by, 'full_name')
-    if sort_dir == 'desc':
-        order_field = f'-{order_field}'
-    employee_qs = employee_qs.order_by(order_field)
+    if sort_by in _sort_map:
+        order_field = _sort_map[sort_by]
+        # Rows with the same value (all "Present", say) stay in Employee ID order.
+        employee_qs = employee_qs.order_by(f'-{order_field}' if sort_dir == 'desc' else order_field, *employee_id_order())
+    else:
+        employee_qs = employee_qs.order_by(*employee_id_order(descending=sort_dir == 'desc'))
 
     rows = []
     users = list(employee_qs)
@@ -529,7 +532,7 @@ def build_weekly_off_assignment_queryset(filters: dict):
     elif status_f == 'unassigned':
         qs = qs.filter(_woa_id__isnull=True)
 
-    return qs.order_by('full_name')
+    return qs.order_by(*employee_id_order())
 
 
 def serialize_weekly_off_assignment_row(user, org_unit_names: dict | None = None) -> dict:

@@ -18,6 +18,7 @@ import io
 from dataclasses import dataclass, field
 from typing import Callable
 
+from core.employee_order import employee_id_order
 from apps.dashboard import services_reports_timesheet as timesheet_reports
 from core.permissions import has_perm
 
@@ -84,7 +85,7 @@ def _employees(user, params: dict) -> ReportData:
 
     people = list(
         User.objects.filter(employees_in_scope(user)).exclude(employee_id='').select_related('reporting_manager')
-        .distinct().order_by('employee_id')[:MAX_ROWS]
+        .distinct().order_by(*employee_id_order())[:MAX_ROWS]
     )
     wanted = (params.get('status') or '').lower()
     if wanted:
@@ -112,7 +113,7 @@ def _attendance(user, params: dict) -> ReportData:
 
     filters = {
         'date': params.get('date') or datetime.date.today(), 'branch': _branch_scope(user, ''), 'department': '',
-        'status': params.get('status') or '', 'search': '', 'sort_by': 'name', 'sort_dir': 'asc',
+        'status': params.get('status') or '', 'search': '', 'sort_by': 'employee_id', 'sort_dir': 'asc',
         'employee_ids': _manager_scope_employee_ids(user),
     }
     parsed = list(csv.reader(io.StringIO(export_attendance_csv(filters).lstrip('﻿'))))

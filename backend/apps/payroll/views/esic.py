@@ -22,6 +22,7 @@ from django.http import HttpResponse
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.views import APIView
 
+from core.employee_order import employee_id_order
 from core.responses import error
 from apps.payroll.models import EmployeePayslip, PayrollCycle
 from .ecr import _get_authorized_cycle
@@ -29,6 +30,19 @@ from .ecr import _get_authorized_cycle
 logger = logging.getLogger(__name__)
 
 _ZERO = Decimal('0')
+
+
+def _esi_wage(ps: EmployeePayslip) -> Decimal:
+    """The wages the ESI contributions were calculated on ("Earn Basic").
+
+    Payslips from the calculation engine record them (calculation_details['esi']['wage']: statutory wages under the
+    Labour Codes, as in Frappe HR). Older payslips do not: for them it is the wages actually earned for days present,
+    gross_earnings (the full un-prorated monthly target) less lop_deduction, as this report always showed.
+    """
+    recorded = ((ps.calculation_details or {}).get('esi') or {}).get('wage')
+    if recorded is not None:
+        return Decimal(str(recorded))
+    return (ps.gross_earnings or _ZERO) - (ps.lop_deduction or _ZERO)
 
 
 def _compute_esic_rows(cycle: PayrollCycle) -> list:
@@ -47,7 +61,7 @@ def _compute_esic_rows(cycle: PayrollCycle) -> list:
         EmployeePayslip.objects
         .filter(cycle=cycle)
         .select_related('employee', 'employee__profile')
-        .order_by('employee__full_name')
+        .order_by(*employee_id_order('employee'))
     )
 
     for ps in payslips:
@@ -56,17 +70,7 @@ def _compute_esic_rows(cycle: PayrollCycle) -> list:
 
         emp = ps.employee
         profile = getattr(emp, 'profile', None)
-        # "Earn Basic" here means wages actually earned for days present —
-        # gross_earnings on the payslip is deliberately the full un-prorated
-        # monthly target (LOP is tracked as its own deduction line, standard
-        # payroll convention, and left untouched everywhere else in this
-        # system), so it's adjusted down by lop_deduction just for this
-        # report's own column, without changing how ESI eligibility/
-        # contribution amounts themselves are computed (apps/payroll/views/
-        # cycles.py) — that's a separate, much bigger question about whether
-        # the ESI wage-ceiling check itself should use actual-earned wages
-        # instead of the full target gross, not decided here.
-        earn_basic = (ps.gross_earnings or _ZERO) - (ps.lop_deduction or _ZERO)
+        earn_basic = _esi_wage(ps)
         days_paid = max(0, int(ps.total_working_days or 0) - int((ps.lop_days or _ZERO)))
         esi_employee = int(ps.esi_employee or _ZERO)
         esi_employer = int(ps.esi_employer or _ZERO)

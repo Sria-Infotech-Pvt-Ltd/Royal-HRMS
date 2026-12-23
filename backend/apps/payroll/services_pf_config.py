@@ -1,9 +1,13 @@
 """The PF configuration in effect for an employee on a date, and where each value comes from.
 
 Layers, lowest first: the system statutory default (12% / 12%, statutory capped wages, the ceiling in force on the date),
-the company (PayrollSettings: EPS rate, EDLI and admin rates, whether employer PF is part of CTC), the company code
-override in force on the date (BranchPayrollConfigRevision) and the authorized employee setting (EmployeePFSettings, or
-the profile's "not covered under PF"). An empty override value inherits the layer below; it never means zero or no.
+the company (PayrollSettings: EPS rate, EDLI and admin rates; the dated EPS wage ceiling), the company code override in
+force on the date
+(BranchPayrollConfigRevision) and the authorized employee setting (EmployeePFSettings, or the profile's "not covered
+under PF"). An empty override value inherits the layer below; it never means zero or no.
+
+Employer PF is always paid on top of CTC: the "employer PF included in CTC" override was removed. Older revisions may still
+carry an `employer_pf_in_ctc` value in their JSON; it is kept as history and ignored.
 """
 from datetime import date
 from decimal import Decimal, InvalidOperation
@@ -20,7 +24,6 @@ SOURCE_EMPLOYEE = 'employee'
 
 OVERRIDE_KEYS = (
     'pf_applicability', 'pf_employee_rate', 'pf_employer_rate', 'pf_contribution_basis', 'pf_wage_ceiling',
-    'employer_pf_in_ctc',
 )
 APPLICABILITY_INHERIT = 'inherit'
 APPLICABILITY_APPLICABLE = 'applicable'
@@ -46,7 +49,6 @@ def row_override(branch_config) -> dict:
         'pf_employer_rate': _text(branch_config.pf_employer_rate),
         'pf_contribution_basis': branch_config.pf_contribution_basis or '',
         'pf_wage_ceiling': _text(branch_config.pf_wage_ceiling),
-        'employer_pf_in_ctc': branch_config.employer_pf_in_ctc,
     }
 
 
@@ -69,7 +71,7 @@ def override_in_force(branch_config, as_of: date):
 
 
 def resolve_pf_settings(*, branch_config, payroll_settings, as_of: date, employee=None, employee_settings=None):
-    """(PfSettings, employer_pf_in_ctc, meta) for one employee on `as_of` (the last day of the payroll period)."""
+    """(PfSettings, meta) for one employee on `as_of` (the last day of the payroll period)."""
     override, revision = override_in_force(branch_config, as_of)
     sources = {}
     settings = PfSettings()
@@ -92,22 +94,19 @@ def resolve_pf_settings(*, branch_config, payroll_settings, as_of: date, employe
     _apply_basis(settings, sources, override, employee_settings)
     _apply_employee(settings, sources, employee, employee_settings)
     settings.sources = sources
-
-    in_ctc = override.get('employer_pf_in_ctc')
-    if in_ctc is None:
-        in_ctc = payroll_settings.ctc_includes_employer_pf if payroll_settings is not None else True
-        sources['employer_pf_in_ctc'] = SOURCE_COMPANY
-    else:
-        sources['employer_pf_in_ctc'] = SOURCE_COMPANY_CODE
     meta = {
         'revision_id': str(revision.pk) if revision is not None else None,
         'override_effective_from': revision.effective_from.isoformat() if revision is not None else None,
         'statutory_rule': rule_on(as_of).as_dict(),
     }
-    return settings, bool(in_ctc), meta
+    return settings, meta
 
 
 def _apply_company(settings, sources, payroll_settings):
+    from apps.payroll.services_eps_ceiling import eps_wage_ceilings
+
+    settings.eps_wage_ceilings = eps_wage_ceilings()
+    sources['eps_wage_ceiling'] = SOURCE_COMPANY
     if payroll_settings is None:
         for attr in ('eps_rate', 'edli_rate', 'admin_rate'):
             sources[attr] = SOURCE_SYSTEM

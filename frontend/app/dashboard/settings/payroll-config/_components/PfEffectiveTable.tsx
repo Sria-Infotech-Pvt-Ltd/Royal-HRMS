@@ -28,8 +28,6 @@ function revisionSummary(revision: PfRevision, t: ReturnType<typeof useT>): stri
   if (s.pf_employee_rate) parts.push(t("Employee {rate}%", { rate: s.pf_employee_rate }));
   if (s.pf_employer_rate) parts.push(t("Employer {rate}%", { rate: s.pf_employer_rate }));
   if (s.pf_contribution_basis === "higher_wages") parts.push(t("Approved higher wages"));
-  if (s.employer_pf_in_ctc === false) parts.push(t("Over and above CTC"));
-  if (s.employer_pf_in_ctc === true) parts.push(t("Included in CTC"));
   return parts.length ? parts.join(" · ") : t("System defaults");
 }
 
@@ -48,8 +46,6 @@ export default function PfEffectiveTable({ config }: { config: CompanyCodePfConf
     [t("Pension Wage Ceiling"), money(e.pension_wage_ceiling), e.pension_wage_ceiling.source],
     [t("EPS Rate"), `${e.eps_rate.value}%`, e.eps_rate.source],
     [t("EDLI / Admin Rate"), `${e.edli_rate.value}% / ${e.admin_rate.value}%`, e.edli_rate.source],
-    [t("Employer PF Included in CTC"), e.employer_pf_in_ctc.value ? t("Included in CTC") : t("Over and above CTC"),
-      e.employer_pf_in_ctc.source],
   ];
   const history = [...config.history].reverse();
 

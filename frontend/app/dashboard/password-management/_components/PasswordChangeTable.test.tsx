@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-// Admin Changed Employee Passwords table: the seven columns; the new password masked until shown, copied with a message, gone
+// Changed Passwords table: the seven columns; the new password masked until shown, copied with a message, gone
 // once it is cleared; "Not retrievable" for any other change; Change Password only where it applies; what an empty list says.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
@@ -28,7 +28,7 @@ const table = (row: Partial<EmployeePasswordRow> = {}) => (
 beforeEach(() => { showToast.mockReset(); });
 afterEach(() => { cleanup(); clearOneTimePasswords(); });
 
-describe("Admin Changed Employee Passwords table", () => {
+describe("Changed Passwords table", () => {
   it("has only the seven columns, with the ID under the name and the administrator under the time", () => {
     render(table());
     expect(screen.getAllByRole("columnheader").map(cell => cell.textContent)).toEqual([

@@ -3,7 +3,7 @@
 // Employees > Actions > Change Password: an administrator sets an employee's password directly. The server applies the
 // password rules, ends the employee's sessions, audits the change and e-mails the employee that it happened (never the
 // password). One request at a time: a second click while the first is on its way does nothing. After a success the password is
-// kept in this tab's memory until a refresh or sign-out (lib/oneTimePasswords), for Organization > Admin Changed Employee
+// kept in this tab's memory until a refresh or sign-out (lib/oneTimePasswords), for Organization > Changed
 // Passwords to show.
 
 import { useRef, useState } from "react";

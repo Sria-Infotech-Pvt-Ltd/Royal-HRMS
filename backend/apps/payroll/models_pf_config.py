@@ -7,6 +7,9 @@ rewrites history. A value left empty in a revision means "use the system default
 EmployeePFSettings: the authorized employee-level PF facts the company code cannot know: PF membership (an "excluded
 employee" joined above the wage ceiling and is not a member), EPS eligibility, an approved higher-wage contribution and
 voluntary PF (VPF).
+
+EpsWageCeilingRevision: the company's EPS (pension) wage ceiling, dated, separate from the PF wage ceiling. Each day of
+payroll uses the revision in force on it (services_eps_ceiling, services_pf_calculation).
 """
 import uuid
 
@@ -21,7 +24,8 @@ class BranchPayrollConfigRevision(models.Model):
     )
     effective_from = models.DateField()
     # The PF override in force from effective_from: pf_applicability, pf_employee_rate, pf_employer_rate,
-    # pf_contribution_basis, pf_wage_ceiling, employer_pf_in_ctc. A missing or null value inherits the system default.
+    # pf_contribution_basis, pf_wage_ceiling. A missing or null value inherits the system default. Revisions saved before
+    # Dec 2026 may also hold employer_pf_in_ctc, which is kept as history and ignored (employer PF is on top of CTC).
     pf_settings = models.JSONField(default=dict)
     reason = models.CharField(max_length=500, blank=True)
     created_by = models.ForeignKey(
@@ -95,3 +99,21 @@ class EmployeePFSettings(models.Model):
 
     def __str__(self):
         return f'PF settings – {self.employee_id}'
+
+
+class EpsWageCeilingRevision(models.Model):
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    effective_from = models.DateField(unique=True)
+    wage_ceiling = models.DecimalField(max_digits=10, decimal_places=2, help_text='EPS pensionable wages cap, per month.')
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, related_name='+',
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        db_table = 'payroll_eps_wage_ceiling_revisions'
+        ordering = ['effective_from']
+
+    def __str__(self):
+        return f'EPS wage ceiling {self.wage_ceiling} from {self.effective_from}'

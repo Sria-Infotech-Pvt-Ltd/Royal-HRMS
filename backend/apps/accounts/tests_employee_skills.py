@@ -2,7 +2,7 @@
 
 Covers: HR adds, edits and removes both lists; trimming, empty, length, case-insensitive duplicates within and across the
 lists; who may read and write; the audit entry; the record and its detail payload; existing employees with no skills; the
-Hire workflow saving them; My Profile self-service following the profile self-edit permission.
+Hire workflow saving them; employees managing their own skills without approval.
 """
 from __future__ import annotations
 
@@ -117,46 +117,49 @@ class ValidationTests(SkillsBase):
 
 
 class PermissionTests(SkillsBase):
-    def test_only_editors_write(self):
+    def test_viewers_and_colleagues_cannot_write(self):
+        colleague = make_user('sk_peer@test.com', role=make_role('sk_peer'), employee_id='SK-P', branch=BRANCH)
         self.assertEqual(self._put(['Python'], [], user=self.viewer).status_code, 403)
-        self.assertEqual(self._put(['Python'], [], user=self.employee).status_code, 403)
+        self.assertEqual(self._put(['Python'], [], user=colleague).status_code, 403)
+        self.assertFalse(EmployeeSkill.objects.filter(employee=self.employee).exists())
+
+    def test_the_employee_saves_their_own_lists_without_approval_and_it_is_audited(self):
+        response = self._put(['Python'], ['SQL'], user=self.employee)
+        self.assertEqual(response.status_code, 200, response.content)
+        self.assertEqual(response.data['data'], {'primary_skills': ['Python'], 'secondary_skills': ['SQL']})
+        entry = AuditLog.objects.get(action='employee_skills_updated', object_id=str(self.employee.pk))
+        self.assertEqual(entry.user_id, self.employee.pk)
 
     def test_the_employee_reads_their_own_but_not_others(self):
         self._put(['Python'], [])
         own = _api(self.employee).get(self.url)
         self.assertEqual(own.status_code, 200)
-        self.assertFalse(own.data['data']['can_edit'])
+        self.assertTrue(own.data['data']['can_edit'])
         self.assertEqual(_api(self.employee).get(f'/api/employees/{self.hr.pk}/skills/').status_code, 403)
 
     def test_outside_the_branch_scope_is_not_found(self):
         far = make_user('sk_far@test.com', role=make_role('sk_plain2'), employee_id='SK-F', branch='Elsewhere')
         self.assertEqual(_api(self.hr).put(f'/api/employees/{far.pk}/skills/', {'primary_skills': ['Python']}, format='json').status_code, 404)
 
-    def test_suggestions_need_employee_edit_or_create(self):
+    def test_names_in_use_are_suggested_only_to_people_who_manage_records(self):
+        SkillMaster.objects.create(code='PYT', name='PyTorch')
         self._put(['Python', 'PySpark'], [])
         response = _api(self.hr).get('/api/skills/suggestions/', {'q': 'py'})
         self.assertEqual(response.status_code, 200)
-        self.assertEqual(set(response.data['data']['results']), {'Python', 'PySpark'})
-        self.assertEqual(_api(self.employee).get('/api/skills/suggestions/', {'q': 'py'}).status_code, 403)
+        self.assertEqual(set(response.data['data']['results']), {'PyTorch', 'Python', 'PySpark'})
+        own = _api(self.employee).get('/api/skills/suggestions/', {'q': 'py'})
+        self.assertEqual((own.status_code, own.data['data']['results']), (200, ['PyTorch']))
 
 
 class SelfServiceTests(SkillsBase):
-    def test_without_the_self_edit_permission_skills_are_read_only(self):
-        self._put(['Python'], [])
-        listed = _api(self.employee).get('/api/employees/me/skills/')
-        self.assertEqual(listed.status_code, 200)
-        self.assertEqual(listed.data['data']['results'][0]['is_primary'], True)
-        self.assertEqual(_api(self.employee).post('/api/employees/me/skills/', {'skill_name': 'Go'}, format='json').status_code, 403)
-        skill = EmployeeSkill.objects.get(employee=self.employee)
-        self.assertEqual(_api(self.employee).delete(f'/api/employees/me/skills/{skill.pk}/').status_code, 403)
-
-    def test_with_the_permission_an_added_skill_is_secondary_and_audited(self):
-        editor = make_user('sk_self@test.com', role=make_role('sk_self', permission_codenames=['employees.edit_own_profile']),
-                           employee_id='SK-S', branch=BRANCH)
-        response = _api(editor).post('/api/employees/me/skills/', {'skill_name': 'Go'}, format='json')
+    def test_an_employee_without_any_permission_adds_and_removes_their_own_and_it_is_audited(self):
+        response = _api(self.employee).post('/api/employees/me/skills/', {'skill_name': 'Go'}, format='json')
         self.assertEqual(response.status_code, 201, response.content)
         self.assertFalse(response.data['data']['is_primary'])
-        self.assertTrue(AuditLog.objects.filter(action='employee_skill_added', object_id=str(editor.pk)).exists())
+        skill_id = response.data['data']['id']
+        self.assertEqual(_api(self.employee).delete(f'/api/employees/me/skills/{skill_id}/').status_code, 200)
+        actions = set(AuditLog.objects.filter(object_id=str(self.employee.pk)).values_list('action', flat=True))
+        self.assertLessEqual({'employee_skill_added', 'employee_skill_removed'}, actions)
 
 
 class HireSkillsTests(HireWizardTestCase):

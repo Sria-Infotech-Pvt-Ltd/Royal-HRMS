@@ -11,14 +11,14 @@ export interface SourcedValue<T> {
 export type PfApplicability = "inherit" | "applicable" | "exempt";
 export type PfContributionBasis = "" | "statutory" | "higher_wages";
 
-/** The six values a company code may override; null / "" / "inherit" = use the system default. */
+/** The five values a company code may override; null / "" / "inherit" = use the system default. (Employer PF is always
+ *  paid on top of CTC: the old "employer PF included in CTC" override was removed.) */
 export interface PfOverride {
   pf_applicability: PfApplicability;
   pf_employee_rate: string | null;
   pf_employer_rate: string | null;
   pf_contribution_basis: PfContributionBasis;
   pf_wage_ceiling: string | null;
-  employer_pf_in_ctc: boolean | null;
 }
 
 export interface PfRevision {
@@ -33,7 +33,7 @@ export interface PfRevision {
 export interface StatutoryRuleInfo {
   effective_from: string;
   wage_ceiling: string;
-  pension_wage_ceiling: string;
+  // The EPS (pension) wage ceiling is a separate dated company setting now: see effective.pension_wage_ceiling.
   edli_wage_ceiling: string;
   source: string;
 }
@@ -57,7 +57,6 @@ export interface CompanyCodePfConfig {
     eps_rate: SourcedValue<string>;
     edli_rate: SourcedValue<string>;
     admin_rate: SourcedValue<string>;
-    employer_pf_in_ctc: SourcedValue<boolean>;
   };
   statutory_rule: StatutoryRuleInfo | null;
   scheduled: PfRevision[];
