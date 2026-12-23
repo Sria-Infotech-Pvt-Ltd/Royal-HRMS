@@ -181,7 +181,7 @@ def _render_certificate(data: dict, design, context: dict, title: str) -> bytes:
     doc = BaseDocTemplate(buffer, pagesize=CERTIFICATE_PAGE, title=title, author=str(context.get('company_name', '')))
     doc.addPageTemplates([PageTemplate(id='certificate', frames=[Frame(frame.side, frame.bottom, body_width, height - frame.bottom - frame.top, id='c1')], onPage=frame.draw)])
     story = []
-    for block in data['blocks']:
+    for block in ([] if frame.is_name_only else data['blocks']):   # artwork-and-name designs print nothing else
         story.extend(_block_flowables(block, styles, context, body_width, frame))
     doc.build(story or [Spacer(1, 1)])
     return buffer.getvalue()

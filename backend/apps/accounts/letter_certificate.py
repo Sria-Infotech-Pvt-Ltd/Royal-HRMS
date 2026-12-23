@@ -40,7 +40,7 @@ FRAME_COLOURS = {
 }
 MAX_COVERS = 24
 DEFAULT_STYLE = {'title_font': 'playfair', 'script_font': 'great_vibes', 'values_font': 'josefin', 'frame': 'gold', 'show_seal': True, 'show_values': True,
-                 'inset_top_mm': 34, 'inset_bottom_mm': 38, 'inset_side_mm': 40, 'covers': []}
+                 'inset_top_mm': 34, 'inset_bottom_mm': 38, 'inset_side_mm': 40, 'covers': [], 'name_area': None}
 # How far in from the page edge the wording sits when the design has its own background artwork (so it stays inside the artwork's border).
 INSET_LIMITS = (10, 90)
 VALUE_DOTS = ('#f5b041', '#58b947', '#1f4fa8', '#d81b60', '#555555')
@@ -61,6 +61,8 @@ def clean_style(value) -> dict:
         if key in value:
             out[key] = bool(value[key])
     out['covers'] = clean_covers(value.get('covers'))
+    named = clean_covers([value.get('name_area')])
+    out['name_area'] = named[0] if named else None
     for key in ('inset_top_mm', 'inset_bottom_mm', 'inset_side_mm'):
         try:
             out[key] = min(max(int(value.get(key, out[key])), INSET_LIMITS[0]), INSET_LIMITS[1])
@@ -92,18 +94,37 @@ def clean_covers(raw) -> list[dict]:
     return covers
 
 
+def draw_name(canvas, box: dict, name: str, font: str, colour: str, width: float, height: float) -> None:
+    """The employee's name, centred in the chosen box and as large as fits it (one line)."""
+    text = str(name or '').strip()
+    if not text:
+        return
+    box_w, box_h = box['w'] * width, box['h'] * height
+    size = box_h * 0.78
+    while size > 8 and pdfmetrics.stringWidth(text, font, size) > box_w * 0.96:
+        size -= 1
+    left = box['x'] * width + (box_w - pdfmetrics.stringWidth(text, font, size)) / 2
+    baseline = height - (box['y'] + box['h']) * height + (box_h - size * 0.7) / 2
+    canvas.setFillColor(HexColor(colour))
+    canvas.setFont(font, size)
+    canvas.drawString(left, baseline, text)
+
+
 def _surrounding_colour(image, box: dict) -> str:
-    """The colour of the artwork just outside a box (the average of a thin ring around it), so the cover blends into the background."""
+    """The colour of the artwork just outside a box (the middle value of points on a thin ring around it), so the cover blends into the
+    background. The middle value, not the average, so a stray letter or border line next to the box does not tint the cover."""
     try:
         picture = image._image.convert('RGB')   # the PIL picture behind reportlab's ImageReader
         width, height = picture.size
         pad = max(2, int(min(width, height) * 0.006))
         left, top = int(box['x'] * width), int(box['y'] * height)
         right, bottom = int((box['x'] + box['w']) * width), int((box['y'] + box['h']) * height)
-        ring = [picture.getpixel((min(max(px, 0), width - 1), min(max(py, 0), height - 1)))
-                for px, py in ((left - pad, top - pad), (right + pad, top - pad), (left - pad, bottom + pad), (right + pad, bottom + pad),
-                               ((left + right) // 2, top - pad), ((left + right) // 2, bottom + pad), (left - pad, (top + bottom) // 2), (right + pad, (top + bottom) // 2))]
-        return '#%02x%02x%02x' % tuple(sum(pixel[i] for pixel in ring) // len(ring) for i in range(3))
+        steps = [i / 7 for i in range(8)]
+        points = [(left + (right - left) * t, y) for t in steps for y in (top - pad, bottom + pad)]
+        points += [(x, top + (bottom - top) * t) for t in steps for x in (left - pad, right + pad)]
+        ring = [picture.getpixel((int(min(max(px, 0), width - 1)), int(min(max(py, 0), height - 1)))) for px, py in points]
+        middle = [sorted(pixel[i] for pixel in ring)[len(ring) // 2] for i in range(3)]
+        return '#%02x%02x%02x' % tuple(middle)
     except Exception:  # noqa: BLE001 - never fail a certificate over a colour guess; white is the safe fallback
         return '#ffffff'
 
@@ -273,6 +294,15 @@ class CertificateFrame:
         if background is not None:   # the artwork brings its own border, so the wording is kept inside the insets HR chose
             self.side, self.top, self.bottom = (self.style[key] * mm for key in ('inset_side_mm', 'inset_top_mm', 'inset_bottom_mm'))
         self.body_font = register_font(self.style['title_font'], TITLE_FONTS)
+        self.is_name_only = background is not None and self.style['name_area'] is not None
+
+    def _draw_name_area(self, canvas, width: float, height: float) -> None:
+        """Hide the sample name printed in the artwork and print the employee's name in its place."""
+        box = self.style['name_area']
+        canvas.setFillColor(HexColor(box['colour'] or _surrounding_colour(self.background, box)))
+        canvas.rect(box['x'] * width, height - (box['y'] + box['h']) * height, box['w'] * width, box['h'] * height, stroke=0, fill=1)
+        font = register_font(self.style['script_font'], SCRIPT_FONTS)
+        draw_name(canvas, box, self.context.get('employee_name', ''), font, self.accent, width, height)
 
     def _draw_covers(self, canvas, width: float, height: float) -> None:
         """Fill each cover box so text already printed in the artwork is hidden (the wording blocks print on top afterwards)."""
@@ -285,6 +315,10 @@ class CertificateFrame:
         if self.background is not None:
             canvas.drawImage(self.background, 0, 0, width=width, height=height, preserveAspectRatio=False)
             self._draw_covers(canvas, width, height)
+            if self.style['name_area']:   # the artwork is used as it is: only the name is replaced
+                canvas.saveState()
+                self._draw_name_area(canvas, width, height)
+                canvas.restoreState()
             return
         _, stops, seal = FRAME_COLOURS[self.style['frame']]
         _draw_frame(canvas, stops)

@@ -123,9 +123,9 @@ class CertificateDesignFromFileView(APIView):
             logger.warning('Certificate artwork refused (%s, %s bytes, %s): %s', upload.content_type, upload.size, upload.name, problem)
             return error(problem)
         values = {'name': str(request.data.get('name') or 'Certificate design from file'), 'layout': 'certificate'}
-        colours = _main_colours(artwork)
-        if colours:
-            values['accent_color'] = colours[0]
+        accent = _readable_accent(_main_colours(artwork))
+        if accent:
+            values['accent_color'] = accent
         try:
             design = update_page_design(LetterPageDesign(name=values['name']), values)
         except LetterError as exc:
@@ -145,3 +145,12 @@ def _main_colours(artwork) -> list[str]:
         return dominant_colours(image)
     except Exception:  # noqa: BLE001 - the accent colour is a nicety; never fail the design over it
         return []
+
+
+def _readable_accent(colours: list[str]) -> str:
+    """The first of the artwork's colours that is dark enough to read as heading text on a light page ('' when none is)."""
+    for colour in colours:
+        red, green, blue = (int(colour[i:i + 2], 16) for i in (1, 3, 5))
+        if (0.299 * red + 0.587 * green + 0.114 * blue) < 140:
+            return colour
+    return ''

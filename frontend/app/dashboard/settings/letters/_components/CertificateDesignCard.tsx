@@ -33,7 +33,7 @@ export default function CertificateDesignCard({ design, onSave, onPreview, onUse
       </div>
       <TextField label={t("Name")} value={draft.name} onChange={name => set({ name })} />
       <ColourField label={t("Accent colour (title and name)")} value={draft.accent_color} onChange={accent_color => set({ accent_color })} />
-      <BackgroundArtwork design={design} draft={draft} t={t} setStyle={setStyle} onUpload={onUpload} onRemoveImage={onRemoveImage} />
+      <BackgroundArtwork design={design} draft={draft} t={t} setStyle={setStyle} onApplyCovers={covers => { const next = { ...draft, style: { ...draft.style, covers } }; setDraft(next); onSave(next) }} onApplyName={name_area => { const next = { ...draft, style: { ...draft.style, name_area } }; setDraft(next); onSave(next) }} onUpload={onUpload} onRemoveImage={onRemoveImage} />
       <ChoiceField label={t("Frame and seal colour")} value={draft.style.frame} onChange={frame => setStyle({ frame })} choices={FRAME_IDS.map((id, at) => ({ id, label: t(FRAMES[at]) }))} />
       <ChoiceField label={t("Title font")} value={draft.style.title_font} onChange={title_font => setStyle({ title_font })} choices={choices(TITLE_FONTS)} />
       <ChoiceField label={t("Name font")} value={draft.style.script_font} onChange={script_font => setStyle({ script_font })} choices={choices(SCRIPT_FONTS)} />

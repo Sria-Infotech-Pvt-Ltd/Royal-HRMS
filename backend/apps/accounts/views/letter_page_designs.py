@@ -24,6 +24,7 @@ logger = logging.getLogger(__name__)
 
 MAX_IMAGE_BYTES = 5 * 1024 * 1024
 IMAGE_TYPES = ('image/png', 'image/jpeg')
+MIN_ARTWORK_WIDTH_PX = 1400   # below this a full-page picture looks soft when printed
 SLOTS = {'banner': 'banner_image', 'footer': 'footer_image', 'background': 'background_image'}
 
 
@@ -132,6 +133,9 @@ def _background_file(upload):
         return None, 'This file could not be read as an image.'
     if height >= width:
         return None, 'Use a landscape certificate (wider than it is tall).'
+    if width < MIN_ARTWORK_WIDTH_PX:
+        return None, (f'This picture is only {width} pixels wide, so the certificate would print blurred. '
+                      f'Use the original PDF, or a picture at least {MIN_ARTWORK_WIDTH_PX} pixels wide (2480 is best).')
     return upload, ''
 
 

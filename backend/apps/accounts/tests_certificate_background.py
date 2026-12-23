@@ -155,3 +155,62 @@ class CoverAreaTests(TestCase):
         buffer = BytesIO()
         image.save(buffer, format='PNG')
         return buffer.getvalue()
+
+
+class ReadableAccentTests(TestCase):
+    def test_a_pale_colour_is_skipped_and_a_dark_one_chosen(self):
+        from apps.accounts.views.letter_pdf_import import _readable_accent
+        self.assertEqual(_readable_accent(['#dfd6cc', '#d81b60', '#1f4fa8']), '#d81b60')
+        self.assertEqual(_readable_accent(['#dfd6cc', '#f0e0c0']), '')
+
+
+class SmallArtworkTests(TestCase):
+    def test_a_small_picture_is_refused_with_a_plain_reason(self):
+        client = APIClient()
+        client.force_authenticate(make_user('cert.small@example.com', is_superuser=True, full_name='Admin'))
+        design = LetterPageDesign.objects.create(name='Small', layout='certificate')
+        response = client.post(URL.format(design.pk), {'slot': 'background', 'file': SimpleUploadedFile('s.png', _picture((652, 468)), content_type='image/png')}, format='multipart')
+        self.assertEqual(response.status_code, 400)
+        self.assertIn('652 pixels wide', response.json()['message'])
+
+
+class CoverSaveRoundTripTests(TestCase):
+    def test_covers_sent_with_the_design_are_saved_and_returned(self):
+        client = APIClient()
+        client.force_authenticate(make_user('cert.cover.api@example.com', is_superuser=True, full_name='Admin'))
+        design = LetterPageDesign.objects.create(name='Cover API', layout='certificate')
+        body = {'name': 'Cover API', 'style': {**clean_style({}), 'covers': [{'x': 0.2, 'y': 0.1, 'w': 0.5, 'h': 0.2, 'colour': ''}]}}
+        response = client.put(f'/api/settings/letters/page-designs/{design.pk}/', body, format='json')
+        self.assertEqual(response.status_code, 200, response.content)
+        self.assertEqual(len(response.json()['data']['style']['covers']), 1)
+        design.refresh_from_db()
+        self.assertEqual(len(design.style['covers']), 1)
+        again = client.get(f'/api/settings/letters/page-designs/{design.pk}/').json()['data']
+        self.assertEqual(again['style']['covers'][0]['w'], 0.5)
+
+
+class NameOnlyTests(TestCase):
+    def _render(self, name_area, name='Asha Verma'):
+        design = LetterPageDesign.objects.create(name=f'Name only {LetterPageDesign.objects.count()}', layout='certificate', accent_color='#d81b60',
+                                                 style={'name_area': name_area} if name_area else {})
+        artwork = ImageReader(BytesIO(CoverAreaTests._png(Image.new('RGB', (1400, 990), (255, 255, 255)))))
+        design.background_image = 'letters/x.png'
+        context = {**CONTEXT, 'employee_name': name}
+        with mock.patch('apps.accounts.letter_pdf.read_image', side_effect=lambda field: artwork if field is design.background_image else None):
+            return PdfReader(BytesIO(render_letter_pdf(normalise_data(CERTIFICATE_INTERNSHIP), design, context, 'Certificate')))
+
+    def test_only_the_employee_name_is_printed_on_the_artwork(self):
+        reader = self._render({'x': 0.25, 'y': 0.45, 'w': 0.5, 'h': 0.1, 'colour': ''})
+        text = reader.pages[0].extract_text()
+        self.assertEqual(len(reader.pages), 1)
+        self.assertIn('Asha Verma', text)
+        self.assertNotIn('CERTIFICATE', text)   # none of the template's own wording is drawn
+
+    def test_without_a_name_area_the_template_wording_is_printed_as_before(self):
+        text = self._render(None).pages[0].extract_text()
+        self.assertIn('Asha Verma', text)
+        self.assertIn('CERTIFICATE', text.upper())
+
+    def test_a_long_name_is_shrunk_to_fit_and_a_bad_area_is_dropped(self):
+        self.assertIn('A Very Long Name Indeed For The Box', self._render({'x': 0.4, 'y': 0.45, 'w': 0.2, 'h': 0.1, 'colour': ''}, 'A Very Long Name Indeed For The Box').pages[0].extract_text())
+        self.assertIsNone(clean_style({'name_area': {'x': 0.1, 'y': 0.1, 'w': 0.0, 'h': 0.1}})['name_area'])

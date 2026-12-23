@@ -83,6 +83,8 @@ export interface CertificateStyle {
   inset_bottom_mm: number
   inset_side_mm: number
   covers: CoverArea[]
+  /** Where the employee's name is printed when the design is the artwork plus the name only; null prints the certificate wording. */
+  name_area: CoverArea | null
 }
 
 export interface LetterListPayload {

@@ -8,6 +8,11 @@ import type { CoverArea } from "@/types/letter"
 interface CoverAreasModalProps {
   imageUrl: string
   covers: CoverArea[]
+  /** Shown as the heading and the instructions; the defaults are for covering old text. */
+  title?: string
+  help?: string
+  /** 1 means a single box that is replaced each time one is drawn (the name position). */
+  maxBoxes?: number
   onClose: () => void
   onApply: (covers: CoverArea[]) => void
 }
@@ -17,7 +22,7 @@ const MIN_SIZE = 0.01
 const clamp = (value: number) => Math.min(Math.max(value, 0), 1)
 
 /** Draw boxes over text that is already printed in the certificate artwork; each box hides what is under it. Press Save on the design afterwards. */
-export default function CoverAreasModal({ imageUrl, covers, onClose, onApply }: CoverAreasModalProps) {
+export default function CoverAreasModal({ imageUrl, covers, title, help, maxBoxes = MAX_COVERS, onClose, onApply }: CoverAreasModalProps) {
   const t = useT()
   const [boxes, setBoxes] = useState<CoverArea[]>(covers)
   const [start, setStart] = useState<{ x: number; y: number } | null>(null)
@@ -35,7 +40,7 @@ export default function CoverAreasModal({ imageUrl, covers, onClose, onApply }: 
   const finish = (event: PointerEvent) => {
     if (start) {
       const made = shape(start, point(event))
-      if (made.w >= MIN_SIZE && made.h >= MIN_SIZE && boxes.length < MAX_COVERS) setBoxes([...boxes, made])
+      if (made.w >= MIN_SIZE && made.h >= MIN_SIZE) setBoxes(maxBoxes === 1 ? [made] : boxes.length < maxBoxes ? [...boxes, made] : boxes)
     }
     setStart(null); setDrag(null)
   }
@@ -43,12 +48,12 @@ export default function CoverAreasModal({ imageUrl, covers, onClose, onApply }: 
   const place = (box: CoverArea) => ({ left: `${box.x * 100}%`, top: `${box.y * 100}%`, width: `${box.w * 100}%`, height: `${box.h * 100}%` })
 
   return (
-    <Modal title={t("Cover old text")} onClose={onClose} size="lg" scrollBody
+    <Modal title={title ?? t("Cover old text")} onClose={onClose} size="lg" scrollBody
       footer={<>
         <button type="button" className="btn btn-outline btn-sm" onClick={onClose}>{t("Cancel")}</button>
         <button type="button" className="btn btn-filled btn-sm" onClick={() => onApply(boxes)}>{t("Apply")}</button>
       </>}>
-      <p style={{ fontSize: 13, color: "var(--on-variant)", marginTop: 0 }}>{t("Drag over any text that is already printed in the artwork to hide it. Each box copies the colour around it unless you pick one. Press Apply, then Save the design.")}</p>
+      <p style={{ fontSize: 13, color: "var(--on-variant)", marginTop: 0 }}>{help ?? t("Drag over any text that is already printed in the artwork to hide it. Each box copies the colour around it unless you pick one. Press Apply and the design is saved.")}</p>
       <div ref={frame} onPointerDown={event => { event.currentTarget.setPointerCapture(event.pointerId); setStart(point(event)) }}
         onPointerMove={event => { if (start) setDrag(shape(start, point(event))) }} onPointerUp={finish} onPointerCancel={() => { setStart(null); setDrag(null) }}
         style={{ position: "relative", touchAction: "none", cursor: "crosshair", border: "1px solid var(--outline-v)", userSelect: "none" }}>
