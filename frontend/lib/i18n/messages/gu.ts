@@ -8459,6 +8459,8 @@ export const GUJARATI: Readonly<Record<string, string>> = {
   "Whole email": "આખો ઇમેઇલ",
   "Width (%)": "પહોળાઈ (%)",
   "Design layout": "લેઆઉટ ડિઝાઇન",
+  "Typed as": "ફાઇલમાં લખેલું",
+  "The name will be saved in the standard format.": "નામ પ્રમાણભૂત ફોર્મેટમાં સાચવવામાં આવશે.",
   "Your own certificate artwork (fills the whole page)": "તમારું પોતાનું પ્રમાણપત્ર આર્ટવર્ક (આખું પાનું)",
   "Upload a landscape certificate as a PDF, PNG or JPEG. It replaces the drawn frame, seal and values row, and the wording is printed on top.": "લેન્ડસ્કેપ પ્રમાણપત્ર PDF, PNG અથવા JPEG તરીકે અપલોડ કરો. તે દોરેલી ફ્રેમ, સીલ અને મૂલ્યોની પંક્તિની જગ્યા લે છે અને લખાણ તેની ઉપર છપાય છે.",
   "Remove artwork": "આર્ટવર્ક દૂર કરો",

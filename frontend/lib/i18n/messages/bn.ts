@@ -8459,6 +8459,8 @@ export const BENGALI: Readonly<Record<string, string>> = {
   "Whole email": "সম্পূর্ণ ইমেইল",
   "Width (%)": "প্রস্থ (%)",
   "Design layout": "লেআউট ডিজাইন",
+  "Typed as": "ফাইলে লেখা ছিল",
+  "The name will be saved in the standard format.": "নামটি প্রমিত বিন্যাসে সংরক্ষিত হবে।",
   "Your own certificate artwork (fills the whole page)": "আপনার নিজস্ব সার্টিফিকেট আর্টওয়ার্ক (পুরো পৃষ্ঠা জুড়ে)",
   "Upload a landscape certificate as a PDF, PNG or JPEG. It replaces the drawn frame, seal and values row, and the wording is printed on top.": "ল্যান্ডস্কেপ সার্টিফিকেট PDF, PNG বা JPEG হিসেবে আপলোড করুন। এটি আঁকা ফ্রেম, সিল ও মূল্যবোধের সারির জায়গা নেয় এবং লেখা তার ওপর ছাপা হয়।",
   "Remove artwork": "আর্টওয়ার্ক সরান",

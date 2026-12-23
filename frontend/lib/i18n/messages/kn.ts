@@ -8459,6 +8459,8 @@ export const KANNADA: Readonly<Record<string, string>> = {
   "Whole email": "ಇಡೀ ಇಮೇಲ್",
   "Width (%)": "ಅಗಲ (%)",
   "Design layout": "ಲೇಔಟ್ ವಿನ್ಯಾಸ",
+  "Typed as": "ಫೈಲ್‌ನಲ್ಲಿ ಇದ್ದಂತೆ",
+  "The name will be saved in the standard format.": "ಹೆಸರನ್ನು ಪ್ರಮಾಣಿತ ರೂಪದಲ್ಲಿ ಉಳಿಸಲಾಗುತ್ತದೆ.",
   "Your own certificate artwork (fills the whole page)": "ನಿಮ್ಮದೇ ಪ್ರಮಾಣಪತ್ರ ಕಲಾಕೃತಿ (ಪೂರ್ಣ ಪುಟ)",
   "Upload a landscape certificate as a PDF, PNG or JPEG. It replaces the drawn frame, seal and values row, and the wording is printed on top.": "ಲ್ಯಾಂಡ್‌ಸ್ಕೇಪ್ ಪ್ರಮಾಣಪತ್ರವನ್ನು PDF, PNG ಅಥವಾ JPEG ಆಗಿ ಅಪ್‌ಲೋಡ್ ಮಾಡಿ. ಇದು ಚಿತ್ರಿಸಿದ ಚೌಕಟ್ಟು, ಮುದ್ರೆ ಮತ್ತು ಮೌಲ್ಯಗಳ ಸಾಲಿನ ಬದಲಿಗೆ ಬರುತ್ತದೆ; ಬರಹ ಅದರ ಮೇಲೆ ಮುದ್ರಿತವಾಗುತ್ತದೆ.",
   "Remove artwork": "ಕಲಾಕೃತಿ ತೆಗೆಯಿರಿ",

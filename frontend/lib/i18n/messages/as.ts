@@ -8459,6 +8459,8 @@ export const ASSAMESE: Readonly<Record<string, string>> = {
   "Whole email": "সম্পূৰ্ণ ইমেইল",
   "Width (%)": "প্ৰস্থ (%)",
   "Design layout": "ডিজাইন লে'আউট",
+  "Typed as": "ফাইলত লিখা আছিল",
+  "The name will be saved in the standard format.": "নামটো মানক ফৰ্মেটত সংৰক্ষণ কৰা হ'ব।",
   "Your own certificate artwork (fills the whole page)": "আপোনাৰ নিজৰ প্ৰমাণপত্ৰ আৰ্টৱৰ্ক (গোটেই পৃষ্ঠা)",
   "Upload a landscape certificate as a PDF, PNG or JPEG. It replaces the drawn frame, seal and values row, and the wording is printed on top.": "লেণ্ডস্কেপ প্ৰমাণপত্ৰ PDF, PNG বা JPEG হিচাপে আপলোড কৰক। ই অঁকা ফ্ৰেম, মোহৰ আৰু মূল্যৰ শাৰীৰ ঠাই লয় আৰু লেখা ইয়াৰ ওপৰত ছপা হয়।",
   "Remove artwork": "আৰ্টৱৰ্ক আঁতৰাওক",

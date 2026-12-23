@@ -8459,6 +8459,8 @@ export const PUNJABI: Readonly<Record<string, string>> = {
   "Whole email": "ਪੂਰੀ ਈਮੇਲ",
   "Width (%)": "ਚੌੜਾਈ (%)",
   "Design layout": "ਲੇਆਉਟ ਡਿਜ਼ਾਈਨ",
+  "Typed as": "ਫ਼ਾਈਲ ਵਿੱਚ ਲਿਖਿਆ",
+  "The name will be saved in the standard format.": "ਨਾਮ ਮਿਆਰੀ ਫਾਰਮੈਟ ਵਿੱਚ ਸੰਭਾਲਿਆ ਜਾਵੇਗਾ।",
   "Your own certificate artwork (fills the whole page)": "ਤੁਹਾਡੀ ਆਪਣੀ ਸਰਟੀਫ਼ਿਕੇਟ ਆਰਟਵਰਕ (ਪੂਰਾ ਪੰਨਾ)",
   "Upload a landscape certificate as a PDF, PNG or JPEG. It replaces the drawn frame, seal and values row, and the wording is printed on top.": "ਲੈਂਡਸਕੇਪ ਸਰਟੀਫ਼ਿਕੇਟ ਨੂੰ PDF, PNG ਜਾਂ JPEG ਵਜੋਂ ਅਪਲੋਡ ਕਰੋ। ਇਹ ਬਣਾਈ ਹੋਈ ਫ਼ਰੇਮ, ਮੋਹਰ ਅਤੇ ਮੁੱਲਾਂ ਦੀ ਕਤਾਰ ਦੀ ਥਾਂ ਲੈਂਦਾ ਹੈ ਅਤੇ ਲਿਖਤ ਉਸ ਉੱਤੇ ਛਪਦੀ ਹੈ।",
   "Remove artwork": "ਆਰਟਵਰਕ ਹਟਾਓ",

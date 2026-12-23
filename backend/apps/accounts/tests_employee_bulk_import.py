@@ -548,3 +548,11 @@ class NameStandardTests(_ImportCase):
         self.assertEqual(self.commit(self.hr, rows).status_code, 201)
         self.assertEqual(User.objects.get(email='asha1@import.test').full_name, 'Durga Prasad')
         self.assertEqual(User.objects.get(email='asha2@import.test').full_name, 'Durga Prasad')
+
+
+class PreviewShowsCleanedNameTests(_ImportCase):
+    def test_preview_shows_the_name_as_it_will_be_saved(self):
+        rows = [self.row(1, first_name='DURGA', last_name='prasad'), self.row(2, first_name='Asha', last_name='Verma')]
+        data = self.preview(self.hr, rows).json()['data']['rows']
+        self.assertEqual((data[0]['saved_name'], data[0]['name_in_file'], data[0]['is_name_changed']), ('Durga Prasad', 'DURGA prasad', True))
+        self.assertFalse(data[1]['is_name_changed'])

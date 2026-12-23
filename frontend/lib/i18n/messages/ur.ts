@@ -8459,6 +8459,8 @@ export const URDU: Readonly<Record<string, string>> = {
   "Whole email": "پوری ای میل",
   "Width (%)": "چوڑائی (%)",
   "Design layout": "لے آؤٹ ڈیزائن",
+  "Typed as": "فائل میں لکھا ہوا",
+  "The name will be saved in the standard format.": "نام معیاری فارمیٹ میں محفوظ کیا جائے گا۔",
   "Your own certificate artwork (fills the whole page)": "آپ کی اپنی سرٹیفکیٹ آرٹ ورک (پورا صفحہ)",
   "Upload a landscape certificate as a PDF, PNG or JPEG. It replaces the drawn frame, seal and values row, and the wording is printed on top.": "لینڈ اسکیپ سرٹیفکیٹ کو PDF، PNG یا JPEG کے طور پر اپ لوڈ کریں۔ یہ بنائے گئے فریم، مہر اور اقدار کی قطار کی جگہ لیتا ہے اور تحریر اس کے اوپر چھپتی ہے۔",
   "Remove artwork": "آرٹ ورک ہٹائیں",

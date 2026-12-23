@@ -8459,6 +8459,8 @@ export const ODIA: Readonly<Record<string, string>> = {
   "Whole email": "ସମ୍ପୂର୍ଣ୍ଣ ଇମେଲ୍",
   "Width (%)": "ପ୍ରସ୍ଥ (%)",
   "Design layout": "ଲେଆଉଟ୍ ଡିଜାଇନ୍",
+  "Typed as": "ଫାଇଲରେ ଲେଖାଥିଲା",
+  "The name will be saved in the standard format.": "ନାମ ମାନକ ଫର୍ମାଟରେ ସଞ୍ଚିତ ହେବ।",
   "Your own certificate artwork (fills the whole page)": "ଆପଣଙ୍କ ନିଜ ସାର୍ଟିଫିକେଟ୍ ଆର୍ଟୱାର୍କ (ପୂରା ପୃଷ୍ଠା)",
   "Upload a landscape certificate as a PDF, PNG or JPEG. It replaces the drawn frame, seal and values row, and the wording is printed on top.": "ଲ୍ୟାଣ୍ଡସ୍କେପ୍ ସାର୍ଟିଫିକେଟ୍ PDF, PNG ବା JPEG ଭାବେ ଅପଲୋଡ୍ କରନ୍ତୁ। ଏହା ଅଙ୍କିତ ଫ୍ରେମ୍, ମୁଦ୍ରା ଓ ମୂଲ୍ୟ ଧାଡ଼ି ସ୍ଥାନରେ ଆସେ ଏବଂ ଲେଖା ତା ଉପରେ ଛପାଯାଏ।",
   "Remove artwork": "ଆର୍ଟୱାର୍କ ହଟାନ୍ତୁ",

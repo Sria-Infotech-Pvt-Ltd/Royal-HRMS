@@ -93,6 +93,8 @@ export const NEEDS_REVIEW: Record<string, { drafted: string; texts: string[] }> 
     "Whole email",
     "Width (%)",
     "Design layout",
+    "Typed as",
+    "The name will be saved in the standard format.",
     "Your own certificate artwork (fills the whole page)",
     "Upload a landscape certificate as a PDF, PNG or JPEG. It replaces the drawn frame, seal and values row, and the wording is printed on top.",
     "Remove artwork",

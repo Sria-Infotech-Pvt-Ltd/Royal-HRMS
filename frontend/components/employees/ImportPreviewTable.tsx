@@ -53,7 +53,10 @@ export default function ImportPreviewTable({ rows }: TableProps) {
             <tr key={row.row} style={{ borderTop: "1px solid var(--outline-v)", verticalAlign: "top" }}>
               <td style={{ padding: "6px 10px" }}>{row.row}</td>
               <td style={{ padding: "6px 10px", color: STATUS_COLOR[row.status], fontWeight: 600 }}>{t(ROW_STATUS_LABEL[row.status])}</td>
-              <td style={{ padding: "6px 10px" }}>{`${row.values.first_name ?? ""} ${row.values.last_name ?? ""}`.trim()}</td>
+              <td style={{ padding: "6px 10px" }}>
+                {row.saved_name}
+                {row.is_name_changed && <div style={{ fontSize: 11, color: "var(--on-variant)" }} title={t("The name will be saved in the standard format.")}>{t("Typed as")}: <s>{row.name_in_file}</s></div>}
+              </td>
               <td style={{ padding: "6px 10px" }}>{row.values.email}</td>
               <td style={{ padding: "6px 10px" }}>{row.values.branch}</td>
               <td style={{ padding: "6px 10px" }}>{row.values.position}</td>

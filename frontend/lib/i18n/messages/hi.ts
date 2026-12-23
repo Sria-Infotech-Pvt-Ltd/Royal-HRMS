@@ -8459,6 +8459,8 @@ export const HINDI: Readonly<Record<string, string>> = {
   "Whole email": "पूरा ईमेल",
   "Width (%)": "चौड़ाई (%)",
   "Design layout": "लेआउट डिज़ाइन",
+  "Typed as": "फ़ाइल में लिखा",
+  "The name will be saved in the standard format.": "नाम मानक प्रारूप में सहेजा जाएगा।",
   "Your own certificate artwork (fills the whole page)": "आपकी अपनी सर्टिफ़िकेट आर्टवर्क (पूरे पन्ने में)",
   "Upload a landscape certificate as a PDF, PNG or JPEG. It replaces the drawn frame, seal and values row, and the wording is printed on top.": "लैंडस्केप सर्टिफ़िकेट को PDF, PNG या JPEG में अपलोड करें। यह बनी हुई फ़्रेम, मुहर और मूल्यों की पंक्ति की जगह लेता है और लिखावट उसके ऊपर छपती है।",
   "Remove artwork": "आर्टवर्क हटाएँ",

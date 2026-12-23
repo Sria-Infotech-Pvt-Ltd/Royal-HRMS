@@ -8459,6 +8459,8 @@ export const MALAYALAM: Readonly<Record<string, string>> = {
   "Whole email": "മുഴുവൻ ഇമെയിൽ",
   "Width (%)": "വീതി (%)",
   "Design layout": "ലേഔട്ട് ഡിസൈൻ",
+  "Typed as": "ഫയലിൽ ഉണ്ടായിരുന്നത്",
+  "The name will be saved in the standard format.": "പേര് സ്റ്റാൻഡേർഡ് രൂപത്തിൽ സേവ് ചെയ്യും.",
   "Your own certificate artwork (fills the whole page)": "നിങ്ങളുടെ സ്വന്തം സർട്ടിഫിക്കറ്റ് ആർട്ട്‌വർക്ക് (പൂർണ്ണ പേജ്)",
   "Upload a landscape certificate as a PDF, PNG or JPEG. It replaces the drawn frame, seal and values row, and the wording is printed on top.": "ലാൻഡ്‌സ്കേപ്പ് സർട്ടിഫിക്കറ്റ് PDF, PNG അല്ലെങ്കിൽ JPEG ആയി അപ്‌ലോഡ് ചെയ്യുക. ഇത് വരച്ച ഫ്രെയിം, മുദ്ര, മൂല്യങ്ങളുടെ വരി എന്നിവയ്ക്ക് പകരമാകും; എഴുത്ത് അതിനുമുകളിൽ അച്ചടിക്കും.",
   "Remove artwork": "ആർട്ട്‌വർക്ക് നീക്കുക",
