@@ -37,7 +37,10 @@ FRAME_COLOURS = {
     'emerald': ('Emerald', ('#9be7c4', '#2faa78', '#1b7a54', '#0c4a33'), ('#b6efd6', '#1f8a60')),
     'burgundy': ('Burgundy', ('#f0a0b0', '#b8334f', '#7e1f36', '#44101e'), ('#f3b8c4', '#8f2640')),
 }
-DEFAULT_STYLE = {'title_font': 'playfair', 'script_font': 'great_vibes', 'values_font': 'josefin', 'frame': 'gold', 'show_seal': True, 'show_values': True}
+DEFAULT_STYLE = {'title_font': 'playfair', 'script_font': 'great_vibes', 'values_font': 'josefin', 'frame': 'gold', 'show_seal': True, 'show_values': True,
+                 'inset_top_mm': 34, 'inset_bottom_mm': 38, 'inset_side_mm': 40}
+# How far in from the page edge the wording sits when the design has its own background artwork (so it stays inside the artwork's border).
+INSET_LIMITS = (10, 90)
 VALUE_DOTS = ('#f5b041', '#58b947', '#1f4fa8', '#d81b60', '#555555')
 INK = '#111111'
 DISPLAY_POINTS = {'sm': 14, 'md': 22, 'lg': 30, 'xl': 56}
@@ -55,6 +58,11 @@ def clean_style(value) -> dict:
     for key in ('show_seal', 'show_values'):
         if key in value:
             out[key] = bool(value[key])
+    for key in ('inset_top_mm', 'inset_bottom_mm', 'inset_side_mm'):
+        try:
+            out[key] = min(max(int(value.get(key, out[key])), INSET_LIMITS[0]), INSET_LIMITS[1])
+        except (TypeError, ValueError):
+            pass
     return out
 
 
@@ -213,17 +221,22 @@ def _draw_values(canvas, design, context: dict, font: str) -> None:
 class CertificateFrame:
     """The page drawer for a certificate design: it plays the part PageFrame plays for a letter."""
 
-    def __init__(self, design, context: dict, logo):
-        self.design, self.context, self.logo = design, context, logo
+    def __init__(self, design, context: dict, logo, background=None):
+        self.design, self.context, self.logo, self.background = design, context, logo, background
         self.style = clean_style(getattr(design, 'style', None))
         self.accent = design.accent_color if design else '#d81b60'
         self.side = max(design.margin_side_mm if design else 0, 30) * mm
         self.top = 34 * mm
         self.bottom = 52 * mm
+        if background is not None:   # the artwork brings its own border, so the wording is kept inside the insets HR chose
+            self.side, self.top, self.bottom = (self.style[key] * mm for key in ('inset_side_mm', 'inset_top_mm', 'inset_bottom_mm'))
         self.body_font = register_font(self.style['title_font'], TITLE_FONTS)
 
     def draw(self, canvas, doc) -> None:
         width, height = PAGE
+        if self.background is not None:
+            canvas.drawImage(self.background, 0, 0, width=width, height=height, preserveAspectRatio=False)
+            return
         _, stops, seal = FRAME_COLOURS[self.style['frame']]
         _draw_frame(canvas, stops)
         if self.logo:

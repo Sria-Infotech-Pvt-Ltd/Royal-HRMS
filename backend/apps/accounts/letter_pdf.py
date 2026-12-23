@@ -173,7 +173,7 @@ def render_letter_pdf(data: dict, design, context: dict, title: str = 'Letter') 
 
 def _render_certificate(data: dict, design, context: dict, title: str) -> bytes:
     """One landscape page: the drawn frame, seal and values row, with the blocks centred inside it."""
-    frame = CertificateFrame(design, context, read_image(design.banner_image))
+    frame = CertificateFrame(design, context, read_image(design.banner_image), read_image(getattr(design, 'background_image', None)))
     styles = _Styles('Times-Roman', 'Times-Bold', max(design.font_size, 12))
     width, height = CERTIFICATE_PAGE
     body_width = width - 2 * frame.side

@@ -12,8 +12,8 @@ export interface PageDesignCardProps {
   onPreview?: (id: string) => void
   onUseForAll: (id: string) => void
   onDelete: (id: string) => void
-  onUpload: (id: string, slot: "banner" | "footer", file: File) => void
-  onRemoveImage: (id: string, slot: "banner" | "footer") => void
+  onUpload: (id: string, slot: "banner" | "footer" | "background", file: File) => void
+  onRemoveImage: (id: string, slot: "banner" | "footer" | "background") => void
 }
 
 function ImageSlot({ label, url, onPick, onRemove }: { label: string; url: string | null; onPick: (file: File) => void; onRemove: () => void }) {

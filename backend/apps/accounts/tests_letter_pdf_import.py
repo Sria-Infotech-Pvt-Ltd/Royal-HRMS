@@ -85,12 +85,12 @@ class UseForAllLettersTests(TestCase):
         old, new = LetterPageDesign.objects.create(name='Old', is_default=True), LetterPageDesign.objects.create(name='New')
         LetterTemplate.objects.create(code='t1', name='T1', page_design=old)
         LetterTemplate.objects.create(code='t2', name='T2', page_design=None)
-        expected = LetterTemplate.objects.exclude(page_design=new).count()   # the seeded letters too
+        expected = LetterTemplate.objects.exclude(page_design=new).exclude(letter_type='certificate').count()   # the seeded letters too; certificates keep their own designs
         client = APIClient()
         client.force_authenticate(make_user('useall@example.com', is_superuser=True, full_name='Admin'))
         response = client.post(f'/api/settings/letters/page-designs/{new.pk}/use-for-all/', {}, format='json')
         self.assertEqual(response.status_code, 200, response.data)
         self.assertEqual(response.data['data']['moved'], expected)
         self.assertGreaterEqual(expected, 2)
-        self.assertEqual(list(LetterPageDesign.objects.filter(is_default=True).values_list('name', flat=True)), ['New'])
-        self.assertFalse(LetterTemplate.objects.exclude(page_design=new).exists())
+        self.assertEqual(list(LetterPageDesign.objects.filter(layout='letter', is_default=True).values_list('name', flat=True)), ['New'])
+        self.assertFalse(LetterTemplate.objects.exclude(page_design=new).exclude(letter_type='certificate').exists())

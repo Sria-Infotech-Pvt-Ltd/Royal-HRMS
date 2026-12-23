@@ -17,6 +17,8 @@ class LetterPageDesign(models.Model):
     banner_height_mm = models.PositiveSmallIntegerField(default=28)
     banner_first_page_only = models.BooleanField(default=False)
     footer_image   = models.ImageField(upload_to=letter_page_image_upload_path, null=True, blank=True)
+    # A certificate design's own artwork: when set it fills the whole landscape page and replaces the drawn frame, seal and values row.
+    background_image = models.ImageField(upload_to=letter_page_image_upload_path, null=True, blank=True)
     footer_columns = models.JSONField(default=list, blank=True)
     footer_bg      = models.CharField(max_length=7, default='#0b2a5b')
     footer_text    = models.CharField(max_length=7, default='#ffffff')

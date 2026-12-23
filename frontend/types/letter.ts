@@ -44,6 +44,7 @@ export interface PageDesign {
   id: string
   name: string
   banner_url: string | null
+  background_url: string | null
   banner_height_mm: number
   banner_first_page_only: boolean
   footer_url: string | null
@@ -69,6 +70,9 @@ export interface CertificateStyle {
   frame: string
   show_seal: boolean
   show_values: boolean
+  inset_top_mm: number
+  inset_bottom_mm: number
+  inset_side_mm: number
 }
 
 export interface LetterListPayload {

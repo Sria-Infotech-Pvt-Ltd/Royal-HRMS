@@ -39,7 +39,7 @@ export default function PageDesignsPanel({ layout = "letter" }: Props) {
       </div>
       <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(min(320px, 100%), 1fr))", gap: 12 }}>
         {designs.designs.map(design => (
-          <DesignCard key={`${design.id}-${design.banner_url}-${design.footer_url}-${design.is_default}`} design={design}
+          <DesignCard key={`${design.id}-${design.banner_url}-${design.footer_url}-${design.background_url}-${design.is_default}`} design={design}
             onSave={async value => report(await designs.save(value), t("Page design saved."))}
             onPreview={sampleLetter ? (id => setPreviewing({ id, name: designs.designs.find(item => item.id === id)?.name ?? "" })) : undefined}
             onUseForAll={async id => { if (await confirm(isCertificate ? t("Use this design for every certificate? Certificates that use another design will be moved to it.") : t("Use this page design for every letter? Letters that use another design will be moved to it."))) report(await designs.useForAll(id), t("All letters now use this page design.")) }}

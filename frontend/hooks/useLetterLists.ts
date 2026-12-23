@@ -57,11 +57,11 @@ export function usePageDesigns(layout: "letter" | "certificate" = "letter") {
     save: (design: PageDesign) => run(() => clientApi.put(API.settings.letterPageDesign(design.id), design), "Could not save the page design."),
     remove: (id: string) => run(() => clientApi.delete(API.settings.letterPageDesign(id)), "Could not delete the page design."),
     useForAll: (id: string) => run(() => clientApi.post(API.settings.letterPageDesignUseForAll(id), {}), "Could not apply the page design to all letters."),
-    uploadImage: (id: string, slot: "banner" | "footer", file: File) => {
+    uploadImage: (id: string, slot: "banner" | "footer" | "background", file: File) => {
       const form = new FormData()
       form.append("slot", slot); form.append("file", file)
       return run(() => clientApi.post(API.settings.letterPageDesignImage(id), form), "Could not upload the image.")
     },
-    removeImage: (id: string, slot: "banner" | "footer") => run(() => clientApi.delete(`${API.settings.letterPageDesignImage(id)}?slot=${slot}`), "Could not remove the image."),
+    removeImage: (id: string, slot: "banner" | "footer" | "background") => run(() => clientApi.delete(`${API.settings.letterPageDesignImage(id)}?slot=${slot}`), "Could not remove the image."),
   }
 }
