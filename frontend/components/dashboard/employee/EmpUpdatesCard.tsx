@@ -1,13 +1,18 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useSharedAnnouncement, useBirthdaysToday } from "@/hooks/useEmployeeDashboard";
 import { formatDate } from "@/lib/formatDate";
 import { announcementLinkHref } from "@/lib/announcementLink";
 import { categoryLabel } from "@/lib/announcementCategories";
+import { useBirthdayWish } from "@/hooks/useBirthdayWish";
 import { useT } from "@/hooks/useI18n";
+import { getStoredUser } from "@/lib/auth";
+import { localIsoDate } from "@/lib/workforceDashboard";
+import BirthdayWishModal from "@/components/dashboard/workforce/BirthdayWishModal";
 import { tr } from "@/lib/i18n/tr";
+import type { BirthdayWishTarget } from "@/lib/workforceDashboard";
 
 function fmtDate(iso: string): string {
   return formatDate(iso);
@@ -30,7 +35,23 @@ export default function EmpUpdatesCard() {
   const [announcementDismissed, setAnnouncementDismissed] = useState(false);
   const [birthdayDismissed,     setBirthdayDismissed]      = useState(false);
 
+  const wishes = useBirthdayWish();
+  const [wishing, setWishing] = useState<BirthdayWishTarget | null>(null);
+  const [wishedFor, setWishedFor] = useState<string | null>(null);   // ?wish=<employee id> from a "Birthday Today" notification
+
+  // Tapping the "Birthday Today" notification lands here with ?wish=<employee id>: open that person's box once their card has loaded.
+  useEffect(() => { setWishedFor(new URLSearchParams(window.location.search).get("wish")); }, []);
+
   const birthdaysToday = birthdayData?.birthdays ?? [];
+  const myEmail = getStoredUser()?.email;
+  const today = localIsoDate(new Date());
+  // Your own birthday is not wished by you.
+  const wishable = birthdaysToday.filter(person => person.email !== myEmail);
+  useEffect(() => {
+    const match = wishedFor ? wishable.find(person => person.employee_id === wishedFor) : undefined;
+    if (match && !wishes.hasSent(match.employee_id, today)) setWishing({ employeeId: match.employee_id, name: match.full_name });
+    if (match) setWishedFor(null);
+  }, [wishedFor, wishable, wishes, today]);
 
   // The API answers an empty object when there is nothing to show, which is truthy: require a title.
   const showAnnouncement = !loadingAnnouncement && !!announcement?.title && !announcementDismissed;
@@ -109,6 +130,17 @@ export default function EmpUpdatesCard() {
                 ? t("Today is {names}'s birthdays. Wish them well.", { names: namesList(birthdaysToday.map(e => e.full_name)) })
                 : t("Today is {names}'s birthday. Wish them well.", { names: namesList(birthdaysToday.map(e => e.full_name)) })}
             </div>
+            {wishable.length > 0 && (
+              <div style={{ display: "flex", flexWrap: "wrap", gap: 8, marginTop: 8 }}>
+                {wishable.map(person => wishes.hasSent(person.employee_id, today)
+                  ? <span key={person.employee_id} className="badge badge-success"><i className="ti ti-check" aria-hidden="true" /> {person.full_name} · {t("Sent")}</span>
+                  : (
+                    <button key={person.employee_id} type="button" className="btn btn-ghost btn-sm" onClick={() => setWishing({ employeeId: person.employee_id, name: person.full_name })}>
+                      <i className="ti ti-confetti" aria-hidden="true" /> {t("Send your wishes")}{birthdaysToday.length > 1 ? ` · ${person.full_name}` : ""}
+                    </button>
+                  ))}
+              </div>
+            )}
           </div>
 
           <button
@@ -119,6 +151,13 @@ export default function EmpUpdatesCard() {
             <i className="ti ti-x" />
           </button>
         </div>
+      )}
+
+      {wishing && (
+        <BirthdayWishModal
+          target={wishing} isSending={wishes.isSending} onClose={() => setWishing(null)}
+          onSend={async message => { if (await wishes.send(wishing.employeeId, message)) setWishing(null); }}
+        />
       )}
     </div>
   );

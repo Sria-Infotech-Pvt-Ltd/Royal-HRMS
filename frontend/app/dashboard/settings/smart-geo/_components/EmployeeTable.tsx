@@ -79,7 +79,12 @@ export default function EmployeeTable({ rows, isLoading, selected, canChange, ca
                   <span>
                     <div style={{ fontWeight: 600 }}>{row.name}</div>
                     <div style={{ fontSize: 12, color: "var(--on-variant)" }}>{row.employeeCode}</div>
-                    {row.codeRequestedAt && <div style={{ fontSize: 12, color: "var(--primary)", fontWeight: 600 }}>{t("Asked for a new phone code")}</div>}
+                    {row.codeRequestedAt && (
+                      <div style={{ fontSize: 12, color: "var(--primary)", fontWeight: 600 }} title={row.codeRequestReason ? t("Employee's reason: {reason}", { reason: row.codeRequestReason }) : undefined}>
+                        {t("Asked for a new phone code")}
+                      </div>
+                    )}
+                    {row.codeRequestedAt && row.codeRequestReason && <div className="code-request-reason" style={{ fontSize: 12, color: "var(--on-variant)", maxWidth: 260, overflowWrap: "anywhere" }}>{t("Employee's reason: {reason}", { reason: row.codeRequestReason })}</div>}
                   </span>
                 </div>
               </td>

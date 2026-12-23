@@ -61,6 +61,13 @@ describe("EmployeeTable", () => {
     expect(screen.getAllByText("Asked for a new phone code")).toHaveLength(1);
   });
 
+  it("shows the employee's reason as plain text next to the request flag", () => {
+    const reason = "<b>Lost</b> my phone";
+    renderTable({ rows: [{ ...ON_PERSON, codeRequestedAt: "2026-12-19T10:00:00Z", codeRequestReason: reason }] });
+    expect(screen.getByText(`Employee's reason: ${reason}`)).toBeTruthy();
+    expect(document.querySelector(".code-request-reason b")).toBeNull();
+  });
+
   it("ticks one person or everyone on the page", () => {
     const props = renderTable();
     fireEvent.click(screen.getByLabelText("Select Asha Rao"));

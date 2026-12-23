@@ -37,7 +37,7 @@ function chooseKondapur() {
   fireEvent.change(screen.getByLabelText("Branch"), { target: { value: "1" } });
 }
 function typeReason(text: string) {
-  fireEvent.change(screen.getByLabelText("Reason (kept in the audit log)"), { target: { value: text } });
+  fireEvent.change(screen.getByLabelText(/^Reason/), { target: { value: text } });
 }
 
 describe("SmartGeoScreen", () => {
@@ -114,7 +114,7 @@ describe("SmartGeoScreen", () => {
     typeReason("Phone lost");
     fireEvent.click(screen.getAllByRole("button", { name: "Remove phone" }).at(-1) as HTMLElement);
     await waitFor(() => expect(actions.revokeDevice).toHaveBeenCalledWith("e2", "Phone lost"));
-    await waitFor(() => expect(screen.queryByLabelText("Reason (kept in the audit log)")).toBeNull());
+    await waitFor(() => expect(screen.queryByLabelText(/^Reason/)).toBeNull());
   });
 });
 

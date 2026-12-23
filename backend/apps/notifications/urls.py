@@ -8,6 +8,7 @@ from .views import (
     NotificationUnreadCountView,
 )
 from .views_birthday_wish import BirthdayWishView
+from .views_catalog import NotificationSettingsCatalogView
 
 urlpatterns = [
     path('',                           NotificationListView.as_view(),       name='notification-list'),
@@ -15,5 +16,6 @@ urlpatterns = [
     path('read-all/',                  NotificationMarkAllReadView.as_view(), name='notification-read-all'),
     path('birthday-wish/',             BirthdayWishView.as_view(),           name='notification-birthday-wish'),
     path('settings/',                  NotificationSettingsView.as_view(),   name='notification-settings'),
+    path('settings/catalog/',          NotificationSettingsCatalogView.as_view(), name='notification-settings-catalog'),
     path('<str:notification_id>/read/', NotificationMarkReadView.as_view(),   name='notification-mark-read'),
 ]

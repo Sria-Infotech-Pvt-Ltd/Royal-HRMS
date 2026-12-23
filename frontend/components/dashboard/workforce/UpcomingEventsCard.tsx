@@ -78,7 +78,7 @@ export default function UpcomingEventsCard({ data }: { data: WorkforceDashboardD
               <li key={event.key}>
                 {wish
                   ? <button type="button" className="wfx-event-row" onClick={() => setWishing(wish)}>{body}</button>
-                  : <Link href={event.href}>{body}</Link>}
+                  : event.href ? <Link href={event.href}>{body}</Link> : <div className="wfx-event-row">{body}</div>}
               </li>
             );
           })}

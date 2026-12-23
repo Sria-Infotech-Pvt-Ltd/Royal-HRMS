@@ -34,6 +34,8 @@ export interface SmartGeoEmployee {
   monitoringBranchId: number | null;
   deviceState: SmartGeoDeviceState;
   codeRequestedAt: string | null; // set while the employee is waiting for HR to give a new phone code
+  /** Why the employee asked for a new code (their own free text: show as plain text only). Null when there is no open request. */
+  codeRequestReason?: string | null;
   /** A phone code was made for this person and has not expired or been used. */
   codePending: boolean;
   /** Where the phone-code email stands: sent, failed, no address on file, or never emailed. */

@@ -20,7 +20,7 @@ import { useSmartGeoSummary } from "@/hooks/useSmartGeoSummary";
 const REFUSED = 403;
 
 function personRef(employee: SmartGeoEmployee) {
-  return { employeeId: employee.employeeId, name: employee.name, branchId: employee.branchId };
+  return { employeeId: employee.employeeId, name: employee.name, branchId: employee.branchId, requestReason: employee.codeRequestReason ?? null };
 }
 
 export default function SmartGeoScreen() {

@@ -55,6 +55,12 @@ class ChangeTests(RulesBase):
         row = next(r for r in data['rules'] if r['name'] == 'max_batch_events')
         self.assertEqual((row['value'], row['isChanged']), (50, False))
 
+    def test_the_view_lists_the_allowed_choices_of_a_choice_rule_and_nothing_for_others(self):
+        data = self.root.get(URL).json()['data']
+        by_name = {r['name']: r for r in data['rules']}
+        self.assertEqual(by_name['live_break_mode']['choices'], ['collapse', 'pairs'])
+        self.assertIsNone(by_name['max_batch_events']['choices'])
+
     def test_change_is_audited_with_old_and_new_value(self):
         self.put({'max_batch_events': 10})
         log = AuditLog.objects.get(action='auto_attendance_rules_changed')

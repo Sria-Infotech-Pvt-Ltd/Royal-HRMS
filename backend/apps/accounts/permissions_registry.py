@@ -92,6 +92,24 @@ CODE_DEFINED_PERMISSIONS = [
         True,
     ),
     (
+        'attendance_requirement.view', 'attendance_requirement', 'view',
+        "See the 'Requirements before marking attendance' settings, who is missing what, the waivers and the refused punches, "
+        'for the people in your scope. Holders of settings.view can also do this.',
+        False,
+    ),
+    (
+        'attendance_requirement.manage', 'attendance_requirement', 'manage',
+        "Create, edit and archive requirements, and set whether each one is off, a warning or blocks clock-in. Holders of "
+        'settings.edit can also do this.',
+        True,
+    ),
+    (
+        'attendance_requirement.waive', 'attendance_requirement', 'waive',
+        'Excuse one employee from one requirement for a limited time (with a reason), and revoke such a waiver. Never for yourself. '
+        'Holders of settings.edit can also do this.',
+        True,
+    ),
+    (
         'attendance.punch_field', 'attendance', 'punch_field',
         'Punch in Field or Client Location mode, which is not checked against an office geofence. Without it only Office and '
         'Work From Home punches are accepted.',

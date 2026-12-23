@@ -3,7 +3,23 @@ from django.urls import path
 
 from apps.attendance.views_device import DevicePunchPushView
 from apps.attendance.views.face_capture_switches import FaceCaptureSwitchesAdminView, FaceCaptureSwitchesView
+from apps.attendance.views.requirements import (
+    BlockedAttemptsView,
+    MyRequirementsView,
+    RequirementReportView,
+    RequirementSettingsView,
+    RequirementWaiverListCreateView,
+    RequirementWaiverRevokeView,
+    RequirementWaiverDetailView,
+)
 from apps.attendance.views.face_notice import FaceNoticeAcknowledgeView
+from apps.attendance.views.requirements_custom import (
+    CustomRequirementDetailView,
+    CustomRequirementEmployeesView,
+    CustomRequirementListCreateView,
+    CustomRequirementOptionsView,
+    RequirementConfirmView,
+)
 from apps.attendance.views.timesheets import (
     MyTimesheetSubmitView,
     MyTimesheetView,
@@ -184,6 +200,18 @@ urlpatterns = [
     path('face-challenge/',                           FaceChallengeView.as_view(),          name='face-challenge'),
     path('face-capture-signals/',                     FaceSignalsView.as_view(),            name='face-capture-signals'),
     path('face-capture-switches/',                    FaceCaptureSwitchesView.as_view(),    name='face-capture-switches'),
+    path('requirements/my/',                 MyRequirementsView.as_view(),            name='requirements-my'),
+    path('requirements/settings/',           RequirementSettingsView.as_view(),       name='requirements-settings'),
+    path('requirements/custom/',             CustomRequirementListCreateView.as_view(), name='requirements-custom'),
+    path('requirements/custom/employees/',   CustomRequirementEmployeesView.as_view(), name='requirements-custom-employees'),
+    path('requirements/custom/options/',     CustomRequirementOptionsView.as_view(),  name='requirements-custom-options'),
+    path('requirements/custom/<uuid:pk>/',   CustomRequirementDetailView.as_view(),   name='requirements-custom-detail'),
+    path('requirements/<str:key>/confirm/',  RequirementConfirmView.as_view(),        name='requirements-confirm'),
+    path('requirements/report/',             RequirementReportView.as_view(),         name='requirements-report'),
+    path('requirements/waivers/',            RequirementWaiverListCreateView.as_view(),   name='requirements-waiver-create'),
+    path('requirements/waivers/<uuid:pk>/revoke/', RequirementWaiverRevokeView.as_view(), name='requirements-waiver-revoke'),
+    path('requirements/waivers/<uuid:pk>/',  RequirementWaiverDetailView.as_view(),   name='requirements-waiver-detail'),
+    path('requirements/blocked-attempts/',   BlockedAttemptsView.as_view(),           name='requirements-blocked-attempts'),
     path('face-capture-switches/admin/',              FaceCaptureSwitchesAdminView.as_view(), name='face-capture-switches-admin'),
     path('face-anomalies/',                           FaceAnomalyListView.as_view(),        name='face-anomalies'),
     path('face-templates/',                           FaceTemplateListView.as_view(),       name='face-template-list'),

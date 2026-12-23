@@ -431,6 +431,9 @@ def send_birthday_wishes(self):
                 'birthday', 'birthday', str(employee.id), employee,
             )
 
+            # The prompt carries the birthday person's employee id so tapping it opens the "send your wishes" box for them.
+            prompt_reference = f'birthday:{employee.employee_id}' if employee.employee_id else str(employee.id)
+
             # Every active colleague gets the wish prompt, not only teammates under the same manager.
             colleagues = User.objects.filter(is_active=True).exclude(id=employee.id)
             if employee.reporting_manager_id:
@@ -439,14 +442,14 @@ def send_birthday_wishes(self):
                 _notify(
                     peer, '🎂 Birthday Today',
                     birthday_settings.team_notification_template.format(employee_name=name),
-                    'birthday', 'birthday', str(employee.id),
+                    'birthday', 'birthday', prompt_reference,
                 )
 
             if employee.reporting_manager_id:
                 _notify(
                     employee.reporting_manager, '🎂 Team Birthday Today',
                     birthday_settings.manager_notification_template.format(employee_name=name),
-                    'birthday', 'birthday', str(employee.id),
+                    'birthday', 'birthday', prompt_reference,
                 )
 
         result = {

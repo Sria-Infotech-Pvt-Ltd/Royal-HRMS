@@ -6,6 +6,9 @@ import type { CalEvent } from "./teamCalendarModel";
 let events: CalEvent[] = [];
 vi.mock("@/hooks/useFetch", () => ({ useFetch: () => ({ data: events, loading: false, error: null, refetch: vi.fn() }) }));
 
+vi.mock("@/hooks/useCalendarExtras", () => ({ useCalendarExtras: () => ({ holidays: [], birthdays: [] }) }));
+vi.mock("@/hooks/useBirthdayWish", () => ({ useBirthdayWish: () => ({ hasSent: () => false, send: vi.fn(), isSending: false }) }));
+
 import TeamCalendar from "./TeamCalendar";
 
 const leave = (id: string, name: string, type: CalEvent["leave_type"], start: string, end: string, days: number): CalEvent => ({

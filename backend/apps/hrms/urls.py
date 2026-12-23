@@ -1,5 +1,7 @@
 from django.urls import path
 
+from .views.calendar_birthdays import LeaveCalendarBirthdaysView
+
 from .views import (
     BirthdaySettingsView,
     BirthdayView,
@@ -109,6 +111,7 @@ urlpatterns = [
     # Leave — stats & calendar
     path('leave/stats/',    LeaveStatsView.as_view(),    name='leave-stats'),
     path('leave/calendar/', LeaveCalendarView.as_view(), name='leave-calendar'),
+    path('leave/calendar/birthdays/', LeaveCalendarBirthdaysView.as_view(), name='leave-calendar-birthdays'),
 
     # Leave — carry forward
     path('leave/carry-forward/years/',   CarryForwardYearsView.as_view(),   name='carry-forward-years'),

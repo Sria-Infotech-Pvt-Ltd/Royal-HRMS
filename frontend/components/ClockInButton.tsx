@@ -7,6 +7,8 @@ import CorrectionModal from "@/app/dashboard/my-attendance/_components/Correctio
 import FaceVerificationModal from "@/components/FaceVerificationModal";
 import { formatLockoutCountdown } from "@/lib/faceApi/lockout";
 import { tr } from "@/lib/i18n/tr";
+import { useMyAttendanceRequirements } from "@/hooks/useMyAttendanceRequirements";
+import PunchBlockedNote from "@/components/attendance/PunchBlockedNote";
 
 function todayString() {
   const d = new Date();
@@ -31,6 +33,12 @@ export default function ClockInButton({ onPunchSuccess, variant = "default" }: P
     session, isPunching, isClockedIn, isBusy, isLockedOut, lockoutSecondsRemaining, handlePunch, faceModal,
   } = usePunchFlow({ mode: MODE, onPunchSuccess });
   const [showModal, setShowModal] = useState(false);
+  // HR can pause attendance until the employee finishes something (profile photo, ...): the button is off and says why.
+  // Only clock-IN is ever paused: someone who is already clocked in can always clock out.
+  const { isBlocked, blockingLabels } = useMyAttendanceRequirements();
+  const isRequirementBlocked = isBlocked && !isClockedIn;
+  const isOff = isBusy || isRequirementBlocked;
+  const blockedTitle = isRequirementBlocked ? tr("Clock-in is paused until you finish: {items}", { items: blockingLabels.join(", ") }) : undefined;
 
   // One punch in and one punch out a day: once both are used, there is nothing left to press.
   const isDayComplete = session?.is_day_complete ?? false;
@@ -42,7 +50,7 @@ export default function ClockInButton({ onPunchSuccess, variant = "default" }: P
   if (variant === "ess") {
     return (
       <>
-        <button type="button" className="btn" onClick={() => void handlePunch()} disabled={isBusy} aria-pressed={isClockedIn} suppressHydrationWarning>
+        <button type="button" className="btn" onClick={() => void handlePunch()} disabled={isOff} title={blockedTitle} aria-pressed={isClockedIn} suppressHydrationWarning>
           {isLockedOut ? waitLabel : isPunching ? tr("Please wait…") : isClockedIn ? tr("Punch out") : tr("Punch in")}
         </button>
         <FaceVerificationModal {...faceModal} />
@@ -53,6 +61,7 @@ export default function ClockInButton({ onPunchSuccess, variant = "default" }: P
   return (
     <>
       <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 10 }}>
+        {isRequirementBlocked && !isDayComplete && <PunchBlockedNote labels={blockingLabels} isOnDark />}
         {isDayComplete ? (
           <div
             role="status"
@@ -68,16 +77,16 @@ export default function ClockInButton({ onPunchSuccess, variant = "default" }: P
         ) : (
         <button
           onClick={() => void handlePunch()}
-          disabled={isBusy}
+          disabled={isOff}
           style={{
             display: "inline-flex", alignItems: "center", gap: 7,
             padding: "7px 16px", borderRadius: 6,
             border: `1.5px solid ${isClockedIn ? "rgba(248,113,113,0.45)" : "rgba(74,222,128,0.45)"}`,
-            cursor: isBusy ? "not-allowed" : "pointer",
+            cursor: isOff ? "not-allowed" : "pointer",
             fontSize: 13, fontWeight: 700,
             background: isClockedIn ? "rgba(220,38,38,0.18)" : "rgba(22,163,74,0.18)",
             color: "#fff",
-            opacity: isBusy ? 0.6 : 1,
+            opacity: isOff ? 0.6 : 1,
             boxShadow: "0 2px 12px rgba(0,0,0,0.25)",
             transition: "background 0.15s, border-color 0.15s, transform 0.1s, opacity 0.15s",
             letterSpacing: "0.01em", whiteSpace: "nowrap",

@@ -209,6 +209,10 @@ class PunchService:
         if blocked:
             raise ValueError(blocked)
 
+        # ── HR's "requirements before marking attendance" (profile photo, ...): only a BLOCK-mode, unmet, un-waived one refuses ──
+        from apps.attendance.services_requirements import enforce_on_punch
+        enforce_on_punch(employee, punch_data)
+
         # ── Consecutive punch validation and daily punch-count cap ────────────
         # Checked before the geofence/face-verification work below, since there's no point doing either for a punch
         # that's going to be rejected anyway. Checked AGAIN under a per-employee lock just before the punch is saved

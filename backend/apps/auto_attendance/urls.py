@@ -1,6 +1,6 @@
 from django.urls import path
 
-from apps.auto_attendance.views import admin_branch_views as admin_branch, admin_views as admin, device_views as device, employee_views as employee, ingest_views, live_views as live, rules_views, consent_views, push_views, attestation_views
+from apps.auto_attendance.views import admin_branch_views as admin_branch, admin_views as admin, device_views as device, employee_views as employee, ingest_views, live_views as live, rules_views, consent_views, push_views, attestation_views, history_views as history
 
 urlpatterns = [
     # device authorization
@@ -20,6 +20,9 @@ urlpatterns = [
     path('timeline/', employee.TimelineView.as_view(), name='auto-timeline'),
     path('day/', employee.DayView.as_view(), name='auto-day'),
     path('summaries/', employee.SummariesView.as_view(), name='auto-summaries'),
+    path('history/day/', history.HistoryDayView.as_view(), name='auto-history-day'),
+    path('history/month/', history.HistoryMonthView.as_view(), name='auto-history-month'),
+    path('history/events/', history.HistoryEventsView.as_view(), name='auto-history-events'),
     path('recovery/', employee.RecoveryView.as_view(), name='auto-recovery'),
     path('recovery/approvals/', employee.RecoveryApprovalsView.as_view(), name='auto-recovery-approvals'),
     path('recovery/<uuid:request_id>/cancel/', employee.RecoveryCancelView.as_view(), name='auto-recovery-cancel'),
@@ -40,6 +43,8 @@ urlpatterns = [
     path('admin/employees/<uuid:employee_id>/device/revoke/', admin.AdminRevokeView.as_view(), name='auto-admin-revoke'),
     path('admin/employees/<uuid:employee_id>/summaries/', admin.AdminSummariesView.as_view(), name='auto-admin-summaries'),
     path('admin/employees/<uuid:employee_id>/day/', admin.AdminDayView.as_view(), name='auto-admin-day'),
+    path('admin/employees/<uuid:employee_id>/history/day/', history.AdminHistoryDayView.as_view(), name='auto-admin-history-day'),
+    path('admin/employees/<uuid:employee_id>/history/month/', history.AdminHistoryMonthView.as_view(), name='auto-admin-history-month'),
     path('admin/employees/<uuid:employee_id>/evidence/', admin.AdminEvidenceView.as_view(), name='auto-admin-evidence'),
     path('admin/employees/<uuid:employee_id>/corrections/', admin.AdminDirectCorrectionView.as_view(), name='auto-admin-direct-correction'),
     path('admin/employees/<uuid:employee_id>/rejections/', admin.AdminRejectionsView.as_view(), name='auto-admin-rejections'),

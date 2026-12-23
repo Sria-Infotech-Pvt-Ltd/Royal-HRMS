@@ -3346,3 +3346,39 @@ html[data-theme="dark"] {
   .tabs::-webkit-scrollbar { display: none; }
   .tab { flex: none; white-space: nowrap; }
 }
+
+/* ── Phone safety net ─────────────────────────────────────────────
+   Any table without its own wrapper scrolls sideways inside itself instead of
+   widening the page. Card-style tables (.pr-cards, .att-cards, ...) set their
+   own display and are unaffected. */
+@media (max-width: 768px) {
+  table {
+    display: block;
+    max-width: 100%;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+  }
+}
+
+/* Inline multi-column grids that cannot fit a phone: fewer columns, or stacked.
+   Calendars (repeat(7, ...)) are left alone on purpose. */
+@media (max-width: 640px) {
+  [style*="grid-template-columns: repeat(4, 1fr)"],
+  [style*="grid-template-columns: 1fr 1fr 1fr 1fr"] {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  }
+  [style*="grid-template-columns: 2fr 1fr"],
+  [style*="grid-template-columns: 1fr 300px"],
+  [style*="grid-template-columns: 300px 1fr"],
+  [style*="grid-template-columns: 360px 1fr"],
+  [style*="grid-template-columns: 140px 1fr 80px"],
+  [style*="grid-template-columns: 1fr 1fr 180px"],
+  [style*="grid-template-columns: 92px 70px 1fr"],
+  [style*="grid-template-columns: 1fr 1px 1fr"],
+  [style*="grid-template-columns: 160px 1fr 90px 80px"],
+  [style*="grid-template-columns: 88px 104px 120px 64px"],
+  [style*="grid-template-columns: 1fr 120px 1fr auto"] {
+    grid-template-columns: minmax(0, 1fr) !important;
+  }
+  [style*="grid-template-columns: 1fr 1px 1fr"] > [aria-hidden="true"] { display: none; }
+}

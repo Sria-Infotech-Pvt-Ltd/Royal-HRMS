@@ -116,7 +116,7 @@ def employee_rows(employees, request=None) -> list[dict]:
     ids = [employee.pk for employee in employees]
     rows = {row.employee_id: row for row in EmployeeAutoEligibility.objects.filter(employee_id__in=ids, effective_to__isnull=True)}
     registries = {registry.employee_id: registry for registry in AutoDeviceRegistry.objects.filter(employee_id__in=ids)}
-    asked = phone_code_requests.open_request_times(ids)
+    asked = phone_code_requests.open_requests(ids)
     last_email = enrollment_summary.latest_code_emails(ids)
     photos = photo_urls_for(ids, request)
     result = []
@@ -128,7 +128,8 @@ def employee_rows(employees, request=None) -> list[dict]:
             'isEnabled': bool(eligibility and eligibility.is_enabled), 'mode': eligibility.mode if eligibility else None,
             'monitoringBranchId': eligibility.monitoring_branch_id if eligibility else None,
             'deviceState': registry.state if registry else 'none',
-            'codeRequestedAt': asked.get(str(employee.pk)),
+            'codeRequestedAt': (asked.get(str(employee.pk)) or {}).get('at'),
+            'codeRequestReason': (asked.get(str(employee.pk)) or {}).get('reason'),
             'codePending': enrollment_summary.is_code_waiting(registry),
             'codeEmail': _email_info(last_email.get(str(employee.pk)), employee),
             'profilePhotoUrl': photos.get(employee.pk),

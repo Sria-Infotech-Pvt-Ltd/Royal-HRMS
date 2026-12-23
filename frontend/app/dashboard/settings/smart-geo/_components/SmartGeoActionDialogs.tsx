@@ -9,7 +9,7 @@ import BulkResultModal from "./BulkResultModal";
 import EnrollmentCodeModal from "./EnrollmentCodeModal";
 import ReasonModal from "./ReasonModal";
 
-export interface PersonRef { employeeId: string; name: string; branchId: number | null }
+export interface PersonRef { employeeId: string; name: string; branchId: number | null; requestReason?: string | null }
 
 export type PendingAction =
   | { kind: "setEnabled"; isEnabled: boolean; sendCodes?: boolean; people: PersonRef[] }
@@ -71,7 +71,12 @@ function ActionBody({ branchId, action, onClose, onChanged }: ActionBodyProps) {
     return (
       <ReasonModal
         title={t("Give a phone code")} isBusy={isBusy} onClose={onClose} confirmLabel={t("Create code")}
-        intro={t("This creates a one-time code for {name} to register their phone. Any earlier unused code stops working.", { name: action.person.name })}
+        intro={
+          <>
+            {t("This creates a one-time code for {name} to register their phone. Any earlier unused code stops working.", { name: action.person.name })}
+            {action.person.requestReason && <div style={{ marginTop: 8, fontWeight: 600 }}>{t("Employee's reason: {reason}", { reason: action.person.requestReason })}</div>}
+          </>
+        }
         onConfirm={async reason => setEnrollment(await openEnrollment(action.person.employeeId, reason))}
       />
     );

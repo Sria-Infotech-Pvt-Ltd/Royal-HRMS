@@ -450,6 +450,7 @@ export const API = {
     approve: (id: string) => `/leave/requests/${id}/approve/`,
     stats: "/leave/stats/",
     calendar: "/leave/calendar/",
+    calendarBirthdays: "/leave/calendar/birthdays/",
     holidays: "/leave/holidays/",
     holidayDetail: (id: string) => `/leave/holidays/${id}/`,
     holidayBulkImport: "/leave/holidays/bulk-import/",
@@ -489,6 +490,10 @@ export const API = {
     /** The signed-in employee's own Smart Geo state, and their own day. */
     myConfig:        "/attendance/auto/config/",
     myDay:           (date: string) => `/attendance/auto/day/?date=${date}`,
+    /** Settings -> Smart Geo Rules: every rule with its value and default (GET), and changes (PUT {rules: {name: value | null}}; null = back to default). */
+    rules:           "/attendance/auto/admin/rules/",
+    /** Is push configured and on, and how many people can be reached (read only). */
+    pushStatus:      "/attendance/auto/admin/push/",
   },
 
   attendance: {
@@ -515,6 +520,23 @@ export const API = {
     calendar: "/attendance/calendar/",
     recentPunches: "/attendance/recent-punches/",
     correction: "/attendance/correction/",
+    // "Requirements before marking attendance": what an employee must finish first (profile photo, ...), HR's rules, waivers and blocked punches.
+    requirements: {
+      my:       "/attendance/requirements/my/",
+      settings: "/attendance/requirements/settings/",
+      custom:   "/attendance/requirements/custom/",
+      customOptions: "/attendance/requirements/custom/options/",
+      customEmployees: (search: string) => `/attendance/requirements/custom/employees/?search=${encodeURIComponent(search)}`,
+      customDetail:  (id: string) => `/attendance/requirements/custom/${id}/`,
+      confirm:  (key: string) => `/attendance/requirements/${key}/confirm/`,
+      report:   (page: number, search: string, key: string) =>
+        `/attendance/requirements/report/?page=${page}&search=${encodeURIComponent(search)}&key=${encodeURIComponent(key)}`,
+      waivers:  "/attendance/requirements/waivers/",
+      waiver:   (waiverId: string) => `/attendance/requirements/waivers/${waiverId}/`,
+      revokeWaiver: (waiverId: string) => `/attendance/requirements/waivers/${waiverId}/revoke/`,
+      waiverList: (page: number, status: "active" | "all") => `/attendance/requirements/waivers/?page=${page}&status=${status}`,
+      blockedAttempts: (page: number) => `/attendance/requirements/blocked-attempts/?page=${page}`,
+    },
     geofencing: (branchPk: number) => `/branch/branches/${branchPk}/geofencing/`,
 
     // HR Management
@@ -608,6 +630,7 @@ export const API = {
     markAllRead: "/notifications/read-all/",
     birthdayWish: "/notifications/birthday-wish/",
     settings: "/notifications/settings/",
+    settingsCatalog: "/notifications/settings/catalog/",
   },
 
   employeeDashboard: {

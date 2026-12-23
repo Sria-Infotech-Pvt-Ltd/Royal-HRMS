@@ -77,11 +77,17 @@ Reading the status creates an empty registration row if none exists (state `none
 
 **Ask HR for a new phone code** (login required; for a lost or replaced phone)
 ```
-POST device/request-code/        body: {}   (any field is refused with 400)
+POST device/request-code/        body: {"reason": "<3 to 300 characters>"}   (reason is REQUIRED; any other field is refused with 400)
 200  data: { "status": "requested" | "already_requested", "requestedAt": "<iso>" }
+400  INVALID_REQUEST  (reason missing, blank, under 3 characters, over 300 characters, or an unexpected field)
 403  EMPLOYEE_NOT_ELIGIBLE  (Smart Geo is not switched on for this employee: "contact HR")
 ```
-This issues and sends NO code. It only flags the employee on HR's Smart Geo screen. HR removes the old phone if needed, gives a code, and the code is emailed to the employee; then the normal enrol flow applies. Asking again while HR has not yet given a code returns `already_requested`. Suggested screen: on the enrol screen add "Lost your phone? Ask HR for a new code", then show "Request sent. HR will email you a code."
+This issues and sends NO code. It only flags the employee on HR's Smart Geo screen, together with the reason, which HR reads before giving a code (the reason is kept in the audit log). Asking again while HR has not yet given a code returns `already_requested` and keeps the FIRST reason. HR removes the old phone if needed, gives a code, and the code is emailed to the employee; then the normal enrol flow applies. Suggested screen: on the enrol screen add "Lost your phone? Ask HR for a new code" with a required "Why do you need a new code?" field (3 to 300 characters, counter), then show "Request sent. HR will email you a code."
+
+**BREAKING CHANGE for the mobile app:** the old empty body `{}` now returns 400. Mobile team, three steps:
+1. Add a required "Reason" text field (3 to 300 characters after trimming) to the "Ask HR for a new code" screen; keep the button disabled until it is valid.
+2. Send it as `POST device/request-code/` with body `{"reason": "<text>"}` and nothing else.
+3. On 400 show the returned `message`; treat 200 `requested` and `already_requested` as before.
 
 ## 3. Employee-device binding
 - One active device per employee (`registrationGeneration` goes up by one on each new enrolment) and one key per employee.
@@ -178,6 +184,95 @@ data: {
 - `timesIn` = number of stays; `timesOut` = number of stays that ended (the open one is not counted). A trailing "outside" after the last departure of a finished day is not listed.
 - `hasData: false` means nothing was recorded for that day. It is NOT an absence.
 - Times are UTC; show them in the office timezone (`config/.office.timezone`). Show `officialAttendanceNotice` exactly: in shadow mode this is evidence only, not the official attendance.
+
+## 8c. Attendance history (new): arrival, departure, breaks, net working time
+Smart Geo only. It never reads or writes official Punch In/Out. Same sign-in as `day/`. Built on the same calculation as `day/` and the daily summary (no second calculation), and it carries no coordinates.
+```
+GET history/day/?date=YYYY-MM-DD            own day: summary + breaks + events
+GET history/month/?year=YYYY&month=M        own month: one row per day that has data + month totals
+GET history/events/?date=YYYY-MM-DD         own day: only the sanitized events, oldest first
+HR (auto_attendance.manage, same scope rules as admin/.../day/ and summaries/; 404 outside scope; no evidence permission needed):
+GET admin/employees/<uuid>/history/day/?date=      GET admin/employees/<uuid>/history/month/?year=&month=
+```
+Errors: 400 `INVALID_DATE` for a missing/malformed date, a date in the future, a month that is not 1-12, a future month, or anything older than 24 months. 401 without sign-in. Month rows of the admin route only include days recorded at branches inside the admin's scope.
+
+**`history/day/` response (`data`)**
+```
+{ "date": "2026-12-22", "timezone": "Asia/Kolkata",
+  "branch": { "id": "<branch id>", "name": "<branch name>" } | null,
+  "hasData": true, "isProvisional": false,
+  "summary": {
+    "firstCheckIn": "2026-12-22T09:00:00+05:30" | null,  "lastCheckOut": "2026-12-22T18:00:00+05:30" | null,
+    "totalDurationMinutes": 540, "totalDurationSeconds": 32400,
+    "totalBreakMinutes": 60,     "totalBreakSeconds": 3600,
+    "netWorkingMinutes": 480,    "netWorkingSeconds": 28800,
+    "breakCount": 2,
+    "status": "IN_PROGRESS|ON_BREAK|COMPLETED|INCOMPLETE|PENDING_VERIFICATION|REJECTED|NO_RECORDED_EVENTS",
+    "engineStatus": "<raw engine status: NO_RECORDED_EVENTS|REVIEW_REQUIRED|INCOMPLETE|PROVISIONAL|COMPLETED_OBSERVED>",
+    "verificationStatus": "VERIFIED|UNVERIFIED", "reviewRequired": false,
+    "currentState": "INSIDE|OUTSIDE|UNKNOWN",
+    "carriedOverFromPreviousDay": false, "continuesToNextDay": false,
+    "issues": ["MISSING_CHECK_IN|MISSING_CHECK_OUT|CONTINUES_PAST_MIDNIGHT|DUPLICATE_OR_REPEATED_EVENTS|AMBIGUOUS_TIMESTAMPS"],
+    "rejectedEventCount": 0 },
+  "breaks": [ { "breakNumber": 1, "breakStart": "<ISO>", "breakEnd": "<ISO>" | null, "durationMinutes": 45, "durationSeconds": 2700,
+                "status": "COMPLETED|ONGOING" } ],
+  "events": [ <event, see below> ],
+  "officialAttendanceNotice": "<show exactly as sent>" }
+```
+**Event** (same object in `day.events` and in `history/events/` -> `data: { date, timezone, events }`):
+`{ "id", "eventType": "CHECK_IN|CHECK_OUT", "eventTimestamp": "<ISO>", "eventSource": "GEOFENCE_TRANSITION|INITIAL_LOCATION_CHECK|BOOT_RECONCILIATION", "eventStatus": "ACCEPTED|FLAGGED|REJECTED", "verificationStatus": "VERIFIED|UNVERIFIED", "branch": { "id", "name" }, "receivedAt": "<ISO server receipt time>", "countsInCalculation": true }`.
+Never present: latitude, longitude, accuracy, geofence internals, device ids, fingerprints, tokens, keys, signatures, attestation, hashes, validation-flag text. Refused events (stored separately, without type or branch) are only COUNTED in `summary.rejectedEventCount`, never listed.
+
+**`history/month/` response (`data`)**
+```
+{ "year": 2026, "month": 12, "timezone": "Asia/Kolkata",
+  "days": [ { "date", "firstCheckIn", "lastCheckOut", "totalDurationMinutes", "totalBreakMinutes", "totalBreakSeconds", "netWorkingMinutes",
+              "netWorkingSeconds", "breakCount", "status", "verificationStatus", "isProvisional", "issues": [] } ],      // only days with data, by date
+  "totals": { "daysWithData", "totalNetWorkingMinutes", "totalBreakMinutes", "totalNetWorkingSeconds", "totalBreakSeconds" } }
+```
+A day row has the same numbers as `history/day/` for the same day. Cost: one query on the stored daily summaries and one on the month's event times; only a day that is still open (today) or has repeated/unmatched/ambiguous events is recalculated with the day service so it still matches. Month totals add exact seconds, then round down once.
+
+**Calculation rules**
+- Arrival = the first accepted/flagged CHECK_IN of the date; departure = the last CHECK_OUT, but only when it is the date's last event. A date that ends with a CHECK_IN (still inside) has `lastCheckOut: null`: an unmatched check-in never creates a departure.
+- A break = an OUT followed by the next IN on the same date, between two stays. Breaks are measured one by one and summed. Total duration = presence + breaks; net = duration - breaks. While the person is on an open (unmatched) CHECK_OUT, that break is listed with `status: ONGOING`, `breakEnd: null`, `durationMinutes` up to now; it is NOT added to `totalBreakMinutes` or `breakCount` (net time is the same either way) and `lastCheckOut` is that provisional departure.
+- Minutes are whole minutes, rounded down, per field; the `*Seconds` fields are exact. Never negative.
+- Rejected events never count. Same-instant duplicates count once (`countsInCalculation: false` on the extra) and add `DUPLICATE_OR_REPEATED_EVENTS`. Same-instant IN and OUT cannot be ordered: neither counts (`AMBIGUOUS_TIMESTAMPS`). Events arriving late are sorted by the time the phone detected them, not by receipt, so the day is the same whatever the arrival order.
+- `isProvisional: true` = the date is not over yet: totals run up to now and will still change. A finished date is never provisional; if it is incomplete the status says so.
+- Accepted never means verified: `verificationStatus` is `VERIFIED` only when the daily face verification exists for the date. An event is `VERIFIED` only if accepted and detected at/after that verification.
+
+**Status table (first match wins)**
+| status | when |
+|---|---|
+| NO_RECORDED_EVENTS | nothing recorded and nothing refused (`hasData: false`; not an absence) |
+| REJECTED | only refused events exist for that date |
+| PENDING_VERIFICATION | the engine needs review (flagged events, no daily face verification, repeated or ambiguous events and so on) |
+| INCOMPLETE | events but no arrival; or the date ended with the person inside / an unmatched departure |
+| IN_PROGRESS | today, inside now |
+| ON_BREAK | today, outside now, after at least one arrival |
+| COMPLETED | the date is over, nothing missing, no review needed |
+Check `currentState` and `verificationStatus` when `PENDING_VERIFICATION` hides the live state.
+
+**Dates, timezone and overnight**
+- Every instant is ISO-8601 with its offset (`+05:30`) in `timezone` (the engine's office zone, Asia/Kolkata today). The date a stored event belongs to is its LOCAL date in that zone (a 00:30 IST arrival belongs to that local day, not to the UTC day before). There is no per-branch timezone in this system today: the zone comes from the calculation (the geofence version's zone, default Asia/Kolkata).
+- A stay across local midnight is split by date. The first date shows `continuesToNextDay: true`, `lastCheckOut: null`, `CONTINUES_PAST_MIDNIGHT` and status INCOMPLETE; the next date shows `carriedOverFromPreviousDay: true`, `firstCheckIn: null`, counts from 00:00 and has the real departure. A break that itself crosses midnight is not counted as a break on either date.
+
+**Example (sanitized; the owner's worked example, a verified finished day)**
+```
+{ "status": "success", "message": "Attendance history.", "data": {
+  "date": "2026-12-22", "timezone": "Asia/Kolkata", "branch": { "id": "<branch id>", "name": "Main Office" }, "hasData": true, "isProvisional": false,
+  "summary": { "firstCheckIn": "2026-12-22T09:00:00+05:30", "lastCheckOut": "2026-12-22T18:00:00+05:30",
+    "totalDurationMinutes": 540, "totalDurationSeconds": 32400, "totalBreakMinutes": 60, "totalBreakSeconds": 3600,
+    "netWorkingMinutes": 480, "netWorkingSeconds": 28800, "breakCount": 2, "status": "COMPLETED", "engineStatus": "COMPLETED_OBSERVED",
+    "verificationStatus": "VERIFIED", "reviewRequired": false, "currentState": "OUTSIDE", "carriedOverFromPreviousDay": false,
+    "continuesToNextDay": false, "issues": [], "rejectedEventCount": 0 },
+  "breaks": [ { "breakNumber": 1, "breakStart": "2026-12-22T13:00:00+05:30", "breakEnd": "2026-12-22T13:45:00+05:30", "durationMinutes": 45, "durationSeconds": 2700, "status": "COMPLETED" },
+              { "breakNumber": 2, "breakStart": "2026-12-22T15:30:00+05:30", "breakEnd": "2026-12-22T15:45:00+05:30", "durationMinutes": 15, "durationSeconds": 900, "status": "COMPLETED" } ],
+  "events": [ { "id": "<event id>", "eventType": "CHECK_IN", "eventTimestamp": "2026-12-22T09:00:00+05:30", "eventSource": "GEOFENCE_TRANSITION",
+                "eventStatus": "ACCEPTED", "verificationStatus": "VERIFIED", "branch": { "id": "<branch id>", "name": "Main Office" },
+                "receivedAt": "2026-12-22T09:00:05+05:30", "countsInCalculation": true } ],
+  "officialAttendanceNotice": "<text from the server>" } }
+```
+Today, on a break since 13:00 (it is 15:00): `status: "ON_BREAK"`, `isProvisional: true`, `lastCheckOut: "...T13:00:00+05:30"`, `breaks: [ { "breakNumber": 1, "breakStart": "...T13:00:00+05:30", "breakEnd": null, "durationMinutes": 120, "durationSeconds": 7200, "status": "ONGOING" } ]`, `breakCount: 0`, `totalBreakMinutes: 0`.
 
 ## 9. Recovery and corrections
 Employee: `GET recovery/` (paged), `POST recovery/` `{ "workingDate", "kind": "ADD_EVENT"|"CORRECT_TIME"|"EXCLUDE_EVENT", "payload": {...}, "reason": "3-300 chars" }` (201), `POST recovery/<id>/cancel/`. Approver: `GET recovery/approvals/`, `POST recovery/<id>/decision/` `{ "approve": bool, "remarks": "", "basisRevision": "<optional 32 hex>" }`. Status `pending | l2_pending | approved | rejected | cancelled`. Payload shapes and error codes (`INVALID_CORRECTION`, `INVALID_DATE`, `INVALID_REASON`, `ALREADY_DECIDED` 409, `REVISION_CONFLICT` 409, `NOT_AUTHORIZED` 403) are in `MOBILE_TEAM_PROMPT.md` section 11. Approval fixes only the Smart Geo summary; official attendance is handled by HR.

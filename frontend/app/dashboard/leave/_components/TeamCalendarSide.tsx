@@ -2,6 +2,8 @@
 
 import type { CSSProperties } from "react";
 import { LEAVE_TYPE_CONFIG, type LeaveTypeKey } from "../_data";
+import TeamCalendarDayExtras from "./TeamCalendarDayExtras";
+import type { CalendarBirthday, CalendarHoliday } from "@/hooks/useCalendarExtras";
 import TeamCalendarPerson, { accentOf } from "./TeamCalendarPerson";
 import { tr } from "@/lib/i18n/tr";
 import { MONTH_NAMES, shortDate, weekdayName, type CalEvent } from "./teamCalendarModel";
@@ -19,10 +21,12 @@ interface Props {
   hiddenTypes:  ReadonlySet<LeaveTypeKey>;
   onToggleType: (type: LeaveTypeKey) => void;
   onSelect:     (iso: string) => void;
+  extras:       { holidays: CalendarHoliday[]; birthdays: CalendarBirthday[] };
+  todayIso:     string;
 }
 
 export default function TeamCalendarSide(props: Props) {
-  const { year, month, allEvents, peopleAway, leaveDays, busiest, selectedIso, dayEvents, hiddenTypes, onToggleType, onSelect } = props;
+  const { year, month, allEvents, peopleAway, leaveDays, busiest, selectedIso, dayEvents, hiddenTypes, onToggleType, onSelect, extras, todayIso } = props;
   const usedTypes = [...new Set(allEvents.map(event => event.leave_type))];
   const busiestIso = busiest ? `${selectedIso.slice(0, 8)}${String(busiest.day).padStart(2, "0")}` : null;
   const dayNumber = Number(selectedIso.slice(8, 10));
@@ -70,6 +74,7 @@ export default function TeamCalendarSide(props: Props) {
         ) : (
           <div className="tc-empty"><i className="ti ti-mood-smile" />{tr("Nobody is away on {date}.", { date: shortDate(selectedIso) })}</div>
         )}
+        <TeamCalendarDayExtras selectedIso={selectedIso} todayIso={todayIso} holidays={extras.holidays} birthdays={extras.birthdays} />
       </div>
 
       {allEvents.length === 0 && (

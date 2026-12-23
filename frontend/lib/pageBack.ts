@@ -20,6 +20,7 @@ const OWN_BACK_PREFIXES = [
   "/dashboard/settings/approval-rules",
   "/dashboard/settings/assessment-config",
   "/dashboard/settings/attendance-config",
+  "/dashboard/settings/attendance-requirements",
   "/dashboard/settings/audit",
   "/dashboard/settings/certificates",
   "/dashboard/settings/company",

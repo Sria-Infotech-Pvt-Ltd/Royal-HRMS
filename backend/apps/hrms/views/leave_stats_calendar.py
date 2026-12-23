@@ -155,13 +155,18 @@ class LeaveCalendarView(APIView):
         qs = LeaveRequest.objects.select_related('employee').filter(
             scope_filter,
             status=REQ_APPROVED,
-            start_date__year=year,
         )
         if month:
             try:
-                qs = qs.filter(start_date__month=int(month))
+                month_number = int(month)
+                month_start = date(year, month_number, 1)
             except (TypeError, ValueError):
                 return error('month must be a valid integer between 1 and 12.')
+            month_end = (month_start.replace(day=28) + timedelta(days=4)).replace(day=1) - timedelta(days=1)
+            # Every leave that touches the month, including one that began in the month before and runs into it.
+            qs = qs.filter(start_date__lte=month_end, end_date__gte=month_start)
+        else:
+            qs = qs.filter(start_date__year=year)
 
         # system_admin can still narrow by branch via the UI branch dropdown
         branch = request.query_params.get('branch')
