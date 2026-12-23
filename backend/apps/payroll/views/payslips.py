@@ -437,12 +437,29 @@ class AcknowledgePayslipView(APIView):
         if not _has_perm(request.user, 'payroll.view_own'):
             return error('You do not have permission to view payslips.', http_status=403)
 
-        payslip = get_object_or_404(EmployeePayslip, pk=pk, employee=request.user)
+        payslip = get_object_or_404(EmployeePayslip.objects.select_related('cycle__branch'),
+                                    pk=pk, employee=request.user)
         if payslip.status != EmployeePayslip.STATUS_SENT:
             return error('Payslip is not in a state that can be acknowledged.')
 
-        payslip.status = EmployeePayslip.STATUS_ACKNOWLEDGED
-        payslip.save(update_fields=['status', 'updated_at'])
+        # Conditional update: a payslip the system has just deemed acknowledged (or that
+        # changed meanwhile) is never re-labelled as acknowledged by the employee.
+        now = timezone.now()
+        with transaction.atomic():
+            updated = EmployeePayslip.objects.filter(pk=payslip.pk, status=EmployeePayslip.STATUS_SENT).update(
+                status=EmployeePayslip.STATUS_ACKNOWLEDGED, acknowledged_at=now,
+                acknowledgement_source=EmployeePayslip.ACK_SOURCE_EMPLOYEE, updated_at=now)
+            if not updated:
+                return error('Payslip is not in a state that can be acknowledged.')
+            from apps.accounts.models import AuditLog
+            from core.responses import get_client_ip
+            cycle = payslip.cycle
+            AuditLog.objects.create(
+                user=request.user, action='payslip_acknowledged', module='payroll', object_id=str(cycle.pk),
+                branch=cycle.branch.branch_name if cycle.branch_id else '', ip_address=get_client_ip(request),
+                changes={'source': EmployeePayslip.ACK_SOURCE_EMPLOYEE, 'acknowledged_at': now.isoformat(),
+                         'payslip_id': str(payslip.pk), 'employee_code': request.user.employee_id or '',
+                         'query_deadline': payslip.query_deadline.isoformat() if payslip.query_deadline else None})
         return success('Payslip acknowledged.')
 
 
@@ -544,8 +561,11 @@ class PayslipQueryResolveView(APIView):
             query.resolution_note = resolution_note
             query.save(update_fields=['status', 'resolved_by', 'resolution_note', 'updated_at'])
 
-            query.payslip.status = EmployeePayslip.STATUS_RESOLVED
-            query.payslip.save(update_fields=['status', 'updated_at'])
+            # The payslip is resolved only when none of its queries is still open; with another
+            # open query it stays Query Raised (blocked) — query history is kept as it is.
+            if not PayslipQuery.objects.filter(payslip_id=query.payslip_id, status=PayslipQuery.STATUS_OPEN).exists():
+                query.payslip.status = EmployeePayslip.STATUS_RESOLVED
+                query.payslip.save(update_fields=['status', 'updated_at'])
             transaction.on_commit(lambda: notify_query_resolved(query))
 
         logger.info('Query %s resolved by %s', pk, request.user.email)

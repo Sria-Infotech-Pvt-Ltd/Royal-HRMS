@@ -52,6 +52,8 @@ class PayrollSettingsSerializer(serializers.ModelSerializer):
             'pay_day',
             'approval_levels',
             'employee_query_window_hours',
+            'deemed_ack_enabled',
+            'deemed_ack_from',
             'enable_reimbursements',
             'enable_bonuses',
             'lop_rules_from',
@@ -73,10 +75,19 @@ class PayrollSettingsSerializer(serializers.ModelSerializer):
             'created_at',
             'updated_at',
         ]
-        read_only_fields = ['id', 'payslip_stamp_url', 'created_at', 'updated_at']
+        read_only_fields = ['id', 'payslip_stamp_url', 'deemed_ack_from', 'created_at', 'updated_at']
 
     def get_payslip_stamp_url(self, obj):
         return signed_file_url(obj.payslip_stamp)
+
+    def save(self, **kwargs):
+        # Switching deemed acknowledgement ON starts it from now: only payslips sent from this
+        # moment are ever deemed — earlier payslips and their cycles are never changed.
+        was_on = bool(self.instance and self.instance.pk and self.instance.deemed_ack_enabled)
+        if self.validated_data.get('deemed_ack_enabled') and not was_on:
+            from django.utils import timezone
+            kwargs['deemed_ack_from'] = timezone.now()
+        return super().save(**kwargs)
 
     def validate_fixed_deduction_rows(self, value):
         if not isinstance(value, list) or not all(isinstance(v, str) for v in value):
@@ -573,6 +584,8 @@ class EmployeePayslipSerializer(serializers.ModelSerializer):
             'payslip_pdf',
             'sent_at',
             'query_deadline',
+            'acknowledged_at',
+            'acknowledgement_source',
             'paid_at',
             'open_query_count',
             'created_at',
@@ -583,6 +596,7 @@ class EmployeePayslipSerializer(serializers.ModelSerializer):
             'cycle_start', 'cycle_end', 'pay_date',
             'gross_earnings', 'lop_deduction', 'total_deductions', 'net_pay', 'other_deductions',
             'status', 'payslip_pdf', 'sent_at', 'query_deadline', 'paid_at',
+            'acknowledged_at', 'acknowledgement_source',
             'open_query_count', 'created_at', 'updated_at', 'adjustment_items',
             'earned_components', 'monthly_gross', 'earned_gross', 'earned_ctc', 'final_payable',
             'pa_withheld', 'pa_released',

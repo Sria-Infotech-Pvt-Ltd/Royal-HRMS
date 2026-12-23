@@ -47,6 +47,13 @@ class PayrollSettings(models.Model):
         default=24,
         help_text='Hours employees have to raise queries after payslip is sent',
     )
+    # Deemed acknowledgement (off by default). When on, a payslip that is still not
+    # acknowledged and has no open query when its own query window has closed is
+    # acknowledged by the system (acknowledgement_source 'deemed'). Only payslips sent
+    # on/after deemed_ack_from — set when it is switched on — so payslips sent before
+    # that (and their cycles) are never changed.
+    deemed_ack_enabled = models.BooleanField(default=False)
+    deemed_ack_from = models.DateTimeField(null=True, blank=True)
     default_working_days_per_month = models.PositiveSmallIntegerField(
         default=26,
         help_text=(
@@ -879,6 +886,13 @@ class EmployeePayslip(models.Model):
                                    null=True, blank=True)
     sent_at = models.DateTimeField(null=True, blank=True)
     query_deadline = models.DateTimeField(null=True, blank=True)
+    # Who acknowledged the payslip and when: the employee (My Payslips) or the system
+    # after the query window closed with no query ('deemed'). Blank on older payslips.
+    ACK_SOURCE_EMPLOYEE = 'employee'
+    ACK_SOURCE_DEEMED = 'deemed'
+    ACK_SOURCE_CHOICES = [(ACK_SOURCE_EMPLOYEE, 'Employee'), (ACK_SOURCE_DEEMED, 'Deemed (no query in the window)')]
+    acknowledged_at = models.DateTimeField(null=True, blank=True)
+    acknowledgement_source = models.CharField(max_length=10, choices=ACK_SOURCE_CHOICES, blank=True, default='')
     paid_at = models.DateTimeField(null=True, blank=True)
 
     created_at = models.DateTimeField(auto_now_add=True)

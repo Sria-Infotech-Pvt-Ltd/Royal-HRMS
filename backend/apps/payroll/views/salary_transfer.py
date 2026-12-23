@@ -53,6 +53,33 @@ def _cycle_ready_for_transfer_confirmation(cycle) -> tuple:
     return True, ''
 
 
+def _blocked_payslips(cycle) -> list:
+    """Payslips holding the (all-or-nothing) transfer: an unresolved query, or not yet
+    acknowledged (window still open, or the company does not use deemed acknowledgement)."""
+    from apps.payroll.models import PayslipQuery
+    open_q = set(PayslipQuery.objects.filter(payslip__cycle=cycle, status=PayslipQuery.STATUS_OPEN)
+                 .values_list('payslip_id', flat=True))
+    out = []
+    for p in (cycle.payslips.exclude(status__in=_EMPLOYEE_CONFIRMED_STATUSES)
+              .select_related('employee').order_by('employee__full_name')):
+        query = p.pk in open_q or p.status == EmployeePayslip.STATUS_QUERIED
+        out.append({'payslip_id': str(p.pk), 'employee_code': p.employee.employee_id or '',
+                    'employee_name': p.employee.full_name or '', 'status': p.status,
+                    'reason': 'open_query' if query else 'not_acknowledged',
+                    'query_deadline': p.query_deadline})
+    return out
+
+
+def _deem_due_payslips(cycle):
+    """Apply deemed acknowledgement for this cycle now (company switch on, window closed), so
+    HR does not wait for the next 15-minute run. Never blocks the screen if it fails."""
+    try:
+        from apps.payroll.tasks import deem_expired_payslips
+        deem_expired_payslips(cycle=cycle)
+    except Exception:
+        logger.exception('Deemed acknowledgement check failed for cycle %s', cycle.pk)
+
+
 def _branch_scoped_or_403(request, cycle):
     """Returns an error response if a non-admin's branch doesn't match the cycle's, else None."""
     from apps.payroll.services_payroll_approval import cycle_in_scope
@@ -75,11 +102,13 @@ class SalaryTransferStatusView(APIView):
         if denied:
             return denied
 
+        _deem_due_payslips(cycle)
         ready, reason = _cycle_ready_for_transfer_confirmation(cycle)
         batch = SalaryTransferBatch.objects.filter(cycle=cycle).first()
         return success('Salary transfer status retrieved.', {
             'employee_side_ready': ready,
             'reason': reason,
+            'blocked_payslips': [] if ready else _blocked_payslips(cycle),
             'batch_status': batch.status if batch else None,
             'confirmed_at': batch.confirmed_at if batch else None,
             'confirmed_by': batch.confirmed_by.full_name if batch and batch.confirmed_by else None,
@@ -101,9 +130,10 @@ class ConfirmSalaryTransferView(APIView):
         if denied:
             return denied
 
+        _deem_due_payslips(cycle)
         ready, reason = _cycle_ready_for_transfer_confirmation(cycle)
         if not ready:
-            return error(reason)
+            return error(reason, data={'blocked_payslips': _blocked_payslips(cycle)})
 
         batch, _created = SalaryTransferBatch.objects.get_or_create(cycle=cycle)
         if batch.status == SalaryTransferBatch.STATUS_CONFIRMED:

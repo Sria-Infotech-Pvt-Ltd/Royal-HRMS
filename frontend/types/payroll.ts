@@ -14,6 +14,19 @@ export const SALARY_DAYS_BASIS_LABELS: Record<SalaryDaysBasis, string> = {
 export const SALARY_WEEKDAYS = ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"] as const;
 export type SalaryWeekday = (typeof SALARY_WEEKDAYS)[number];
 
+/** "Acknowledged (deemed)" for a system acknowledgement, "Acknowledged" for the employee's; null otherwise. */
+export function acknowledgementLabel(p: { status: string; acknowledgement_source?: string | null }): string | null {
+  if (p.status !== "acknowledged") return null;
+  return p.acknowledgement_source === "deemed" ? "Acknowledged (deemed)" : "Acknowledged";
+}
+
+/** Hours of the payslip's query window (sent → deadline), e.g. 24; null when unknown. */
+export function queryWindowHours(p: { sent_at?: string | null; query_deadline?: string | null }): number | null {
+  if (!p.sent_at || !p.query_deadline) return null;
+  const h = Math.round((new Date(p.query_deadline).getTime() - new Date(p.sent_at).getTime()) / 3_600_000);
+  return h > 0 ? h : null;
+}
+
 /** Salary month of a payroll period (the month of its end date), e.g. "November 2026". */
 export function salaryMonthLabel(cycleEnd: string): string {
   const [y, m] = cycleEnd.split("-").map(Number);
@@ -77,6 +90,10 @@ export interface PayrollSettings {
   pay_day: number;
   approval_levels: "L1" | "L1_L2";
   employee_query_window_hours: number;
+  /** Deemed acknowledgement after the query window (off by default). */
+  deemed_ack_enabled?: boolean;
+  /** When it was switched on — only payslips sent from then are deemed (read-only). */
+  deemed_ack_from?: string | null;
   enable_reimbursements: boolean;
   enable_bonuses: boolean;
   /** Automatic payroll cycles: "" = off; created the day after each period ends (no auto publish / pay). */
@@ -348,9 +365,16 @@ export interface PayrollCycle {
 
 // GET /payroll/cycles/<id>/salary-transfer/status/ — dual-confirmation
 // readiness for Mark as Paid (see backend SalaryTransferStatusView).
+/** A payslip holding the salary transfer (the transfer stays all-or-nothing). */
+export interface BlockedPayslip {
+  payslip_id: string; employee_code: string; employee_name: string; status: string;
+  reason: "open_query" | "not_acknowledged"; query_deadline: string | null;
+}
+
 export interface SalaryTransferStatus {
   employee_side_ready: boolean;
   reason: string;
+  blocked_payslips?: BlockedPayslip[];
   batch_status: "pending" | "confirmed" | "cancelled" | null;
   confirmed_at: string | null;
   confirmed_by: string | null;
@@ -499,6 +523,9 @@ export interface EmployeePayslip {
   payslip_pdf: string | null;
   sent_at: string | null;
   query_deadline: string | null;
+  /** When and by whom the payslip was acknowledged: the employee, or "deemed" by the system. */
+  acknowledged_at?: string | null;
+  acknowledgement_source?: "employee" | "deemed" | "";
   paid_at: string | null;
   open_query_count: number;
   created_at: string;

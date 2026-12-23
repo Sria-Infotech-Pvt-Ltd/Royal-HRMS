@@ -9,7 +9,7 @@ import Modal from "@/components/Modal";
 import PayslipDocument, { fmtDate, fmtMonth, type PayslipCompany } from "@/components/payroll/PayslipDocument";
 import PayslipPrintCopy from "@/components/payroll/PayslipPrint";
 import WageSlipDocument from "@/components/payroll/WageSlipDocument";
-import type { PayslipAdjustmentItem, PayslipCompanyHeader, PayslipTemplate } from "@/types/payroll";
+import { acknowledgementLabel, queryWindowHours, type PayslipAdjustmentItem, type PayslipCompanyHeader, type PayslipTemplate } from "@/types/payroll";
 import {
   QUERY_MAX_LENGTH, QUERY_STATUS_LABEL, canRaiseQuery, queriesFor, validateQueryText, type PayslipQueryRow,
 } from "@/lib/payslipQuery";
@@ -64,6 +64,9 @@ interface ApiPayslip {
   query_deadline?: string | null;
   paid_at: string | null;
   open_query_count: number;
+  /** "employee" (acknowledged by you) or "deemed" (accepted automatically after the query window). */
+  acknowledged_at?: string | null;
+  acknowledgement_source?: "employee" | "deemed" | "";
 }
 
 interface ApiMe {
@@ -97,14 +100,15 @@ const STATUS_BADGE: Record<string, { label: string; bg: string; color: string }>
   closed:      { label: "Closed",       bg: "var(--bg-high)",          color: "var(--on-variant)"  },
 };
 
-function statusBadge(status: string) {
+function statusBadge(status: string, source?: string | null) {
   const b = STATUS_BADGE[status] ?? { label: status, bg: "var(--bg-high)", color: "var(--on-variant)" };
+  const label = acknowledgementLabel({ status, acknowledgement_source: source }) ?? b.label;
   return (
     <span
       className="text-[10px] font-semibold px-1.5 py-0.5 rounded-full whitespace-nowrap"
       style={{ background: b.bg, color: b.color }}
     >
-      {b.label}
+      {label}
     </span>
   );
 }
@@ -294,6 +298,17 @@ export default function MyPayslipPage() {
       </div>
 
       {ackMsg && <div className="alert alert-success" style={{ marginBottom: 0 }}>{ackMsg}</div>}
+      {slip?.status === "acknowledged" && slip.acknowledgement_source === "deemed" && (
+        <div className="alert alert-info" style={{ marginBottom: 0 }}>
+          <i className="ti ti-info-circle" />
+          <span>
+            Accepted automatically after the {queryWindowHours(slip) ?? 24}-hour query window because no query was raised
+            {slip.acknowledged_at
+              ? ` (${new Date(slip.acknowledged_at).toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short" })})`
+              : ""}.
+          </span>
+        </div>
+      )}
 
       <div className="payslip-layout">
 
@@ -347,7 +362,7 @@ export default function MyPayslipPage() {
                       </div>
                       <div className="text-[10px] mt-0.5" style={{ color: "var(--outline)" }}>{fmtDate(p.pay_date)}</div>
                     </div>
-                    {statusBadge(p.status)}
+                    {statusBadge(p.status, p.acknowledgement_source)}
                   </button>
                 );
               })}

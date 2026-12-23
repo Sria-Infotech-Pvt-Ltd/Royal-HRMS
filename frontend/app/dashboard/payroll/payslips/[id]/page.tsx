@@ -14,7 +14,7 @@ import { useToast } from "@/components/ToastProvider";
 import PayslipDocument, { fmtDate, type PayslipCompany } from "@/components/payroll/PayslipDocument";
 import WageSlipDocument from "@/components/payroll/WageSlipDocument";
 import PrintCopy from "@/components/payroll/PayslipPrint";
-import type { EmployeePayslip } from "@/types/payroll";
+import { acknowledgementLabel, type EmployeePayslip } from "@/types/payroll";
 
 const STATUS_LABEL: Record<string, string> = {
   draft: "Draft", sent: "Sent", acknowledged: "Acknowledged", queried: "Queried", resolved: "Resolved", paid: "Paid",
@@ -78,7 +78,12 @@ export default function PayslipViewPage({ params }: { params: Promise<{ id: stri
           <div className="page-title">Payslip — {slip.employee_name}</div>
           <div className="page-sub">
             {slip.employee_id_code} · {fmtDate(slip.cycle_start)} – {fmtDate(slip.cycle_end)} ·{" "}
-            <span className={`badge ${isPaid ? "badge-success" : "badge-neutral"}`}>{STATUS_LABEL[slip.status] ?? slip.status}</span>
+            <span className={`badge ${isPaid ? "badge-success" : "badge-neutral"}`}>{acknowledgementLabel(slip) ?? STATUS_LABEL[slip.status] ?? slip.status}</span>
+            {slip.acknowledged_at && (
+              <span style={{ marginLeft: 6, fontSize: 12, color: "var(--on-variant)" }}>
+                {new Date(slip.acknowledged_at).toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short" })}
+              </span>
+            )}
           </div>
         </div>
         <div className="page-actions">

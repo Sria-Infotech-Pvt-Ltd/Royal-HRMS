@@ -254,6 +254,78 @@ def close_paid_cycles(now=None) -> dict:
     return {'closed': closed}
 
 
+def deem_expired_payslips(now=None, cycle=None) -> dict:
+    """
+    One company: acknowledge — as 'deemed', never as the employee — every payslip that is
+    still Sent, was sent on/after the company switched deemed acknowledgement on, whose own
+    query window has closed, and that has no open query. Payslips with an open query are
+    left as they are (blocked until HR resolves every query); other payslips of the cycle
+    are handled on their own. Amounts, cycles and every other status are untouched.
+
+    Idempotent and safe to overlap: the rows are locked (skip_locked) and re-checked as
+    still Sent inside one transaction, so a payslip is acknowledged — and audited — once.
+    `cycle` limits it to one cycle (the salary-transfer screen calls it before checking).
+    """
+    from django.db import connection, transaction
+    from django.db.models import Q
+    from django.utils import timezone
+    from apps.accounts.models import AuditLog
+    from apps.payroll.models import EmployeePayslip, PayrollCycle, PayrollSettings, PayslipQuery
+    settings_obj = PayrollSettings.objects.first()
+    if not settings_obj or not settings_obj.deemed_ack_enabled or not settings_obj.deemed_ack_from:
+        return {'mode': 'off'}
+    now = now or timezone.now()
+    due = (EmployeePayslip.objects
+           .filter(status=EmployeePayslip.STATUS_SENT, cycle__status=PayrollCycle.STATUS_QUERY_WINDOW_OPEN,
+                   sent_at__gte=settings_obj.deemed_ack_from)
+           .filter(Q(query_deadline__lt=now)
+                   | Q(query_deadline__isnull=True, cycle__query_window_closes_at__lt=now))
+           .exclude(pk__in=PayslipQuery.objects.filter(status=PayslipQuery.STATUS_OPEN).values('payslip_id')))
+    if cycle is not None:
+        due = due.filter(cycle=cycle)
+    company = getattr(getattr(connection, 'tenant', None), 'company_code', '') or connection.schema_name
+    done = {}
+    with transaction.atomic():
+        rows = list(due.select_for_update(skip_locked=True, of=('self',))
+                    .select_related('employee', 'cycle', 'cycle__branch'))
+        if not rows:
+            return {'deemed': 0}
+        EmployeePayslip.objects.filter(pk__in=[r.pk for r in rows], status=EmployeePayslip.STATUS_SENT).update(
+            status=EmployeePayslip.STATUS_ACKNOWLEDGED, acknowledged_at=now,
+            acknowledgement_source=EmployeePayslip.ACK_SOURCE_DEEMED, updated_at=now)
+        from apps.payroll.models import cycle_references
+        refs = cycle_references({r.cycle for r in rows})
+        for r in rows:
+            done.setdefault(r.cycle_id, (r.cycle, []))[1].append(r)
+        for c, slips in done.values():
+            AuditLog.objects.create(
+                user=None, action='payslips_deemed_acknowledged', module='payroll', object_id=str(c.pk),
+                branch=c.branch.branch_name if c.branch_id else '',
+                changes={
+                    'source': EmployeePayslip.ACK_SOURCE_DEEMED, 'acknowledged_at': now.isoformat(),
+                    'company': company, 'cycle_reference': refs.get(c.pk, ''),
+                    'cycle_period': f'{c.cycle_start.isoformat()} to {c.cycle_end.isoformat()}',
+                    'query_window_closes_at': c.query_window_closes_at.isoformat() if c.query_window_closes_at else None,
+                    'payslips': [{'payslip_id': str(p.pk), 'employee_code': p.employee.employee_id or '',
+                                  'query_deadline': p.query_deadline.isoformat() if p.query_deadline else None}
+                                 for p in slips],
+                })
+    return {'deemed': sum(len(v[1]) for v in done.values())}
+
+
+@shared_task(bind=True, max_retries=3, default_retry_delay=600)
+def deem_acknowledge_expired_payslips(self):
+    """Every 15 minutes, every company with the payroll module (does nothing where it is off)."""
+    from apps.tenants.models import MODULE_PAYROLL
+    from apps.tenants.utils import run_for_all_tenants
+    try:
+        return run_for_all_tenants(deem_expired_payslips, task_name='deem_acknowledge_expired_payslips',
+                                   required_module=MODULE_PAYROLL)
+    except Exception as exc:
+        logger.error('deem_acknowledge_expired_payslips failed: %s', exc, exc_info=True)
+        raise self.retry(exc=exc)
+
+
 @shared_task(bind=True, max_retries=3, default_retry_delay=600)
 def create_scheduled_payroll_cycles(self):
     """Daily, every company with the payroll module and automatic cycles on."""

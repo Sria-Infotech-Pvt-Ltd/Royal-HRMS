@@ -137,6 +137,25 @@ export default function BankTransferStep({ cycleId, onNext, onBack }: Props) {
               </button>
             </div>
           )}
+          {!transferConfirmed && (transferStatus?.blocked_payslips?.length ?? 0) > 0 && (
+            <div style={{ marginTop: 10, fontSize: 12 }}>
+              <div style={{ fontWeight: 600, marginBottom: 4 }}>
+                Holding the transfer ({transferStatus!.blocked_payslips!.length}) — the transfer is confirmed for the whole run at once:
+              </div>
+              <ul style={{ margin: 0, paddingLeft: 18, color: "var(--on-variant)" }}>
+                {transferStatus!.blocked_payslips!.map(b => (
+                  <li key={b.payslip_id}>
+                    {b.employee_name} ({b.employee_code}) —{" "}
+                    {b.reason === "open_query"
+                      ? <span style={{ color: "var(--error)" }}>unresolved query (resolve it in Payslip Queries)</span>
+                      : <>not acknowledged yet{b.query_deadline
+                          ? ` (query window closes ${new Date(b.query_deadline).toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short" })})`
+                          : ""}</>}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
         </div>
       )}
 

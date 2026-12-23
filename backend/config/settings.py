@@ -522,6 +522,12 @@ CELERY_BEAT_SCHEDULE = {
         'task':     'apps.payroll.tasks.close_scheduled_payroll_cycles',
         'schedule': crontab(minute=20),
     },
+    # Every 15 minutes — deemed payslip acknowledgement after the query window (Payroll
+    # Settings; off by default). Does nothing for a company that has it off.
+    'deem-acknowledge-expired-payslips': {
+        'task':     'apps.payroll.tasks.deem_acknowledge_expired_payslips',
+        'schedule': crontab(minute='*/15'),
+    },
     # Every 15 minutes — Pre-Payroll Reminder (Payroll Settings; off by default). Sends
     # only when due, at most once per person per payroll period per day.
     'send-prepayroll-reminders': {

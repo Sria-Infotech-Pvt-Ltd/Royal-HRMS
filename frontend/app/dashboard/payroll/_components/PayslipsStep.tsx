@@ -7,7 +7,7 @@ import { useCyclePayslips } from "@/hooks/useCyclePayslips";
 import TablePager, { usePagedRows } from "@/components/payroll/TablePager";
 import clientApi from "@/lib/clientApi";
 import { API } from "@/lib/api/endpoints";
-import type { EmployeePayslip, PayrollCycle } from "@/types/payroll";
+import { acknowledgementLabel, type EmployeePayslip, type PayrollCycle } from "@/types/payroll";
 
 interface Props {
   cycleId: string;
@@ -145,8 +145,13 @@ export default function PayslipsStep({ cycleId, onNext, onBack }: Props) {
                       <td style={{ textAlign: "right", fontWeight: 700, color: "var(--success)" }}>{fmt(p.net_pay)}</td>
                       <td>
                         <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-semibold ${style.bg} ${style.text}`}>
-                          {style.label}
+                          {acknowledgementLabel(p) ?? style.label}
                         </span>
+                        {p.acknowledged_at && (
+                          <div style={{ fontSize: 11, color: "var(--on-variant)", marginTop: 2 }}>
+                            {new Date(p.acknowledged_at).toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short" })}
+                          </div>
+                        )}
                       </td>
                       <td style={{ fontSize: 11, color: "var(--on-variant)" }}>
                         {p.sent_at

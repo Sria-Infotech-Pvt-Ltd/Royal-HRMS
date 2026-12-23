@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { blankComponent, compareRows, messageArea, quickCheck, toInputs } from "./salaryComponents";
-import { excludedWeekdaysLabel, payrollPeriodsLabel, salaryMonthLabel, type SalaryComponentInput, type SalaryPreviewRow } from "@/types/payroll";
+import { acknowledgementLabel, excludedWeekdaysLabel, payrollPeriodsLabel, queryWindowHours, salaryMonthLabel, type SalaryComponentInput, type SalaryPreviewRow } from "@/types/payroll";
 
 const row = (over: Partial<SalaryComponentInput> = {}): SalaryComponentInput => ({
   source_component: "tmpl-1", name: "Basic", component_type: "earning", calculation_type: "percentage_of_ctc",
@@ -84,5 +84,19 @@ describe("payroll period labels", () => {
     expect(payrollPeriodsLabel(["2026-11-30", "2026-11-30"])).toBe("November 2026");
     expect(payrollPeriodsLabel(["2026-12-30", null, "2026-11-30"])).toBe("November 2026, December 2026");
     expect(payrollPeriodsLabel([null, undefined])).toBe("");
+  });
+});
+
+describe("payslip acknowledgement labels", () => {
+  it("tells a system acknowledgement from the employee's", () => {
+    expect(acknowledgementLabel({ status: "acknowledged", acknowledgement_source: "deemed" })).toBe("Acknowledged (deemed)");
+    expect(acknowledgementLabel({ status: "acknowledged", acknowledgement_source: "employee" })).toBe("Acknowledged");
+    expect(acknowledgementLabel({ status: "acknowledged", acknowledgement_source: "" })).toBe("Acknowledged");   // older payslips
+    expect(acknowledgementLabel({ status: "queried", acknowledgement_source: "" })).toBeNull();
+  });
+
+  it("works out the query window length", () => {
+    expect(queryWindowHours({ sent_at: "2026-12-23T05:00:00Z", query_deadline: "2026-12-24T05:00:00Z" })).toBe(24);
+    expect(queryWindowHours({ sent_at: null, query_deadline: "2026-12-24T05:00:00Z" })).toBeNull();
   });
 });

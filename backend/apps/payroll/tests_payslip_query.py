@@ -179,3 +179,157 @@ class PayslipQueryTests(SalaryFixtureMixin, TestCase):
         status = self._client(self.hr_a).post(reverse('salary-transfer-confirm', kwargs={'cycle_pk': self.cycle_a.pk}))
         self.assertEqual(status.status_code, 400)
         self.assertIn('not yet acknowledged', status.data['message'])
+
+
+class DeemedAcknowledgementTests(PayslipQueryTests):
+    """Deemed acknowledgement after the query window (Payroll Settings, off by default): a payslip
+    still Sent with no open query when its own window has closed is acknowledged as 'deemed' —
+    never as the employee — only for payslips sent after the company switched it on. Open
+    queries stay blocked; the transfer stays all-or-nothing; amounts never change."""
+
+    def setUp(self):
+        super().setUp()
+        from apps.payroll.models import PayrollSettings
+        self.settings = PayrollSettings.objects.first() or PayrollSettings.objects.create()
+        self.past = timezone.now() - datetime.timedelta(hours=1)
+
+    def enable(self, since=None):
+        self.settings.deemed_ack_enabled = True
+        self.settings.deemed_ack_from = since or timezone.now() - datetime.timedelta(days=2)
+        self.settings.save()
+
+    def expire(self, *payslips):
+        EmployeePayslip.objects.filter(pk__in=[p.pk for p in payslips]).update(query_deadline=self.past)
+
+    def deem(self, **kw):
+        from apps.payroll.tasks import deem_expired_payslips
+        return deem_expired_payslips(**kw)
+
+    def slip_state(self, p):
+        p.refresh_from_db()
+        return p.status, p.acknowledgement_source
+
+    def audits(self):
+        from apps.accounts.models import AuditLog
+        return AuditLog.objects.filter(action='payslips_deemed_acknowledged')
+
+    def test_off_by_default_and_for_other_companies(self):
+        self.expire(self.p1, self.p2)
+        self.assertEqual(self.deem(), {'mode': 'off'})
+        self.assertEqual(self.slip_state(self.p1), (EmployeePayslip.STATUS_SENT, ''))
+        self.assertFalse(self.audits().exists())
+
+    def test_switching_on_records_the_start_and_is_audited(self):
+        api = self._client(self.hr)
+        before = timezone.now()
+        resp = api.put(reverse('payroll-settings'), {'deemed_ack_enabled': True}, format='json')
+        self.assertEqual(resp.status_code, 200, resp.data)
+        self.settings.refresh_from_db()
+        self.assertTrue(self.settings.deemed_ack_enabled)
+        self.assertGreaterEqual(self.settings.deemed_ack_from, before)
+        first = self.settings.deemed_ack_from
+        api.put(reverse('payroll-settings'), {'deemed_ack_enabled': True}, format='json')   # already on
+        self.settings.refresh_from_db()
+        self.assertEqual(self.settings.deemed_ack_from, first)
+        api.put(reverse('payroll-settings'), {'deemed_ack_from': '2020-01-01T00:00:00Z'}, format='json')  # read-only
+        self.settings.refresh_from_db()
+        self.assertEqual(self.settings.deemed_ack_from, first)
+        from apps.accounts.models import AuditLog
+        self.assertTrue(AuditLog.objects.filter(action='payroll_settings_updated',
+                                                changes__has_key='deemed_ack_enabled').exists())
+
+    def test_expired_unacknowledged_payslips_are_deemed_once_and_audited(self):
+        self.enable()
+        self.expire(self.p1, self.p2)                         # p_hr's window is still open
+        amounts = list(EmployeePayslip.objects.order_by('pk').values_list('gross_earnings', 'net_pay', 'basic'))
+        self.assertEqual(self.deem(), {'deemed': 2})
+        for p in (self.p1, self.p2):
+            self.assertEqual(self.slip_state(p), (EmployeePayslip.STATUS_ACKNOWLEDGED, EmployeePayslip.ACK_SOURCE_DEEMED))
+            self.assertIsNotNone(p.acknowledged_at)
+        self.assertEqual(self.slip_state(self.p_hr), (EmployeePayslip.STATUS_SENT, ''))
+        self.assertEqual(self.slip_state(self.p3), (EmployeePayslip.STATUS_SENT, ''))   # other branch, window open
+        log = self.audits().get()
+        self.assertIsNone(log.user)
+        self.assertEqual(log.object_id, str(self.cycle_a.pk))
+        self.assertEqual(sorted(x['employee_code'] for x in log.changes['payslips']), ['QE1', 'QE2'])
+        self.assertEqual(log.changes['source'], 'deemed')
+        # Running again (or an overlapping run) changes nothing and writes no second entry.
+        self.assertEqual(self.deem(), {'deemed': 0})
+        self.assertEqual(self.audits().count(), 1)
+        self.assertEqual(list(EmployeePayslip.objects.order_by('pk').values_list('gross_earnings', 'net_pay', 'basic')),
+                         amounts)
+
+    def test_manual_acknowledgement_is_kept_as_the_employees(self):
+        self.enable()
+        resp = self._client(self.emp2).post(reverse('payslip-acknowledge', kwargs={'pk': self.p2.pk}))
+        self.assertEqual(resp.status_code, 200, resp.data)
+        self.p2.refresh_from_db()
+        at = self.p2.acknowledged_at
+        self.assertEqual(self.p2.acknowledgement_source, EmployeePayslip.ACK_SOURCE_EMPLOYEE)
+        from apps.accounts.models import AuditLog
+        self.assertTrue(AuditLog.objects.filter(action='payslip_acknowledged', user=self.emp2).exists())
+        self.expire(self.p2)
+        self.deem()
+        self.p2.refresh_from_db()
+        self.assertEqual((self.p2.acknowledgement_source, self.p2.acknowledged_at), (EmployeePayslip.ACK_SOURCE_EMPLOYEE, at))
+        # A payslip already deemed cannot be re-labelled as the employee's.
+        self.expire(self.p1)
+        self.deem()
+        resp = self._client(self.emp1).post(reverse('payslip-acknowledge', kwargs={'pk': self.p1.pk}))
+        self.assertEqual(resp.status_code, 400)
+        self.assertEqual(self.slip_state(self.p1)[1], EmployeePayslip.ACK_SOURCE_DEEMED)
+
+    def test_open_query_is_never_deemed_and_blocks_only_the_transfer(self):
+        self.enable()
+        self._raise(self._client(self.emp1), self.p1)
+        self.expire(self.p1, self.p2, self.p_hr)
+        self.deem()
+        self.assertEqual(self.slip_state(self.p1), (EmployeePayslip.STATUS_QUERIED, ''))
+        self.assertEqual(self.slip_state(self.p2)[0], EmployeePayslip.STATUS_ACKNOWLEDGED)    # handled on its own
+        self.assertEqual(self.slip_state(self.p_hr)[0], EmployeePayslip.STATUS_ACKNOWLEDGED)
+        hr = self._client(self.hr_a)
+        resp = hr.post(reverse('salary-transfer-confirm', kwargs={'cycle_pk': self.cycle_a.pk}))
+        self.assertEqual(resp.status_code, 400)
+        self.assertEqual([(b['employee_code'], b['reason']) for b in resp.data['data']['blocked_payslips']],
+                         [('QE1', 'open_query')])
+        query = PayslipQuery.objects.get(payslip=self.p1)
+        self._resolve(hr, query.pk)
+        self.assertEqual(self.slip_state(self.p1), (EmployeePayslip.STATUS_RESOLVED, ''))
+        status = hr.get(reverse('salary-transfer-status', kwargs={'cycle_pk': self.cycle_a.pk})).data['data']
+        self.assertEqual((status['employee_side_ready'], status['blocked_payslips']), (True, []))
+        resp = hr.post(reverse('salary-transfer-confirm', kwargs={'cycle_pk': self.cycle_a.pk}))
+        self.assertNotIn('not yet acknowledged', str(resp.data.get('message')))   # other existing checks apply
+
+    def test_payslip_resolved_only_when_every_query_is_resolved(self):
+        self._raise(self._client(self.emp1), self.p1)
+        first = PayslipQuery.objects.get(payslip=self.p1)
+        second = PayslipQuery.objects.create(payslip=self.p1, raised_by=self.emp1, description='HRA too.')
+        hr = self._client(self.hr_a)
+        self._resolve(hr, first.pk)
+        self.assertEqual(self.slip_state(self.p1)[0], EmployeePayslip.STATUS_QUERIED)
+        self._resolve(hr, second.pk)
+        self.assertEqual(self.slip_state(self.p1)[0], EmployeePayslip.STATUS_RESOLVED)
+        self.assertEqual(PayslipQuery.objects.filter(payslip=self.p1).count(), 2)        # history kept
+
+    def test_payslips_sent_before_the_switch_are_never_changed(self):
+        self.enable(since=timezone.now())                     # switched on now; payslips sent earlier
+        EmployeePayslip.objects.filter(pk__in=[self.p1.pk, self.p2.pk]).update(
+            sent_at=timezone.now() - datetime.timedelta(days=3), query_deadline=self.past)
+        self.assertEqual(self.deem(), {'deemed': 0})
+        self.assertEqual(self.slip_state(self.p1), (EmployeePayslip.STATUS_SENT, ''))
+
+    def test_only_open_query_window_cycles(self):
+        self.enable()
+        self.expire(self.p1)
+        for status in (PayrollCycle.STATUS_PAID, PayrollCycle.STATUS_CANCELLED, PayrollCycle.STATUS_PAYSLIPS_GENERATED):
+            PayrollCycle.objects.filter(pk=self.cycle_a.pk).update(status=status)
+            self.assertEqual(self.deem(), {'deemed': 0}, status)
+        self.assertEqual(self.slip_state(self.p1), (EmployeePayslip.STATUS_SENT, ''))
+
+    def test_transfer_screen_applies_it_without_waiting(self):
+        self.enable()
+        self.expire(self.p1, self.p2, self.p_hr)
+        status = self._client(self.hr_a).get(reverse('salary-transfer-status', kwargs={'cycle_pk': self.cycle_a.pk}))
+        self.assertTrue(status.data['data']['employee_side_ready'])
+        self.assertEqual(self.slip_state(self.p1), (EmployeePayslip.STATUS_ACKNOWLEDGED, EmployeePayslip.ACK_SOURCE_DEEMED))
+        self.assertEqual(self.slip_state(self.p3), (EmployeePayslip.STATUS_SENT, ''))   # other cycle untouched

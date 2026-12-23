@@ -254,6 +254,22 @@ export default function PayrollConfigPage() {
                       className="w-full rounded-lg border border-[var(--outline-v)] text-sm px-3 py-2 text-[var(--on-bg)] focus:outline-none focus:ring-2 focus:ring-[var(--primary-c)]"
                     />
                   </div>
+                  <div style={{ gridColumn: "1 / -1" }}>
+                    <label className="flex items-center gap-2 text-[13px] font-semibold" style={{ color: "var(--on-bg)" }}>
+                      <input type="checkbox" checked={!!draft.deemed_ack_enabled}
+                        onChange={e => set("deemed_ack_enabled", e.target.checked)} />
+                      Treat payslips as accepted when the query window closes
+                    </label>
+                    <div className="text-[11px] mt-1" style={{ color: "var(--outline)" }}>
+                      Off by default. When on, a payslip that is not acknowledged and has no open query when its query
+                      window closes is marked &quot;Acknowledged (deemed)&quot; by the system, so the salary transfer is not held
+                      up. Payslips with an open query stay blocked until HR resolves every query. Applies only to payslips
+                      sent after it is switched on
+                      {draft.deemed_ack_enabled && draft.deemed_ack_from
+                        ? ` (on since ${new Date(draft.deemed_ack_from).toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short" })})`
+                        : ""}.
+                    </div>
+                  </div>
                 </div>
               </div>
 
