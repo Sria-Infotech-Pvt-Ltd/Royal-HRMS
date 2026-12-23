@@ -1,10 +1,10 @@
 "use client";
 
-// Change Password, from Employees > Actions (directory row and employee record) and from Organization > Admin Changed Employee
+// Change Password, from Employees > Actions (directory row and employee record) and from Organization > Changed
 // Passwords. The administrator types the employee's new password twice (Show / Hide on each); name, employee ID and registered e-mail
 // are shown read-only. No old password, OTP, link or temporary password: the new one works at once and is not changed at the
 // next sign-in. The server applies the password rules and answers with its own message, shown as it is.
-// After a success the password is shown with Copy Password (NewPasswordReveal). With `isSimple` (Admin Changed Employee Passwords)
+// After a success the password is shown with Copy Password (NewPasswordReveal). With `isSimple` (Changed Passwords)
 // the form is only the name, the ID and the two fields, and the caller closes the dialog and shows the result in its own table.
 
 import { useState } from "react";

@@ -10,6 +10,7 @@ from django.db import transaction
 from django.db.models import Count, Q
 from django.utils import timezone
 
+from core.employee_order import employee_id_order
 from apps.auto_attendance.models import AutoDeviceRegistry, EmployeeAutoEligibility
 from core.person_photos import photo_urls_for
 from apps.auto_attendance.services import admin_ops, audit, device_lifecycle, enrollment_email, enrollment_summary, geofence, phone_code_requests
@@ -72,7 +73,7 @@ def all_employee_queryset(admin, search: str = '', status: str = ''):
 
 
 def _scoped_employees(queryset, search: str, status: str):
-    queryset = queryset.select_related('branch_fk').order_by('full_name', 'pk')
+    queryset = queryset.select_related('branch_fk').order_by(*employee_id_order(), 'pk')
     search = search.strip()[:100]
     if search:
         queryset = queryset.filter(Q(full_name__icontains=search) | Q(employee_id__icontains=search))

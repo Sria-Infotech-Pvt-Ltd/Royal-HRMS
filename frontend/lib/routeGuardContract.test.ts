@@ -44,7 +44,7 @@ describe("route guard vs menu", () => {
   });
 });
 
-describe("Admin Changed Employee Passwords route", () => {
+describe("Changed Passwords route", () => {
   it("opens only with both account-administrator permissions, the same rule as its APIs", () => {
     expect(ROUTE_PERMISSIONS["/dashboard/password-management"]).toEqual({ all: ["employees.reset_password", "employees.edit"] });
   });

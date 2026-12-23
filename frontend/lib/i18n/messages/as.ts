@@ -8902,7 +8902,7 @@ export const ASSAMESE: Readonly<Record<string, string>> = {
   "The employee can sign in with this password at once, on web and mobile, and is signed out everywhere else. They are emailed that an administrator changed their password; the password itself is never emailed.": "কৰ্মচাৰীয়ে এই পাছৱৰ্ডেৰে লগে লগে ৱেব আৰু ম'বাইলত ছাইন ইন কৰিব পাৰে, আৰু আন সকলোতে ছাইন আউট হয়। এজন প্ৰশাসকে পাছৱৰ্ড সলনি কৰা বুলি তেওঁলোকক ইমেইল কৰা হয়; পাছৱৰ্ডটো কেতিয়াও ইমেইল কৰা নহয়।",
   "Employee password changed successfully. The employee can now log in using the new password.": "কৰ্মচাৰীৰ পাছৱৰ্ড সফলতাৰে সলনি কৰা হ'ল। কৰ্মচাৰীয়ে এতিয়া নতুন পাছৱৰ্ডেৰে লগ ইন কৰিব পাৰে।",
   "Employee password changed successfully. The account is disabled, so the employee can log in only after an administrator enables it.": "কৰ্মচাৰীৰ পাছৱৰ্ড সফলতাৰে সলনি কৰা হ'ল। একাউণ্টটো নিষ্ক্ৰিয়, সেয়েহে এজন প্ৰশাসকে সক্ৰিয় কৰাৰ পিছতহে কৰ্মচাৰীয়ে লগ ইন কৰিব পাৰিব।",
-  // Organization > Admin Changed Employee Passwords
+  // Organization > Changed Passwords
   "Copy Password": "পাছৱৰ্ড কপি কৰক",
   "Branch / Company Code": "শাখা / কোম্পানীৰ ক’ড",
   "All company codes": "সকলো কোম্পানীৰ ক’ড",
@@ -8915,8 +8915,8 @@ export const ASSAMESE: Readonly<Record<string, string>> = {
   "password changes": "পাছৱৰ্ড সলনি",
   "Passwords": "পাছৱৰ্ড",
   "New Password": "নতুন পাছৱৰ্ড",
-  "Admin Changed Employee Passwords": "এডমিনে সলনি কৰা কৰ্মচাৰীৰ পাছৱৰ্ড",
-  "Admin Changed Employee": "এডমিনে সলনি কৰা কৰ্মচাৰীৰ",
+  "Changed Passwords": "সলনি কৰা পাছৱৰ্ড",
+  "Changed": "সলনি কৰা",
   "No administrator has changed an employee's password yet.": "এতিয়ালৈকে কোনো এডমিনে কোনো কৰ্মচাৰীৰ পাছৱৰ্ড সলনি কৰা নাই।",
   "Not retrievable": "পুনৰ উদ্ধাৰ কৰিব নোৱাৰি",
   "Until you refresh or sign out": "ৰিফ্ৰেছ বা ছাইন আউট নকৰালৈকে",
@@ -8928,7 +8928,7 @@ export const ASSAMESE: Readonly<Record<string, string>> = {
   "Search by employee name or ID": "কৰ্মচাৰীৰ নাম বা ID ৰে সন্ধান কৰক",
   "You do not have permission to view employee passwords.": "কৰ্মচাৰীৰ পাছৱৰ্ড চোৱাৰ অনুমতি আপোনাৰ নাই।",
   "You cannot change your own password here.": "আপুনি ইয়াত নিজৰ পাছৱৰ্ড সলনি কৰিব নোৱাৰে।",
-  "Give it to the employee in person or by phone. After you close this window, you can still see it under Admin Changed Employee Passwords until you refresh the page or sign out.": "ইয়াক কৰ্মচাৰীক পোনপটীয়াকৈ বা ফোনত জনাওক। এই উইণ্ড’ বন্ধ কৰাৰ পিছতো পৃষ্ঠা ৰিফ্ৰেছ বা ছাইন আউট নকৰালৈকে এডমিনে সলনি কৰা কৰ্মচাৰীৰ পাছৱৰ্ড পৃষ্ঠাত ইয়াক চাব পাৰিব।",
+  "Give it to the employee in person or by phone. After you close this window, you can still see it under Changed Passwords until you refresh the page or sign out.": "ইয়াক কৰ্মচাৰীক পোনপটীয়াকৈ বা ফোনত জনাওক। এই উইণ্ড’ বন্ধ কৰাৰ পিছতো পৃষ্ঠা ৰিফ্ৰেছ বা ছাইন আউট নকৰালৈকে সলনি কৰা পাছৱৰ্ড পৃষ্ঠাত ইয়াক চাব পাৰিব।",
   "Reject & Send Email": "প্ৰত্যাখ্যান কৰক আৰু ইমেইল পঠিয়াওক",
   "Whole appraisal": "সম্পূৰ্ণ কৰ্মদক্ষতা মূল্যায়ন",
   "The file is larger than 5 MB.": "ফাইলটো 5 MBতকৈ ডাঙৰ।",

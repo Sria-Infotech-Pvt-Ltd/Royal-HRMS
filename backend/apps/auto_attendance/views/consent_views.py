@@ -2,6 +2,7 @@
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.views import APIView
 
+from core.employee_order import employee_id_order
 from apps.auto_attendance import serializers
 from apps.auto_attendance.models import EmployeeAutoEligibility
 from apps.auto_attendance.services import consent, retention
@@ -46,7 +47,7 @@ class AdminConsentView(AdminAPIView):
         branch_id = scope_branch_id(request.user)
         if branch_id is not None:
             rows = rows.filter(monitoring_branch_id=branch_id)
-        page, paginator = paginate(rows.order_by('employee__full_name'), request)
+        page, paginator = paginate(rows.order_by(*employee_id_order('employee')), request)
         data = [
             {'employeeId': str(row.employee_id), 'name': row.employee.full_name, 'branchId': row.monitoring_branch_id,
              'state': consent.state_of(consent.latest(row.employee))}

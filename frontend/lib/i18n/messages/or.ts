@@ -8902,7 +8902,7 @@ export const ODIA: Readonly<Record<string, string>> = {
   "The employee can sign in with this password at once, on web and mobile, and is signed out everywhere else. They are emailed that an administrator changed their password; the password itself is never emailed.": "କର୍ମଚାରୀ ଏହି ପାସୱାର୍ଡରେ ତୁରନ୍ତ ୱେବ୍ ଓ ମୋବାଇଲରେ ସାଇନ୍ ଇନ୍ କରିପାରିବେ, ଏବଂ ଅନ୍ୟ ସବୁଠାରୁ ସାଇନ୍ ଆଉଟ୍ ହୁଅନ୍ତି। ଜଣେ ପ୍ରଶାସକ ପାସୱାର୍ଡ ବଦଳାଇଛନ୍ତି ବୋଲି ତାଙ୍କୁ ଇମେଲ୍ କରାଯାଏ; ପାସୱାର୍ଡଟି କେବେ ବି ଇମେଲ୍ କରାଯାଏ ନାହିଁ।",
   "Employee password changed successfully. The employee can now log in using the new password.": "କର୍ମଚାରୀଙ୍କ ପାସୱାର୍ଡ ସଫଳତାର ସହ ବଦଳାଗଲା। କର୍ମଚାରୀ ଏବେ ନୂଆ ପାସୱାର୍ଡରେ ଲଗ୍ ଇନ୍ କରିପାରିବେ।",
   "Employee password changed successfully. The account is disabled, so the employee can log in only after an administrator enables it.": "କର୍ମଚାରୀଙ୍କ ପାସୱାର୍ଡ ସଫଳତାର ସହ ବଦଳାଗଲା। ଆକାଉଣ୍ଟ ନିଷ୍କ୍ରିୟ, ତେଣୁ ଜଣେ ପ୍ରଶାସକ ସକ୍ରିୟ କରିବା ପରେ ହିଁ କର୍ମଚାରୀ ଲଗ୍ ଇନ୍ କରିପାରିବେ।",
-  // Organization > Admin Changed Employee Passwords
+  // Organization > Changed Passwords
   "Copy Password": "ପାସୱାର୍ଡ କପି କରନ୍ତୁ",
   "Branch / Company Code": "ଶାଖା / କମ୍ପାନୀ କୋଡ୍",
   "All company codes": "ସମସ୍ତ କମ୍ପାନୀ କୋଡ୍",
@@ -8915,8 +8915,8 @@ export const ODIA: Readonly<Record<string, string>> = {
   "password changes": "ପାସୱାର୍ଡ ପରିବର୍ତ୍ତନ",
   "Passwords": "ପାସୱାର୍ଡ",
   "New Password": "ନୂଆ ପାସୱାର୍ଡ",
-  "Admin Changed Employee Passwords": "ଆଡମିନ୍ ବଦଳାଇଥିବା କର୍ମଚାରୀ ପାସୱାର୍ଡ",
-  "Admin Changed Employee": "ଆଡମିନ୍ ବଦଳାଇଥିବା କର୍ମଚାରୀ",
+  "Changed Passwords": "ବଦଳାଯାଇଥିବା ପାସୱାର୍ଡ",
+  "Changed": "ବଦଳାଯାଇଥିବା",
   "No administrator has changed an employee's password yet.": "ଏପର୍ଯ୍ୟନ୍ତ କୌଣସି ଆଡମିନ୍ କୌଣସି କର୍ମଚାରୀଙ୍କ ପାସୱାର୍ଡ ବଦଳାଇ ନାହାଁନ୍ତି।",
   "Not retrievable": "ପୁନଃ ପ୍ରାପ୍ତ କରାଯାଇପାରିବ ନାହିଁ",
   "Until you refresh or sign out": "ରିଫ୍ରେସ୍ କିମ୍ବା ସାଇନ୍ ଆଉଟ୍ କରିବା ପର୍ଯ୍ୟନ୍ତ",
@@ -8928,7 +8928,7 @@ export const ODIA: Readonly<Record<string, string>> = {
   "Search by employee name or ID": "କର୍ମଚାରୀଙ୍କ ନାମ କିମ୍ବା ID ଦ୍ୱାରା ଖୋଜନ୍ତୁ",
   "You do not have permission to view employee passwords.": "କର୍ମଚାରୀ ପାସୱାର୍ଡ ଦେଖିବାକୁ ଆପଣଙ୍କର ଅନୁମତି ନାହିଁ।",
   "You cannot change your own password here.": "ଆପଣ ଏଠାରେ ନିଜର ପାସୱାର୍ଡ ବଦଳାଇପାରିବେ ନାହିଁ।",
-  "Give it to the employee in person or by phone. After you close this window, you can still see it under Admin Changed Employee Passwords until you refresh the page or sign out.": "ଏହାକୁ କର୍ମଚାରୀଙ୍କୁ ସିଧାସଳଖ ବା ଫୋନରେ ଜଣାନ୍ତୁ। ଏହି ୱିଣ୍ଡୋ ବନ୍ଦ କରିବା ପରେ ମଧ୍ୟ ପୃଷ୍ଠା ରିଫ୍ରେସ୍ କିମ୍ବା ସାଇନ୍ ଆଉଟ୍ କରିବା ପର୍ଯ୍ୟନ୍ତ ଆଡମିନ୍ ବଦଳାଇଥିବା କର୍ମଚାରୀ ପାସୱାର୍ଡ ପୃଷ୍ଠାରେ ଏହାକୁ ଦେଖିପାରିବେ।",
+  "Give it to the employee in person or by phone. After you close this window, you can still see it under Changed Passwords until you refresh the page or sign out.": "ଏହାକୁ କର୍ମଚାରୀଙ୍କୁ ସିଧାସଳଖ ବା ଫୋନରେ ଜଣାନ୍ତୁ। ଏହି ୱିଣ୍ଡୋ ବନ୍ଦ କରିବା ପରେ ମଧ୍ୟ ପୃଷ୍ଠା ରିଫ୍ରେସ୍ କିମ୍ବା ସାଇନ୍ ଆଉଟ୍ କରିବା ପର୍ଯ୍ୟନ୍ତ ବଦଳାଯାଇଥିବା ପାସୱାର୍ଡ ପୃଷ୍ଠାରେ ଏହାକୁ ଦେଖିପାରିବେ।",
   "Reject & Send Email": "ପ୍ରତ୍ୟାଖ୍ୟାନ କରି ଇମେଲ୍ ପଠାନ୍ତୁ",
   "Whole appraisal": "ସମଗ୍ର କାର୍ଯ୍ୟଦକ୍ଷତା ସମୀକ୍ଷା",
   "The file is larger than 5 MB.": "ଫାଇଲଟି 5 MB ରୁ ବଡ଼।",

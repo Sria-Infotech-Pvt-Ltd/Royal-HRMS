@@ -18,6 +18,7 @@ from rest_framework import serializers
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.views import APIView
 
+from core.employee_order import employee_id_order
 from core.access import can_manage_team
 from core.pagination import paginate, paginated_data
 from core.permissions import has_perm as _has_perm
@@ -128,7 +129,7 @@ class SalarySetupListView(APIView):
                 | Q(department__icontains=search) | Q(branch__icontains=search)
             )
 
-        page_obj, paginator = paginate(rows.order_by('full_name'), request, strict_pages=True)
+        page_obj, paginator = paginate(rows.order_by(*employee_id_order()), request, strict_pages=True)
         page_employees = list(page_obj.object_list)
         configs = {}
         for config in (

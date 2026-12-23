@@ -126,12 +126,12 @@ export default function DashboardShell({
   // workspace's own tabs there, so listing them in the search would bring back what the bar leaves out.
   const searchItems = isEssPage ? topBar.flatMap(entry => (entry.kind === "link" ? [entry.item] : entry.items)) : navItems;
   // The left rail (tablet width and up) lists the pages this person may open, grouped into icon sections. On the workspace it
-  // leaves out what the workspace's own tabs offer (as the old top bar did). HR and team managers get no Home section: the
+  // leaves out what the workspace's own tabs offer (as the old top bar did). Only a superuser gets a Home section: for HR the
   // logo opens their own dashboard (and a manager's profile menu links it).
   // A single pass over a few dozen pages: cheap enough to recompute each render (navItems itself is rebuilt every render).
-  const railItems = railItemsWithRoleHomes(navItems, { hasHrDashboard, isTeamManager, isSuperuser });
+  const railItems = railItemsWithRoleHomes(navItems, { isSuperuser });
   const canDecideExits = isSuperuser || (navSession.permissions ?? []).includes("separation.approve");
-  // An ordinary employee gets the short workspace rail on every page (Home and Me), not Org / Time / Pay only when they leave the workspace.
+  // An ordinary employee gets the short workspace rail on every page (Me), not Org / Time / Pay only when they leave the workspace.
   const usesShortRail = isEssPage || isOrdinaryEmployee(navSession.permissions ?? [], { isSuperuser, isTeamManager, hasHrDashboard });
   const rail = railGroups(usesShortRail ? workspaceRailItems(railItems) : railItems, { canDecideExits });
 

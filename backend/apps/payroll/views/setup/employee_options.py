@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from rest_framework import serializers
 
+from core.employee_order import employee_id_order
 from apps.accounts.models import User
 from apps.payroll.views.setup.shared import SetupView, page_of
 
@@ -18,8 +19,8 @@ class EmployeeOptionSerializer(serializers.ModelSerializer):
 
 class EmployeeOptionsView(SetupView):
     def get(self, request):
-        people = User.objects.filter(is_active=True).exclude(employee_id='').order_by('employee_id')
+        people = User.objects.filter(is_active=True).exclude(employee_id='')
         search = (request.query_params.get('q') or '').strip()
         if search:
             people = people.filter(employee_id__icontains=search) | people.filter(full_name__icontains=search)
-        return page_of(request, people.order_by('employee_id'), EmployeeOptionSerializer, 'Employees retrieved.')
+        return page_of(request, people.order_by(*employee_id_order()), EmployeeOptionSerializer, 'Employees retrieved.')

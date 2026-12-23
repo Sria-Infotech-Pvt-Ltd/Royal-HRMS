@@ -3,6 +3,7 @@ from datetime import date
 
 from django.db import transaction
 
+from core.employee_order import employee_id_order
 from apps.attendance.models import AttendanceFaceVerificationRules, AttendanceSettings
 from apps.auto_attendance.models import AutoAttendanceSettings, AutoOfficialLink, EmployeeAutoEligibility
 from apps.auto_attendance.services import audit, eligibility, live_guards
@@ -58,7 +59,7 @@ def set_live_mode(admin, employee, *, mode: str, reason: str, ip_address=None) -
 
 def pilot_queryset(branch_id=None):
     queryset = EmployeeAutoEligibility.objects.filter(effective_to__isnull=True, is_enabled=True, mode=EmployeeAutoEligibility.MODE_LIVE)
-    queryset = queryset.select_related('employee').order_by('employee__full_name')
+    queryset = queryset.select_related('employee').order_by(*employee_id_order('employee'))
     return queryset.filter(monitoring_branch_id=branch_id) if branch_id is not None else queryset
 
 
@@ -90,7 +91,7 @@ def held_queryset(branch_id=None, today=None):
         AutoDailySummary.objects
         .filter(employee_id__in=live_ids, working_date__lt=today or timezone.localdate(), first_verified_in_at__isnull=False)
         .exclude(Exists(has_record))
-        .select_related('employee').order_by('-working_date', 'employee__full_name')
+        .select_related('employee').order_by('-working_date', *employee_id_order('employee'))
     )
     return queryset.filter(branch_id=branch_id) if branch_id is not None else queryset
 
@@ -106,7 +107,7 @@ def written_queryset(start: date, end: date, branch_id=None):
     if end < start or (end - start).days > 92:
         raise AutoApiError('INVALID_RANGE', 'Choose a range of at most 92 days.', 400)
     queryset = AutoOfficialLink.objects.filter(working_date__gte=start, working_date__lte=end).select_related('punch', 'employee')
-    queryset = queryset.order_by('-working_date', 'employee__full_name', 'punch_type')
+    queryset = queryset.order_by('-working_date', *employee_id_order('employee'), 'punch_type')
     return queryset.filter(punch__branch_id=branch_id) if branch_id is not None else queryset
 
 

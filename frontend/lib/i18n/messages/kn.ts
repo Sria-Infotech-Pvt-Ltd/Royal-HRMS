@@ -8902,7 +8902,7 @@ export const KANNADA: Readonly<Record<string, string>> = {
   "The employee can sign in with this password at once, on web and mobile, and is signed out everywhere else. They are emailed that an administrator changed their password; the password itself is never emailed.": "ಉದ್ಯೋಗಿ ಈ ಪಾಸ್‌ವರ್ಡ್‌ನಿಂದ ತಕ್ಷಣ ವೆಬ್ ಮತ್ತು ಮೊಬೈಲ್‌ನಲ್ಲಿ ಸೈನ್ ಇನ್ ಮಾಡಬಹುದು, ಮತ್ತು ಬೇರೆಲ್ಲೆಡೆಯಿಂದ ಸೈನ್ ಔಟ್ ಆಗುತ್ತಾರೆ. ನಿರ್ವಾಹಕರು ಅವರ ಪಾಸ್‌ವರ್ಡ್ ಬದಲಾಯಿಸಿದ್ದಾರೆ ಎಂದು ಅವರಿಗೆ ಇಮೇಲ್ ಮಾಡಲಾಗುತ್ತದೆ; ಪಾಸ್‌ವರ್ಡ್ ಅನ್ನು ಎಂದಿಗೂ ಇಮೇಲ್ ಮಾಡಲಾಗುವುದಿಲ್ಲ.",
   "Employee password changed successfully. The employee can now log in using the new password.": "ಉದ್ಯೋಗಿಯ ಪಾಸ್‌ವರ್ಡ್ ಯಶಸ್ವಿಯಾಗಿ ಬದಲಾಯಿಸಲಾಗಿದೆ. ಉದ್ಯೋಗಿ ಈಗ ಹೊಸ ಪಾಸ್‌ವರ್ಡ್ ಬಳಸಿ ಲಾಗ್ ಇನ್ ಮಾಡಬಹುದು.",
   "Employee password changed successfully. The account is disabled, so the employee can log in only after an administrator enables it.": "ಉದ್ಯೋಗಿಯ ಪಾಸ್‌ವರ್ಡ್ ಯಶಸ್ವಿಯಾಗಿ ಬದಲಾಯಿಸಲಾಗಿದೆ. ಖಾತೆ ನಿಷ್ಕ್ರಿಯವಾಗಿದೆ, ಆದ್ದರಿಂದ ನಿರ್ವಾಹಕರು ಅದನ್ನು ಸಕ್ರಿಯಗೊಳಿಸಿದ ನಂತರವೇ ಉದ್ಯೋಗಿ ಲಾಗ್ ಇನ್ ಮಾಡಬಹುದು.",
-  // Organization > Admin Changed Employee Passwords
+  // Organization > Changed Passwords
   "Copy Password": "ಪಾಸ್‌ವರ್ಡ್ ನಕಲಿಸಿ",
   "Branch / Company Code": "ಶಾಖೆ / ಕಂಪನಿ ಕೋಡ್",
   "All company codes": "ಎಲ್ಲಾ ಕಂಪನಿ ಕೋಡ್‌ಗಳು",
@@ -8915,8 +8915,8 @@ export const KANNADA: Readonly<Record<string, string>> = {
   "password changes": "ಪಾಸ್‌ವರ್ಡ್ ಬದಲಾವಣೆಗಳು",
   "Passwords": "ಪಾಸ್‌ವರ್ಡ್‌ಗಳು",
   "New Password": "ಹೊಸ ಪಾಸ್‌ವರ್ಡ್",
-  "Admin Changed Employee Passwords": "ಅಡ್ಮಿನ್ ಬದಲಾಯಿಸಿದ ಉದ್ಯೋಗಿ ಪಾಸ್‌ವರ್ಡ್‌ಗಳು",
-  "Admin Changed Employee": "ಅಡ್ಮಿನ್ ಬದಲಾಯಿಸಿದ ಉದ್ಯೋಗಿ",
+  "Changed Passwords": "ಬದಲಾಯಿಸಿದ ಪಾಸ್‌ವರ್ಡ್‌ಗಳು",
+  "Changed": "ಬದಲಾಯಿಸಿದ",
   "No administrator has changed an employee's password yet.": "ಇದುವರೆಗೆ ಯಾವುದೇ ಅಡ್ಮಿನ್ ಉದ್ಯೋಗಿಯ ಪಾಸ್‌ವರ್ಡ್ ಬದಲಾಯಿಸಿಲ್ಲ.",
   "Not retrievable": "ಮರಳಿ ಪಡೆಯಲು ಸಾಧ್ಯವಿಲ್ಲ",
   "Until you refresh or sign out": "ರಿಫ್ರೆಶ್ ಅಥವಾ ಸೈನ್ ಔಟ್ ಮಾಡುವವರೆಗೆ",
@@ -8928,7 +8928,7 @@ export const KANNADA: Readonly<Record<string, string>> = {
   "Search by employee name or ID": "ಉದ್ಯೋಗಿ ಹೆಸರು ಅಥವಾ ಐಡಿ ಮೂಲಕ ಹುಡುಕಿ",
   "You do not have permission to view employee passwords.": "ಉದ್ಯೋಗಿ ಪಾಸ್‌ವರ್ಡ್‌ಗಳನ್ನು ವೀಕ್ಷಿಸಲು ನಿಮಗೆ ಅನುಮತಿ ಇಲ್ಲ.",
   "You cannot change your own password here.": "ನಿಮ್ಮ ಸ್ವಂತ ಪಾಸ್‌ವರ್ಡ್ ಅನ್ನು ಇಲ್ಲಿ ಬದಲಾಯಿಸಲು ಸಾಧ್ಯವಿಲ್ಲ.",
-  "Give it to the employee in person or by phone. After you close this window, you can still see it under Admin Changed Employee Passwords until you refresh the page or sign out.": "ಇದನ್ನು ಉದ್ಯೋಗಿಗೆ ನೇರವಾಗಿ ಅಥವಾ ಫೋನ್ ಮೂಲಕ ತಿಳಿಸಿ. ಈ ವಿಂಡೋ ಮುಚ್ಚಿದ ನಂತರವೂ ಪುಟವನ್ನು ರಿಫ್ರೆಶ್ ಅಥವಾ ಸೈನ್ ಔಟ್ ಮಾಡುವವರೆಗೆ ಅಡ್ಮಿನ್ ಬದಲಾಯಿಸಿದ ಉದ್ಯೋಗಿ ಪಾಸ್‌ವರ್ಡ್‌ಗಳು ಪುಟದಲ್ಲಿ ಇದನ್ನು ನೋಡಬಹುದು.",
+  "Give it to the employee in person or by phone. After you close this window, you can still see it under Changed Passwords until you refresh the page or sign out.": "ಇದನ್ನು ಉದ್ಯೋಗಿಗೆ ನೇರವಾಗಿ ಅಥವಾ ಫೋನ್ ಮೂಲಕ ತಿಳಿಸಿ. ಈ ವಿಂಡೋ ಮುಚ್ಚಿದ ನಂತರವೂ ಪುಟವನ್ನು ರಿಫ್ರೆಶ್ ಅಥವಾ ಸೈನ್ ಔಟ್ ಮಾಡುವವರೆಗೆ ಬದಲಾಯಿಸಿದ ಪಾಸ್‌ವರ್ಡ್‌ಗಳು ಪುಟದಲ್ಲಿ ಇದನ್ನು ನೋಡಬಹುದು.",
   "Reject & Send Email": "ತಿರಸ್ಕರಿಸಿ ಮತ್ತು ಇಮೇಲ್ ಕಳುಹಿಸಿ",
   "Whole appraisal": "ಸಂಪೂರ್ಣ ಮೌಲ್ಯಮಾಪನ",
   "The file is larger than 5 MB.": "ಫೈಲ್ 5 MB ಗಿಂತ ದೊಡ್ಡದಾಗಿದೆ.",

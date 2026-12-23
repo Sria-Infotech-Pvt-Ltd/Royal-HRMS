@@ -1,6 +1,7 @@
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.views import APIView
 
+from core.employee_order import employee_id_order
 from core.pagination import paginate, paginated_data
 from core.permissions import has_perm as _has_perm
 from core.responses import error, success
@@ -37,7 +38,7 @@ class HRReviewQueueView(APIView):
             ensure_launched(cycle)
         params = request.query_params
         reviews = (filtered_reviews(request.user, params).select_related(*ROW_RELATIONS)
-                   .order_by('employee__full_name', '-cycle__period_start'))
+                   .order_by(*employee_id_order('employee'), '-cycle__period_start'))
         page, paginator = paginate(reviews, request, default_page_size=20)
         return success('HR review queue retrieved.', {
             'cycles': _cycle_choices(),

@@ -1,3 +1,4 @@
+from core.employee_order import employee_id_order
 from core.access import can_manage_team
 import logging
 import uuid as _uuid_mod
@@ -42,7 +43,7 @@ class EmployeeSalaryConfigListView(APIView):
 
         configs = EmployeeSalaryConfig.objects.filter(is_active=True).select_related(
             'employee', 'salary_structure',
-        ).order_by('employee__full_name')
+        ).order_by(*employee_id_order('employee'))
 
         # Matches the scoping already applied to the /employees/ list
         # (EmployeeListCreateView.get()), which this list is zipped against on

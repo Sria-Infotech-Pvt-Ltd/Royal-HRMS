@@ -35,7 +35,7 @@ export interface AdminChangePasswordDetails {
 export interface AdminChangePasswordResult {
   email_sent: boolean;
   account_access: AccountAccess;
-  /** The history row of this change, as listed on Organization > Admin Changed Employee Passwords. */
+  /** The history row of this change, as listed on Organization > Changed Passwords. */
   change_id: string;
 }
 

@@ -1,4 +1,4 @@
-// Organization > Admin Changed Employee Passwords (backend apps/accounts/views_password_management.py). No password appears
+// Organization > Changed Passwords (backend apps/accounts/views_password_management.py). No password appears
 // in any of these shapes: the server keeps none.
 
 /** One employee whose password an administrator has changed, with the latest such change. */

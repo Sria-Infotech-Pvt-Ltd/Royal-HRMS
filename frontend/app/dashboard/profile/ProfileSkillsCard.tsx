@@ -1,8 +1,7 @@
 "use client";
 
-// My Profile → Skills & Certificates: the employee's skills (primary ones are set by HR on the employee record). With the
-// profile self-edit permission they add skills one by one, each with its certificate if they have one, and remove them;
-// without it the list is read-only and HR keeps it up to date, as for the rest of the profile. The server checks both.
+// My Profile → Skills & Certificates: the employee adds skills one by one, each with its certificate if they have one, and
+// removes them. No approval or permission is needed for one's own skills. Primary or secondary is chosen on the employee record.
 
 import { useRef, useState, type FormEvent } from "react";
 import { useT } from "@/hooks/useI18n";
@@ -10,12 +9,7 @@ import { useMySkills } from "@/hooks/useMySkills";
 import { confirmDialog } from "@/components/DialogProvider";
 import { DOC_ACCEPT, fmtBytes } from "./_profileClientData";
 
-interface Props {
-  /** employees.edit_own_profile: the same switch that lets someone edit the rest of their own profile. */
-  canEdit: boolean;
-}
-
-export default function ProfileSkillsCard({ canEdit }: Props) {
+export default function ProfileSkillsCard() {
   const t = useT();
   const { skills, loading, error, isAdding, addError, add, removingId, removeError, remove } = useMySkills();
   const [skillName, setSkillName] = useState("");
@@ -44,12 +38,6 @@ export default function ProfileSkillsCard({ canEdit }: Props) {
         <span className="card-title"><i className="ti ti-certificate" />{t("Skills & Certificates")}</span>
       </div>
       <div className="card-body">
-        {!canEdit && (
-          <p style={{ fontSize: 13, color: "var(--on-variant)", margin: 0 }}>
-            {t("Your skills are kept on your employee record by HR. Ask HR to add or change them.")}
-          </p>
-        )}
-        {canEdit && <>
         <form onSubmit={handleAdd} style={{ display: "flex", flexWrap: "wrap", gap: 10, alignItems: "flex-end" }}>
           <div className="field-group" style={{ flex: "1 1 220px", margin: 0 }}>
             <label className="field-label" htmlFor="profile-skill-name">{t("Skill name")}</label>
@@ -71,7 +59,6 @@ export default function ProfileSkillsCard({ canEdit }: Props) {
           </button>
         </form>
         <div style={{ fontSize: 11, color: "var(--on-variant)", marginTop: 6 }}>{t("PDF, JPG or PNG, up to 5 MB.")}</div>
-        </>}
 
         {[addError, removeError, error].filter(Boolean).map(message => (
           <div key={message} className="alert alert-error" role="alert" style={{ marginTop: 10 }}>
@@ -82,7 +69,7 @@ export default function ProfileSkillsCard({ canEdit }: Props) {
         <div style={{ marginTop: 14, borderTop: "1px solid var(--bg-high)" }}>
           {!loading && skills.length === 0 && (
             <p style={{ fontSize: 13, color: "var(--on-variant)", margin: "12px 0 0" }}>
-              {canEdit ? t("No skills added yet. Add them one by one, each with its certificate if you have one.") : t("No skills recorded yet.")}
+              {t("No skills added yet. Add them one by one, each with its certificate if you have one.")}
             </p>
           )}
           {skills.map(skill => (
@@ -104,14 +91,12 @@ export default function ProfileSkillsCard({ canEdit }: Props) {
                   <i className="ti ti-eye" />
                 </a>
               )}
-              {canEdit && (
-                <button
-                  type="button" className="btn btn-ghost btn-sm" disabled={removingId === skill.id}
-                  title={t("Remove")} aria-label={t("Remove")} onClick={() => handleRemove(skill.id, skill.skill_name)} suppressHydrationWarning
-                >
-                  <i className={`ti ${removingId === skill.id ? "ti-loader-2 spin" : "ti-trash"}`} />
-                </button>
-              )}
+              <button
+                type="button" className="btn btn-ghost btn-sm" disabled={removingId === skill.id}
+                title={t("Remove")} aria-label={t("Remove")} onClick={() => handleRemove(skill.id, skill.skill_name)} suppressHydrationWarning
+              >
+                <i className={`ti ${removingId === skill.id ? "ti-loader-2 spin" : "ti-trash"}`} />
+              </button>
             </div>
           ))}
         </div>

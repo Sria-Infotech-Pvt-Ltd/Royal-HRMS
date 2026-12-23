@@ -216,7 +216,7 @@ describe("Reports navigation", () => {
   });
 });
 
-describe("Admin Changed Employee Passwords navigation", () => {
+describe("Changed Passwords navigation", () => {
   const workforceOf = (permissions: string[]) => {
     const menu = groupsFor(permissions).bar.find(entry => entry.kind === "menu" && entry.title === "Workforce");
     return menu && menu.kind === "menu" ? menu.items.map(item => item.label) : [];
@@ -224,13 +224,13 @@ describe("Admin Changed Employee Passwords navigation", () => {
 
   it("sits under Organization in Workforce for someone who may manage accounts (reset password AND edit)", () => {
     expect(workforceOf([...ADMIN_PERMISSIONS, "employees.reset_password", "employees.edit"])).toEqual([
-      "Employees", "Organization Management", "Admin Changed Employee Passwords", "Performance", "Company Codes",
+      "Employees", "Organization Management", "Changed Passwords", "Performance", "Company Codes",
     ]);
   });
 
   it("stays hidden with only one of the two permissions", () => {
-    expect(workforceOf([...ADMIN_PERMISSIONS, "employees.reset_password"])).not.toContain("Admin Changed Employee Passwords");
-    expect(workforceOf([...ADMIN_PERMISSIONS, "employees.edit"])).not.toContain("Admin Changed Employee Passwords");
+    expect(workforceOf([...ADMIN_PERMISSIONS, "employees.reset_password"])).not.toContain("Changed Passwords");
+    expect(workforceOf([...ADMIN_PERMISSIONS, "employees.edit"])).not.toContain("Changed Passwords");
   });
 });
 

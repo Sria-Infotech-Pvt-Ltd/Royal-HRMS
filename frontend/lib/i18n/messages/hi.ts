@@ -8902,7 +8902,7 @@ export const HINDI: Readonly<Record<string, string>> = {
   "The employee can sign in with this password at once, on web and mobile, and is signed out everywhere else. They are emailed that an administrator changed their password; the password itself is never emailed.": "कर्मचारी इस पासवर्ड से तुरंत वेब और मोबाइल पर साइन इन कर सकता है, और बाकी हर जगह से साइन आउट हो जाता है। उन्हें ईमेल किया जाता है कि एक व्यवस्थापक ने उनका पासवर्ड बदला; पासवर्ड स्वयं कभी ईमेल नहीं किया जाता।",
   "Employee password changed successfully. The employee can now log in using the new password.": "कर्मचारी का पासवर्ड सफलतापूर्वक बदल दिया गया। कर्मचारी अब नए पासवर्ड से लॉग इन कर सकता है।",
   "Employee password changed successfully. The account is disabled, so the employee can log in only after an administrator enables it.": "कर्मचारी का पासवर्ड सफलतापूर्वक बदल दिया गया। खाता निष्क्रिय है, इसलिए व्यवस्थापक द्वारा सक्रिय किए जाने के बाद ही कर्मचारी लॉग इन कर पाएगा।",
-  // Organization > Admin Changed Employee Passwords
+  // Organization > Changed Passwords
   "Copy Password": "पासवर्ड कॉपी करें",
   "Branch / Company Code": "शाखा / कंपनी कोड",
   "All company codes": "सभी कंपनी कोड",
@@ -8915,8 +8915,8 @@ export const HINDI: Readonly<Record<string, string>> = {
   "password changes": "पासवर्ड बदलाव",
   "Passwords": "पासवर्ड",
   "New Password": "नया पासवर्ड",
-  "Admin Changed Employee Passwords": "एडमिन द्वारा बदले गए कर्मचारी पासवर्ड",
-  "Admin Changed Employee": "एडमिन द्वारा बदले गए कर्मचारी",
+  "Changed Passwords": "बदले गए पासवर्ड",
+  "Changed": "बदले गए",
   "No administrator has changed an employee's password yet.": "अभी तक किसी एडमिन ने किसी कर्मचारी का पासवर्ड नहीं बदला है।",
   "Not retrievable": "पुनः प्राप्त नहीं किया जा सकता",
   "Until you refresh or sign out": "रीफ़्रेश या साइन आउट करने तक",
@@ -8928,7 +8928,7 @@ export const HINDI: Readonly<Record<string, string>> = {
   "Search by employee name or ID": "कर्मचारी के नाम या ID से खोजें",
   "You do not have permission to view employee passwords.": "आपको कर्मचारी पासवर्ड देखने की अनुमति नहीं है।",
   "You cannot change your own password here.": "आप यहाँ अपना स्वयं का पासवर्ड नहीं बदल सकते।",
-  "Give it to the employee in person or by phone. After you close this window, you can still see it under Admin Changed Employee Passwords until you refresh the page or sign out.": "इसे कर्मचारी को व्यक्तिगत रूप से या फ़ोन पर बताएँ। यह विंडो बंद करने के बाद भी आप इसे पेज रीफ़्रेश या साइन आउट करने तक एडमिन द्वारा बदले गए कर्मचारी पासवर्ड पेज पर देख सकते हैं।",
+  "Give it to the employee in person or by phone. After you close this window, you can still see it under Changed Passwords until you refresh the page or sign out.": "इसे कर्मचारी को व्यक्तिगत रूप से या फ़ोन पर बताएँ। यह विंडो बंद करने के बाद भी आप इसे पेज रीफ़्रेश या साइन आउट करने तक बदले गए पासवर्ड पेज पर देख सकते हैं।",
   "Reject & Send Email": "अस्वीकार करें और ईमेल भेजें",
   "Whole appraisal": "पूरी प्रदर्शन समीक्षा",
   "The file is larger than 5 MB.": "फ़ाइल 5 MB से बड़ी है।",

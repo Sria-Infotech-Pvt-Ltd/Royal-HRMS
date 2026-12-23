@@ -8902,7 +8902,7 @@ export const BENGALI: Readonly<Record<string, string>> = {
   "The employee can sign in with this password at once, on web and mobile, and is signed out everywhere else. They are emailed that an administrator changed their password; the password itself is never emailed.": "কর্মী এই পাসওয়ার্ড দিয়ে সঙ্গে সঙ্গে ওয়েব ও মোবাইলে সাইন ইন করতে পারেন, এবং অন্য সব জায়গা থেকে সাইন আউট হন। একজন প্রশাসক পাসওয়ার্ড পরিবর্তন করেছেন বলে তাঁকে ইমেল করা হয়; পাসওয়ার্ডটি কখনও ইমেল করা হয় না।",
   "Employee password changed successfully. The employee can now log in using the new password.": "কর্মীর পাসওয়ার্ড সফলভাবে পরিবর্তন করা হয়েছে। কর্মী এখন নতুন পাসওয়ার্ড দিয়ে লগ ইন করতে পারবেন।",
   "Employee password changed successfully. The account is disabled, so the employee can log in only after an administrator enables it.": "কর্মীর পাসওয়ার্ড সফলভাবে পরিবর্তন করা হয়েছে। অ্যাকাউন্টটি নিষ্ক্রিয়, তাই একজন প্রশাসক সক্রিয় করার পরেই কর্মী লগ ইন করতে পারবেন।",
-  // Organization > Admin Changed Employee Passwords
+  // Organization > Changed Passwords
   "Copy Password": "পাসওয়ার্ড কপি করুন",
   "Branch / Company Code": "শাখা / কোম্পানি কোড",
   "All company codes": "সব কোম্পানি কোড",
@@ -8915,8 +8915,8 @@ export const BENGALI: Readonly<Record<string, string>> = {
   "password changes": "পাসওয়ার্ড পরিবর্তন",
   "Passwords": "পাসওয়ার্ড",
   "New Password": "নতুন পাসওয়ার্ড",
-  "Admin Changed Employee Passwords": "অ্যাডমিন কর্তৃক পরিবর্তিত কর্মী পাসওয়ার্ড",
-  "Admin Changed Employee": "অ্যাডমিন কর্তৃক পরিবর্তিত কর্মী",
+  "Changed Passwords": "পরিবর্তিত পাসওয়ার্ড",
+  "Changed": "পরিবর্তিত",
   "No administrator has changed an employee's password yet.": "এখনও কোনো অ্যাডমিন কোনো কর্মীর পাসওয়ার্ড বদলাননি।",
   "Not retrievable": "পুনরুদ্ধার করা যাবে না",
   "Until you refresh or sign out": "রিফ্রেশ বা সাইন আউট না করা পর্যন্ত",
@@ -8928,7 +8928,7 @@ export const BENGALI: Readonly<Record<string, string>> = {
   "Search by employee name or ID": "কর্মীর নাম বা আইডি দিয়ে খুঁজুন",
   "You do not have permission to view employee passwords.": "কর্মীদের পাসওয়ার্ড দেখার অনুমতি আপনার নেই।",
   "You cannot change your own password here.": "আপনি এখানে নিজের পাসওয়ার্ড বদলাতে পারবেন না।",
-  "Give it to the employee in person or by phone. After you close this window, you can still see it under Admin Changed Employee Passwords until you refresh the page or sign out.": "এটি কর্মীকে সরাসরি বা ফোনে জানান। এই উইন্ডো বন্ধ করার পরেও পেজ রিফ্রেশ বা সাইন আউট না করা পর্যন্ত অ্যাডমিন কর্তৃক পরিবর্তিত কর্মী পাসওয়ার্ড পেজে এটি দেখতে পাবেন।",
+  "Give it to the employee in person or by phone. After you close this window, you can still see it under Changed Passwords until you refresh the page or sign out.": "এটি কর্মীকে সরাসরি বা ফোনে জানান। এই উইন্ডো বন্ধ করার পরেও পেজ রিফ্রেশ বা সাইন আউট না করা পর্যন্ত পরিবর্তিত পাসওয়ার্ড পেজে এটি দেখতে পাবেন।",
   "Reject & Send Email": "প্রত্যাখ্যান করুন ও ইমেইল পাঠান",
   "Whole appraisal": "সম্পূর্ণ মূল্যায়ন",
   "The file is larger than 5 MB.": "ফাইলটি 5 MB-এর চেয়ে বড়।",

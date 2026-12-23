@@ -37,21 +37,18 @@ const FALLBACK_SECTION_ID = "admin";
 
 interface RoleHomeOptions {
   hasHrDashboard: boolean;
-  isTeamManager: boolean;
   isSuperuser: boolean;
 }
 
 /**
- * The rail's pages for a person's role. For HR and team managers the generic "Dashboard" link is left out: /dashboard only
- * sends them on to My Workspace (already under Me) or to the Manager Dashboard, so Home would repeat another entry. Their own
- * dashboard is not a rail entry either: the rail logo opens it (railLogoPath), and for a manager it is also the landing page
- * and in the profile menu. So HR and managers have no Home section (both removed at the user's request, 18 Dec 2026). A
- * superuser's Dashboard is the Workforce dashboard, so it stays. Presentation only: /dashboard and every other route keep
- * their own guards.
+ * The rail's pages for a person's role. Only a superuser keeps the generic "Dashboard" link (the Workforce dashboard). For
+ * everyone else /dashboard only sends them on to My Workspace (already under Me) or to the Manager Dashboard, so Home would
+ * repeat another entry (removed at the user's request: HR and managers 18 Dec 2026, employees 23 Dec 2026). HR's and managers'
+ * own dashboard is not a rail entry either: the rail logo opens it (railLogoPath), and for a manager it is also the landing page
+ * and in the profile menu. Presentation only: /dashboard and every other route keep their own guards.
  */
-export function railItemsWithRoleHomes(navItems: NavItem[], { hasHrDashboard, isTeamManager, isSuperuser }: RoleHomeOptions): NavItem[] {
-  const dropsDashboard = !isSuperuser && (hasHrDashboard || isTeamManager);
-  return dropsDashboard ? navItems.filter(item => item.id !== "dashboard") : navItems;
+export function railItemsWithRoleHomes(navItems: NavItem[], { isSuperuser }: Pick<RoleHomeOptions, "isSuperuser">): NavItem[] {
+  return isSuperuser ? navItems : navItems.filter(item => item.id !== "dashboard");
 }
 
 /**
@@ -74,7 +71,7 @@ export function workspaceRailItems(items: NavItem[]): NavItem[] {
 /**
  * An ordinary employee: nothing beyond self-service (the same test the workspace's top bar uses to come out empty), and not a team
  * manager, an HR dashboard holder or a superuser. Their Leave, Expenses, Documents and Work From Home are tabs on the workspace, so
- * the rail shows them the same short rail (Home and Me) on every page, not Org, Time and Pay. Presentation only: what a person may
+ * the rail shows them the same short rail (Me) on every page, not Org, Time and Pay. Presentation only: what a person may
  * open is still decided by their permissions, on every route and API.
  */
 export function isOrdinaryEmployee(permissions: string[], roles: { isSuperuser: boolean; isTeamManager: boolean; hasHrDashboard: boolean }): boolean {

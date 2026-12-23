@@ -2,7 +2,7 @@
 export interface EmployeeSkill {
   id: string;
   skill_name: string;
-  /** True for a primary skill (set by HR on the employee record); a skill added on My Profile is secondary. */
+  /** True for a primary skill (chosen on the employee record); a skill added in Skills & Certificates starts as secondary. */
   is_primary: boolean;
   /** "" when no certificate was uploaded. */
   certificate_name: string;

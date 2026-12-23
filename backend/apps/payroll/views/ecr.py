@@ -6,6 +6,7 @@ from django.http import HttpResponse
 from rest_framework.views import APIView
 from rest_framework.permissions import IsAuthenticated
 
+from core.employee_order import employee_id_order
 from core.responses import error
 from core.permissions import has_perm as _has_perm
 from apps.payroll.models import PayrollCycle, EmployeePayslip, PayrollSettings, BranchPayrollConfig
@@ -150,7 +151,7 @@ def _compute_ecr_rows(cycle: PayrollCycle, settings: PayrollSettings) -> list:
         EmployeePayslip.objects
         .filter(cycle=cycle)
         .select_related('employee', 'employee__profile')
-        .order_by('employee__full_name')
+        .order_by(*employee_id_order('employee'))
     )
 
     # Only needed as a fallback for payslips predating pf_wage_base — see
