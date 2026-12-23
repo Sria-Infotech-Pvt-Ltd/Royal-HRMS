@@ -257,8 +257,12 @@ def _compute_employee_payslip(
     # PT
     pt_on = statutory and getattr(salary_config, 'pt_applicable', None) is not False
     # PT on the salary earned for the month (after LOP / days not employed), as the
-    # wage register does (=IF(earned gross > 12,000, 200, 0)), not on the full monthly rate.
-    pt_gross = sum((r['earned'] for r in rows), Decimal('0'))
+    # wage register does (=IF(earned gross > 12,000, 200, 0)) — the default; or, when the
+    # state's statutory config says so, on the full monthly gross (before LOP).
+    if getattr(statutory, 'pt_wages_on', '') == StatutoryConfig.PT_ON_MONTHLY:
+        pt_gross = gross
+    else:
+        pt_gross = sum((r['earned'] for r in rows), Decimal('0'))
     pt = Decimal(str(statutory.compute_pt(pt_gross))) if pt_on else Decimal('0')
 
     # LWF — only charged in the state's configured due cycle(s); see _lwf_due_this_cycle().
@@ -1005,6 +1009,7 @@ def _run_payroll_processing(cycle: PayrollCycle, selected_employee_codes=None) -
         fields = computed[employee.id]
         rule_snapshot.update({
             'pf_wages_on': pf_wages_on, 'pf_rounding': pf_rounding, 'pa_withholding': withhold_pa,
+            'pt_wages_on': getattr(statutory, 'pt_wages_on', '') or StatutoryConfig.PT_ON_EARNED,
             'pa_outstanding_before': str(pa_outstanding),
             'pa_outstanding_after': str(pa_outstanding + fields['pa_withheld'] - fields['pa_released']),
         })

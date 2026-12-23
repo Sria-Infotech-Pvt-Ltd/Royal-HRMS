@@ -173,6 +173,20 @@ export default function StatutoryConfigTab() {
 
                 {current.pt_applicable && (
                   <div className="mt-4">
+                    <div className="text-[11px] font-bold text-gray-500 uppercase tracking-wider mb-2">PT calculated on</div>
+                    <select
+                      className="field-input mb-1"
+                      style={{ maxWidth: 320 }}
+                      value={current.pt_wages_on ?? "earned"}
+                      onChange={e => setField("pt_wages_on", e.target.value as "earned" | "monthly")}
+                    >
+                      <option value="earned">Earned gross — after LOP (default)</option>
+                      <option value="monthly">Monthly gross — before LOP</option>
+                    </select>
+                    <div className="text-[11px] text-gray-500 mb-4">
+                      The slab below is looked up on this amount. Earned gross: the salary earned for the month after LOP
+                      and days not employed. Monthly gross: the full monthly salary, whatever the LOP.
+                    </div>
                     <div className="text-[11px] font-bold text-gray-500 uppercase tracking-wider mb-2">PT Slabs</div>
                     <div className="border border-gray-200 rounded-lg overflow-hidden">
                       <table className="w-full text-sm">

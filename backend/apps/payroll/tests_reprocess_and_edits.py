@@ -161,6 +161,19 @@ class LopEditTests(Fixture):
         self.assertEqual(p.pt_deduction, D('0'))
         self.assertEqual(p.net_pay, p.gross_earnings - p.total_deductions)
 
+    def test_pt_on_the_monthly_gross_when_the_state_says_so(self):
+        # Statutory config "PT calculated on: Monthly gross": the slab is looked up on the full
+        # monthly gross, so LOP does not move an employee into a lower PT slab.
+        StatutoryConfig.objects.filter(state=self.state).update(
+            pt_applicable=True, pt_wages_on=StatutoryConfig.PT_ON_MONTHLY,
+            pt_slabs=[{'min': 0, 'max': 11999, 'amount': 0}, {'min': 12000, 'max': None, 'amount': 200}])
+        cycle = self.run_cycle(ctc='180000')
+        self.set_lop(cycle, self.emp_a, 10)
+        p = self.payslip(cycle, self.emp_a)
+        self.assertLess(p.earned_gross, D('12000'))                  # earned would be the 0 slab
+        self.assertEqual(p.pt_deduction, D('200'))                   # monthly gross is over 12,000
+        self.assertEqual(p.net_pay, p.gross_earnings - p.total_deductions)
+
     def test_pf_pt_lwf_unchanged_by_lop_edit(self):
         cycle = self.run_cycle()
         slip = self.payslip(cycle, self.emp_a)

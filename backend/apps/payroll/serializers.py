@@ -138,6 +138,7 @@ class StatutoryConfigSerializer(serializers.ModelSerializer):
             'state_code',
             'pt_applicable',
             'pt_slabs',
+            'pt_wages_on',
             'esi_applicable',
             'esi_wage_ceiling',
             'esi_employee_rate',

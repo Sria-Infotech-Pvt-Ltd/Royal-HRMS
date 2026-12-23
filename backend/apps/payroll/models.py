@@ -153,6 +153,15 @@ class StatutoryConfig(models.Model):
     pt_applicable = models.BooleanField(default=False)
     # JSON: [{"min": 0, "max": 10000, "amount": 0}, {"min": 10001, "max": 15000, "amount": 110}, ...]
     pt_slabs = models.JSONField(default=list, blank=True)
+    # Which gross the PT slab is looked up on: the salary earned for the month (after LOP /
+    # days not employed — the default) or the full monthly gross (before LOP).
+    PT_ON_EARNED = 'earned'
+    PT_ON_MONTHLY = 'monthly'
+    PT_ON_CHOICES = [
+        (PT_ON_EARNED, 'Earned gross (after LOP)'),
+        (PT_ON_MONTHLY, 'Monthly gross (before LOP)'),
+    ]
+    pt_wages_on = models.CharField(max_length=10, choices=PT_ON_CHOICES, default=PT_ON_EARNED)
 
     # ESI (Employee State Insurance)
     esi_applicable = models.BooleanField(default=True)

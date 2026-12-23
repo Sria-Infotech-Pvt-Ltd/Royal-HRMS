@@ -169,6 +169,8 @@ export interface StatutoryConfig {
   state_code: string;
   pt_applicable: boolean;
   pt_slabs: { min: number; max: number | null; amount: number }[];
+  /** Which gross the PT slab is looked up on: earned (after LOP, default) or monthly (before LOP). */
+  pt_wages_on?: "earned" | "monthly";
   esi_applicable: boolean;
   esi_wage_ceiling: string;
   esi_employee_rate: string;
