@@ -184,6 +184,19 @@ def _entry_errors(line: LineInput, day, hours: Decimal, joined, last_days, now) 
     return problems
 
 
+def _missing_note_errors(lines: list[LineInput]) -> list[str]:
+    """A submitted sheet is the day-wise work report, so every day with hours needs a note (or a described task) on that row."""
+    problems = []
+    for line in lines:
+        for day, hours, note in line.entries:
+            if hours <= 0 or note.strip():
+                continue
+            if any(description.strip() for _, description in line.tasks.get(day, [])):
+                continue
+            problems.append(f'{_day_text(day)}: add a note on "{line.label}" describing the work done.')
+    return problems
+
+
 def business_issues(employee, week_start: datetime.date, lines: list[LineInput], *, for_submit: bool, days: list | None = None) -> tuple:
     """(errors, warnings). `days` can be passed in when the caller already built the week's day context."""
     errors, warnings = [], []
@@ -198,6 +211,8 @@ def business_issues(employee, week_start: datetime.date, lines: list[LineInput],
             if hours > 0 and status_by_date.get(day.isoformat()) in NON_WORKING:
                 warnings.append({'code': 'non_working_day', 'date': day.isoformat(),
                                  'message': f'{_day_text(day)}: hours entered on a holiday, weekly off or leave day.'})
+    if for_submit:
+        errors += _missing_note_errors(lines)
     totals = _daily_totals(lines)
     for day, total in sorted(totals.items()):
         if total > MAX_DAILY_HOURS:

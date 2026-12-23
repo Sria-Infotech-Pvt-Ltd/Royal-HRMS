@@ -94,6 +94,19 @@ export function dailyTotals(lines: GridLine[], dates: string[]): Record<string, 
   return totals;
 }
 
+/** Days of one row that have hours but no work note (a described task counts as the note). Submitting needs none of these. */
+export function daysMissingNote(line: GridLine, dates: string[]): string[] {
+  return dates.filter(date => {
+    const cell = line.cells[date];
+    if (!cell || cellHours(cell.hours) <= 0 || cell.note.trim()) return false;
+    return !(cell.tasks ?? []).some(task => task.description.trim());
+  });
+}
+
+export function missingNoteCount(lines: GridLine[], dates: string[]): number {
+  return lines.reduce((sum, line) => sum + daysMissingNote(line, dates).length, 0);
+}
+
 export function lineTotal(line: GridLine, dates: string[]): number {
   return dates.reduce((sum, date) => sum + cellHours(line.cells[date]?.hours ?? ""), 0);
 }

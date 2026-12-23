@@ -75,7 +75,7 @@ class SaveDraftTests(TimesheetTestBase):
         self.assertEqual(TimesheetEntry.objects.count(), 1)
 
     def test_empty_cells_are_not_stored_but_a_note_alone_is_kept(self):
-        self.save(project_line(1, cell(0, '0'), cell(1, '0', 'in training')))
+        self.save(project_line(1, cell(0, '0', note=''), cell(1, '0', 'in training')))
         self.assertEqual(list(TimesheetEntry.objects.values_list('entry_date', 'note')), [(MONDAY + datetime.timedelta(days=1), 'in training')])
 
     def test_a_half_filled_sheet_can_always_be_saved(self):

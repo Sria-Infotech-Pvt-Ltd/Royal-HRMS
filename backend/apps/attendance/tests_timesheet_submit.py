@@ -165,6 +165,35 @@ class BusinessRuleTests(SubmitBase):
         self.assertEqual(sum('not happened' in e for e in errors), 1)
 
 
+class WorkNoteTests(SubmitBase):
+    """A submitted sheet is the day-wise work report: every day with hours needs a note (or a described task)."""
+
+    def test_a_day_with_hours_and_no_note_blocks_submit_and_names_the_day(self):
+        self.save(internal_line(cell(0, '8', note=''), cell(1, '4')))
+        errors = self.problems()
+        self.assertEqual(len(errors), 1)
+        self.assertIn('Mon 9 Nov', errors[0])
+        self.assertIn('add a note', errors[0])
+
+    def test_a_blank_or_spaces_only_note_does_not_count(self):
+        self.save(internal_line(cell(0, '8', note='   ')))
+        self.assertIn('add a note', self.problems()[0])
+
+    def test_days_without_hours_need_no_note(self):
+        self.save(internal_line(cell(0, '8'), cell(1, '0', note='')))
+        self.submit()
+
+    def test_saving_a_draft_never_needs_notes(self):
+        self.save(internal_line(cell(0, '8', note='')))
+        self.assertEqual(Timesheet.objects.get(employee=self.employee, week_start=MONDAY).status, 'draft')
+
+    def test_a_described_task_counts_as_the_note(self):
+        line = internal_line(cell(0, '8', note=''))
+        line['entries'][0]['tasks'] = [{'hours': '8', 'description': 'Fixed the login bug'}]
+        self.save(line)
+        self.submit()
+
+
 class ProjectChangeTests(SubmitBase):
     def test_a_renamed_or_closed_project_does_not_change_a_saved_sheet(self):
         self.save(project_line(1, cell(0, '8')))

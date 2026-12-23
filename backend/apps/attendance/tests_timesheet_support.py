@@ -33,8 +33,9 @@ def pinned_today(value: datetime.date = WEDNESDAY):
         yield
 
 
-def cell(offset: int, hours, note: str = '', week: datetime.date = MONDAY) -> dict:
-    return {'date': day(offset, week), 'hours': hours, 'note': note}
+def cell(offset: int, hours, note: str | None = None, week: datetime.date = MONDAY) -> dict:
+    """One day's entry. A submit needs a work note on every day with hours, so the default carries one; pass note='' to leave it out."""
+    return {'date': day(offset, week), 'hours': hours, 'note': 'Worked on the task' if note is None else note}
 
 
 def project_line(assignment_id: int, *entries: dict, billable: bool = False) -> dict:
