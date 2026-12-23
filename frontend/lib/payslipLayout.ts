@@ -219,6 +219,20 @@ export function monthDays(slip: DaysSource): number {
 
 const round2 = (n: number) => Math.round(n * 100) / 100;
 
+/** Net Pay → Final Payable lines (Performance Allowance withheld / released), as the PDF prints
+ *  them (ecr._pa_lines); empty when nothing was withheld or released (Net Pay is paid). */
+export function paLines(slip: { net_pay: string; final_payable?: string | null; amount_payable?: string;
+                                pa_withheld?: string | null; pa_released?: string | null }): [string, number][] {
+  const withheld = Number(slip.pa_withheld ?? 0);
+  const released = Number(slip.pa_released ?? 0);
+  if (!withheld && !released) return [];
+  const lines: [string, number][] = [];
+  if (withheld) lines.push(["Less: Performance Allowance withheld", -withheld]);
+  if (released) lines.push(["Add: Performance Allowance released", released]);
+  lines.push(["FINAL PAYABLE", amountPayable(slip)]);
+  return lines;
+}
+
 /** Amount paid (bank transfer): Final Payable; Net Pay on older payslips. A saved 0 stays 0. */
 export function amountPayable(slip: { net_pay: string; final_payable?: string | null; amount_payable?: string }): number {
   if (slip.amount_payable !== undefined && slip.amount_payable !== null) return num(slip.amount_payable);

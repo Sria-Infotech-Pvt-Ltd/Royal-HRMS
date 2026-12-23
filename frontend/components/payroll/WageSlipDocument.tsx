@@ -8,7 +8,7 @@
 
 import type { PayslipCompanyHeader } from "@/types/payroll";
 import type { PayslipCompany } from "@/components/payroll/PayslipDocument";
-import { monthDays, paidDays, wageSlipModel, wageSlipPeriodLabel, type PayslipAmounts, type PayslipDayBreakdown } from "@/lib/payslipLayout";
+import { monthDays, paidDays, paLines, wageSlipModel, wageSlipPeriodLabel, type PayslipAmounts, type PayslipDayBreakdown } from "@/lib/payslipLayout";
 
 export interface WageSlipData extends PayslipAmounts {
   cycle_start: string;
@@ -26,6 +26,11 @@ export interface WageSlipData extends PayslipAmounts {
   esic_display: string | null;
   fixed_deduction_rows: string[];
   stamp_url: string | null;
+  /** Performance Allowance withheld / released and the amount paid (Final Payable). */
+  pa_withheld?: string | null;
+  pa_released?: string | null;
+  final_payable?: string | null;
+  amount_payable?: string;
 }
 
 const amt = (n: number) => n.toLocaleString("en-IN", { maximumFractionDigits: 2 });
@@ -107,6 +112,13 @@ export default function WageSlipDocument({ slip, company }: {
             <td className="ws-num" colSpan={2}>{amt(model.totals.net)}</td>
             <td colSpan={2} />
           </tr>
+          {paLines(slip).map(([label, value]) => (       // Net Pay -> Final Payable, as on the PDF
+            <tr key={label} className="ws-total">
+              <td>{label}</td>
+              <td className="ws-num" colSpan={2}>{amt(value)}</td>
+              <td colSpan={2} />
+            </tr>
+          ))}
         </tbody>
       </table>
 

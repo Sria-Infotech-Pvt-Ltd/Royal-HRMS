@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  additionsOutsideGross, adjustmentRows, amountPayable, componentRows, earnedRows, monthDays, paidDays, splitLop, wageSlipModel,
+  additionsOutsideGross, adjustmentRows, amountPayable, componentRows, earnedRows, monthDays, paidDays, paLines, splitLop, wageSlipModel,
   wageSlipPeriodLabel, type PayslipAmounts, type PayslipDayBreakdown,
 } from "./payslipLayout";
 
@@ -142,5 +142,13 @@ describe("component-wise earned salary", () => {
     expect(amountPayable({ net_pay: "100.00", final_payable: null })).toBe(100);
     expect(amountPayable({ net_pay: "100.00" })).toBe(100);
     expect(amountPayable({ net_pay: "100.00", final_payable: "0.00" })).toBe(0);
+  });
+
+  it("paLines: PA withheld / released and Final Payable, as the PDF wage slip prints them", () => {
+    expect(paLines({ net_pay: "17034.00", pa_withheld: "2853.00", pa_released: "0.00", amount_payable: "14181.00" }))
+      .toEqual([["Less: Performance Allowance withheld", -2853], ["FINAL PAYABLE", 14181]]);
+    expect(paLines({ net_pay: "17034.00", pa_withheld: "0.00", pa_released: "1000.00", amount_payable: "18034.00" }))
+      .toEqual([["Add: Performance Allowance released", 1000], ["FINAL PAYABLE", 18034]]);
+    expect(paLines({ net_pay: "26150.00", pa_withheld: null, pa_released: null })).toEqual([]);   // nothing held: Net Pay is paid
   });
 });
