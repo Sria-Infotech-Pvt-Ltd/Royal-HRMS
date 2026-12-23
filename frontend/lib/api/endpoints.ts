@@ -606,6 +606,7 @@ export const API = {
     unreadCount: "/notifications/unread-count/",
     markRead: (id: string) => `/notifications/${id}/read/`,
     markAllRead: "/notifications/read-all/",
+    birthdayWish: "/notifications/birthday-wish/",
     settings: "/notifications/settings/",
   },
 

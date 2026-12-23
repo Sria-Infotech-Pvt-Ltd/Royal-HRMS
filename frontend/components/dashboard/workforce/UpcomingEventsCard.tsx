@@ -4,11 +4,14 @@
 // calendar, the HR lifecycle widget and the payroll overview; anything the viewer may not see is simply left out.
 
 import Link from "next/link";
+import { useState } from "react";
 import { useAfterMount } from "@/hooks/useAfterMount";
+import { useBirthdayWish } from "@/hooks/useBirthdayWish";
 import { useT } from "@/hooks/useI18n";
 import type { WorkforceDashboardData } from "@/hooks/useWorkforceDashboard";
-import { localIsoDate, upcomingEvents } from "@/lib/workforceDashboard";
+import { localIsoDate, upcomingEvents, type BirthdayWishTarget } from "@/lib/workforceDashboard";
 import { WfIcon } from "@/components/dashboard/WorkforceWidgets";
+import BirthdayWishModal from "./BirthdayWishModal";
 import WidgetState from "./WidgetState";
 
 // Module-level so useAfterMount gets a stable function.
@@ -24,6 +27,8 @@ export default function UpcomingEventsCard({ data }: { data: WorkforceDashboardD
   const t = useT();
   const today = useAfterMount(todayIso, "");   // the viewer's own day, read after mount
   const { holidays, lifecycle, payroll, birthdays } = data;
+  const wishes = useBirthdayWish();
+  const [wishing, setWishing] = useState<BirthdayWishTarget | null>(null);
   const events = today ? upcomingEvents({
     today,
     holidays: holidays.data?.holidays ?? [],
@@ -49,18 +54,42 @@ export default function UpcomingEventsCard({ data }: { data: WorkforceDashboardD
         <ul className="wfx-events">
           {events.map(event => {
             const { month, day } = dayParts(event.date);
+            const body = (
+              <>
+                <span className="wfx-date"><small>{month}</small><b>{day}</b></span>
+                <span className="wfx-event-text"><b>{event.title}</b><small>{event.detail}</small></span>
+                <span className={`wfx-tag ${event.tone}`}>{event.tag}</span>
+              </>
+            );
+            const wish = event.wish;
+            // A birthday inside the wish window opens the message box; once wished, it is plain text with a "Sent" tag.
+            if (wish && wishes.hasSent(wish.employeeId, event.date)) {
+              return (
+                <li key={event.key}>
+                  <div className="wfx-event-row">
+                    <span className="wfx-date"><small>{month}</small><b>{day}</b></span>
+                    <span className="wfx-event-text"><b>{event.title}</b><small>{event.detail}</small></span>
+                    <span className="wfx-tag ok"><i className="ti ti-check" aria-hidden="true" /> {t("Sent")}</span>
+                  </div>
+                </li>
+              );
+            }
             return (
               <li key={event.key}>
-                <Link href={event.href}>
-                  <span className="wfx-date"><small>{month}</small><b>{day}</b></span>
-                  <span className="wfx-event-text"><b>{event.title}</b><small>{event.detail}</small></span>
-                  <span className={`wfx-tag ${event.tone}`}>{event.tag}</span>
-                </Link>
+                {wish
+                  ? <button type="button" className="wfx-event-row" onClick={() => setWishing(wish)}>{body}</button>
+                  : <Link href={event.href}>{body}</Link>}
               </li>
             );
           })}
         </ul>
       </WidgetState>
+      {wishing && (
+        <BirthdayWishModal
+          target={wishing} isSending={wishes.isSending} onClose={() => setWishing(null)}
+          onSend={async message => { if (await wishes.send(wishing.employeeId, message)) setWishing(null); }}
+        />
+      )}
     </section>
   );
 }

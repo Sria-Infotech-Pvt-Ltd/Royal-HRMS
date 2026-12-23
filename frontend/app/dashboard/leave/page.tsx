@@ -16,5 +16,7 @@ export default function LeavePage() {
     if (tab === "apply" || tab === "calendar" || tab === "analytics") setInitialTab(tab);
   }, []);
 
-  return <LeavePageClient initialTab={initialTab} />;
+  // The client reads initialTab only when it first mounts (to open the calendar, analytics or request modal), but the ?tab= query
+  // is read after mount. Keying on the tab remounts it once the query is known; without this the deep link never opened its modal.
+  return <LeavePageClient key={initialTab} initialTab={initialTab} />;
 }

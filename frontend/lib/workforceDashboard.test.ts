@@ -126,3 +126,21 @@ describe("localIsoDate", () => {
     expect(localIsoDate(new Date(2026, 0, 5, 0, 30))).toBe("2026-01-05");
   });
 });
+
+describe("birthday events", () => {
+  const sources = (days_until: number, date_of_birth: string) => ({
+    today: "2026-12-23", holidays: [], anniversaries: [], payroll: null,
+    birthdays: [{ employee_id: "E1", full_name: "Asha Rao", date_of_birth, days_until }],
+  });
+
+  it("can be wished from a week before the day", () => {
+    const [event] = upcomingEvents(sources(7, "1990-12-30"));
+    expect(event.wish).toEqual({ employeeId: "E1", name: "Asha Rao" });
+  });
+
+  it("is a plain event further ahead", () => {
+    const [event] = upcomingEvents(sources(9, "1990-01-01"));
+    expect(event.wish).toBeUndefined();
+    expect(event.date).toBe("2027-01-01");
+  });
+});
