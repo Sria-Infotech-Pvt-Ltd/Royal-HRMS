@@ -72,4 +72,4 @@ class RosterSerializerTests(SimpleTestCase):
         self.assertEqual(FaceRosterEmployeeSerializer(self.row()).data['face_status'], 'none')
 
     def test_the_row_still_has_only_the_minimal_picker_fields_plus_the_state(self):
-        self.assertEqual(set(FaceRosterEmployeeSerializer(self.row()).data), {'uuid', 'employee_id', 'full_name', 'email', 'branch', 'department', 'designation', 'face_status'})
+        self.assertEqual(set(FaceRosterEmployeeSerializer(self.row()).data), {'uuid', 'employee_id', 'full_name', 'email', 'branch', 'department', 'designation', 'face_status', 'profile_photo_url'})
