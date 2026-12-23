@@ -60,7 +60,7 @@ export default function CoverAreasModal({ imageUrl, covers, title, help, maxBoxe
         {/* eslint-disable-next-line @next/next/no-img-element -- the uploaded certificate artwork served from storage */}
         <img src={imageUrl} alt={t("Your own certificate artwork (fills the whole page)")} draggable={false} style={{ display: "block", width: "100%" }} />
         {boxes.map((box, index) => (
-          <div key={index} style={{ position: "absolute", ...place(box), background: box.colour || "rgba(255,255,255,0.85)", outline: "2px dashed var(--primary)" }} />
+          <div key={index} style={{ position: "absolute", ...place(box), background: box.colour || "rgba(255,255,255,0.97)", outline: "2px dashed var(--primary)" }} />
         ))}
         {drag && <div style={{ position: "absolute", ...place(drag), background: "rgba(37,99,235,0.25)", outline: "2px solid var(--primary)" }} />}
       </div>

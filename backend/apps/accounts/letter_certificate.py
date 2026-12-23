@@ -300,7 +300,10 @@ class CertificateFrame:
         """Hide the sample name printed in the artwork and print the employee's name in its place."""
         box = self.style['name_area']
         canvas.setFillColor(HexColor(box['colour'] or _surrounding_colour(self.background, box)))
-        canvas.rect(box['x'] * width, height - (box['y'] + box['h']) * height, box['w'] * width, box['h'] * height, stroke=0, fill=1)
+        pad_x, pad_y = 0.004, 0.008   # a little extra all round, so the edge of the old name is never left showing
+        left, top = max(box['x'] - pad_x, 0), max(box['y'] - pad_y, 0)
+        right, bottom = min(box['x'] + box['w'] + pad_x, 1), min(box['y'] + box['h'] + pad_y, 1)
+        canvas.rect(left * width, height - bottom * height, (right - left) * width, (bottom - top) * height, stroke=0, fill=1)
         font = register_font(self.style['script_font'], SCRIPT_FONTS)
         draw_name(canvas, box, self.context.get('employee_name', ''), font, self.accent, width, height)
 

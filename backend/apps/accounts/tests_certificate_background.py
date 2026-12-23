@@ -214,3 +214,15 @@ class NameOnlyTests(TestCase):
     def test_a_long_name_is_shrunk_to_fit_and_a_bad_area_is_dropped(self):
         self.assertIn('A Very Long Name Indeed For The Box', self._render({'x': 0.4, 'y': 0.45, 'w': 0.2, 'h': 0.1, 'colour': ''}, 'A Very Long Name Indeed For The Box').pages[0].extract_text())
         self.assertIsNone(clean_style({'name_area': {'x': 0.1, 'y': 0.1, 'w': 0.0, 'h': 0.1}})['name_area'])
+
+
+class NoDesignAtAllTests(TestCase):
+    def test_a_certificate_is_still_drawn_landscape_when_every_design_was_deleted(self):
+        from apps.accounts.models import LetterTemplate
+        from apps.accounts.services_letter import draw_pdf, sample_context
+        LetterPageDesign.objects.filter(layout='certificate').delete()
+        template = LetterTemplate.objects.filter(letter_type='certificate', is_active=True).first()
+        reader = PdfReader(BytesIO(draw_pdf(template, sample_context())))
+        box = reader.pages[0].mediabox
+        self.assertGreater(float(box.width), float(box.height))
+        self.assertEqual(len(reader.pages), 1)

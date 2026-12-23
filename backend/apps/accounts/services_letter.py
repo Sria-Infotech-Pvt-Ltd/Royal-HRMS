@@ -143,7 +143,10 @@ def update_page_design(design: LetterPageDesign, values: dict) -> LetterPageDesi
 def effective_design(template: LetterTemplate):
     layout = 'certificate' if template.letter_type == 'certificate' else 'letter'
     designs = LetterPageDesign.objects.filter(layout=layout)
-    return template.page_design or designs.filter(is_default=True).first() or designs.first()
+    found = template.page_design or designs.filter(is_default=True).first() or designs.first()
+    if found is None and layout == 'certificate':
+        return LetterPageDesign(name='Built-in certificate', layout='certificate')   # not saved: a certificate is still drawn landscape when no design exists
+    return found
 
 
 def draw_pdf(template: LetterTemplate, context: dict, data: dict | None = None, design=None) -> bytes:
