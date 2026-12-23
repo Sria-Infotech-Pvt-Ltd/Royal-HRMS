@@ -8459,6 +8459,7 @@ export const GUJARATI: Readonly<Record<string, string>> = {
   "Whole email": "આખો ઇમેઇલ",
   "Width (%)": "પહોળાઈ (%)",
   "Design layout": "લેઆઉટ ડિઝાઇન",
+  "Will be saved as": "આ રીતે સાચવવામાં આવશે",
   "Typed as": "ફાઇલમાં લખેલું",
   "The name will be saved in the standard format.": "નામ પ્રમાણભૂત ફોર્મેટમાં સાચવવામાં આવશે.",
   "Your own certificate artwork (fills the whole page)": "તમારું પોતાનું પ્રમાણપત્ર આર્ટવર્ક (આખું પાનું)",

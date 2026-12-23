@@ -8459,6 +8459,7 @@ export const HINDI: Readonly<Record<string, string>> = {
   "Whole email": "पूरा ईमेल",
   "Width (%)": "चौड़ाई (%)",
   "Design layout": "लेआउट डिज़ाइन",
+  "Will be saved as": "इस रूप में सहेजा जाएगा",
   "Typed as": "फ़ाइल में लिखा",
   "The name will be saved in the standard format.": "नाम मानक प्रारूप में सहेजा जाएगा।",
   "Your own certificate artwork (fills the whole page)": "आपकी अपनी सर्टिफ़िकेट आर्टवर्क (पूरे पन्ने में)",

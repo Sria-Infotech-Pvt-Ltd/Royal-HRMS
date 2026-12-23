@@ -8459,6 +8459,7 @@ export const ODIA: Readonly<Record<string, string>> = {
   "Whole email": "ସମ୍ପୂର୍ଣ୍ଣ ଇମେଲ୍",
   "Width (%)": "ପ୍ରସ୍ଥ (%)",
   "Design layout": "ଲେଆଉଟ୍ ଡିଜାଇନ୍",
+  "Will be saved as": "ଏହିପରି ସଞ୍ଚିତ ହେବ",
   "Typed as": "ଫାଇଲରେ ଲେଖାଥିଲା",
   "The name will be saved in the standard format.": "ନାମ ମାନକ ଫର୍ମାଟରେ ସଞ୍ଚିତ ହେବ।",
   "Your own certificate artwork (fills the whole page)": "ଆପଣଙ୍କ ନିଜ ସାର୍ଟିଫିକେଟ୍ ଆର୍ଟୱାର୍କ (ପୂରା ପୃଷ୍ଠା)",

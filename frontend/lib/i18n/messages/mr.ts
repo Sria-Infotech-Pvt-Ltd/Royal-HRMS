@@ -8459,6 +8459,7 @@ export const MARATHI: Readonly<Record<string, string>> = {
   "Whole email": "संपूर्ण ईमेल",
   "Width (%)": "रुंदी (%)",
   "Design layout": "लेआउट डिझाइन",
+  "Will be saved as": "असे जतन केले जाईल",
   "Typed as": "फाइलमध्ये लिहिलेले",
   "The name will be saved in the standard format.": "नाव प्रमाणित स्वरूपात जतन केले जाईल.",
   "Your own certificate artwork (fills the whole page)": "तुमची स्वतःची प्रमाणपत्र आर्टवर्क (संपूर्ण पान)",

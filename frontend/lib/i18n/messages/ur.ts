@@ -8459,6 +8459,7 @@ export const URDU: Readonly<Record<string, string>> = {
   "Whole email": "پوری ای میل",
   "Width (%)": "چوڑائی (%)",
   "Design layout": "لے آؤٹ ڈیزائن",
+  "Will be saved as": "اس طرح محفوظ کیا جائے گا",
   "Typed as": "فائل میں لکھا ہوا",
   "The name will be saved in the standard format.": "نام معیاری فارمیٹ میں محفوظ کیا جائے گا۔",
   "Your own certificate artwork (fills the whole page)": "آپ کی اپنی سرٹیفکیٹ آرٹ ورک (پورا صفحہ)",

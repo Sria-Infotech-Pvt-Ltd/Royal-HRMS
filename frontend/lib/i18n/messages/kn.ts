@@ -8459,6 +8459,7 @@ export const KANNADA: Readonly<Record<string, string>> = {
   "Whole email": "ಇಡೀ ಇಮೇಲ್",
   "Width (%)": "ಅಗಲ (%)",
   "Design layout": "ಲೇಔಟ್ ವಿನ್ಯಾಸ",
+  "Will be saved as": "ಹೀಗೆ ಉಳಿಸಲಾಗುತ್ತದೆ",
   "Typed as": "ಫೈಲ್‌ನಲ್ಲಿ ಇದ್ದಂತೆ",
   "The name will be saved in the standard format.": "ಹೆಸರನ್ನು ಪ್ರಮಾಣಿತ ರೂಪದಲ್ಲಿ ಉಳಿಸಲಾಗುತ್ತದೆ.",
   "Your own certificate artwork (fills the whole page)": "ನಿಮ್ಮದೇ ಪ್ರಮಾಣಪತ್ರ ಕಲಾಕೃತಿ (ಪೂರ್ಣ ಪುಟ)",

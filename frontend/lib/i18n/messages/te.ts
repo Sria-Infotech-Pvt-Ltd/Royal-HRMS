@@ -8459,6 +8459,7 @@ export const TELUGU: Readonly<Record<string, string>> = {
   "Whole email": "మొత్తం ఇమెయిల్",
   "Width (%)": "వెడల్పు (%)",
   "Design layout": "లేఅవుట్ డిజైన్",
+  "Will be saved as": "ఇలా సేవ్ అవుతుంది",
   "Typed as": "ఫైల్‌లో ఉన్నట్లు",
   "The name will be saved in the standard format.": "పేరు ప్రామాణిక ఫార్మాట్‌లో సేవ్ అవుతుంది.",
   "Your own certificate artwork (fills the whole page)": "మీ స్వంత సర్టిఫికెట్ ఆర్ట్‌వర్క్ (మొత్తం పేజీ)",

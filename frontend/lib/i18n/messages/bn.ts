@@ -8459,6 +8459,7 @@ export const BENGALI: Readonly<Record<string, string>> = {
   "Whole email": "সম্পূর্ণ ইমেইল",
   "Width (%)": "প্রস্থ (%)",
   "Design layout": "লেআউট ডিজাইন",
+  "Will be saved as": "এভাবে সংরক্ষিত হবে",
   "Typed as": "ফাইলে লেখা ছিল",
   "The name will be saved in the standard format.": "নামটি প্রমিত বিন্যাসে সংরক্ষিত হবে।",
   "Your own certificate artwork (fills the whole page)": "আপনার নিজস্ব সার্টিফিকেট আর্টওয়ার্ক (পুরো পৃষ্ঠা জুড়ে)",

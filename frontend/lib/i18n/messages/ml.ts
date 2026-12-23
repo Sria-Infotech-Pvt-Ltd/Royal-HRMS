@@ -8459,6 +8459,7 @@ export const MALAYALAM: Readonly<Record<string, string>> = {
   "Whole email": "മുഴുവൻ ഇമെയിൽ",
   "Width (%)": "വീതി (%)",
   "Design layout": "ലേഔട്ട് ഡിസൈൻ",
+  "Will be saved as": "ഇങ്ങനെ സേവ് ചെയ്യും",
   "Typed as": "ഫയലിൽ ഉണ്ടായിരുന്നത്",
   "The name will be saved in the standard format.": "പേര് സ്റ്റാൻഡേർഡ് രൂപത്തിൽ സേവ് ചെയ്യും.",
   "Your own certificate artwork (fills the whole page)": "നിങ്ങളുടെ സ്വന്തം സർട്ടിഫിക്കറ്റ് ആർട്ട്‌വർക്ക് (പൂർണ്ണ പേജ്)",

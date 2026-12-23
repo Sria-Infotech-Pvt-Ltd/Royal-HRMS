@@ -8459,6 +8459,7 @@ export const TAMIL: Readonly<Record<string, string>> = {
   "Whole email": "முழு மின்னஞ்சல்",
   "Width (%)": "அகலம் (%)",
   "Design layout": "வடிவமைப்பு அமைப்பு",
+  "Will be saved as": "இவ்வாறு சேமிக்கப்படும்",
   "Typed as": "கோப்பில் உள்ளபடி",
   "The name will be saved in the standard format.": "பெயர் நிலையான வடிவத்தில் சேமிக்கப்படும்.",
   "Your own certificate artwork (fills the whole page)": "உங்கள் சொந்த சான்றிதழ் வடிவமைப்பு (முழுப் பக்கம்)",

@@ -8459,6 +8459,7 @@ export const PUNJABI: Readonly<Record<string, string>> = {
   "Whole email": "ਪੂਰੀ ਈਮੇਲ",
   "Width (%)": "ਚੌੜਾਈ (%)",
   "Design layout": "ਲੇਆਉਟ ਡਿਜ਼ਾਈਨ",
+  "Will be saved as": "ਇਸ ਤਰ੍ਹਾਂ ਸੰਭਾਲਿਆ ਜਾਵੇਗਾ",
   "Typed as": "ਫ਼ਾਈਲ ਵਿੱਚ ਲਿਖਿਆ",
   "The name will be saved in the standard format.": "ਨਾਮ ਮਿਆਰੀ ਫਾਰਮੈਟ ਵਿੱਚ ਸੰਭਾਲਿਆ ਜਾਵੇਗਾ।",
   "Your own certificate artwork (fills the whole page)": "ਤੁਹਾਡੀ ਆਪਣੀ ਸਰਟੀਫ਼ਿਕੇਟ ਆਰਟਵਰਕ (ਪੂਰਾ ਪੰਨਾ)",

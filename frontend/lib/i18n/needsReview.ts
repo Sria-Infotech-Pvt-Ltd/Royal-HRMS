@@ -93,6 +93,7 @@ export const NEEDS_REVIEW: Record<string, { drafted: string; texts: string[] }> 
     "Whole email",
     "Width (%)",
     "Design layout",
+    "Will be saved as",
     "Typed as",
     "The name will be saved in the standard format.",
     "Your own certificate artwork (fills the whole page)",

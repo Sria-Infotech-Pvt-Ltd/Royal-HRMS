@@ -8459,6 +8459,7 @@ export const ASSAMESE: Readonly<Record<string, string>> = {
   "Whole email": "সম্পূৰ্ণ ইমেইল",
   "Width (%)": "প্ৰস্থ (%)",
   "Design layout": "ডিজাইন লে'আউট",
+  "Will be saved as": "এনেদৰে সংৰক্ষণ কৰা হ'ব",
   "Typed as": "ফাইলত লিখা আছিল",
   "The name will be saved in the standard format.": "নামটো মানক ফৰ্মেটত সংৰক্ষণ কৰা হ'ব।",
   "Your own certificate artwork (fills the whole page)": "আপোনাৰ নিজৰ প্ৰমাণপত্ৰ আৰ্টৱৰ্ক (গোটেই পৃষ্ঠা)",
