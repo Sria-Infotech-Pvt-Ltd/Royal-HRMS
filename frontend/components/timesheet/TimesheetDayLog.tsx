@@ -68,14 +68,14 @@ export default function TimesheetDayLog({ days, lines, isReadOnly, maxNoteLength
                 <div className="ts-taskrow plain">
                   <input className="ts-hours" value={entry.hours} inputMode="decimal" placeholder="0" disabled={isLocked} aria-invalid={!isValidHoursText(entry.hours)}
                     aria-label={t("{project} hours on {date}", { project: line.project_name, date: day.date })} onChange={event => onHoursChange(line.key, day.date, event.target.value)} />
-                  <input className="ts-desc" value={entry.note} maxLength={maxNoteLength} placeholder={t("What did you work on?")} disabled={isReadOnly || !day.is_employed}
+                  <input className="ts-desc" value={entry.note} maxLength={maxNoteLength} placeholder={t("What did you work on? *")} disabled={isReadOnly || !day.is_employed}
                     aria-label={t("{project} note on {date}", { project: line.project_name, date: day.date })} onChange={event => onNoteChange(line.key, day.date, event.target.value)} />
                 </div>
               ) : tasks.map((task, index) => (
                 <div key={index} className="ts-taskrow">
                   <input className="ts-hours" value={task.hours} inputMode="decimal" placeholder="0" disabled={isLocked} aria-invalid={!isValidHoursText(task.hours)}
                     aria-label={t("Task {number} hours", { number: index + 1 })} onChange={event => change(index, { hours: event.target.value })} />
-                  <input className="ts-desc" value={task.description} maxLength={300} placeholder={t("What did you work on?")} disabled={isLocked}
+                  <input className="ts-desc" value={task.description} maxLength={300} placeholder={t("What did you work on? *")} disabled={isLocked}
                     aria-label={t("Describe the task {number}", { number: index + 1 })} onChange={event => change(index, { description: event.target.value })} />
                   {!isLocked && <button type="button" className="ts-x" aria-label={t("Remove task {number}", { number: index + 1 })} onClick={() => onTasksChange(line.key, day.date, tasks.filter((_, at) => at !== index))}><i className="ti ti-x" aria-hidden="true" /></button>}
                 </div>

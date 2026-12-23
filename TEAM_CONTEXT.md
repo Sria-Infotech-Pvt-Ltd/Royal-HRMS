@@ -7932,3 +7932,8 @@ Still open: legal review of consent v3 wording; security sign-off for head-turn-
 - 2026-12-22: Attendance Settings tab checked on a phone: no sideways scroll; the three switch/menu rows now stack left-aligned with full-width menus (class att-setting-row in attendanceTable.css).
 
 - 2026-12-22: Payroll lists (Recent runs, Pending cycles, Salary setup, Payslips, Employees in a run) show as labelled cards at 640px and below (payrollTable.css, class pr-cards); the other payroll tables still scroll sideways. Leave pages already stack on phones. Also committed in this push: other sessions' pending work (phase 1/2 access-scope, leave cancel, tests).
+
+## Timesheet: a work note is required for every day with hours (2026-12-23)
+- Submitting is refused when a day has hours but no note (a described task in the Daily log counts as the note). Rule is `_missing_note_errors` in `services_timesheet_validation.py`, checked only on submit; saving a draft never needs notes.
+- UI: the work-note box sits under each day's hours (no Notes button), red `*` marks it as needed, a banner counts the days still missing a note, and Submit does not call the server until they are filled.
+- Tests: backend `tests_timesheet_*` 136 pass (new `WorkNoteTests`; `cell()` in `tests_timesheet_support.py` now defaults to a note, pass `note=''` to leave it out); frontend timesheet tests 72 pass.

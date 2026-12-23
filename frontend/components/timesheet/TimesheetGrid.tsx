@@ -2,11 +2,11 @@
 
 // The week as a spreadsheet: one row per project (plus Internal work), one column per day, hours typed straight into the cells.
 // Arrow keys, Enter and Tab move between cells. Under the grid: what attendance recorded from punches that day, and the day totals,
-// coloured by how the day reads (empty, short of a working day, fine, long). Each editable row has one-click helpers and a Notes row.
+// coloured by how the day reads (empty, short of a working day, fine, long). Each editable row has one-click helpers and a work-note box under every day.
 
-import { useRef, useState } from "react";
+import { useRef } from "react";
 import { useT } from "@/hooks/useI18n";
-import { dayChipLabel, dayNumber, formatHours, dailyTotals, lineTotal, weekTotal } from "@/lib/timesheet";
+import { dayChipLabel, dayNumber, daysMissingNote, formatHours, dailyTotals, lineTotal, weekTotal } from "@/lib/timesheet";
 import GridRow from "@/components/timesheet/TimesheetGridRow";
 import { dayState, punchedHours, type DayState } from "@/lib/timesheetTools";
 import type { GridLine, TimesheetDay, TimesheetLimits } from "@/types/timesheet";
@@ -16,6 +16,8 @@ interface Props {
   lines: GridLine[];
   limits: TimesheetLimits;
   isReadOnly: boolean;
+  /** Set once a submit was tried: rows with days missing a note open their Notes row. */
+  shouldShowMissingNotes?: boolean;
   onHoursChange: (lineKey: string, date: string, text: string) => void;
   onNoteChange: (lineKey: string, date: string, text: string) => void;
   onBillableChange: (lineKey: string, isBillable: boolean) => void;
@@ -32,10 +34,9 @@ function columns(dayCount: number): string {
   return `minmax(190px, 1.5fr) repeat(${dayCount}, minmax(72px, 1fr)) 72px`;
 }
 
-export default function TimesheetGrid({ days, lines, limits, isReadOnly, onHoursChange, onNoteChange, onBillableChange, onUsePunches, onFillWeekdays }: Props) {
+export default function TimesheetGrid({ days, lines, limits, isReadOnly, shouldShowMissingNotes = false, onHoursChange, onNoteChange, onBillableChange, onUsePunches, onFillWeekdays }: Props) {
   const t = useT();
   const root = useRef<HTMLDivElement>(null);
-  const [notesOpen, setNotesOpen] = useState<Record<string, boolean>>({});
   const dates = days.map(day => day.date);
   const totals = dailyTotals(lines, dates);
 
@@ -69,8 +70,8 @@ export default function TimesheetGrid({ days, lines, limits, isReadOnly, onHours
         {lines.map((line, row) => (
           <GridRow
             key={line.key} line={line} row={row} days={days} isReadOnly={isReadOnly} maxNoteLength={limits.max_note_length}
-            isNotesOpen={!!notesOpen[line.key]} total={lineTotal(line, dates)}
-            onToggleNotes={() => setNotesOpen(open => ({ ...open, [line.key]: !open[line.key] }))}
+            total={lineTotal(line, dates)}
+            missingNoteDates={isReadOnly ? [] : daysMissingNote(line, dates)} shouldShowMissing={shouldShowMissingNotes}
             onKeyDown={move} onHoursChange={onHoursChange} onNoteChange={onNoteChange} onBillableChange={onBillableChange}
             onUsePunches={onUsePunches} onFillWeekdays={onFillWeekdays}
           />

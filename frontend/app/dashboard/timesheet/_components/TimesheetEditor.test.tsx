@@ -14,12 +14,8 @@ function mount(view: TimesheetWeekView, over: { problems?: string[]; onSave?: ()
   return { onSave, onSubmit };
 }
 
-// Hours cells are always on screen; a note field appears once the row's Notes button is pressed.
-const openFor = (label: string) => {
-  if (!/ note on /.test(label) || screen.queryByLabelText(label)) return;
-  fireEvent.click(screen.getByRole("button", { name: `Notes for ${label.split(" note on ")[0]}` }));
-};
-const type = (label: string, value: string) => { openFor(label); fireEvent.change(screen.getByLabelText(label), { target: { value } }); };
+// Hours cells and the work-note boxes under them are always on screen.
+const type = (label: string, value: string) => { fireEvent.change(screen.getByLabelText(label), { target: { value } }); };
 const alpha = (index: number) => `Alpha hours on ${DATES[index]}`;
 
 describe("TimesheetEditor: a draft", () => {
@@ -81,6 +77,7 @@ describe("TimesheetEditor: a draft", () => {
       onSave: async () => { order.push("save"); return true; }, onSubmit: async () => { order.push("submit"); return true; },
     });
     type(alpha(0), "8");
+    type(`Alpha note on ${DATES[0]}`, "API work");
     fireEvent.click(screen.getByRole("button", { name: "Submit for approval" }));
     await waitFor(() => expect(onSubmit).toHaveBeenCalled());
     expect(order).toEqual(["save", "submit"]);
@@ -90,17 +87,39 @@ describe("TimesheetEditor: a draft", () => {
   it("does not submit when the save it needed failed", async () => {
     const { onSave, onSubmit } = mount(weekView(), { onSave: async () => false });
     type(alpha(0), "8");
+    type(`Alpha note on ${DATES[0]}`, "API work");
     fireEvent.click(screen.getByRole("button", { name: "Submit for approval" }));
     await waitFor(() => expect(onSave).toHaveBeenCalled());
     expect(onSubmit).not.toHaveBeenCalled();
   });
 
   it("submits straight away when nothing changed since the last save", async () => {
-    const saved = weekView({ lines: [line({ entries: { [DATES[0]]: { hours: "8.00", note: "" } } }), internalLine()] });
+    const saved = weekView({ lines: [line({ entries: { [DATES[0]]: { hours: "8.00", note: "API work" } } }), internalLine()] });
     const { onSave, onSubmit } = mount(saved);
     fireEvent.click(screen.getByRole("button", { name: "Submit for approval" }));
     await waitFor(() => expect(onSubmit).toHaveBeenCalled());
     expect(onSave).not.toHaveBeenCalled();
+  });
+
+  it("says up front that a work note is needed and counts the days still missing one", () => {
+    const saved = weekView({ lines: [line({ entries: { [DATES[0]]: { hours: "8.00", note: "" }, [DATES[1]]: { hours: "4.00", note: "" } } }), internalLine()] });
+    mount(saved);
+    expect(screen.getByText(/A work note is needed for every day you log hours/)).toBeTruthy();
+    expect(screen.getByText("2 day(s) still need a note.")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /^Notes for/ })).toBeNull();   // no Notes button to hunt for: the boxes are already there
+    expect((screen.getByLabelText(`Alpha note on ${DATES[0]}`) as HTMLInputElement).placeholder).toBe("What did you work on?");
+  });
+
+  it("does not submit while a day with hours has no note, and marks that note box", () => {
+    const saved = weekView({ lines: [line({ entries: { [DATES[0]]: { hours: "8.00", note: "" } } }), internalLine()] });
+    const { onSave, onSubmit } = mount(saved);
+    fireEvent.click(screen.getByRole("button", { name: "Submit for approval" }));
+    expect(onSubmit).not.toHaveBeenCalled();
+    expect(onSave).not.toHaveBeenCalled();
+    const field = screen.getByLabelText(`Alpha note on ${DATES[0]}`) as HTMLInputElement;
+    expect(field.getAttribute("aria-invalid")).toBe("true");
+    fireEvent.change(field, { target: { value: "API work" } });
+    expect(screen.queryByText(/still need a note/)).toBeNull();
   });
 
   it("lists every problem the server gave, and shows its warnings", () => {
@@ -116,7 +135,6 @@ describe("TimesheetEditor: other states", () => {
     mount(weekView({ status: "returned", return_reason: "Wrong project on Monday" }));
     expect(screen.getByText(/Wrong project on Monday/)).toBeTruthy();
     expect(screen.getByRole("button", { name: "Resubmit" })).toBeTruthy();
-    openFor(alpha(0));
     expect((screen.getByLabelText(alpha(0)) as HTMLInputElement).disabled).toBe(false);
   });
 
