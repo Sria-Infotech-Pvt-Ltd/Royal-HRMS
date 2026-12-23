@@ -138,6 +138,16 @@ def _merge_prefill(lines: list[dict], employee, week_start: datetime.date) -> li
     return merged
 
 
+def expected_hours(days: list[dict]) -> Decimal:
+    """The hours this week is expected to hold: the standard day (target / 5) for every day somebody was expected to work.
+    A holiday, weekly off, approved leave or a day outside the employment drops out, so a week with one holiday targets 32
+    and not 40. Never more than the standard week."""
+    daily = WEEKLY_TARGET_HOURS / 5
+    unexpected = (*NON_WORKING, AttendanceRecord.STATUS_NOT_EMPLOYED)
+    working = sum(1 for day in days if day['status'] not in unexpected)
+    return min(WEEKLY_TARGET_HOURS, daily * working)
+
+
 def _totals(lines: list[dict], days: list[dict]) -> dict:
     daily = {day['date']: Decimal('0') for day in days}
     billable = Decimal('0')
@@ -149,7 +159,7 @@ def _totals(lines: list[dict], days: list[dict]) -> dict:
     week = sum(daily.values(), Decimal('0'))
     return {
         'daily': {iso: hours_text(h) for iso, h in daily.items()}, 'week': hours_text(week), 'billable': hours_text(billable),
-        'non_billable': hours_text(week - billable), 'target': hours_text(WEEKLY_TARGET_HOURS),
+        'non_billable': hours_text(week - billable), 'target': hours_text(expected_hours(days)),
         'attendance_hours': hours_text(Decimal(sum(d['attendance_minutes'] for d in days)) / 60),
     }
 
@@ -193,6 +203,6 @@ def build_week_view(employee, week_start: datetime.date, sheet: Timesheet | None
         'approver': _person(sheet.approver) if sheet else None, 'decided_by': _person(sheet.decided_by) if sheet else None,
         'days': days, 'lines': lines, 'totals': _totals(lines, days),
         'limits': {'daily_warning_hours': hours_text(DAILY_WARNING_HOURS), 'daily_max_hours': '24.00', 'hour_step': '0.25',
-                   'weekly_target_hours': hours_text(WEEKLY_TARGET_HOURS), 'max_note_length': MAX_NOTE_LENGTH},
+                   'weekly_target_hours': hours_text(expected_hours(days)), 'max_note_length': MAX_NOTE_LENGTH},
         'events': [_event_dict(e) for e in sheet.events.all()] if sheet else [],
     }

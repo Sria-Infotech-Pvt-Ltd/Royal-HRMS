@@ -862,9 +862,13 @@ class AttendanceDashboardService:
             .filter(employee=employee, date__gte=week_start, date__lte=week_end)
         )
         logged_minutes = sum(r.total_working_minutes for r in records)
+        # The standard 40h week, less 8h for each holiday / weekly off / leave day (same rule as the timesheet screen).
+        from apps.attendance.services_timesheet_week import day_context, expected_hours
+
+        target = float(expected_hours(day_context(employee, week_start)))
         return {
             'hours_logged':  round(logged_minutes / 60, 1),
-            'target_hours':  40.0,
+            'target_hours':  target,
             'week_start':    week_start.isoformat(),
             'week_end':      week_end.isoformat(),
         }

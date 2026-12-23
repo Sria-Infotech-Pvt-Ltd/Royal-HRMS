@@ -301,3 +301,10 @@ Feature-level answers (`FEATURE_DISABLED`, `NOT_ENABLED`, `NOT_CONFIGURED`) arri
 
 ## 11. HR-side device endpoints (for reference; not for the employee app)
 Manager in scope only. `GET admin/employees/<id>/device/` (state), `POST admin/employees/<id>/device/open-enrollment/` `{ "reason": "", "windowHours": 1 }` returns `{ "enrollmentCode", "enrollmentExpiresAt" }` (shown once), `POST admin/employees/<id>/device/revoke/` `{ "reason": "3-300 chars" }`. There is no HR screen for these yet.
+
+## Push for ordinary notifications (leave, payslip, birthday, approvals ...)
+
+Every in-app notification now also arrives as a Firebase push to the address registered with `POST push/token/` (same address as the face-check reminder).
+- FCM `notification`: `title` = the notification title, `body` = the first 120 characters of its message on one line. No Android channel is set, so the app's default channel is used.
+- FCM `data`: `type` = `NOTIFICATION`, `notification_id`, `module`, `reference_id`. On tap, open the notification list (or the screen for `module`/`reference_id`); the face-check reminder keeps `type` = `VERIFY_FACE`.
+- Only phones with a registered push address get it (today that means Smart Geo employees). The server does nothing until `AUTO_ATTENDANCE_FCM_PROJECT_ID` and `AUTO_ATTENDANCE_FCM_CREDENTIALS_FILE` are set and Celery is running.

@@ -68,3 +68,36 @@ def send_lifecycle_email_task(self, user_id, template_name: str, context: dict):
             user_id, exc, exc_info=True,
         )
         raise self.retry(exc=exc)
+
+
+PUSH_BODY_MAX_LENGTH = 120
+PUSH_DATA_TYPE = 'NOTIFICATION'
+
+
+@shared_task(bind=True, max_retries=2, default_retry_delay=60)
+def send_phone_push_task(self, notification_id: str):
+    """Show a notification on the person's phone (Firebase) as well as in the in-app list.
+
+    Does nothing while Firebase is not configured or the person has no registered phone. A failed send is retried a couple of
+    times; an address Firebase reports as dead is deleted. The text is the notification's own title and the start of its message.
+    """
+    from apps.auto_attendance.models import AutoPushToken
+    from apps.auto_attendance.services import push_sender
+    from apps.notifications.models import Notification
+
+    sender = push_sender.get_sender()
+    if sender is None:
+        return 'PUSH_NOT_CONFIGURED'
+    notification = Notification.objects.filter(pk=notification_id).first()
+    token = AutoPushToken.objects.filter(employee_id=notification.user_id).values_list('token', flat=True).first() if notification else None
+    if not token:
+        return 'NO_PHONE'
+    body = ' '.join((notification.message or '').split())[:PUSH_BODY_MAX_LENGTH]
+    data = {'type': PUSH_DATA_TYPE, 'notification_id': notification.pk, 'module': notification.module,
+            'reference_id': notification.reference_id or ''}
+    outcome = sender.send(token, notification.title, body, data, channel_id=None)
+    if outcome == push_sender.INVALID_TOKEN:
+        AutoPushToken.objects.filter(employee_id=notification.user_id, token=token).delete()
+    elif outcome == push_sender.FAILED:
+        raise self.retry()
+    return outcome

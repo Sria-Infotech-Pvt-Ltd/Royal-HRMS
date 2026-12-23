@@ -95,8 +95,23 @@ def _notify(user, title: str, message: str, notification_type: str,
             is_for_approver=for_approver or category == 'approval',
         )
         _push_live(notification)
+        _queue_phone_push(notification)
     except Exception:
         logger.exception('Failed to create notification for user %s', getattr(user, 'id', None))
+
+
+def _queue_phone_push(notification) -> None:
+    """Queue a phone push for this notice once the surrounding transaction commits. Best effort: a down broker only means the
+    phone shows the notice in its in-app list instead of as a banner."""
+    from apps.notifications.tasks import send_phone_push_task
+
+    def _dispatch(notification_id=str(notification.pk)):
+        try:
+            send_phone_push_task.apply_async(args=[notification_id], retry=False, ignore_result=True)
+        except Exception as exc:
+            logger.warning('Could not queue the phone push for a notification: %s', exc)
+
+    transaction.on_commit(_dispatch)
 
 
 def _push_live(notification) -> None:

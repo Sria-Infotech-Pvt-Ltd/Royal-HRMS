@@ -4,6 +4,8 @@ from __future__ import annotations
 import datetime
 from decimal import Decimal
 
+from django.test import SimpleTestCase
+
 from apps.attendance.models_timesheet import STATUS_SUBMITTED, Timesheet, TimesheetEntry, TimesheetLine
 from apps.attendance.services_timesheet import get_week, save_draft
 from apps.attendance.services_timesheet_common import TimesheetConflict, TimesheetError, parse_hours
@@ -155,3 +157,29 @@ class SaveRejectsBadInputTests(TimesheetTestBase):
     def test_a_past_week_can_be_saved(self):
         with pinned_today():
             self.assertEqual(save_draft(self.employee, LAST_MONDAY, {'lines': []})['week_start'], '2026-11-02')
+
+
+class ExpectedHoursTests(SimpleTestCase):
+    """The weekly target drops 8h for every holiday, weekly off, leave day or day outside the employment."""
+
+    @staticmethod
+    def _days(*statuses):
+        return [{'status': status} for status in statuses]
+
+    def test_full_week_is_forty(self):
+        from apps.attendance.services_timesheet_week import expected_hours
+
+        days = self._days('present', 'present', 'present', 'present', 'present', 'weekly_off', 'weekly_off')
+        self.assertEqual(expected_hours(days), Decimal('40'))
+
+    def test_holiday_and_leave_reduce_the_target(self):
+        from apps.attendance.services_timesheet_week import expected_hours
+
+        days = self._days('present', 'on_leave', 'present', 'present', 'holiday', 'weekly_off', 'weekly_off')
+        self.assertEqual(expected_hours(days), Decimal('24'))
+
+    def test_six_day_week_is_capped_at_forty(self):
+        from apps.attendance.services_timesheet_week import expected_hours
+
+        days = self._days('present', 'present', 'present', 'present', 'present', 'present', 'weekly_off')
+        self.assertEqual(expected_hours(days), Decimal('40'))
