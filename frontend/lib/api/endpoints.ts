@@ -75,6 +75,9 @@ export const API = {
     list: "/employees/",
     stats: "/employees/stats/",
     headcount: "/employees/headcount/",
+    /** Excel export of the directory: POST { fields } returns the .xlsx; both take the directory's filters as query parameters. */
+    export: "/employees/export/",
+    exportFields: "/employees/export/fields/",
     hrList: "/employees/hrs/",
     managerList: "/employees/managers/",
     bulkAssignManager: "/employees/bulk-assign-manager/",

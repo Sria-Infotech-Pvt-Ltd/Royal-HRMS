@@ -18,14 +18,19 @@ export const ONBOARDING_LABEL: Record<OnboardingStage, string> = {
 export const STAGE_FILTER_PREFIX = "stage:";
 export type StageFilterValue = `stage:${Exclude<EmploymentStage, "active">}`;
 
+/** Directory filter: onboarding submitted (awaiting review) or completed. The people the Excel export can include. */
+export const ONBOARDED_FILTER = "onboarding_submitted";
+export type OnboardedFilterValue = typeof ONBOARDED_FILTER;
+
 export function isStageFilter(value: string): value is StageFilterValue {
   return value.startsWith(STAGE_FILTER_PREFIX);
 }
 
-/** Query parameters for a directory filter value. The stats endpoint has no stage filter, so it gets none. */
+/** Query parameters for a directory filter value. The stats endpoint has no stage or onboarding filter, so it gets none. */
 export function filterQueryParams(value: string, forStats = false): Record<string, string> {
   if (value === "all") return {};
   if (isStageFilter(value)) return forStats ? {} : { employment_stage: value.slice(STAGE_FILTER_PREFIX.length) };
+  if (value === ONBOARDED_FILTER) return forStats ? {} : { onboarding_stage: "awaiting_review,completed" };
   return { status: value };
 }
 

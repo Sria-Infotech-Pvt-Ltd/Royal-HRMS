@@ -10,9 +10,9 @@ interface Props {
   canUseAiAssist: boolean;
   /** employees.export — Payroll Admin and HR have it; a Reporting Manager does not. */
   canExport: boolean;
-  exporting: boolean;
   onResumeDraft: (hireActionId: string) => void;
   onOpenAiAssist: () => void;
+  /** Opens the Excel export dialog. */
   onExport: () => void;
   onHireEmployee: () => void;
   /** employees.edit: opens the bulk "Assign managers" action. */
@@ -23,7 +23,7 @@ interface Props {
 }
 
 export default function EmployeeDirectoryHeader({
-  totalHeadcount, canCreate, canUseAiAssist, canExport, exporting, onResumeDraft, onOpenAiAssist, onExport, onHireEmployee, canAssignManagers, onAssignManagers, onMoveOrgUnit,
+  totalHeadcount, canCreate, canUseAiAssist, canExport, onResumeDraft, onOpenAiAssist, onExport, onHireEmployee, canAssignManagers, onAssignManagers, onMoveOrgUnit,
 }: Props) {
   const t = useT();
   return (
@@ -47,10 +47,9 @@ export default function EmployeeDirectoryHeader({
           {canExport && (
             <button
               className="btn btn-ghost" style={{ display: "flex", alignItems: "center", gap: 6 }}
-              onClick={onExport} disabled={exporting} suppressHydrationWarning
+              onClick={onExport} suppressHydrationWarning
             >
-              <i className={`ti ${exporting ? "ti-loader-2 animate-spin" : "ti-download"}`} style={{ fontSize: 15 }} />
-              {exporting ? t("Exporting…") : t("Export")}
+              <i className="ti ti-file-spreadsheet" style={{ fontSize: 15 }} /> {t("Export Excel")}
             </button>
           )}
           {canAssignManagers && onAssignManagers && (

@@ -22,6 +22,7 @@ import AiAssistPanel from "./_components/AiAssistPanel";
 import HireEmployeeModal from "./_components/HireEmployeeModal";
 import BulkImportModal from "./_components/EmployeeImportModal";
 import EmployeeDrawer from "./_components/EmployeeDrawer";
+import ExportEmployeesModal from "./_components/ExportEmployeesModal";
 import AppraisalBanner from "./_components/AppraisalBanner";
 import InternshipBanner from "./_components/InternshipBanner";
 
@@ -29,6 +30,7 @@ const STATUS_FILTERS: { value: "all" | EmployeeStatusFilter; label: string }[] =
   { value: "all",            label: "All Statuses"   },
   { value: "active",         label: "Active"         },
   { value: "onboarding",     label: "Onboarding"     },
+  { value: "onboarding_submitted", label: "Onboarding submitted or completed" },
   { value: "probation",      label: "Probation"      },
   { value: "notice_period",  label: "Notice Period"  },
   { value: "inactive",       label: "Exited"         },
@@ -63,6 +65,7 @@ function EmployeesPageInner() {
   const [showModal, setShowModal] = useState(false);
   const [resumeDraftId, setResumeDraftId] = useState<string | null>(null);
   const [showImport, setShowImport] = useState(false);
+  const [showExport, setShowExport] = useState(false);
   const [showAssignManagers, setShowAssignManagers] = useState(false);
   const [showMoveOrgUnit, setShowMoveOrgUnit] = useState(false);
   const [showAiAssist, setShowAiAssist] = useState(false);
@@ -104,10 +107,9 @@ function EmployeesPageInner() {
         canCreate={canCreate}
         canUseAiAssist={canEdit}
         canExport={canExport}
-        exporting={emp.exporting}
         onResumeDraft={id => setResumeDraftId(id)}
         onOpenAiAssist={() => setShowAiAssist(true)}
-        onExport={emp.handleExport}
+        onExport={() => setShowExport(true)}
         onHireEmployee={() => setShowModal(true)}
         canAssignManagers={canEdit}
         onAssignManagers={() => setShowAssignManagers(true)}
@@ -204,6 +206,8 @@ function EmployeesPageInner() {
       {showImport && (
         <BulkImportModal onClose={() => setShowImport(false)} onSuccess={() => { emp.fetchEmployees(emp.search, 1); emp.refreshStats(); }} />
       )}
+
+      {showExport && <ExportEmployeesModal filters={emp.exportFilters} onClose={() => setShowExport(false)} />}
 
       {drawerEmployee && (
         <EmployeeDrawer employee={drawerEmployee} onClose={() => setDrawerEmployee(null)} onChanged={emp.refetchAll} />

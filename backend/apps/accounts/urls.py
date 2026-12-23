@@ -202,6 +202,7 @@ from apps.accounts.views_theme import MyThemeView
 from apps.accounts.views_my_access import MyAccessView
 from apps.accounts.views_language import MyLanguageView
 from apps.accounts.views_skills import MySkillCertificateView, MySkillDetailView, MySkillListCreateView
+from apps.accounts.views_employee_export import EmployeeExportFieldsView, EmployeeExportView
 from apps.accounts.views_employee_skills import EmployeeSkillsView, SkillSuggestionsView
 from apps.accounts.views_employee_photo import EmployeePhotoView
 from apps.accounts.views_pincode import PincodeLookupView, PincodesInDistrictView
@@ -229,6 +230,8 @@ urlpatterns = [
     path('employees/',                                           EmployeeListCreateView.as_view(),       name='employee-list-create'),
     path('employees/stats/',                                     EmployeeStatsView.as_view(),             name='employee-stats'),
     path('employees/headcount/',                                 EmployeeHeadcountView.as_view(),         name='employee-headcount'),
+    path('employees/export/',                                    EmployeeExportView.as_view(),            name='employee-export'),
+    path('employees/export/fields/',                             EmployeeExportFieldsView.as_view(),      name='employee-export-fields'),
     path('employees/bulk-assign-manager/',                       EmployeeBulkAssignManagerView.as_view(), name='employee-bulk-assign-manager'),
     path('employees/bulk-move-org-unit/',                        EmployeeBulkMoveOrgUnitView.as_view(),   name='employee-bulk-move-org-unit'),
     path('employees/bulk-import/',                               EmployeeBulkImportView.as_view(),       name='employee-bulk-import'),
