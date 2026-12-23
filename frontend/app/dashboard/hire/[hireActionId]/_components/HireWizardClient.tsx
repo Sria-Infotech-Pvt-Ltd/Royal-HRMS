@@ -47,7 +47,7 @@ import ApprovalAssignmentFields from "@/components/approvals/ApprovalAssignmentF
 import BasicPayStep, { EMPTY_BASIC_PAY, type BasicPayDraft } from "./BasicPayStep";
 import StatutoryAccountsStep, { EMPTY_STATUTORY, type StatutoryDraft } from "./StatutoryAccountsStep";
 import DocumentsChecklistStep, { certificateTypeForLevel, REQUIRED_DOC_KEYS, REQUIRED_DOC_LABELS, EMPTY_VERIFICATION, type VerificationDraft, type HireDocument } from "./DocumentsChecklistStep";
-import ReviewStep from "./ReviewStep";
+import ReviewStep from "./ReviewStep";
 import NameSavedAs from "./NameSavedAs"
 import DateInput from "@/components/shared/DateInput";
 import HireCompletionPanel from "./HireCompletionPanel";

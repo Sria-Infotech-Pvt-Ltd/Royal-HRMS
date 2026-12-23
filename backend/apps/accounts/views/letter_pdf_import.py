@@ -17,6 +17,7 @@ from apps.accounts.letter_pdf_import import MAX_PDF_BYTES, PdfImportError, cut_a
 from apps.accounts.models import AuditLog, LetterPageDesign
 from apps.accounts.services_letter import update_page_design
 from apps.accounts.letter_blocks import LetterError
+from apps.accounts.letter_certificate import DEFAULT_NAME_AREA, clean_style
 from apps.accounts.views.letter_page_designs import _background_file, _data
 from apps.accounts.views.shared import CanManageRoles
 from core.file_validation import validate_file_content
@@ -130,6 +131,7 @@ class CertificateDesignFromFileView(APIView):
             design = update_page_design(LetterPageDesign(name=values['name']), values)
         except LetterError as exc:
             return error(str(exc))
+        design.style = {**clean_style(design.style), 'name_area': DEFAULT_NAME_AREA}   # only the name is printed over the artwork
         design.background_image.save(f'certificate-{uuid.uuid4().hex[:10]}.png' if artwork.name.endswith('.png') else artwork.name, artwork, save=True)
         AuditLog.objects.create(user=request.user, action='letter_page_design_saved', module='settings', object_id=str(design.pk),
                                 changes={'page_design': design.name, 'created_from_file': True}, ip_address=get_client_ip(request))
