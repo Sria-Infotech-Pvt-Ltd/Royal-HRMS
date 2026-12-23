@@ -45,7 +45,7 @@ export default function TimesheetMissingPanel() {
             )}
             {!loading && rows.map(row => (
               <tr key={row.employee.id}>
-                <td><div className="tb-person"><PersonAvatar name={row.employee.name} /><div><div style={{ fontWeight: 600 }}>{row.employee.name}</div><div className="tb-sub">{row.employee.employee_id}</div></div></div></td>
+                <td><div className="tb-person"><PersonAvatar name={row.employee.name} photoUrl={row.employee.profile_photo_url} /><div><div style={{ fontWeight: 600 }}>{row.employee.name}</div><div className="tb-sub">{row.employee.employee_id}</div></div></div></td>
                 <td>{row.branch || "—"}</td>
                 <td>{t(STATE_LABEL[row.state])}</td>
                 <td style={{ color: row.is_overdue ? "var(--crit)" : undefined, fontWeight: row.is_overdue ? 700 : 400 }}>{row.is_overdue ? t("Overdue") : t("Due Friday")}</td>

@@ -5,6 +5,7 @@
 
 import { useT } from "@/hooks/useI18n";
 import SearchableSelect from "@/components/SearchableSelect";
+import HolderAvatar from "@/app/dashboard/org-chart/_components/HolderAvatar";
 import { PALETTE, tint } from "./attendancePalette";
 import { formatMonthLabel, type EmployeeOption } from "./monthView";
 
@@ -27,7 +28,6 @@ interface Props {
   onViewChange: (view: MonthViewMode) => void;
 }
 
-const initialsOf = (name: string) => name.split(/\s+/).filter(Boolean).slice(0, 2).map(word => word[0].toUpperCase()).join("") || "?";
 
 function Chip({ icon, children }: { icon: string; children: React.ReactNode }) {
   return (
@@ -45,9 +45,16 @@ export default function MonthHeaderCard({
   return (
     <div className="card" style={{ padding: "14px 18px", display: "flex", flexWrap: "wrap", gap: 16, alignItems: "center", background: `linear-gradient(135deg, ${tint(PALETTE.brand, 0.07)} 0%, var(--surface) 55%)` }}>
       <div style={{ display: "flex", alignItems: "center", gap: 14, flex: "1 1 420px", minWidth: 0 }}>
-        <div aria-hidden="true" style={{ width: 52, height: 52, borderRadius: "50%", flexShrink: 0, display: "grid", placeItems: "center", fontWeight: 800, fontSize: 17, color: "#fff", background: employee ? `linear-gradient(135deg, ${PALETTE.brand}, #A78BFA)` : "var(--outline-v)", boxShadow: employee ? `0 4px 12px ${tint(PALETTE.brand, 0.35)}` : "none" }}>
-          {employee ? initialsOf(employee.full_name) : <i className="ti ti-user" style={{ color: "var(--outline)", fontSize: 22 }} />}
-        </div>
+        {employee ? (
+          <HolderAvatar
+            name={employee.full_name} photoUrl={employee.profile_photo_url}
+            style={{ width: 52, height: 52, borderRadius: "50%", flexShrink: 0, display: "grid", placeItems: "center", fontWeight: 800, fontSize: 17, color: "#fff", background: `linear-gradient(135deg, ${PALETTE.brand}, #A78BFA)`, boxShadow: `0 4px 12px ${tint(PALETTE.brand, 0.35)}` }}
+          />
+        ) : (
+          <div aria-hidden="true" style={{ width: 52, height: 52, borderRadius: "50%", flexShrink: 0, display: "grid", placeItems: "center", background: "var(--outline-v)" }}>
+            <i className="ti ti-user" style={{ color: "var(--outline)", fontSize: 22 }} />
+          </div>
+        )}
         <div style={{ flex: 1, minWidth: 0 }}>
           <div style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
             <div style={{ width: 300, maxWidth: "100%" }}>

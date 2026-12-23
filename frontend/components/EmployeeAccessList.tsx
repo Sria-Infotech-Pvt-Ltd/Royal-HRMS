@@ -5,7 +5,8 @@
 
 import { useEmployeeAccessList, type AccessFilter } from "@/hooks/useEmployeeAccessList";
 import { useT } from "@/hooks/useI18n";
-import { accessShare, hueOf, initialsOf } from "@/lib/accessListView";
+import { accessShare, hueOf } from "@/lib/accessListView";
+import HolderAvatar from "@/app/dashboard/org-chart/_components/HolderAvatar";
 import type { EmployeeAccessRow } from "@/types/orgStructure";
 
 const ACCESS_OPTIONS: { value: AccessFilter; label: string; icon: string }[] = [
@@ -21,16 +22,15 @@ interface Props {
   onSelect: (row: EmployeeAccessRow) => void;
 }
 
-function Avatar({ name }: { name: string }) {
+function Avatar({ name, photoUrl }: { name: string; photoUrl?: string | null }) {
   const hue = hueOf(name);
   return (
-    <span
+    <HolderAvatar
+      name={name}
+      photoUrl={photoUrl}
       className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-xs font-bold"
       style={{ background: `hsl(${hue} 70% 90%)`, color: `hsl(${hue} 45% 32%)` }}
-      aria-hidden="true"
-    >
-      {initialsOf(name)}
-    </span>
+    />
   );
 }
 
@@ -115,7 +115,7 @@ export default function EmployeeAccessList({ onSelect }: Props) {
               <tr key={row.uuid} className="cursor-pointer border-b border-[var(--outline-v)] last:border-b-0 hover:bg-[var(--bg-low)]" onClick={() => onSelect(row)}>
                 <td className="px-4 py-2.5">
                   <div className="flex items-center gap-3">
-                    <Avatar name={row.full_name} />
+                    <Avatar name={row.full_name} photoUrl={row.profile_photo_url} />
                     <div>
                       <div className="font-semibold text-[var(--on-bg)]">{row.full_name}</div>
                       <div className="text-xs text-[var(--on-variant)]">{row.employee_id}</div>

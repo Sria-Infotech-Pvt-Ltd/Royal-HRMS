@@ -9,13 +9,17 @@ from django.db.models import QuerySet
 from apps.attendance.models_timesheet import STATUS_SUBMITTED, Timesheet
 from apps.attendance.services_timesheet_access import decidable_q
 from apps.attendance.services_timesheet_common import hours_text
+from core.person_photos import photo_urls_for
 
 
-def sheet_row(sheet: Timesheet, *, can_decide: bool = False) -> dict:
+def sheet_row(sheet: Timesheet, *, can_decide: bool = False, photo_urls: dict | None = None) -> dict:
     employee = sheet.employee
     return {
         'id': str(sheet.pk),
-        'employee': {'id': str(employee.pk), 'name': employee.full_name or employee.email, 'employee_id': employee.employee_id},
+        'employee': {
+            'id': str(employee.pk), 'name': employee.full_name or employee.email, 'employee_id': employee.employee_id,
+            'profile_photo_url': (photo_urls or {}).get(employee.pk),
+        },
         'week_start': sheet.week_start.isoformat(),
         'week_end': (sheet.week_start + datetime.timedelta(days=6)).isoformat(),
         'status': sheet.status, 'is_late': sheet.is_late,
@@ -33,9 +37,10 @@ def my_history(employee) -> QuerySet:
     return Timesheet.objects.select_related('employee', 'approver').filter(employee=employee).order_by('-week_start')
 
 
-def team_rows(sheets: list[Timesheet]) -> list[dict]:
+def team_rows(sheets: list[Timesheet], request=None) -> list[dict]:
     """Every sheet in the approver's queue is decidable while it is submitted, because the queue IS the decidable set."""
-    return [sheet_row(sheet, can_decide=sheet.status == STATUS_SUBMITTED) for sheet in sheets]
+    photo_urls = photo_urls_for([sheet.employee_id for sheet in sheets], request)  # one query for the whole page
+    return [sheet_row(sheet, can_decide=sheet.status == STATUS_SUBMITTED, photo_urls=photo_urls) for sheet in sheets]
 
 
 def pending_count(actor) -> int:

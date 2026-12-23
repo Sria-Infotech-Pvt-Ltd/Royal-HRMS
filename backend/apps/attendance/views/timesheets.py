@@ -96,7 +96,7 @@ class TeamTimesheetListView(_TimesheetView):
         week = params.get('week')
         queryset = team_queryset(request.user, status=params.get('status', ''), week_start=monday_of(week) if week else None)
         page, paginator = paginate(queryset, request, default_page_size=20)
-        data = paginated_data(paginator, page, team_rows(list(page.object_list)))
+        data = paginated_data(paginator, page, team_rows(list(page.object_list), request))
         data['pending_count'] = pending_count(request.user)
         return success('Team timesheets retrieved.', data)
 
@@ -110,7 +110,7 @@ class TeamMissingTimesheetsView(_TimesheetView):
             return error('You do not have access to this list.', http_status=status.HTTP_403_FORBIDDEN)
         week = monday_of(query.validated_data.get('week') or datetime.date.today())
         page, paginator = paginate(missing_queryset(request.user, week), request, default_page_size=20)
-        data = paginated_data(paginator, page, missing_rows(list(page.object_list), week))
+        data = paginated_data(paginator, page, missing_rows(list(page.object_list), week, request=request))
         data['week_start'] = week.isoformat()
         return success('Timesheets not yet submitted.', data)
 

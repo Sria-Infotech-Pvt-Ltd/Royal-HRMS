@@ -3,7 +3,8 @@
 import { useT } from "@/hooks/useI18n";
 import Link from "next/link";
 import { formatDate } from "@/lib/formatDate";
-import { FACE_STATE_META, actionLabel, faceStateOf, personInitials, stateDetails } from "@/lib/faceRegistrationStatus";
+import HolderAvatar from "@/app/dashboard/org-chart/_components/HolderAvatar";
+import { FACE_STATE_META, actionLabel, faceStateOf, stateDetails } from "@/lib/faceRegistrationStatus";
 import type { FaceRegistrationEmployee, FaceRegistrationRequest } from "@/types/faceRegistration";
 
 interface EmployeeFaceCardProps {
@@ -77,7 +78,7 @@ export default function EmployeeFaceCard(props: EmployeeFaceCardProps) {
   return (
     <div className="card fid-detail">
       <div className="fid-profile">
-        <span className="fid-avatar lg" aria-hidden="true">{personInitials(employee.full_name)}</span>
+        <HolderAvatar name={employee.full_name} photoUrl={employee.profile_photo_url} className="fid-avatar lg" />
         <div>
           <h3>{employee.full_name}</h3>
           <ul className="fid-facts">

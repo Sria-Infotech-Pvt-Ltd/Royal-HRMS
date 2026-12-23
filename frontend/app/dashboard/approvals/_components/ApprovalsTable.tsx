@@ -1,8 +1,9 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import HolderAvatar from "@/app/dashboard/org-chart/_components/HolderAvatar";
 import { useT } from "@/hooks/useI18n";
-import { ApprovalItem, fmtSubmitted, initials, toSortableTime } from "../_data";
+import { ApprovalItem, fmtSubmitted, toSortableTime } from "../_data";
 import { TypeBadge, StatusChip } from "./Badges";
 
 type SortKey = "employeeName" | "submittedAt" | "status";
@@ -197,7 +198,7 @@ export default function ApprovalsTable({
                         </td>
                         <td>
                           <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-                            <div className="ta-emp-avatar">{initials(item.employeeName)}</div>
+                            <HolderAvatar name={item.employeeName} photoUrl={item.profilePhotoUrl} className="ta-emp-avatar" />
                             <div>
                               <div className="ta-emp-name">{item.employeeName}</div>
                               {item.department && <div className="ta-emp-sub">{item.department}</div>}

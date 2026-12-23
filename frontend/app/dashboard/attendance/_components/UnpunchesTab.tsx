@@ -75,7 +75,7 @@ export default function UnpunchesTab() {
             <TableStates columns={6} loading={loading} empty={rows.length === 0} icon="ti-circle-check" title={t("No un-punches found for this date.")} hint={t("Everyone who clocked in also clocked out.")} />
             {rows.map(r => (
               <tr key={`${r.employee_id}-${r.date}`}>
-                <td data-cell="name"><PersonCell name={r.name} employeeId={r.employee_id} /></td>
+                <td data-cell="name"><PersonCell name={r.name} employeeId={r.employee_id} photoUrl={r.profile_photo_url} /></td>
                 <td data-label={t("Company Code")}>{r.branch}</td>
                 <td data-label={t("Date")}>{r.date}</td>
                 <td data-label={t("Clock In")} style={{ ...MONO, fontWeight: 700 }}>{r.clock_in}</td>

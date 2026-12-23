@@ -24,6 +24,7 @@ export interface SmartGeoBranchList {
 
 export interface SmartGeoEmployee {
   employeeId: string;
+  profilePhotoUrl?: string | null;
   employeeCode: string;
   name: string;
   branchId: number | null;

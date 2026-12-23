@@ -13,6 +13,7 @@ from rest_framework.views import APIView
 from core.permissions import has_perm as _has_perm
 from core.responses import error, success
 from apps.dashboard.views.people import _serialize_birthday
+from apps.dashboard.views.photos import attach_photos
 
 logger = logging.getLogger(__name__)
 _DENIED = 'You do not have permission to perform this action.'
@@ -150,11 +151,11 @@ class ManagerDashboardView(APIView):
             'team_overview':        team_overview,
             'quick_actions':        quick_actions,
             'pending_approvals':    pending_approvals,
-            'todays_birthdays':     todays_birthdays,
-            'upcoming_birthdays':   upcoming_birthdays,
+            'todays_birthdays':     attach_photos(todays_birthdays, request),
+            'upcoming_birthdays':   attach_photos(upcoming_birthdays, request),
             'recent_team_activity': recent_team_activity,
-            'team_attendance':      team_attendance,
-            'upcoming_leaves':      upcoming_leaves,
+            'team_attendance':      attach_photos(team_attendance, request),
+            'upcoming_leaves':      attach_photos(upcoming_leaves, request),
         })
 
 

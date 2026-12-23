@@ -18,6 +18,7 @@ from core.permissions import HasCompletedOnboardingStatus
 from rest_framework.views import APIView
 
 from core.pagination import paginate, paginated_data
+from core.person_photos import photo_url_of
 from core.permissions import has_perm as _has_perm
 from core.responses import error, first_error, get_client_ip, success
 
@@ -172,6 +173,7 @@ class LeaveCalendarView(APIView):
                 'id':            str(lr.id),
                 'employee_name': lr.employee.full_name,
                 'employee_code': lr.employee.employee_id,
+                'profile_photo_url': photo_url_of(lr.employee, request),
                 'leave_type':    lr.leave_type,
                 'leave_type_display': lr.get_leave_type_display(),
                 'start_date':    str(lr.start_date),

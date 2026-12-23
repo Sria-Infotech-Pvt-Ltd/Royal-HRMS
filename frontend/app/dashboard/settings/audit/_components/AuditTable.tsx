@@ -5,9 +5,10 @@
 
 import { Fragment, useState } from "react";
 import { useT } from "@/hooks/useI18n";
+import HolderAvatar from "@/app/dashboard/org-chart/_components/HolderAvatar";
 import { formatDate } from "@/lib/formatDate";
 import type { AuditLogPage } from "@/types/audit";
-import { actionStyle, fmtAction, initialsOf, moduleColour, relativeTime, tint } from "./auditView";
+import { actionStyle, fmtAction, moduleColour, relativeTime, tint } from "./auditView";
 
 interface Props { data: AuditLogPage | null; loading: boolean; error: string | null; page: number; onPage: (page: number) => void }
 
@@ -64,7 +65,7 @@ export default function AuditTable({ data, loading, error, page, onPage }: Props
                     </td>
                     <td>
                       <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-                        <span aria-hidden="true" style={{ width: 34, height: 34, borderRadius: "50%", flexShrink: 0, display: "grid", placeItems: "center", fontSize: 12, fontWeight: 800, color: "#fff", background: "linear-gradient(135deg, var(--brand), #A78BFA)" }}>{initialsOf(log.actor_name)}</span>
+                        <HolderAvatar name={log.actor_name} photoUrl={log.actor_photo_url} style={{ width: 34, height: 34, borderRadius: "50%", flexShrink: 0, display: "grid", placeItems: "center", fontSize: 12, fontWeight: 800, color: "#fff", background: "linear-gradient(135deg, var(--brand), #A78BFA)" }} />
                         <div>
                           <div style={{ fontWeight: 700, fontSize: 13, color: "var(--on-bg)" }}>{log.actor_name}</div>
                           {log.actor_email && <div style={{ fontSize: 11.5, color: "var(--on-variant)" }}>{log.actor_email}</div>}

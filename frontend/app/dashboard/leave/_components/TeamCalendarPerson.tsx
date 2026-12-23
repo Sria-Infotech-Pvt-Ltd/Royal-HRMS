@@ -3,7 +3,8 @@
 import type { CSSProperties } from "react";
 import { LEAVE_TYPE_CONFIG, type LeaveTypeKey } from "../_data";
 import { tr } from "@/lib/i18n/tr";
-import { initialsOf, shortDate, type CalEvent } from "./teamCalendarModel";
+import HolderAvatar from "@/app/dashboard/org-chart/_components/HolderAvatar";
+import { shortDate, type CalEvent } from "./teamCalendarModel";
 
 export function accentOf(type: LeaveTypeKey): CSSProperties {
   return { "--tc-accent": LEAVE_TYPE_CONFIG[type]?.color ?? "var(--primary)" } as CSSProperties;
@@ -17,7 +18,7 @@ function rangeText(event: CalEvent): string {
 export default function TeamCalendarPerson({ event, onClick }: { event: CalEvent; onClick?: () => void }) {
   const body = (
     <>
-      <span className="tc-ava">{initialsOf(event.employee_name)}</span>
+      <HolderAvatar name={event.employee_name} photoUrl={event.profile_photo_url} className="tc-ava" />
       <span className="tc-pmain">
         <span className="tc-pname">{event.employee_name}</span>
         <span className="tc-pmeta">{event.leave_type_display} · {rangeText(event)}</span>

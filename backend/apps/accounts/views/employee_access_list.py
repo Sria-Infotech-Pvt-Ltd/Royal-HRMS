@@ -22,6 +22,7 @@ from apps.accounts.models import Permission, Placement, PositionPermission, User
 from core.access import _covers_today, baseline_codenames, holders_of_position
 from core.pagination import paginate, paginated_data
 from core.permissions import has_perm as _has_perm
+from core.person_photos import photo_urls_for
 from core.responses import error, success
 
 logger = logging.getLogger(__name__)
@@ -72,8 +73,9 @@ def _extra_codenames(user_ids):
     return extras
 
 
-def _rows(users):
+def _rows(users, request=None):
     ids = [user.pk for user in users]
+    photos = photo_urls_for(ids, request)
     baseline = baseline_codenames()
     all_count = Permission.objects.count()
     titles, seat_codenames = _seat_details(ids)
@@ -86,6 +88,7 @@ def _rows(users):
             'uuid': str(user.pk),
             'employee_id': user.employee_id,
             'full_name': user.full_name,
+            'profile_photo_url': photos.get(user.pk),
             'branch': user.branch,
             'position': titles.get(user.pk, ''),
             'is_superuser': user.is_superuser,
@@ -107,4 +110,4 @@ class EmployeeAccessListView(APIView):
         if access and access not in ACCESS_FILTERS:
             return error(f'access must be one of: {", ".join(ACCESS_FILTERS)}.', http_status=status.HTTP_400_BAD_REQUEST)
         page_obj, paginator = paginate(_filtered_users(request.query_params), request)
-        return success(f'{paginator.count} employee(s) found.', paginated_data(paginator, page_obj, _rows(list(page_obj))))
+        return success(f'{paginator.count} employee(s) found.', paginated_data(paginator, page_obj, _rows(list(page_obj), request)))

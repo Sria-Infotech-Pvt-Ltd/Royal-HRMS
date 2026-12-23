@@ -17,6 +17,7 @@ export interface WorkFromHomeRequest {
   employee_name:    string;
   employee_code:    string;
   employee_dept:    string;
+  profile_photo_url?: string | null;
   employee_branch:  string;
   l1_approver_name: string;
   l1_status:        "approved" | "rejected" | null;

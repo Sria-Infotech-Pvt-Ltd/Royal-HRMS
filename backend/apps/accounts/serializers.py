@@ -1245,12 +1245,13 @@ class AuditLogSerializer(serializers.ModelSerializer):
     actor_name  = serializers.SerializerMethodField()
     actor_email = serializers.SerializerMethodField()
     actor_role  = serializers.SerializerMethodField()
+    actor_photo_url = serializers.SerializerMethodField()
     description = serializers.SerializerMethodField()
 
     class Meta:
         model  = AuditLog
         fields = [
-            'id', 'actor_name', 'actor_email', 'actor_role',
+            'id', 'actor_name', 'actor_email', 'actor_role', 'actor_photo_url',
             'action', 'description', 'module', 'object_id', 'ip_address', 'created_at',
         ]
 
@@ -1266,6 +1267,10 @@ class AuditLogSerializer(serializers.ModelSerializer):
 
     def get_actor_role(self, obj: AuditLog) -> str | None:
         return (obj.user.designation or None) if obj.user_id else None
+
+    def get_actor_photo_url(self, obj: AuditLog) -> str | None:
+        # Filled only by a list view that looked every actor's photo up in one query and passed it in the context.
+        return self.context.get('actor_photo_urls', {}).get(obj.user_id)
 
 
 # ─── Document Center ──────────────────────────────────────────────────────────

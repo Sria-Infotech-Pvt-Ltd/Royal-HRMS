@@ -4,12 +4,14 @@ import { useEffect, useState } from "react";
 import { useT } from "@/hooks/useI18n";
 import clientApi from "@/lib/clientApi";
 import { API } from "@/lib/api/endpoints";
+import HolderAvatar from "@/app/dashboard/org-chart/_components/HolderAvatar";
 import { SendWishModal, type SendWishTarget } from "./SendWishModal";
 import { SendAllBirthdayModal } from "./SendAllBirthdayModal";
 
 export interface BirthdayEntry {
   employee_id:   string;
   name:          string;
+  profile_photo_url?: string | null;
   department:    string;
   designation:   string;
   date_of_birth: string;
@@ -22,10 +24,6 @@ function getAge(dob: string): number {
   let age = today.getFullYear() - d.getFullYear();
   if (today.getMonth() < d.getMonth() || (today.getMonth() === d.getMonth() && today.getDate() < d.getDate())) age--;
   return age;
-}
-
-function initials(name: string) {
-  return name.split(" ").map(n => n[0]).join("").toUpperCase().slice(0, 2);
 }
 
 function EntryRow({
@@ -49,15 +47,20 @@ function EntryRow({
       borderBottom: "1px solid var(--bg-high)",
       background: isToday ? "rgba(229,62,62,0.03)" : "transparent",
     }}>
-      <div style={{
-        width: 36, height: 36, borderRadius: "50%",
-        background: isToday ? "#e53e3e" : "var(--primary)",
-        color: "#fff",
-        display: "flex", alignItems: "center", justifyContent: "center",
-        fontSize: isToday ? 18 : 12, fontWeight: 600, flexShrink: 0,
-      }}>
-        {isToday ? "🎂" : initials(entry.name)}
-      </div>
+      {/* Today keeps the cake badge unless the person has a photo; everyone else shows their photo or initials. */}
+      {isToday && !entry.profile_photo_url ? (
+        <div style={{
+          width: 36, height: 36, borderRadius: "50%", background: "#e53e3e", color: "#fff",
+          display: "flex", alignItems: "center", justifyContent: "center", fontSize: 18, fontWeight: 600, flexShrink: 0,
+        }}>
+          🎂
+        </div>
+      ) : (
+        <HolderAvatar name={entry.name} photoUrl={entry.profile_photo_url} style={{
+          width: 36, height: 36, borderRadius: "50%", background: isToday ? "#e53e3e" : "var(--primary)", color: "#fff",
+          display: "flex", alignItems: "center", justifyContent: "center", fontSize: 12, fontWeight: 600, flexShrink: 0,
+        }} />
+      )}
 
       <div style={{ flex: 1, minWidth: 0 }}>
         <div style={{ fontSize: 13, fontWeight: 600, color: "var(--on-bg)" }}>{entry.name}</div>

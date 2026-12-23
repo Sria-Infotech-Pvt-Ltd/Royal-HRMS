@@ -8,6 +8,7 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.views import APIView
 
 from core.permissions import has_perm as _has_perm
+from core.person_photos import photo_url_of
 from core.responses import error, success
 
 logger = logging.getLogger(__name__)
@@ -50,7 +51,7 @@ class BirthdayView(APIView):
             birth_day=today.day,
         )
         today_birthdays = [
-            _serialize(profile, days_until=0, today_year=today.year)
+            _serialize(profile, days_until=0, today_year=today.year, request=request)
             for profile in today_profiles
         ]
 
@@ -69,6 +70,7 @@ class BirthdayView(APIView):
                     profile,
                     days_until=offset_map[(profile.birth_month, profile.birth_day)],
                     today_year=today.year,
+                    request=request,
                 )
                 for profile in upcoming_profiles
             ],
@@ -150,11 +152,12 @@ class BirthdaySettingsView(APIView):
         }
 
 
-def _serialize(profile, days_until, today_year):
+def _serialize(profile, days_until, today_year, request=None):
     user = profile.user
     return {
         'employee_id':   user.employee_id or '',
         'name':          user.full_name or user.email,
+        'profile_photo_url': photo_url_of(user, request),
         'email':         user.email,
         'department':    user.department or '',
         'designation':   user.designation or '',

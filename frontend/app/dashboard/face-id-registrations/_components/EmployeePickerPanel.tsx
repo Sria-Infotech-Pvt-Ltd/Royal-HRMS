@@ -1,7 +1,8 @@
 "use client";
 
 import type { Ref } from "react";
-import { FACE_STATE_META, emptyListMessage, faceStateOf, personInitials, pickerRange } from "@/lib/faceRegistrationStatus";
+import HolderAvatar from "@/app/dashboard/org-chart/_components/HolderAvatar";
+import { FACE_STATE_META, emptyListMessage, faceStateOf, pickerRange } from "@/lib/faceRegistrationStatus";
 import type { FaceRegistrationEmployee, FaceRosterFilter } from "@/types/faceRegistration";
 import { useT } from "@/hooks/useI18n";
 
@@ -70,7 +71,7 @@ export default function EmployeePickerPanel(props: EmployeePickerPanelProps) {
             return (
               <li key={employee.uuid}>
                 <button type="button" className={`fid-row${isSelected ? " is-selected" : ""}`} aria-pressed={isSelected} onClick={() => props.onSelect(employee)}>
-                  <span className="fid-avatar" aria-hidden="true">{personInitials(employee.full_name)}</span>
+                  <HolderAvatar name={employee.full_name} photoUrl={employee.profile_photo_url} className="fid-avatar" />
                   <span className="fid-row-text">
                     <strong>{employee.full_name}</strong>
                     <span>{[employee.employee_id, employee.designation, employee.branch].filter(Boolean).join(" · ")}</span>

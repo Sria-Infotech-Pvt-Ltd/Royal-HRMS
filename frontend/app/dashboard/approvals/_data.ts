@@ -21,6 +21,7 @@ export interface ExpenseRequest {
   description:    string;
   status:         "pending" | "approved" | "rejected";
   employee_name:  string;
+  profile_photo_url?: string | null;
   employee_code?: string;
   employee_email?: string;
   branch_name:    string;
@@ -33,6 +34,7 @@ export interface CorrectionRequest {
   id:               string;
   employee_id:      string; // holds the employee CODE, not a numeric pk
   name:             string;
+  profile_photo_url?: string | null;
   department:       string;
   branch:           string;
   date:             string; // date the correction applies to (YYYY-MM-DD)
@@ -80,6 +82,7 @@ export interface ApprovalItem {
   kind:           ApprovalKind;
   id:             string; // raw id used for API calls
   employeeName:   string;
+  profilePhotoUrl?: string | null;
   employeeCode:   string; // "—" when the source has no employee identifier (expense)
   department?:    string;
   branch?:        string;
@@ -189,6 +192,7 @@ export function leaveToItem(r: LeaveRequest): ApprovalItem {
     kind:           "leave",
     id:             r.id,
     employeeName:   r.employee_name,
+    profilePhotoUrl: r.profile_photo_url,
     employeeCode:   r.employee_code || "—",
     department:     r.employee_dept,
     branch:         r.employee_branch,
@@ -210,6 +214,7 @@ export function wfhToItem(r: WorkFromHomeRequest): ApprovalItem {
     kind:           "wfh",
     id:             r.id,
     employeeName:   r.employee_name,
+    profilePhotoUrl: r.profile_photo_url,
     employeeCode:   r.employee_code || "—",
     department:     r.employee_dept,
     branch:         r.employee_branch,
@@ -230,6 +235,7 @@ export function expenseToItem(r: ExpenseRequest): ApprovalItem {
     kind:           "expense",
     id:             String(r.expense_number),
     employeeName:   r.employee_name,
+    profilePhotoUrl: r.profile_photo_url,
     employeeCode:   r.employee_code || "—",
     branch:         r.branch_name,
     status:         r.status,
@@ -255,6 +261,7 @@ export function correctionToItem(r: CorrectionRequest): ApprovalItem {
     kind:           "attendance_correction",
     id:             r.id,
     employeeName:   r.name,
+    profilePhotoUrl: r.profile_photo_url,
     employeeCode:   r.employee_id || "—",
     department:     r.department,
     branch:         r.branch,
@@ -275,6 +282,7 @@ export function separationToItem(r: SeparationRequest): ApprovalItem {
     kind:           "separation",
     id:             r.id,
     employeeName:   r.employee_name,
+    profilePhotoUrl: r.profile_photo_url,
     employeeCode:   r.employee_code || "—",
     department:     r.employee_department,
     status:         r.status,

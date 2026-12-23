@@ -8,7 +8,8 @@ import { useT } from "@/hooks/useI18n";
 import { useAnnouncementOpened } from "@/hooks/useAnnouncementOpened";
 import AnnouncementMarkers from "./AnnouncementMarkers";
 import AnnouncementMedia from "./AnnouncementMedia";
-import { avatarColor, fullDateTime, initials, CAT_BADGE, CAT_LABEL, type Announcement } from "./_data";
+import HolderAvatar from "@/app/dashboard/org-chart/_components/HolderAvatar";
+import { avatarColor, fullDateTime, CAT_BADGE, CAT_LABEL, type Announcement } from "./_data";
 
 interface Props {
   announcement:  Announcement;
@@ -41,12 +42,10 @@ export default function AnnouncementDetailModal({ announcement, isOwn, onClose, 
   return (
     <RefModal title={t("Announcement")} accent={t("details")} onClose={onClose} actions={actions}>
       <div className="ann-view-author-row">
-        <div style={{
+        <HolderAvatar name={announcement.posted_by_name} photoUrl={announcement.posted_by_photo_url} style={{
           width: 40, height: 40, borderRadius: "50%", flexShrink: 0, background: avatar.bg, color: avatar.color,
           display: "flex", alignItems: "center", justifyContent: "center", fontWeight: 700, fontSize: 14,
-        }}>
-          {initials(announcement.posted_by_name)}
-        </div>
+        }} />
         <div>
           <div className="ann-view-name-row">
             <span style={{ fontWeight: 600, fontSize: 14 }}>{announcement.posted_by_name}</span>

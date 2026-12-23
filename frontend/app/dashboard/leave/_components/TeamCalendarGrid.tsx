@@ -3,8 +3,9 @@
 import type { CSSProperties } from "react";
 import { LEAVE_TYPE_CONFIG } from "../_data";
 import { tr } from "@/lib/i18n/tr";
+import HolderAvatar from "@/app/dashboard/org-chart/_components/HolderAvatar";
 import {
-  DAY_NAMES, MONTH_NAMES, buildCells, dayEvents, heatLevel, initialsOf, isoDay, type CalEvent,
+  DAY_NAMES, MONTH_NAMES, buildCells, dayEvents, heatLevel, isoDay, type CalEvent,
 } from "./teamCalendarModel";
 
 const FACES_PER_DAY = 2;
@@ -65,9 +66,7 @@ export default function TeamCalendarGrid({ year, month, events, counts, todayIso
                 {away.length > 0 && (
                   <span className="tc-stack">
                     {away.slice(0, FACES_PER_DAY).map(event => (
-                      <span key={event.id} className="tc-face" style={accent(event)} title={`${event.employee_name} – ${event.leave_type_display}`}>
-                        {initialsOf(event.employee_name)}
-                      </span>
+                      <HolderAvatar key={event.id} name={event.employee_name} photoUrl={event.profile_photo_url} className="tc-face" style={accent(event)} />
                     ))}
                     {away.length > FACES_PER_DAY && <span className="tc-face is-more">+{away.length - FACES_PER_DAY}</span>}
                   </span>

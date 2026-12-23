@@ -6,6 +6,7 @@ import Link from "next/link";
 import { useFetch } from "@/hooks/useFetch";
 import { API } from "@/lib/api/endpoints";
 import type { EmployeeLifecycle, LifecycleEmployee } from "@/types/dashboard";
+import HolderAvatar from "@/app/dashboard/org-chart/_components/HolderAvatar";
 
 type Tab = "new_joiners" | "notice_period" | "work_anniversaries";
 
@@ -15,12 +16,6 @@ function resolveName(emp: LifecycleEmployee): string {
 
 function resolveId(emp: LifecycleEmployee, index: number): string {
   return String(emp.id ?? emp.employee_id ?? index);
-}
-
-function initials(emp: LifecycleEmployee): string {
-  const n = resolveName(emp);
-  if (n === "—") return "?";
-  return n.split(" ").map(w => w[0]).join("").toUpperCase().slice(0, 2);
 }
 
 function joinDate(emp: LifecycleEmployee): string {
@@ -40,14 +35,12 @@ function EmployeeRow({ emp, tab }: { emp: LifecycleEmployee; tab: Tab }) {
   const displayName = resolveName(emp);
   return (
     <div style={{ display: "flex", alignItems: "center", gap: 10, padding: "10px 16px", borderBottom: "1px solid var(--bg-high)" }}>
-      <div style={{
+      <HolderAvatar name={displayName} photoUrl={emp.profile_photo_url} style={{
         width: 30, height: 30, borderRadius: "50%", flexShrink: 0,
         background: "var(--primary)", color: "#fff",
         display: "flex", alignItems: "center", justifyContent: "center",
         fontSize: 10, fontWeight: 700,
-      }}>
-        {initials(emp)}
-      </div>
+      }} />
       <div style={{ flex: 1, minWidth: 0 }}>
         <div style={{ fontSize: 13, fontWeight: 600, color: "var(--on-bg)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
           {displayName}

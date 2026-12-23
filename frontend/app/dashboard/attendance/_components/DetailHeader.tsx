@@ -3,6 +3,7 @@
 // Top of the Attendance Detail panel: who, which day, and the status as a coloured pill, under a thin bar in the status colour.
 
 import { useT } from "@/hooks/useI18n";
+import HolderAvatar from "@/app/dashboard/org-chart/_components/HolderAvatar";
 import type { AttendanceDetail } from "@/types/attendance";
 import { statusColour, tint } from "./attendancePalette";
 import { dateCaption, longDate } from "./detailView";
@@ -15,8 +16,6 @@ interface Props {
   onEdit: () => void;
 }
 
-const initialsOf = (name: string) => name.split(/\s+/).filter(Boolean).slice(0, 2).map(word => word[0].toUpperCase()).join("") || "?";
-
 export default function DetailHeader({ data, date, todayISO, editing, onEdit }: Props) {
   const t = useT();
   const colour = statusColour(data.status_key);
@@ -24,7 +23,7 @@ export default function DetailHeader({ data, date, todayISO, editing, onEdit }: 
     <div style={{ borderRadius: 14, border: "1px solid var(--outline-v)", overflow: "hidden", marginBottom: 14 }}>
       <div aria-hidden="true" style={{ height: 5, background: colour }} />
       <div style={{ padding: "14px 16px", display: "flex", gap: 12, alignItems: "center", flexWrap: "wrap" }}>
-        <div aria-hidden="true" style={{ width: 44, height: 44, borderRadius: "50%", background: tint(colour, 0.14), color: colour, fontWeight: 800, display: "grid", placeItems: "center", flexShrink: 0 }}>{initialsOf(data.name)}</div>
+        <HolderAvatar name={data.name} photoUrl={data.profile_photo_url} style={{ width: 44, height: 44, borderRadius: "50%", background: tint(colour, 0.14), color: colour, fontWeight: 800, display: "grid", placeItems: "center", flexShrink: 0 }} />
         <div style={{ flex: "1 1 180px", minWidth: 0 }}>
           <div style={{ fontWeight: 700, fontSize: 16, color: "var(--on-bg)" }}>{data.name}</div>
           <div style={{ fontSize: 12.5, color: "var(--on-variant)", marginTop: 1 }}>{[data.employee_id, data.department, data.branch].filter(Boolean).join(" · ")}</div>

@@ -11,6 +11,7 @@ from django.db.models import Count, Q
 from django.utils import timezone
 
 from apps.auto_attendance.models import AutoDeviceRegistry, EmployeeAutoEligibility
+from core.person_photos import photo_urls_for
 from apps.auto_attendance.services import admin_ops, audit, device_lifecycle, enrollment_email, enrollment_summary, geofence, phone_code_requests
 from apps.auto_attendance.services.eligibility import current_row
 from apps.auto_attendance.services.errors import AutoApiError
@@ -110,13 +111,14 @@ def _email_info(last, employee) -> dict:
     return {'status': last['status'], 'at': last['at']}
 
 
-def employee_rows(employees) -> list[dict]:
+def employee_rows(employees, request=None) -> list[dict]:
     """One row per employee on the page. Two lookups for the whole page, not two per person."""
     ids = [employee.pk for employee in employees]
     rows = {row.employee_id: row for row in EmployeeAutoEligibility.objects.filter(employee_id__in=ids, effective_to__isnull=True)}
     registries = {registry.employee_id: registry for registry in AutoDeviceRegistry.objects.filter(employee_id__in=ids)}
     asked = phone_code_requests.open_request_times(ids)
     last_email = enrollment_summary.latest_code_emails(ids)
+    photos = photo_urls_for(ids, request)
     result = []
     for employee in employees:
         eligibility, registry = rows.get(employee.pk), registries.get(employee.pk)
@@ -129,6 +131,7 @@ def employee_rows(employees) -> list[dict]:
             'codeRequestedAt': asked.get(str(employee.pk)),
             'codePending': enrollment_summary.is_code_waiting(registry),
             'codeEmail': _email_info(last_email.get(str(employee.pk)), employee),
+            'profilePhotoUrl': photos.get(employee.pk),
         })
     return result
 

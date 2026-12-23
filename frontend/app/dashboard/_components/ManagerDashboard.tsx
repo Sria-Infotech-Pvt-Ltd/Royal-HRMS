@@ -7,6 +7,7 @@ import AnnouncementCard from "@/components/dashboard/AnnouncementCard";
 import { TeamProvider, useTeam } from "@/lib/teamContext";
 import type { SessionPayload } from "@/lib/session";
 import { formatDate } from "@/lib/formatDate";
+import HolderAvatar from "@/app/dashboard/org-chart/_components/HolderAvatar";
 
 interface Props { session: SessionPayload }
 
@@ -65,10 +66,6 @@ const ACTIVITY_ICON: Record<string, { icon: string; cls: string }> = {
   clock_in:                     { icon: "ti-login-2",    cls: "tl-success" },
   clock_out:                    { icon: "ti-logout-2",   cls: "tl-neutral" },
 };
-
-function initials(name: string): string {
-  return name.split(" ").map(w => w[0] ?? "").join("").toUpperCase().slice(0, 2);
-}
 
 function timeAgo(iso: string): string {
   const m = Math.floor((Date.now() - new Date(iso).getTime()) / 60000);
@@ -263,7 +260,7 @@ function ManagerDashboardInner({ session }: Props) {
                   <div style={{ fontSize: 11, fontWeight: 600, color: "var(--on-variant)", textTransform: "uppercase", letterSpacing: 0.5, marginBottom: 6 }}>{t("Today")}</div>
                   {todayBd.map(b => (
                     <div key={b.employee_id} style={{ display: "flex", alignItems: "center", gap: 10, padding: "8px 0", borderBottom: "1px solid var(--bg-high)" }}>
-                      <div style={{ width: 32, height: 32, borderRadius: "50%", background: "rgba(23,144,90,0.15)", color: "var(--success)", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 11, fontWeight: 700, flexShrink: 0 }}>{initials(b.full_name)}</div>
+                      <HolderAvatar name={b.full_name} photoUrl={b.profile_photo_url} style={{ width: 32, height: 32, borderRadius: "50%", background: "rgba(23,144,90,0.15)", color: "var(--success)", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 11, fontWeight: 700, flexShrink: 0 }} />
                       <div>
                         <div style={{ fontSize: 13, fontWeight: 500 }}>{b.full_name} 🎂</div>
                         <div style={{ fontSize: 11, color: "var(--on-variant)" }}>{b.department}</div>
@@ -277,7 +274,7 @@ function ManagerDashboardInner({ session }: Props) {
                   <div style={{ fontSize: 11, fontWeight: 600, color: "var(--on-variant)", textTransform: "uppercase", letterSpacing: 0.5, marginBottom: 6 }}>{t("Upcoming (30 days)")}</div>
                   {upcomBd.slice(0, 5).map(b => (
                     <div key={b.employee_id} style={{ display: "flex", alignItems: "center", gap: 10, padding: "7px 0", borderBottom: "1px solid var(--bg-high)" }}>
-                      <div style={{ width: 30, height: 30, borderRadius: "50%", background: "var(--bg-low)", color: "var(--primary)", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 11, fontWeight: 700, flexShrink: 0 }}>{initials(b.full_name)}</div>
+                      <HolderAvatar name={b.full_name} photoUrl={b.profile_photo_url} style={{ width: 30, height: 30, borderRadius: "50%", background: "var(--bg-low)", color: "var(--primary)", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 11, fontWeight: 700, flexShrink: 0 }} />
                       <div style={{ flex: 1 }}>
                         <div style={{ fontSize: 13, fontWeight: 500 }}>{b.full_name}</div>
                         <div style={{ fontSize: 11, color: "var(--on-variant)" }}>{b.department}</div>
@@ -302,7 +299,7 @@ function ManagerDashboardInner({ session }: Props) {
               <div style={{ padding: 0, maxHeight: 340, overflowY: "auto" }}>
                 {teamAtt.map(emp => (
                   <div key={emp.employee_id} style={{ display: "flex", alignItems: "center", gap: 12, padding: "10px 20px", borderBottom: "1px solid var(--bg-high)" }}>
-                    <div style={{ width: 30, height: 30, borderRadius: "50%", background: "var(--primary)", color: "#fff", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 11, fontWeight: 600, flexShrink: 0 }}>{initials(emp.employee_name)}</div>
+                    <HolderAvatar name={emp.employee_name} photoUrl={emp.profile_photo_url} style={{ width: 30, height: 30, borderRadius: "50%", background: "var(--primary)", color: "#fff", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 11, fontWeight: 600, flexShrink: 0 }} />
                     <div style={{ flex: 1, minWidth: 0 }}>
                       <div style={{ fontSize: 13, fontWeight: 500, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{emp.employee_name}</div>
                       <div style={{ fontSize: 11, color: "var(--on-variant)" }}>{emp.designation} · {emp.clock_in ?? "—"}</div>
@@ -325,7 +322,7 @@ function ManagerDashboardInner({ session }: Props) {
               <div style={{ padding: 0 }}>
                 {leaves.map(lv => (
                   <div key={lv.id} style={{ display: "flex", alignItems: "center", gap: 12, padding: "12px 20px", borderBottom: "1px solid var(--bg-high)" }}>
-                    <div style={{ width: 32, height: 32, borderRadius: "50%", background: "var(--bg-low)", color: "var(--primary)", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 11, fontWeight: 600, flexShrink: 0 }}>{initials(lv.employee_name)}</div>
+                    <HolderAvatar name={lv.employee_name} photoUrl={lv.profile_photo_url} style={{ width: 32, height: 32, borderRadius: "50%", background: "var(--bg-low)", color: "var(--primary)", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 11, fontWeight: 600, flexShrink: 0 }} />
                     <div style={{ flex: 1 }}>
                       <div style={{ fontSize: 13, fontWeight: 500 }}>{lv.employee_name}</div>
                       <div style={{ fontSize: 11, color: "var(--on-variant)" }}>{lv.leave_type} · {fmtDate(lv.date_from)} – {fmtDate(lv.date_to)} ({lv.total_days}d)</div>

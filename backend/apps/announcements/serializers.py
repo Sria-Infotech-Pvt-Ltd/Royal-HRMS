@@ -6,6 +6,7 @@ from django.utils import timezone
 from rest_framework import serializers
 
 from core.permissions import has_perm as _has_perm
+from core.person_photos import photo_url_of
 
 from apps.accounts.models import OrgUnit
 from apps.branch.models import Branch
@@ -45,6 +46,7 @@ class AnnouncementSerializer(serializers.ModelSerializer):
 
     posted_by_name        = serializers.SerializerMethodField()
     posted_by_role        = serializers.SerializerMethodField()
+    posted_by_photo_url   = serializers.SerializerMethodField()
     reactions_count       = serializers.SerializerMethodField()
     has_reacted           = serializers.SerializerMethodField()
     target_org_unit_name  = serializers.SerializerMethodField()
@@ -63,7 +65,7 @@ class AnnouncementSerializer(serializers.ModelSerializer):
             'target_org_unit', 'target_org_unit_name',
             'target_branch', 'target_branch_name',
             'is_pinned', 'send_email', 'notify_in_app',
-            'posted_by', 'posted_by_name', 'posted_by_role',
+            'posted_by', 'posted_by_name', 'posted_by_role', 'posted_by_photo_url',
             'views_count', 'reactions_count', 'has_reacted',
             'can_edit', 'attachments', 'links', 'created_at', 'updated_at',
             'status', 'priority', 'publish_at', 'expires_at', 'published_at', 'published_by_name', 'archived_at', 'is_read',
@@ -76,6 +78,9 @@ class AnnouncementSerializer(serializers.ModelSerializer):
 
     def get_posted_by_role(self, obj: Announcement) -> str:
         return (obj.posted_by.designation or '') if obj.posted_by_id else ''
+
+    def get_posted_by_photo_url(self, obj: Announcement):
+        return photo_url_of(obj.posted_by, self.context.get('request')) if obj.posted_by_id else None
 
     # ── target labels ─────────────────────────────────────────────────────────
 

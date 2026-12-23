@@ -7,7 +7,8 @@ import { useEffect, useMemo, useState } from "react";
 import EmployeeAccessList from "@/components/EmployeeAccessList";
 import PermissionChip from "@/components/PermissionChip";
 import { usePersonAccess, type PersonSearchResult } from "@/hooks/usePersonAccess";
-import { hueOf, initialsOf } from "@/lib/accessListView";
+import { hueOf } from "@/lib/accessListView";
+import HolderAvatar from "@/app/dashboard/org-chart/_components/HolderAvatar";
 import { useT } from "@/hooks/useI18n";
 import type { EmployeeAccessRow, PermissionCatalogueItem } from "@/types/orgStructure";
 
@@ -110,13 +111,12 @@ export default function PersonAccessPanel({ catalogue, canEdit }: Props) {
         <>
           <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[var(--outline-v)] p-4" style={{ background: "var(--surface)" }}>
             <div className="flex items-center gap-3">
-              <span
+              <HolderAvatar
+                name={person.full_name}
+                photoUrl={person.profile_photo_url}
                 className="flex h-12 w-12 items-center justify-center rounded-full text-sm font-bold"
                 style={{ background: `hsl(${hueOf(person.full_name)} 70% 90%)`, color: `hsl(${hueOf(person.full_name)} 45% 32%)` }}
-                aria-hidden="true"
-              >
-                {initialsOf(person.full_name)}
-              </span>
+              />
               <div>
                 <h2 className="text-lg font-bold text-[var(--on-bg)]">{person.full_name}</h2>
                 <p className="text-xs text-[var(--on-variant)]">{person.employee_id}{access?.seat ? ` · ${access.seat.title}` : ""}</p>

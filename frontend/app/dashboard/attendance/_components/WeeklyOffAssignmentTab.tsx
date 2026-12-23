@@ -30,6 +30,7 @@ interface PatternPage { results: WeeklyOffPattern[] }
 
 interface AssignmentRow {
   employee_id: string;
+  profile_photo_url?: string | null;
   employee_name: string;
   department: string;
   branch: string;
@@ -191,7 +192,7 @@ export default function WeeklyOffAssignmentTab() {
               <TableStates columns={7} loading={loading} empty={rows.length === 0} icon="ti-users-off" title={t("No employees found.")} hint={t("Try clearing a filter above.")} />
               {rows.map(r => (
                 <tr key={r.employee_id}>
-                  <td data-cell="name"><PersonCell name={r.employee_name} employeeId={r.employee_id} /></td>
+                  <td data-cell="name"><PersonCell name={r.employee_name} employeeId={r.employee_id} photoUrl={r.profile_photo_url} /></td>
                   <td data-label={t("Department")}>
                     <div style={{ fontSize: 13 }}>{r.department}</div>
                     <div style={{ fontSize: 11, color: "var(--on-variant)" }}>{r.branch}</div>

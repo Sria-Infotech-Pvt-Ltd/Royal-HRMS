@@ -4,10 +4,7 @@ import { useFetch } from "@/hooks/useFetch";
 import { API } from "@/lib/api/endpoints";
 import type { HRBirthdayEmployee } from "@/types/dashboard";
 import { useT } from "@/hooks/useI18n";
-
-function initials(name: string): string {
-  return name.split(" ").map(w => w[0]).join("").toUpperCase().slice(0, 2);
-}
+import HolderAvatar from "@/app/dashboard/org-chart/_components/HolderAvatar";
 
 export default function HrBirthdaysWidget() {
   const t = useT();
@@ -38,9 +35,7 @@ export default function HrBirthdaysWidget() {
               <div style={{ padding: "2px 20px 6px", fontSize: 10, fontWeight: 700, letterSpacing: "0.07em", textTransform: "uppercase", color: "var(--on-variant)" }}>{t("Today")}</div>
               {today.map(emp => (
                 <div key={emp.employee_id} style={{ display: "flex", alignItems: "center", gap: 10, padding: "7px 20px", background: "rgba(22,163,74,0.05)" }}>
-                  <div style={{ width: 32, height: 32, borderRadius: "50%", flexShrink: 0, background: "#16a34a", color: "#fff", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 11, fontWeight: 700 }}>
-                    {initials(emp.full_name)}
-                  </div>
+                  <HolderAvatar name={emp.full_name} photoUrl={emp.profile_photo_url} style={{ width: 32, height: 32, borderRadius: "50%", flexShrink: 0, background: "#16a34a", color: "#fff", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 11, fontWeight: 700 }} />
                   <div style={{ flex: 1, minWidth: 0 }}>
                     <div style={{ fontSize: 13, fontWeight: 600, color: "var(--on-bg)" }}>{emp.full_name}</div>
                     <div style={{ fontSize: 11, color: "var(--on-variant)" }}>{emp.department}{emp.branch ? ` · ${emp.branch}` : ""}</div>
@@ -58,9 +53,7 @@ export default function HrBirthdaysWidget() {
               </div>
               {upcoming.map(emp => (
                 <div key={emp.employee_id} style={{ display: "flex", alignItems: "center", gap: 10, padding: "7px 20px" }}>
-                  <div style={{ width: 32, height: 32, borderRadius: "50%", flexShrink: 0, background: "var(--primary)", color: "#fff", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 11, fontWeight: 700 }}>
-                    {initials(emp.full_name)}
-                  </div>
+                  <HolderAvatar name={emp.full_name} photoUrl={emp.profile_photo_url} style={{ width: 32, height: 32, borderRadius: "50%", flexShrink: 0, background: "var(--primary)", color: "#fff", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 11, fontWeight: 700 }} />
                   <div style={{ flex: 1, minWidth: 0 }}>
                     <div style={{ fontSize: 13, fontWeight: 600, color: "var(--on-bg)" }}>{emp.full_name}</div>
                     <div style={{ fontSize: 11, color: "var(--on-variant)" }}>{emp.department}</div>

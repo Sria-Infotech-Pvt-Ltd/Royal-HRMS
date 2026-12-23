@@ -13,6 +13,7 @@ from apps.attendance.services_timesheet_access import PERM_APPROVE, PERM_REPORT
 from apps.attendance.services_timesheet_common import due_date, today
 from apps.attendance.services_timesheet_reminders import employees_to_remind
 from core.access import employees_in_scope
+from core.person_photos import photo_urls_for
 from core.permissions import has_perm
 
 
@@ -29,13 +30,14 @@ def missing_queryset(actor, week_start: datetime.date, as_of: datetime.date | No
     return people.order_by('full_name', 'email')
 
 
-def missing_rows(people: list, week_start: datetime.date, as_of: datetime.date | None = None) -> list[dict]:
+def missing_rows(people: list, week_start: datetime.date, as_of: datetime.date | None = None, request=None) -> list[dict]:
     """One row per person: who, and whether they have a draft, were sent back, or never started. `is_overdue` once the due date passed."""
     sheets = {sheet.employee_id: sheet for sheet in Timesheet.objects.filter(employee__in=people, week_start=week_start)}
     overdue = (as_of or today()) > due_date(week_start)
+    photo_urls = photo_urls_for([person.pk for person in people], request)  # one query for the whole page
     return [
         {
-            'employee': {'id': str(person.pk), 'name': person.full_name or person.email, 'employee_id': person.employee_id},
+            'employee': {'id': str(person.pk), 'name': person.full_name or person.email, 'employee_id': person.employee_id, 'profile_photo_url': photo_urls.get(person.pk)},
             'branch': person.branch or '',
             'state': sheets[person.pk].status if person.pk in sheets else 'not_started',
             'is_overdue': overdue,

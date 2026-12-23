@@ -90,7 +90,7 @@ class FaceRegistrationEmployeePickerView(APIView):
         annotated = apply_face_filter(annotated, request.query_params.get('face_status', ''))
 
         page_obj, paginator = paginate(annotated, request)
-        serializer = FaceRosterEmployeeSerializer(page_obj.object_list, many=True)
+        serializer = FaceRosterEmployeeSerializer(page_obj.object_list, many=True, context={'request': request})
         data = paginated_data(paginator, page_obj, serializer.data)
         data['counts'] = counts
         return success(f'{paginator.count} employee(s) found.', data)

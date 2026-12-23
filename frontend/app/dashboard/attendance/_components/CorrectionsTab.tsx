@@ -131,7 +131,7 @@ export default function CorrectionsTab() {
             <TableStates columns={9} loading={loading} empty={rows.length === 0} icon="ti-file-check" title={t("No correction requests found.")} hint={t("Try another status above to see the rest.")} />
             {rows.map(r => (
               <tr key={r.id}>
-                <td data-cell="name"><PersonCell name={r.name} employeeId={r.employee_id} /></td>
+                <td data-cell="name"><PersonCell name={r.name} employeeId={r.employee_id} photoUrl={r.profile_photo_url} /></td>
                 <td data-label={t("Department")}>
                   <div style={{ fontSize: 13 }}>{r.department}</div>
                   <div style={{ fontSize: 11, color: "var(--on-variant)" }}>{r.branch}</div>

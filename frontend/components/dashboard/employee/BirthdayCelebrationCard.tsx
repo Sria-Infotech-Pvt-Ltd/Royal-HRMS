@@ -2,10 +2,7 @@
 
 import type { BirthdayEmployee } from "@/types/employeeDashboard";
 import { useT } from "@/hooks/useI18n";
-
-function initials(name: string): string {
-  return name.split(" ").filter(Boolean).slice(0, 2).map(w => w[0]?.toUpperCase() ?? "").join("");
-}
+import HolderAvatar from "@/app/dashboard/org-chart/_components/HolderAvatar";
 
 interface Props {
   employee: BirthdayEmployee;
@@ -35,14 +32,12 @@ export default function BirthdayCelebrationCard({ employee, onOpen }: Props) {
       }}
     >
       <div style={{ display: "flex", alignItems: "center", gap: 12, padding: "16px 20px" }}>
-        <div style={{
+        <HolderAvatar name={employee.full_name} photoUrl={employee.profile_photo_url} style={{
           width: 44, height: 44, borderRadius: "50%", flexShrink: 0,
           background: "linear-gradient(135deg, #db2777, #9333ea)", color: "#fff",
           display: "flex", alignItems: "center", justifyContent: "center",
           fontSize: 15, fontWeight: 700,
-        }}>
-          {initials(employee.full_name)}
-        </div>
+        }} />
 
         <div style={{ flex: 1, minWidth: 0 }}>
           <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>

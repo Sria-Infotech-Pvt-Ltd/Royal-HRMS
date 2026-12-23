@@ -147,6 +147,24 @@ def _named_approvers(data: dict) -> tuple[dict, str]:
     return named, ''
 
 
+def _with_approver_photos(rules, request):
+    """Adds `profile_photo_url` to every eligible approver and `l1/l2_approver_photo_url` to each rule's named person, in one query."""
+    from core.person_photos import photo_urls_for
+
+    ids = {person['id'] for rule in rules for person in rule.get('eligible_approvers', [])}
+    ids |= {rule[key] for rule in rules for key in ('l1_approver_user_id', 'l2_approver_user_id') if rule.get(key)}
+    links = {str(user_id): link for user_id, link in photo_urls_for(ids, request).items()}
+    return [
+        {
+            **rule,
+            'l1_approver_photo_url': links.get(rule.get('l1_approver_user_id')),
+            'l2_approver_photo_url': links.get(rule.get('l2_approver_user_id')),
+            'eligible_approvers': [{**person, 'profile_photo_url': links.get(person['id'])} for person in rule.get('eligible_approvers', [])],
+        }
+        for rule in rules
+    ]
+
+
 class ApprovalWorkflowRuleView(APIView):
     """GET all global workflow rules; PATCH a single rule."""
     permission_classes = [IsAuthenticated, CanManageRoles]
@@ -159,7 +177,7 @@ class ApprovalWorkflowRuleView(APIView):
             for wf in _WORKFLOW_ORDER
             if (rule := ApprovalWorkflowCacheService.get_rule(wf)) is not None
         ]
-        return success('Approval rules retrieved.', data=data)
+        return success('Approval rules retrieved.', data=_with_approver_photos(data, request))
 
     def patch(self, request):
         serializer = ApprovalWorkflowRuleUpdateSerializer(data=request.data)

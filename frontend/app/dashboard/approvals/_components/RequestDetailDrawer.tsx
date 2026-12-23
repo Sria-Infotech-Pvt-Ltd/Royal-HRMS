@@ -2,9 +2,10 @@
 
 import { useState } from "react";
 import DocPreviewModal from "@/components/DocPreviewModal";
+import HolderAvatar from "@/app/dashboard/org-chart/_components/HolderAvatar";
 import { useT } from "@/hooks/useI18n";
 import { LeaveRequest } from "../../leave/_data";
-import { ApprovalItem, CorrectionRequest, ExpenseRequest, fmtAmount, fmtSubmitted, initials } from "../_data";
+import { ApprovalItem, CorrectionRequest, ExpenseRequest, fmtAmount, fmtSubmitted } from "../_data";
 import type { WorkFromHomeRequest } from "@/types/workFromHome";
 import { TypeBadge, StatusChip } from "./Badges";
 import WfhLocationPolicy from "./WfhLocationPolicy";
@@ -102,9 +103,7 @@ export default function RequestDetailDrawer({ item, onClose, onApprove, onReject
               <div className="ta-drawer-section">
                 <div className="ta-drawer-label">{t("Employee Information")}</div>
                 <div style={{ display: "flex", alignItems: "center", gap: 12, marginBottom: 4 }}>
-                  <div className="ta-emp-avatar" style={{ width: 42, height: 42, fontSize: 14 }}>
-                    {initials(item.employeeName)}
-                  </div>
+                  <HolderAvatar name={item.employeeName} photoUrl={item.profilePhotoUrl} className="ta-emp-avatar" style={{ width: 42, height: 42, fontSize: 14 }} />
                   <div>
                     <div style={{ fontSize: 14, fontWeight: 700, color: "var(--ta-text)" }}>{item.employeeName}</div>
                     <div style={{ fontSize: 12, color: "var(--ta-text-muted)" }}>

@@ -3,6 +3,7 @@ export interface AuditLogEntry {
   actor_name:  string;
   actor_email: string | null;
   actor_role:  string | null;
+  actor_photo_url?: string | null;
   action:      string;
   description?: string;
   module:      string;

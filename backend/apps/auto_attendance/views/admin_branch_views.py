@@ -32,7 +32,7 @@ class AdminBranchEmployeesView(AdminAPIView):
         branch = admin_branch_ops.branch_in_scope(request.user, branch_id)
         queryset = admin_branch_ops.employee_queryset(branch, request.query_params.get('search', ''), request.query_params.get('status', ''))
         page, paginator = paginate(queryset, request)
-        return success('Employees.', paginated_data(paginator, page, admin_branch_ops.employee_rows(list(page))))
+        return success('Employees.', paginated_data(paginator, page, admin_branch_ops.employee_rows(list(page), request)))
 
 
 class AdminBranchBulkEligibilityView(AdminAPIView):
@@ -93,4 +93,4 @@ class AdminAllEmployeesView(AdminAPIView):
         self.require_manage(request)
         queryset = admin_branch_ops.all_employee_queryset(request.user, request.query_params.get('search', ''), request.query_params.get('status', ''))
         page, paginator = paginate(queryset, request)
-        return success('Employees.', paginated_data(paginator, page, admin_branch_ops.employee_rows(list(page))))
+        return success('Employees.', paginated_data(paginator, page, admin_branch_ops.employee_rows(list(page), request)))

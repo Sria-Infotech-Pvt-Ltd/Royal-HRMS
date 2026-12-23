@@ -3,6 +3,7 @@
 // A branch's people with their Smart Geo and phone state, a tick box each, and the actions for one person.
 import "./smartGeoTable.css";
 import { useT } from "@/hooks/useI18n";
+import HolderAvatar from "@/app/dashboard/org-chart/_components/HolderAvatar";
 import { DEVICE_STATE_LABEL } from "@/lib/smartGeoText";
 import type { SmartGeoEmployee } from "@/types/smartGeo";
 
@@ -10,10 +11,6 @@ const CODE_EMAIL_LABEL = { sent: "Emailed", failed: "Email failed", no_email: "N
 const CODE_EMAIL_COLOUR = { sent: "#2e9d55", failed: "#e53935", no_email: "#d1631a", not_emailed: "#8a8f98" } as const;
 
 const DEVICE_COLOUR = { none: "#8a8f98", active: "#2e9d55", suspended: "#d1631a", revoked: "#e53935" } as const;
-
-function initials(name: string): string {
-  return name.split(/\s+/).filter(Boolean).slice(0, 2).map(part => part[0]?.toUpperCase() ?? "").join("");
-}
 
 function Pill({ colour, label }: { colour: string; label: string }) {
   return (
@@ -78,7 +75,7 @@ export default function EmployeeTable({ rows, isLoading, selected, canChange, ca
               </td>
               <td data-cell="name" style={{ verticalAlign: "middle" }}>
                 <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
-                  <span aria-hidden="true" style={{ width: 36, height: 36, borderRadius: "50%", flex: "none", display: "grid", placeItems: "center", fontSize: 13, fontWeight: 800, color: "#fff", background: "linear-gradient(135deg, var(--primary), color-mix(in srgb, var(--primary) 55%, #fff))" }}>{initials(row.name)}</span>
+                  <HolderAvatar name={row.name} photoUrl={row.profilePhotoUrl} style={{ width: 36, height: 36, borderRadius: "50%", flex: "none", display: "grid", placeItems: "center", fontSize: 13, fontWeight: 800, color: "#fff", background: "linear-gradient(135deg, var(--primary), color-mix(in srgb, var(--primary) 55%, #fff))" }} />
                   <span>
                     <div style={{ fontWeight: 600 }}>{row.name}</div>
                     <div style={{ fontSize: 12, color: "var(--on-variant)" }}>{row.employeeCode}</div>

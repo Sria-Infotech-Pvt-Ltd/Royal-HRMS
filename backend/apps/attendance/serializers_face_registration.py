@@ -9,6 +9,7 @@ from __future__ import annotations
 from django.contrib.auth import get_user_model
 from rest_framework import serializers
 
+from core.person_photos import photo_url_of
 from apps.attendance.models import FACE_CONSENT_TEXT_VERSION, KNOWN_CONSENT_TEXT_VERSIONS, FaceRegistrationRequest
 
 User = get_user_model()
@@ -173,11 +174,12 @@ class FaceRegistrationReadSerializer(serializers.ModelSerializer):
     employee_code    = serializers.SerializerMethodField()
     branch_name      = serializers.SerializerMethodField()
     approved_by_name = serializers.SerializerMethodField()
+    profile_photo_url = serializers.SerializerMethodField()
 
     class Meta:
         model  = FaceRegistrationRequest
         fields = [
-            'id', 'employee_name', 'employee_email', 'employee_code', 'branch_name',
+            'id', 'employee_name', 'employee_email', 'employee_code', 'branch_name', 'profile_photo_url',
             'liveness_passed', 'liveness_score', 'embedding_model_version',
             'capture_frame_count', 'capture_variance', 'capture_quality_score',
             'status', 'approved_by_name', 'approved_at', 'notes', 'created_at',
@@ -185,6 +187,9 @@ class FaceRegistrationReadSerializer(serializers.ModelSerializer):
 
     def get_employee_name(self, obj: FaceRegistrationRequest) -> str:
         return obj.employee.full_name if obj.employee_id else ''
+
+    def get_profile_photo_url(self, obj: FaceRegistrationRequest):
+        return photo_url_of(obj.employee, self.context.get('request')) if obj.employee_id else None
 
     def get_employee_email(self, obj: FaceRegistrationRequest) -> str:
         return obj.employee.email if obj.employee_id else ''
@@ -209,10 +214,14 @@ class FaceRegistrationEmployeeSerializer(serializers.ModelSerializer):
     identify who's sitting in front of the camera.
     """
     uuid = serializers.CharField(source='id')
+    profile_photo_url = serializers.SerializerMethodField()
 
     class Meta:
         model  = User
-        fields = ['uuid', 'employee_id', 'full_name', 'email', 'branch', 'department', 'designation']
+        fields = ['uuid', 'employee_id', 'full_name', 'email', 'branch', 'department', 'designation', 'profile_photo_url']
+
+    def get_profile_photo_url(self, obj):
+        return photo_url_of(obj, self.context.get('request'))
 
 
 class FaceRosterEmployeeSerializer(FaceRegistrationEmployeeSerializer):

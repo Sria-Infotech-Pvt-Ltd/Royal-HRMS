@@ -49,6 +49,7 @@ export interface AppraisalRow {
   id: string
   employee: string
   employee_name: string
+  profile_photo_url?: string | null
   employee_code: string
   employee_department: string
   employee_designation: string

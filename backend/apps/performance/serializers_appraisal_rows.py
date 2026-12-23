@@ -5,6 +5,7 @@ from rest_framework import serializers
 from apps.performance.models import PerformanceReview
 from apps.performance.services_appraisal_dashboard import is_overdue
 from apps.performance.services_appraisal_outcome import pending_decisions
+from core.person_photos import photo_url_of
 
 
 class AppraisalRowSerializer(serializers.ModelSerializer):
@@ -20,11 +21,12 @@ class AppraisalRowSerializer(serializers.ModelSerializer):
     is_overdue = serializers.SerializerMethodField()
     pending_decisions = serializers.SerializerMethodField()
     has_disagreement = serializers.SerializerMethodField()
+    profile_photo_url = serializers.SerializerMethodField()
 
     class Meta:
         model = PerformanceReview
         fields = [
-            'id', 'employee', 'employee_name', 'employee_code', 'employee_department', 'employee_designation',
+            'id', 'employee', 'employee_name', 'profile_photo_url', 'employee_code', 'employee_department', 'employee_designation',
             'employee_type', 'employee_branch', 'cycle', 'cycle_name', 'manager', 'manager_name', 'status',
             'status_display', 'self_rating', 'self_score', 'manager_rating', 'manager_score', 'final_rating',
             'final_score', 'increment_decision', 'promotion_decision', 'is_overdue', 'pending_decisions',
@@ -32,6 +34,9 @@ class AppraisalRowSerializer(serializers.ModelSerializer):
             'acknowledged_at', 'updated_at',
         ]
         read_only_fields = fields
+
+    def get_profile_photo_url(self, obj):
+        return photo_url_of(obj.employee, self.context.get('request'))
 
     def get_employee_branch(self, obj) -> str:
         branch = obj.employee.branch_fk

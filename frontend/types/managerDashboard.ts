@@ -32,6 +32,7 @@ export interface ManagerPendingApproval {
 export interface ManagerBirthdayEntry {
   employee_id:   string;
   full_name:     string;
+  profile_photo_url?: string | null;
   email:         string;
   department:    string;
   branch:        string;
@@ -55,6 +56,7 @@ export type AttendanceStatus =
 export interface ManagerTeamAttendanceEntry {
   employee_id:   string;
   employee_name: string;
+  profile_photo_url?: string | null;
   designation:   string;
   clock_in:      string | null;
   clock_out:     string | null;
@@ -67,6 +69,7 @@ export interface ManagerUpcomingLeave {
   id:            string;
   employee_id:   string;
   employee_name: string;
+  profile_photo_url?: string | null;
   leave_type:    string;
   date_from:     string;
   date_to:       string;

@@ -239,3 +239,41 @@ class SwitchAuditVisibilityTests(TestCase):
     def test_without_audit_view_is_forbidden(self):
         self.client.force_authenticate(user=make_user('switch-none@test.com', branch='Pune'))
         self.assertEqual(self.client.get(reverse('audit-log-list')).status_code, 403)
+
+
+class AuditLogActorPhotoTests(TestCase):
+    def setUp(self):
+        from apps.accounts.models import User
+        self.client = APIClient()
+        role = make_role('audit_viewer_photo', permission_codenames=['audit.view', 'settings.edit'])
+        self.viewer = make_user('audit-photo-viewer@test.com', role=role, employee_id='EMP-AP-01', branch='Mumbai HQ')
+        self.pictured = make_user('audit-photo-a@test.com', employee_id='EMP-AP-02', branch='Mumbai HQ')
+        self.plain = make_user('audit-photo-b@test.com', employee_id='EMP-AP-03', branch='Mumbai HQ')
+        User.objects.filter(pk=self.pictured.pk).update(profile_photo='profile_photos/ap02.png')
+        self.client.force_authenticate(user=self.viewer)
+
+    def add_rows(self, count):
+        for index in range(count):
+            for actor in (self.pictured, self.plain, None):
+                AuditLog.objects.create(user=actor, action=f'a_{index}', module='employees', object_id='x', branch='Mumbai HQ')
+
+    def test_actor_photo_link_for_people_with_one_null_for_others_and_system(self):
+        self.add_rows(1)
+        rows = self.client.get(reverse('audit-log-list'), {'object_id': 'x'}).data['data']['results']
+        by_name = {row['actor_email'] or 'System': row['actor_photo_url'] for row in rows}
+        self.assertIn('ap02.png', by_name[self.pictured.email])
+        self.assertIsNone(by_name[self.plain.email])
+        self.assertIsNone(by_name['System'])
+
+    def test_queries_do_not_grow_with_the_number_of_rows(self):
+        from django.db import connection
+        from django.test.utils import CaptureQueriesContext
+
+        def total():
+            with CaptureQueriesContext(connection) as queries:
+                self.client.get(reverse('audit-log-list'), {'object_id': 'x'})
+            return len(queries)
+        self.add_rows(1)
+        small = total()
+        self.add_rows(8)
+        self.assertEqual(small, total())

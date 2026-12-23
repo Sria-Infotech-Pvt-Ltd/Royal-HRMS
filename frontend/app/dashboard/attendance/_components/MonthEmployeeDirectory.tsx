@@ -5,6 +5,7 @@
 
 import { useMemo, useState } from "react";
 import { useT } from "@/hooks/useI18n";
+import HolderAvatar from "@/app/dashboard/org-chart/_components/HolderAvatar";
 import { PALETTE, tint } from "./attendancePalette";
 import { filterEmployees, type EmployeeOption } from "./monthView";
 
@@ -14,7 +15,6 @@ interface Props {
   onSelect: (employee: EmployeeOption) => void;
 }
 
-const initialsOf = (name: string) => name.split(/\s+/).filter(Boolean).slice(0, 2).map(word => word[0].toUpperCase()).join("") || "?";
 const SHIMMER: React.CSSProperties = { background: "linear-gradient(90deg, #eceff6 25%, #f7f8fc 50%, #eceff6 75%)", backgroundSize: "300% 100%", animation: "ann-shimmer 1.4s linear infinite" };
 
 function EmployeeCard({ employee, onSelect }: { employee: EmployeeOption; onSelect: (employee: EmployeeOption) => void }) {
@@ -30,7 +30,10 @@ function EmployeeCard({ employee, onSelect }: { employee: EmployeeOption; onSele
         boxShadow: hover ? `0 6px 16px ${tint(PALETTE.brand, 0.14)}` : "none", transition: "transform .14s ease, box-shadow .14s ease, border-color .14s ease",
       }}
     >
-      <span aria-hidden="true" style={{ width: 42, height: 42, borderRadius: "50%", flexShrink: 0, display: "grid", placeItems: "center", fontWeight: 800, fontSize: 14, color: "#fff", background: `linear-gradient(135deg, ${PALETTE.brand}, #A78BFA)` }}>{initialsOf(employee.full_name)}</span>
+      <HolderAvatar
+        name={employee.full_name} photoUrl={employee.profile_photo_url}
+        style={{ width: 42, height: 42, borderRadius: "50%", flexShrink: 0, display: "grid", placeItems: "center", fontWeight: 800, fontSize: 14, color: "#fff", background: `linear-gradient(135deg, ${PALETTE.brand}, #A78BFA)` }}
+      />
       <span style={{ minWidth: 0, flex: 1 }}>
         <span style={{ display: "block", fontWeight: 700, fontSize: 14, color: "var(--on-bg)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{employee.full_name}</span>
         <span style={{ display: "block", fontSize: 12, color: "var(--on-variant)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>

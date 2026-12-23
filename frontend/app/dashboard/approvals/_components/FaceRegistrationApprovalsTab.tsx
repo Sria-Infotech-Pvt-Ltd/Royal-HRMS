@@ -113,7 +113,7 @@ export default function FaceRegistrationApprovalsTab() {
                 <tr key={r.id}>
                   <td>
                     <div className="tb-person">
-                      <PersonAvatar name={r.employee_name} />
+                      <PersonAvatar name={r.employee_name} photoUrl={r.profile_photo_url} />
                       <div>
                         <div style={{ fontWeight: 600 }}>{r.employee_name}</div>
                         <div className="tb-sub">

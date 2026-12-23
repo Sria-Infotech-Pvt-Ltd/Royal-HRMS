@@ -6,6 +6,7 @@ export interface CalEvent {
   id:                 string;
   employee_name:      string;
   employee_code:      string;
+  profile_photo_url?: string | null;
   leave_type:         LeaveTypeKey;
   leave_type_display: string;
   start_date:         string;

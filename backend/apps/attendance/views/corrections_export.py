@@ -48,6 +48,7 @@ from apps.attendance.services_hr_ops import (
     import_attendance_csv,
     list_overtime,
 )
+from apps.attendance.photo_fields import add_photo_urls
 from core.pagination import paginate, paginated_data
 from core.permissions import has_perm as _has_perm
 
@@ -86,7 +87,7 @@ class HRCorrectionListView(APIView):
         page_obj, paginator = paginate(rows, request)
         return success(
             f'{paginator.count} correction request(s) found.',
-            paginated_data(paginator, page_obj, list(page_obj)),
+            paginated_data(paginator, page_obj, add_photo_urls(page_obj, request)),
         )
 
 

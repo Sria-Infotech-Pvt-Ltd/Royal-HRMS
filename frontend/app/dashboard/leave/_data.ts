@@ -86,6 +86,7 @@ export interface LeaveRequest {
   employee_name:      string;
   employee_code:      string;
   employee_dept:      string;
+  profile_photo_url?: string | null;
   employee_branch:    string;
   l1_approver_name:   string;
   /** True when there was no manager stage for this request; l1_remarks then says why. */

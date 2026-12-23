@@ -89,7 +89,7 @@ export default function TimesheetApprovalsTab() {
               <tr key={row.id}>
                 <td>
                   <div className="tb-person">
-                    <PersonAvatar name={row.employee.name} />
+                    <PersonAvatar name={row.employee.name} photoUrl={row.employee.profile_photo_url} />
                     <div><div style={{ fontWeight: 600 }}>{row.employee.name}</div><div className="tb-sub">{row.employee.employee_id}</div></div>
                   </div>
                 </td>

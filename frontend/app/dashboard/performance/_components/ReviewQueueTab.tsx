@@ -3,7 +3,7 @@
 import Pagination from "@/components/shared/Pagination";
 import { StatusBadge } from "@/components/performance/AppraisalFacts";
 import { useT } from "@/hooks/useI18n";
-import { personInitials } from "@/lib/faceRegistrationStatus";
+import HolderAvatar from "@/app/dashboard/org-chart/_components/HolderAvatar";
 import { STAGES, formatScore } from "@/lib/performanceHub";
 import type { AppraisalRow, HubFilters, HrQueueData } from "@/types/performanceHub";
 
@@ -67,7 +67,7 @@ export default function ReviewQueueTab({ data, filters, isLoading, cardLabel, on
                   <tr key={row.id}>
                     <td>
                       <div className="cand-person">
-                        <span className="fid-avatar" aria-hidden="true">{personInitials(row.employee_name)}</span>
+                        <HolderAvatar name={row.employee_name} photoUrl={row.profile_photo_url} className="fid-avatar" />
                         <div className="cand-person-text"><strong>{row.employee_name}</strong><span>{[row.employee_code, row.employee_department, row.employee_designation].filter(Boolean).join(" · ")}</span></div>
                       </div>
                     </td>
