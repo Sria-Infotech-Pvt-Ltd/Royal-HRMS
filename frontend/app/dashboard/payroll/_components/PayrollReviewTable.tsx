@@ -9,6 +9,7 @@ import { Fragment, useMemo, useState } from "react";
 import type { EmployeePayslip } from "@/types/payroll";
 import { SALARY_DAYS_BASIS_LABELS } from "@/types/payroll";
 import { adjustmentRows, amountPayable, componentRows, earnedRows, monthDays, paidDays } from "@/lib/payslipLayout";
+import TablePager, { usePagedRows } from "@/components/payroll/TablePager";
 
 const num = (v: unknown) => {
   const n = Number(v ?? 0);
@@ -209,6 +210,8 @@ export default function PayrollReviewTable({ payslips }: { payslips: EmployeePay
       : filter === "negative" ? num(p.net_pay) < 0
         : filter === "adjusted" ? num(p.adjustments_earning) !== 0 || num(p.adjustments_deduction) !== 0
           : true), [payslips, filter]);
+  // 20 rows per page on screen; the Total row and counts use every (filtered) row.
+  const paged = usePagedRows(rows);
 
   const show = (g: Group) => groups.has(g);
   const toggle = (g: Group) => setGroups(prev => {
@@ -291,7 +294,7 @@ export default function PayrollReviewTable({ payslips }: { payslips: EmployeePay
             </tr>
           </thead>
           <tbody>
-            {rows.map(p => {
+            {paged.pageRows.map(p => {
               const open = expanded === p.id;
               const d = p.day_breakdown;
               const negative = num(p.net_pay) < 0;
@@ -419,6 +422,7 @@ export default function PayrollReviewTable({ payslips }: { payslips: EmployeePay
             )}
           </tbody>
         </table>
+        <TablePager {...paged} />
         {rows.length === 0 && payslips.length > 0 && (
           <div style={{ padding: 24, textAlign: "center", color: "var(--on-variant)", fontSize: 13 }}>
             No employees match this filter.

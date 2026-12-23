@@ -14,6 +14,18 @@ export const SALARY_DAYS_BASIS_LABELS: Record<SalaryDaysBasis, string> = {
 export const SALARY_WEEKDAYS = ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"] as const;
 export type SalaryWeekday = (typeof SALARY_WEEKDAYS)[number];
 
+/** Salary month of a payroll period (the month of its end date), e.g. "November 2026". */
+export function salaryMonthLabel(cycleEnd: string): string {
+  const [y, m] = cycleEnd.split("-").map(Number);
+  return new Date(y, m - 1, 1).toLocaleString("en-IN", { month: "long", year: "numeric" });
+}
+
+/** Dashboard heading: the salary month(s) of the current branch cycles, oldest first ("" when none). */
+export function payrollPeriodsLabel(cycleEnds: (string | null | undefined)[]): string {
+  const months = [...new Set(cycleEnds.filter((d): d is string => !!d).map(d => d.slice(0, 7)))].sort();
+  return months.map(m => salaryMonthLabel(`${m}-01`)).join(", ");
+}
+
 /** "Saturday, Sunday" — the excluded weekdays as saved, in week order; "" when none. */
 export function excludedWeekdaysLabel(days: readonly string[] | null | undefined): string {
   const set = new Set(days ?? []);
@@ -306,6 +318,8 @@ export interface SalaryIssue {
 
 export interface PayrollCycle {
   id: string;
+  /** Readable reference, e.g. HYD-NOV-2026 (computed by the server; `id` stays the identifier). */
+  reference?: string;
   cycle_start: string;
   cycle_end: string;
   pay_date: string;

@@ -2,6 +2,8 @@
 
 import { useMemo, useState } from "react";
 import { useFetch } from "@/hooks/useFetch";
+import { useCyclePayslips } from "@/hooks/useCyclePayslips";
+import TablePager, { usePagedRows } from "@/components/payroll/TablePager";
 import { API } from "@/lib/api/endpoints";
 import type {
   EmployeeExpenseSummary,
@@ -19,7 +21,6 @@ interface Props {
   onBack: () => void;
 }
 
-interface PagedResponse<T> { results: T[]; count: number; }
 
 const fmt = (n: number | string) =>
   `₹${Number(n).toLocaleString("en-IN", { minimumFractionDigits: 0 })}`;
@@ -28,7 +29,7 @@ export default function ReimbBonusesStep({
   cycleId, enableReimbursements, enableBonuses, onNext, onBack,
 }: Props) {
   const { data: payslipPage, loading, refetch } =
-    useFetch<PagedResponse<EmployeePayslip>>(API.payroll.cyclePayslips(cycleId));
+    useCyclePayslips(cycleId);
 
   const { data: expenseSummaryRaw } =
     useFetch<EmployeeExpenseSummary[]>(enableReimbursements ? API.payroll.expenseSummary(cycleId) : null);
@@ -40,6 +41,8 @@ export default function ReimbBonusesStep({
   const [bonusTarget,  setBonusTarget]  = useState<EmployeePayslip | null>(null);
 
   const payslips = payslipPage?.results ?? [];
+  const reimbPaged = usePagedRows(payslips);
+  const bonusPaged = usePagedRows(payslips);
 
   // Index summaries by payslip_id for O(1) modal lookup
   const expenseMap = useMemo(() => {
@@ -91,7 +94,7 @@ export default function ReimbBonusesStep({
                   </tr>
                 </thead>
                 <tbody>
-                  {payslips.map(p => {
+                  {reimbPaged.pageRows.map(p => {
                     const summary = expenseMap[p.id];
                     const pendingCount = summary?.expenses.length ?? 0;
                     const includedCount = summary?.expenses.filter(e => e.already_included).length ?? 0;
@@ -129,6 +132,7 @@ export default function ReimbBonusesStep({
                   </tr>
                 </tbody>
               </table>
+              <TablePager {...reimbPaged} />
             </div>
           )}
         </div>
@@ -163,7 +167,7 @@ export default function ReimbBonusesStep({
                   </tr>
                 </thead>
                 <tbody>
-                  {payslips.map(p => {
+                  {bonusPaged.pageRows.map(p => {
                     const referrals = referralMap[p.id];
                     const referralCount = referrals?.referral_bonuses.length ?? 0;
                     return (
@@ -205,6 +209,7 @@ export default function ReimbBonusesStep({
                   </tr>
                 </tbody>
               </table>
+              <TablePager {...bonusPaged} />
             </div>
           )}
         </div>

@@ -704,6 +704,44 @@ class PayrollCycle(models.Model):
         return f'PayrollCycle {self.cycle_start} → {self.cycle_end} [{self.status}]'
 
 
+_REF_MONTHS = ('JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC')
+
+
+def cycle_references(cycles) -> dict:
+    """
+    {cycle id: readable reference} — display only, computed (never stored; the UUID stays
+    the identifier everywhere). Format: <branch code>-<MON>-<YYYY>, e.g. HYD-NOV-2026;
+    "ALL" for a company-wide cycle. The month is the salary month = the month of the cycle
+    END date, so a custom period such as 26 Oct – 25 Nov is NOV. Several cycles of one
+    branch in one salary month are numbered by creation order, cancelled ones included,
+    so a reference never changes once shown: SRT-OCT-2026, SRT-OCT-2026-2, …
+    One query for any number of cycles.
+    """
+    from collections import defaultdict
+    from django.db.models import Q
+    cycles = [c for c in cycles if c is not None]
+    if not cycles:
+        return {}
+    keys = {(c.branch_id, c.cycle_end.year, c.cycle_end.month) for c in cycles}
+    query = Q()
+    for branch_id, year, month in keys:
+        query |= Q(cycle_end__year=year, cycle_end__month=month,
+                   **({'branch_id': branch_id} if branch_id else {'branch__isnull': True}))
+    seen, refs = defaultdict(int), {}
+    for c in (PayrollCycle.objects.filter(query).select_related('branch')
+              .order_by('created_at', 'id').only('id', 'branch', 'branch__branch_code', 'cycle_end', 'created_at')):
+        key = (c.branch_id, c.cycle_end.year, c.cycle_end.month)
+        seen[key] += 1
+        code = (c.branch.branch_code if c.branch_id else 'ALL').strip().upper()
+        base = f'{code}-{_REF_MONTHS[c.cycle_end.month - 1]}-{c.cycle_end.year}'
+        refs[c.pk] = base if seen[key] == 1 else f'{base}-{seen[key]}'
+    return refs
+
+
+def cycle_reference(cycle) -> str:
+    return cycle_references([cycle]).get(cycle.pk, '') if cycle is not None else ''
+
+
 class EmployeePayslip(models.Model):
     """Computed payslip for one employee in one cycle."""
 

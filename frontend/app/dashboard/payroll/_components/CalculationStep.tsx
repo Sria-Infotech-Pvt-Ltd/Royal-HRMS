@@ -1,12 +1,10 @@
 "use client";
 
 import { useState } from "react";
-import { useFetch } from "@/hooks/useFetch";
-import { API } from "@/lib/api/endpoints";
-import type { EmployeePayslip } from "@/types/payroll";
+import { useCyclePayslips } from "@/hooks/useCyclePayslips";
+import TablePager, { usePagedRows } from "@/components/payroll/TablePager";
 
 interface Props { cycleId: string; onNext: () => void; onBack: () => void; }
-interface PagedResponse<T> { results: T[]; count: number; }
 
 const fmt = (n: number | string) =>
   `₹${Number(n).toLocaleString("en-IN", { minimumFractionDigits: 0 })}`;
@@ -15,9 +13,10 @@ export default function CalculationStep({ cycleId, onNext, onBack }: Props) {
   const [expanded, setExpanded] = useState<string | null>(null);
 
   const { data: payslipPage, loading, refetch } =
-    useFetch<PagedResponse<EmployeePayslip>>(API.payroll.cyclePayslips(cycleId));
+    useCyclePayslips(cycleId);
 
   const payslips = payslipPage?.results ?? [];
+  const paged = usePagedRows(payslips);
 
   const totalGross = payslips.reduce((s, p) => s + Number(p.gross_earnings), 0);
   const totalDed   = payslips.reduce((s, p) => s + Number(p.total_deductions), 0);
@@ -67,7 +66,7 @@ export default function CalculationStep({ cycleId, onNext, onBack }: Props) {
           </div>
         ) : (
           <div>
-            {payslips.map(p => {
+            {paged.pageRows.map(p => {
               const isOpen = expanded === p.id;
               return (
                 <div key={p.id} style={{ borderBottom: "1px solid var(--outline-v)" }}>
@@ -185,6 +184,7 @@ export default function CalculationStep({ cycleId, onNext, onBack }: Props) {
                 </div>
               );
             })}
+            <TablePager {...paged} />
           </div>
         )}
 

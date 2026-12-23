@@ -3,6 +3,8 @@
 import { useState } from "react";
 import Link from "next/link";
 import { useFetch } from "@/hooks/useFetch";
+import { useCyclePayslips } from "@/hooks/useCyclePayslips";
+import TablePager, { usePagedRows } from "@/components/payroll/TablePager";
 import clientApi from "@/lib/clientApi";
 import { API } from "@/lib/api/endpoints";
 import type { EmployeePayslip, PayrollCycle } from "@/types/payroll";
@@ -13,7 +15,6 @@ interface Props {
   onBack: () => void;
 }
 
-interface PagedResponse<T> { results: T[]; count: number; }
 
 type SlipStatus = EmployeePayslip["status"];
 
@@ -31,13 +32,14 @@ const fmt = (n: number | string) =>
 
 export default function PayslipsStep({ cycleId, onNext, onBack }: Props) {
   const { data: payslipPage, loading, refetch } =
-    useFetch<PagedResponse<EmployeePayslip>>(API.payroll.cyclePayslips(cycleId));
+    useCyclePayslips(cycleId);
   const { data: cycle } = useFetch<PayrollCycle>(API.payroll.cycle(cycleId));
 
   const [dispatching, setDispatching] = useState(false);
   const [err, setErr] = useState<string | null>(null);
 
   const payslips  = payslipPage?.results ?? [];
+  const paged     = usePagedRows(payslips);
   const totalNet  = payslips.reduce((s, p) => s + Number(p.net_pay), 0);
   const allSent   = payslips.length > 0 && payslips.every(p => p.status !== "draft");
   const cycleDispatched = cycle?.status === "query_window_open" || allSent;
@@ -123,7 +125,7 @@ export default function PayslipsStep({ cycleId, onNext, onBack }: Props) {
                 </tr>
               </thead>
               <tbody>
-                {payslips.map(p => {
+                {paged.pageRows.map(p => {
                   const style = STATUS_STYLE[p.status];
                   return (
                     <tr key={p.id}>
@@ -174,6 +176,7 @@ export default function PayslipsStep({ cycleId, onNext, onBack }: Props) {
                 </tfoot>
               )}
             </table>
+            <TablePager {...paged} />
 
             {payslips.length === 0 && (
               <div style={{ padding: "32px", textAlign: "center", color: "var(--on-variant)", fontSize: 13 }}>

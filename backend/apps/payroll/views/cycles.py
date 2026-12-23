@@ -1563,26 +1563,40 @@ class BranchPayrollStatusView(APIView):
                 )
             branches = branches.filter(pk__in=scope_ids)
 
+        from apps.payroll.models import cycle_references
+        branches = list(branches)
+        # Per branch: the latest non-cancelled cycle (latest start; same start → the most
+        # recently created, so the choice is always the same), and the other cycles of the
+        # branch that are still open (not paid / closed) — older runs needing action.
+        by_branch = defaultdict(list)
+        for c in (PayrollCycle.objects.filter(branch__in=branches)
+                  .exclude(status=PayrollCycle.STATUS_CANCELLED)
+                  .order_by('-cycle_start', '-created_at', '-id')):
+            by_branch[c.branch_id].append(c)
+        finished = (PayrollCycle.STATUS_PAID, PayrollCycle.STATUS_CLOSED)
+        refs = cycle_references([c for cycles in by_branch.values() for c in cycles])
+
         result = []
         for branch in branches:
-            latest = (
-                PayrollCycle.objects
-                .filter(branch=branch)
-                .exclude(status=PayrollCycle.STATUS_CANCELLED)
-                .order_by('-cycle_start')
-                .first()
-            )
+            cycles = by_branch.get(branch.pk, [])
+            latest = cycles[0] if cycles else None
+            older_open = [c for c in cycles[1:] if c.status not in finished]
             result.append({
                 'branch_id':   str(branch.id),
                 'branch_name': branch.branch_name,
                 'branch_code': getattr(branch, 'branch_code', ''),
                 'status':      latest.status if latest else None,
                 'cycle_id':    str(latest.id) if latest else None,
+                'cycle_reference': refs.get(latest.pk, '') if latest else None,
                 'cycle_start': str(latest.cycle_start) if latest else None,
                 'cycle_end':   str(latest.cycle_end) if latest else None,
                 'paid_at':     latest.paid_at.isoformat() if latest and latest.paid_at else None,
                 'l1_approved': bool(latest and latest.attendance_l1_approved_at),
                 'l2_approved': bool(latest and latest.attendance_l2_approved_at),
+                'older_open_cycles': [{
+                    'cycle_id': str(c.id), 'cycle_reference': refs.get(c.pk, ''), 'status': c.status,
+                    'cycle_start': str(c.cycle_start), 'cycle_end': str(c.cycle_end),
+                } for c in sorted(older_open, key=lambda c: (c.cycle_start, c.created_at))],
             })
 
         return success('Branch payroll status retrieved.', result)

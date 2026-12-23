@@ -2,9 +2,10 @@
 
 import { useEffect, useState } from "react";
 import { useFetch } from "@/hooks/useFetch";
+import { useCyclePayslips } from "@/hooks/useCyclePayslips";
 import clientApi from "@/lib/clientApi";
 import { API } from "@/lib/api/endpoints";
-import type { EligibleEmployee, EmployeePayslip, PayrollCycle, ProcessPayrollResult, SalaryIssue } from "@/types/payroll";
+import type { EligibleEmployee, PayrollCycle, ProcessPayrollResult, SalaryIssue } from "@/types/payroll";
 import PayrollAdjustments from "./PayrollAdjustments";
 import PayrollReviewTable from "./PayrollReviewTable";
 import PayrollDaysPanel from "./PayrollDaysPanel";
@@ -15,7 +16,6 @@ interface Props {
   onBack: () => void;
 }
 
-interface PagedResponse<T> { results: T[]; count: number; }
 
 const fmt = (n: number | string) =>
   `₹${Number(n).toLocaleString("en-IN", { minimumFractionDigits: 0 })}`;
@@ -170,7 +170,7 @@ export default function EarningsDeductionsStep({ cycleId, onNext, onBack }: Prop
 
   // Always fetch payslips — if they already exist (cycle previously computed), show results directly.
   const { data: payslipPage, loading, refetch } =
-    useFetch<PagedResponse<EmployeePayslip>>(API.payroll.cyclePayslips(cycleId));
+    useCyclePayslips(cycleId);
 
   const payslips = payslipPage?.results ?? [];
   // Show results view if user just computed OR if payslips already existed from a prior run

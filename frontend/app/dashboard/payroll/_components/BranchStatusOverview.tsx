@@ -1,11 +1,17 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useFetch } from "@/hooks/useFetch";
 import { usePermission } from "@/hooks/usePermission";
 import { API } from "@/lib/api/endpoints";
 import clientApi from "@/lib/clientApi";
 import Modal from "@/components/Modal";
+import { payrollPeriodsLabel } from "@/types/payroll";
+
+/** An earlier cycle of the branch that is still open (not paid / closed). */
+interface OlderOpenCycle {
+  cycle_id: string; cycle_reference: string; status: string; cycle_start: string; cycle_end: string;
+}
 
 interface BranchPayrollStatus {
   branch_id:   string;
@@ -13,9 +19,12 @@ interface BranchPayrollStatus {
   branch_code: string;
   status:      string | null;
   cycle_id:    string | null;
+  /** Readable reference, e.g. HYD-NOV-2026 (the server computes it; cycle_id stays the identifier). */
+  cycle_reference?: string | null;
   cycle_start: string | null;
   cycle_end:   string | null;
   paid_at:     string | null;
+  older_open_cycles?: OlderOpenCycle[];
 }
 
 /** One branch cycle in a multi-branch processing run (preview or result). */
@@ -30,6 +39,8 @@ const BATCHABLE = new Set(["attendance_pending", "attendance_approved"]);
 interface Props {
   onRunBranch:    (branchId: string, branchName: string) => void;
   onResumeBranch: (cycleId: string, status: string, cycleStart?: string) => void;
+  /** The salary month(s) of the branches' current cycles, for the page heading. */
+  onPeriods?:     (label: string) => void;
 }
 
 const IN_PROGRESS_STATUSES = new Set([
@@ -70,9 +81,12 @@ function fmt(dateStr: string | null) {
   return new Date(dateStr).toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" });
 }
 
-export default function BranchStatusOverview({ onRunBranch, onResumeBranch }: Props) {
+export default function BranchStatusOverview({ onRunBranch, onResumeBranch, onPeriods }: Props) {
   const { data, loading, error, refetch } =
     useFetch<BranchPayrollStatus[]>(API.payroll.branchStatus);
+  useEffect(() => {
+    if (data && onPeriods) onPeriods(payrollPeriodsLabel(data.map(b => b.cycle_end)));
+  }, [data, onPeriods]);
   const canProcess = usePermission("payroll.edit");
   const [picked, setPicked] = useState<string[]>([]);
   const [batch, setBatch] = useState<{ rows: BatchRow[]; done: boolean } | null>(null);
@@ -265,12 +279,24 @@ export default function BranchStatusOverview({ onRunBranch, onResumeBranch }: Pr
                     </td>
                     <td style={{ padding: "12px 16px", fontSize: 13 }}>
                       {branch.cycle_start ? (
-                        <span style={{ fontVariantNumeric: "tabular-nums" }}>
-                          Cycle #{branch.cycle_id?.slice(-6)}
+                        <span style={{ fontVariantNumeric: "tabular-nums", fontWeight: 600 }}
+                          title={branch.cycle_id ? `Cycle ID ${branch.cycle_id}` : undefined}>
+                          {branch.cycle_reference || `Cycle #${branch.cycle_id?.slice(-6)}`}
                         </span>
                       ) : (
                         <span style={{ color: "var(--on-variant)", fontSize: 12 }}>No active cycle</span>
                       )}
+                      {(branch.older_open_cycles ?? []).map(o => (
+                        <div key={o.cycle_id} className="text-xs" style={{ marginTop: 4, color: "var(--warn)" }}>
+                          <i className="ti ti-alert-triangle" /> Earlier cycle open:{" "}
+                          <button type="button" className="btn-link" title={`Cycle ID ${o.cycle_id}`}
+                            style={{ background: "none", border: 0, padding: 0, color: "var(--primary)", fontWeight: 600, cursor: "pointer", textDecoration: "underline" }}
+                            onClick={() => onResumeBranch(o.cycle_id, o.status, o.cycle_start)}>
+                            {o.cycle_reference}
+                          </button>{" "}
+                          ({STATUS_LABEL[o.status] ?? o.status})
+                        </div>
+                      ))}
                     </td>
                     <td style={{ padding: "12px 16px", fontSize: 12, color: "var(--on-variant)", fontVariantNumeric: "tabular-nums" }}>
                       {branch.cycle_start

@@ -363,11 +363,14 @@ class PayrollCycleSerializer(serializers.ModelSerializer):
     cancelled_by_name = serializers.CharField(source='cancelled_by.full_name', read_only=True)
     payslip_count = serializers.SerializerMethodField()
     branch_name = serializers.CharField(source='branch.branch_name', read_only=True)
+    # Readable reference, e.g. HYD-NOV-2026 (computed; the UUID stays the identifier).
+    reference = serializers.SerializerMethodField()
 
     class Meta:
         model = PayrollCycle
         fields = [
             'id',
+            'reference',
             'cycle_start',
             'cycle_end',
             'pay_date',
@@ -396,7 +399,7 @@ class PayrollCycleSerializer(serializers.ModelSerializer):
         ]
         read_only_fields = [
             'id', 'status', 'branch_name',
-            'created_by', 'created_by_name',
+            'reference', 'created_by', 'created_by_name',
             'attendance_approved_by_l1', 'l1_approver_name',
             'attendance_approved_by_l2', 'l2_approver_name',
             'attendance_l1_approved_at', 'attendance_l2_approved_at',
@@ -407,6 +410,18 @@ class PayrollCycleSerializer(serializers.ModelSerializer):
 
     def get_payslip_count(self, obj):
         return obj.payslips.count()
+
+    def get_reference(self, obj):
+        # In a list, every cycle's reference comes from one query (cached in the context).
+        from apps.payroll.models import cycle_references
+        refs = self.context.get('_cycle_refs')
+        if refs is None or obj.pk not in refs:
+            parent = self.parent
+            batch = (list(parent.instance) if isinstance(parent, serializers.ListSerializer)
+                     and parent.instance is not None else [obj])
+            refs = {**(refs or {}), **cycle_references(batch)}
+            self.context['_cycle_refs'] = refs
+        return refs.get(obj.pk, '')
 
 
 class ManagerAttendanceApprovalSerializer(serializers.ModelSerializer):

@@ -12,7 +12,8 @@ interface Props {
 }
 
 const PERIOD_LABEL = (c: PayrollCycle) =>
-  new Date(c.cycle_start).toLocaleString("en-IN", { month: "long", year: "numeric" });
+  new Date(c.cycle_start).toLocaleString("en-IN", { month: "long", year: "numeric" })
+  + (c.reference ? ` (${c.reference})` : "");
 
 export default function CancelCycleModal({ cycle, onCancelled, onClose }: Props) {
   const [reason, setReason] = useState("");

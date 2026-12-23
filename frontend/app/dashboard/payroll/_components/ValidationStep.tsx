@@ -1,12 +1,10 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { useFetch } from "@/hooks/useFetch";
-import { API } from "@/lib/api/endpoints";
+import { useCyclePayslips } from "@/hooks/useCyclePayslips";
 import type { EmployeePayslip } from "@/types/payroll";
 
 interface Props { cycleId: string; onNext: () => void; onBack: () => void; }
-interface PagedResponse<T> { results: T[]; count: number; }
 
 type IssueSeverity = "error" | "warn" | "info";
 type IssueStatus   = "open" | "reviewed" | "ignored";
@@ -76,7 +74,7 @@ export default function ValidationStep({ cycleId, onNext, onBack }: Props) {
   const [statuses, setStatuses] = useState<Record<string, IssueStatus>>({});
 
   const { data: payslipPage, loading } =
-    useFetch<PagedResponse<EmployeePayslip>>(API.payroll.cyclePayslips(cycleId));
+    useCyclePayslips(cycleId);
 
   const payslips = payslipPage?.results ?? [];
 

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { blankComponent, compareRows, messageArea, quickCheck, toInputs } from "./salaryComponents";
-import { excludedWeekdaysLabel, type SalaryComponentInput, type SalaryPreviewRow } from "@/types/payroll";
+import { excludedWeekdaysLabel, payrollPeriodsLabel, salaryMonthLabel, type SalaryComponentInput, type SalaryPreviewRow } from "@/types/payroll";
 
 const row = (over: Partial<SalaryComponentInput> = {}): SalaryComponentInput => ({
   source_component: "tmpl-1", name: "Basic", component_type: "earning", calculation_type: "percentage_of_ctc",
@@ -74,5 +74,15 @@ describe("excludedWeekdaysLabel", () => {
     expect(excludedWeekdaysLabel([])).toBe("");
     expect(excludedWeekdaysLabel(undefined)).toBe("");
     expect(excludedWeekdaysLabel(["funday"])).toBe("");
+  });
+});
+
+describe("payroll period labels", () => {
+  it("uses the salary month (cycle end) and lists distinct months oldest first", () => {
+    expect(salaryMonthLabel("2026-11-30")).toBe("November 2026");
+    expect(salaryMonthLabel("2026-11-25")).toBe("November 2026");          // 26 Oct – 25 Nov
+    expect(payrollPeriodsLabel(["2026-11-30", "2026-11-30"])).toBe("November 2026");
+    expect(payrollPeriodsLabel(["2026-12-30", null, "2026-11-30"])).toBe("November 2026, December 2026");
+    expect(payrollPeriodsLabel([null, undefined])).toBe("");
   });
 });

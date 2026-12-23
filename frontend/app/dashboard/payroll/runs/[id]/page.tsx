@@ -234,6 +234,7 @@ export default function PayrollRunDetailPage({ params }: { params: Promise<{ id:
             </span>
           </div>
           <div style={{ fontSize: 13, color: "var(--on-variant)", marginTop: 4 }}>
+            {cycle.reference && <><strong title={`Cycle ID ${cycle.id}`}>{cycle.reference}</strong> &nbsp;·&nbsp;</>}
             {cycle.branch_name ?? "All Branches"} &nbsp;·&nbsp;
             {fmtDate(cycle.cycle_start)} – {fmtDate(cycle.cycle_end)} &nbsp;·&nbsp;
             Pay date: {fmtDate(cycle.pay_date)} &nbsp;·&nbsp;

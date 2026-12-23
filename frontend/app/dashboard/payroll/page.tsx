@@ -43,6 +43,8 @@ export default function PayrollPage() {
   const [active,    setActive]    = useState<TabId>("dashboard");
   const [runWizard, setRunWizard] = useState(false);
   const [resume,    setResume]    = useState<ResumeState | null>(null);
+  // Salary month(s) of the branches' current cycles (from Branch Payroll Status), for the heading.
+  const [periods,   setPeriods]   = useState("");
   const [branchWizard, setBranchWizard] = useState<BranchWizardState>({});
   const [pendingPeriod, setPendingPeriod] = useState<{ month?: string; year?: string }>({});
 
@@ -100,11 +102,10 @@ export default function PayrollPage() {
         <div>
           <div className="page-title">Payroll Management</div>
           <div className="page-sub">
-            Process, approve and disburse salaries —{" "}
-            {(runWizard && resume?.cycleStart
-              ? new Date(resume.cycleStart)
-              : new Date()
-            ).toLocaleString("en-IN", { month: "long", year: "numeric" })}
+            Process, approve and disburse salaries
+            {runWizard && resume?.cycleStart
+              ? ` — ${new Date(resume.cycleStart).toLocaleString("en-IN", { month: "long", year: "numeric" })}`
+              : periods ? ` — Current payroll period${periods.includes(",") ? "s" : ""}: ${periods}` : ""}
             {!multiBranch && userBranch && (
               <span style={{ marginLeft: 10, fontSize: 12, color: "var(--primary)", fontWeight: 600 }}>
                 <i className="ti ti-building" style={{ marginRight: 4 }} />{userBranch}
@@ -164,6 +165,7 @@ export default function PayrollPage() {
                 <BranchStatusOverview
                   onRunBranch={openForBranch}
                   onResumeBranch={openResume}
+                  onPeriods={setPeriods}
                 />
               )}
               <PayrollDashboard

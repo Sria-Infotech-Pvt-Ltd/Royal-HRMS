@@ -347,6 +347,7 @@ export default function PayrollDashboard({ onRunPayroll, onResumeCycle, canResum
                     <tr key={c.id} style={{ cursor: handleClick ? "pointer" : "default" }} onClick={handleClick}>
                       <td style={{ fontWeight: 600, fontSize: 13 }}>
                         {new Date(c.cycle_start).toLocaleString("en-IN", { month: "long", year: "numeric" })}
+                      {c.reference && <div className="text-xs" style={{ color: "var(--on-variant)", fontWeight: 500 }} title={`Cycle ID ${c.id}`}>{c.reference}</div>}
                       </td>
                       <td style={{ fontSize: 13 }}>{c.cycle_start}</td>
                       <td style={{ fontSize: 13 }}>{c.cycle_end}</td>
@@ -392,6 +393,7 @@ export default function PayrollDashboard({ onRunPayroll, onResumeCycle, canResum
                   <tr key={c.id} style={{ cursor: canResume ? "pointer" : "default" }} onClick={canResume ? () => onResumeCycle(c.id, c.status, c.cycle_start) : undefined}>
                     <td style={{ fontWeight: 600 }}>
                       {new Date(c.cycle_start).toLocaleString("en-IN", { month: "long", year: "numeric" })}
+                      {c.reference && <div className="text-xs" style={{ color: "var(--on-variant)", fontWeight: 500 }} title={`Cycle ID ${c.id}`}>{c.reference}</div>}
                     </td>
                     <td>{c.pay_date}</td>
                     <td><span className={STATUS_BADGE[c.status] ?? "badge badge-neutral"}>{STATUS_LABEL[c.status] ?? c.status}</span></td>
@@ -427,6 +429,7 @@ export default function PayrollDashboard({ onRunPayroll, onResumeCycle, canResum
                   <tr key={c.id}>
                     <td style={{ fontWeight: 600, fontSize: 13 }}>
                       {new Date(c.cycle_start).toLocaleString("en-IN", { month: "long", year: "numeric" })}
+                      {c.reference && <div className="text-xs" style={{ color: "var(--on-variant)", fontWeight: 500 }} title={`Cycle ID ${c.id}`}>{c.reference}</div>}
                     </td>
                     <td style={{ fontSize: 13 }}>{c.cancelled_by_name ?? "—"}</td>
                     <td style={{ fontSize: 13, color: "var(--on-variant)" }}>

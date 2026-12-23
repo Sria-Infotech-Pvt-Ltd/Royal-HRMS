@@ -626,6 +626,7 @@ def build_register_xlsx(cycle, payslips, *, generated_by: str = '') -> bytes:
     from openpyxl.utils import get_column_letter
     from django.utils import timezone
     from apps.payroll.views.cycles import _company_header
+    from apps.payroll.models import cycle_reference
 
     cols = register_columns(payslips)
     wb = openpyxl.Workbook()
@@ -649,6 +650,7 @@ def build_register_xlsx(cycle, payslips, *, generated_by: str = '') -> bytes:
         ('Company', company),
         ('Report', 'Payroll Register'),
         ('Branch', _register_branch_label(cycle)),
+        ('Payroll cycle', cycle_reference(cycle)),
         ('Payroll period', f'{cycle.cycle_start:%d %b %Y} to {cycle.cycle_end:%d %b %Y} (pay date {cycle.pay_date:%d %b %Y})'),
         ('Payroll status', status if final else f'{status} - NOT FINAL: amounts may change after Recompute'),
         ('Generated', f"{timezone.localtime():%d %b %Y %H:%M}" + (f' by {generated_by}' if generated_by else '')),

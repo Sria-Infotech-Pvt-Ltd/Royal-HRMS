@@ -2,9 +2,11 @@
 
 import { useState } from "react";
 import { useFetch } from "@/hooks/useFetch";
+import { useCyclePayslips } from "@/hooks/useCyclePayslips";
+import TablePager, { usePagedRows } from "@/components/payroll/TablePager";
 import clientApi from "@/lib/clientApi";
 import { API } from "@/lib/api/endpoints";
-import type { EmployeePayslip, PayrollCycle, SalaryTransferStatus } from "@/types/payroll";
+import type { PayrollCycle, SalaryTransferStatus } from "@/types/payroll";
 import { amountPayable } from "@/lib/payslipLayout";
 
 interface Props {
@@ -13,14 +15,13 @@ interface Props {
   onBack: () => void;
 }
 
-interface PagedResponse<T> { results: T[]; count: number; }
 
 const fmt = (n: number | string) =>
   `₹${Number(n).toLocaleString("en-IN", { minimumFractionDigits: 0 })}`;
 
 export default function BankTransferStep({ cycleId, onNext, onBack }: Props) {
   const { data: payslipPage, loading, refetch } =
-    useFetch<PagedResponse<EmployeePayslip>>(API.payroll.cyclePayslips(cycleId));
+    useCyclePayslips(cycleId);
   const { data: cycle, refetch: refetchCycle } = useFetch<PayrollCycle>(API.payroll.cycle(cycleId));
   const { data: transferStatus, refetch: refetchTransferStatus } =
     useFetch<SalaryTransferStatus>(API.payroll.salaryTransferStatus(cycleId));
@@ -31,6 +32,7 @@ export default function BankTransferStep({ cycleId, onNext, onBack }: Props) {
   const [confirmErr, setConfirmErr] = useState<string | null>(null);
 
   const payslips = payslipPage?.results ?? [];
+  const paged = usePagedRows(payslips);
   // Amount transferred: Final Payable (Net Pay on payslips from before it existed) — as the bank file.
   const totalNet = payslips.reduce((s, p) => s + amountPayable(p), 0);
   const isPaid   = cycle?.status === "paid" || cycle?.status === "closed";
@@ -177,7 +179,7 @@ export default function BankTransferStep({ cycleId, onNext, onBack }: Props) {
               </tr>
             </thead>
             <tbody>
-              {payslips.map(p => (
+              {paged.pageRows.map(p => (
                 <tr key={p.id}>
                   <td>
                     <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
@@ -209,6 +211,7 @@ export default function BankTransferStep({ cycleId, onNext, onBack }: Props) {
               )}
             </tbody>
           </table>
+          <TablePager {...paged} />
         </div>
       )}
 

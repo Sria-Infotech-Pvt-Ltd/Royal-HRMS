@@ -974,3 +974,62 @@ class AutomaticPayrollCycleTests(_BranchPayrollFixture):
         r = self.api(self.admin).put(url, {'auto_cycle_mode': 'company'}, format='json')
         self.assertEqual((r.status_code, r.data['data']['auto_cycle_mode']), (200, 'company'), r.data)
         self.assertEqual(self.api(self.admin).put(url, {'auto_cycle_mode': 'weekly'}, format='json').status_code, 400)
+
+
+class CycleReferenceTests(_BranchPayrollFixture):
+    """Readable cycle references (display only): <branch code>-<MON>-<YYYY>, numbered per branch and
+    salary month by creation (cancelled included); Branch Payroll Status picks the cycle deterministically
+    and lists earlier cycles still open — within the user's branch scope."""
+
+    NOV = (datetime.date(2026, 11, 1), datetime.date(2026, 11, 30), datetime.date(2026, 12, 15))
+
+    def make(self, branch, start, end, status=PayrollCycle.STATUS_ATTENDANCE_PENDING):
+        return PayrollCycle.objects.create(cycle_start=start, cycle_end=end, pay_date=end, branch=branch,
+                                           status=status, created_by=self.admin)
+
+    def test_reference_format_numbering_and_salary_month(self):
+        from apps.payroll.models import cycle_reference, cycle_references
+        d = datetime.date
+        h = self.make(self.hyd, d(2026, 11, 1), d(2026, 11, 30))
+        s1 = self.make(self.surat, d(2026, 10, 1), d(2026, 10, 30), PayrollCycle.STATUS_CANCELLED)
+        s2 = self.make(self.surat, d(2026, 10, 1), d(2026, 10, 30), PayrollCycle.STATUS_QUERY_WINDOW_OPEN)
+        custom = self.make(self.surat, d(2026, 10, 26), d(2026, 11, 25))      # salary month = November
+        company = PayrollCycle.objects.create(cycle_start=d(2026, 11, 1), cycle_end=d(2026, 11, 30),
+                                              pay_date=d(2026, 12, 1), branch=None, created_by=self.admin)
+        refs = cycle_references([h, s1, s2, custom, company])
+        self.assertEqual(refs, {h.pk: 'PH01-NOV-2026', s1.pk: 'PS01-OCT-2026', s2.pk: 'PS01-OCT-2026-2',
+                                custom.pk: 'PS01-NOV-2026', company.pk: 'ALL-NOV-2026'})
+        self.assertEqual(cycle_reference(s2), 'PS01-OCT-2026-2')            # same on its own
+        PayrollCycle.objects.filter(pk=s1.pk).update(status=PayrollCycle.STATUS_CANCELLED)
+        self.make(self.surat, d(2026, 10, 1), d(2026, 10, 30))                # a later re-run
+        self.assertEqual(cycle_reference(s2), 'PS01-OCT-2026-2')            # never renumbered
+
+    def test_serializer_list_and_detail_agree(self):
+        h = self.make(self.hyd, *self.NOV[:2])
+        s = self.make(self.surat, *self.NOV[:2])
+        api = self.api(self.admin)
+        listed = {c['id']: c['reference'] for c in api.get(reverse('payroll-cycle-list')).data['data']['results']}
+        self.assertEqual((listed[str(h.pk)], listed[str(s.pk)]), ('PH01-NOV-2026', 'PS01-NOV-2026'))
+        detail = api.get(reverse('payroll-cycle-detail', args=[h.pk])).data['data']
+        self.assertEqual((detail['id'], detail['reference']), (str(h.pk), 'PH01-NOV-2026'))   # UUID unchanged
+
+    def test_branch_status_latest_tie_break_and_older_open(self):
+        d = datetime.date
+        old_open = self.make(self.hyd, d(2026, 8, 1), d(2026, 8, 30))
+        self.make(self.hyd, d(2026, 9, 1), d(2026, 9, 30), PayrollCycle.STATUS_PAID)          # finished: not listed
+        first = self.make(self.hyd, *self.NOV[:2])
+        second = self.make(self.hyd, *self.NOV[:2], status=PayrollCycle.STATUS_PAYSLIPS_GENERATED)  # same start
+        self.make(self.hyd, d(2026, 12, 1), d(2026, 12, 30), PayrollCycle.STATUS_CANCELLED)  # ignored
+        rows = {r['branch_code']: r for r in self.api(self.admin).get(reverse('payroll-branch-status')).data['data']}
+        hyd = rows['PH01']
+        self.assertEqual((hyd['cycle_id'], hyd['cycle_reference']), (str(second.pk), 'PH01-NOV-2026-2'))
+        self.assertEqual([(o['cycle_id'], o['cycle_reference']) for o in hyd['older_open_cycles']],
+                         [(str(old_open.pk), 'PH01-AUG-2026'), (str(first.pk), 'PH01-NOV-2026')])
+        self.assertEqual((rows['PS01']['cycle_id'], rows['PS01']['older_open_cycles']), (None, []))
+
+    def test_branch_status_keeps_branch_scope(self):
+        self.make(self.hyd, *self.NOV[:2])
+        self.make(self.surat, *self.NOV[:2])
+        rows = self.api(self.surat_admin).get(reverse('payroll-branch-status')).data['data']
+        self.assertEqual([r['branch_code'] for r in rows], ['PS01'])
+        self.assertEqual(rows[0]['cycle_reference'], 'PS01-NOV-2026')
