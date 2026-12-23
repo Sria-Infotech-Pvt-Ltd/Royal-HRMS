@@ -140,3 +140,42 @@
   .tr.grid-cols-emp .emp-actions{position:absolute;top:10px;right:10px}
   .tr.grid-cols-emp>div[data-label]::before{content:attr(data-label);display:block;margin-bottom:2px;font-size:11px;font-weight:600;color:var(--muted)}
 }
+
+/* Employee Skills in the full profile panel (EmployeeSkillsSection, SkillGroupCard, SkillSearchBox, SkillsEditFooter). */
+.emp-skills{grid-column:1/-1;display:flex;flex-direction:column;gap:12px;outline:none}
+.emp-record-grid>.emp-skills{height:auto}
+.emp-skills.is-editing{border-color:var(--brand)}
+.emp-skills-head{display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:34px}
+.emp-skills-head h4{margin:0}
+.skill-card{display:flex;flex-direction:column;gap:12px;min-width:0;padding:14px 16px;border:1px solid var(--line);border-radius:12px;background:var(--surface)}
+.skill-card.is-primary{border-left:3px solid var(--brand)}
+.skill-card.is-secondary{border-left:3px solid var(--faint)}
+.skill-card header{display:flex;align-items:flex-start;gap:10px}
+.skill-card header>i{flex:none;display:grid;place-items:center;width:32px;height:32px;border-radius:9px;font-size:17px;background:var(--sunken);color:var(--muted)}
+.skill-card.is-primary header>i{background:var(--brand-tint);color:var(--brand-ink)}
+.skill-card header>div{flex:1;min-width:0}
+.skill-card h5{margin:0;font-size:13.5px;font-weight:700;color:var(--ink)}
+.skill-card header p{margin:2px 0 0;font-size:12px;line-height:1.45;color:var(--muted)}
+.skill-card-count{flex:none;min-width:22px;padding:2px 7px;border-radius:99px;font-size:11px;font-weight:700;text-align:center;background:var(--sunken);color:var(--muted)}
+.skill-card-empty{margin:0;font-size:12.5px;color:var(--muted)}
+.skill-card-chips{display:flex;flex-wrap:wrap;gap:8px;margin:0;padding:0;list-style:none}
+.skill-card-chips .chip{display:inline-flex;align-items:center;gap:6px;max-width:100%;padding:5px 12px;font-size:12.5px;font-weight:600;white-space:normal}
+.skill-card-chips .chip:not(.brand){color:var(--ink-2)}
+.skill-card-chips .chip span{min-width:0;overflow-wrap:anywhere}
+.skill-card-chips .chip button{flex:none;display:grid;place-items:center;width:20px;height:20px;margin:-2px -6px -2px 0;padding:0;border:0;border-radius:50%;background:none;color:inherit;font-size:12px;cursor:pointer;opacity:.7}
+.skill-card-chips .chip button:hover:not(:disabled){opacity:1;background:color-mix(in srgb,currentColor 16%,transparent)}
+.skill-card-add{align-self:flex-start;display:inline-flex;align-items:center;gap:6px;height:38px;padding:0 14px;border:1px dashed var(--faint);border-radius:9px;background:none;font:inherit;font-size:12.5px;font-weight:600;color:var(--brand-ink);cursor:pointer}
+.skill-card-add:hover:not(:disabled){border-color:var(--brand);background:var(--brand-tint)}
+.skill-card-add:disabled{opacity:.45;cursor:default}
+/* The box is as tall as the add button and its list floats, so nothing moves under the pointer when it opens or closes. */
+.skill-search{position:relative;width:100%;max-width:420px}
+.skill-search-field{position:relative}
+.skill-search-field i{position:absolute;left:12px;top:50%;transform:translateY(-50%);color:var(--faint);pointer-events:none}
+.skill-search-field .finput{width:100%;height:38px;padding-left:34px}
+.skill-search-list{position:absolute;z-index:5;top:42px;left:0;right:0;max-height:240px;margin:0;padding:4px;overflow-y:auto;list-style:none;border:1px solid var(--line);border-radius:var(--r-field);background:var(--surface);box-shadow:0 10px 26px rgba(0,0,0,.14)}
+.skill-search-list li{padding:8px 10px;border-radius:8px;font-size:13px;color:var(--ink-2);overflow-wrap:anywhere;cursor:pointer}
+.skill-search-list li.is-on,.skill-search-list li:not(.is-hint):hover{background:var(--brand-tint);color:var(--brand-ink)}
+.skill-search-list li.is-hint{color:var(--muted);cursor:default}
+.skills-foot-error{flex:1 1 220px;min-width:0;font-size:12.5px;font-weight:600;color:var(--crit);overflow-wrap:anywhere}
+.skills-foot{flex-wrap:wrap}
+@media(max-width:620px){.skill-card{padding:12px}.skill-search{max-width:none}.skills-foot-error{flex-basis:100%}.skills-foot .rvbtn{min-height:40px}}

@@ -10,13 +10,13 @@ import { parseApiError } from "@/lib/apiError";
 import { useT } from "@/hooks/useI18n";
 import type { EmployeeSkillLists } from "@/types/employeeSkill";
 
-export function useSaveSkills(employeeUuid: string) {
+export function useSaveSkills() {
   const t = useT();
   const [isSaving, setIsSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   /** The lists as the server saved them, or null when it refused (see `error`). */
-  async function save(lists: EmployeeSkillLists): Promise<EmployeeSkillLists | null> {
+  async function save(employeeUuid: string, lists: EmployeeSkillLists): Promise<EmployeeSkillLists | null> {
     setIsSaving(true);
     setError(null);
     try {

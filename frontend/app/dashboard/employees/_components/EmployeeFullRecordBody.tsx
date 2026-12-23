@@ -18,7 +18,8 @@ import { SectionCard, Row, ageYears, titleCase, STATUS_CHIP } from "./EmployeeDr
 import EmployeeDrawerLeaveCard from "./EmployeeDrawerLeaveCard";
 import EmployeeDrawerActions from "./EmployeeDrawerActions";
 import AccountStatusValue from "./AccountStatusValue";
-import EmployeeSkillsRows from "./EmployeeSkillsRows";
+import EmployeeSkillsSection from "./EmployeeSkillsSection";
+import type { SkillsEditor } from "@/hooks/useSkillsEditor";
 import type { AccountAccessDetails } from "@/types/accountAccess";
 import ApprovalAssignmentsSection from "./ApprovalAssignmentsSection";
 import EditJoiningDateControl from "./EditJoiningDateControl";
@@ -165,9 +166,11 @@ interface Props {
   mode?: "admin" | "self";
   /** Called after an inline correction here (the date of joining) saves, so the list behind refreshes. */
   onChanged?: () => void;
+  /** Editing of the skills section; the panel holds it because its footer has Cancel and Save Changes. */
+  skillsEditor: SkillsEditor;
 }
 
-export default function EmployeeFullRecordBody({ employee, mode = "admin", onChanged }: Props) {
+export default function EmployeeFullRecordBody({ employee, mode = "admin", onChanged, skillsEditor }: Props) {
   const t = useT();
   const isAdmin = mode === "admin";
   const isSelf  = mode === "self";
@@ -184,7 +187,7 @@ export default function EmployeeFullRecordBody({ employee, mode = "admin", onCha
   );
   const currentSalary = (salaryHistory ?? []).find(s => s.is_active) ?? null;
 
-  const { data: detail, refetch: refetchDetail } = useFetch<EmployeeDetailSensitive>(hasEmployeeId ? API.employees.detail(employee.id) : null);
+  const { data: detail, loading: detailLoading, refetch: refetchDetail } = useFetch<EmployeeDetailSensitive>(hasEmployeeId ? API.employees.detail(employee.id) : null);
   const { data: actionHistory } = useFetch<ActionHistoryRow[]>(hasEmployeeId ? API.employees.actionHistory(employee.id) : null);
   // Requests raised for this employee that have not (yet) taken effect — shown in
   // Action history with their approval state, as the reference does.
@@ -295,12 +298,13 @@ export default function EmployeeFullRecordBody({ employee, mode = "admin", onCha
             valueNode={<><span className={`chip ${STATUS_CHIP[statusBadge] ?? ""}`}>{t(statusBadge)}</span>{directoryStatus === "Active" && employee.employmentStatus === "probation" && <span style={{ marginLeft: 8, fontSize: 11, fontWeight: 500, color: "var(--muted)" }}>{t("On probation")}</span>}</>}
           />
           <Row label={t("Account status")} valueNode={<AccountStatusValue loginDisabled={employee.loginDisabled} details={detail?.account_access_details} />} />
-          {/* Skills & Expertise */}
-          <EmployeeSkillsRows
-            employeeUuid={detail?.uuid ?? ""} primarySkills={detail?.primary_skills} secondarySkills={detail?.secondary_skills}
-            canEdit={isSelf} onSaved={() => { refetchDetail(); refetchAuditTrail(); }}
-          />
         </SectionCard>
+
+        <EmployeeSkillsSection
+          employeeUuid={detail?.uuid ?? ""} isLoading={!detail && detailLoading} canEdit={isSelf} editor={skillsEditor}
+          skills={{ primary_skills: detail?.primary_skills ?? [], secondary_skills: detail?.secondary_skills ?? [] }}
+          onSaved={() => { refetchDetail(); refetchAuditTrail(); onChanged?.(); }}
+        />
 
         {canViewApprovers && employee.code && <ApprovalAssignmentsSection employeeCode={employee.code} />}
 

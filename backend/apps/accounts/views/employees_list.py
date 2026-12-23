@@ -170,9 +170,14 @@ def _apply_lifecycle_filters(request, qs):
             return 'account_status must be one of: ' + ', '.join(lifecycle.ACCOUNT_STATUSES) + '.'
         qs = qs.filter(lifecycle.account_status_q(account))
     if onboarding:
-        if onboarding not in lifecycle.ONBOARDING_STAGES:
+        # One stage, or several separated by commas (submitted or completed = awaiting_review,completed).
+        stages = [name.strip() for name in onboarding.split(',')]
+        if any(name not in lifecycle.ONBOARDING_STAGES for name in stages):
             return 'onboarding_stage must be one of: ' + ', '.join(lifecycle.ONBOARDING_STAGES) + '.'
-        qs = qs.filter(lifecycle.onboarding_stage_q(onboarding))
+        any_stage = Q(pk__in=[])
+        for name in stages:
+            any_stage |= lifecycle.onboarding_stage_q(name)
+        qs = qs.filter(any_stage)
     return qs
 
 
@@ -219,6 +224,141 @@ def _directory_prefetches() -> list:
     ]
 
 
+def directory_queryset(request):
+    """The employees `request.user` sees in the Employee Directory, narrowed by the request's query parameters, with everything
+    _employee_dict() reads per row already prefetched. Returns the queryset, or an error string for a bad filter. Shared by the
+    directory list and its Excel export (views_employee_export), so both always describe the same people."""
+    qs = (
+        User.objects
+        # One batched query per relation for the whole page: _employee_dict() reads these per row, and each lookup
+        # used to be its own query (~6 per employee), which made the page take tens of seconds on a remote database.
+        .select_related('profile', 'reporting_manager', 'hr', 'reporting_approver', 'dotted_line_manager')
+        .prefetch_related('employee_documents')
+        .prefetch_related('custom_field_files')
+        .prefetch_related(*_directory_prefetches())
+        .filter(is_active__in=[True, False])
+        .exclude(employee_id='')   # portal candidates have no employee_id until onboarding is approved
+        .order_by(*employee_id_order())
+    )
+
+    # Managers (role.can_manage_team) only see their own direct reports — not
+    # every employee in the branch — matching the scoping already applied to
+    # Attendance, Expenses, and the Leave approval queues for the same role.
+    # Everyone else without settings.edit is scoped to their own branch, and
+    # cannot be overridden by query params.
+    #
+    # settings.edit (full admin) is checked FIRST and unconditionally
+    # bypasses both narrowings below — a full admin who ALSO happens to
+    # hold a can_manage_team position (e.g. an org-unit Chief) must still
+    # see every employee, not just their own direct reports. Without this,
+    # such an admin's own directory showed 0 employees whenever they had
+    # no direct reports of their own (confirmed live).
+    #
+    # Exception: picking a KT handover assignee for the viewer's OWN
+    # separation request. A manager/HR can't assign their own handover to
+    # their own report (see SeparationHandoverTaskListCreateView.post), so
+    # locking this search to "your own team" would leave them with zero
+    # valid candidates. own_separation_request must name a request where
+    # they ARE the separating employee — can't be used to see someone
+    # else's team.
+    from apps.hrms.models import SEP_REJECTED, SeparationRequest
+
+    own_sep_request_id = request.query_params.get('own_separation_request', '').strip()
+    widen_for_own_separation = bool(own_sep_request_id) and SeparationRequest.objects.filter(
+        id=own_sep_request_id, employee=request.user,
+    ).exclude(status=SEP_REJECTED).exists()
+
+    if _has_perm(request.user, 'settings.edit'):
+        pass
+    elif can_manage_team(request.user) and not widen_for_own_separation:
+        qs = qs.filter(reporting_manager=request.user)
+    elif request.user.branch:
+        qs = qs.filter(branch=request.user.branch)
+    if widen_for_own_separation:
+        qs = qs.exclude(reporting_manager=request.user)
+
+    search       = request.query_params.get('search', '').strip()
+    dept         = request.query_params.get('department', '').strip()
+    branch_param = request.query_params.get('branch', '').strip()
+    status_param = request.query_params.get('status', '').strip()
+    if search:
+        qs = qs.filter(
+            Q(full_name__icontains=search) |
+            Q(email__icontains=search)     |
+            Q(employee_id__icontains=search) |
+            Q(legacy_employee_code__icontains=search)
+        )
+    if dept:
+        # Matches by the real OrgUnit an employee currently holds via
+        # Placement (what the dropdown is actually built from — see
+        # EmployeeStatsView.department_names), OR the legacy `department`
+        # string for anyone with no Position/Placement at all.
+        qs = qs.filter(
+            Q(department=dept) |
+            Q(placements__effective_to__isnull=True, placements__position__org_unit__name=dept)
+        ).distinct()
+    if branch_param:
+        qs = qs.filter(_branch_filter_q(branch_param))
+    if status_param:
+        # Mirrors the same "Notice Period" definition used everywhere
+        # else (EmployeeStatsView, _employee_dict) — an approved,
+        # not-yet-completed separation. Filtering active/probation
+        # excludes anyone on notice period, matching the table row's own
+        # display precedence (a notice-period row shows that pill
+        # instead of Active/Probation, so the filters stay mutually
+        # exclusive with what's actually shown).
+        from apps.hrms.models import SEP_APPROVED
+        today = timezone.localdate()
+        notice_period_q = Q(
+            separation_requests__status=SEP_APPROVED,
+            separation_requests__proposed_last_working_day__gte=today,
+        )
+        if status_param == 'inactive':
+            qs = qs.filter(is_active=False)
+        elif status_param == 'active':
+            # Hired and onboarded means Active; probation is a separate
+            # employment label (the 'probation' filter below is a
+            # subset). Two independent activation signals exist
+            # (activation_pending vs. account_activated_at — see
+            # models.User) that are kept in sync going forward by the
+            # auth flows, so Active requires both to agree.
+            qs = qs.filter(
+                is_active=True,
+            ).filter(fully_onboarded_q()).filter(User.onboarded_q()).exclude(notice_period_q)
+        elif status_param == 'onboarding':
+            # Same bucket as the Onboarding KPI: not complete by either signal and not already on notice.
+            qs = qs.filter(is_active=True).filter(onboarding_q() | ~User.onboarded_q()).exclude(notice_period_q)
+        elif status_param == 'probation':
+            qs = qs.filter(
+                is_active=True, employment_status=User.EMPLOYMENT_STATUS_PROBATION,
+            ).filter(fully_onboarded_q()).filter(User.onboarded_q()).exclude(notice_period_q)
+        elif status_param == 'notice_period':
+            qs = qs.filter(is_active=True).filter(notice_period_q).distinct()
+        else:
+            return 'status must be one of: active, onboarding, probation, notice_period, inactive.'
+
+    # Employment type (Permanent, Contract...): separate from the status above and from probation (employment_status).
+    type_filtered = _apply_employee_type_filter(request, qs)
+    if isinstance(type_filtered, str):
+        return type_filtered
+    qs = type_filtered
+
+    # Lifecycle filters (additive; the `status` filter above keeps its meaning). See services_lifecycle_status.
+    lifecycle_error = _apply_lifecycle_filters(request, qs)
+    if isinstance(lifecycle_error, str):
+        return lifecycle_error
+    qs = lifecycle_error
+
+    # Used to check "does anyone currently report to this person, or have
+    # them as HR" before a caller re-roles/re-branches them elsewhere —
+    # only the count matters, so callers pass page_size=1.
+    if reporting_manager_id := request.query_params.get('reporting_manager_id', '').strip():
+        qs = qs.filter(reporting_manager_id=reporting_manager_id, is_active=True)
+    if hr_id := request.query_params.get('hr_id', '').strip():
+        qs = qs.filter(hr_id=hr_id, is_active=True)
+    return qs
+
+
 class EmployeeListCreateView(APIView):
     permission_classes = [IsAuthenticated]
 
@@ -228,134 +368,9 @@ class EmployeeListCreateView(APIView):
         if not _has_perm(request.user, 'employees.view'):
             return error(self._DENIED, http_status=status.HTTP_403_FORBIDDEN)
 
-        qs = (
-            User.objects
-            # One batched query per relation for the whole page: _employee_dict() reads these per row, and each lookup
-            # used to be its own query (~6 per employee), which made the page take tens of seconds on a remote database.
-            .select_related('profile', 'reporting_manager', 'hr', 'reporting_approver', 'dotted_line_manager')
-            .prefetch_related('employee_documents')
-            .prefetch_related('custom_field_files')
-            .prefetch_related(*_directory_prefetches())
-            .filter(is_active__in=[True, False])
-            .exclude(employee_id='')   # portal candidates have no employee_id until onboarding is approved
-            .order_by(*employee_id_order())
-        )
-
-        # Managers (role.can_manage_team) only see their own direct reports — not
-        # every employee in the branch — matching the scoping already applied to
-        # Attendance, Expenses, and the Leave approval queues for the same role.
-        # Everyone else without settings.edit is scoped to their own branch, and
-        # cannot be overridden by query params.
-        #
-        # settings.edit (full admin) is checked FIRST and unconditionally
-        # bypasses both narrowings below — a full admin who ALSO happens to
-        # hold a can_manage_team position (e.g. an org-unit Chief) must still
-        # see every employee, not just their own direct reports. Without this,
-        # such an admin's own directory showed 0 employees whenever they had
-        # no direct reports of their own (confirmed live).
-        #
-        # Exception: picking a KT handover assignee for the viewer's OWN
-        # separation request. A manager/HR can't assign their own handover to
-        # their own report (see SeparationHandoverTaskListCreateView.post), so
-        # locking this search to "your own team" would leave them with zero
-        # valid candidates. own_separation_request must name a request where
-        # they ARE the separating employee — can't be used to see someone
-        # else's team.
-        from apps.hrms.models import SEP_REJECTED, SeparationRequest
-
-        own_sep_request_id = request.query_params.get('own_separation_request', '').strip()
-        widen_for_own_separation = bool(own_sep_request_id) and SeparationRequest.objects.filter(
-            id=own_sep_request_id, employee=request.user,
-        ).exclude(status=SEP_REJECTED).exists()
-
-        if _has_perm(request.user, 'settings.edit'):
-            pass
-        elif can_manage_team(request.user) and not widen_for_own_separation:
-            qs = qs.filter(reporting_manager=request.user)
-        elif request.user.branch:
-            qs = qs.filter(branch=request.user.branch)
-        if widen_for_own_separation:
-            qs = qs.exclude(reporting_manager=request.user)
-
-        search       = request.query_params.get('search', '').strip()
-        dept         = request.query_params.get('department', '').strip()
-        branch_param = request.query_params.get('branch', '').strip()
-        status_param = request.query_params.get('status', '').strip()
-        if search:
-            qs = qs.filter(
-                Q(full_name__icontains=search) |
-                Q(email__icontains=search)     |
-                Q(employee_id__icontains=search) |
-                Q(legacy_employee_code__icontains=search)
-            )
-        if dept:
-            # Matches by the real OrgUnit an employee currently holds via
-            # Placement (what the dropdown is actually built from — see
-            # EmployeeStatsView.department_names), OR the legacy `department`
-            # string for anyone with no Position/Placement at all.
-            qs = qs.filter(
-                Q(department=dept) |
-                Q(placements__effective_to__isnull=True, placements__position__org_unit__name=dept)
-            ).distinct()
-        if branch_param:
-            qs = qs.filter(_branch_filter_q(branch_param))
-        if status_param:
-            # Mirrors the same "Notice Period" definition used everywhere
-            # else (EmployeeStatsView, _employee_dict) — an approved,
-            # not-yet-completed separation. Filtering active/probation
-            # excludes anyone on notice period, matching the table row's own
-            # display precedence (a notice-period row shows that pill
-            # instead of Active/Probation, so the filters stay mutually
-            # exclusive with what's actually shown).
-            from apps.hrms.models import SEP_APPROVED
-            today = timezone.localdate()
-            notice_period_q = Q(
-                separation_requests__status=SEP_APPROVED,
-                separation_requests__proposed_last_working_day__gte=today,
-            )
-            if status_param == 'inactive':
-                qs = qs.filter(is_active=False)
-            elif status_param == 'active':
-                # Hired and onboarded means Active; probation is a separate
-                # employment label (the 'probation' filter below is a
-                # subset). Two independent activation signals exist
-                # (activation_pending vs. account_activated_at — see
-                # models.User) that are kept in sync going forward by the
-                # auth flows, so Active requires both to agree.
-                qs = qs.filter(
-                    is_active=True,
-                ).filter(fully_onboarded_q()).filter(User.onboarded_q()).exclude(notice_period_q)
-            elif status_param == 'onboarding':
-                # Same bucket as the Onboarding KPI: not complete by either signal and not already on notice.
-                qs = qs.filter(is_active=True).filter(onboarding_q() | ~User.onboarded_q()).exclude(notice_period_q)
-            elif status_param == 'probation':
-                qs = qs.filter(
-                    is_active=True, employment_status=User.EMPLOYMENT_STATUS_PROBATION,
-                ).filter(fully_onboarded_q()).filter(User.onboarded_q()).exclude(notice_period_q)
-            elif status_param == 'notice_period':
-                qs = qs.filter(is_active=True).filter(notice_period_q).distinct()
-            else:
-                return error('status must be one of: active, onboarding, probation, notice_period, inactive.')
-
-        # Employment type (Permanent, Contract...): separate from the status above and from probation (employment_status).
-        type_filtered = _apply_employee_type_filter(request, qs)
-        if isinstance(type_filtered, str):
-            return error(type_filtered)
-        qs = type_filtered
-
-        # Lifecycle filters (additive; the `status` filter above keeps its meaning). See services_lifecycle_status.
-        lifecycle_error = _apply_lifecycle_filters(request, qs)
-        if isinstance(lifecycle_error, str):
-            return error(lifecycle_error)
-        qs = lifecycle_error
-
-        # Used to check "does anyone currently report to this person, or have
-        # them as HR" before a caller re-roles/re-branches them elsewhere —
-        # only the count matters, so callers pass page_size=1.
-        if reporting_manager_id := request.query_params.get('reporting_manager_id', '').strip():
-            qs = qs.filter(reporting_manager_id=reporting_manager_id, is_active=True)
-        if hr_id := request.query_params.get('hr_id', '').strip():
-            qs = qs.filter(hr_id=hr_id, is_active=True)
+        qs = directory_queryset(request)
+        if isinstance(qs, str):
+            return error(qs)
 
         # The directory's Export button pulls the whole (already scoped and
         # filtered) list in one request, so a viewer holding employees.export
@@ -797,15 +812,20 @@ _EXPORT_FREE_TEXT_FILTERS = frozenset({'search'})
 _EXPORT_FILTER_VALUE_MAX = 100
 
 
-def _audit_export(request, page_obj, total) -> None:
-    """A page larger than the normal list cap is only allowed with employees.export and is what the Employee Directory and
-    Workforce dashboard exports download, so each one is recorded: who, how many rows, which page and filters, and from where.
-    Personal data leaving the system must be traceable (DPDP); the CSV itself is built in the browser from this response."""
-    filters = {
+def audited_filters(request) -> dict:
+    """The directory filters of an export, as the audit log may keep them."""
+    return {
         key: ('<given>' if key in _EXPORT_FREE_TEXT_FILTERS else value[:_EXPORT_FILTER_VALUE_MAX])
         for key, value in request.query_params.items()
         if key in _EXPORT_FILTER_KEYS and value
     }
+
+
+def _audit_export(request, page_obj, total) -> None:
+    """A page larger than the normal list cap is only allowed with employees.export and is what the Employee Directory and
+    Workforce dashboard exports download, so each one is recorded: who, how many rows, which page and filters, and from where.
+    Personal data leaving the system must be traceable (DPDP); the CSV itself is built in the browser from this response."""
+    filters = audited_filters(request)
     AuditLog.objects.create(
         user=request.user, action='employees_exported', module='employees', object_id='',
         changes={'rows': len(page_obj.object_list), 'total': total, 'page': page_obj.number, 'filters': filters},
