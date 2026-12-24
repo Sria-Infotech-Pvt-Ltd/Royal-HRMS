@@ -8,6 +8,7 @@ import { useToast } from "@/components/ToastProvider";
 import type { SeparationDocumentItem, SeparationRequest } from "@/types/separation";
 import type { SeparationAccess } from "../../_access";
 import { fmtDateTime } from "../../_workflow";
+import { docFileName, docTypeOptions, documentUploadBody } from "./separationDocs";
 
 interface Props {
   r:      SeparationRequest;
@@ -24,7 +25,12 @@ export default function DocumentsSection({ r, access }: Props) {
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const rows = documents ?? [];
-  const canManage = access.canPickEmployee || access.canApprove;
+  // Mirrors the backend: the employee themselves or a separation approver may upload;
+  // approvers may remove any document (the employee asks HR to remove one).
+  const canUpload = r.is_own || access.canApprove;
+  const canDelete = access.canApprove;
+  const typeOptions = docTypeOptions(access.canApprove);
+  const [docType, setDocType] = useState<string>(typeOptions[0].value);
 
   function extractError(err: unknown, fallback: string): string {
     return (err as { response?: { data?: { message?: string } }; message?: string })
@@ -40,8 +46,7 @@ export default function DocumentsSection({ r, access }: Props) {
 
     setUploading(true);
     try {
-      const fd = new FormData();
-      fd.append("document", file);
+      const fd = documentUploadBody(file, docType);
       await clientApi.post(API.separation.documents(r.id), fd, { headers: { "Content-Type": "multipart/form-data" } });
       showToast("Document uploaded.", "success");
       refetch();
@@ -66,10 +71,17 @@ export default function DocumentsSection({ r, access }: Props) {
     <div className="card mb-16">
       <div className="card-header">
         <span className="card-title"><i className="ti ti-files" /> Documents</span>
-        {canManage && (
-          <button className="btn btn-ghost btn-sm" onClick={() => fileInputRef.current?.click()} disabled={uploading} suppressHydrationWarning>
-            {uploading ? <><i className="ti ti-loader-2 spin" /> Uploading…</> : <><i className="ti ti-upload" /> Attach Document</>}
-          </button>
+        {canUpload && (
+          <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+            <select className="field-input field-select" aria-label="Document type" value={docType}
+              onChange={e => setDocType(e.target.value)} disabled={uploading}
+              style={{ width: "auto", minWidth: 180, padding: "4px 28px 4px 8px", fontSize: 13 }} suppressHydrationWarning>
+              {typeOptions.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
+            </select>
+            <button className="btn btn-ghost btn-sm" onClick={() => fileInputRef.current?.click()} disabled={uploading} suppressHydrationWarning>
+              {uploading ? <><i className="ti ti-loader-2 spin" /> Uploading…</> : <><i className="ti ti-upload" /> Attach Document</>}
+            </button>
+          </div>
         )}
         <input ref={fileInputRef} type="file" className="hidden" accept=".pdf,.jpg,.jpeg,.png" onChange={handleFile} />
       </div>
@@ -80,26 +92,27 @@ export default function DocumentsSection({ r, access }: Props) {
           <p style={{ fontSize: 13, color: "var(--on-variant)", margin: 0 }}>No documents attached yet.</p>
         ) : (
           rows.map(d => {
-            const url = d.document_url || d.url;
-            const name = d.name || d.file_name || "Document";
+            const url = d.file_url;
+            const typeLabel = d.document_type_display || "Document";
+            const fileName = docFileName(url);
             return (
               <div key={d.id} style={{ display: "flex", alignItems: "center", justifyContent: "space-between", border: "1px solid var(--outline-v)", borderRadius: 8, padding: "8px 12px" }}>
                 <div style={{ display: "flex", alignItems: "center", gap: 10, minWidth: 0 }}>
                   <i className="ti ti-file" style={{ color: "var(--primary)" }} />
                   <div style={{ minWidth: 0 }}>
                     {url ? (
-                      <a href={url} target="_blank" rel="noopener noreferrer" style={{ fontSize: 13, fontWeight: 500, color: "var(--primary)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", display: "block" }}>
-                        {name}
+                      <a href={url} target="_blank" rel="noopener noreferrer" title="Open / download" style={{ fontSize: 13, fontWeight: 500, color: "var(--primary)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", display: "block" }}>
+                        {typeLabel} <i className="ti ti-download" />
                       </a>
                     ) : (
-                      <div style={{ fontSize: 13, fontWeight: 500, color: "var(--on-bg)" }}>{name}</div>
+                      <div style={{ fontSize: 13, fontWeight: 500, color: "var(--on-bg)" }}>{typeLabel}</div>
                     )}
-                    <div style={{ fontSize: 11, color: "var(--on-variant)" }}>
-                      {d.uploaded_by_name ? `${d.uploaded_by_name} · ` : ""}{fmtDateTime(d.uploaded_at || d.created_at)}
+                    <div style={{ fontSize: 11, color: "var(--on-variant)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                      {fileName ? `${fileName} · ` : ""}{d.uploaded_by_name ? `${d.uploaded_by_name} · ` : ""}{fmtDateTime(d.created_at)}
                     </div>
                   </div>
                 </div>
-                {canManage && (
+                {canDelete && (
                   <button className="btn btn-ghost btn-sm" style={{ color: "var(--error)" }} onClick={() => deleteDocument(d)} suppressHydrationWarning>
                     <i className="ti ti-trash" />
                   </button>

@@ -155,17 +155,14 @@ export interface ClearanceItem {
   can_action:             boolean;
 }
 
-// Not fully specified by the backend team yet — kept loose with fallbacks so
-// the UI degrades gracefully instead of crashing if a field name differs.
+// Matches SeparationDocumentSerializer. `file_url` is a short-lived signed link.
 export interface SeparationDocumentItem {
-  id:               string;
-  name?:            string;
-  file_name?:       string;
-  document_url?:    string;
-  url?:             string;
-  uploaded_by_name?: string;
-  uploaded_at?:     string;
-  created_at?:      string;
+  id:                    string;
+  document_type:         string;
+  document_type_display: string;
+  file_url:              string;
+  uploaded_by_name:      string;
+  created_at:            string;
 }
 
 // Matches SeparationActivitySerializer. `message` is the fully-formatted
