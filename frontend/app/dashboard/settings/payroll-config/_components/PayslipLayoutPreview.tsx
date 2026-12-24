@@ -111,7 +111,7 @@ export default function PayslipLayoutPreview({ initial, options, onClose }: {
     <Modal
       title="Payslip preview — sample data"
       onClose={onClose}
-      size="xl"
+      size="lg"
       footer={
         <>
           <button className="btn btn-ghost" onClick={onClose}>Close</button>
@@ -136,7 +136,8 @@ export default function PayslipLayoutPreview({ initial, options, onClose }: {
           payroll is processed.
         </span>
       </div>
-      {doc}
+      {/* Shown smaller on screen; Print / Save PDF prints the full-size copy. */}
+      <div style={{ zoom: 0.8 }}>{doc}</div>
       <PrintCopy>{doc}</PrintCopy>
     </Modal>
   );
