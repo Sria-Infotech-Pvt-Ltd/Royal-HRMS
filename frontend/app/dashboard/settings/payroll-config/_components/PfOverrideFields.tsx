@@ -91,15 +91,6 @@ export default function PfOverrideFields({ draft, errors, config, disabled, onCh
             onChange={e => onChange("pf_wage_ceiling", e.target.value === "" ? null : e.target.value)} />
         </Field>
       )}
-      <Field id="pf-in-ctc" label={t("Employer PF Included in CTC")} error={err("employer_pf_in_ctc")}>
-        <select id="pf-in-ctc" className="field-select w-full" disabled={disabled}
-          value={draft.employer_pf_in_ctc === null ? "" : String(draft.employer_pf_in_ctc)}
-          onChange={e => onChange("employer_pf_in_ctc", e.target.value === "" ? null : e.target.value === "true")}>
-          <option value="">{t("Use system default")}</option>
-          <option value="true">{t("Included in CTC")}</option>
-          <option value="false">{t("Over and above CTC")}</option>
-        </select>
-      </Field>
       <Field id="pf-effective-from" label={`${t("Effective From")} *`} error={err("effective_from")}
         hint={config.last_released_payroll_end
           ? t("After {date}, the last released payroll", { date: config.last_released_payroll_end }) : undefined}>

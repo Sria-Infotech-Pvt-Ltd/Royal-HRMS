@@ -16,8 +16,7 @@ function isCustom(config: BranchPayrollConfig | undefined): boolean {
   if (!config) return false;
   return Boolean(
     config.salary_structure || (config.pf_applicability && config.pf_applicability !== "inherit")
-    || config.pf_employee_rate || config.pf_employer_rate || config.pf_contribution_basis || config.pf_wage_ceiling
-    || (config.employer_pf_in_ctc !== null && config.employer_pf_in_ctc !== undefined),
+    || config.pf_employee_rate || config.pf_employer_rate || config.pf_contribution_basis || config.pf_wage_ceiling,
   );
 }
 

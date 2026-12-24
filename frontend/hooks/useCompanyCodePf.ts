@@ -18,7 +18,6 @@ export const EMPTY_PF_OVERRIDE: PfOverride = {
   pf_employer_rate: null,
   pf_contribution_basis: "",
   pf_wage_ceiling: null,
-  employer_pf_in_ctc: null,
 };
 
 const OVERRIDE_KEYS = Object.keys(EMPTY_PF_OVERRIDE) as (keyof PfOverride)[];

@@ -23,10 +23,11 @@ const FILTERS: { value: SalarySetupFilter; label: string }[] = [
 
 export default function SalarySetupTab() {
   const t = useT();
-  const { list, summary, search, setSearch, status, changeStatus, branch, changeBranch, page, setPage, save, correctEffectiveFrom, setPayrollActive } = useSalarySetup();
+  const { list, summary, search, setSearch, status, changeStatus, branch, changeBranch, page, setPage, save, correctEffectiveFrom, setPayrollActive, refresh } = useSalarySetup();
   const canEdit = usePermission("payroll.edit");
   const { data: structures } = useFetch<SalaryStructureListItem[]>(API.payroll.structures);
   const [editing, setEditing] = useState<SalarySetupRow | null>(null);
+  const [opensHistory, setOpensHistory] = useState(false);
   const [message, setMessage] = useState<{ text: string; isError: boolean } | null>(null);
   const [statusChange, setStatusChange] = useState<SalarySetupRow | null>(null);
   const [statusSaving, setStatusSaving] = useState(false);
@@ -35,9 +36,14 @@ export default function SalarySetupTab() {
   const totals = summary.data;
   const branches = totals?.branches ?? [];
 
-  function flash(text: string, isError = false) {
+  function flash(text: string, isError = false, shownFor = isError ? 5000 : 3500) {
     setMessage({ text, isError });
-    setTimeout(() => setMessage(null), isError ? 5000 : 3500);
+    setTimeout(() => setMessage(null), shownFor);
+  }
+
+  function openEditor(row: SalarySetupRow, withHistory: boolean) {
+    setOpensHistory(withHistory);
+    setEditing(row);
   }
 
   async function saveEdits(changes: SalaryEditChanges) {
@@ -49,7 +55,13 @@ export default function SalarySetupTab() {
       messages.push(await correctEffectiveFrom(editing.salary.id, changes.correctedEffectiveFrom));
     }
     setEditing(null);
-    flash(messages.join(" "));
+    flash(messages.join(" "), false, 10000);   // it can name a past salary, recomputed months and arrears: time to read it
+  }
+
+  function closeAfterDelete(text: string) {
+    setEditing(null);
+    refresh();
+    flash(text, false, 10000);
   }
 
   async function confirmStatusChange() {
@@ -131,7 +143,7 @@ export default function SalarySetupTab() {
         {list.loading && <div style={{ padding: 24, textAlign: "center", color: "var(--on-variant)" }}><i className="ti ti-loader-2 animate-spin" /> {t("Loading…")}</div>}
         {!list.loading && rows.length === 0 && <div style={{ padding: 24, textAlign: "center", color: "var(--on-variant)", fontSize: 13 }}>{t("No eligible permanent employees found.")}</div>}
         {rows.length > 0 && (
-          <SalarySetupTable rows={rows} onEdit={setEditing} onTogglePayrollActive={canEdit ? setStatusChange : undefined} />
+          <SalarySetupTable rows={rows} onEdit={row => openEditor(row, false)} onShowHistory={row => openEditor(row, true)} onTogglePayrollActive={canEdit ? setStatusChange : undefined} />
         )}
 
         {list.data && list.data.total_pages > 1 && (
@@ -160,7 +172,7 @@ export default function SalarySetupTab() {
           onCancel={() => setStatusChange(null)}
         />
       )}
-      {editing && <SalaryAssignModal employee={editing} structures={structures ?? []} canChangePayrollStatus={canEdit} onClose={() => setEditing(null)} onSave={saveEdits} />}
+      {editing && <SalaryAssignModal employee={editing} structures={structures ?? []} canChangePayrollStatus={canEdit} opensHistory={opensHistory} onClose={() => setEditing(null)} onSave={saveEdits} onHistoryDeleted={closeAfterDelete} />}
     </div>
   );
 }

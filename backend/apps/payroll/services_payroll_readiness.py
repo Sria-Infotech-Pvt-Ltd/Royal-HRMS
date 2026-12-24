@@ -3,7 +3,7 @@ dashboard and the HR dashboard, so their numbers can never disagree.
 
 An active employee is PAYROLL READY only when ALL of these hold:
 
-  1. SALARY RECORD  - an active EmployeeSalaryConfig with annual_ctc > 0 whose effective date is today or earlier.
+  1. SALARY RECORD  - an EmployeeSalaryConfig in force today (services_salary_timeline) with annual_ctc > 0.
                       (A record that exists but starts in the future is "scheduled": it counts as configured, it is not
                       missing, but the employee is not payroll ready until it takes effect.)
   2. SALARY STRUCTURE - one resolves: the record's own structure, else the Company Code's structure, else the company
@@ -26,9 +26,10 @@ from django.db.models import Q
 from django.utils import timezone
 
 from apps.accounts.services_headcount import current_workforce
-from apps.payroll.models import BranchPayrollConfig, EmployeeSalaryConfig, SalaryStructure
+from apps.payroll.models import BranchPayrollConfig, SalaryStructure
 from apps.payroll.services_payroll_status import payroll_inactive_employee_ids
 from apps.payroll.services_salary_structure import effective_components
+from apps.payroll.services_salary_timeline import record_in_force, timeline_records, timelines
 
 User = get_user_model()
 
@@ -143,8 +144,8 @@ def payroll_readiness(employees, today: datetime.date | None = None) -> Readines
 
 
 def _salary_records(employee_ids):
-    """Rule 1's records: active, with an annual CTC above zero."""
-    return EmployeeSalaryConfig.objects.filter(employee_id__in=employee_ids, is_active=True, annual_ctc__gt=0)
+    """Rule 1's records: with an annual CTC above zero, and not replaced by another one (services_salary_timeline)."""
+    return timeline_records(employee_ids).filter(annual_ctc__gt=0)
 
 
 def ctc_in_force(employee_ids, as_of: datetime.date) -> dict:
@@ -174,11 +175,12 @@ def split_by_ctc(employee_rows: list[dict], as_of: datetime.date) -> tuple[list[
 def _structure_ids(employees, employee_ids: set, as_of: datetime.date) -> tuple[set, set]:
     """Rule 2, per employee: (whose structure resolves, whose structure also has a component in effect on `as_of`).
     The structure is the salary record's own, else the Company Code's, else the company default (each only if active)."""
-    own = dict(
-        EmployeeSalaryConfig.objects.filter(
-            employee_id__in=employee_ids, is_active=True, salary_structure__is_active=True,
-        ).values_list('employee_id', 'salary_structure_id')
-    )
+    own = {}
+    for employee_id, records in timelines(employee_ids).items():
+        # The record in force, or the first one still to come for someone whose salary has not started.
+        record = record_in_force(records, as_of) or records[0]
+        if record.salary_structure is not None and record.salary_structure.is_active:
+            own[employee_id] = record.salary_structure_id
     by_branch = dict(
         BranchPayrollConfig.objects.filter(salary_structure__is_active=True)
         .values_list('branch__branch_name', 'salary_structure_id')

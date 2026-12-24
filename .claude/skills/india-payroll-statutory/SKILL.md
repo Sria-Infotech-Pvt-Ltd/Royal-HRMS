@@ -28,28 +28,39 @@ Code: dated ceilings `backend/apps/payroll/services_pf_rules.py` (`PF_STATUTORY_
 `services_pf_calculation.py` (split per rule segment, EPS/EPF split, rounding); company-code overrides
 `services_company_code_pf.py` + `models_pf_config.py`; rates `PayrollSettings` (`eps_rate`, `edli_rate`, `epf_admin_rate`);
 statutory wages `services_statutory_wages.py`. `engine/legacy.py` (`_PF_DEFAULT_RATE`, `_PF_DEFAULT_CEILING`) is used only by
-the shadow engine (arrears / what-if). Seeded by `seed_statutory_schemes`.
+the shadow engine (arrears / what-if). Seeded by `seed_statutory_schemes`. EPS wage ceiling: dated company setting
+`EpsWageCeilingRevision` (`models_pf_config.py`, table `payroll_eps_wage_ceiling_revisions`, seeded by migration 0055),
+read by `services_eps_ceiling.py`, edited in Payroll Configuration > Payroll Run Settings (settings admin only, audited as
+`payroll_eps_wage_ceiling_changed`); built-in fallback `DEFAULT_EPS_WAGE_CEILINGS` in `services_pf_rules.py`.
 
 | Item | Value | Legal source / effective date |
 |---|---|---|
 | EPF employee contribution | 12% of PF contribution base; 10% allowed only for notified establishments (`REDUCED_PF_RATE`) | TO VERIFY |
-| EPF employer contribution | 12% of the base: EPS share (below) carved out, remainder to EPF | TO VERIFY |
+| EPF employer contribution | 12% of the base, so the employer total equals the employee PF when both rates are 12%: EPS share (below) carved out, remainder to EPF (Employer EPF = employer total - EPS) | TO VERIFY |
 | PF wage ceiling | Rs 6,500 from 1 Jun 2001; Rs 15,000 from 1 Sep 2014; Rs 25,000 from 17 Sep 2026 | 25,000: S.O. 5109(E) of 17 Sep 2026, effective on publication (re-checked 14 Dec 2026: several secondary sources agree on number, date and amount; cited gazette ID CG-DL-E-17092026-276299) - TO VERIFY against the gazette text and EPFO circular; 6,500 date TO VERIFY |
 | Period straddling a ceiling change | Days-weighted: each segment uses its own ceiling (Sep 2026 = 16/30 at 15,000 + 14/30 at 25,000) | TO VERIFY with CA (EPFO may apply the new ceiling from the wage month) |
-| EPS (employer share to pension) | 8.33% of pension wages up to the pension ceiling (same dates as above); 0 from age 58 or when not EPS-eligible | TO VERIFY |
-| EDLI | 0.50% of EDLI wages up to the EDLI ceiling (same dates as above) | TO VERIFY |
-| EPF admin charges | 0.50% of EPF wages, per employee (the establishment minimum is not applied) | TO VERIFY |
+| EPS wage ceiling (pension wages cap) | Rs 6,500 from 1 Jun 2001; Rs 15,000 from 1 Sep 2014. Separate from the PF wage ceiling: it did NOT follow the PF ceiling to Rs 25,000 on 17 Sep 2026 (company decision 22 Dec 2026, to match Frappe HR). A new value takes a from-date after the last released payroll; a change inside a period is days-weighted | TO VERIFY with CA whether S.O. 5109(E) also raised the EPS (pensionable salary) ceiling under para 3 of the EPS 1995 scheme |
+| EPS (employer share to pension) | round(min(PF wages, EPS wage ceiling) x 8.33%), half up; 0 from age 58 or when not EPS-eligible. Example: PF wages 16,000 -> EPS 1,250, employer EPF 1,920 - 1,250 = 670. Changed 22 Dec 2026 (was capped on the PF wage ceiling, Rs 25,000 from 17 Sep 2026) | TO VERIFY |
+| EDLI | 0.50% of EDLI wages up to the EDLI ceiling (same dates as above). Not calculated per employee: the company pays it with the monthly PF challan; EDLI wages are reported in the ECR | TO VERIFY |
+| EPF admin charges | 0.50% of EPF wages. Not calculated per employee: paid with the monthly PF challan (establishment minimum applies there) | TO VERIFY |
 | Rounding | PF, EPS, EDLI, admin, gratuity to the rupee (half up); ESI up to the next rupee; earnings to the paisa | TO VERIFY |
 | Statutory wages (Labour Codes) | From 21 Nov 2025: if excluded allowances exceed 50% of total remuneration, the excess is added back to wages (PF, ESI, gratuity) | TO VERIFY calculation base with CA |
 
 ## ESI
-Code: `backend/apps/payroll/models.py` (`esi_*` defaults, overridable per state config).
+Code: rates `backend/apps/payroll/models.py` (`esi_*` defaults, overridable per state config); wage base
+`services_statutory_wages.esi_wages`; calculation `services_ctc_breakdown._esi`. The wage base used is stored with each
+payslip (`calculation_details['esi']['wage']`) and shown as "Earn Basic" in the ESIC report (`views/esic.py`).
 
 | Item | Value | Legal source / effective date |
 |---|---|---|
-| Employee | 0.75% of gross | TO VERIFY |
-| Employer | 3.25% of gross | TO VERIFY |
-| Coverage: monthly gross up to | Rs 21,000 | TO VERIFY |
+| ESI wages (contribution base) | From 21 Nov 2025: statutory wages (Basic + DA + Special Allowance etc.; HRA and other excluded allowances left out, subject to the 50% add-back), as Frappe HR calculates it. Before 21 Nov 2025: gross pay. Changed 22 Dec 2026 (was gross pay throughout) | TO VERIFY with CA (the ESI Act's own wage definition includes HRA; whether the Social Security Code definition applies to ESI contributions must be confirmed) |
+| Employee | 0.75% of ESI wages | TO VERIFY |
+| Employer | 3.25% of ESI wages | TO VERIFY |
+| Applies to | Each state's `StatutoryConfig.esi_applicable` (Payroll Configuration > Statutory Config). Telangana switched on 22 Dec 2026 (company decision); Karnataka, Maharashtra, Tamil Nadu off | TO VERIFY which establishments are ESI-registered |
+| Coverage: monthly gross up to | Rs 21,000 (tested on full-month gross, not on ESI wages) | TO VERIFY (which wage figure the ceiling applies to) |
+| Continuation within a contribution period | Covered in a period (1 Apr-30 Sep, 1 Oct-31 Mar) = stays covered to its end even if gross rises above the ceiling (`engine/legacy._esi_contribution_period`, `esi_covered_earlier`) | TO VERIFY |
+| Rounding | Employee and employer shares each rounded UP to the next rupee; the employer share is never deducted from pay | TO VERIFY |
+| Daily-wage exemption (no employee share) | ESI wages / days paid at or below `esi_daily_wage_exemption_threshold` | TO VERIFY |
 
 ## Professional tax, LWF (state-specific)
 Code: per-state `StatutoryConfig` rows: `pt_applicable`, `pt_slabs` (JSON), `lwf_applicable`, `lwf_employee_amount`, `lwf_employer_amount`.
@@ -62,7 +73,7 @@ There are no defaults in code: each state's slabs and amounts are configuration.
 ## Gratuity and bonus
 | Item | Value / where | Legal source / effective date |
 |---|---|---|
-| Gratuity provision (monthly accrual) | 4.81% of statutory wages (`PayrollSettings.gratuity_rate`; `services_ctc_breakdown.py`); counted inside CTC when `ctc_includes_gratuity` | TO VERIFY (accounting provision, not the payout formula; base changed from Basic+DA to statutory wages - CA to confirm) |
+| Gratuity provision (monthly accrual) | 4.81% of statutory wages (`PayrollSettings.gratuity_rate`; `services_ctc_breakdown.py`); a company cost on top of CTC (since 22 Dec 2026 every employer contribution is on top of CTC, as in Frappe HR: gross = monthly fixed CTC) | TO VERIFY (accounting provision, not the payout formula; base changed from Basic+DA to statutory wages - CA to confirm) |
 | Gratuity payout (15/26 x last wages x years, 5-year rule, tax-exempt cap) | not found in code - check F&F | TO VERIFY |
 | Statutory bonus (Payment of Bonus Act: eligibility wage, 8.33%-20%) | not found as a statutory rule; `bonus` exists on payslips as an amount | TO VERIFY |
 
@@ -118,7 +129,7 @@ Slabs are unchanged from FY 2025-26 (VERIFIED 29 Nov 2026, Business Today / Clea
 | Item | Value | Status |
 |---|---|---|
 | Employee contribution | 12% of PF wages | CONFIRM |
-| Employer contribution | 12% of PF wages, of which 8.33% to EPS capped on wage ceiling | CONFIRM |
+| Employer contribution | 12% of PF wages, of which 8.33% to EPS capped on the EPS wage ceiling (15,000; code keeps it separate from the 25,000 PF ceiling) | CONFIRM, incl. whether the EPS ceiling rose with the PF ceiling |
 | Statutory wage ceiling | 15,000 per month to 16 Sep 2026; 25,000 from 17 Sep 2026 (voluntary higher contribution allowed) | CONFIRM against the gazette |
 | EDLI | 0.5% of wages up to ceiling | CONFIRM |
 | Admin charges | 0.5% (subject to minimum) | CONFIRM |
@@ -128,8 +139,8 @@ Slabs are unchanged from FY 2025-26 (VERIFIED 29 Nov 2026, Business Today / Clea
 ## ESI
 | Item | Value | Status |
 |---|---|---|
-| Employee contribution | 0.75% of gross wages | CONFIRM |
-| Employer contribution | 3.25% of gross wages | CONFIRM |
+| Employee contribution | 0.75% of ESI wages (code: statutory wages from 21 Nov 2025, gross before) | CONFIRM |
+| Employer contribution | 3.25% of ESI wages (as above) | CONFIRM |
 | Coverage ceiling | 21,000 per month (25,000 for persons with disability) | CONFIRM |
 | Contribution periods | Apr to Sep, Oct to Mar (coverage continues within period) | CONFIRM |
 | Due date | 15th of following month | CONFIRM |

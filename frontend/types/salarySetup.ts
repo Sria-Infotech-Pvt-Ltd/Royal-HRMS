@@ -22,7 +22,12 @@ export interface SalarySetupRow {
   full_name: string;
   department: string;
   branch: string;
+  /** The salary in force today, or the first one to come when none has started. */
   salary: SalarySetupRecord | null;
+  /** The next change already recorded for a later date. */
+  upcoming_salary?: SalarySetupRecord | null;
+  /** How many salaries this employee has or had, today's included (replaced records are not counted). */
+  salary_record_count?: number;
   /** configured: a current record; scheduled: a record that starts in the future; missing: none. */
   state: SalarySetupState;
   payroll_ready: boolean;
@@ -37,11 +42,24 @@ export interface SalaryValues {
   annual_variable_pay: string;
   effective_from: string;
   salary_structure: string | null;
+  reason: string;
+  reason_note: string;
+  /** Recorded for an earlier period: may start before the current record or inside released payroll. */
+  historical_correction: boolean;
+}
+
+/** The periods ticked in the review: drafts to recompute, released payrolls to settle in a later month. */
+export interface SalaryImpactSelection {
+  recompute_cycles: string[];
+  arrears_cycles: string[];
+  arrears_month?: string;
+  /** The total shown when it was confirmed; the server refuses if payroll has changed since. */
+  expected_arrears_total?: string;
 }
 
 /** What the Assign / Update CTC dialog changed: null means "leave as it is". */
 export interface SalaryEditChanges {
-  salary: SalaryValues | null;
+  salary: (SalaryValues & SalaryImpactSelection) | null;
   /** Only the date changed (same CTC and structure): the current record's Effective From is corrected, no new record. */
   correctedEffectiveFrom: string | null;
   payrollActive: boolean | null;

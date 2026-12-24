@@ -90,7 +90,8 @@ def review_base_ctc(review, current):
     from apps.payroll.models import EmployeeSalaryConfig
 
     applied = EmployeeSalaryConfig.objects.filter(pk=applied_id).first()
-    previous = (EmployeeSalaryConfig.objects.filter(employee=review.employee, effective_from__lt=applied.effective_from)
+    previous = (EmployeeSalaryConfig.objects.filter(employee=review.employee, is_superseded=False,
+                                                    effective_from__lt=applied.effective_from)
                 .order_by('-effective_from', '-created_at').first()) if applied else None
     return previous.annual_ctc if previous else None
 

@@ -69,12 +69,8 @@ class PayrollSettingsSerializer(serializers.ModelSerializer):
             'net_pay_rounding',
             'shadow_tolerance',
             'shadow_component_map',
-            # Which employer costs Annual CTC already contains (services_ctc_breakdown.CompanyPolicy). A company code
-            # may override the employer PF one (BranchPayrollConfig.employer_pf_in_ctc).
-            'ctc_includes_employer_pf',
-            'ctc_includes_employer_esi',
-            'ctc_includes_gratuity',
-            'ctc_includes_edli_admin',
+            # The ctc_includes_* columns are no longer exposed: employer contributions are always paid on top of CTC
+            # (services_ctc_breakdown.EMPLOYER_COSTS_ON_TOP). The columns stay in the table with their last values.
             'created_at',
             'updated_at',
         ]
@@ -385,17 +381,17 @@ class BranchPayrollConfigSerializer(serializers.ModelSerializer):
             'pf_employer_rate',
             'pf_contribution_basis',
             'pf_wage_ceiling',
-            'employer_pf_in_ctc',
             'pf_effective_from',
             'override_reason',
             'created_at',
             'updated_at',
         ]
         # PF values change only through the dated, validated and audited company code PF endpoint
-        # (views/company_code_pf.py); this serializer assigns the salary structure.
+        # (views/company_code_pf.py); this serializer assigns the salary structure. employer_pf_in_ctc is no longer
+        # exposed: employer PF is always paid on top of CTC.
         read_only_fields = [
             'id', 'branch_name', 'branch_state', 'structure_name', 'pf_applicable', 'pf_applicability',
-            'pf_employee_rate', 'pf_employer_rate', 'pf_contribution_basis', 'pf_wage_ceiling', 'employer_pf_in_ctc',
+            'pf_employee_rate', 'pf_employer_rate', 'pf_contribution_basis', 'pf_wage_ceiling',
             'pf_effective_from', 'override_reason', 'created_at', 'updated_at',
         ]
 
@@ -423,6 +419,9 @@ class EmployeeSalaryConfigSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = EmployeeSalaryConfig
+        # The start-date rules (and their messages) are in services_salary_revision_rules; the database constraint stays
+        # as the last guard. DRF's own check would refuse replacing a record that starts on the same day.
+        validators = []
         fields = [
             'id',
             'employee',
@@ -447,10 +446,14 @@ class EmployeeSalaryConfigSerializer(serializers.ModelSerializer):
             'annual_variable_pay',
             'employee_tax_regime',
             'is_active',
+            'is_superseded',
+            'is_historical_correction',
             'created_at',
             'updated_at',
         ]
         read_only_fields = [
+            # Which record is the latest, or was replaced, follows from saving (services_salary_assignment), never from input.
+            'is_active', 'is_superseded', 'is_historical_correction',
             'id', 'employee_name', 'employee_id_code', 'employee_tax_regime',
             'structure_name', 'monthly_ctc', 'reason_display',
             'resolved_salary_structure',

@@ -26,7 +26,6 @@ from django.db.models import Q
 from apps.payroll.models import (
     PayrollCycle,
     EmployeePayslip,
-    EmployeeSalaryConfig,
     SalaryStructure,
     StatutoryConfig,
     PayrollSettings,
@@ -37,8 +36,11 @@ from apps.payroll.models import (
 from apps.accounts.models import User
 from apps.attendance.models import AttendanceRecord
 from apps.branch.models import Branch
-from apps.payroll.services_salary_structure import effective_components, first_component_start_after
+from apps.payroll.services_salary_structure import (
+    effective_components, first_component_start_after, incomplete_structure_reason, leaves_ctc_unpaid,
+)
 from apps.payroll.services_payroll_method import WITHOUT_ATTENDANCE, reset_attendance_based_drafts
+from apps.payroll.services_salary_timeline import record_in_force, salary_segments, timelines
 from apps.payroll.services_payroll_status import payroll_inactive_employee_ids
 
 logger = logging.getLogger(__name__)
@@ -111,7 +113,7 @@ def _compute_employee_payslip(
     esi_covered_earlier_this_period=False, proration_factor=Decimal('1'),
     is_metro=False, tax_regime='new', declared_investments=None, *,
     period=None, employed_window=None, employee=None, employee_pf_settings=None, payroll_settings=None,
-    has_tax_declaration=None,
+    has_tax_declaration=None, salary_segments=None,
 ) -> dict:
     """One employee's payslip fields for one period, from the calculation engine (services_ctc_breakdown /
     services_payroll_engine): CTC policy, statutory wages, effective-dated PF/EPS, ESI, PT, LWF and TDS.
@@ -119,7 +121,8 @@ def _compute_employee_payslip(
     period: (first day, last day) of the payroll period; employed_window: the days employed inside it (a mid-period
     joiner or leaver). Callers that pass only proration_factor / cycle_month (the demo seed commands) get the calendar
     month and an equivalent window. lop_days is accepted for older callers and ignored: pay does not depend on
-    attendance (services_payroll_method)."""
+    attendance (services_payroll_method). salary_segments: [(SalarySegment, components)] when the salary changed inside the
+    period; salary_config is then the last of them."""
     from apps.payroll.services_engine_inputs import build_engine_inputs, employed_window_from_factor, month_bounds
     from apps.payroll.services_payroll_engine import PeriodExtras, calculate_payslip
 
@@ -130,20 +133,30 @@ def _compute_employee_payslip(
         employed_window = employed_window_from_factor(period[0], period[1], Decimal(proration_factor))
     if payroll_settings is None:
         payroll_settings = PayrollSettings.objects.first()
-    inputs, pf_meta = build_engine_inputs(
-        salary_config=salary_config, components=components, branch_config=branch_config, statutory=statutory,
-        payroll_settings=payroll_settings, period_start=period[0], period_end=period[1],
-        employed_start=employed_window[0], employed_end=employed_window[1], employee=employee,
-        employee_pf_settings=employee_pf_settings, is_metro=is_metro,
-        esi_covered_earlier=esi_covered_earlier_this_period, total_working_days=total_working_days,
-    )
+
+    def _inputs(config, its_components, window):
+        return build_engine_inputs(
+            salary_config=config, components=its_components, branch_config=branch_config, statutory=statutory,
+            payroll_settings=payroll_settings, period_start=period[0], period_end=period[1],
+            employed_start=window[0], employed_end=window[1], employee=employee,
+            employee_pf_settings=employee_pf_settings, is_metro=is_metro,
+            esi_covered_earlier=esi_covered_earlier_this_period, total_working_days=total_working_days,
+        )
+
+    inputs, pf_meta = _inputs(salary_config, components, employed_window)
+    segments = [
+        _inputs(segment.record, its_components, (segment.start, segment.end))[0]
+        for segment, its_components in salary_segments or []
+    ]
     extras = PeriodExtras(
         cycle_month=cycle_month, adjustments=list(adjustments), tax_regime=tax_regime,
         declared_investments=declared_investments,
         has_tax_declaration=bool(declared_investments) if has_tax_declaration is None else has_tax_declaration,
         pf_meta=pf_meta,
     )
-    return calculate_payslip(inputs, extras, structure=structure, annual_ctc=salary_config.annual_ctc)
+    return calculate_payslip(
+        inputs, extras, structure=structure, annual_ctc=salary_config.annual_ctc, segments=segments,
+    )
 
 
 def process_payroll_cycle(cycle: PayrollCycle, selected_employee_codes=None) -> dict:
@@ -339,6 +352,15 @@ def _leaver_attendance_dates(cycle: PayrollCycle, employees, last_working_day_by
     return dates_by_emp
 
 
+class CyclePayslips:
+    """What _calculate_cycle worked out: nothing in it is stored."""
+
+    def __init__(self):
+        self.computed: dict = {}         # employee pk -> payslip fields
+        self.skipped: list[str] = []
+        self.skipped_ids: list = []      # their draft payslip from an earlier run of this cycle is removed on saving
+
+
 def _run_payroll_processing(cycle: PayrollCycle, selected_employee_codes=None) -> dict:
     """The actual fetch/compute/write work, split out of process_payroll_cycle()
     only so the claim-revert-on-failure logic above can wrap it cleanly.
@@ -350,31 +372,26 @@ def _run_payroll_processing(cycle: PayrollCycle, selected_employee_codes=None) -
     so it adds no additional queries and can never widen the population
     (an out-of-branch/inactive/system_admin code simply won't match and is
     silently excluded, same as if it had never been selected)."""
+    employees_qs = _eligible_employees_qs(cycle)
+    if selected_employee_codes is not None:
+        employees_qs = employees_qs.filter(employee_id__in=selected_employee_codes)
+    result = _calculate_cycle(cycle, list(employees_qs.select_related('profile')))
+    return _store_cycle_payslips(cycle, result)
+
+
+def _calculate_cycle(cycle: PayrollCycle, employees: list, *, salary_records=None) -> CyclePayslips:
+    """Works out `employees`' payslips for `cycle` without storing anything. salary_records (employee pk -> records, oldest
+    first) replaces the stored salary history: the salary impact preview calculates a period on a history not saved yet."""
     default_structure = SalaryStructure.objects.filter(is_default=True, is_active=True).first()
     payroll_settings = PayrollSettings.objects.first()
     default_working_days = payroll_settings.default_working_days_per_month if payroll_settings else 26
 
-    employees_qs = _eligible_employees_qs(cycle)
-    if selected_employee_codes is not None:
-        employees_qs = employees_qs.filter(employee_id__in=selected_employee_codes)
-
-    employees = list(employees_qs.select_related('profile'))
     employee_ids = [e.id for e in employees]
 
-    # ── Bulk fetch: latest active salary config per employee ───────────────
-    # (was: EmployeeSalaryConfig.objects.filter(employee=employee, ...).first()
-    #  inside the loop — 1 query per employee, plus a hidden extra query per
-    #  employee when accessing salary_config.salary_structure without
-    #  select_related, now fixed here too.)
-    salary_config_by_employee = {}
-    for cfg in (
-        EmployeeSalaryConfig.objects
-        .filter(employee_id__in=employee_ids, is_active=True, effective_from__lte=cycle.cycle_end)
-        .select_related('salary_structure')
-        .order_by('employee_id', '-effective_from')
-    ):
-        # First row seen per employee (ordered by -effective_from) is the latest.
-        salary_config_by_employee.setdefault(cfg.employee_id, cfg)
+    # ── Bulk fetch: every employee's salary history up to the end of the cycle (services_salary_timeline) ──
+    # The salary in force on each day of the cycle pays it, never simply the latest record: a later hike must not change,
+    # or remove, the pay of earlier months.
+    records_by_employee = salary_records if salary_records is not None else timelines(employee_ids, until=cycle.cycle_end)
 
     # ── Bulk fetch: every branch referenced by these employees ─────────────
     # (was: Branch.objects.filter(branch_name=employee.branch).first() inside the loop)
@@ -454,51 +471,63 @@ def _run_payroll_processing(cycle: PayrollCycle, selected_employee_codes=None) -
             statutory_cache[state.id] = StatutoryConfig.objects.filter(state=state).first()
         return statutory_cache[state.id]
 
-    computed = {}   # employee_id -> payslip fields dict
+    result = CyclePayslips()
     later_start_by_structure = {}   # structure id -> first later component date, for the skip reason
-    skipped = []
-    skipped_ids = []   # their draft payslip from an earlier run of this cycle is removed below
+    incomplete_by_structure = {}    # structure id -> which of its components start after this cycle begins, or None
+
+    def _skip(employee, reason):
+        result.skipped.append(f'{employee.full_name} ({reason})')
+        result.skipped_ids.append(employee.id)
+
+    def _structure_for(salary_config, branch_config):
+        # Resolve structure: employee override -> branch -> default
+        if salary_config.salary_structure is not None:
+            return salary_config.salary_structure
+        if branch_config and branch_config.salary_structure:
+            return branch_config.salary_structure
+        return default_structure
+
+    def _no_components_reason(structure):
+        # Every component of the structure starts after this cycle (or is switched off): calculating would only
+        # produce an all-zero payslip. Saying when they do start points HR at the Effective From date to correct.
+        if structure.id not in later_start_by_structure:
+            later_start_by_structure[structure.id] = first_component_start_after(structure, cycle.cycle_start)
+        later_start = later_start_by_structure[structure.id]
+        starts = f'; they take effect from {later_start.isoformat()}' if later_start else ''
+        return f'{structure.name} has no salary components in effect on {cycle.cycle_start.isoformat()}{starts}'
+
+    def _incomplete_reason(structure):
+        if structure.id not in incomplete_by_structure:
+            incomplete_by_structure[structure.id] = incomplete_structure_reason(structure, cycle.cycle_start)
+        return incomplete_by_structure[structure.id]
 
     for employee in employees:
-        salary_config = salary_config_by_employee.get(employee.id)
+        records = records_by_employee.get(employee.id, [])
+        window = window_by_emp.get(employee.id, (cycle.cycle_start, cycle.cycle_end))
+        segments = salary_segments(records, *window)
+        # No segment: nothing employed in this cycle (calculated as a zero payslip, as before) or no salary yet.
+        salary_config = segments[-1].record if segments else record_in_force(records, cycle.cycle_end)
         if salary_config is None:
-            skipped.append(f'{employee.full_name} (no CTC in effect by {cycle.cycle_end.isoformat()})')
-            skipped_ids.append(employee.id)
+            _skip(employee, f'no CTC in effect by {cycle.cycle_end.isoformat()}')
             continue
 
         branch_obj = branch_by_name.get(employee.branch)
         branch_config = getattr(branch_obj, 'payroll_config', None) if branch_obj else None
-
-        # Resolve structure: employee override -> branch -> default
-        structure = salary_config.salary_structure
-        if structure is None and branch_config and branch_config.salary_structure:
-            structure = branch_config.salary_structure
-        if structure is None:
-            structure = default_structure
-        if structure is None:
-            skipped.append(f'{employee.full_name} (no salary structure)')
-            skipped_ids.append(employee.id)
+        structure = _structure_for(salary_config, branch_config)
+        segment_structures = [_structure_for(segment.record, branch_config) for segment in segments] or [structure]
+        if any(item is None for item in segment_structures):
+            _skip(employee, 'no salary structure')
             continue
-
-        components = _components_for(structure)
-        if not components:
-            # Every component of the structure starts after this cycle (or is switched off): calculating would only
-            # produce an all-zero payslip. Saying when they do start points HR at the Effective From date to correct.
-            if structure.id not in later_start_by_structure:
-                later_start_by_structure[structure.id] = first_component_start_after(structure, cycle.cycle_start)
-            later_start = later_start_by_structure[structure.id]
-            starts = f'; they take effect from {later_start.isoformat()}' if later_start else ''
-            skipped.append(
-                f'{employee.full_name} ({structure.name} has no salary components in effect on {cycle.cycle_start.isoformat()}{starts})'
-            )
-            skipped_ids.append(employee.id)
+        without_components = next((item for item in segment_structures if not _components_for(item)), None)
+        if without_components is not None:
+            _skip(employee, _no_components_reason(without_components))
             continue
         statutory = _statutory_for(branch_obj.state) if branch_obj else None
-        adjustments = adjustments_by_employee.get(employee.id, [])
 
         tax_declaration = tax_declaration_by_employee.get(employee.id)
-        computed[employee.id] = _compute_employee_payslip(
-            salary_config, components, branch_config, statutory, adjustments, structure,
+        payslip = _compute_employee_payslip(
+            salary_config, _components_for(structure), branch_config, statutory,
+            adjustments_by_employee.get(employee.id, []), structure,
             total_working_days=default_working_days,
             cycle_month=cycle.cycle_start.month,
             esi_covered_earlier_this_period=employee.id in esi_covered_earlier_ids,
@@ -507,13 +536,28 @@ def _run_payroll_processing(cycle: PayrollCycle, selected_employee_codes=None) -
             tax_regime=tax_declaration.tax_regime if tax_declaration else EmployeeTaxDeclaration.REGIME_NEW,
             declared_investments=tax_declaration.declared_investments if tax_declaration else None,
             period=(cycle.cycle_start, cycle.cycle_end),
-            employed_window=window_by_emp.get(employee.id, (cycle.cycle_start, cycle.cycle_end)),
+            employed_window=window,
             employee=employee,
             employee_pf_settings=pf_settings_by_employee.get(employee.id),
             payroll_settings=payroll_settings,
             has_tax_declaration=tax_declaration is not None,
+            salary_segments=[
+                (segment, _components_for(its_structure))
+                for segment, its_structure in zip(segments, segment_structures)
+            ] if len(segments) > 1 else None,
         )
+        # Part of the structure starts later and the rest does not add up to the CTC: a payslip would pay, say, HRA alone.
+        incomplete = next(filter(None, map(_incomplete_reason, segment_structures)), None)
+        if incomplete and leaves_ctc_unpaid(payslip):
+            _skip(employee, incomplete)
+            continue
+        result.computed[employee.id] = payslip
+    return result
 
+
+def _store_cycle_payslips(cycle: PayrollCycle, result: CyclePayslips) -> dict:
+    """Stores the calculated payslips (one per employee and cycle: a draft is updated, never duplicated)."""
+    computed = result.computed
     # ── Write phase: bulk_create + bulk_update instead of update_or_create per employee ──
     with transaction.atomic():
         # An unfinished run calculated with attendance before payroll stopped depending on it loses those draft payslips first,
@@ -523,7 +567,7 @@ def _run_payroll_processing(cycle: PayrollCycle, selected_employee_codes=None) -
         # stale draft payslip. A payslip that arrears or a reversal already refer to is left alone (those only exist for
         # paid payroll).
         EmployeePayslip.objects.filter(
-            Q(employee_id__in=payroll_inactive_employee_ids()) | Q(employee_id__in=skipped_ids),
+            Q(employee_id__in=payroll_inactive_employee_ids()) | Q(employee_id__in=result.skipped_ids),
             cycle=cycle, arrears_lines__isnull=True, reversal_entries__isnull=True,
         ).delete()
         existing_by_employee = {
@@ -551,7 +595,7 @@ def _run_payroll_processing(cycle: PayrollCycle, selected_employee_codes=None) -
         cycle.payroll_method = WITHOUT_ATTENDANCE   # what the stored payslips now are: calculated without attendance
         cycle.save(update_fields=['status', 'payroll_method', 'updated_at'])
 
-    return {'created_count': len(computed), 'skipped': skipped, 'stale_payslips_removed': stale_payslips_removed}
+    return {'created_count': len(computed), 'skipped': result.skipped, 'stale_payslips_removed': stale_payslips_removed}
 
 
 __all__ = [

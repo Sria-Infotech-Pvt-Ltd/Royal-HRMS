@@ -1,4 +1,4 @@
-"""Statutory wages: the wage base PF, EPS, EDLI and the gratuity provision are worked out on.
+"""Statutory wages: the wage base PF, EPS, EDLI, ESI (from the Labour Codes) and the gratuity provision are worked out on.
 
 From 21 November 2025 (the Labour Codes) "wages" means all remuneration except the listed exclusions (house rent
 allowance, conveyance, overtime, commission, bonus, sums paid to defray special expenses, ...). When the excluded
@@ -12,7 +12,9 @@ HRA), so recalculating an old unreleased period does not change its rules.
 Assumptions a chartered accountant must confirm (listed in the final report and in SKILL.md):
   * "All remuneration" for the 50% test is the month's earnings (gross pay). Employer PF/pension contributions, gratuity
     and statutory bonus are not added to it: they are not paid in the month and would make the test circular.
-  * ESI keeps using gross pay (unchanged); only PF/EPS/EDLI/gratuity use statutory wages.
+  * ESI contributions use the same statutory wages from 21 November 2025 (for Basic, HRA and Special Allowance that is
+    Basic + Special Allowance, as in the Frappe HR salary structure); before that date they stay on gross pay. ESI
+    coverage (the 21,000 ceiling) is still decided on the full-month gross.
 """
 from dataclasses import dataclass, field
 from datetime import date
@@ -127,3 +129,8 @@ def _legacy_wages(lines, total, basic_and_da, legacy_basis, described) -> Statut
 def gratuity_wages(wages: StatutoryWages, as_of: date) -> Decimal:
     """The base of the monthly gratuity provision: statutory wages under the Labour Codes, basic plus DA before them."""
     return wages.wages if as_of >= LABOUR_CODES_IN_FORCE else wages.basic_and_da
+
+
+def esi_wages(wages: StatutoryWages, gross: Decimal, as_of: date) -> Decimal:
+    """The base of the ESI contributions: statutory wages under the Labour Codes, gross pay before them."""
+    return wages.wages if as_of >= LABOUR_CODES_IN_FORCE else gross

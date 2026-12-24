@@ -101,9 +101,9 @@ class PayrollSettings(models.Model):
         help_text='Employer gratuity provision % of Basic+DA (standard formula: 15/26/12)',
     )
 
-    # Compensation policy: which employer contributions are paid out of the employee's CTC (CTC = gross earnings + the
-    # included contributions) and which are paid over and above it. A company code can override the employer PF choice
-    # (BranchPayrollConfig.employer_pf_in_ctc). Employer contributions are never deducted from take-home pay either way.
+    # NO LONGER USED (Dec 2026): employer contributions are always paid on top of CTC (CTC = gross earnings), as in
+    # Frappe HR (services_ctc_breakdown.EMPLOYER_COSTS_ON_TOP). The four columns below are kept so no data is lost;
+    # nothing reads them and the API no longer offers them.
     ctc_includes_employer_pf = models.BooleanField(
         default=True, help_text='Employer PF (EPF + EPS) is part of CTC.',
     )
@@ -465,6 +465,7 @@ class BranchPayrollConfig(models.Model):
         max_digits=10, decimal_places=2, null=True, blank=True,
         help_text='Approved higher wages only: cap on the contribution base. Empty = the statutory ceiling in force.',
     )
+    # NO LONGER USED (Dec 2026): employer PF is always paid on top of CTC. Kept so no data is lost; nothing reads it.
     employer_pf_in_ctc = models.BooleanField(
         null=True, blank=True, help_text='Employer PF part of CTC. Empty = the company setting (PayrollSettings).',
     )
@@ -570,13 +571,32 @@ class EmployeeSalaryConfig(models.Model):
     # ((annual_ctc - annual_variable_pay) / 12) and never spreads the variable part into monthly take-home pay.
     annual_variable_pay = models.DecimalField(max_digits=12, decimal_places=2, default=0)
     earnings_override = models.JSONField(default=dict, blank=True, help_text='Monthly overrides keyed by SalaryComponent id (or a legacy earning code: basic, da, hra, conv, med, lta)')
+    # The employee's latest record (the one the salary screens open). NOT "in force today": which record pays a given
+    # month is decided by effective_from alone, see services_salary_timeline.
     is_active = models.BooleanField(default=True)
+    # Another record was saved over the same period, so this one is kept as history and never pays anything.
+    is_superseded = models.BooleanField(default=False)
+    # Added later, for a period in the past, as a correction (not an ordinary salary revision).
+    is_historical_correction = models.BooleanField(default=False)
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, related_name='+',
+    )
+    modified_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, related_name='+',
+    )
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
     class Meta:
         db_table = 'payroll_employee_salary_config'
         ordering = ['-effective_from']
+        constraints = [
+            # Two records in force from the same day would overlap. Replaced ones are history and may share a date.
+            models.UniqueConstraint(
+                fields=['employee', 'effective_from'], condition=models.Q(is_superseded=False),
+                name='uniq_salary_start_per_employee',
+            ),
+        ]
 
     def __str__(self):
         return f'{self.employee.full_name} – ₹{self.annual_ctc}/yr from {self.effective_from}'
@@ -1234,4 +1254,6 @@ from apps.payroll.models_accounting import PayrollJournal, PayrollJournalLine, S
 # Payroll committee (L1) approval of a calculated cycle.
 from apps.payroll.models_committee import PayrollCommitteeDecision  # noqa: E402,F401
 # Effective-dated company code PF overrides and employee PF settings.
-from apps.payroll.models_pf_config import BranchPayrollConfigRevision, EmployeePFSettings  # noqa: E402,F401
+from apps.payroll.models_pf_config import (  # noqa: E402,F401
+    BranchPayrollConfigRevision, EmployeePFSettings, EpsWageCeilingRevision,
+)

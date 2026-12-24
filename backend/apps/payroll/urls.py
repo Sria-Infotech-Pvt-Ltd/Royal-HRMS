@@ -63,6 +63,8 @@ from apps.payroll.views.salary_setup import SalarySetupListView, SalarySetupPayr
 from apps.payroll.views.employee_salary import (
     EmployeeSalaryConfigListView,
     EmployeeSalaryConfigDetailView,
+    SalaryImpactView,
+    SalaryRecordBreakdownView,
     EmployeeSalaryHistoryView,
 )
 from apps.payroll.views.cycle_list_detail import (
@@ -159,6 +161,8 @@ urlpatterns = [
     path('salary-setup/summary/', SalarySetupSummaryView.as_view(), name='salary-setup-summary'),
     path('salary-setup/<uuid:employee_pk>/payroll-status/', SalarySetupPayrollStatusView.as_view(), name='salary-setup-payroll-status'),
     path('employee-salary/', EmployeeSalaryConfigListView.as_view(), name='employee-salary-list'),
+    path('employee-salary/impact/', SalaryImpactView.as_view(), name='employee-salary-impact'),
+    path('employee-salary/<uuid:pk>/breakdown/', SalaryRecordBreakdownView.as_view(), name='employee-salary-breakdown'),
     path('employee-salary/<uuid:pk>/', EmployeeSalaryConfigDetailView.as_view(), name='employee-salary-detail'),
     path('employee-salary/history/<str:employee_pk>/', EmployeeSalaryHistoryView.as_view(), name='employee-salary-history'),
 

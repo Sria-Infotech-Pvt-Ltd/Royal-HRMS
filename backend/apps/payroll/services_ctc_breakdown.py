@@ -1,16 +1,17 @@
 """The payroll calculation engine: one employee, one period, from CTC to net pay.
 
     monthly CTC      = annual CTC / 12;  monthly fixed CTC = (annual CTC - annual variable pay) / 12
-    monthly fixed CTC = gross earnings + the employer contributions included in CTC (CompanyPolicy)
+    monthly fixed CTC = gross earnings (as in Frappe HR: employer contributions are paid on top, never out of CTC)
     gross earnings   = basic + HRA + DA + every other earning (services_ctc_earnings)
     employee deductions = employee PF + VPF + employee ESI + PT + TDS + employee LWF + other authorized deductions
     net pay          = gross earnings - employee deductions + net adjustments
-Employer contributions (EPF, EPS, ESI, LWF, gratuity provision, EDLI, admin) are never deducted from net pay.
+Employer contributions (EPF, EPS, ESI, LWF, gratuity provision) are a company cost on top of CTC and are never deducted
+from net pay. ESI is worked out on the ESI wages (services_statutory_wages.esi_wages).
 
-Because the included employer contributions depend on the earnings (PF on statutory wages, ESI on gross, gratuity on
-wages) and the earnings depend on what is left of CTC, the earnings pool is solved by fixed-point iteration from the CTC
-downwards (deterministic, converges in a few steps: every contribution is a fraction of the earnings). Amounts are
-Decimal throughout; earnings round to paise, PF/EPS to the nearest rupee, ESI up to the next rupee.
+CompanyPolicy (which contributions are paid out of CTC) is fixed at EMPLOYER_COSTS_ON_TOP; the switches that once
+changed it were removed (Payroll Configuration and the company code PF override). The pool solver below still accepts a
+policy, so with nothing included it converges at once: the earnings pool is the CTC. Amounts are Decimal throughout;
+earnings round to paise, PF/EPS to the nearest rupee, ESI up to the next rupee.
 
 This is the only place pay is calculated: the payroll run (engine/legacy.py), the CTC preview and payslips all use it.
 """
@@ -20,12 +21,13 @@ from decimal import ROUND_CEILING, ROUND_FLOOR, ROUND_HALF_UP, Decimal
 
 from apps.payroll.services_ctc_earnings import resolve_earnings
 from apps.payroll.services_pf_calculation import PfSettings, calculate_pf, money, round_rupee
-from apps.payroll.services_statutory_wages import EarningLine, gratuity_wages, statutory_wages
+from apps.payroll.services_statutory_wages import EarningLine, esi_wages, gratuity_wages, statutory_wages
 
 ZERO = Decimal('0')
 PAISA = Decimal('0.01')
 RECONCILIATION_TOLERANCE = Decimal('1.00')   # per month: rupee rounding of PF / ESI
-CALCULATION_VERSION = '2026.12'
+# .2: employer contributions always on top of CTC; ESI on ESI wages. .3: EPS on the separate EPS wage ceiling.
+CALCULATION_VERSION = '2026.12.3'
 _MAX_ITERATIONS = 60
 _CONVERGED = Decimal('0.0001')
 
@@ -43,13 +45,13 @@ def esi_round(amount) -> Decimal:
     return Decimal(amount).quantize(Decimal('1'), rounding=ROUND_CEILING)
 
 
-@dataclass
+@dataclass(frozen=True)
 class CompanyPolicy:
-    """Which employer contributions are paid out of CTC."""
+    """Which employer contributions are paid out of CTC. Always none (EMPLOYER_COSTS_ON_TOP), as in Frappe HR."""
 
-    employer_pf: bool = True
-    employer_esi: bool = True
-    gratuity: bool = True
+    employer_pf: bool = False
+    employer_esi: bool = False
+    gratuity: bool = False
     edli_admin: bool = False
 
     def as_dict(self) -> dict:
@@ -57,6 +59,9 @@ class CompanyPolicy:
             'employer_pf': self.employer_pf, 'employer_esi': self.employer_esi,
             'gratuity': self.gratuity, 'edli_admin': self.edli_admin,
         }
+
+
+EMPLOYER_COSTS_ON_TOP = CompanyPolicy()
 
 
 @dataclass
@@ -106,6 +111,7 @@ class EmployerCosts:
     esi_note: str
     gratuity: Decimal
     wages: object
+    esi_wage: Decimal = ZERO   # the base of the ESI contributions (services_statutory_wages.esi_wages)
 
     def included(self, policy: CompanyPolicy) -> Decimal:
         total = ZERO
@@ -135,12 +141,14 @@ def employer_costs(resolved, inputs: EngineInputs, *, full_month: bool) -> Emplo
     factor = Decimal('1') if full_month else inputs.proration
     full_month_wages = wages.wages if full_month else (wages.wages / factor if factor else ZERO)
     pf = calculate_pf(full_month_wages, inputs.period_start, inputs.period_end, start, end, inputs.pf)
-    esi_employer, esi_employee, esi_note = _esi(resolved.gross, resolved.gross / factor if factor else ZERO, inputs)
+    esi_wage = esi_wages(wages, resolved.gross, inputs.period_end)
+    esi_employer, esi_employee, esi_note = _esi(esi_wage, resolved.gross / factor if factor else ZERO, inputs)
     gratuity = round_rupee(gratuity_wages(wages, inputs.period_end) * Decimal(inputs.gratuity_rate) / 100)
-    return EmployerCosts(pf, esi_employer, esi_employee, esi_note, gratuity, wages)
+    return EmployerCosts(pf, esi_employer, esi_employee, esi_note, gratuity, wages, esi_wage)
 
 
-def _esi(gross: Decimal, full_month_gross: Decimal, inputs: EngineInputs):
+def _esi(esi_wage: Decimal, full_month_gross: Decimal, inputs: EngineInputs):
+    """(employer, employee, note). Coverage is decided on the full-month gross; the contributions are on the ESI wages."""
     statutory = inputs.statutory
     if statutory is None:
         return ZERO, ZERO, 'No statutory configuration for this company code\'s state.'
@@ -149,10 +157,10 @@ def _esi(gross: Decimal, full_month_gross: Decimal, inputs: EngineInputs):
     ceiling = _dec(statutory.esi_wage_ceiling)
     if full_month_gross > ceiling and not inputs.esi_covered_earlier:
         return ZERO, ZERO, f'Gross {money(full_month_gross)} is above the ESI ceiling of {money(ceiling)}.'
-    employer = esi_round(gross * _dec(statutory.esi_employer_rate) / 100)
+    employer = esi_round(esi_wage * _dec(statutory.esi_employer_rate) / 100)
     days_paid = max(Decimal('1'), Decimal(inputs.total_working_days))
-    if gross / days_paid > _dec(statutory.esi_daily_wage_exemption_threshold):
-        return employer, esi_round(gross * _dec(statutory.esi_employee_rate) / 100), ''
+    if esi_wage / days_paid > _dec(statutory.esi_daily_wage_exemption_threshold):
+        return employer, esi_round(esi_wage * _dec(statutory.esi_employee_rate) / 100), ''
     return employer, ZERO, 'Daily wage at or below the ESI exemption limit: no employee share (employer share due).'
 
 

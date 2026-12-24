@@ -21,12 +21,12 @@ ALLOWED_PF_RATES = (STANDARD_PF_RATE, REDUCED_PF_RATE)
 
 @dataclass(frozen=True)
 class PfStatutoryRule:
-    """One period of the statutory EPF wage ceilings. The EPS rate, EDLI rate and admin charge come from PayrollSettings
-    (company-wide, already configurable); the ceilings are the effective-dated part."""
+    """One period of the statutory EPF and EDLI wage ceilings. The EPS rate, EDLI rate and admin charge come from
+    PayrollSettings (company-wide, already configurable); the ceilings are the effective-dated part. The EPS (pension) wage
+    ceiling is a separate dated company setting (DEFAULT_EPS_WAGE_CEILINGS below, EpsWageCeilingRevision)."""
 
     effective_from: date
     wage_ceiling: Decimal          # EPF contribution and coverage ceiling, per month
-    pension_wage_ceiling: Decimal  # EPS pensionable wages, per month
     edli_wage_ceiling: Decimal     # EDLI wages, per month
     source: str
 
@@ -34,7 +34,6 @@ class PfStatutoryRule:
         return {
             'effective_from': self.effective_from.isoformat(),
             'wage_ceiling': str(self.wage_ceiling),
-            'pension_wage_ceiling': str(self.pension_wage_ceiling),
             'edli_wage_ceiling': str(self.edli_wage_ceiling),
             'source': self.source,
         }
@@ -44,23 +43,43 @@ class PfStatutoryRule:
 PF_STATUTORY_RULES = (
     PfStatutoryRule(
         effective_from=date(2001, 6, 1),
-        wage_ceiling=Decimal('6500.00'), pension_wage_ceiling=Decimal('6500.00'), edli_wage_ceiling=Decimal('6500.00'),
+        wage_ceiling=Decimal('6500.00'), edli_wage_ceiling=Decimal('6500.00'),
         source='EPF ceiling Rs 6,500 from 1 June 2001 (TO VERIFY with a chartered accountant)',
     ),
     PfStatutoryRule(
         effective_from=date(2014, 9, 1),
-        wage_ceiling=Decimal('15000.00'), pension_wage_ceiling=Decimal('15000.00'), edli_wage_ceiling=Decimal('15000.00'),
+        wage_ceiling=Decimal('15000.00'), edli_wage_ceiling=Decimal('15000.00'),
         source='EPF ceiling Rs 15,000 from 1 September 2014 (TO VERIFY with a chartered accountant)',
     ),
     PfStatutoryRule(
         effective_from=date(2026, 9, 17),
-        wage_ceiling=Decimal('25000.00'), pension_wage_ceiling=Decimal('25000.00'), edli_wage_ceiling=Decimal('25000.00'),
+        wage_ceiling=Decimal('25000.00'), edli_wage_ceiling=Decimal('25000.00'),
         source=(
             'S.O. 5109(E) dated 17 September 2026 under the Code on Social Security, 2020: ceiling Rs 25,000 from '
             '17 September 2026 (secondary sources; confirm against the gazette and EPFO circular)'
         ),
     ),
 )
+
+
+# The EPS (pension) wage ceiling, kept separate from the PF wage ceiling: EPS = min(PF wages, EPS ceiling) x EPS rate.
+# It is a dated company setting (Payroll Configuration; EpsWageCeilingRevision, seeded with these values by migration
+# 0055); these defaults apply where nothing is stored. Raising the PF cap to Rs 25,000 (17 Sep 2026) does not change it
+# (company decision, 22 Dec 2026; TO VERIFY with a chartered accountant). (effective_from, ceiling), oldest first.
+DEFAULT_EPS_WAGE_CEILINGS = (
+    (date(2001, 6, 1), Decimal('6500.00')),
+    (date(2014, 9, 1), Decimal('15000.00')),
+)
+
+
+def eps_ceiling_on(day: date, ceilings=None) -> tuple:
+    """(effective_from, ceiling) of the EPS wage ceiling in force on `day`; the first one also covers earlier dates."""
+    ceilings = ceilings or DEFAULT_EPS_WAGE_CEILINGS
+    current = ceilings[0]
+    for entry in ceilings:
+        if entry[0] <= day:
+            current = entry
+    return current
 
 
 def rule_on(day: date) -> PfStatutoryRule:

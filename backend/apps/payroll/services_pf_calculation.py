@@ -1,22 +1,25 @@
 """EPF, EPS, VPF, EDLI and EPF admin charges for one employee and one payroll period.
 
     contribution base = sum over the period's rule segments of min(segment PF wages, segment ceiling)
-    employee PF       = base x employee rate          employer total PF = base x employer rate
+    employee PF       = base x employee rate          employer total PF = base x employer rate (= employee PF at 12%)
+    pensionable wages = min(PF wages, EPS wage ceiling, base)
     employer EPS      = pensionable wages x EPS rate  employer EPF      = employer total PF - employer EPS
 
 Segment PF wages are the month's statutory wages times the days employed in the segment over the days in the period; a
 segment's ceiling is the monthly ceiling times the segment's days over the days in the period. An ordinary month is one
 segment (a mid-month joiner's wages are prorated, the ceiling is not). September 2026 is two: 1-16 September at the
 Rs 15,000 ceiling and 17-30 September at Rs 25,000, each on a 30-day basis, consolidated into one monthly figure.
+The EPS wage ceiling is a separate dated setting (services_pf_rules.DEFAULT_EPS_WAGE_CEILINGS, 15,000 by default), not the
+PF ceiling: 16,000 of PF wages gives EPS 8.33% of 15,000 = 1,250 and EPF 1,920 - 1,250 = 670.
 
 Employer EPS is carved out of the employer's total, never added on top. Contributions are rounded to the nearest rupee.
 A zero result always carries the reason (`zero_reason` / `zero_message`).
 """
 from dataclasses import dataclass, field
-from datetime import date
+from datetime import date, timedelta
 from decimal import ROUND_HALF_UP, Decimal
 
-from apps.payroll.services_pf_rules import overlap_days, rule_segments
+from apps.payroll.services_pf_rules import DEFAULT_EPS_WAGE_CEILINGS, eps_ceiling_on, overlap_days, rule_segments
 
 ZERO = Decimal('0')
 SUPERANNUATION_AGE = 58
@@ -52,6 +55,7 @@ class PfSettings:
     contribution_basis: str = BASIS_STATUTORY
     higher_wage_ceiling: Decimal | None = None
     eps_rate: Decimal = Decimal('8.33')
+    eps_wage_ceilings: tuple = DEFAULT_EPS_WAGE_CEILINGS   # ((effective_from, ceiling), ...), oldest first
     edli_rate: Decimal = Decimal('0.50')
     admin_rate: Decimal = Decimal('0.50')
     vpf_rate: Decimal = ZERO
@@ -113,9 +117,10 @@ def _eps_applies(settings: PfSettings, segment, full_month_wages: Decimal) -> tu
         return True, ''
     if settings.eps_status == EPS_INELIGIBLE_WAGES:
         joined = settings.date_of_joining
-        # A ceiling raised after the employee joined is a new test date: wages within the new pension ceiling bring them
+        # A pension ceiling raised after the employee joined is a new test date: wages within the new ceiling bring them
         # into EPS from the day it took effect (EPFO, September 2026).
-        if joined and segment.rule.effective_from > joined and full_month_wages <= segment.rule.pension_wage_ceiling:
+        ceiling_from, ceiling = eps_ceiling_on(segment.start, settings.eps_wage_ceilings)
+        if joined and ceiling_from > joined and full_month_wages <= ceiling:
             return True, ''
         return False, 'Not an EPS member: joined with wages above the pension ceiling.'
     return False, 'Not an EPS member (employee setting).'
@@ -164,7 +169,8 @@ def _add_segment(result, segment, wages, period_days, employed_start, employed_e
     share = Decimal(segment.days) / period_days
     row = {
         'from': segment.start.isoformat(), 'to': segment.end.isoformat(), 'days_employed': days,
-        'wage_ceiling': str(segment.rule.wage_ceiling), 'pension_wage_ceiling': str(segment.rule.pension_wage_ceiling),
+        'wage_ceiling': str(segment.rule.wage_ceiling),
+        'pension_wage_ceiling': str(eps_ceiling_on(segment.start, settings.eps_wage_ceilings)[1]),
         'rule_effective_from': segment.rule.effective_from.isoformat(), 'rule_source': segment.rule.source,
     }
     result.segments.append(row)
@@ -184,7 +190,7 @@ def _add_segment(result, segment, wages, period_days, employed_start, employed_e
     eps = ZERO
     if eps_due:
         eps = base if (settings.eps_on_higher_wages and settings.contribution_basis == BASIS_HIGHER_WAGES) else \
-            min(segment_wages, segment.rule.pension_wage_ceiling * share, base)
+            min(segment_wages, _pension_cap(segment, period_days, settings), base)
     elif eps_note and eps_note not in result.notes:
         result.notes.append(eps_note)
     edli = min(segment_wages, segment.rule.edli_wage_ceiling * share)
@@ -193,6 +199,19 @@ def _add_segment(result, segment, wages, period_days, employed_start, employed_e
     result.edli_wages += edli
     row.update(covered=True, pf_wages=money(segment_wages), contribution_base=money(base), eps_wages=money(eps))
     return ''
+
+
+def _pension_cap(segment, period_days: Decimal, settings: PfSettings) -> Decimal:
+    """The EPS wage ceiling over `segment`, weighted by days like the PF ceiling: a ceiling change inside the segment
+    splits it (with no change: the monthly ceiling x the segment's days / the period's days)."""
+    ceilings = settings.eps_wage_ceilings
+    changes = [day for day, _ in ceilings or DEFAULT_EPS_WAGE_CEILINGS if segment.start < day <= segment.end]
+    starts = [segment.start, *changes]
+    ends = [day - timedelta(days=1) for day in changes] + [segment.end]
+    total = sum(
+        (eps_ceiling_on(start, ceilings)[1] * Decimal((end - start).days + 1) for start, end in zip(starts, ends)), ZERO,
+    )
+    return total / period_days
 
 
 def _segment_base(segment_wages, segment, share, settings) -> Decimal:

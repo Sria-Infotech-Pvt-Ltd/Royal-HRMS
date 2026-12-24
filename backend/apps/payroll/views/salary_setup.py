@@ -14,6 +14,7 @@ import logging
 
 from django.db import transaction
 from django.db.models import Q
+from django.utils import timezone
 from rest_framework import serializers
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.views import APIView
@@ -24,12 +25,12 @@ from core.pagination import paginate, paginated_data
 from core.permissions import has_perm as _has_perm
 from core.responses import error, first_error, get_client_ip, success
 from apps.accounts.models import AuditLog
-from apps.payroll.models import EmployeeSalaryConfig
 from apps.payroll.services_payroll_readiness import (
     PAYROLL_READY_REQUIREMENTS, payroll_employees, payroll_readiness,
 )
 from apps.payroll.services_payroll_status import set_payroll_active
 from apps.payroll.services_salary_setup_eligibility import salary_setup_eligible
+from apps.payroll.services_salary_timeline import record_in_force, timelines
 from apps.payroll.views.shared import _is_admin
 
 logger = logging.getLogger(__name__)
@@ -131,12 +132,16 @@ class SalarySetupListView(APIView):
 
         page_obj, paginator = paginate(rows.order_by(*employee_id_order()), request, strict_pages=True)
         page_employees = list(page_obj.object_list)
-        configs = {}
-        for config in (
-            EmployeeSalaryConfig.objects.filter(employee__in=page_employees, is_active=True)
-            .select_related('salary_structure').order_by('effective_from', 'created_at')
-        ):
-            configs[config.employee_id] = config  # the latest active record wins
+        records_by_employee = timelines([employee.pk for employee in page_employees])
+        today = timezone.localdate()
+        current, upcoming = {}, {}
+        for employee_pk, records in records_by_employee.items():
+            # The salary in force today; for someone whose salary has not started, the first one to come.
+            current[employee_pk] = record_in_force(records, today) or records[0]
+            upcoming[employee_pk] = next(
+                (record for record in records if record.effective_from > max(today, current[employee_pk].effective_from)),
+                None,
+            )
 
         results = [
             {
@@ -145,7 +150,9 @@ class SalarySetupListView(APIView):
                 'full_name': employee.full_name,
                 'department': employee.department,
                 'branch': employee.branch,
-                'salary': _salary_payload(configs.get(employee.pk)),
+                'salary': _salary_payload(current.get(employee.pk)),
+                'upcoming_salary': _salary_payload(upcoming.get(employee.pk)),
+                'salary_record_count': len(records_by_employee.get(employee.pk, [])),
                 'state': (
                     'configured' if employee.pk in snapshot.current_ids
                     else 'scheduled' if employee.pk in snapshot.scheduled_ids else 'missing'

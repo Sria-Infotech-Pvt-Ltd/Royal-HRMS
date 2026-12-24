@@ -16,7 +16,7 @@ function config(override: Partial<PfOverride>, overrideFrom: string | null): Com
       applicable: sourced(true), employee_rate: sourced("12"), employer_rate: sourced("12"),
       contribution_basis: sourced("statutory"), higher_wage_ceiling: sourced(null), wage_ceiling: sourced("25000"),
       pension_wage_ceiling: sourced("25000"), eps_rate: sourced("8.33"), edli_rate: sourced("0.5"),
-      admin_rate: sourced("0.5"), employer_pf_in_ctc: sourced(true),
+      admin_rate: sourced("0.5"),
     },
     statutory_rule: null, scheduled: [], history: [], last_released_payroll_end: null,
   };
@@ -26,22 +26,22 @@ const draft = (override: Partial<PfOverride>, effectiveFrom: string, reason = ""
   ({ ...EMPTY_PF_OVERRIDE, ...override, effective_from: effectiveFrom, override_reason: reason });
 
 describe("Save Override enabling", () => {
-  const kondapur = config({ pf_applicability: "applicable", employer_pf_in_ctc: true }, "2026-12-14");
+  const kondapur = config({ pf_applicability: "applicable" }, "2026-12-14");
 
   it("is enabled by moving the override in force to an earlier date with the same values", () => {
-    const moved = draft({ pf_applicability: "applicable", employer_pf_in_ctc: true }, "2026-11-25");
+    const moved = draft({ pf_applicability: "applicable" }, "2026-11-25");
     expect(overrideChanged(moved, kondapur)).toBe(false);
     expect(isRedated(moved, kondapur)).toBe(true);
   });
 
   it("is not enabled by the same date, an empty date or the reason alone", () => {
-    expect(isRedated(draft({ pf_applicability: "applicable", employer_pf_in_ctc: true }, "2026-12-14"), kondapur)).toBe(false);
-    expect(isRedated(draft({ pf_applicability: "applicable", employer_pf_in_ctc: true }, "", "approval ref"), kondapur)).toBe(false);
+    expect(isRedated(draft({ pf_applicability: "applicable" }, "2026-12-14"), kondapur)).toBe(false);
+    expect(isRedated(draft({ pf_applicability: "applicable" }, "", "approval ref"), kondapur)).toBe(false);
   });
 
   it("needs a changed value when no override is in force", () => {
     const defaults = config({}, null);
     expect(isRedated(draft({}, "2026-11-25"), defaults)).toBe(false);
-    expect(overrideChanged(draft({ employer_pf_in_ctc: false }, "2026-11-25"), defaults)).toBe(true);
+    expect(overrideChanged(draft({ pf_applicability: "applicable" }, "2026-11-25"), defaults)).toBe(true);
   });
 });

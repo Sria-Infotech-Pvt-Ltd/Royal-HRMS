@@ -1,9 +1,10 @@
 """PF / EPS / statutory wages: expected values worked out by hand from the statutory rules, not from the code.
 
 Rounding used throughout (EPFO practice): contributions to the nearest rupee, half up.
-  12% of 25,000 = 3,000.  8.33% of 25,000 = 2,082.50 -> 2,083 (EPS); EPF = 3,000 - 2,083 = 917.
-  8.33% of 15,000 = 1,249.50 -> 1,250; EPF = 1,800 - 1,250 = 550.
-September 2026 (30 days): 1-16 Sep at the 15,000 ceiling (16/30), 17-30 Sep at 25,000 (14/30).
+  12% of 25,000 = 3,000.  8.33% of 15,000 = 1,249.50 -> 1,250 (EPS); EPF = 3,000 - 1,250 = 1,750.
+  8.33% of 25,000 = 2,082.50 -> 2,083 (EPS, only where the EPS ceiling is raised to 25,000 as well).
+The EPS wage ceiling is a separate dated setting, 15,000 by default; the PF wage ceiling is 25,000 from 17 Sep 2026.
+September 2026 (30 days): 1-16 Sep at the 15,000 PF ceiling (16/30), 17-30 Sep at 25,000 (14/30).
 """
 from datetime import date
 from decimal import Decimal
@@ -13,12 +14,14 @@ from django.test import SimpleTestCase
 from apps.payroll.services_pf_calculation import (
     BASIS_HIGHER_WAGES, EPS_INELIGIBLE_OTHER, EPS_INELIGIBLE_WAGES, EXCLUDED_EMPLOYEE, PfSettings, calculate_pf,
 )
-from apps.payroll.services_pf_rules import rule_on, rule_segments
+from apps.payroll.services_pf_rules import DEFAULT_EPS_WAGE_CEILINGS, eps_ceiling_on, rule_on, rule_segments
 from apps.payroll.services_statutory_wages import EXCLUDED, WAGES, EarningLine, statutory_wages
 
 OCT_START, OCT_END = date(2026, 10, 1), date(2026, 10, 31)
 AUG_START, AUG_END = date(2026, 8, 1), date(2026, 8, 31)
 SEP_START, SEP_END = date(2026, 9, 1), date(2026, 9, 30)
+# A company that also raises its EPS wage ceiling to 25,000 on 17 Sep 2026, with the PF ceiling.
+EPS_RAISED_WITH_PF = DEFAULT_EPS_WAGE_CEILINGS + ((date(2026, 9, 17), Decimal('25000.00')),)
 
 
 def pf(wages, start=OCT_START, end=OCT_END, employed=None, **settings):
@@ -53,11 +56,20 @@ class EmployeePfFromOctober2026Tests(SimpleTestCase):
                 self.assertEqual(result.employee_pf, Decimal(employee))
 
     def test_employer_split_for_an_eps_member_above_the_ceiling(self):
+        # PF on the 25,000 PF ceiling; EPS on the 15,000 EPS ceiling: 1,250; EPF 3,000 - 1,250 = 1,750.
         result = pf(50000)
         self.assertEqual((result.employer_total, result.employer_eps, result.employer_epf),
-                         (Decimal('3000'), Decimal('2083'), Decimal('917')))
+                         (Decimal('3000'), Decimal('1250'), Decimal('1750')))
         self.assertEqual(result.employer_eps + result.employer_epf, result.employer_total)
         self.assertEqual((result.edli, result.admin), (Decimal('125'), Decimal('125')))
+
+    def test_eps_wages_between_the_two_ceilings(self):
+        # PF wages 16,000 (Basic 10,000 + Special 6,000): employee PF 1,920 = employer total; EPS on 15,000 = 1,250;
+        # EPF 1,920 - 1,250 = 670.
+        result = pf(16000)
+        self.assertEqual((result.employee_pf, result.employer_total), (Decimal('1920'), Decimal('1920')))
+        self.assertEqual((result.employer_eps, result.employer_epf), (Decimal('1250'), Decimal('670')))
+        self.assertEqual(result.eps_wages, Decimal('15000'))
 
     def test_existing_member_above_the_ceiling_keeps_contributing(self):
         result = pf(60000)
@@ -79,10 +91,10 @@ class EmployeePfFromOctober2026Tests(SimpleTestCase):
         self.assertEqual((result.employer_eps, result.employer_epf), (Decimal('0'), Decimal('3000')))
 
     def test_approved_higher_wages(self):
-        # 12% of 40,000 = 4,800 both sides; EPS stays on the 25,000 pension ceiling (2,083); EPF 4,800 - 2,083.
+        # 12% of 40,000 = 4,800 both sides; EPS stays on the 15,000 EPS ceiling (1,250); EPF 4,800 - 1,250 = 3,550.
         result = pf(40000, contribution_basis=BASIS_HIGHER_WAGES)
         self.assertEqual((result.employee_pf, result.employer_total), (Decimal('4800'), Decimal('4800')))
-        self.assertEqual((result.employer_eps, result.employer_epf), (Decimal('2083'), Decimal('2717')))
+        self.assertEqual((result.employer_eps, result.employer_epf), (Decimal('1250'), Decimal('3550')))
         self.assertEqual(result.edli, Decimal('125'))  # EDLI wages stay capped at 25,000
 
     def test_higher_wages_capped(self):
@@ -114,15 +126,16 @@ class HistoricalCeilingTests(SimpleTestCase):
 
 
 class September2026TransitionTests(SimpleTestCase):
-    """EPFO transition examples (FAQ 7 as published by commentators): PF wage 20,000 a month."""
+    """EPFO transition examples (FAQ 7 as published by commentators): PF wage 20,000 a month. The EPS ceiling stays at
+    15,000 (the default): only the PF ceiling changes on 17 September."""
 
     def test_member_on_the_old_cap(self):
         # 15,000 x 16/30 = 8,000 + 20,000 x 14/30 = 9,333.33 -> 17,333.33. 12% = 2,080.00.
-        # EPS 8.33% of 17,333.33 = 1,443.87 -> 1,444; EPF 2,080 - 1,444 = 636. EDLI 0.5% = 86.67 -> 87.
+        # EPS on 15,000 (8,000 + 7,000) = 1,249.50 -> 1,250; EPF 2,080 - 1,250 = 830. EDLI 0.5% = 86.67 -> 87.
         result = pf(20000, SEP_START, SEP_END)
         self.assertEqual(result.contribution_base.quantize(Decimal('0.01')), Decimal('17333.33'))
         self.assertEqual((result.employee_pf, result.employer_total), (Decimal('2080'), Decimal('2080')))
-        self.assertEqual((result.employer_eps, result.employer_epf), (Decimal('1444'), Decimal('636')))
+        self.assertEqual((result.employer_eps, result.employer_epf), (Decimal('1250'), Decimal('830')))
         self.assertEqual(result.edli, Decimal('87'))
         self.assertEqual(len(result.segments), 2)
 
@@ -131,17 +144,63 @@ class September2026TransitionTests(SimpleTestCase):
         self.assertEqual(pf(30000, SEP_START, SEP_END).employee_pf, Decimal('2360'))
 
     def test_newly_covered_from_17_september(self):
-        # Excluded before (20,000 > 15,000), covered from 17 Sep: base 9,333.33 -> 1,120; EPS 777.47 -> 777.
+        # Excluded before (20,000 > 15,000), covered from 17 Sep: base 9,333.33 -> 1,120; EPS on 15,000 x 14/30 = 7,000
+        # -> 583.10 -> 583; EPF 1,120 - 583 = 537.
         result = pf(20000, SEP_START, SEP_END, membership=EXCLUDED_EMPLOYEE)
         self.assertEqual(result.employee_pf, Decimal('1120'))
-        self.assertEqual((result.employer_eps, result.employer_epf), (Decimal('777'), Decimal('343')))
+        self.assertEqual((result.employer_eps, result.employer_epf), (Decimal('583'), Decimal('537')))
 
-    def test_higher_wage_member_newly_in_eps(self):
-        # Contributed on actual wages (20,000 all month); EPS only from 17 Sep on 9,333.33.
+    def test_member_outside_eps_stays_outside_while_the_eps_ceiling_is_unchanged(self):
+        # Joined above the pension ceiling; the EPS ceiling did not rise, so there is no new test date: no EPS.
         result = pf(20000, SEP_START, SEP_END, contribution_basis=BASIS_HIGHER_WAGES,
                     eps_status=EPS_INELIGIBLE_WAGES, date_of_joining=date(2020, 1, 6))
         self.assertEqual(result.employee_pf, Decimal('2400'))
+        self.assertEqual((result.employer_eps, result.employer_epf), (Decimal('0'), Decimal('2400')))
+
+
+class EpsCeilingRaisedWithPfTests(SimpleTestCase):
+    """A company that raises its EPS wage ceiling to 25,000 on 17 Sep 2026 as well (EPS_RAISED_WITH_PF)."""
+
+    def test_member_on_the_old_cap(self):
+        # EPS 8.33% of 17,333.33 = 1,443.87 -> 1,444; EPF 2,080 - 1,444 = 636.
+        result = pf(20000, SEP_START, SEP_END, eps_wage_ceilings=EPS_RAISED_WITH_PF)
+        self.assertEqual((result.employer_eps, result.employer_epf), (Decimal('1444'), Decimal('636')))
+
+    def test_above_both_ceilings(self):
+        result = pf(50000, eps_wage_ceilings=EPS_RAISED_WITH_PF)
+        self.assertEqual((result.employer_eps, result.employer_epf), (Decimal('2083'), Decimal('917')))
+
+    def test_newly_covered_from_17_september(self):
+        # EPS 8.33% of 9,333.33 = 777.47 -> 777; EPF 1,120 - 777 = 343.
+        result = pf(20000, SEP_START, SEP_END, membership=EXCLUDED_EMPLOYEE, eps_wage_ceilings=EPS_RAISED_WITH_PF)
+        self.assertEqual((result.employer_eps, result.employer_epf), (Decimal('777'), Decimal('343')))
+
+    def test_higher_wage_member_newly_in_eps(self):
+        # The raised pension ceiling is a new test date: 20,000 is within 25,000, so EPS from 17 Sep on 9,333.33.
+        result = pf(20000, SEP_START, SEP_END, contribution_basis=BASIS_HIGHER_WAGES,
+                    eps_status=EPS_INELIGIBLE_WAGES, date_of_joining=date(2020, 1, 6), eps_wage_ceilings=EPS_RAISED_WITH_PF)
+        self.assertEqual(result.employee_pf, Decimal('2400'))
         self.assertEqual((result.employer_eps, result.employer_epf), (Decimal('777'), Decimal('1623')))
+
+
+class EpsWageCeilingSettingTests(SimpleTestCase):
+    def test_the_default_is_15000_and_dated(self):
+        self.assertEqual(eps_ceiling_on(date(2026, 12, 1)), (date(2014, 9, 1), Decimal('15000.00')))
+        self.assertEqual(eps_ceiling_on(date(2014, 8, 31))[1], Decimal('6500.00'))
+
+    def test_a_change_inside_the_month_is_weighted_by_days(self):
+        # Ceiling 25,000 from 17 Oct: (15,000 x 16 + 25,000 x 15) / 31 = 19,838.71 pensionable wages;
+        # EPS 8.33% = 1,652.56 -> 1,653; EPF 3,000 - 1,653 = 1,347.
+        ceilings = DEFAULT_EPS_WAGE_CEILINGS + ((date(2026, 10, 17), Decimal('25000.00')),)
+        result = pf(50000, eps_wage_ceilings=ceilings)
+        self.assertEqual(result.eps_wages.quantize(Decimal('0.01')), Decimal('19838.71'))
+        self.assertEqual((result.employer_eps, result.employer_epf), (Decimal('1653'), Decimal('1347')))
+
+    def test_the_pf_cap_is_not_the_eps_cap(self):
+        # A lower EPS ceiling does not change PF: still 12% of 25,000.
+        result = pf(50000, eps_wage_ceilings=((date(2014, 9, 1), Decimal('10000.00')),))
+        self.assertEqual((result.employee_pf, result.employer_total, result.employer_eps),
+                         (Decimal('3000'), Decimal('3000'), Decimal('833')))
 
 
 class StatutoryWagesTests(SimpleTestCase):

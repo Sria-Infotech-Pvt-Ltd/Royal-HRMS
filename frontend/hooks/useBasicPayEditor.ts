@@ -162,7 +162,7 @@ export function useBasicPayEditor(employee: EmployeeLike, onSaved: () => void) {
   let delimitNote = "";
   if (current && effectiveFrom) {
     if (effectiveFrom === current.effective_from) delimitNote = tr("Updating the record in force from {date}.", { date: formatDateSlash(current.effective_from) });
-    else if (startsBeforeCurrent) delimitNote = tr("Must be on or after {date}.", { date: formatDateSlash(current.effective_from) });
+    else if (startsBeforeCurrent) delimitNote = tr("Must be on or after {date}. To record an earlier salary, use Payroll > Salary Setup.", { date: formatDateSlash(current.effective_from) });
     else delimitNote = tr("Current record will be delimited to {end}; the new record runs {start} → 31/12/9999.", { end: formatDateSlash(dayBefore(effectiveFrom)), start: formatDateSlash(effectiveFrom) });
   }
 
@@ -198,8 +198,14 @@ export function useBasicPayEditor(employee: EmployeeLike, onSaved: () => void) {
     }
   }
 
+  /** A past salary was deleted from the history: this dialog's figures may be out of date, so it closes, as after a save. */
+  function closeAfterDelete(message: string) {
+    showToast(message, "success");
+    onSaved();
+  }
+
   return {
-    rows, current,
+    rows, current, closeAfterDelete,
     loading: history.loading || detail.loading || payrollSettings.loading || structures.loading || selectedStructure.loading || !seeded,
     loadError: history.error || detail.error || payrollSettings.error || structures.error || selectedStructure.error,
     detail: detail.data, location,

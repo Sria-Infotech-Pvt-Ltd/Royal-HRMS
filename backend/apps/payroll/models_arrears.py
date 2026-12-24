@@ -36,6 +36,13 @@ class ArrearsRequest(models.Model):
     approved_by = models.ForeignKey('accounts.User', on_delete=models.SET_NULL, null=True, blank=True, related_name='arrears_approved')
     approved_at = models.DateTimeField(null=True, blank=True)
     created_by = models.ForeignKey('accounts.User', on_delete=models.SET_NULL, null=True, blank=True, related_name='arrears_requested')
+    # Set for arrears of a historical salary correction (services_salary_impact): the record that caused them and the
+    # payroll adjustment that pays them. The lines then hold every figure that changed, including the PF, ESI, PT and
+    # TDS differences, against the untouched original payslip.
+    salary_config = models.ForeignKey(
+        'payroll.EmployeeSalaryConfig', on_delete=models.SET_NULL, null=True, blank=True, related_name='arrears_requests')
+    adjustment = models.OneToOneField(
+        'payroll.PayrollAdjustment', on_delete=models.SET_NULL, null=True, blank=True, related_name='arrears_request')
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:

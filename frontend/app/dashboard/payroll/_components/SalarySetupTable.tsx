@@ -9,6 +9,8 @@ const formatRupees = (amount: number | string) => `₹${Number(amount).toLocaleS
 interface Props {
   rows: SalarySetupRow[];
   onEdit: (row: SalarySetupRow) => void;
+  /** Opens the employee's past and coming salaries; offered when there is more than the one shown. */
+  onShowHistory: (row: SalarySetupRow) => void;
   /** Asks to include the employee in payroll or leave them out; omitted when the viewer may not change it. */
   onTogglePayrollActive?: (row: SalarySetupRow) => void;
 }
@@ -18,7 +20,7 @@ function rowStyle(row: SalarySetupRow) {
   return row.state === "missing" ? { background: "var(--warn-c)" } : undefined;
 }
 
-export default function SalarySetupTable({ rows, onEdit, onTogglePayrollActive }: Props) {
+export default function SalarySetupTable({ rows, onEdit, onShowHistory, onTogglePayrollActive }: Props) {
   const t = useT();
   return (
     <div className="table-wrap">
@@ -48,6 +50,14 @@ export default function SalarySetupTable({ rows, onEdit, onTogglePayrollActive }
               <td data-label={t("Company Code")} style={{ fontSize: 13 }}>{row.branch || "—"}</td>
               <td data-label={t("Annual CTC")} style={{ textAlign: "right", fontWeight: 600 }}>
                 {row.salary ? formatRupees(row.salary.annual_ctc) : <span style={{ color: "var(--warn)", fontSize: 12 }}>{t("Not set")}</span>}
+                {(row.salary_record_count ?? 0) > 1 && (
+                  <div>
+                    <button type="button" onClick={() => onShowHistory(row)}
+                      style={{ background: "none", border: "none", padding: 0, cursor: "pointer", fontSize: 11, fontWeight: 500, color: "var(--primary)", whiteSpace: "nowrap" }}>
+                      <i className="ti ti-history" aria-hidden /> {t("Salary history ({count})", { count: row.salary_record_count ?? 0 })}
+                    </button>
+                  </div>
+                )}
               </td>
               <td data-label={t("Monthly CTC")} style={{ textAlign: "right", fontSize: 13, color: "var(--on-variant)" }}>{row.salary ? formatRupees(row.salary.monthly_ctc) : "—"}</td>
               <td data-label={t("Effective From")} style={{ fontSize: 12, color: "var(--on-variant)" }}>{row.salary?.effective_from ?? "—"}</td>

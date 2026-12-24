@@ -1,5 +1,5 @@
 """Company Code Config PF override (save, field errors, approval, scope, reset, inheritance, history), employee PF
-settings, the CTC policy permission, and the old company-code endpoint no longer changing PF values."""
+settings, the removed CTC-includes switches, and the old company-code endpoint no longer changing PF values."""
 import datetime
 from decimal import Decimal
 
@@ -32,33 +32,42 @@ class CompanyCodePfOverrideTests(CtcFixture):
         self.assertEqual(D(effective['employee_rate']['value']), D('12'))
         self.assertEqual(effective['employee_rate']['source'], 'system_default')
         self.assertEqual(D(effective['wage_ceiling']['value']), D('25000'))   # in force since 17 Sep 2026
-        self.assertEqual(D(effective['pension_wage_ceiling']['value']), D('25000'))
-        self.assertTrue(effective['employer_pf_in_ctc']['value'])
+        # The EPS (pension) wage ceiling is the company's dated setting, 15,000 by default, separate from the PF cap.
+        self.assertEqual(D(effective['pension_wage_ceiling']['value']), D('15000'))
+        self.assertEqual(effective['pension_wage_ceiling']['source'], 'company')
+        self.assertNotIn('employer_pf_in_ctc', effective)   # employer PF is always on top of CTC
 
     def test_a_valid_override_is_saved_as_a_dated_revision_with_an_audit_entry(self):
         response = self._put(
-            pf_applicability='applicable', employer_pf_in_ctc=False, effective_from='2026-10-01',
-            override_reason='Offer letters quote PF over and above CTC (board note 14).',
+            pf_applicability='applicable', effective_from='2026-10-01', override_reason='Board note 14.',
         )
         self.assertEqual(response.status_code, 200, response.content)
         data = response.json()['data']
-        self.assertFalse(data['effective']['employer_pf_in_ctc']['value'])
-        self.assertEqual(data['effective']['employer_pf_in_ctc']['source'], 'company_code')
+        self.assertEqual(data['effective']['applicable'], {'value': True, 'source': 'company_code'})
         self.assertEqual(data['override_effective_from'], '2026-10-01')
         self.assertEqual(BranchPayrollConfigRevision.objects.filter(branch_config__branch=self.branch_a).count(), 1)
         audit = AuditLog.objects.get(action='company_code_pf_override_saved')
-        self.assertEqual(audit.changes['to']['employer_pf_in_ctc'], False)
+        self.assertEqual(audit.changes['to']['pf_applicability'], 'applicable')
         self.assertEqual(audit.changes['effective_from'], '2026-10-01')
 
+    def test_the_removed_employer_pf_in_ctc_value_is_ignored(self):
+        # An older screen may still send it: it is neither stored nor shown, and pay is unchanged.
+        response = self._put(pf_applicability='applicable', employer_pf_in_ctc=True, effective_from='2026-10-01',
+                             override_reason='Board note 14.')
+        self.assertEqual(response.status_code, 200, response.content)
+        self.assertNotIn('employer_pf_in_ctc', response.json()['data']['override'])
+        revision = BranchPayrollConfigRevision.objects.get(branch_config__branch=self.branch_a)
+        self.assertNotIn('employer_pf_in_ctc', revision.pf_settings)
+
     def test_moving_an_override_to_an_earlier_date_applies_it_from_then_and_shows_the_new_date(self):
-        values = dict(pf_applicability='applicable', employer_pf_in_ctc=False, override_reason='Board note 14.')
+        values = dict(pf_applicability='applicable', override_reason='Board note 14.')
         self.assertEqual(self._put(effective_from='2026-12-01', **values).status_code, 200)
         response = self._put(effective_from='2026-11-01', **values)   # same values, earlier date
         self.assertEqual(response.status_code, 200, response.content)
         self.assertEqual(response.json()['data']['override_effective_from'], '2026-11-01')
         self.assertEqual(self._effective()['override_effective_from'], '2026-11-01')   # kept after a reload
         november = effective_configuration(self.branch_a, as_of=datetime.date(2026, 11, 15))['effective']
-        self.assertEqual(november['employer_pf_in_ctc'], {'value': False, 'source': 'company_code'})
+        self.assertEqual(november['applicable'], {'value': True, 'source': 'company_code'})
 
     def test_a_rate_the_rules_do_not_allow_returns_a_field_error_and_saves_nothing(self):
         response = self._put(pf_employee_rate='8', pf_employer_rate='8', effective_from='2026-10-01',
@@ -110,14 +119,14 @@ class CompanyCodePfOverrideTests(CtcFixture):
     def test_saving_an_override_marks_the_company_codes_draft_payslips_outdated(self):
         cycle = self._cycle()
         _run_payroll_processing(cycle)
-        self._put(pf_applicability='applicable', employer_pf_in_ctc=False, effective_from='2026-11-01',
-                  override_reason='PF over and above CTC')
+        self._put(pf_applicability='exempt', effective_from='2026-11-01',
+                  override_reason='Exempted establishment, order ref 7')
         slip = EmployeePayslip.objects.get(cycle=cycle)
         self.assertTrue(slip.is_outdated)
         _run_payroll_processing(cycle)
         slip.refresh_from_db()
-        # PF outside CTC: gross = monthly CTC 50,000; wages 42,000, so PF is still on the 25,000 ceiling.
-        self.assertEqual((slip.gross_earnings, slip.pf_employee, slip.is_outdated), (D('50000'), D('3000'), False))
+        # Exempt: no PF. Gross is the monthly CTC 50,000 either way (employer contributions are on top of CTC).
+        self.assertEqual((slip.gross_earnings, slip.pf_employee, slip.is_outdated), (D('50000'), D('0'), False))
 
     def test_the_old_company_code_endpoint_cannot_change_pf_values(self):
         config = BranchPayrollConfig.objects.create(branch=self.branch_a)
@@ -147,18 +156,14 @@ class EmployeePfAndPolicyTests(CtcFixture):
         slip = EmployeePayslip.objects.get(cycle=cycle)
         self.assertEqual((slip.pf_employee, slip.pf_employer), (D('0'), D('0')))
         self.assertTrue(slip.calculation_details['pf']['zero_reason'])
-        # Nothing included in CTC any more, so gross = monthly CTC.
+        # Employer contributions are on top of CTC, so gross = monthly CTC.
         self.assertEqual(slip.gross_earnings, D('50000'))
 
-    def test_only_a_settings_administrator_changes_what_ctc_includes(self):
-        self.client.force_authenticate(user=self.payroll_a)
-        refused = self.client.put(reverse('payroll-settings'), {'ctc_includes_gratuity': True}, format='json')
-        self.assertEqual(refused.status_code, 403)
-        self.client.force_authenticate(user=self.admin)
-        saved = self.client.put(reverse('payroll-settings'), {'ctc_includes_gratuity': True}, format='json')
-        self.assertEqual(saved.status_code, 200, saved.content)
-        audit = AuditLog.objects.get(action='payroll_ctc_policy_changed')
-        self.assertEqual(audit.changes['after'], {'ctc_includes_gratuity': True})
+    def test_the_removed_ctc_includes_switches_cannot_be_changed_through_the_api(self):
+        response = self.client.put(reverse('payroll-settings'), {'ctc_includes_gratuity': True}, format='json')
+        self.assertEqual(response.status_code, 200, response.content)
+        self.assertNotIn('ctc_includes_gratuity', response.json()['data'])
+        self.assertFalse(AuditLog.objects.filter(action='payroll_ctc_policy_changed').exists())
 
     def test_an_employee_reaching_58_stops_eps_and_the_whole_employer_share_goes_to_epf(self):
         from apps.accounts.models import EmployeeProfile

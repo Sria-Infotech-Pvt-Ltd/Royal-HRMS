@@ -1,24 +1,21 @@
 """Shared synthetic set-up for the CTC / PF integration tests (no real employee data).
 
 The structure is the company's default "Earning" shape: Basic 40% of CTC, HRA 16% of CTC, and Special Allowance as the
-component that balances earnings to CTC (it absorbs the employer contributions paid out of CTC).
-Company CTC policy for these tests: employer PF included in CTC (the default); gratuity left out, so the hand-calculated
-figures stay short; EDLI and PF admin charges switched off, so they are not charged to employees (the company pays them with
-the monthly PF challan). ESI is switched off in the fixture state and PT is a flat 200.
+component that balances earnings to CTC. Employer contributions are paid on top of CTC (as in Frappe HR), so gross
+earnings = CTC. EDLI and PF admin charges are paid by the company with the monthly PF challan, not per employee.
+ESI is switched off in the fixture state and PT is a flat 200.
 
 Hand calculation for Annual CTC 6,00,000 in November 2026 (PF wage ceiling 25,000 since 17 Sep 2026):
     monthly CTC                         50,000
-    Basic 40% of 50,000 = 20,000; HRA 16% of 50,000 = 8,000
-    Special Allowance = 50,000 - 20,000 - 8,000 - employer PF. Statutory wages = Basic + Special (HRA is excluded and is
-        8,000 of about 47,000, under the 50% limit, so nothing is added back): about 39,000, above 25,000, so
-        employer PF = 12% of 25,000 = 3,000 and Special Allowance = 19,000
-    gross = 20,000 + 8,000 + 19,000 = 47,000; statutory wages 39,000
-    PF base 25,000: employee PF 3,000; employer 3,000 = EPS 2,083 (8.33% = 2,082.50, rounded half up) + EPF 917
-    EDLI and admin charges: not charged to employees (policy off; 0.5% of 25,000 = 125 each when switched on)
-    gratuity provision 4.81% x 39,000 = 1,875.90 -> 1,876
-    employer contributions 3,000 + 1,876 = 4,876
-    PT 200; TDS 0 (new regime: 5,64,000 - 75,000 standard deduction is within the section 87A rebate)
-    total deductions 3,200; net pay 43,800
+    Basic 40% of 50,000 = 20,000; HRA 16% of 50,000 = 8,000; Special Allowance = 50,000 - 28,000 = 22,000
+    gross = 50,000; statutory wages = Basic + Special = 42,000 (HRA is excluded and is 8,000 of 50,000, under the
+        50% limit, so nothing is added back)
+    PF base 25,000: employee PF 3,000; employer 3,000 = EPS 1,250 (8.33% of the 15,000 EPS wage ceiling = 1,249.50,
+        rounded half up) + EPF 1,750
+    gratuity provision 4.81% x 42,000 = 2,020.20 -> 2,020
+    employer contributions 3,000 + 2,020 = 5,020 (on top of CTC; cost to company 55,020)
+    PT 200; TDS 0 (new regime: 6,00,000 - 75,000 standard deduction is within the section 87A rebate)
+    total deductions 3,200; net pay 46,800
 """
 import datetime
 from decimal import Decimal
@@ -38,11 +35,11 @@ CYCLE_START, CYCLE_END, PAY_DATE = datetime.date(2026, 11, 1), datetime.date(202
 D = Decimal
 
 EXPECTED_6L = {
-    'basic': D('20000'), 'hra': D('8000'), 'special_allowance': D('19000'), 'gross_earnings': D('47000'),
-    'pf_wage_base': D('25000'), 'pf_employee': D('3000'), 'pf_employer': D('3000'), 'pf_eps_employer': D('2083'),
-    'pf_epf_employer': D('917'), 'edli_employer': D('0'), 'pf_admin_employer': D('0'),
-    'gratuity_provision': D('1876'), 'employer_contributions_total': D('4876'), 'esi_employee': D('0'),
-    'pt_deduction': D('200'), 'income_tax': D('0'), 'total_deductions': D('3200'), 'net_pay': D('43800'),
+    'basic': D('20000'), 'hra': D('8000'), 'special_allowance': D('22000'), 'gross_earnings': D('50000'),
+    'pf_wage_base': D('25000'), 'pf_employee': D('3000'), 'pf_employer': D('3000'), 'pf_eps_employer': D('1250'),
+    'pf_epf_employer': D('1750'), 'edli_employer': D('0'), 'pf_admin_employer': D('0'),
+    'gratuity_provision': D('2020'), 'employer_contributions_total': D('5020'), 'esi_employee': D('0'),
+    'pt_deduction': D('200'), 'income_tax': D('0'), 'total_deductions': D('3200'), 'net_pay': D('46800'),
 }
 
 
@@ -50,9 +47,7 @@ class CtcFixture(TestCase):
     def setUp(self):
         call_command('seed_statutory_schemes')
         call_command('seed_tax_year_config')
-        settings = PayrollSettings.objects.first() or PayrollSettings.objects.create()
-        settings.ctc_includes_gratuity = False
-        settings.save()
+        PayrollSettings.objects.first() or PayrollSettings.objects.create()
         SalaryStructure.objects.update(is_default=False)
         self.structure = SalaryStructure.objects.create(name='Earning (fixture)', is_default=True)
         shape = (('Basic', SalaryComponent.CALC_PCT_CTC, 40), ('HRA', SalaryComponent.CALC_PCT_CTC, 16),

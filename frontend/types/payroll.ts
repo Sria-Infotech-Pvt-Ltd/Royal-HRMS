@@ -20,11 +20,10 @@ export interface PayrollSettings {
   edli_wage_ceiling: string;
   epf_admin_rate: string;
   gratuity_rate: string;
-  /** What Annual CTC already contains (a company code may override the employer PF one). Settings admin only. */
-  ctc_includes_employer_pf: boolean;
-  ctc_includes_employer_esi: boolean;
-  ctc_includes_gratuity: boolean;
-  ctc_includes_edli_admin: boolean;
+  /** The newest EPS (pension) wage ceiling revision, separate from the PF wage ceiling. Only a settings admin may change it. */
+  eps_wage_ceiling: string;
+  /** ISO date the newest EPS wage ceiling applies from; a change must start after the last released payroll. */
+  eps_wage_ceiling_from: string;
   created_at: string;
   updated_at: string;
 }
@@ -132,7 +131,6 @@ export interface BranchPayrollConfig {
   pf_employer_rate: string | null;
   pf_contribution_basis: "" | "statutory" | "higher_wages";
   pf_wage_ceiling: string | null;
-  employer_pf_in_ctc: boolean | null;
   pf_effective_from: string | null;
   override_reason: string;
   created_at: string;
@@ -173,7 +171,18 @@ export interface EmployeeSalaryConfig {
   annual_variable_pay: string;
   /** The employee's own tax-regime election (read-only here). */
   employee_tax_regime: "old" | "new" | "";
+  /** The latest record, not "in force today": see state. */
   is_active: boolean;
+  is_historical_correction: boolean;
+  /** Last day in force; null while no later record exists (salary history only). */
+  effective_to: string | null;
+  state: "current" | "scheduled" | "past" | "replaced";
+  created_by_name: string | null;
+  modified_by_name: string | null;
+  /** A past salary the viewer may delete (salary history only). The server still refuses one that was paid on. */
+  can_delete?: boolean;
+  /** There is no salary before it: once it is deleted, none is left for its dates. */
+  delete_leaves_no_salary?: boolean;
   created_at: string;
   updated_at: string;
 }

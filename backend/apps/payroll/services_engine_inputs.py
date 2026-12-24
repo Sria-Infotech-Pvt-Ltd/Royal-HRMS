@@ -1,11 +1,12 @@
 """Builds the engine's inputs (services_ctc_breakdown.EngineInputs) from the stored configuration: the employee's CTC
-record, the structure's components in effect, the company code override in force, the employee's PF settings and the
-company's CTC policy. Used by the payroll run and by the CTC preview, so both calculate exactly the same way."""
+record, the structure's components in effect, the company code override in force and the employee's PF settings.
+Employer contributions are always paid on top of CTC (EMPLOYER_COSTS_ON_TOP). Used by the payroll run and by the CTC
+preview, so both calculate exactly the same way."""
 import calendar
 from datetime import date, timedelta
 from decimal import Decimal
 
-from apps.payroll.services_ctc_breakdown import CompanyPolicy, EngineInputs
+from apps.payroll.services_ctc_breakdown import EMPLOYER_COSTS_ON_TOP, EngineInputs
 from apps.payroll.services_pf_config import resolve_pf_settings
 from apps.payroll.services_pf_rules import rule_on
 
@@ -21,17 +22,6 @@ def employed_window_from_factor(period_start: date, period_end: date, factor: De
         return period_start, period_end
     employed = int((Decimal(days) * Decimal(factor)).to_integral_value())
     return period_start, period_start + timedelta(days=employed - 1)
-
-
-def company_policy(payroll_settings, employer_pf_in_ctc: bool) -> CompanyPolicy:
-    if payroll_settings is None:
-        return CompanyPolicy(employer_pf=employer_pf_in_ctc)
-    return CompanyPolicy(
-        employer_pf=employer_pf_in_ctc,
-        employer_esi=payroll_settings.ctc_includes_employer_esi,
-        gratuity=payroll_settings.ctc_includes_gratuity,
-        edli_admin=payroll_settings.ctc_includes_edli_admin,
-    )
 
 
 def _sanitised(pf, as_of, notes):
@@ -57,7 +47,7 @@ def build_engine_inputs(*, salary_config, components, branch_config, statutory, 
                         employee=None, employee_pf_settings=None, is_metro=False, esi_covered_earlier=False,
                         total_working_days=26):
     """(EngineInputs, pf_meta). pf_meta carries the configuration sources for calculation_details."""
-    pf, employer_pf_in_ctc, meta = resolve_pf_settings(
+    pf, meta = resolve_pf_settings(
         branch_config=branch_config, payroll_settings=payroll_settings, as_of=period_end,
         employee=employee, employee_settings=employee_pf_settings,
     )
@@ -69,7 +59,7 @@ def build_engine_inputs(*, salary_config, components, branch_config, statutory, 
         annual_ctc=Decimal(str(salary_config.annual_ctc)),
         annual_variable_pay=Decimal(str(getattr(salary_config, 'annual_variable_pay', 0) or 0)),
         components=list(components),
-        policy=company_policy(payroll_settings, employer_pf_in_ctc),
+        policy=EMPLOYER_COSTS_ON_TOP,
         pf=pf,
         period_start=period_start, period_end=period_end,
         employed_start=employed_start, employed_end=employed_end,
