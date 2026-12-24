@@ -57,7 +57,7 @@ class ApprovalRulesScreenTests(Base):
         self.set_rule(LEAVE, self.ba_role, self.coo_role)
         self.set_rule(WFH, self.manager_role, self.hr_role)
         rows = self.rules()
-        self.assertEqual(list(rows), ['leave', 'expense', 'attendance_correction', 'wfh'])
+        self.assertEqual(list(rows), ['leave', 'expense', 'attendance_correction', 'wfh', 'timesheet'])
         self.assertEqual(rows['wfh']['workflow_label'], 'Work From Home Request')
         self.assertEqual(rows['wfh']['l1_approver_role'], self.manager_role.pk)
         self.assertEqual(rows['wfh']['l2_approver_role'], self.hr_role.pk)
