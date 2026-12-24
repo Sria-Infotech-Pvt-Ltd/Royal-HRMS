@@ -138,10 +138,13 @@ class TabularLayoutTests(Fixture):
     line from Payslip settings (phone falls back to the company phone), totals that
     reconcile to the amount paid, and a PDF in the same layout."""
     PAN = 'ABCDE1234F'
+    ACCOUNT = '123456784529'
 
     def setUp(self):
         super().setUp()
-        EmployeeProfile.objects.filter(user=self.emp_a).update(pan_number=self.PAN)
+        profile = EmployeeProfile.objects.get(user=self.emp_a)
+        profile.pan_number, profile.account_number = self.PAN, self.ACCOUNT
+        profile.save()
         self.emp_a.date_of_joining = datetime.date(2026, 2, 2)
         self.emp_a.save(update_fields=['date_of_joining'])
 
@@ -149,6 +152,7 @@ class TabularLayoutTests(Fixture):
         _, slip = self.processed()
         data = self.detail(slip).data['data']
         self.assertEqual((data['pan_number'], data['date_of_joining'], data['payslip_contact']), (None, None, None))
+        self.assertIsNone(data['account_number_display'])
         self.assertNotIn(self.PAN, json.dumps(data, default=str))
 
     def test_pan_doj_and_contact_on_tabular(self):
@@ -160,6 +164,9 @@ class TabularLayoutTests(Fixture):
         data = self.detail(slip).data['data']
         self.assertEqual((data['payslip_template'], data['pan_number'], data['date_of_joining']),
                          ('tabular', self.PAN, '2026-02-02'))
+        # Bank account number: masked to the last 4 digits; the full number is never sent.
+        self.assertEqual(data['account_number_display'], '********4529')
+        self.assertNotIn(self.ACCOUNT, json.dumps(data, default=str))
         from apps.accounts.models import Company
         company_phone = getattr(Company.objects.first(), 'official_phone', '') or ''
         self.assertEqual(data['payslip_contact'], {'email': 'payroll@example.com', 'phone': company_phone})
@@ -180,6 +187,7 @@ class TabularLayoutTests(Fixture):
         self.assertEqual(t['net'], float(slip.net_pay))
         self.assertAlmostEqual(t['earnings'] - t['deductions'], t['net'], places=2)
         self.assertEqual([d[0] for d in model['deductions']][:2], ['Professional Tax', 'Provident Fund'])
+        self.assertIn(('Advance', 0.0), model['deductions'])            # always shown, 0 when none
         # Actual column: full-month amounts (35000 monthly; no LOP, so Actual = Amount here)
         self.assertEqual(t['actual'], 35000)
         self.assertEqual([(e[1], e[2]) for e in model['earnings'][:2]], [(20000.0, 20000), (10000.0, 10000)])
@@ -193,6 +201,23 @@ class TabularLayoutTests(Fixture):
         self.assertEqual(t['net'], float(slip.net_pay - D('1000')))
         self.assertAlmostEqual(t['earnings'] - t['deductions'], t['net'], places=2)
         self.assertTrue(build_payslip_pdf(slip).startswith(b'%PDF'))
+
+    def test_advance_deduction_listed_once_and_net_in_words(self):
+        from apps.payroll.serializers import EmployeePayslipSerializer
+        from apps.payroll.views.ecr import _tabular_model, amount_in_words, build_payslip_pdf
+        PayrollAdjustment.objects.create(employee=self.emp_a, month=datetime.date(2026, 1, 1), type='deduction',
+                                         label='Salary Advance', amount=D('2000'), created_by=self.hr)
+        PayrollSettings.objects.update_or_create(defaults={'payslip_template': 'tabular'})
+        _, slip = self.processed()
+        model = _tabular_model(EmployeePayslipSerializer(slip).data)
+        self.assertEqual([d for d in model['deductions'] if 'advance' in d[0].lower()], [('Salary Advance', 2000.0)])
+        t = model['totals']
+        self.assertAlmostEqual(t['earnings'] - t['deductions'], t['net'], places=2)
+        self.assertTrue(build_payslip_pdf(slip).startswith(b'%PDF'))
+        self.assertEqual(amount_in_words(14181), 'Rupees Fourteen Thousand One Hundred Eighty One Only')
+        self.assertEqual(amount_in_words('1234567.50'),
+                         'Rupees Twelve Lakh Thirty Four Thousand Five Hundred Sixty Seven and Fifty Paise Only')
+        self.assertEqual(amount_in_words(10000000), 'Rupees One Crore Only')
 
     def test_contact_settings_saved_and_validated(self):
         url = reverse('payroll-settings')

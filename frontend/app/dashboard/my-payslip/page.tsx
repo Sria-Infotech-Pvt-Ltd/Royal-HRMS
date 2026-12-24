@@ -59,6 +59,7 @@ interface ApiPayslip {
   stamp_url: string | null;
   /** Tabular layout only. */
   pan_number?: string | null;
+  account_number_display?: string | null;
   date_of_joining?: string | null;
   payslip_contact?: { email: string; phone: string } | null;
   total_deductions: string;

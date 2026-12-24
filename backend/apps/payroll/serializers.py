@@ -512,6 +512,8 @@ class EmployeePayslipSerializer(serializers.ModelSerializer):
     # Tabular layout only (None on other layouts): PAN in full, date of joining
     # (saved at processing) and the contact line under the letterhead (live).
     pan_number = serializers.SerializerMethodField()
+    # Bank account number, masked to the last 4 digits (Tabular layout only).
+    account_number_display = serializers.SerializerMethodField()
     date_of_joining = serializers.SerializerMethodField()
     payslip_contact = serializers.SerializerMethodField()
     cycle_start = serializers.DateField(source='cycle.cycle_start', read_only=True)
@@ -551,6 +553,7 @@ class EmployeePayslipSerializer(serializers.ModelSerializer):
             'fixed_deduction_rows',
             'stamp_url',
             'pan_number',
+            'account_number_display',
             'date_of_joining',
             'payslip_contact',
             'salary_structure',
@@ -725,6 +728,12 @@ class EmployeePayslipSerializer(serializers.ModelSerializer):
             return None
         profile = getattr(obj.employee, 'profile', None)
         return ((getattr(profile, 'pan_number', '') if profile else '') or '').strip().upper() or None
+
+    def get_account_number_display(self, obj):
+        if not self._is_tabular(obj):
+            return None
+        profile = getattr(obj.employee, 'profile', None)
+        return mask_statutory_number(getattr(profile, 'account_number', '') if profile else '', True, True)
 
     def get_date_of_joining(self, obj):
         if not self._is_tabular(obj):

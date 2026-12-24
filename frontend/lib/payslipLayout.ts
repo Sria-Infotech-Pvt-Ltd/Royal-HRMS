@@ -290,6 +290,8 @@ export function tabularModel(
     { label: "LWF", amount: lwf.amount },
     ...rest,
   ];
+  // Always an "Advance" row (0 when none) unless a deduction for an advance is already listed.
+  if (!deductions.some(d => d.label.toLowerCase().includes("advance"))) deductions.push({ label: "Advance", amount: 0 });
   if (withheld) deductions.push({ label: "Performance Allowance (Withheld)", amount: withheld });
   return {
     earnings,
@@ -309,4 +311,38 @@ const MONTHS_TITLE = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "S
 export function tabularTitle(cycleEnd: string): string {
   const [y, m] = cycleEnd.split("-").map(Number);
   return `Payslip For the Month of ${MONTHS_TITLE[m - 1]} - ${y}`;
+}
+
+const ONES = ["", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine", "Ten", "Eleven", "Twelve",
+  "Thirteen", "Fourteen", "Fifteen", "Sixteen", "Seventeen", "Eighteen", "Nineteen"];
+const TENS = ["", "", "Twenty", "Thirty", "Forty", "Fifty", "Sixty", "Seventy", "Eighty", "Ninety"];
+
+function wordsBelow1000(n: number): string {
+  const parts: string[] = [];
+  if (n >= 100) { parts.push(`${ONES[Math.floor(n / 100)]} Hundred`); n %= 100; }
+  if (n >= 20) parts.push(TENS[Math.floor(n / 10)] + (n % 10 ? ` ${ONES[n % 10]}` : ""));
+  else if (n) parts.push(ONES[n]);
+  return parts.join(" ");
+}
+
+function indianWords(n: number): string {
+  const parts: string[] = [];
+  for (const [size, name] of [[1e7, "Crore"], [1e5, "Lakh"], [1000, "Thousand"]] as const) {
+    if (n >= size) {
+      const q = Math.floor(n / size);
+      parts.push(`${size === 1e7 ? indianWords(q) : wordsBelow1000(q)} ${name}`);
+      n %= size;
+    }
+  }
+  if (n) parts.push(wordsBelow1000(n));
+  return parts.join(" ");
+}
+
+/** Indian numbering: 14181 → "Rupees Fourteen Thousand One Hundred Eighty One Only"; paise when
+ *  present ("… and Fifty Paise Only"). Server: ecr.amount_in_words. */
+export function amountInWords(amount: number): string {
+  const total = Math.round(Math.abs(amount) * 100);
+  const rupees = Math.floor(total / 100);
+  const paise = total % 100;
+  return `Rupees ${indianWords(rupees) || "Zero"}${paise ? ` and ${wordsBelow1000(paise)} Paise` : ""} Only`;
 }

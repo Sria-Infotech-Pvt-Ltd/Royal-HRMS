@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   additionsOutsideGross, adjustmentRows, amountPayable, componentRows, earnedRows, monthDays, paidDays, paLines, splitLop, tabularModel,
-  tabularTitle, wageSlipModel, wageSlipPeriodLabel, type PayslipAmounts, type PayslipDayBreakdown,
+  tabularTitle, wageSlipModel, wageSlipPeriodLabel, amountInWords, type PayslipAmounts, type PayslipDayBreakdown,
 } from "./payslipLayout";
 import { samplePayslip } from "@/app/dashboard/settings/payroll-config/_components/PayslipLayoutPreview";
 
@@ -158,7 +158,7 @@ describe("tabularModel", () => {
   it("earned amounts and deductions reconcile to the net pay; PT first, ESIC only when deducted", () => {
     const m = tabularModel(base);
     expect(m.earnings.map(e => e.label)).toEqual(["Basic", "House Rent Allowance", "Special Allowance"]);
-    expect(m.deductions.map(d => d.label)).toEqual(["Professional Tax", "Provident Fund", "LWF"]);
+    expect(m.deductions.map(d => d.label)).toEqual(["Professional Tax", "Provident Fund", "LWF", "Advance"]);
     // Actual = full-month amounts; Amount = earned after LOP
     expect(m.earnings.map(e => e.actual)).toEqual([20000, 10000, 5000]);
     expect(m.totals.actual).toBe(35000);
@@ -199,5 +199,25 @@ describe("payslip layout preview sample", () => {
     expect(s.esic_display).toBeNull();
     expect(s.payslip_contact).toEqual({ email: "hr@example.com", phone: "" });
     expect(samplePayslip({ ...opts, uan: "full" }).uan_display).toBe("100200300400");
+  });
+});
+
+describe("tabular payslip: Advance row and net pay in words", () => {
+  it("shows Advance as 0, or the advance deduction itself without a duplicate row", () => {
+    expect(tabularModel(base).deductions.find(d => d.label === "Advance")).toEqual({ label: "Advance", amount: 0 });
+    const withAdvance = tabularModel({
+      ...base, adjustments_deduction: "2000.00", total_deductions: "5356.15", net_pay: "29643.85",
+      adjustment_items: [{ type: "deduction", label: "Salary Advance", amount: "2000.00" }],
+    });
+    expect(withAdvance.deductions.filter(d => d.label.toLowerCase().includes("advance")))
+      .toEqual([{ label: "Salary Advance", amount: 2000 }]);
+    expect(withAdvance.totals.earnings - withAdvance.totals.deductions).toBeCloseTo(withAdvance.totals.net, 0);
+  });
+  it("writes amounts in Indian numbering, with paise", () => {
+    expect(amountInWords(14181)).toBe("Rupees Fourteen Thousand One Hundred Eighty One Only");
+    expect(amountInWords(707907)).toBe("Rupees Seven Lakh Seven Thousand Nine Hundred Seven Only");
+    expect(amountInWords(1234567.5)).toBe("Rupees Twelve Lakh Thirty Four Thousand Five Hundred Sixty Seven and Fifty Paise Only");
+    expect(amountInWords(10000000)).toBe("Rupees One Crore Only");
+    expect(amountInWords(0)).toBe("Rupees Zero Only");
   });
 });

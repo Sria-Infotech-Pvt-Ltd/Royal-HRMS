@@ -479,6 +479,7 @@ export interface EmployeePayslip {
   stamp_url: string | null;
   /** Tabular layout only (null otherwise): PAN, date of joining and the contact line. */
   pan_number?: string | null;
+  account_number_display?: string | null;
   date_of_joining?: string | null;
   payslip_contact?: { email: string; phone: string } | null;
   salary_structure: string | null;

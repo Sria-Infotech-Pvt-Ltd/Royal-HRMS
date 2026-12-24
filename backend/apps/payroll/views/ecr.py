@@ -1266,11 +1266,56 @@ def _tabular_model(slip) -> dict:
     if esic[1]:
         deductions.append(('ESIC', esic[1]))
     deductions += [('LWF', lwf[1]), *rest]
+    # Always an "Advance" row (0 when none) unless a deduction for an advance is already listed,
+    # e.g. a "Salary Advance" adjustment.
+    if not any('advance' in label.lower() for label, _ in deductions):
+        deductions.append(('Advance', 0.0))
     if withheld:
         deductions.append(('Performance Allowance (Withheld)', withheld))
     return {'earnings': earnings, 'deductions': deductions, 'totals': {
         'earnings': round(sum(e[1] for e in earnings), 2), 'deductions': round(sum(a for _, a in deductions), 2),
         'actual': wage['totals']['actual'], 'net': _num(slip.get('amount_payable'))}}
+
+
+_ONES = ['', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine', 'Ten', 'Eleven', 'Twelve',
+         'Thirteen', 'Fourteen', 'Fifteen', 'Sixteen', 'Seventeen', 'Eighteen', 'Nineteen']
+_TENS = ['', '', 'Twenty', 'Thirty', 'Forty', 'Fifty', 'Sixty', 'Seventy', 'Eighty', 'Ninety']
+
+
+def _words_below_1000(n: int) -> str:
+    parts = []
+    if n >= 100:
+        parts.append(f'{_ONES[n // 100]} Hundred')
+        n %= 100
+    if n >= 20:
+        parts.append(_TENS[n // 10] + (f' {_ONES[n % 10]}' if n % 10 else ''))
+    elif n:
+        parts.append(_ONES[n])
+    return ' '.join(parts)
+
+
+def _indian_words(n: int) -> str:
+    """Whole number in words, Indian grouping (Crore / Lakh / Thousand)."""
+    parts = []
+    for size, name in ((10 ** 7, 'Crore'), (10 ** 5, 'Lakh'), (1000, 'Thousand')):
+        if n >= size:
+            q = n // size
+            parts.append(f'{_indian_words(q) if size == 10 ** 7 else _words_below_1000(q)} {name}')
+            n %= size
+    if n:
+        parts.append(_words_below_1000(n))
+    return ' '.join(parts)
+
+
+def amount_in_words(amount) -> str:
+    """Indian numbering: 14181 -> 'Rupees Fourteen Thousand One Hundred Eighty One Only';
+    paise when present ('… and Fifty Paise Only'). Frontend: lib/payslipLayout amountInWords."""
+    total = int(Decimal(str(_num(amount))).copy_abs().quantize(Decimal('0.01'), ROUND_HALF_UP) * 100)
+    rupees, paise = divmod(total, 100)
+    text = 'Rupees ' + (_indian_words(rupees) or 'Zero')
+    if paise:
+        text += f' and {_words_below_1000(paise)} Paise'
+    return text + ' Only'
 
 
 def _tabular_title(cycle_end: str) -> str:
@@ -1338,12 +1383,10 @@ def _tabular_story(slip, header, company):
     left = [('Employee Id', slip.get('employee_id_code') or '—'), ('Designation', slip.get('designation') or '—'),
             ('Date Of Joining', _fmt_dmy(slip.get('date_of_joining'))), ('PAN', slip.get('pan_number') or '—'),
             ('Department', slip.get('department') or '—')]
+    # UAN / ESIC as set in Payslip settings (masked / full), account number masked; '—' when not available.
     right = [('Location', slip.get('branch') or '—'), ('LOP Days', fmt_days(lop_days)),
-             ('Worked Days', fmt_days(worked))]
-    if slip.get('uan_display') is not None:
-        right.append(('UAN', slip.get('uan_display') or '—'))
-    if slip.get('esic_display') is not None:
-        right.append(('ESIC No.', slip.get('esic_display') or '—'))
+             ('Worked Days', fmt_days(worked)), ('UAN', slip.get('uan_display') or '—'),
+             ('ESIC No.', slip.get('esic_display') or '—'), ('Account No.', slip.get('account_number_display') or '—')]
     rows = [[P('Employee Name :', 8.5, bold), P(slip.get('employee_name') or '—', 8.5, bold), '', '']]
     for i in range(max(len(left), len(right))):
         l = left[i] if i < len(left) else ('', '')
@@ -1376,6 +1419,7 @@ def _tabular_story(slip, header, company):
     story.append(gt)
 
     foot = [[P('Net Pay:', 9, bold), P(amt2(t['net']), 9, bold)],
+            [P('Net Pay (In Words):', 9, bold), P(amount_in_words(t['net']), 9, bold)],
             [P('Mode Of Payment:', 9, bold), P('Bank Transfer', 9, bold)],
             [P('Total Net Payable:', 9, bold), P(amt2(t['net']), 9, bold)],
             [P('This is system generated payslip and does not require authentication', 8), '']]

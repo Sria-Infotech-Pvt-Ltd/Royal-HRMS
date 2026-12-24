@@ -9,7 +9,7 @@
 
 import type { PayslipCompanyHeader } from "@/types/payroll";
 import type { PayslipCompany } from "@/components/payroll/PayslipDocument";
-import { paidDays, tabularModel, tabularTitle, type PayslipAmounts, type PayslipDayBreakdown } from "@/lib/payslipLayout";
+import { amountInWords, paidDays, tabularModel, tabularTitle, type PayslipAmounts, type PayslipDayBreakdown } from "@/lib/payslipLayout";
 
 export interface TabularSlipData extends PayslipAmounts {
   cycle_end: string;
@@ -26,6 +26,8 @@ export interface TabularSlipData extends PayslipAmounts {
   esic_display: string | null;
   fixed_deduction_rows: string[];
   pan_number?: string | null;
+  /** Bank account number, masked by the server (last 4 digits). */
+  account_number_display?: string | null;
   date_of_joining?: string | null;
   payslip_contact?: { email: string; phone: string } | null;
   pa_withheld?: string | null;
@@ -68,8 +70,10 @@ export default function TabularPayslipDocument({ slip, company }: {
     ["Location", slip.branch || "—"],
     ["LOP Days", days(lopDays)],
     ["Worked Days", days(paidDays(slip))],
-    ...(slip.uan_display !== null ? [["UAN", slip.uan_display || "—"] as [string, string]] : []),
-    ...(slip.esic_display !== null ? [["ESIC No.", slip.esic_display || "—"] as [string, string]] : []),
+    // UAN / ESIC as set in Payslip settings, account number masked; "—" when not available.
+    ["UAN", slip.uan_display || "—"],
+    ["ESIC No.", slip.esic_display || "—"],
+    ["Account No.", slip.account_number_display || "—"],
   ];
   const infoRows = Math.max(left.length, right.length);
   const gridRows = Math.max(model.earnings.length, model.deductions.length);
@@ -147,6 +151,7 @@ export default function TabularPayslipDocument({ slip, company }: {
       <table className="tp-table tp-foot">
         <tbody>
           <tr><th>Net Pay:</th><th>{amt2(model.totals.net)}</th></tr>
+          <tr><th>Net Pay (In Words):</th><th>{amountInWords(model.totals.net)}</th></tr>
           <tr><th>Mode Of Payment:</th><th>Bank Transfer</th></tr>
           <tr><th>Total Net Payable:</th><th>{amt2(model.totals.net)}</th></tr>
           <tr><td colSpan={2}>This is system generated payslip and does not require authentication</td></tr>

@@ -58,7 +58,7 @@ export function samplePayslip(opts: PreviewOptions, today = new Date()) {
     cycle_start: iso(start), cycle_end: iso(end), pay_date: iso(new Date(today.getFullYear(), today.getMonth(), 7)),
     employee_name: "SAMPLE EMPLOYEE", employee_id_code: "EMP0001", department: "IT",
     designation: "Associate Software Engineer", branch: "Sample Branch", date_of_joining: "2026-04-15",
-    pan_number: "ABCDE1234F", principal_employer_name: "", company_header: null,
+    pan_number: "ABCDE1234F", account_number_display: "********4529", principal_employer_name: "", company_header: null,
     uan_display: display(SAMPLE_UAN, opts.uan), esic_display: display(SAMPLE_ESIC, opts.esic),
     fixed_deduction_rows: opts.fixedRows, stamp_url: opts.stampUrl,
     payslip_contact: { email: opts.contactEmail.trim(), phone: opts.contactPhone.trim() },
