@@ -160,7 +160,7 @@ export default function SalaryAssignModal({ employee, structures, canChangePayro
       </button>
       {showsHistory && history.loading && <p style={{ fontSize: 12 }}>{t("Loading…")}</p>}
       {showsHistory && history.error && <div className="alert alert-error" role="alert">{history.error}</div>}
-      {showsHistory && history.data && <SalaryHistoryList rows={history.data} onDeleted={onHistoryDeleted} />}
+      {showsHistory && history.data && <SalaryHistoryList dateSeparator="/" rows={history.data} onDeleted={onHistoryDeleted} />}
     </div>
   );
 
@@ -187,13 +187,13 @@ export default function SalaryAssignModal({ employee, structures, canChangePayro
         {current && (
           <div className="alert alert-info" style={{ marginBottom: 0 }}>
             <i className="ti ti-info-circle" />
-            <span>{t("Current CTC:")} <strong>{formatRupees(current.annual_ctc)}{t("/year")}</strong> {t("(effective {date}). Saving a different amount adds a new record; changing only the date moves this record's start date.", { date: formatDate(current.effective_from) })}</span>
+            <span>{t("Current CTC:")} <strong>{formatRupees(current.annual_ctc)}{t("/year")}</strong> {t("(effective {date}). Saving a different amount adds a new record; changing only the date moves this record's start date.", { date: formatDate(current.effective_from, "/") })}</span>
           </div>
         )}
         {employee.upcoming_salary && (
           <div className="alert alert-info" style={{ marginBottom: 0 }}>
             <i className="ti ti-calendar" />
-            <span>{t("A change to {amount} a year is already recorded from {date}.", { amount: formatRupees(employee.upcoming_salary.annual_ctc), date: formatDate(employee.upcoming_salary.effective_from) })}</span>
+            <span>{t("A change to {amount} a year is already recorded from {date}.", { amount: formatRupees(employee.upcoming_salary.annual_ctc), date: formatDate(employee.upcoming_salary.effective_from, "/") })}</span>
           </div>
         )}
         {current && (
@@ -223,7 +223,7 @@ export default function SalaryAssignModal({ employee, structures, canChangePayro
           </div>
           <div className="field-group">
             <label className="field-label">{t("Effective From *")}</label>
-            <DateInput className="field-input" value={effectiveFrom} onChange={value => setField("effectiveFrom", value)} />
+            <DateInput className="field-input" separator="/" value={effectiveFrom} onChange={value => setField("effectiveFrom", value)} />
           </div>
         </div>
         <div className="field-group">

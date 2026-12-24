@@ -54,6 +54,13 @@ describe("SalarySetupTab", () => {
     salary_record_count: salaries, salary: { annual_ctc: "480000", monthly_ctc: "40000", effective_from: "2024-04-01", structure_name: null },
   });
 
+  it("shows the effective date as DD/MM/YYYY, and a dash for someone with no salary", () => {
+    rows = [person("One", 1), { ...person("Two", 0), salary: null }];
+    const { container } = render(<SalarySetupTab />);
+    const dates = Array.from(container.querySelectorAll('td[data-label="Effective From"]')).map(cell => cell.textContent);
+    expect(dates).toEqual(["01/04/2024", "—"]);
+  });
+
   it("closes the dialog, reloads the list and shows the server's message after a past salary was deleted", () => {
     rows = [person("Two", 2)];
     render(<SalarySetupTab />);

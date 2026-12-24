@@ -11,7 +11,7 @@ import { useT } from "@/hooks/useI18n";
 import { useVisiblePayLines } from "@/hooks/useVisiblePayLines";
 import { API } from "@/lib/api/endpoints";
 import clientApi from "@/lib/clientApi";
-import { formatDate } from "@/lib/formatDate";
+import { formatDate, type DateSeparator } from "@/lib/formatDate";
 import type { EmployeeSalaryConfig } from "@/types/payroll";
 import type { CtcPreview } from "@/types/payrollCtc";
 
@@ -70,9 +70,11 @@ interface Props {
   rows: EmployeeSalaryConfig[];
   /** Called with the server's message after a past salary was deleted; without it nothing can be deleted here. */
   onDeleted?: (message: string) => void;
+  /** "/" on the Salary Setup screen, which shows its dates as DD/MM/YYYY; "-" (the app-wide format) elsewhere. */
+  dateSeparator?: DateSeparator;
 }
 
-export default function SalaryHistoryList({ rows, onDeleted }: Props) {
+export default function SalaryHistoryList({ rows, onDeleted, dateSeparator = "-" }: Props) {
   const t = useT();
   const [openId, setOpenId] = useState<string | null>(null);
   const [deletingId, setDeletingId] = useState<string | null>(null);
@@ -85,8 +87,8 @@ export default function SalaryHistoryList({ rows, onDeleted }: Props) {
     <ul style={{ listStyle: "none", margin: 0, padding: 0 }}>
       {rows.map(row => {
         const isOpen = openId === row.id;
-        const recordedOn = formatDate(row.created_at.slice(0, 10));
-        const changedOn = formatDate(row.updated_at.slice(0, 10));
+        const recordedOn = formatDate(row.created_at.slice(0, 10), dateSeparator);
+        const changedOn = formatDate(row.updated_at.slice(0, 10), dateSeparator);
         return (
           <li key={row.id} style={{ borderTop: "1px solid var(--outline-v)", padding: "8px 0", opacity: row.state === "replaced" ? 0.7 : 1 }}>
             <div style={{ display: "flex", justifyContent: "space-between", gap: 12, flexWrap: "wrap" }}>
@@ -102,8 +104,8 @@ export default function SalaryHistoryList({ rows, onDeleted }: Props) {
               </div>
               <div style={{ textAlign: "right", fontSize: 12 }}>
                 {row.effective_to
-                  ? t("{start} to {end}", { start: formatDate(row.effective_from), end: formatDate(row.effective_to) })
-                  : row.state === "replaced" ? formatDate(row.effective_from) : t("{start} onwards", { start: formatDate(row.effective_from) })}
+                  ? t("{start} to {end}", { start: formatDate(row.effective_from, dateSeparator), end: formatDate(row.effective_to, dateSeparator) })
+                  : row.state === "replaced" ? formatDate(row.effective_from, dateSeparator) : t("{start} onwards", { start: formatDate(row.effective_from, dateSeparator) })}
                 <div>
                   <button type="button" className="btn btn-ghost btn-sm" aria-expanded={isOpen} onClick={() => setOpenId(isOpen ? null : row.id)}>
                     {isOpen ? t("Hide details") : t("Show details")}

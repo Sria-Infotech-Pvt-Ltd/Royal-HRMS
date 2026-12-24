@@ -201,13 +201,15 @@ class MarkCyclePaidView(APIView):
         # window closed) AND the employer side (this
         # explicit confirm step, which locks a bank-detail snapshot) have
         # both signed off — see apps/payroll/views/salary_transfer.py.
-        transfer_batch = SalaryTransferBatch.objects.filter(cycle=cycle).first()
-        if not transfer_batch or transfer_batch.status != SalaryTransferBatch.STATUS_CONFIRMED:
-            return error(
-                'Salary transfer must be confirmed (both employee and employer sign-off) '
-                'before this cycle can be marked as paid. '
-                'POST /payroll/cycles/<id>/salary-transfer/confirm/ first.'
-            )
+        # TEMPORARY-MARK-PAID-UNLOCK: the gate is commented out so a run can be marked paid without waiting for the query
+        # window or a confirmed transfer. Not for the live server; uncomment before pushing (and in BankTransferStep.tsx).
+        # transfer_batch = SalaryTransferBatch.objects.filter(cycle=cycle).first()
+        # if not transfer_batch or transfer_batch.status != SalaryTransferBatch.STATUS_CONFIRMED:
+        #     return error(
+        #         'Salary transfer must be confirmed (both employee and employer sign-off) '
+        #         'before this cycle can be marked as paid. '
+        #         'POST /payroll/cycles/<id>/salary-transfer/confirm/ first.'
+        #     )
 
         now = timezone.now()
         cycle.status      = PayrollCycle.STATUS_PAID

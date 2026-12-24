@@ -24,10 +24,13 @@ function pad(value: number): string {
   return String(value).padStart(2, "0")
 }
 
-export function formatDate(value: string | Date | null | undefined): string {
+export type DateSeparator = "-" | "/"
+
+/** DD-MM-YYYY, the app-wide format; pass "/" only on a screen that must show DD/MM/YYYY (Salary Setup). */
+export function formatDate(value: string | Date | null | undefined, separator: DateSeparator = "-"): string {
   const date = toValidDate(value)
   if (!date) return ""
-  return `${pad(date.getDate())}-${pad(date.getMonth() + 1)}-${date.getFullYear()}`
+  return [pad(date.getDate()), pad(date.getMonth() + 1), date.getFullYear()].join(separator)
 }
 
 export function formatDateTime(value: string | Date | null | undefined): string {
