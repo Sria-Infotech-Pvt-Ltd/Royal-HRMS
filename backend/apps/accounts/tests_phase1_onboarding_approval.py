@@ -83,6 +83,28 @@ class RequiredDocumentGateTests(_Fixture):
         self.hire.refresh_from_db()
         self.assertEqual(self.hire.onboarding_status, User.ONBOARDING_COMPLETE)
 
+    def test_approval_is_refused_while_an_optional_upload_is_still_pending(self):
+        verify_required_documents(self.hire)
+        optional = next(c.type_key for c in DocumentTypeConfigCacheService.get_all() if c.visible and not c.required)
+        self.add_document(self.hire, optional, EmployeeDocument.VERIFICATION_PENDING)
+        response = self.decide(self.hr, self.hire)
+        self.assertEqual(response.status_code, 400, response.data)
+        self.assertIn('pending_documents', response.data['data'])
+        self.hire.refresh_from_db()
+        self.assertEqual(self.hire.onboarding_status, User.ONBOARDING_SUBMITTED)
+
+    def test_approval_works_once_the_optional_upload_is_reviewed_too(self):
+        verify_required_documents(self.hire)
+        optional = next(c.type_key for c in DocumentTypeConfigCacheService.get_all() if c.visible and not c.required)
+        self.add_document(self.hire, optional, EmployeeDocument.VERIFICATION_VERIFIED)
+        self.assertEqual(self.decide(self.hr, self.hire).status_code, 200)
+
+    def test_an_extra_copy_of_a_multi_file_type_must_be_reviewed_as_well(self):
+        verify_required_documents(self.hire)
+        multi = next(c.type_key for c in DocumentTypeConfigCacheService.get_all() if c.visible and c.required and c.allow_multiple)
+        self.add_document(self.hire, multi, EmployeeDocument.VERIFICATION_PENDING)
+        self.assertEqual(self.decide(self.hr, self.hire).status_code, 400)
+
     def test_rejection_does_not_need_verified_documents(self):
         response = self.decide(self.hr, self.hire, 'reject')
         self.assertEqual(response.status_code, 200, response.data)

@@ -213,6 +213,13 @@ class OnboardingApprovalView(APIView):
                     'Verify these required documents before approving: ' + ', '.join(unverified) + '.',
                     data={'unverified_documents': unverified},
                 )
+            # ...and so must every other upload: otherwise optional documents stay Pending forever after approval.
+            pending_uploads = _pending_uploaded_docs(target)
+            if pending_uploads:
+                return error(
+                    'Review these uploaded documents (Verify, or flag Needs correction) before approving: ' + ', '.join(pending_uploads) + '.',
+                    data={'pending_documents': pending_uploads},
+                )
             # A user hired through the Hire wizard already has a Position
             # (assigned at hire completion, via a Placement row) — re-asking
             # for it here would force HR to pick from vacant-only positions,
