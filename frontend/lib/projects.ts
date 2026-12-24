@@ -48,6 +48,8 @@ export interface ShiftInfo {
 export interface Entry {
   id: string; project: string; project_code: string; project_name: string; minutes: number; hours: string;
   description: string;
+  /** Free-text task within the project; "" on rows saved before tasks existed. */
+  task?: string;
 }
 export interface Timesheet extends ShiftInfo {
   id: string; employee: Person; work_date: string; status: TimesheetStatus; entries: Entry[]; total_minutes: number;
@@ -100,8 +102,8 @@ export interface HistoryEntry {
   action: string; label: string; at: string; by: Person | null; reason?: string; total_minutes?: number;
   additional_minutes?: number; additional_reason?: string; attendance_status?: AttendanceStatus;
   attendance_minutes?: number | null; discrepancy_minutes?: number; discrepancy_reason?: string; flagged?: boolean;
-  entries?: { project: string; minutes: number; description: string }[];
-  previous_entries?: { project: string; minutes: number; description: string }[];
+  entries?: { project: string; task?: string; minutes: number; description: string }[];
+  previous_entries?: { project: string; task?: string; minutes: number; description: string }[];
   previous_approval?: { approved_by: string | null; approved_at: string | null; total_minutes: number };
 }
 

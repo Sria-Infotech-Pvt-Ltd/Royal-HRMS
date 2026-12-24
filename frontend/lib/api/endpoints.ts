@@ -422,6 +422,7 @@ export const API = {
   timesheets: {
     list:   "/timesheets/",
     day:    "/timesheets/day/",
+    weekSubmit: "/timesheets/week/submit/",
     detail: (id: string) => `/timesheets/${id}/`,
     history: (id: string) => `/timesheets/${id}/history/`,
     action: (id: string, action: "submit" | "approve" | "reject" | "return" | "reopen") => `/timesheets/${id}/${action}/`,

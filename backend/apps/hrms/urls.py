@@ -176,6 +176,7 @@ urlpatterns = [
     path('projects/<uuid:pk>/members/',     project_views.ProjectMembersView.as_view(),      name='project-members'),
     path('timesheets/',                     project_views.TimesheetListView.as_view(),       name='timesheet-list'),
     path('timesheets/day/',                 project_views.TimesheetDayView.as_view(),        name='timesheet-day'),
+    path('timesheets/week/submit/',         project_views.TimesheetWeekSubmitView.as_view(), name='timesheet-week-submit'),
     path('timesheets/<uuid:pk>/',           project_views.TimesheetDetailView.as_view(),     name='timesheet-detail'),
     path('timesheets/<uuid:pk>/history/',    project_views.TimesheetHistoryView.as_view(), name='timesheet-history'),
     path('timesheets/<uuid:pk>/<str:action>/', project_views.TimesheetActionView.as_view(),  name='timesheet-action'),

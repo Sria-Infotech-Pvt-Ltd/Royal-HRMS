@@ -2,7 +2,7 @@ import uuid
 import logging
 
 from django.db import models
-from django.db.models.functions import Upper
+from django.db.models.functions import Lower, Upper
 
 from core.storage import (
     AuthenticatedRawMediaCloudinaryStorage,
@@ -1132,9 +1132,13 @@ class TimesheetEntry(models.Model):
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     timesheet = models.ForeignKey(Timesheet, on_delete=models.CASCADE, related_name='entries')
     project = models.ForeignKey(Project, on_delete=models.PROTECT, related_name='timesheet_entries')
+    # Free-text task within the project; blank on rows saved before tasks existed. One project
+    # may appear several times in a day, once per distinct task (case-insensitive).
+    task = models.CharField(max_length=150, blank=True, default='')
     minutes = models.PositiveIntegerField()
     description = models.TextField(blank=True, default='')
 
     class Meta:
         db_table = 'hrms_timesheet_entries'
-        constraints = [models.UniqueConstraint(fields=['timesheet', 'project'], name='uniq_timesheet_project')]
+        constraints = [models.UniqueConstraint('timesheet', 'project', Lower('task'),
+                                               name='uniq_timesheet_project_task')]

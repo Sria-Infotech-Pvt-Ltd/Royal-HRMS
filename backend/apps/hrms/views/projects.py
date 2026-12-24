@@ -820,20 +820,31 @@ def parse_minutes(value, field) -> int:
     return minutes
 
 
-def clean_entries(employee, day, entries) -> list[tuple[Project, int, str]]:
+TASK_MAX = 150
+
+
+def clean_entries(employee, day, entries) -> list[tuple[Project, str, int, str]]:
+    """(project, task, minutes, description) per row. A project may appear more than once, one row
+    per distinct task (case-insensitive); with a single row the task stays optional."""
     if not isinstance(entries, list):
         raise ProjectError('Entries must be a list.', 'entries')
     allowed = {str(p.pk): p for p in loggable_projects(employee, day)}
-    out, seen = [], set()
+    out, seen, per_project = [], set(), {}
     for i, e in enumerate(entries):
         if not isinstance(e, dict):
             raise ProjectError('Each entry needs a project and hours.', 'entries')
         pid = _uuid(e.get('project'))
         if pid is None:
             raise ProjectError(f'Entry {i + 1}: choose a project.', 'entries')
-        if pid in seen:
-            raise ProjectError(f'Entry {i + 1}: this project is listed twice.', 'entries')
-        seen.add(pid)
+        task = e.get('task') or ''
+        if not isinstance(task, str) or len(task.strip()) > TASK_MAX:
+            raise ProjectError(f'Entry {i + 1}: use at most {TASK_MAX} characters for the task.', 'entries')
+        task = ' '.join(task.split())
+        key = (pid, task.lower())
+        if key in seen:
+            raise ProjectError(f'Entry {i + 1}: this project and task are listed twice.', 'entries')
+        seen.add(key)
+        per_project[pid] = per_project.get(pid, 0) + 1
         if pid not in allowed:
             raise ProjectError(f'Entry {i + 1}: you are not assigned to this project on {day:%d %b %Y}, '
                                'or it does not accept hours.', 'entries', 403)
@@ -841,8 +852,11 @@ def clean_entries(employee, day, entries) -> list[tuple[Project, int, str]]:
         note = e.get('description') or ''
         if not isinstance(note, str) or len(note.strip()) > 1000:
             raise ProjectError(f'Entry {i + 1}: use at most 1000 characters for the description.', 'entries')
-        out.append((allowed[pid], minutes, note.strip()))
-    total = sum(m for _, m, _ in out)
+        out.append((allowed[pid], task, minutes, note.strip()))
+    for p, task, _, _ in out:
+        if per_project[str(p.pk)] > 1 and not task:
+            raise ProjectError(f'{p.project_code} is listed more than once: name the task of each row.', 'entries')
+    total = sum(m for _, _, m, _ in out)
     if total > DAY_MINUTES:
         raise ProjectError('The hours of one day add up to more than 24.', 'entries')
     return out
@@ -1100,7 +1114,7 @@ def approvals_q(user) -> Q:
 
 def timesheet_out(ts: Timesheet, user=None, *, live=False) -> dict:
     entries = [{'id': str(e.id), 'project': str(e.project_id), 'project_code': e.project.project_code,
-                'project_name': e.project.name, 'minutes': e.minutes, 'hours': _hours(e.minutes),
+                'project_name': e.project.name, 'task': e.task, 'minutes': e.minutes, 'hours': _hours(e.minutes),
                 'description': e.description} for e in ts.entries.all()]
     out = {'id': str(ts.id), 'employee': _person(ts.employee), 'work_date': ts.work_date.isoformat(),
            'status': ts.status, **info_out(_snapshot_info(ts)), 'entries': entries,
@@ -1189,9 +1203,9 @@ def save_draft(employee, day, data) -> Timesheet:
                                status_code=409)
         _apply_snapshot(ts, info)
         ts.entries.all().delete()
-        TimesheetEntry.objects.bulk_create([TimesheetEntry(timesheet=ts, project=p, minutes=m, description=n)
-                                            for p, m, n in entries])
-        ts.total_minutes = sum(m for _, m, _ in entries)
+        TimesheetEntry.objects.bulk_create([TimesheetEntry(timesheet=ts, project=p, task=t, minutes=m, description=n)
+                                            for p, t, m, n in entries])
+        ts.total_minutes = sum(m for _, _, m, _ in entries)
         ts.additional_minutes = max(ts.total_minutes - ts.expected_minutes, 0)
         ts.additional_reason = reason
         ts.discrepancy_reason = justification
@@ -1202,7 +1216,7 @@ def save_draft(employee, day, data) -> Timesheet:
 
 
 def _entries_snapshot(entries) -> list:
-    return [{'project': e.project.project_code, 'minutes': e.minutes, 'description': e.description}
+    return [{'project': e.project.project_code, 'task': e.task, 'minutes': e.minutes, 'description': e.description}
             for e in entries]
 
 
@@ -1220,53 +1234,66 @@ def submit_timesheet(ts: Timesheet, *, user) -> tuple[Timesheet, dict]:
         raise ProjectError(FORBIDDEN, status_code=403)
     with transaction.atomic():
         ts = Timesheet.objects.select_for_update(of=('self',)).select_related('employee').get(pk=ts.pk)
-        if ts.status not in OPEN_STATUSES:
-            raise ProjectError('This timesheet has already been submitted.' if ts.status != Timesheet.STATUS_REJECTED
-                               else 'This timesheet was rejected and cannot be resubmitted.', status_code=409)
-        resubmission = ts.status == Timesheet.STATUS_RETURNED
-        _check_day(ts.employee, ts.work_date, returned=resubmission)
-        entries = list(ts.entries.select_related('project'))
-        if not entries:
-            raise ProjectError('Add the hours of at least one project before submitting.', 'entries')
-        # Re-check: an assignment or project may have changed since the draft was saved.
-        allowed = {p.pk for p in loggable_projects(ts.employee, ts.work_date)}
-        for e in entries:
-            if e.project_id not in allowed:
-                raise ProjectError(f'{e.project.project_code} no longer accepts your hours for this date. '
-                                   'Remove it and save again.', 'entries')
-            if not e.description.strip():
-                raise ProjectError(f'{e.project.project_code}: describe the work done before submitting.',
-                                   'description')
-        # Freeze the shift and expected hours that apply now.
-        info = day_info(ts.employee, ts.work_date)
-        _apply_snapshot(ts, info)
-        ts.total_minutes = sum(e.minutes for e in entries)
-        ts.additional_minutes = max(ts.total_minutes - ts.expected_minutes, 0)
-        cfg = ProjectSettings.get()
-        if cfg.require_full_hours_to_submit and ts.total_minutes < ts.expected_minutes:
-            raise ProjectError(f'Your company requires the full {_hours(ts.expected_minutes)} hours before '
-                               'submitting.', 'entries')
-        if ts.additional_minutes and not ts.additional_reason.strip():
-            raise ProjectError('Explain the additional hours (more than your expected hours for this day).',
-                               'additional_reason')
-        chk = attendance_check(ts.employee, ts.work_date, info, ts.total_minutes, cfg.discrepancy_tolerance_minutes)
-        if chk['needs_justification'] and not ts.discrepancy_reason.strip():
-            if chk['status'] == ATT_VERIFIED:
-                msg = (f'Your logged project hours exceed your recorded attendance working hours by '
-                       f'{_fmt(chk["discrepancy_minutes"])}. Please provide a justification before submitting.')
-            else:
-                msg = (f'Your attendance for this day is {ATT_LABEL[chk["status"]]}. Please provide a '
-                       'justification before submitting.')
-            raise ProjectError(msg, 'discrepancy_reason')
-        if not chk['needs_justification']:
-            ts.discrepancy_reason = ''
-        ts.attendance_status, ts.attendance_minutes = chk['status'], chk['minutes']
-        ts.discrepancy_minutes, ts.flagged = chk['discrepancy_minutes'], chk['flagged']
-        ts.approver, ts.l2_approver = _approvers_at_submission(ts.employee)
-        ts.approval_level, ts.l1_approved_by, ts.l1_approved_at = 1, None, None
-        ts.status, ts.submitted_at = Timesheet.STATUS_SUBMITTED, timezone.now()
-        ts.actioned_by, ts.actioned_at = None, None
+        entries, resubmission = _prepare_submission(ts)
         ts.save()
+    return ts, _after_submission(ts, entries, resubmission, user)
+
+
+def _prepare_submission(ts: Timesheet):
+    """Every submission check on a locked timesheet, setting the submitted state in memory only
+    (the caller saves). Raises ProjectError and changes nothing in the database when a check fails."""
+    if ts.status not in OPEN_STATUSES:
+        raise ProjectError('This timesheet has already been submitted.' if ts.status != Timesheet.STATUS_REJECTED
+                           else 'This timesheet was rejected and cannot be resubmitted.', status_code=409)
+    resubmission = ts.status == Timesheet.STATUS_RETURNED
+    _check_day(ts.employee, ts.work_date, returned=resubmission)
+    entries = list(ts.entries.select_related('project'))
+    if not entries:
+        raise ProjectError('Add the hours of at least one project before submitting.', 'entries')
+    # Re-check: an assignment or project may have changed since the draft was saved.
+    allowed = {p.pk for p in loggable_projects(ts.employee, ts.work_date)}
+    for e in entries:
+        if e.project_id not in allowed:
+            raise ProjectError(f'{e.project.project_code} no longer accepts your hours for this date. '
+                               'Remove it and save again.', 'entries')
+        if not e.description.strip():
+            label = f'{e.project.project_code} ({e.task})' if e.task else e.project.project_code
+            raise ProjectError(f'{label}: describe the work done before submitting.',
+                               'description')
+    # Freeze the shift and expected hours that apply now.
+    info = day_info(ts.employee, ts.work_date)
+    _apply_snapshot(ts, info)
+    ts.total_minutes = sum(e.minutes for e in entries)
+    ts.additional_minutes = max(ts.total_minutes - ts.expected_minutes, 0)
+    cfg = ProjectSettings.get()
+    if cfg.require_full_hours_to_submit and ts.total_minutes < ts.expected_minutes:
+        raise ProjectError(f'Your company requires the full {_hours(ts.expected_minutes)} hours before '
+                           'submitting.', 'entries')
+    if ts.additional_minutes and not ts.additional_reason.strip():
+        raise ProjectError('Explain the additional hours (more than your expected hours for this day).',
+                           'additional_reason')
+    chk = attendance_check(ts.employee, ts.work_date, info, ts.total_minutes, cfg.discrepancy_tolerance_minutes)
+    if chk['needs_justification'] and not ts.discrepancy_reason.strip():
+        if chk['status'] == ATT_VERIFIED:
+            msg = (f'Your logged project hours exceed your recorded attendance working hours by '
+                   f'{_fmt(chk["discrepancy_minutes"])}. Please provide a justification before submitting.')
+        else:
+            msg = (f'Your attendance for this day is {ATT_LABEL[chk["status"]]}. Please provide a '
+                   'justification before submitting.')
+        raise ProjectError(msg, 'discrepancy_reason')
+    if not chk['needs_justification']:
+        ts.discrepancy_reason = ''
+    ts.attendance_status, ts.attendance_minutes = chk['status'], chk['minutes']
+    ts.discrepancy_minutes, ts.flagged = chk['discrepancy_minutes'], chk['flagged']
+    ts.approver, ts.l2_approver = _approvers_at_submission(ts.employee)
+    ts.approval_level, ts.l1_approved_by, ts.l1_approved_at = 1, None, None
+    ts.status, ts.submitted_at = Timesheet.STATUS_SUBMITTED, timezone.now()
+    ts.actioned_by, ts.actioned_at = None, None
+    return entries, resubmission
+
+
+def _after_submission(ts: Timesheet, entries, resubmission: bool, user) -> dict:
+    """Audit details and the approver notification of a saved submission."""
     snap = _entries_snapshot(entries)
     details = {'employee': ts.employee.employee_id, 'date': str(ts.work_date), 'entries': snap,
                'total_minutes': ts.total_minutes, 'expected_minutes': ts.expected_minutes,
@@ -1285,7 +1312,39 @@ def submit_timesheet(ts: Timesheet, *, user) -> tuple[Timesheet, dict]:
     for u in ([ts.approver] if ts.approver else _hr_approvers(ts.employee)):
         _notify(u, 'Timesheet Resubmitted' if resubmission else 'Timesheet Awaiting Approval', msg,
                 f'timesheet_{verb}', str(ts.pk), user)
-    return ts, {'action': f'timesheet_{verb}', **details}
+    return {'action': f'timesheet_{verb}', **details}
+
+
+def submit_week(employee, day, *, user) -> list[tuple[Timesheet, dict]]:
+    """Submits every draft / returned day (with hours) of the Monday–Sunday week around `day`,
+    all or nothing: each day goes through the same checks as a single-day submit, and if any
+    day fails nothing is saved — the ProjectError carries the per-day problems. Approvers,
+    audit details and notifications are exactly those of a single-day submit, per day."""
+    if employee.pk != user.pk:
+        raise ProjectError(FORBIDDEN, status_code=403)
+    monday = day - datetime.timedelta(days=day.weekday())
+    with transaction.atomic():
+        sheets = list(Timesheet.objects.select_for_update(of=('self',)).select_related('employee')
+                      .filter(employee=employee, status__in=OPEN_STATUSES,
+                              work_date__range=(monday, monday + datetime.timedelta(days=6)),
+                              pk__in=TimesheetEntry.objects.values('timesheet_id'))
+                      .order_by('work_date'))
+        if not sheets:
+            raise ProjectError('Nothing to submit for this week: no draft or returned day with hours.', 'week')
+        prepared, problems = [], []
+        for ts in sheets:
+            try:
+                prepared.append((ts, *_prepare_submission(ts)))
+            except ProjectError as exc:
+                problems.append({'date': ts.work_date.isoformat(), 'message': str(exc), 'field': exc.field})
+        if problems:
+            exc = ProjectError(f'Nothing was submitted. Fix {len(problems)} '
+                               f'day{"s" if len(problems) > 1 else ""} and try again.', 'week')
+            exc.days = problems
+            raise exc
+        for ts, _, _ in prepared:
+            ts.save()
+    return [(ts, _after_submission(ts, entries, resubmission, user)) for ts, entries, resubmission in prepared]
 
 
 DECISIONS = {'approve': Timesheet.STATUS_APPROVED, 'reject': Timesheet.STATUS_REJECTED,
@@ -1366,6 +1425,28 @@ ATT_LABEL = {ATT_VERIFIED: 'verified', ATT_MISSING: 'missing', ATT_INCOMPLETE: '
 def _fmt(minutes: int) -> str:
     h, m = divmod(int(minutes), 60)
     return f'{h}h {m}m' if m else f'{h}h'
+
+
+class TimesheetWeekSubmitView(APIView):
+    """Submit Week: every draft / returned day with hours in the week of `date`, all or nothing."""
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request):
+        try:
+            day = _date(request.data.get('date'), 'date', required=True)
+            done = submit_week(request.user, day, user=request.user)
+        except ProjectError as exc:
+            days = getattr(exc, 'days', None)
+            if days is None:
+                return _bad(exc)
+            return error(str(exc), data={'week': [str(exc)], 'days': days})
+        for ts, details in done:
+            _audit(request, details.pop('action'), ts.pk, details)
+        n = len(done)
+        return success(f'{n} day{"s" if n > 1 else ""} submitted for approval.', {
+            'submitted': [{'id': str(ts.pk), 'date': ts.work_date.isoformat()} for ts, _ in done],
+            'week': _week(request.user, day),
+        })
 
 
 class TimesheetDayView(APIView):

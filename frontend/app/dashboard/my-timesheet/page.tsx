@@ -13,10 +13,14 @@ import {
   ATTENDANCE_LABEL, DAY_TYPE_LABEL, TIMESHEET_STATUS_LABEL, apiError, attendanceBadge, fmtDate, fmtMinutes, parseHours,
   pendingApproverName, previewAttendance, timesheetBadge, timesheetStageLabel, todayIso, type DayView,
 } from "@/lib/projects";
+import {
+  buildRows, newRow, rowEntries, rowsTotal, taskProblems, weekShortfall, weekSubmittable, type TaskRow,
+} from "@/lib/timesheetRows";
+import { useConfirmDialog } from "@/components/ConfirmDialog";
 import { Info, Table, Td, TimesheetList, rowStyle } from "../projects/_components/ProjectUI";
 
 type Tab = "day" | "history" | "approvals";
-interface Row { hours: string; description: string }
+interface WeekProblem { date: string; message: string }
 
 function shiftDate(iso: string, days: number): string {
   const d = new Date(`${iso}T00:00:00`);
@@ -65,20 +69,22 @@ function DayPanel() {
   const [date, setDate] = useState(todayIso());
   const [day, setDay] = useState<DayView | null>(null);
   const [err, setErr] = useState("");
-  const [rows, setRows] = useState<Record<string, Row>>({});
+  const [rows, setRows] = useState<TaskRow[]>([]);
   const [reason, setReason] = useState("");
   const [justification, setJustification] = useState("");
   const [tried, setTried] = useState(false);       // a submit was attempted: show the required-field hints
   const [busy, setBusy] = useState(false);
+  const [weekProblems, setWeekProblems] = useState<WeekProblem[]>([]);
+  const { confirm, dialog } = useConfirmDialog();
 
   const load = useCallback(() => {
     clientApi.get(API.timesheets.day, { params: { date } }).then(r => {
       const d: DayView = r.data.data;
       setDay(d);
       setErr("");
-      const next: Record<string, Row> = {};
-      for (const e of d.timesheet?.entries ?? []) next[e.project] = { hours: String(Number(e.hours)), description: e.description };
-      setRows(next);
+      const entries = d.timesheet?.entries ?? [];
+      const ids = [...d.projects.map(p => p.id), ...entries.map(e => e.project).filter(id => !d.projects.some(p => p.id === id))];
+      setRows(buildRows([...new Set(ids)], entries));
       setReason(d.timesheet?.additional_reason ?? "");
       setJustification(d.timesheet?.discrepancy_reason ?? "");
       setTried(false);
@@ -97,8 +103,10 @@ function DayPanel() {
       .map(e => ({ id: e.project, code: e.project_code, name: e.project_name, open: false })),
   ] : [];
 
-  const invalid = Object.entries(rows).filter(([, r]) => r.hours.trim() && parseHours(r.hours) === null).map(([id]) => id);
-  const total = Object.values(rows).reduce((s, r) => s + (parseHours(r.hours) ?? 0), 0);
+  const invalid = rows.filter(r => r.hours.trim() && parseHours(r.hours) === null).map(r => r.key);
+  const total = rowsTotal(rows);
+  const tasks = taskProblems(rows);
+  const taskIssue = tasks.missing.length > 0 || tasks.duplicate.length > 0;
   const expected = day?.expected_minutes ?? 0;
   const remaining = Math.max(expected - total, 0);
   const additional = Math.max(total - expected, 0);
@@ -106,16 +114,28 @@ function DayPanel() {
   // Live preview of the attendance cross-check; the backend re-checks everything on submit.
   const att = editable ? (day?.attendance ?? null) : null;
   const check = day ? previewAttendance(att, day.day_type, total) : { discrepancy: 0, overTolerance: false, needsJustification: false };
-  const missingDesc = Object.entries(rows).filter(([, r]) => r.hours.trim() && !r.description.trim()).map(([id]) => id);
+  const missingDesc = rows.filter(r => r.hours.trim() && !r.description.trim()).map(r => r.key);
   const attStatus = att ? att.status : (ts?.attendance_status || "");
   const attMinutes = att ? att.minutes : (ts?.attendance_minutes ?? null);
   const discrepancy = att ? check.discrepancy : (ts?.discrepancy_minutes ?? 0);
 
-  const setRow = (id: string, patch: Partial<Row>) =>
-    setRows({ ...rows, [id]: { hours: rows[id]?.hours ?? "", description: rows[id]?.description ?? "", ...patch } });
+  const setRow = (key: string, patch: Partial<TaskRow>) =>
+    setRows(rows.map(r => (r.key === key ? { ...r, ...patch } : r)));
+  // A new task row goes right after the project's last row.
+  const addTask = (project: string) => {
+    const last = rows.map(r => r.project).lastIndexOf(project);
+    setRows([...rows.slice(0, last + 1), newRow(project), ...rows.slice(last + 1)]);
+  };
+  const removeRow = (key: string) => setRows(rows.filter(r => r.key !== key));
 
   async function save(submit: boolean) {
     if (!day) return;
+    if (taskIssue) {
+      setTried(true);
+      showToast(tasks.duplicate.length ? "A project has the same task twice. Use different task names."
+        : "This project is listed more than once: name the task of each row.", "error");
+      return;
+    }
     if (submit) {
       setTried(true);
       if (missingDesc.length) { showToast("Describe the work done for every project with hours.", "error"); return; }
@@ -125,8 +145,7 @@ function DayPanel() {
     }
     setBusy(true);
     try {
-      const entries = Object.entries(rows).filter(([, r]) => r.hours.trim())
-        .map(([project, r]) => ({ project, hours: r.hours.trim(), description: r.description.trim() }));
+      const entries = rowEntries(rows);
       const r = await clientApi.put(API.timesheets.day, { date: day.date, entries, additional_reason: reason.trim(),
                                                           discrepancy_reason: justification.trim() });
       if (submit) {
@@ -144,8 +163,54 @@ function DayPanel() {
     }
   }
 
+  const weekShort = day ? weekShortfall(day.week) : 0;
+  const weekDays = day ? weekSubmittable(day.week.days) : [];
+  const dayHasHours = editable && rowEntries(rows).length > 0;
+  const canSubmitWeek = !!day && (weekDays.length > 0 || dayHasHours);
+
+  function submitWeek() {
+    if (!day) return;
+    if (dayHasHours && (taskIssue || invalid.length > 0 || tooMuch)) {
+      setTried(true);
+      showToast("Fix this day's rows first, then submit the week.", "error");
+      return;
+    }
+    const n = new Set([...weekDays, ...(dayHasHours ? [day.date] : [])]).size;
+    confirm({
+      title: "Submit this week?",
+      confirmLabel: "Submit week",
+      message: (
+        <>
+          <div>All draft and returned days with hours this week ({n} day{n === 1 ? "" : "s"}) go to approval together.
+            If any day has a problem, none is submitted.</div>
+          <div style={{ marginTop: 8 }}>Week: <b>{fmtMinutes(day.week.logged_minutes)}</b> logged of {fmtMinutes(day.week.expected_minutes)} expected.</div>
+          {weekShort > 0 && <div className="alert alert-warn" style={{ marginTop: 8 }}>
+            {fmtMinutes(weekShort)} below the expected hours for this week. You can still submit.</div>}
+        </>
+      ),
+      action: async () => {
+        setWeekProblems([]);
+        try {
+          if (dayHasHours) {
+            await clientApi.put(API.timesheets.day, { date: day.date, entries: rowEntries(rows), additional_reason: reason.trim(),
+                                                      discrepancy_reason: justification.trim() });
+          }
+          const r = await clientApi.post(API.timesheets.weekSubmit, { date: day.date });
+          showToast(r.data?.message ?? "Week submitted for approval.", "success");
+        } catch (e) {
+          const days = (e as { response?: { data?: { data?: { days?: WeekProblem[] } } } })?.response?.data?.data?.days;
+          if (days?.length) setWeekProblems(days);
+          showToast(apiError(e, "Could not submit the week."), "error");
+        } finally {
+          load();
+        }
+      },
+    });
+  }
+
   return (
     <div>
+      {dialog}
       <div className="card card-body mb-16">
         <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
           <button className="btn btn-ghost btn-sm" onClick={() => setDate(shiftDate(date, -1))} aria-label="Previous day"><i className="ti ti-chevron-left" /></button>
@@ -232,23 +297,47 @@ function DayPanel() {
               )}
             </div>
           )}
-          {projectRows.length > 0 && <Table head={["Project", "Hours", "Work description *"]}>
-            {projectRows.map(p => (
-              <tr key={p.id} style={rowStyle}>
-                <Td><b>{p.code}</b> {p.name}
-                  {!p.open && <div className="text-[11px]" style={{ color: "var(--error)" }}>No longer open for this date — clear it to save.</div>}</Td>
-                <Td style={{ width: 130 }}>
-                  <input className="field-input" placeholder="e.g. 2.5 or 2:30" value={rows[p.id]?.hours ?? ""} disabled={!editable}
-                         onChange={e => setRow(p.id, { hours: e.target.value })} aria-label={`Hours for ${p.code}`}
-                         style={invalid.includes(p.id) ? { borderColor: "var(--error)" } : undefined} />
-                </Td>
-                <Td><input className="field-input" maxLength={1000} value={rows[p.id]?.description ?? ""} disabled={!editable}
-                           placeholder="What did you work on?" onChange={e => setRow(p.id, { description: e.target.value })}
-                           aria-label={`Description for ${p.code}`}
-                           style={tried && missingDesc.includes(p.id) ? { borderColor: "var(--error)" } : undefined} />
-                  {tried && missingDesc.includes(p.id) && <div className="text-[11px]" style={{ color: "var(--error)", marginTop: 2 }}>Describe the work done.</div>}</Td>
-              </tr>
-            ))}
+          {projectRows.length > 0 && <Table head={["Project", "Task", "Hours", "Work description *", ""]}>
+            {projectRows.flatMap(p => {
+              const mine = rows.filter(r => r.project === p.id);
+              return mine.map((r, i) => {
+                const taskBad = tasks.missing.includes(r.key) || tasks.duplicate.includes(r.key);
+                return (
+                  <tr key={r.key} style={rowStyle}>
+                    <Td>{i === 0 ? <><b>{p.code}</b> {p.name}</> : <span className="text-[12px] text-[var(--on-variant)]">{p.code}</span>}
+                      {i === 0 && !p.open && <div className="text-[11px]" style={{ color: "var(--error)" }}>No longer open for this date — clear it to save.</div>}
+                      {editable && p.open && i === mine.length - 1 && (
+                        <div><button className="btn btn-ghost btn-sm" style={{ padding: "2px 6px", marginTop: 2 }} onClick={() => addTask(p.id)}>
+                          <i className="ti ti-plus" /> Add task</button></div>
+                      )}</Td>
+                    <Td style={{ width: 190 }}>
+                      <input className="field-input" maxLength={150} value={r.task} disabled={!editable}
+                             placeholder={mine.length > 1 ? "Task name *" : "Task (optional)"}
+                             onChange={e => setRow(r.key, { task: e.target.value })} aria-label={`Task for ${p.code}`}
+                             style={taskBad ? { borderColor: "var(--error)" } : undefined} />
+                      {taskBad && <div className="text-[11px]" style={{ color: "var(--error)", marginTop: 2 }}>
+                        {tasks.duplicate.includes(r.key) ? "Same task twice." : "Name the task."}</div>}
+                    </Td>
+                    <Td style={{ width: 130 }}>
+                      <input className="field-input" placeholder="e.g. 2.5 or 2:30" value={r.hours} disabled={!editable}
+                             onChange={e => setRow(r.key, { hours: e.target.value })} aria-label={`Hours for ${p.code}`}
+                             style={invalid.includes(r.key) ? { borderColor: "var(--error)" } : undefined} />
+                    </Td>
+                    <Td><input className="field-input" maxLength={1000} value={r.description} disabled={!editable}
+                               placeholder="What did you work on?" onChange={e => setRow(r.key, { description: e.target.value })}
+                               aria-label={`Description for ${p.code}`}
+                               style={tried && missingDesc.includes(r.key) ? { borderColor: "var(--error)" } : undefined} />
+                      {tried && missingDesc.includes(r.key) && <div className="text-[11px]" style={{ color: "var(--error)", marginTop: 2 }}>Describe the work done.</div>}</Td>
+                    <Td style={{ width: 40 }}>
+                      {editable && mine.length > 1 && (
+                        <button className="btn btn-ghost btn-sm" style={{ color: "var(--error)" }} onClick={() => removeRow(r.key)}
+                                aria-label={`Remove task row of ${p.code}`}><i className="ti ti-trash" /></button>
+                      )}
+                    </Td>
+                  </tr>
+                );
+              });
+            })}
           </Table>}
           {invalid.length > 0 && <div className="text-[12px]" style={{ color: "var(--error)", marginTop: 6 }}>Enter hours like 2.5 or 2:30 (more than 0, whole minutes).</div>}
           {tooMuch && <div className="text-[12px]" style={{ color: "var(--error)", marginTop: 6 }}>A day has at most 24 hours.</div>}
@@ -296,9 +385,9 @@ function DayPanel() {
           )}
           {editable && projectRows.length > 0 && (
             <div style={{ display: "flex", gap: 8, justifyContent: "flex-end", marginTop: 14 }}>
-              <button className="btn btn-ghost" disabled={busy || invalid.length > 0 || tooMuch} onClick={() => save(false)}>Save draft</button>
+              <button className="btn btn-ghost" disabled={busy || invalid.length > 0 || tooMuch || taskIssue} onClick={() => save(false)}>Save draft</button>
               <button className="btn btn-filled" onClick={() => save(true)}
-                      disabled={busy || invalid.length > 0 || tooMuch || total <= 0 || (additional > 0 && !reason.trim())
+                      disabled={busy || invalid.length > 0 || tooMuch || taskIssue || total <= 0 || (additional > 0 && !reason.trim())
                                 || (day.require_full_hours_to_submit && remaining > 0)}>
                 {busy ? "Saving…" : ts?.status === "returned" ? "Resubmit" : "Submit"}
               </button>
@@ -329,10 +418,32 @@ function DayPanel() {
               </button>
             ))}
           </div>
-          <div className="text-[12px] text-[var(--on-variant)]" style={{ marginTop: 8 }}>
-            Week: {fmtMinutes(day.week.logged_minutes)} logged of {fmtMinutes(day.week.expected_minutes)} expected
-            {day.week.additional_minutes > 0 && <> · {fmtMinutes(day.week.additional_minutes)} additional</>}
+          <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap", marginTop: 8 }}>
+            <div className="text-[12px] text-[var(--on-variant)]" style={{ flex: 1 }}>
+              Week: {fmtMinutes(day.week.logged_minutes)} logged of {fmtMinutes(day.week.expected_minutes)} expected
+              {day.week.additional_minutes > 0 && <> · {fmtMinutes(day.week.additional_minutes)} additional</>}
+            </div>
+            <button className="btn btn-filled btn-sm" onClick={submitWeek} disabled={busy || !canSubmitWeek}
+                    title="Submit every draft and returned day of this week">
+              <i className="ti ti-send" /> Submit week
+            </button>
           </div>
+          {weekShort > 0 && (
+            <div className="alert alert-warn" style={{ marginTop: 8 }}>
+              {fmtMinutes(weekShort)} below the expected hours for this week ({fmtMinutes(day.week.logged_minutes)} of {fmtMinutes(day.week.expected_minutes)}).
+              This is a reminder only — you can still save and submit.
+            </div>
+          )}
+          {weekProblems.length > 0 && (
+            <div className="alert alert-error" style={{ marginTop: 8 }}>
+              <b>Nothing was submitted.</b> Fix these days and try again:
+              {weekProblems.map(p => (
+                <div key={p.date} style={{ marginTop: 4 }}>
+                  <button className="btn btn-ghost btn-sm" style={{ padding: "0 4px" }} onClick={() => setDate(p.date)}>{fmtDate(p.date)}</button> {p.message}
+                </div>
+              ))}
+            </div>
+          )}
         </div>
       )}
     </div>

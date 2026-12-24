@@ -206,10 +206,11 @@ export function TimesheetDetailModal({ id, onClose, onChanged }: { id: string; o
               {" · "}discrepancy {fmtMinutes(now.discrepancy_minutes)} (was {fmtMinutes(t.discrepancy_minutes)}).
             </div>
           )}
-          <Table head={["Project", "Hours", "Work description"]} empty={t.entries.length ? false : "No hours entered."}>
+          <Table head={["Project", "Task", "Hours", "Work description"]} empty={t.entries.length ? false : "No hours entered."}>
             {t.entries.map(e => (
               <tr key={e.id} style={rowStyle}>
                 <Td><b>{e.project_code}</b> {e.project_name}</Td>
+                <Td>{e.task || "—"}</Td>
                 <Td>{fmtMinutes(e.minutes)}</Td>
                 <Td>{e.description || "—"}</Td>
               </tr>
@@ -256,8 +257,8 @@ export function TimesheetDetailModal({ id, onClose, onChanged }: { id: string; o
   );
 }
 
-const entriesText = (rows?: { project: string; minutes: number }[]) =>
-  (rows ?? []).map(e => `${e.project} ${fmtMinutes(e.minutes)}`).join(", ");
+const entriesText = (rows?: { project: string; task?: string; minutes: number }[]) =>
+  (rows ?? []).map(e => `${e.project}${e.task ? ` (${e.task})` : ""} ${fmtMinutes(e.minutes)}`).join(", ");
 
 /** Audit trail of one timesheet (read from the existing audit log). */
 function HistoryList({ rows }: { rows: HistoryEntry[] }) {
