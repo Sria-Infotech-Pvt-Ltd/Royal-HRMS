@@ -3,6 +3,7 @@
 // Settings -> Smart Geo Rules: every rule, grouped (Push reminders first). Edit, then Save a group: a confirmation lists old -> new and
 // only the changed rules are sent. The server checks permission and every value; its message is shown in the group it belongs to.
 import { useState } from "react";
+import { useToast } from "@/components/ToastProvider";
 import { useT } from "@/hooks/useI18n";
 import { useSmartGeoRules } from "@/hooks/useSmartGeoRules";
 import { buildChanges, currentEditorValue, displayValue, groupRules, isRealChange } from "@/lib/smartGeoRules";
@@ -16,6 +17,7 @@ const PUSH_GROUP = "Push reminders";
 
 export default function SmartGeoRulesScreen() {
   const t = useT();
+  const { showToast } = useToast();
   const { rules, loading, error, status, pushStatus, isSaving, save } = useSmartGeoRules();
   const [drafts, setDrafts] = useState<Record<string, SmartGeoRuleDraft>>({});
   const [problems, setProblems] = useState<Record<string, string>>({});
@@ -54,6 +56,7 @@ export default function SmartGeoRulesScreen() {
     if (!changes) return;
     const result = await save(changes);
     if (result.isSaved) {
+      showToast(t("Settings saved."), "success");
       setDrafts(current => { const rest = { ...current }; for (const rule of confirming.rules) delete rest[rule.name]; return rest; });
       setProblems(current => ({ ...current, [confirming.group]: "" }));
     } else {
