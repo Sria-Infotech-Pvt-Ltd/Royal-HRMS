@@ -1620,7 +1620,16 @@ class ApprovalWorkflowRule(models.Model):
         (WORKFLOW_WFH,                   'Work From Home Request'),
     ]
 
-    workflow_type    = models.CharField(max_length=25, choices=WORKFLOW_CHOICES, unique=True)
+    workflow_type    = models.CharField(max_length=25, choices=WORKFLOW_CHOICES)
+    # Empty = the company default. A branch rule replaces it for the employees of
+    # that branch (services_approval.effective_rule); one rule per workflow per branch.
+    branch           = models.ForeignKey(
+                           'branch.Branch',
+                           on_delete=models.CASCADE,
+                           null=True,
+                           blank=True,
+                           related_name='approval_workflow_rules',
+                       )
     l1_approver_role = models.ForeignKey(
                            'Role',
                            on_delete=models.SET_NULL,
@@ -1635,6 +1644,22 @@ class ApprovalWorkflowRule(models.Model):
                            blank=True,
                            related_name='rules_as_l2',
                        )
+    # Optional specific person holding the level's role. Empty, inactive or
+    # separated = the role-based routing (services_approval.resolve_approver).
+    l1_approver_user = models.ForeignKey(
+                           User,
+                           on_delete=models.SET_NULL,
+                           null=True,
+                           blank=True,
+                           related_name='rules_as_l1_user',
+                       )
+    l2_approver_user = models.ForeignKey(
+                           User,
+                           on_delete=models.SET_NULL,
+                           null=True,
+                           blank=True,
+                           related_name='rules_as_l2_user',
+                       )
     updated_at = models.DateTimeField(auto_now=True)
     updated_by = models.ForeignKey(
                      User,
@@ -1646,6 +1671,11 @@ class ApprovalWorkflowRule(models.Model):
 
     class Meta:
         db_table = 'hrms_approval_workflow_rules'
+        constraints = [
+            models.UniqueConstraint(fields=['workflow_type', 'branch'], name='uniq_approval_rule_workflow_branch'),
+            models.UniqueConstraint(fields=['workflow_type'], condition=models.Q(branch__isnull=True),
+                                    name='uniq_approval_rule_workflow_default'),
+        ]
 
     def __str__(self) -> str:
         l1_name = self.l1_approver_role.display_name if self.l1_approver_role else 'None'

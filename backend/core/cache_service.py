@@ -389,34 +389,40 @@ class WeeklyOffCacheService:
 # ── Approval Workflow ─────────────────────────────────────────────────────────
 
 class ApprovalWorkflowCacheService:
+    """One ApprovalWorkflowRule per (workflow, branch); branch None = the company
+    default. A branch without its own rule is cached as a miss (_NO_RULE) so the
+    routing lookup does not query on every request."""
+    _NO_RULE = '__none__'
+
     @staticmethod
-    def _key(workflow_type: str) -> str:
-        return f'approval_workflow:{workflow_type}'
+    def _key(workflow_type: str, branch_id=None) -> str:
+        if branch_id is None:
+            return f'approval_workflow:{workflow_type}'
+        return f'approval_workflow:{workflow_type}:b{branch_id}'
 
     @classmethod
-    def get_rule(cls, workflow_type: str):
-        key = cls._key(workflow_type)
+    def get_rule(cls, workflow_type: str, branch_id=None):
+        key = cls._key(workflow_type, branch_id)
         try:
             cached = cache.get(key)
             if cached is not None:
-                return cached
+                return None if cached == cls._NO_RULE else cached
         except Exception:
             logger.warning('Cache read failed for %s', key)
         from apps.accounts.models import ApprovalWorkflowRule
         rule = ApprovalWorkflowRule.objects.select_related(
-            'l1_approver_role', 'l2_approver_role'
-        ).filter(workflow_type=workflow_type).first()
-        if rule is not None:
-            try:
-                cache.set(key, rule, CacheTTL.APPROVAL_WORKFLOW)
-            except Exception:
-                logger.warning('Cache write failed for %s', key)
+            'l1_approver_role', 'l2_approver_role', 'l1_approver_user', 'l2_approver_user',
+        ).filter(workflow_type=workflow_type, branch_id=branch_id).first()
+        try:
+            cache.set(key, rule if rule is not None else cls._NO_RULE, CacheTTL.APPROVAL_WORKFLOW)
+        except Exception:
+            logger.warning('Cache write failed for %s', key)
         return rule
 
     @classmethod
-    def invalidate(cls, workflow_type: str) -> None:
+    def invalidate(cls, workflow_type: str, branch_id=None) -> None:
         try:
-            cache.delete(cls._key(workflow_type))
+            cache.delete(cls._key(workflow_type, branch_id))
         except Exception:
             logger.warning('Cache delete failed for approval_workflow:%s', workflow_type)
 

@@ -175,6 +175,8 @@ export const API = {
     emailTemplates: "/settings/email-templates/",
     resolveTemplateContext: "/settings/email-templates/resolve-context/",
     approvalRules: "/settings/approval-rules/",
+    approvalRuleOptions: "/settings/approval-rules/options/",
+    approvalRuleApprovers: "/settings/approval-rules/approvers/",
     assessmentConfig: "/assessments/settings/",
     onboardingFields: {
       list: "/settings/onboarding-fields/",

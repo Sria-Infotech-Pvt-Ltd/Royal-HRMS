@@ -7102,7 +7102,7 @@ _WORKFLOW_ORDER = [
 def _ensure_default_rules():
     """Create default rules for any workflow types that don't have one yet.
     Never overwrites existing rules — safe to call on every request."""
-    existing = set(ApprovalWorkflowRule.objects.values_list('workflow_type', flat=True))
+    existing = set(ApprovalWorkflowRule.objects.filter(branch__isnull=True).values_list('workflow_type', flat=True))
     missing  = [wf for wf in _WORKFLOW_ORDER if wf not in existing]
     if not missing:
         return
@@ -7122,7 +7122,8 @@ def _ensure_default_rules():
         # copy of its Leave rule) gets the same copy, so WFH routes the way the
         # company already routes leave. Only ever creates a missing rule —
         # an existing one is never changed.
-        leave = (ApprovalWorkflowRule.objects.filter(workflow_type=ApprovalWorkflowRule.WORKFLOW_LEAVE).first()
+        leave = (ApprovalWorkflowRule.objects.filter(workflow_type=ApprovalWorkflowRule.WORKFLOW_LEAVE,
+                                                     branch__isnull=True).first()
                  or next((r for r in rules if r.workflow_type == ApprovalWorkflowRule.WORKFLOW_LEAVE), None))
         rules.append(ApprovalWorkflowRule(
             workflow_type=ApprovalWorkflowRule.WORKFLOW_WFH,
@@ -7132,7 +7133,13 @@ def _ensure_default_rules():
     ApprovalWorkflowRule.objects.bulk_create(rules)
 
 
-def _serialize_rule(rule: ApprovalWorkflowRule) -> dict:
+def _serialize_rule(rule: ApprovalWorkflowRule, *, inherited: bool = False, can_edit: bool = True) -> dict:
+    """inherited: a branch was asked for and it has no rule of its own, so the
+    company default (this rule) applies to its employees."""
+    def _person(user):
+        return (str(user.pk), user.full_name) if user is not None else (None, '')
+    l1_user_id, l1_user_name = _person(rule.l1_approver_user)
+    l2_user_id, l2_user_name = _person(rule.l2_approver_user)
     return {
         'workflow_type':      rule.workflow_type,
         'workflow_label':     rule.get_workflow_type_display(),
@@ -7140,44 +7147,203 @@ def _serialize_rule(rule: ApprovalWorkflowRule) -> dict:
         'l1_approver_label':  rule.l1_approver_role.display_name if rule.l1_approver_role else '',
         'l2_approver_role':   rule.l2_approver_role_id,
         'l2_approver_label':  rule.l2_approver_role.display_name if rule.l2_approver_role else '',
+        'l1_approver_user':      l1_user_id,
+        'l1_approver_user_name': l1_user_name,
+        'l2_approver_user':      l2_user_id,
+        'l2_approver_user_name': l2_user_name,
+        'branch':             None if inherited else rule.branch_id,
+        'inherited':          inherited,
+        'can_edit':           can_edit,
     }
 
 
+def _rule_scope(user):
+    """(manages_all, own_branch). Whoever holds settings.edit company-wide manages
+    the company default and every branch; a Branch Admin (has_perm answers False
+    for settings.edit) manages only the rules of their own branch."""
+    if _has_perm(user, 'settings.edit'):
+        return True, None
+    from apps.accounts.services_approval import employee_branch
+    return False, employee_branch(user)
+
+
+def _scoped_branch(request, raw):
+    """(branch, error_response) for a ?branch / body branch value. None = company default."""
+    if raw in (None, '', 'null', 'default'):
+        return None, None
+    from apps.branch.models import Branch
+    try:
+        branch = Branch.objects.get(pk=int(raw))
+    except (Branch.DoesNotExist, TypeError, ValueError):
+        return None, error('Branch not found.', http_status=status.HTTP_404_NOT_FOUND)
+    manages_all, own = _rule_scope(request.user)
+    if not manages_all and (own is None or own.pk != branch.pk):
+        return None, error('You can only manage the approval rules of your own branch.',
+                           http_status=status.HTTP_403_FORBIDDEN)
+    return branch, None
+
+
+_RULE_RELATED = ('l1_approver_role', 'l2_approver_role', 'l1_approver_user', 'l2_approver_user')
+
+
+def _rule_approver_problem(user, role, branch) -> str | None:
+    """A rule's selected employee must be active, not separated, hold the level's
+    role and — on a branch rule — belong to that branch or to no branch."""
+    from apps.hrms.services_separation import is_eligible_approver
+    if not is_eligible_approver(user):
+        return 'The selected employee is inactive or separated.'
+    if role is None or user.role_id != role.pk:
+        return f'The selected employee does not hold the role "{role.display_name if role else "-"}".'
+    user_branch = (user.branch or '').strip().lower()
+    if branch is not None and user_branch and user_branch != branch.branch_name.strip().lower():
+        return 'The selected employee belongs to another branch.'
+    return None
+
+
 class ApprovalWorkflowRuleView(APIView):
-    """GET all global workflow rules; PATCH a single rule."""
+    """GET the rules (company default, or ?branch=<id>: that branch's rules with the
+    company default shown for workflows it does not set); PATCH one rule (body
+    branch: empty = company default); DELETE ?workflow_type&branch: remove a
+    branch rule so the company default applies again."""
     permission_classes = [IsAuthenticated, CanManageRoles]
 
     def get(self, request):
         _ensure_default_rules()
-        from core.cache_service import ApprovalWorkflowCacheService
-        data = [
-            _serialize_rule(rule)
-            for wf in _WORKFLOW_ORDER
-            if (rule := ApprovalWorkflowCacheService.get_rule(wf)) is not None
-        ]
+        branch, err = _scoped_branch(request, request.query_params.get('branch'))
+        if err:
+            return err
+        manages_all, _own = _rule_scope(request.user)
+        defaults = {r.workflow_type: r for r in ApprovalWorkflowRule.objects.select_related(*_RULE_RELATED)
+                    .filter(branch__isnull=True)}
+        own_rules = ({r.workflow_type: r for r in ApprovalWorkflowRule.objects.select_related(*_RULE_RELATED)
+                      .filter(branch=branch)} if branch is not None else {})
+        can_edit = manages_all or branch is not None
+        data = []
+        for wf in _WORKFLOW_ORDER:
+            if wf in own_rules:
+                data.append(_serialize_rule(own_rules[wf], can_edit=can_edit))
+            elif wf in defaults:
+                data.append(_serialize_rule(defaults[wf], inherited=branch is not None, can_edit=can_edit))
         return success('Approval rules retrieved.', data=data)
 
     def patch(self, request):
         serializer = ApprovalWorkflowRuleUpdateSerializer(data=request.data)
         if not serializer.is_valid():
             return error(first_error(serializer.errors))
-
         data = serializer.validated_data
-        _ensure_default_rules()
+        branch, err = _scoped_branch(request, request.data.get('branch'))
+        if err:
+            return err
+        manages_all, _own = _rule_scope(request.user)
+        if branch is None and not manages_all:
+            return error('The company default rules are read-only for a Branch Admin.',
+                         http_status=status.HTTP_403_FORBIDDEN)
 
-        rule = ApprovalWorkflowRule.objects.select_related(
-            'l1_approver_role', 'l2_approver_role'
-        ).get(workflow_type=data['workflow_type'])
-        rule.l1_approver_role = data['l1_approver_role']
-        rule.l2_approver_role = data.get('l2_approver_role') or None
+        l1_role, l2_role = data['l1_approver_role'], data.get('l2_approver_role') or None
+        people = {}
+        for level, role in ((1, l1_role), (2, l2_role)):
+            raw = request.data.get(f'l{level}_approver_user') or None
+            if raw is None:
+                people[level] = None
+                continue
+            if role is None:
+                return error(f'Select an L{level} role before selecting an L{level} employee.')
+            user = User.objects.select_related('role').filter(pk=raw).first() if _is_uuid(raw) else None
+            if user is None:
+                return error(f'L{level} employee not found.')
+            problem = _rule_approver_problem(user, role, branch)
+            if problem:
+                return error(f'L{level}: {problem}')
+            people[level] = user
+
+        _ensure_default_rules()
+        rule, _created = ApprovalWorkflowRule.objects.get_or_create(workflow_type=data['workflow_type'], branch=branch)
+        rule.l1_approver_role = l1_role
+        rule.l2_approver_role = l2_role
+        rule.l1_approver_user = people[1]
+        rule.l2_approver_user = people[2]
         rule.updated_by       = request.user
-        rule.save(update_fields=['l1_approver_role', 'l2_approver_role', 'updated_by', 'updated_at'])
+        rule.save(update_fields=['l1_approver_role', 'l2_approver_role', 'l1_approver_user',
+                                 'l2_approver_user', 'updated_by', 'updated_at'])
 
         from core.cache_service import ApprovalWorkflowCacheService
-        ApprovalWorkflowCacheService.invalidate(data['workflow_type'])
+        ApprovalWorkflowCacheService.invalidate(data['workflow_type'], branch.pk if branch else None)
 
-        logger.info('Approval rule for %s updated by %s', data['workflow_type'], request.user.email)
+        logger.info('Approval rule for %s (%s) updated by %s', data['workflow_type'],
+                    f'branch {branch.pk}' if branch else 'company default', request.user.email)
+        rule = ApprovalWorkflowRule.objects.select_related(*_RULE_RELATED).get(pk=rule.pk)
         return success('Approval rule updated.', data=_serialize_rule(rule))
+
+    def delete(self, request):
+        workflow_type = request.query_params.get('workflow_type')
+        if workflow_type not in _WORKFLOW_ORDER:
+            return error('Invalid workflow_type.')
+        branch, err = _scoped_branch(request, request.query_params.get('branch'))
+        if err:
+            return err
+        if branch is None:
+            return error('Only a branch rule can be reset; the company default stays.')
+        ApprovalWorkflowRule.objects.filter(workflow_type=workflow_type, branch=branch).delete()
+        from core.cache_service import ApprovalWorkflowCacheService
+        ApprovalWorkflowCacheService.invalidate(workflow_type, branch.pk)
+        logger.info('Approval rule for %s (branch %s) reset to company default by %s',
+                    workflow_type, branch.pk, request.user.email)
+        return success('Branch rule removed. The company default applies again.')
+
+
+def _is_uuid(value) -> bool:
+    import uuid
+    try:
+        uuid.UUID(str(value))
+        return True
+    except (TypeError, ValueError):
+        return False
+
+
+class ApprovalRuleOptionsView(APIView):
+    """The branches the user may open on Approval Rules, and whether they manage
+    the company default."""
+    permission_classes = [IsAuthenticated, CanManageRoles]
+
+    def get(self, request):
+        manages_all, own = _rule_scope(request.user)
+        if manages_all:
+            from apps.branch.models import Branch
+            branches = list(Branch.objects.order_by('branch_name'))
+        else:
+            branches = [own] if own is not None else []
+        return success('Approval rule options retrieved.', data={
+            'manages_default': manages_all,
+            'branches': [{'id': b.pk, 'name': b.branch_name, 'code': b.branch_code} for b in branches],
+        })
+
+
+class ApprovalRuleApproversView(APIView):
+    """Active, non-separated employees holding ?role=<id> — for ?branch=<id>, those
+    of that branch plus those with no branch (the people a branch rule may name)."""
+    permission_classes = [IsAuthenticated, CanManageRoles]
+
+    def get(self, request):
+        try:
+            role_id = int(request.query_params.get('role'))
+        except (TypeError, ValueError):
+            return error('role is required.')
+        branch, err = _scoped_branch(request, request.query_params.get('branch'))
+        if err:
+            return err
+        manages_all, _own = _rule_scope(request.user)
+        if branch is None and not manages_all:
+            return error('Select your branch.', http_status=status.HTTP_403_FORBIDDEN)
+        from django.db.models import Q
+        from apps.hrms.services_separation import is_eligible_approver
+        qs = User.objects.filter(is_active=True, role_id=role_id).select_related('role')
+        if branch is not None:
+            qs = qs.filter(Q(branch__iexact=branch.branch_name) | Q(branch='') | Q(branch__isnull=True))
+        people = [u for u in qs.order_by('full_name', 'pk') if is_eligible_approver(u)]
+        return success('Approvers retrieved.', data=[
+            {'id': str(u.pk), 'name': u.full_name, 'employee_id': u.employee_id or '', 'branch': u.branch or ''}
+            for u in people
+        ])
 
 
 # ─── Employee Approval Matrix ─────────────────────────────────────────────────
@@ -7216,12 +7382,24 @@ def _rule_approve_perm(rule: ApprovalWorkflowRule) -> str:
     return 'wfh.approve' if rule.workflow_type == ApprovalWorkflowRule.WORKFLOW_WFH else 'leave.approve'
 
 
+def _selected_approver(user_id, employee):
+    from apps.accounts.services_approval import selected_approver
+    return selected_approver(user_id, employee)
+
+
+def _effective_rules(employee) -> dict:
+    """{workflow: the rule that routes this employee's requests} (branch rule, else default)."""
+    from apps.accounts.services_approval import effective_rule
+    return {wf: r for wf in _WORKFLOW_ORDER if (r := effective_rule(employee, wf)) is not None}
+
+
 def _build_matrix_row(rule: ApprovalWorkflowRule, override, employee=None) -> dict:
     # Per-employee override takes priority; otherwise resolve from employee's FK fields
     if override and override.l1_override:
         l1_id, l1_name, l1_is_override = str(override.l1_override.id), override.l1_override.full_name, True
     else:
-        l1_user = _resolve_rule_approver(rule.l1_approver_role, employee, _rule_approve_perm(rule)) if employee else None
+        l1_user = ((_selected_approver(rule.l1_approver_user_id, employee) if rule.l1_approver_role else None)
+                   or _resolve_rule_approver(rule.l1_approver_role, employee, _rule_approve_perm(rule))) if employee else None
         l1_id   = str(l1_user.id) if l1_user else None
         l1_name = l1_user.full_name if l1_user else None
         l1_is_override = False
@@ -7229,7 +7407,8 @@ def _build_matrix_row(rule: ApprovalWorkflowRule, override, employee=None) -> di
     if override and override.l2_override:
         l2_id, l2_name, l2_is_override = str(override.l2_override.id), override.l2_override.full_name, True
     else:
-        l2_user = _resolve_rule_approver(rule.l2_approver_role, employee, _rule_approve_perm(rule)) if employee else None
+        l2_user = ((_selected_approver(rule.l2_approver_user_id, employee) if rule.l2_approver_role else None)
+                   or _resolve_rule_approver(rule.l2_approver_role, employee, _rule_approve_perm(rule))) if employee else None
         l2_id   = str(l2_user.id) if l2_user else None
         l2_name = l2_user.full_name if l2_user else None
         l2_is_override = False
@@ -7290,10 +7469,7 @@ class EmployeeApprovalMatrixView(APIView):
             return error('Employee not found.', http_status=status.HTTP_404_NOT_FOUND)
 
         _ensure_default_rules()
-        rules = {
-            r.workflow_type: r
-            for r in ApprovalWorkflowRule.objects.select_related('l1_approver_role', 'l2_approver_role')
-        }
+        rules = _effective_rules(employee)
         overrides = {
             o.workflow_type: o
             for o in EmployeeApprovalOverride.objects
@@ -7350,7 +7526,7 @@ class EmployeeApprovalMatrixView(APIView):
         override.save(update_fields=['l1_override', 'l2_override', 'updated_by', 'updated_at'])
 
         _ensure_default_rules()
-        rule = ApprovalWorkflowRule.objects.get(workflow_type=workflow_type)
+        rule = _effective_rules(employee).get(workflow_type)
         override.refresh_from_db()
         return success('Approval matrix updated.', data=_build_matrix_row(rule, override, employee))
 
@@ -7383,7 +7559,7 @@ class EmployeeApprovalMatrixView(APIView):
         ).delete()
 
         _ensure_default_rules()
-        rule = ApprovalWorkflowRule.objects.get(workflow_type=workflow_type)
+        rule = _effective_rules(employee).get(workflow_type)
         return success(
             f'Override for "{workflow_type}" cleared. Global default is now active.',
             data=_build_matrix_row(rule, None, employee),

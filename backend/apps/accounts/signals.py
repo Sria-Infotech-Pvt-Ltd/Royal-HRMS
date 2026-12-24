@@ -23,7 +23,7 @@ def on_designation_change(sender, instance, **kwargs):
 @receiver(post_delete, sender='accounts.ApprovalWorkflowRule')
 def on_approval_workflow_rule_change(sender, instance, **kwargs):
     from core.cache_service import ApprovalWorkflowCacheService
-    ApprovalWorkflowCacheService.invalidate(instance.workflow_type)
+    ApprovalWorkflowCacheService.invalidate(instance.workflow_type, instance.branch_id)
 
 
 @receiver(post_save, sender='accounts.Company')

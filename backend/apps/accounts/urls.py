@@ -10,6 +10,8 @@ from apps.accounts.views_policy import (
     MyPendingAcknowledgementsView,
 )
 from apps.accounts.views import (
+    ApprovalRuleApproversView,
+    ApprovalRuleOptionsView,
     ApprovalWorkflowRuleView,
     AuditLogListView,
     CustomFieldFileValueView,
@@ -152,6 +154,8 @@ urlpatterns = [
     path('settings/id-card/reference-pdf/', IdCardReferencePdfView.as_view(), name='id-card-reference-pdf'),
     path('settings/employee-code/',    EmployeeCodeSettingsView.as_view(),   name='employee-code-settings'),
     path('settings/approval-rules/',   ApprovalWorkflowRuleView.as_view(),   name='approval-workflow-rules'),
+    path('settings/approval-rules/options/',   ApprovalRuleOptionsView.as_view(),   name='approval-rule-options'),
+    path('settings/approval-rules/approvers/', ApprovalRuleApproversView.as_view(), name='approval-rule-approvers'),
 
     # Audit Log (read-only)
     path('settings/audit/', AuditLogListView.as_view(), name='audit-log-list'),
