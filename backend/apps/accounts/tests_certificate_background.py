@@ -13,7 +13,7 @@ from rest_framework.test import APIClient
 
 from apps.accounts.factories import make_user
 from apps.accounts.letter_blocks import normalise_data
-from apps.accounts.letter_certificate import MAX_COVERS, clean_covers, clean_style
+from apps.accounts.letter_certificate import DEFAULT_NAME_AREA, MAX_COVERS, clean_covers, clean_style
 from apps.accounts.letter_pdf import render_letter_pdf
 from apps.accounts.letter_seed_data import CERTIFICATE_INTERNSHIP
 from apps.accounts.models import LetterPageDesign
@@ -103,6 +103,12 @@ class CertificateFromFileTests(TestCase):
         self.assertEqual(response.status_code, 201, response.content)
         accent = LetterPageDesign.objects.get(name='From picture').accent_color   # near the picture's blue (colour reduction is approximate)
         self.assertRegex(accent, r'^#1[0-9a-f]{1}[4-6][0-9a-f]{1}[89a][0-9a-f]$')
+
+    def test_new_artwork_starts_with_a_name_position_so_no_wording_prints_over_it(self):
+        self.post(_picture(), 'cert.png', 'image/png', 'Default name')
+        style = LetterPageDesign.objects.get(name='Default name').style
+        self.assertEqual(clean_style(style)['name_area'], clean_style({'name_area': DEFAULT_NAME_AREA})['name_area'])
+        self.assertIsNotNone(clean_style(style)['name_area'])
 
     def test_it_shows_in_the_certificate_list_not_the_letter_list(self):
         self.post(_picture(), 'cert.png', 'image/png', 'Listed')
