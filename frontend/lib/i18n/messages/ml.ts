@@ -9342,4 +9342,6 @@ export const MALAYALAM: Readonly<Record<string, string>> = {
   "Make this a historical correction": "ഇത് മുൻകാല തിരുത്തലാക്കുക",
   "Hide salary history": "ശമ്പള ചരിത്രം മറയ്ക്കുക",
   "Show salary history": "ശമ്പള ചരിത്രം കാണിക്കുക",
+  "Delete this past salary? Payroll will stop using it. This cannot be undone.": "ഈ മുൻ ശമ്പളം ഇല്ലാതാക്കണോ? പേറോൾ ഇനി ഇത് ഉപയോഗിക്കില്ല. ഇത് തിരികെ കൊണ്ടുവരാനാകില്ല.",
+  "Delete this past salary? This employee will then have no salary for its dates. This cannot be undone.": "ഈ മുൻ ശമ്പളം ഇല്ലാതാക്കണോ? അപ്പോൾ ആ തീയതികളിൽ ഈ ജീവനക്കാർക്ക് ശമ്പളം ഉണ്ടാകില്ല. ഇത് തിരികെ കൊണ്ടുവരാനാകില്ല.",
 };

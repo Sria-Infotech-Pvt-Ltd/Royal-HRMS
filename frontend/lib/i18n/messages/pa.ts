@@ -9342,4 +9342,6 @@ export const PUNJABI: Readonly<Record<string, string>> = {
   "Make this a historical correction": "ਇਸਨੂੰ ਪਿਛਲੀ ਮਿਆਦ ਦੀ ਸੋਧ ਬਣਾਓ",
   "Hide salary history": "ਤਨਖਾਹ ਇਤਿਹਾਸ ਲੁਕਾਓ",
   "Show salary history": "ਤਨਖਾਹ ਇਤਿਹਾਸ ਦਿਖਾਓ",
+  "Delete this past salary? Payroll will stop using it. This cannot be undone.": "ਇਹ ਪਿਛਲੀ ਤਨਖਾਹ ਮਿਟਾਉਣੀ ਹੈ? ਪੇਰੋਲ ਇਸ ਨੂੰ ਵਰਤਣਾ ਬੰਦ ਕਰ ਦੇਵੇਗਾ। ਇਹ ਵਾਪਸ ਨਹੀਂ ਲਿਆਂਦੀ ਜਾ ਸਕਦੀ।",
+  "Delete this past salary? This employee will then have no salary for its dates. This cannot be undone.": "ਇਹ ਪਿਛਲੀ ਤਨਖਾਹ ਮਿਟਾਉਣੀ ਹੈ? ਫਿਰ ਇਸ ਕਰਮਚਾਰੀ ਦੀ ਉਹਨਾਂ ਤਾਰੀਖਾਂ ਲਈ ਕੋਈ ਤਨਖਾਹ ਨਹੀਂ ਰਹੇਗੀ। ਇਹ ਵਾਪਸ ਨਹੀਂ ਲਿਆਂਦੀ ਜਾ ਸਕਦੀ।",
 };

@@ -179,6 +179,10 @@ export interface EmployeeSalaryConfig {
   state: "current" | "scheduled" | "past" | "replaced";
   created_by_name: string | null;
   modified_by_name: string | null;
+  /** A past salary the viewer may delete (salary history only). The server still refuses one that was paid on. */
+  can_delete?: boolean;
+  /** There is no salary before it: once it is deleted, none is left for its dates. */
+  delete_leaves_no_salary?: boolean;
   created_at: string;
   updated_at: string;
 }

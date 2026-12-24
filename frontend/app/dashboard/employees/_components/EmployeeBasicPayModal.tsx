@@ -156,7 +156,7 @@ export default function EmployeeBasicPayModal({ employee, onClose }: { employee:
       </div>
 
       <div className="sechead">{t("RECORD HISTORY")}</div>
-      <SalaryHistoryList rows={rows} />
+      <SalaryHistoryList rows={rows} onDeleted={editor.closeAfterDelete} />
     </RefModal>
   );
 }

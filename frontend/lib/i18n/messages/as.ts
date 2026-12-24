@@ -9342,4 +9342,6 @@ export const ASSAMESE: Readonly<Record<string, string>> = {
   "Make this a historical correction": "ইয়াক পূৰ্বৰ সময়ৰ সংশোধন কৰক",
   "Hide salary history": "দৰমহাৰ ইতিহাস লুকুৱাওক",
   "Show salary history": "দৰমহাৰ ইতিহাস দেখুৱাওক",
+  "Delete this past salary? Payroll will stop using it. This cannot be undone.": "এই আগৰ দৰমহাটো মচিবনে? পে'ৰোলে ইয়াক আৰু ব্যৱহাৰ নকৰিব। ইয়াক ঘূৰাই আনিব নোৱাৰি।",
+  "Delete this past salary? This employee will then have no salary for its dates. This cannot be undone.": "এই আগৰ দৰমহাটো মচিবনে? তেতিয়া এই কৰ্মচাৰীজনৰ সেই তাৰিখবোৰৰ বাবে কোনো দৰমহা নাথাকিব। ইয়াক ঘূৰাই আনিব নোৱাৰি।",
 };

@@ -9342,4 +9342,6 @@ export const ODIA: Readonly<Record<string, string>> = {
   "Make this a historical correction": "ଏହାକୁ ପୂର୍ବ ଅବଧିର ସଂଶୋଧନ କରନ୍ତୁ",
   "Hide salary history": "ଦରମା ଇତିହାସ ଲୁଚାନ୍ତୁ",
   "Show salary history": "ଦରମା ଇତିହାସ ଦେଖାନ୍ତୁ",
+  "Delete this past salary? Payroll will stop using it. This cannot be undone.": "ଏହି ପୂର୍ବ ଦରମା ବିଲୋପ କରିବେ? ପେରୋଲ୍ ଏହାକୁ ଆଉ ବ୍ୟବହାର କରିବ ନାହିଁ। ଏହାକୁ ଫେରାଇ ହେବ ନାହିଁ।",
+  "Delete this past salary? This employee will then have no salary for its dates. This cannot be undone.": "ଏହି ପୂର୍ବ ଦରମା ବିଲୋପ କରିବେ? ତା'ପରେ ଏହି କର୍ମଚାରୀଙ୍କର ସେହି ତାରିଖଗୁଡ଼ିକ ପାଇଁ କୌଣସି ଦରମା ରହିବ ନାହିଁ। ଏହାକୁ ଫେରାଇ ହେବ ନାହିଁ।",
 };

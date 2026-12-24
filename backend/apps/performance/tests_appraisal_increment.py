@@ -61,6 +61,16 @@ class ApplyApprovedIncrementTests(CtcFixture):
         self.assertEqual(PerformanceOutcomeAction.objects.get(review=self.review).salary_config, records.last())
         self.assertEqual(self._apply(self.payroll_a)[0], 409)
 
+    def test_the_salary_it_added_cannot_be_deleted_so_it_is_never_applied_twice(self):
+        self.assertEqual(self._apply(self.payroll_a)[0], 200)
+        added = PerformanceOutcomeAction.objects.get(review=self.review).salary_config
+        EmployeeSalaryConfig.objects.filter(pk=added.pk).update(effective_from=datetime.date(2026, 4, 1), is_active=False)
+        EmployeeSalaryConfig.objects.create(employee=self.employee, annual_ctc=700000, effective_from=datetime.date(2026, 10, 1))
+        code, body = ApiActor(self.payroll_a).call('delete', reverse('employee-salary-detail', args=[added.pk]))
+        self.assertEqual(code, 400, body)
+        self.assertIn('added by an appraisal increment', body['message'])
+        self.assertEqual(self._apply(self.payroll_a)[0], 409)
+
     def test_figures_show_current_and_revised_ctc_to_hr_but_not_to_the_reviewer(self):
         code, body = ApiActor(self.hr).call('get', reverse('manager-review-detail', args=[self.review.pk]))
         figures = body['data']['compensation']

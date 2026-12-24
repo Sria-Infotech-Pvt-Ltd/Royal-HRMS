@@ -30,6 +30,7 @@ from apps.payroll.engine.legacy import (
 )
 from apps.payroll.models import ArrearsLine, ArrearsRequest, EmployeePayslip, PayrollAdjustment, PayrollCycle
 from apps.payroll.services_payroll_method import is_attendance_based
+from apps.payroll.services_payroll_outdated import mark_month_payslips_outdated
 from apps.payroll.services_salary_assignment import SalaryRevisionPlan, plan_salary_revision, store_salary_revision
 from apps.payroll.services_salary_structure import RELEASED_CYCLE_STATUSES
 from apps.payroll.services_salary_timeline import ONE_DAY
@@ -239,7 +240,7 @@ def _checked_arrears_month(employee, month: date | None) -> date:
 
 # ── Preview and apply ────────────────────────────────────────────────────────────────────────────────────────────────
 
-def _refuse_own_history(employee, actor, historical) -> None:
+def refuse_own_history(employee, actor, historical) -> None:
     if historical and employee.pk == actor.pk:
         raise SalaryChangeRefused('You cannot correct your own salary history. Ask another administrator.',
                                   http_status=403)
@@ -247,7 +248,7 @@ def _refuse_own_history(employee, actor, historical) -> None:
 
 def preview_salary_change(employee, data, actor, *, historical) -> dict:
     """The salary history as it will be, and every calculated payroll period the change touches. Nothing is saved."""
-    _refuse_own_history(employee, actor, historical)
+    refuse_own_history(employee, actor, historical)
     plan = plan_salary_revision(employee, data, historical=historical)
     if plan.unchanged:
         return {'unchanged': True, 'timeline': [], 'periods': []}
@@ -309,10 +310,7 @@ def _create_arrears(config, impacts, month, actor) -> None:
                         original_amount=impact.old[name], corrected_amount=impact.revised[name], difference=difference)
             for name, difference in impact.difference.items() if difference
         ])
-    EmployeePayslip.objects.filter(
-        employee=config.employee, status=EmployeePayslip.STATUS_DRAFT, cycle__cycle_start__year=month.year,
-        cycle__cycle_start__month=month.month, cycle__status=PayrollCycle.STATUS_PAYSLIPS_GENERATED,
-    ).update(is_outdated=True, outdated_reason='Salary arrears were added to this month.')
+    mark_month_payslips_outdated(config.employee_id, month, 'Salary arrears were added to this month.')
 
 
 def _recompute(config, impacts, actor, ip_address, result) -> None:
@@ -343,7 +341,7 @@ def _recompute(config, impacts, actor, ip_address, result) -> None:
         (result.recomputed if outcome['created_count'] else result.not_recomputed).append(label)
 
 
-def _outdated_months(employee, already_reported) -> list[str]:
+def months_to_recompute(employee, already_reported=()) -> list[str]:
     """Months whose draft payslip is waiting to be recomputed: left unticked, or arrears were added to it."""
     starts = EmployeePayslip.objects.filter(
         employee=employee, is_outdated=True, cycle__status=PayrollCycle.STATUS_PAYSLIPS_GENERATED,
@@ -354,7 +352,7 @@ def _outdated_months(employee, already_reported) -> list[str]:
 def apply_salary_change(employee, data, actor, *, historical=False, recompute_cycles=(), arrears_cycles=(),
                         arrears_month=None, expected_arrears_total=None, ip_address=None) -> SalaryChangeResult:
     """Saves the salary record and any arrears together, then recomputes the chosen unreleased periods."""
-    _refuse_own_history(employee, actor, historical)
+    refuse_own_history(employee, actor, historical)
     result = SalaryChangeResult()
     with transaction.atomic():
         # One salary change at a time per employee: a double click cannot add a record, or its arrears, twice.
@@ -394,5 +392,5 @@ def apply_salary_change(employee, data, actor, *, historical=False, recompute_cy
         )
     # After the salary is stored: a period that cannot be recomputed stays outdated, it does not undo the salary.
     _recompute(result.config, to_recompute, actor, ip_address, result)
-    result.still_outdated = _outdated_months(employee, result.not_recomputed)
+    result.still_outdated = months_to_recompute(employee, result.not_recomputed)
     return result
