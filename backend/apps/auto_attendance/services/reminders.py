@@ -50,16 +50,22 @@ def _latest_event_type(employee_id, working_date) -> str | None:
     return event.event_type if event else None
 
 
-def has_official_face_punch(employee_id, working_date) -> bool:
-    """True when the employee already made a face-verified punch of their own today (web, mobile or voice).
+def official_face_punch_at(employee_id, working_date):
+    """When the employee made their FIRST face-verified punch of their own today (web, mobile or voice), or None.
 
-    It only stops the reminders. It is NOT the Smart Geo daily check: that one also proves the registered phone and the place, so
-    an official punch never authorizes the phone and never changes what Smart Geo records. Punches written by Smart Geo itself
-    (source 'geo') are left out, so the bridge can never silence its own reminder.
+    It only stops the reminders and lets the phone say "you already punched in at HH:MM". It is NOT the Smart Geo daily check:
+    that one also proves the registered phone and the place, so an official punch never authorizes the phone and never changes
+    what Smart Geo records. Punches written by Smart Geo itself (source 'geo') are left out, so the bridge can never silence its
+    own reminder.
     """
     from apps.attendance.models import AttendancePunch
 
-    return AttendancePunch.objects.filter(employee_id=employee_id, punched_at__date=working_date, face_verified=True).exclude(source='geo').exists()
+    return (AttendancePunch.objects.filter(employee_id=employee_id, punched_at__date=working_date, face_verified=True)
+            .exclude(source='geo').order_by('punched_at').values_list('punched_at', flat=True).first())
+
+
+def has_official_face_punch(employee_id, working_date) -> bool:
+    return official_face_punch_at(employee_id, working_date) is not None
 
 
 def _is_pending(summary: AutoDailySummary, today) -> bool:
