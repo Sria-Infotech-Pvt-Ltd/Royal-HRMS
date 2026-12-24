@@ -276,14 +276,16 @@ def notify_payslips_dispatched(payslip_ids) -> None:
     from apps.payroll.services_payslip_email import payslip_emails_enabled
 
     payslip_ids = list(payslip_ids)
-    for payslip in EmployeePayslip.objects.filter(pk__in=payslip_ids).select_related('employee', 'cycle'):
-        deadline = _deadline(payslip)
-        _notify(
-            payslip.employee, 'Your payslip is ready',
-            f'Your payslip for {_period(payslip.cycle)} is ready. '
-            + (f'If anything looks wrong, raise a query by {deadline}.' if deadline else 'If anything looks wrong, raise a query.'),
-            ref_id=f'payslip:{payslip.pk}', is_for_approver=False, notification_type='payslip_ready',
-        )
+    # TEMPORARY-HIDE-PAYSLIPS: employees cannot open their payslips for now, so they are not told one is ready. Uncomment to
+    # send the notice again.
+    # for payslip in EmployeePayslip.objects.filter(pk__in=payslip_ids).select_related('employee', 'cycle'):
+    #     deadline = _deadline(payslip)
+    #     _notify(
+    #         payslip.employee, 'Your payslip is ready',
+    #         f'Your payslip for {_period(payslip.cycle)} is ready. '
+    #         + (f'If anything looks wrong, raise a query by {deadline}.' if deadline else 'If anything looks wrong, raise a query.'),
+    #         ref_id=f'payslip:{payslip.pk}', is_for_approver=False, notification_type='payslip_ready',
+    #     )
     if payslip_ids and payslip_emails_enabled():
         _after_commit_in_background(lambda: email_dispatched_payslips(payslip_ids))
 

@@ -435,9 +435,11 @@ class MyPayslipsView(APIView):
             return error(blocked, http_status=403)
 
         # A draft is not the employee's yet (the payroll committee can still change it): it appears once dispatched.
-        payslips = EmployeePayslip.objects.filter(
-            employee=request.user,
-        ).exclude(status=EmployeePayslip.STATUS_DRAFT).select_related('cycle').order_by('-cycle__cycle_start')
+        # TEMPORARY-HIDE-PAYSLIPS: employees see no payslips for now. To show them again, uncomment this and remove .none().
+        # payslips = EmployeePayslip.objects.filter(
+        #     employee=request.user,
+        # ).exclude(status=EmployeePayslip.STATUS_DRAFT).select_related('cycle').order_by('-cycle__cycle_start')
+        payslips = EmployeePayslip.objects.none()
 
         page_obj, paginator = paginate(payslips, request)
         serializer = EmployeePayslipSerializer(page_obj.object_list, many=True)
@@ -486,7 +488,9 @@ class MyPayslipPdfView(APIView):
             return error(blocked, http_status=403)
 
         # A draft is not the employee's yet: the payroll committee can still change it. It is theirs once dispatched.
-        payslip = get_object_or_404(EmployeePayslip.objects.exclude(status=EmployeePayslip.STATUS_DRAFT), pk=pk, employee=request.user)
+        # TEMPORARY-HIDE-PAYSLIPS: no download either (an open tab still has the link). Uncomment this and remove .none().
+        # payslip = get_object_or_404(EmployeePayslip.objects.exclude(status=EmployeePayslip.STATUS_DRAFT), pk=pk, employee=request.user)
+        payslip = get_object_or_404(EmployeePayslip.objects.none(), pk=pk, employee=request.user)
         filename, pdf_bytes = payslip_pdf_file(payslip)
         response = HttpResponse(pdf_bytes, content_type='application/pdf')
         response['Content-Disposition'] = f'attachment; filename="{filename}"'

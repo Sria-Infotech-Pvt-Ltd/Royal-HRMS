@@ -121,6 +121,10 @@ def _most_recent_payslip(employee_id, *, own: bool = True):
     so this same helper is reused for both the caller's own payslip and,
     once an HR caller has identified a specific employee, that employee's.
     """
+    # TEMPORARY-HIDE-PAYSLIPS: the assistant reads no employee their own payslip for now (HR's lookup still works). Remove these
+    # two lines to restore.
+    if own:
+        return None
     # An employee's own payslip is theirs once dispatched, never while a draft (as MyPayslipsView); HR sees drafts too.
     not_draft = [~Q(status=EmployeePayslip.STATUS_DRAFT)] if own else []
     return (
