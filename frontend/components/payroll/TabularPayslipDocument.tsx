@@ -77,12 +77,16 @@ export default function TabularPayslipDocument({ slip, company }: {
   return (
     <div className="tp-doc payslip-doc">
       <div className="tp-head">
+        {/* Logo | name | empty column of the logo's width, so the name is centred on the page. */}
         <div className="tp-brand">
-          {logo && (
-            // eslint-disable-next-line @next/next/no-img-element
-            <img src={logo} alt="Company logo" className="tp-logo" />
-          )}
+          <div>
+            {logo && (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img src={logo} alt="Company logo" className="tp-logo" />
+            )}
+          </div>
           <div className="tp-company">{header?.company_name ?? "—"}</div>
+          <div />
         </div>
         {address && <div className="tp-center"><b><u>Head Office:</u></b> {address}</div>}
         {contact && (contact.email || contact.phone) && (
@@ -148,9 +152,9 @@ export default function TabularPayslipDocument({ slip, company }: {
         .tp-doc { background: #fff; color: #111; width: 100%; max-width: 820px; margin-inline: auto;
           border: 1px solid #555; font-size: 12.5px; }
         .tp-head { padding: 10px 12px 6px; }
-        .tp-brand { display: flex; align-items: center; gap: 12px; }
-        .tp-logo { max-height: 120px; max-width: 190px; object-fit: contain; }
-        .tp-company { flex: 1; text-align: center; font-size: 18px; font-weight: 700; }
+        .tp-brand { display: grid; grid-template-columns: 190px 1fr 190px; align-items: center; gap: 8px; }
+        .tp-logo { display: block; max-height: 120px; max-width: 190px; object-fit: contain; }
+        .tp-company { text-align: center; font-size: 18px; font-weight: 700; }
         .tp-center { text-align: center; margin-top: 6px; }
         .tp-contact { display: flex; justify-content: center; flex-wrap: wrap; gap: 6px 28px; font-weight: 700; }
         .tp-title { background: #ffc000; text-align: center; font-weight: 700; padding: 4px; border-top: 1px solid #555;
@@ -170,7 +174,9 @@ export default function TabularPayslipDocument({ slip, company }: {
         .tp-foot td { font-size: 11.5px; }
         @media (max-width: 640px) {
           .tp-doc { font-size: 11px; }
-          .tp-logo { max-height: 80px; max-width: 120px; }
+          .tp-brand { grid-template-columns: 90px 1fr 90px; }
+          .tp-logo { max-height: 70px; max-width: 90px; }
+          .tp-company { font-size: 14px; }
           .tp-table th, .tp-table td { padding: 2px 4px; }
         }
       `}</style>
