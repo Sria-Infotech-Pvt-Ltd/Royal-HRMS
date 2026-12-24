@@ -149,7 +149,7 @@ export default function TabularPayslipDocument({ slip, company }: {
           border: 1px solid #555; font-size: 12.5px; }
         .tp-head { padding: 10px 12px 6px; }
         .tp-brand { display: flex; align-items: center; gap: 12px; }
-        .tp-logo { max-height: 72px; max-width: 120px; object-fit: contain; }
+        .tp-logo { max-height: 120px; max-width: 190px; object-fit: contain; }
         .tp-company { flex: 1; text-align: center; font-size: 18px; font-weight: 700; }
         .tp-center { text-align: center; margin-top: 6px; }
         .tp-contact { display: flex; justify-content: center; flex-wrap: wrap; gap: 6px 28px; font-weight: 700; }
@@ -170,6 +170,7 @@ export default function TabularPayslipDocument({ slip, company }: {
         .tp-foot td { font-size: 11.5px; }
         @media (max-width: 640px) {
           .tp-doc { font-size: 11px; }
+          .tp-logo { max-height: 80px; max-width: 120px; }
           .tp-table th, .tp-table td { padding: 2px 4px; }
         }
       `}</style>
