@@ -6,7 +6,7 @@ from apps.auto_attendance.services.daily_activation import authorization_view, w
 from apps.auto_attendance.services.device_lifecycle import get_registry, status_view
 from apps.auto_attendance.services import consent, geofence, rules
 from apps.auto_attendance.services.eligibility import current_row
-from apps.auto_attendance.services.reminders import has_official_face_punch
+from apps.auto_attendance.services.reminders import official_face_punch_at
 from apps.auto_attendance.services.work_day import not_applicable_reason
 
 
@@ -55,6 +55,7 @@ def today_view(employee) -> dict:
     registry = get_registry(employee)
     working_date = working_date_now()
     auth = AutoDailyAuthorization.objects.filter(employee=employee, working_date=working_date).first()
+    official_punch_at = official_face_punch_at(employee.pk, working_date)
     summary = AutoDailySummary.objects.filter(employee=employee, working_date=working_date).first()
     device = status_view(registry)
     attendance = 'CONSENT_REQUIRED' if consent.blocks(employee) else 'DEVICE_ENROLLMENT_REQUIRED' if registry.state == 'none' else 'DEVICE_UNAUTHORIZED' if registry.state != 'active' else _attendance_state(employee, working_date, auth, summary)
@@ -62,7 +63,8 @@ def today_view(employee) -> dict:
         attendance = 'GEOFENCE_NOT_CONFIGURED'  # the branch has no active fence: no verification is asked for, nobody is marked absent
     return {
         'feature': 'ENABLED', 'mode': eligibility.mode, 'monitoringBranchId': eligibility.monitoring_branch_id, 'device': device,
-        'workingDate': working_date.isoformat(), 'attendance': attendance, 'officialFaceVerifiedToday': has_official_face_punch(employee.pk, working_date),
+        'workingDate': working_date.isoformat(), 'attendance': attendance, 'officialFaceVerifiedToday': official_punch_at is not None,
+        'officialFaceVerifiedAt': official_punch_at,
         'dailyAuthorization': authorization_view(auth) if auth else None, 'monitoring': monitoring_view(employee.pk, working_date),
         'summary': _summary_brief(summary), 'serverTime': timezone.now(),
         'officialAttendanceNotice': official_notice(eligibility.mode), 'consent': consent.view(employee),

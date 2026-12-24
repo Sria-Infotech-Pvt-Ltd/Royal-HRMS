@@ -850,6 +850,19 @@ def _unverified_required_docs(user) -> list:
     ]
 
 
+def _pending_uploaded_docs(user) -> list:
+    """Labels of documents the person uploaded that HR has not reviewed yet (still Pending), whatever their type.
+
+    _unverified_required_docs only forces the required types, so optional documents (address proof, cancelled cheque, payslips...)
+    and extra copies of a multi-file type stayed Pending after approval and kept showing as Pending in the employee's own
+    Documents module. Approval now needs every upload reviewed (Verified, or flagged Needs correction).
+    """
+    from apps.accounts.models import DocumentTypeConfig, EmployeeDocument as ED
+    labels = dict(DocumentTypeConfig.objects.values_list('type_key', 'label'))
+    pending = ED.objects.filter(user=user, verification_status=ED.VERIFICATION_PENDING).order_by('document_type', 'uploaded_at')
+    return [f"{labels.get(doc.document_type) or doc.document_type.replace('_', ' ').title()} ({doc.file_name})" for doc in pending]
+
+
 def _missing_education_experience(user) -> list:
     """
     Human-readable labels for the one required Education check — the
@@ -1556,6 +1569,7 @@ __all__ = [
     '_field_filled',
     '_missing_required_docs',
     '_unverified_required_docs',
+    '_pending_uploaded_docs',
     '_missing_education_experience',
     '_compute_completed_steps',
     '_submit_onboarding',

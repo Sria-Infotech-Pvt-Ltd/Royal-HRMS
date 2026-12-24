@@ -136,6 +136,8 @@ Use the same capture, liveness and descriptor component as the normal punch scre
 
 `today/` also carries `officialFaceVerifiedToday` (bool, new): true when the employee already made a face-verified punch of their own today. It only stops reminders. `attendance` stays `VERIFICATION_PENDING` until this daily check is done. Treat the field as optional.
 
+`today/` also carries `officialFaceVerifiedAt` (ISO time, or null; new): the time of that employee's FIRST face-verified punch of their own today (web, mobile or voice; Smart Geo's own punches are excluded). When `officialFaceVerifiedToday` is true, do NOT ask for the daily face check and do not show "face verification pending". Show instead, in the office timezone, "You already punched in today at HH:MM. Nothing more to do." The server still keeps `attendance` at `VERIFICATION_PENDING` and the Smart Geo day at review, because a web punch does not prove the registered phone or the place; your official attendance is that punch. If the field is missing (older server), fall back to the current screen. Treat both fields as optional.
+
 ## 7. Geofence events: token and upload
 ```
 POST device/token/challenge/  { "fingerprint": "<hex>" }                         (no login)   -> challenge as above

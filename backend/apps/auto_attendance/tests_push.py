@@ -171,13 +171,27 @@ class ReminderJobTests(DayFixture):
         with mock.patch.object(employee_state, 'not_applicable_reason', return_value=None):
             view = employee_state.today_view(self.user)
         self.assertTrue(view['officialFaceVerifiedToday'])
+        self.assertIsNotNone(view['officialFaceVerifiedAt'])
         self.assertIsNone(view['dailyAuthorization'])
         self.assertNotEqual(view['attendance'], 'VERIFIED_INSIDE')
 
     def test_today_view_says_false_without_a_face_punch(self):
         from apps.auto_attendance.services import employee_state
 
-        self.assertFalse(employee_state.today_view(self.user)['officialFaceVerifiedToday'])
+        view = employee_state.today_view(self.user)
+        self.assertFalse(view['officialFaceVerifiedToday'])
+        self.assertIsNone(view['officialFaceVerifiedAt'])
+
+    def test_today_view_gives_the_time_of_the_first_face_punch_only(self):
+        from apps.auto_attendance.services import employee_state
+
+        self.official_punch(face_verified=False, hour=8, minute=50)
+        self.official_punch(source='geo', hour=8, minute=55)
+        first = self.official_punch(hour=9, minute=5)
+        self.official_punch(hour=9, minute=40)
+        with mock.patch.object(employee_state, 'not_applicable_reason', return_value=None):
+            view = employee_state.today_view(self.user)
+        self.assertEqual(view['officialFaceVerifiedAt'], first.punched_at)
 
     def test_stops_when_the_employee_has_left(self):
         self.add_event('CHECK_OUT', 8, 55)
