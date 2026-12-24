@@ -3,6 +3,7 @@ import {
   additionsOutsideGross, adjustmentRows, amountPayable, componentRows, earnedRows, monthDays, paidDays, paLines, splitLop, tabularModel,
   tabularTitle, wageSlipModel, wageSlipPeriodLabel, type PayslipAmounts, type PayslipDayBreakdown,
 } from "./payslipLayout";
+import { samplePayslip } from "@/app/dashboard/settings/payroll-config/_components/PayslipLayoutPreview";
 
 const base: PayslipAmounts = {
   basic: "20000.00", hra: "10000.00", special_allowance: "5000.00", other_earnings: {},
@@ -178,5 +179,25 @@ describe("tabularModel", () => {
   });
   it("title uses the cycle's end month", () => {
     expect(tabularTitle("2026-11-30")).toBe("Payslip For the Month of Nov - 2026");
+  });
+});
+
+describe("payslip layout preview sample", () => {
+  const opts = { uan: "masked" as const, esic: "hidden" as const, fixedRows: ["Food"], contactEmail: " hr@example.com ",
+                 contactPhone: "", stampUrl: null };
+  it("is last month's payslip whose layouts reconcile to the amount paid", () => {
+    const s = samplePayslip(opts, new Date(2026, 11, 24));
+    expect([s.cycle_start, s.cycle_end]).toEqual(["2026-11-01", "2026-11-30"]);
+    const t = tabularModel(s, s.fixed_deduction_rows);
+    expect(t.totals.net).toBe(Number(s.final_payable));
+    expect(t.totals.earnings - t.totals.deductions).toBeCloseTo(t.totals.net, 2);
+    expect(wageSlipModel(s, s.fixed_deduction_rows).totals.net).toBe(Number(s.net_pay));
+  });
+  it("applies the page's UAN / ESIC display and contact line", () => {
+    const s = samplePayslip(opts);
+    expect(s.uan_display).toBe("********0400");
+    expect(s.esic_display).toBeNull();
+    expect(s.payslip_contact).toEqual({ email: "hr@example.com", phone: "" });
+    expect(samplePayslip({ ...opts, uan: "full" }).uan_display).toBe("100200300400");
   });
 });

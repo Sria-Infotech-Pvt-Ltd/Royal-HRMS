@@ -10,6 +10,7 @@ import { useRef, useState } from "react";
 import clientApi from "@/lib/clientApi";
 import { API } from "@/lib/api/endpoints";
 import type { PayrollSettings, PayslipTemplate } from "@/types/payroll";
+import PayslipLayoutPreview from "./PayslipLayoutPreview";
 
 type Display = "hidden" | "masked" | "full";
 
@@ -37,6 +38,7 @@ export default function PayslipSettingsTab({ settings, onSaved }: { settings: Pa
   const [saving, setSaving] = useState(false);
   const [stampBusy, setStampBusy] = useState(false);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const [previewing, setPreviewing] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
 
   async function save() {
@@ -103,7 +105,13 @@ export default function PayslipSettingsTab({ settings, onSaved }: { settings: Pa
         {msg && <div className={`alert ${msg.ok ? "alert-success" : "alert-error"}`}>{msg.text}</div>}
 
         <div>
-          <div className="field-label mb-2">Layout</div>
+          <div className="flex items-center justify-between gap-2 mb-2">
+            <div className="field-label" style={{ marginBottom: 0 }}>Layout</div>
+            <button type="button" className="btn btn-ghost btn-sm" onClick={() => setPreviewing(true)}
+              title="See the selected layout with sample data before saving">
+              <i className="ti ti-eye" /> Preview
+            </button>
+          </div>
           <div className="grid gap-2" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(240px, 1fr))" }}>
             {LAYOUTS.map(l => (
               <label key={l.value} className="flex gap-3 items-start p-3 rounded-xl border cursor-pointer"
@@ -193,6 +201,19 @@ export default function PayslipSettingsTab({ settings, onSaved }: { settings: Pa
           </button>
         </div>
       </div>
+
+      {previewing && (
+        <PayslipLayoutPreview
+          initial={template}
+          options={{
+            uan, esic,
+            fixedRows: rows.split("\n").map(r => r.trim()).filter(Boolean),
+            contactEmail, contactPhone,
+            stampUrl: settings.payslip_stamp_url,
+          }}
+          onClose={() => setPreviewing(false)}
+        />
+      )}
     </div>
   );
 }
