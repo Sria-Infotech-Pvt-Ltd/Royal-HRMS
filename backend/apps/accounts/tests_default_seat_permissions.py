@@ -24,19 +24,22 @@ class DefaultSeatPermissionTests(TestCase):
     def test_defaults_never_include_money_settings_or_oversight_powers(self):
         self.assertFalse((HR_PERMISSIONS | MANAGER_PERMISSIONS) & SENSITIVE_PERMISSIONS)
 
-    def test_a_new_hr_seat_gets_the_hr_set_automatically(self):
+    def test_an_hr_seat_gets_the_hr_set(self):
         seat = Position.objects.create(org_unit=self.hr_unit, title='Lead — HR Operations', grade='L4')
+        apply_default_permissions(seat)
         self.assertEqual(codenames(seat), set(HR_PERMISSIONS))
         self.assertIn('leave.approve', codenames(seat))
         self.assertIn('onboarding.approve', codenames(seat))
         self.assertNotIn('payroll.approve', codenames(seat))
 
-    def test_a_new_team_manager_seat_gets_the_manager_set(self):
+    def test_a_team_manager_seat_gets_the_manager_set(self):
         seat = Position.objects.create(org_unit=self.tech_unit, title='Team Lead', grade='L3', can_manage_team=True)
+        apply_default_permissions(seat)
         self.assertEqual(codenames(seat), set(MANAGER_PERMISSIONS))
 
     def test_an_ordinary_seat_gets_nothing(self):
         seat = Position.objects.create(org_unit=self.tech_unit, title='Developer', grade='L2')
+        self.assertFalse(apply_default_permissions(seat))
         self.assertEqual(codenames(seat), set())
 
     def test_a_seat_that_already_has_permissions_is_never_changed(self):
@@ -49,6 +52,7 @@ class DefaultSeatPermissionTests(TestCase):
 
     def test_the_person_in_an_hr_seat_can_approve_leave(self):
         seat = Position.objects.create(org_unit=self.hr_unit, title='HR Operations Specialist', grade='L2')
+        apply_default_permissions(seat)
         user = make_user('hr.default@example.com', employee_id='HD01')
         assign_position(user, seat, effective_from=user.date_joined.date(), created_by=user)
         cache.clear()
@@ -75,3 +79,15 @@ class _Sink:
 
     def flush(self):
         pass
+
+
+class SeatCreatedThroughTheScreenTests(TestCase):
+    def test_an_hr_seat_created_through_the_api_starts_with_the_hr_set(self):
+        from rest_framework.test import APIClient
+        client = APIClient()
+        client.force_authenticate(make_user('seat.admin@example.com', is_superuser=True))
+        unit = OrgUnit.objects.create(name='Human Resources')
+        response = client.post('/api/org-structure/positions/', {'org_unit': str(unit.pk), 'title': 'HR Desk Lead', 'grade': 'L3'}, format='json')
+        self.assertEqual(response.status_code, 200, response.content)
+        seat = Position.objects.get(title='HR Desk Lead')
+        self.assertEqual(codenames(seat), set(HR_PERMISSIONS))

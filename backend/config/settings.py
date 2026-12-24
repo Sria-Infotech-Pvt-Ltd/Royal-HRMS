@@ -816,6 +816,13 @@ LOGGING = {
             'level': 'WARNING',
             'propagate': False,
         },
+        # `manage.py runserver` (daphne) prints one line per request ("HTTP GET /api/... 200") through this logger at INFO. With no
+        # handler for it those lines were dropped, so only 4xx/5xx replies ever appeared in the terminal.
+        'daphne.management.commands.runserver': {
+            'handlers': ['console'],
+            'level': 'INFO',
+            'propagate': False,
+        },
         # Keyed 'apps.voice_commands' (not a bare 'voice_commands' string) —
         # every module in this app logs via logging.getLogger(__name__), which
         # resolves to 'apps.voice_commands.<module>' (e.g.

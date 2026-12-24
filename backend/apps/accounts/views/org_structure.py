@@ -58,6 +58,7 @@ from rest_framework_simplejwt.tokens import RefreshToken
 from rest_framework_simplejwt.authentication import JWTAuthentication   
 
 
+from apps.accounts.services_default_seat_permissions import apply_default_permissions
 from apps.accounts.models import (
     ApprovalWorkflowRule,
     AuditLog,
@@ -547,6 +548,7 @@ class PositionListCreateView(APIView):
         if not serializer.is_valid():
             return error(first_error(serializer.errors), data=serializer.errors)
         instance = serializer.save()
+        apply_default_permissions(instance, actor=request.user)   # an HR or team-manager seat starts with its default permissions
         # Positions are always created vacant — a holder is assigned
         # separately via PositionPlacementListCreateView, which is what
         # actually creates the first Placement and triggers the designation
