@@ -13,6 +13,14 @@ from apps.branch.models import State
 
 logger = logging.getLogger(__name__)
 
+_READ_DENIED = 'You do not have permission to view statutory configuration.'
+_READ_PERMISSIONS = ('payroll.view', 'payroll.edit', 'payroll.create', 'settings.edit')
+
+
+def _can_read_statutory(user) -> bool:
+    """Reading the PF/ESI/PT/LWF rules is for payroll and settings roles, not every logged-in employee (PAY-034)."""
+    return any(_has_perm(user, code) for code in _READ_PERMISSIONS)
+
 
 class StatutoryConfigListView(APIView):
     """List all state statutory configs / create one for a state."""
@@ -20,6 +28,8 @@ class StatutoryConfigListView(APIView):
     permission_classes = [IsAuthenticated]
 
     def get(self, request):
+        if not _can_read_statutory(request.user):
+            return error(_READ_DENIED, http_status=403)
         configs = StatutoryConfig.objects.select_related('state').order_by('state__name')
         serializer = StatutoryConfigSerializer(configs, many=True)
         return success('Statutory configs retrieved.', serializer.data)
@@ -47,6 +57,8 @@ class StatutoryConfigDetailView(APIView):
     permission_classes = [IsAuthenticated]
 
     def get(self, request, pk):
+        if not _can_read_statutory(request.user):
+            return error(_READ_DENIED, http_status=403)
         config = get_object_or_404(StatutoryConfig, pk=pk)
         return success('Statutory config retrieved.', StatutoryConfigSerializer(config).data)
 
@@ -89,6 +101,8 @@ class StatutoryConfigByStateView(APIView):
     permission_classes = [IsAuthenticated]
 
     def get(self, request, state_pk):
+        if not _can_read_statutory(request.user):
+            return error(_READ_DENIED, http_status=403)
         state = get_object_or_404(State, pk=state_pk)
         config = StatutoryConfig.objects.filter(state=state).first()
         if config is None:

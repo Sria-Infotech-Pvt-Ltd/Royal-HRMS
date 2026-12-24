@@ -46,6 +46,11 @@ describe("approval flow helpers", () => {
     expect(single.map(step => step.key)).toEqual(["submit", "l1", "done"]);
     expect(single[2].detail).toBe("After level 1");
   });
+  it("carries a named approver's photo onto their step", () => {
+    const steps = flowSteps({ kind: "person", label: "Asha Rao", photoUrl: "https://files.example.com/asha.png" }, { kind: "hr", label: "HR partner" });
+    expect(steps[1].photoUrl).toBe("https://files.example.com/asha.png");
+    expect(steps[2].photoUrl).toBeUndefined();
+  });
   it("marks a missing level 1 instead of hiding it", () => {
     expect(flowSteps({ kind: "", label: "" }, { kind: "", label: "" })[1]).toMatchObject({ detail: "Not set", isMissing: true });
   });

@@ -159,8 +159,10 @@ class SeparationRequestListCreateView(APIView):
             if not (_has_perm(request.user, 'employees.view') or has_manage):
                 return error('Permission denied.', http_status=status.HTTP_403_FORBIDDEN)
             from apps.accounts.models import User
+            from apps.accounts.views.shared import _employee_out_of_scope_strict
             target_employee = User.objects.filter(employee_id=employee_id_param).first()
-            if not target_employee:
+            # Out-of-scope (other branch / not a direct report) is reported as not found, like every other employee record.
+            if not target_employee or (target_employee.pk != request.user.pk and _employee_out_of_scope_strict(request.user, target_employee)):
                 return error('Employee not found.', http_status=status.HTTP_404_NOT_FOUND)
             queryset = qs_base.filter(employee=target_employee)
         elif scope == 'team':
@@ -196,8 +198,11 @@ class SeparationRequestListCreateView(APIView):
             if not _has_perm(request.user, 'employees.view'):
                 return error('Permission denied.', http_status=status.HTTP_403_FORBIDDEN)
             from apps.accounts.models import User
+            from apps.accounts.views.shared import _employee_out_of_scope_strict
             target_employee = User.objects.filter(employee_id=employee_id).first()
-            if not target_employee:
+            # HRM-04: filing (e.g. a termination) for someone is limited to the filer's scope - their branch, or their
+            # direct reports for a manager - not any employee in the company. Settings.edit admins stay unrestricted.
+            if not target_employee or _employee_out_of_scope_strict(request.user, target_employee):
                 return error('Employee not found.', http_status=status.HTTP_404_NOT_FOUND)
 
         serializer = SeparationRequestCreateSerializer(data=request.data)

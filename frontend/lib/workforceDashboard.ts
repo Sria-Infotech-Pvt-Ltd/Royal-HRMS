@@ -137,20 +137,34 @@ export function pipelineStages(funnel: RecruitmentFunnel | null): PipelineStage[
 
 // ── Upcoming events ────────────────────────────────────────────────────────────────────────────────────────────────
 
-export interface DashboardEvent { key: string; date: string; title: string; detail: string; tag: string; tone: Tone; href: string }
+/** A birthday a colleague can wish right now (it opens a week before the day). */
+export interface BirthdayWishTarget { employeeId: string; name: string }
+export interface DashboardEvent { key: string; date: string; title: string; detail: string; tag: string; tone: Tone; href: string /* "" = not a link */; wish?: BirthdayWishTarget }
+
+const WISH_DAYS_AHEAD = 7;   // matches DAYS_BEFORE in backend apps/notifications/views_birthday_wish.py
 
 interface EventSources {
   today: string;                                   // YYYY-MM-DD, the viewer's local date
   holidays: { id: string; name: string; date: string; is_optional?: boolean }[];
   anniversaries: { key: string; full_name: string; anniversary_date: string; years_completed: number }[];
   payroll: { cycle_label: string; pay_date: string; cycle_status: string } | null;
+  birthdays?: { employee_id: string; full_name: string; date_of_birth: string; days_until: number }[];   // from each profile's date of birth
 }
 
 /** The next few dated events from today on: holidays, work anniversaries and the payroll pay date, soonest first. */
-export function upcomingEvents({ today, holidays, anniversaries, payroll }: EventSources, limit = 4): DashboardEvent[] {
+export function upcomingEvents({ today, holidays, anniversaries, payroll, birthdays = [] }: EventSources, limit = 4): DashboardEvent[] {
   const events: DashboardEvent[] = [];
   for (const holiday of holidays) {
     events.push({ key: `holiday-${holiday.id}`, date: holiday.date, title: holiday.name, detail: holiday.is_optional ? tr("Optional holiday") : tr("Company holiday"), tag: tr("Holiday"), tone: "ok", href: "/dashboard/leave?tab=calendar" });
+  }
+  // Birthdays come before work anniversaries so that, on a busy day, a birthday someone can still wish is not pushed off the list.
+  for (const person of birthdays) {
+    // The next occurrence of the birthday: this year's date, or next year's once it has passed.
+    const [, month, day] = person.date_of_birth.slice(0, 10).split("-");
+    let date = `${today.slice(0, 4)}-${month}-${day}`;
+    if (date < today) date = `${Number(today.slice(0, 4)) + 1}-${month}-${day}`;
+    const canWish = person.days_until >= 0 && person.days_until <= WISH_DAYS_AHEAD;
+    events.push({ key: `birthday-${person.employee_id}`, date, title: tr("{name}'s birthday", { name: person.full_name }), detail: canWish ? tr("Send your wishes") : tr("Birthday"), tag: tr("Birthday"), tone: "warn", href: "", wish: canWish ? { employeeId: person.employee_id, name: person.full_name } : undefined });
   }
   for (const person of anniversaries) {
     events.push({ key: `anniversary-${person.key}`, date: person.anniversary_date, title: tr("{name}'s work anniversary", { name: person.full_name }), detail: tr("{years} years with the company", { years: person.years_completed }), tag: tr("People"), tone: "info", href: "/dashboard/employees" });

@@ -16,6 +16,7 @@ from apps.accounts.services_employee_import import (
 from apps.accounts.services_employee_import_commit import ImportRejected, commit_import
 from apps.accounts.services_employee_import_invites import invite_progress, retry_batch
 from apps.accounts.services_employee_import_template import XLSX_CONTENT_TYPE, build_error_report, build_template
+from core.names import clean_full_name
 from core.permissions import has_perm
 from core.responses import error, get_client_ip, success
 
@@ -42,9 +43,12 @@ def _read_upload(request) -> tuple[bytes | None, object | None]:
 
 
 def _row_payload(result: RowResult) -> dict:
+    in_file = f"{result.values.get('first_name', '')} {result.values.get('last_name', '')}".strip()
+    saved = clean_full_name(result.values.get('first_name', ''), result.values.get('last_name', ''))   # what the employee will be saved as
     return {
         'row': result.row, 'status': result.status, 'is_valid': result.is_valid, 'errors': result.errors,
         'values': {key: result.values.get(key, '') for key in PREVIEW_KEYS},
+        'saved_name': saved, 'name_in_file': in_file, 'is_name_changed': saved != in_file,
     }
 
 

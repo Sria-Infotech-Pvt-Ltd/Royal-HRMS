@@ -15,7 +15,7 @@ from django.test import TestCase
 from django.urls import reverse
 from rest_framework.test import APIClient
 
-from apps.accounts.factories import make_role, make_user
+from apps.accounts.factories import make_role, make_user, TEST_BRANCH_NAME
 
 
 class EmployeeDetailPatchPartialUpdateTests(TestCase):
@@ -23,12 +23,11 @@ class EmployeeDetailPatchPartialUpdateTests(TestCase):
         cache.clear()
         self.client = APIClient()
         self.hr_role = make_role('hr_admin_patch_test', permission_codenames=['employees.edit', 'employees.view'])
-        self.hr_user = make_user('hr-patch@test.com', role=self.hr_role, password='TestPass123!')
+        self.hr_user = make_user('hr-patch@test.com', role=self.hr_role, password='TestPass123!', branch=TEST_BRANCH_NAME)
         self.employee_role = make_role('employee_patch_test', permission_codenames=[])
         self.employee = make_user(
             'employee-patch@test.com', role=self.employee_role, password='TestPass123!',
-            full_name='Pat Chester', phone='9876543210', employee_id='EMPPATCH01',
-        )
+            full_name='Pat Chester', phone='9876543210', employee_id='EMPPATCH01', branch=TEST_BRANCH_NAME)
         self.client.force_authenticate(user=self.hr_user)
 
     def test_patch_without_is_active_updates_other_fields_instead_of_erroring(self):

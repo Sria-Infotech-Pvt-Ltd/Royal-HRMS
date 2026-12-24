@@ -2219,3 +2219,6 @@ from apps.attendance.models_timesheet import Timesheet, TimesheetEntry, Timeshee
 from apps.attendance.models_face_templates import FaceTemplate  # noqa: E402,F401
 from apps.attendance.models_face_shadow import FaceShadowSample  # noqa: E402,F401
 from apps.attendance.models_face_switches import FaceCaptureSwitches  # noqa: E402,F401
+from apps.attendance.models_requirements import (  # noqa: E402,F401
+    AttendanceBlockedAttempt, AttendanceCustomRequirement, AttendanceRequirement, AttendanceRequirementConfirmation, AttendanceRequirementWaiver,
+)

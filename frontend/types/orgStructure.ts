@@ -152,6 +152,7 @@ export interface EmployeeAccessRow {
   uuid: string;
   employee_id: string;
   full_name: string;
+  profile_photo_url?: string | null;
   branch: string;
   position: string;
   is_superuser: boolean;

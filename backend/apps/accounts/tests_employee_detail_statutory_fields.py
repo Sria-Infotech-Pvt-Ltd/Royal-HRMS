@@ -16,7 +16,7 @@ from django.test import TestCase
 from django.urls import reverse
 from rest_framework.test import APIClient
 
-from apps.accounts.factories import make_role, make_user
+from apps.accounts.factories import make_role, make_user, TEST_BRANCH_NAME
 from apps.accounts.models import EmployeeProfile
 
 
@@ -25,12 +25,11 @@ class EmployeeDetailStatutoryFieldsTests(TestCase):
         cache.clear()
         self.client = APIClient()
         self.hr_role = make_role('hr_admin_statutory_test', permission_codenames=['employees.edit', 'employees.view'])
-        self.hr_user = make_user('hr-statutory@test.com', role=self.hr_role, password='TestPass123!')
+        self.hr_user = make_user('hr-statutory@test.com', role=self.hr_role, password='TestPass123!', branch=TEST_BRANCH_NAME)
         self.employee_role = make_role('employee_statutory_test', permission_codenames=[])
         self.employee = make_user(
             'employee-statutory@test.com', role=self.employee_role, password='TestPass123!',
-            full_name='Stat Utory', employee_id='EMPSTAT01',
-        )
+            full_name='Stat Utory', employee_id='EMPSTAT01', branch=TEST_BRANCH_NAME)
         self.client.force_authenticate(user=self.hr_user)
 
     def test_put_saves_pan_aadhaar_pf_esi_passport(self):
@@ -136,12 +135,11 @@ class EmployeeDetailBankEpfReadTests(TestCase):
         cache.clear()
         self.client = APIClient()
         self.hr_role = make_role('hr_admin_bank_epf_test', permission_codenames=['employees.edit', 'employees.view'])
-        self.hr_user = make_user('hr-bank-epf@test.com', role=self.hr_role, password='TestPass123!')
+        self.hr_user = make_user('hr-bank-epf@test.com', role=self.hr_role, password='TestPass123!', branch=TEST_BRANCH_NAME)
         self.employee_role = make_role('employee_bank_epf_test', permission_codenames=[])
         self.employee = make_user(
             'employee-bank-epf@test.com', role=self.employee_role, password='TestPass123!',
-            full_name='Bank Epf', employee_id='EMPBANK01',
-        )
+            full_name='Bank Epf', employee_id='EMPBANK01', branch=TEST_BRANCH_NAME)
         EmployeeProfile.objects.update_or_create(
             user=self.employee,
             defaults={
@@ -188,15 +186,13 @@ class EmployeeDetailEmploymentFieldsTests(TestCase):
         cache.clear()
         self.client = APIClient()
         self.hr_role = make_role('hr_admin_employment_test', permission_codenames=['employees.edit', 'employees.view'])
-        self.hr_user = make_user('hr-employment@test.com', role=self.hr_role, password='TestPass123!')
+        self.hr_user = make_user('hr-employment@test.com', role=self.hr_role, password='TestPass123!', branch=TEST_BRANCH_NAME)
         self.employee_role = make_role('employee_employment_test', permission_codenames=[])
         self.employee = make_user(
             'employee-employment@test.com', role=self.employee_role, password='TestPass123!',
-            full_name='Emp Loyment', employee_id='EMPEMPL01',
-        )
+            full_name='Emp Loyment', employee_id='EMPEMPL01', branch=TEST_BRANCH_NAME)
         self.manager = make_user(
-            'manager-employment@test.com', password='TestPass123!', full_name='Dotted Manager', employee_id='EMPMGR01',
-        )
+            'manager-employment@test.com', password='TestPass123!', full_name='Dotted Manager', employee_id='EMPMGR01', branch=TEST_BRANCH_NAME)
         self.client.force_authenticate(user=self.hr_user)
 
     def test_put_saves_work_mode_probation_notice_and_dotted_line_manager(self):

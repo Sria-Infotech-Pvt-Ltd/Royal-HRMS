@@ -1,7 +1,9 @@
 "use client";
 
 import styles from "./hrHome.module.css";
-import { HR_HOME_LINKS, countOrDash, greetingFor, initialsOf } from "@/lib/hrHome";
+import { HR_HOME_LINKS, countOrDash, greetingFor } from "@/lib/hrHome";
+import HolderAvatar from "@/app/dashboard/org-chart/_components/HolderAvatar";
+import { useOwnPhoto } from "@/hooks/useOwnPhoto";
 import type { RouteOpener } from "@/lib/routeAccess";
 import type { DashboardOverview } from "@/types/dashboard";
 import type { PipelineCounts } from "@/hooks/useHrHomeData";
@@ -20,11 +22,12 @@ interface BannerProps {
 
 export function HrHomeBanner({ title = "HR Dashboard", name, designation, now, onOpenWorkspace }: BannerProps) {
   const t = useT();
+  const photoUrl = useOwnPhoto();
   const firstName = name.trim().split(/\s+/)[0] ?? "";
   return (
     <section className={styles.banner}>
       <div className={styles.bannerLeft}>
-        <div className={styles.avatar} aria-hidden="true">{initialsOf(name)}</div>
+        <HolderAvatar name={name} photoUrl={photoUrl} className={styles.avatar} />
         <div>
           <h1 className={styles.bannerTitle}>{t(title)}</h1>
           <p className={styles.bannerSub}>

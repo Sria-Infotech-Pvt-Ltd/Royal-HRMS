@@ -5,10 +5,7 @@ import { useBirthdaysToday } from "@/hooks/useEmployeeDashboard";
 import type { BirthdayEmployee } from "@/types/employeeDashboard";
 import BirthdayCelebrationModal from "./BirthdayCelebrationModal";
 import { useT } from "@/hooks/useI18n";
-
-function initials(name: string): string {
-  return name.split(" ").map(w => w[0]).join("").toUpperCase().slice(0, 2);
-}
+import HolderAvatar from "@/app/dashboard/org-chart/_components/HolderAvatar";
 
 export default function EmpBirthdayAnnouncement() {
   const t = useT();
@@ -60,13 +57,11 @@ export default function EmpBirthdayAnnouncement() {
                   onKeyDown={e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); setCelebrateTarget(b); } }}
                   style={{ display: "flex", alignItems: "center", gap: 10, cursor: "pointer" }}
                 >
-                  <div style={{
+                  <HolderAvatar name={b.full_name} photoUrl={b.profile_photo_url} style={{
                     width: 32, height: 32, borderRadius: "50%", flexShrink: 0,
                     background: "#db2777", color: "#fff", display: "flex",
                     alignItems: "center", justifyContent: "center", fontSize: 11, fontWeight: 700,
-                  }}>
-                    {initials(b.full_name)}
-                  </div>
+                  }} />
                   <div style={{ flex: 1, minWidth: 0 }}>
                     <div style={{ fontSize: 13, fontWeight: 600, color: "var(--on-bg)" }}>🎂 {b.full_name}</div>
                     <div style={{ fontSize: 11, color: "var(--on-variant)" }}>

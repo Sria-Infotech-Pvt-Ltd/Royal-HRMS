@@ -27,7 +27,7 @@ describe("ThemePicker", () => {
     fireEvent.click(screen.getByRole("button", { name: "Theme" }));
     fireEvent.click(screen.getByRole("button", { name: "Dark" }));
     fireEvent.click(screen.getByRole("button", { name: /Ocean Blue/ }));
-    expect(choose.mock.calls).toEqual([[{ mode: "dark" }], [{ accent: "ocean" }]]);
+    expect(choose.mock.calls).toEqual([[{ mode: "dark" }], [{ accent: "ocean", custom: {} }]]);
   });
 
   it("closes on Escape", () => {
@@ -49,7 +49,19 @@ describe("ThemePicker", () => {
   it("lets the person pick their own colour", () => {
     render(<ThemePicker />);
     fireEvent.click(screen.getByRole("button", { name: "Theme" }));
-    fireEvent.change(screen.getByLabelText("Main colour"), { target: { value: "#0a7b5c" } });
+    fireEvent.click(screen.getByRole("tab", { name: "Custom" }));
+    fireEvent.click(screen.getByRole("button", { name: "Main colour" }));
+        fireEvent.change(screen.getByLabelText("Colour code (#rrggbb)"), { target: { value: "#0a7b5c" } });
+    fireEvent.click(screen.getByRole("button", { name: "Apply" }));
     expect(choose).toHaveBeenCalledWith({ custom: { brand: "#0a7b5c" } });
+
+  });
+
+  it("offers ready colours on the Standard tab", () => {
+    render(<ThemePicker />);
+    fireEvent.click(screen.getByRole("button", { name: "Theme" }));
+    expect(screen.getByText("Theme colours")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "#e53935" }));
+    expect(choose).toHaveBeenCalledWith({ custom: { brand: "#e53935" } });
   });
 });

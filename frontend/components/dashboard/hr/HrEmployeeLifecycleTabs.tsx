@@ -8,6 +8,7 @@ import { formatDate as sharedFormatDate } from "@/lib/formatDate";
 import type { HREmployeeLifecycle, HRLifecycleEmployee } from "@/types/dashboard";
 import { useT } from "@/hooks/useI18n";
 import { tr } from "@/lib/i18n/tr";
+import HolderAvatar from "@/app/dashboard/org-chart/_components/HolderAvatar";
 
 type Tab = "new_joiners" | "notice_period" | "work_anniversaries";
 
@@ -20,10 +21,6 @@ const TABS: { key: Tab; label: string; icon: string }[] = [
 function formatDate(dateStr: string | undefined): string {
   if (!dateStr) return "—";
   return sharedFormatDate(dateStr);
-}
-
-function initials(name: string): string {
-  return name.split(" ").map(w => w[0]).join("").toUpperCase().slice(0, 2);
 }
 
 function subLabel(tab: Tab, emp: HRLifecycleEmployee): string {
@@ -83,14 +80,12 @@ export default function HrEmployeeLifecycleTabs() {
         <div style={{ padding: "8px 0" }}>
           {employees.map((emp, index) => (
             <div key={emp.employee_id ?? index} style={{ display: "flex", alignItems: "center", gap: 10, padding: "8px 20px" }}>
-              <div style={{
+              <HolderAvatar name={emp.full_name} photoUrl={emp.profile_photo_url} style={{
                 width: 32, height: 32, borderRadius: "50%", flexShrink: 0,
                 background: "var(--primary)", color: "#fff",
                 display: "flex", alignItems: "center", justifyContent: "center",
                 fontSize: 11, fontWeight: 700,
-              }}>
-                {initials(emp.full_name)}
-              </div>
+              }} />
               <div style={{ flex: 1, minWidth: 0 }}>
                 <div style={{ fontSize: 13, fontWeight: 600, color: "var(--on-bg)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{emp.full_name}</div>
                 <div style={{ fontSize: 11, color: "var(--on-variant)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{emp.department}{emp.designation ? ` · ${emp.designation}` : ""}</div>

@@ -9,7 +9,7 @@ import BulkResultModal from "./BulkResultModal";
 import EnrollmentCodeModal from "./EnrollmentCodeModal";
 import ReasonModal from "./ReasonModal";
 
-export interface PersonRef { employeeId: string; name: string }
+export interface PersonRef { employeeId: string; name: string; branchId: number | null; requestReason?: string | null }
 
 export type PendingAction =
   | { kind: "setEnabled"; isEnabled: boolean; sendCodes?: boolean; people: PersonRef[] }
@@ -17,7 +17,8 @@ export type PendingAction =
   | { kind: "removePhone"; person: PersonRef };
 
 interface SmartGeoActionDialogsProps {
-  branchId: number;
+  /** The branch chosen on screen; null in the all-branches view, where each person's own branch is used. */
+  branchId: number | null;
   action: PendingAction | null;
   onClose: () => void;
   onChanged: () => void;
@@ -59,7 +60,10 @@ function ActionBody({ branchId, action, onClose, onChanged }: ActionBodyProps) {
         title={action.isEnabled ? (action.sendCodes ? t("Turn on and email codes") : t("Turn on Smart Geo")) : t("Turn off Smart Geo")} isBusy={isBusy} onClose={onClose}
         confirmLabel={action.isEnabled ? (action.sendCodes ? t("Turn on and email codes") : t("Turn on")) : t("Turn off")}
         intro={introText(action, count, t)}
-        onConfirm={async reason => setResult(await setBranchEmployees(branchId, action.people.map(person => person.employeeId), action.isEnabled, reason, action.sendCodes))}
+        onConfirm={async reason => {
+          const target = branchId ?? action.people[0]?.branchId;
+          if (target != null) setResult(await setBranchEmployees(target, action.people.map(person => person.employeeId), action.isEnabled, reason, action.sendCodes));
+        }}
       />
     );
   }
@@ -67,7 +71,12 @@ function ActionBody({ branchId, action, onClose, onChanged }: ActionBodyProps) {
     return (
       <ReasonModal
         title={t("Give a phone code")} isBusy={isBusy} onClose={onClose} confirmLabel={t("Create code")}
-        intro={t("This creates a one-time code for {name} to register their phone. Any earlier unused code stops working.", { name: action.person.name })}
+        intro={
+          <>
+            {t("This creates a one-time code for {name} to register their phone. Any earlier unused code stops working.", { name: action.person.name })}
+            {action.person.requestReason && <div style={{ marginTop: 8, fontWeight: 600 }}>{t("Employee's reason: {reason}", { reason: action.person.requestReason })}</div>}
+          </>
+        }
         onConfirm={async reason => setEnrollment(await openEnrollment(action.person.employeeId, reason))}
       />
     );

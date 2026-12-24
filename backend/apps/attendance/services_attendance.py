@@ -209,6 +209,10 @@ class PunchService:
         if blocked:
             raise ValueError(blocked)
 
+        # ── HR's "requirements before marking attendance" (profile photo, ...): only a BLOCK-mode, unmet, un-waived one refuses ──
+        from apps.attendance.services_requirements import enforce_on_punch
+        enforce_on_punch(employee, punch_data)
+
         # ── Consecutive punch validation and daily punch-count cap ────────────
         # Checked before the geofence/face-verification work below, since there's no point doing either for a punch
         # that's going to be rejected anyway. Checked AGAIN under a per-employee lock just before the punch is saved
@@ -858,9 +862,13 @@ class AttendanceDashboardService:
             .filter(employee=employee, date__gte=week_start, date__lte=week_end)
         )
         logged_minutes = sum(r.total_working_minutes for r in records)
+        # The standard 40h week, less 8h for each holiday / weekly off / leave day (same rule as the timesheet screen).
+        from apps.attendance.services_timesheet_week import day_context, expected_hours
+
+        target = float(expected_hours(day_context(employee, week_start)))
         return {
             'hours_logged':  round(logged_minutes / 60, 1),
-            'target_hours':  40.0,
+            'target_hours':  target,
             'week_start':    week_start.isoformat(),
             'week_end':      week_end.isoformat(),
         }

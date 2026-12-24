@@ -35,11 +35,11 @@ describe("pins, recent, layout and shortcuts on the Settings page", () => {
     expect(screen.queryByRole("region", { name: "Recently opened" })).toBeNull();
   });
 
-  it("hides Pinned inside one category", () => {
+  it("keeps Pinned visible inside one category", () => {
     render(<SettingsPage />);
     fireEvent.click(screen.getByRole("button", { name: "Pin Payroll Rules" }));
     fireEvent.click(screen.getByRole("button", { name: /^Modules/ }));
-    expect(screen.queryByRole("region", { name: "Pinned" })).toBeNull();
+    expect(screen.getByRole("region", { name: "Pinned" })).toBeTruthy();
   });
 
   it("switches between grid and list and remembers the choice", () => {

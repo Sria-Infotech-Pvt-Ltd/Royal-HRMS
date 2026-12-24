@@ -173,6 +173,11 @@ class OnboardingApprovalView(APIView):
         if _employee_out_of_branch_scope(request.user, target):
             return error('User not found.', http_status=status.HTTP_404_NOT_FOUND)
 
+        # Maker-checker: nobody approves or rejects their own onboarding, whatever permissions they hold (HRM-08).
+        if target.pk == request.user.pk:
+            return error('You cannot approve or reject your own onboarding.',
+                         http_status=status.HTTP_403_FORBIDDEN)
+
         if target.onboarding_status != User.ONBOARDING_SUBMITTED:
             return error('This user has not submitted their onboarding form.')
 
@@ -201,6 +206,13 @@ class OnboardingApprovalView(APIView):
             return error('decision must be "approve" or "reject".')
         req_position_obj = None
         if decision == 'approve':
+            # Every required document must be reviewed and Verified first; an upload alone is not enough (HRM-08).
+            unverified = _unverified_required_docs(target)
+            if unverified:
+                return error(
+                    'Verify these required documents before approving: ' + ', '.join(unverified) + '.',
+                    data={'unverified_documents': unverified},
+                )
             # A user hired through the Hire wizard already has a Position
             # (assigned at hire completion, via a Placement row) — re-asking
             # for it here would force HR to pick from vacant-only positions,

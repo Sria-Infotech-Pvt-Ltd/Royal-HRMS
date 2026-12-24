@@ -49,6 +49,7 @@ from apps.attendance.services_hr_ops import (
     import_attendance_csv,
     list_overtime,
 )
+from apps.attendance.photo_fields import add_photo_urls
 from core.pagination import paginate, paginated_data
 from core.permissions import has_perm as _has_perm
 
@@ -93,6 +94,7 @@ class WeeklyOffAssignmentListView(APIView):
         page_obj, paginator = paginate(qs, request)
         org_unit_names = org_unit_names_for([u.pk for u in page_obj])
         rows = [serialize_weekly_off_assignment_row(u, org_unit_names) for u in page_obj]
+        add_photo_urls(rows, request)
         return success(
             'Weekly off assignments retrieved.',
             paginated_data(paginator, page_obj, rows),

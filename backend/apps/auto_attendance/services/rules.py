@@ -269,7 +269,8 @@ def rules_view() -> dict:
         'rules': [
             {'name': name, 'group': rule.group, 'label': rule.label, 'kind': rule.kind, 'value': get(name), 'default': rule.default,
              'isChanged': name in saved, 'min': rule.low if rule.kind in ('int', 'text') else None,
-             'max': rule.high if rule.kind in ('int', 'text') else None}
+             'max': rule.high if rule.kind in ('int', 'text') else None,
+             'choices': list(rule.choices) if rule.kind == 'choice' else None}
             for name, rule in CATALOGUE.items()
         ],
     }

@@ -6,6 +6,8 @@ import FaceVerificationModal from "@/components/FaceVerificationModal";
 import { formatLockoutCountdown } from "@/lib/faceApi/lockout";
 import { totalAfterPunchOut } from "@/lib/workedTime";
 import { useAfterMount } from "@/hooks/useAfterMount";
+import { useMyAttendanceRequirements } from "@/hooks/useMyAttendanceRequirements";
+import PunchBlockedNote from "@/components/attendance/PunchBlockedNote";
 import { tr } from "@/lib/i18n/tr";
 
 function fmtTimer(seconds: number) {
@@ -42,6 +44,10 @@ export default function ClockWidget() {
   } = usePunchFlow({ mode: MODE });
 
   const isDayComplete = session?.is_day_complete ?? false;
+  // HR can pause attendance until the employee finishes something (profile photo, ...): the button is off and says why.
+  // Only clock-IN is ever paused: someone who is already clocked in can always clock out.
+  const { isBlocked, blockingLabels } = useMyAttendanceRequirements();
+  const isRequirementBlocked = isBlocked && !isClockedIn;
 
   const punches    = session?.punches ?? [];
   const latestIn   = [...punches].reverse().find(p => p.type === "IN");
@@ -109,15 +115,17 @@ export default function ClockWidget() {
             <i className="ti ti-circle-check" /> {tr("Day Complete")}
           </div>
         ) : (
+        <>
+        {isRequirementBlocked && <PunchBlockedNote labels={blockingLabels} />}
         <button
           onClick={() => void handlePunch()}
-          disabled={isBusy}
+          disabled={isBusy || isRequirementBlocked}
           style={{
-            width: "100%", height: 44, borderRadius: 8, border: "none", cursor: isBusy ? "not-allowed" : "pointer",
+            width: "100%", height: 44, borderRadius: 8, border: "none", cursor: isBusy || isRequirementBlocked ? "not-allowed" : "pointer",
             background: isClockedIn ? "var(--error)" : "var(--success)",
             color: "#fff", fontSize: 14, fontWeight: 700, marginBottom: 16,
             display: "flex", alignItems: "center", justifyContent: "center", gap: 8,
-            opacity: isBusy ? 0.7 : 1, transition: "background 0.15s, opacity 0.15s",
+            opacity: isBusy || isRequirementBlocked ? 0.7 : 1, transition: "background 0.15s, opacity 0.15s",
           }}
         >
           {isLockedOut
@@ -128,6 +136,7 @@ export default function ClockWidget() {
             ? <><i className="ti ti-loader-2" style={{ animation: "spin 1s linear infinite" }} /> {tr("Please wait…")}</>
             : <><i className={`ti ${isClockedIn ? "ti-clock-out" : "ti-clock-in"}`} /> {isClockedIn ? tr("Punch Out") : tr("Punch In")}</>}
         </button>
+        </>
         )}
 
         {displayPunches.length > 0 && (

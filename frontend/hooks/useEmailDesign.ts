@@ -81,7 +81,7 @@ export function useEmailDesign() {
       }
     }, PREVIEW_DELAY_MS)
     return () => clearTimeout(timer)
-  }, [body, isValid, saved.loading])
+  }, [body, isValid, saved.loading, saved.data])
 
   const change = useCallback((patch: Partial<EmailDesignDraft>) => setDraft(current => ({ ...current, ...patch })), [])
 
@@ -105,11 +105,18 @@ export function useEmailDesign() {
     return tr("Email design reset to the built-in look.")
   }, tr("Could not reset the email design.")), [run, saved])
 
+  const removePicture = useCallback((slot: "banner" | "footer") => run(async () => {
+    await clientApi.delete(API.settings.emailDesignImage(slot))
+    saved.refetch()
+    return tr("Picture removed from the email design.")
+  }, tr("Could not remove the picture.")), [run, saved])
+
   const sendTest = useCallback(() => run(async () => {
     const { data } = await clientApi.post<{ message: string }>(API.settings.emailDesignTestSend, body)
     return data.message
   }, tr("The test email could not be sent.")), [run, body])
 
   return { draft, change, isValid, isChanged, isLoading: saved.loading, loadError: saved.error, preview, isPreviewing, isBusy,
-    templateId, setTemplateId, templateOptions, save, reset, sendTest, hasSavedDesign: !!saved.data?.updated_at }
+    templateId, setTemplateId, templateOptions, save, reset, sendTest, hasSavedDesign: !!saved.data?.updated_at,
+    reload: saved.refetch, bannerUrl: saved.data?.banner_url ?? null, footerUrl: saved.data?.footer_url ?? null, removePicture }
 }

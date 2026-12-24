@@ -82,8 +82,8 @@ def _write(cell, value) -> int:
     return len(text)
 
 
-def build_workbook(employees: QuerySet, fields: list[ExportField]) -> tuple[bytes, int]:
-    """The .xlsx file and how many employees it holds."""
+def build_workbook(employees: QuerySet, fields: list[ExportField]) -> tuple[bytes, list[str]]:
+    """The .xlsx file and the ids of the employees it holds."""
     rows = _rows(employees, needs_salary=any(item.category == SALARY for item in fields))
     book = Workbook()
     sheet = book.active
@@ -101,4 +101,4 @@ def build_workbook(employees: QuerySet, fields: list[ExportField]) -> tuple[byte
     sheet.auto_filter.ref = sheet.dimensions
     out = io.BytesIO()
     book.save(out)
-    return out.getvalue(), len(rows)
+    return out.getvalue(), [str(row.user.pk) for row in rows]

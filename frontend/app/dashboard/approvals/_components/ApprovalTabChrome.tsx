@@ -4,7 +4,7 @@
 // a header with an icon, subtitle and stat chips, plus one empty state and one avatar.
 import type { CSSProperties, ReactNode } from "react";
 import { useT } from "@/hooks/useI18n";
-import { initials } from "../_data";
+import HolderAvatar from "@/app/dashboard/org-chart/_components/HolderAvatar";
 
 export interface TabStat {
   label: string;
@@ -68,6 +68,6 @@ export function TabEmpty({ icon, title, hint, action }: EmptyProps) {
   );
 }
 
-export function PersonAvatar({ name }: { name: string }) {
-  return <span className="tb-avatar" aria-hidden="true">{initials(name)}</span>;
+export function PersonAvatar({ name, photoUrl }: { name: string; photoUrl?: string | null }) {
+  return <HolderAvatar name={name} photoUrl={photoUrl} className="tb-avatar" />;
 }

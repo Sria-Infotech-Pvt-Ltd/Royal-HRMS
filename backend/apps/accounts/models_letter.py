@@ -17,6 +17,8 @@ class LetterPageDesign(models.Model):
     banner_height_mm = models.PositiveSmallIntegerField(default=28)
     banner_first_page_only = models.BooleanField(default=False)
     footer_image   = models.ImageField(upload_to=letter_page_image_upload_path, null=True, blank=True)
+    # A certificate design's own artwork: when set it fills the whole landscape page and replaces the drawn frame, seal and values row.
+    background_image = models.ImageField(upload_to=letter_page_image_upload_path, null=True, blank=True)
     footer_columns = models.JSONField(default=list, blank=True)
     footer_bg      = models.CharField(max_length=7, default='#0b2a5b')
     footer_text    = models.CharField(max_length=7, default='#ffffff')
@@ -25,6 +27,10 @@ class LetterPageDesign(models.Model):
     font_size      = models.PositiveSmallIntegerField(default=11)
     margin_side_mm = models.PositiveSmallIntegerField(default=22)
     show_page_number = models.BooleanField(default=True)
+    # 'letter' is the usual portrait page; 'certificate' is a landscape page with a drawn gold frame, seal and centred wording.
+    layout         = models.CharField(max_length=12, default='letter')
+    accent_color   = models.CharField(max_length=7, default='#d81b60')
+    style          = models.JSONField(default=dict, blank=True)   # certificate fonts, frame colour, seal and values row (see letter_certificate.clean_style)
     is_default     = models.BooleanField(default=False)
     created_at     = models.DateTimeField(auto_now_add=True)
     updated_at     = models.DateTimeField(auto_now=True)
@@ -41,7 +47,7 @@ class LetterTemplate(models.Model):
     """One kind of letter (offer, appointment, relieving...). `data` is {"blocks": [...]}; apps.accounts.letter_pdf draws it."""
     TYPES = [
         ('offer', 'Offer letter'), ('appointment', 'Appointment letter'), ('relieving', 'Relieving letter'),
-        ('experience', 'Experience letter'), ('internship', 'Internship letter'), ('custom', 'Other'),
+        ('experience', 'Experience letter'), ('internship', 'Internship letter'), ('certificate', 'Certificate'), ('custom', 'Other'),
     ]
 
     id          = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)

@@ -1,5 +1,6 @@
 "use client";
 
+import "./attendanceTable.css";
 import { useState } from "react";
 import { useT } from "@/hooks/useI18n";
 import { useFetch } from "@/hooks/useFetch";
@@ -29,6 +30,7 @@ interface PatternPage { results: WeeklyOffPattern[] }
 
 interface AssignmentRow {
   employee_id: string;
+  profile_photo_url?: string | null;
   employee_name: string;
   department: string;
   branch: string;
@@ -182,7 +184,7 @@ export default function WeeklyOffAssignmentTab() {
       <SectionCard icon="ti-moon" colour={PALETTE.on_leave} title={t("Weekly Off Assignment")} count={data?.count ?? null} filters={filters} action={bulkButton} subtitle={t("Which weekly off pattern each employee follows. A new pattern applies from its effective date forward.")}>
         {error && <Notice tone="error" icon="ti-alert-circle">{error}</Notice>}
         <div className="table-wrap" style={{ marginTop: error ? 14 : 0 }}>
-          <table>
+          <table className="att-cards">
             <thead>
               <tr><th>{t("Employee")}</th><th>{t("Department")}</th><th>{t("Weekly Off Pattern")}</th><th>{t("Effective From")}</th><th>{t("Effective To")}</th><th>{t("Status")}</th><th>{t("Actions")}</th></tr>
             </thead>
@@ -190,16 +192,16 @@ export default function WeeklyOffAssignmentTab() {
               <TableStates columns={7} loading={loading} empty={rows.length === 0} icon="ti-users-off" title={t("No employees found.")} hint={t("Try clearing a filter above.")} />
               {rows.map(r => (
                 <tr key={r.employee_id}>
-                  <td><PersonCell name={r.employee_name} employeeId={r.employee_id} /></td>
-                  <td>
+                  <td data-cell="name"><PersonCell name={r.employee_name} employeeId={r.employee_id} photoUrl={r.profile_photo_url} /></td>
+                  <td data-label={t("Department")}>
                     <div style={{ fontSize: 13 }}>{r.department}</div>
                     <div style={{ fontSize: 11, color: "var(--on-variant)" }}>{r.branch}</div>
                   </td>
-                  <td>{r.pattern_name ? <Pill colour={PALETTE.on_leave}>{r.pattern_name}</Pill> : "—"}</td>
-                  <td style={MONO}>{r.effective_from ?? "—"}</td>
-                  <td style={MONO}>{r.effective_to ?? "-"}</td>
-                  <td><Pill colour={r.status === "Assigned" ? PALETTE.present : PALETTE.not_marked}>{t(r.status)}</Pill></td>
-                  <td>
+                  <td data-label={t("Weekly Off Pattern")}>{r.pattern_name ? <Pill colour={PALETTE.on_leave}>{r.pattern_name}</Pill> : "—"}</td>
+                  <td data-label={t("Effective From")} style={MONO}>{r.effective_from ?? "—"}</td>
+                  <td data-label={t("Effective To")} style={MONO}>{r.effective_to ?? "-"}</td>
+                  <td data-label={t("Status")}><Pill colour={r.status === "Assigned" ? PALETTE.present : PALETTE.not_marked}>{t(r.status)}</Pill></td>
+                  <td data-cell="actions">
                     {canAssign && (
                       <button className="btn btn-outline btn-sm" style={{ padding: "3px 10px", fontSize: 11, color: PALETTE.brand }} onClick={() => openAssign(r)}>
                         <i className="ti ti-edit" /> {r.status === "Assigned" ? t("Change") : t("Assign")}

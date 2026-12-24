@@ -1,5 +1,6 @@
 "use client";
 
+import "./attendanceTable.css";
 import { useState } from "react";
 import { useFetch } from "@/hooks/useFetch";
 import { useCurrentUser } from "@/hooks/useCurrentUser";
@@ -122,7 +123,7 @@ export default function CorrectionsTab() {
     <SectionCard icon="ti-file-text" colour={PALETTE.brand} title={t("Corrections")} count={data?.count ?? null} filters={filters} subtitle={t("Requests from employees to fix a missed or wrong punch. Approve or reject each one.")}>
       {error && <Notice tone="error" icon="ti-alert-circle">{error}</Notice>}
       <div className="table-wrap" style={{ marginTop: error ? 14 : 0 }}>
-        <table>
+        <table className="att-cards">
           <thead>
             <tr><th>{t("Employee")}</th><th>{t("Department")}</th><th>{t("Date")}</th><th>{t("Punch Type")}</th><th>{t("Requested In")}</th><th>{t("Requested Out")}</th><th>{t("Reason")}</th><th>{t("Status")}</th><th>{t("Actions")}</th></tr>
           </thead>
@@ -130,17 +131,17 @@ export default function CorrectionsTab() {
             <TableStates columns={9} loading={loading} empty={rows.length === 0} icon="ti-file-check" title={t("No correction requests found.")} hint={t("Try another status above to see the rest.")} />
             {rows.map(r => (
               <tr key={r.id}>
-                <td><PersonCell name={r.name} employeeId={r.employee_id} /></td>
-                <td>
+                <td data-cell="name"><PersonCell name={r.name} employeeId={r.employee_id} photoUrl={r.profile_photo_url} /></td>
+                <td data-label={t("Department")}>
                   <div style={{ fontSize: 13 }}>{r.department}</div>
                   <div style={{ fontSize: 11, color: "var(--on-variant)" }}>{r.branch}</div>
                 </td>
-                <td>{r.date}</td>
-                <td><Pill colour={PALETTE.half_day}>{t(PUNCH_TYPE_LABEL[r.punch_type])}</Pill></td>
-                <td style={{ ...MONO, fontWeight: 700 }}>{r.requested_in ?? "—"}</td>
-                <td style={{ ...MONO, fontWeight: 700 }}>{r.requested_out ?? "—"}</td>
-                <td style={{ maxWidth: 220, fontSize: 12, color: "var(--on-variant)" }}>{r.reason}</td>
-                <td>
+                <td data-label={t("Date")}>{r.date}</td>
+                <td data-label={t("Punch Type")}><Pill colour={PALETTE.half_day}>{t(PUNCH_TYPE_LABEL[r.punch_type])}</Pill></td>
+                <td data-label={t("Requested In")} style={{ ...MONO, fontWeight: 700 }}>{r.requested_in ?? "—"}</td>
+                <td data-label={t("Requested Out")} style={{ ...MONO, fontWeight: 700 }}>{r.requested_out ?? "—"}</td>
+                <td data-label={t("Reason")} style={{ maxWidth: 220, fontSize: 12, color: "var(--on-variant)" }}>{r.reason}</td>
+                <td data-label={t("Status")}>
                   <Pill colour={STATUS_COLOUR[r.status]}>{t(STATUS_LABEL[r.status])}</Pill>
                   {(r.status === "pending" || r.status === "l2_pending") && (
                     <div style={{ fontSize: 10.5, color: "var(--on-variant)", marginTop: 4 }}>
@@ -150,7 +151,7 @@ export default function CorrectionsTab() {
                     </div>
                   )}
                 </td>
-                <td>
+                <td data-cell="actions">
                   {canReview && r.can_action ? (
                     <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
                       <button className="btn btn-outline btn-sm" style={{ padding: "3px 10px", fontSize: 11, color: PALETTE.present }} disabled={reviewingId === r.id} onClick={() => handleReview(r.id, "approve")}><i className="ti ti-check" /> {t("Approve")}</button>

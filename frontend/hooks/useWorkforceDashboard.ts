@@ -26,6 +26,7 @@ export function useWorkforceDashboard() {
     funnel: useFetch<RecruitmentFunnel>(canViewRecruitment ? API.dashboard.hrRecruitmentFunnel : null),
     lifecycle: useFetch<HREmployeeLifecycle>(API.dashboard.hrEmployeeLifecycle),
     holidays: useFetch<{ holidays: Holiday[]; total: number }>(`${API.leave.holidays}?year=${year}`, { cache: true }),
+    birthdays: useFetch<{ employee_id: string; full_name: string; date_of_birth: string; days_until: number }[]>(API.dashboard.hrBirthdaysUpcoming),
     payroll: useFetch<PayrollOverview>(canViewPayroll ? API.dashboard.payrollOverview : null),
   };
 }

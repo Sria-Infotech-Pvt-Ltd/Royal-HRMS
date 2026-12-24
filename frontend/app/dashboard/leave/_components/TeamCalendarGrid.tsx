@@ -3,8 +3,10 @@
 import type { CSSProperties } from "react";
 import { LEAVE_TYPE_CONFIG } from "../_data";
 import { tr } from "@/lib/i18n/tr";
+import type { CalendarBirthday, CalendarHoliday } from "@/hooks/useCalendarExtras";
+import HolderAvatar from "@/app/dashboard/org-chart/_components/HolderAvatar";
 import {
-  DAY_NAMES, MONTH_NAMES, buildCells, dayEvents, heatLevel, initialsOf, isoDay, type CalEvent,
+  DAY_NAMES, MONTH_NAMES, buildCells, dayEvents, heatLevel, isoDay, type CalEvent,
 } from "./teamCalendarModel";
 
 const FACES_PER_DAY = 2;
@@ -18,13 +20,14 @@ interface Props {
   selectedIso: string;
   loading:     boolean;
   onSelect:    (iso: string) => void;
+  extras:      { holidays: CalendarHoliday[]; birthdays: CalendarBirthday[] };
 }
 
 function accent(event: CalEvent): CSSProperties {
   return { "--tc-accent": LEAVE_TYPE_CONFIG[event.leave_type]?.color ?? "var(--primary)" } as CSSProperties;
 }
 
-export default function TeamCalendarGrid({ year, month, events, counts, todayIso, selectedIso, loading, onSelect }: Props) {
+export default function TeamCalendarGrid({ year, month, events, counts, todayIso, selectedIso, loading, onSelect, extras }: Props) {
   const cells = buildCells(year, month);
   const maxCount = Math.max(0, ...counts);
 
@@ -45,6 +48,8 @@ export default function TeamCalendarGrid({ year, month, events, counts, todayIso
             const iso = isoDay(year, month, day);
             const away = dayEvents(events, iso);
             const people = counts[day - 1];
+            const hasHoliday = extras.holidays.some(holiday => holiday.date === iso);
+            const hasBirthday = extras.birthdays.some(person => person.date === iso);
             const classes = [
               "tc-day",
               `heat-${heatLevel(people, maxCount)}`,
@@ -62,12 +67,16 @@ export default function TeamCalendarGrid({ year, month, events, counts, todayIso
                   <span className="tc-num">{day}</span>
                   {people > 0 && <span className="tc-count">{people}</span>}
                 </span>
+                {(hasHoliday || hasBirthday) && (
+                  <span className="tc-marks" aria-hidden="true">
+                    {hasHoliday && <i className="ti ti-flag" style={{ color: "var(--success, #16a34a)" }} />}
+                    {hasBirthday && <i className="ti ti-cake" style={{ color: "var(--warn, #f59e0b)" }} />}
+                  </span>
+                )}
                 {away.length > 0 && (
                   <span className="tc-stack">
                     {away.slice(0, FACES_PER_DAY).map(event => (
-                      <span key={event.id} className="tc-face" style={accent(event)} title={`${event.employee_name} – ${event.leave_type_display}`}>
-                        {initialsOf(event.employee_name)}
-                      </span>
+                      <HolderAvatar key={event.id} name={event.employee_name} photoUrl={event.profile_photo_url} className="tc-face" style={accent(event)} />
                     ))}
                     {away.length > FACES_PER_DAY && <span className="tc-face is-more">+{away.length - FACES_PER_DAY}</span>}
                   </span>

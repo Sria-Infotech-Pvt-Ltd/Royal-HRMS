@@ -62,11 +62,11 @@ class FcmSender:
             raise SenderError('Firebase sign-in failed.') from exc
         return self._token
 
-    def send(self, token: str, title: str, body: str, data: dict) -> str:
+    def send(self, token: str, title: str, body: str, data: dict, channel_id: str | None = 'face_verification') -> str:
         """SENT, INVALID_TOKEN (the phone no longer has this address: delete it) or FAILED (try again later)."""
         message = {'message': {
             'token': token, 'notification': {'title': title, 'body': body}, 'data': {key: str(value) for key, value in data.items()},
-            'android': {'priority': 'HIGH', 'notification': {'channel_id': 'face_verification'}},
+            'android': {'priority': 'HIGH', 'notification': {'channel_id': channel_id} if channel_id else {}},
         }}
         try:
             response = requests.post(

@@ -10,6 +10,9 @@ module.exports = {
     "!./lib/**/*.test.{js,ts,jsx,tsx}",
     "./components/**/*.{js,ts,jsx,tsx,mdx}",
     "./lib/**/*.{js,ts,jsx,tsx}",
+    // Translation files hold only text, never class names. Other editors rewrite them (delete + recreate) while the
+    // dev server runs, which crashed globals.css with "ENOENT: stat ...\messages\kn.ts".
+    "!./lib/i18n/messages/**",
   ],
   darkMode: false,
   theme: { extend: {} },

@@ -187,8 +187,10 @@ export const API = {
     letterPreview: "/settings/letters/preview/",
     letterPdfPreview: "/settings/letters/pdf-import/preview/",
     letterPageDesignFromPdf: "/settings/letters/page-designs/from-pdf/",
+    letterCertificateFromFile: "/settings/letters/page-designs/certificate-from-file/",
     letterPageDesigns: "/settings/letters/page-designs/",
     letterPageDesign: (id: string) => `/settings/letters/page-designs/${id}/`,
+    letterPageDesignUseForAll: (id: string) => `/settings/letters/page-designs/${id}/use-for-all/`,
     letterPageDesignImage: (id: string) => `/settings/letters/page-designs/${id}/image/`,
 
     emailLayoutVersions: (id: number) => `/settings/email-templates/${id}/layout/versions/`,
@@ -197,6 +199,12 @@ export const API = {
     emailDesign: "/settings/email-design/",
     emailDesignPreview: "/settings/email-design/preview/",
     emailDesignTestSend: "/settings/email-design/test-send/",
+    emailDesignImage: (slot: "banner" | "footer") => `/settings/email-design/image/?slot=${slot}`,
+    emailDesignPresets: "/settings/email-designs/",
+    emailDesignPreset: (id: string) => `/settings/email-designs/${id}/`,
+    emailDesignPresetDefault: (id: string) => `/settings/email-designs/${id}/make-default/`,
+    emailDesignImportPreview: "/settings/email-designs/import/preview/",
+    emailDesignImport: "/settings/email-designs/import/",
     approvalRules: "/settings/approval-rules/",
     assessmentConfig: "/assessments/settings/",
     onboardingFields: {
@@ -446,6 +454,7 @@ export const API = {
     approve: (id: string) => `/leave/requests/${id}/approve/`,
     stats: "/leave/stats/",
     calendar: "/leave/calendar/",
+    calendarBirthdays: "/leave/calendar/birthdays/",
     holidays: "/leave/holidays/",
     holidayDetail: (id: string) => `/leave/holidays/${id}/`,
     holidayBulkImport: "/leave/holidays/bulk-import/",
@@ -471,11 +480,24 @@ export const API = {
   smartGeo: {
     settings:        "/attendance/auto/admin/settings/",
     branches:        "/attendance/auto/admin/branches/",
-    branchEmployees: (branchId: number, page: number, search: string) =>
-      `/attendance/auto/admin/branches/${branchId}/employees/?page=${page}&page_size=100&search=${encodeURIComponent(search)}`,
+    branchEmployees: (branchId: number, page: number, search: string, status = "") =>
+      `/attendance/auto/admin/branches/${branchId}/employees/?page=${page}&page_size=100&search=${encodeURIComponent(search)}&status=${status}`,
+    summary:         "/attendance/auto/admin/branches/summary/",
+    branchSummary:   (branchId: number) => `/attendance/auto/admin/branches/${branchId}/summary/`,
+    allEmployees:    (page: number, search: string, status = "") =>
+      `/attendance/auto/admin/branches/all/employees/?page=${page}&page_size=100&search=${encodeURIComponent(search)}&status=${status}`,
     branchBulk:      (branchId: number) => `/attendance/auto/admin/branches/${branchId}/eligibility/bulk/`,
     openEnrollment:  (employeeId: string) => `/attendance/auto/admin/employees/${employeeId}/device/open-enrollment/`,
     revokeDevice:    (employeeId: string) => `/attendance/auto/admin/employees/${employeeId}/device/revoke/`,
+    /** One employee's day for a manager: times in and out, every period inside and outside. Date is YYYY-MM-DD. */
+    employeeDay:     (employeeId: string, date: string) => `/attendance/auto/admin/employees/${employeeId}/day/?date=${date}`,
+    /** The signed-in employee's own Smart Geo state, and their own day. */
+    myConfig:        "/attendance/auto/config/",
+    myDay:           (date: string) => `/attendance/auto/day/?date=${date}`,
+    /** Settings -> Smart Geo Rules: every rule with its value and default (GET), and changes (PUT {rules: {name: value | null}}; null = back to default). */
+    rules:           "/attendance/auto/admin/rules/",
+    /** Is push configured and on, and how many people can be reached (read only). */
+    pushStatus:      "/attendance/auto/admin/push/",
   },
 
   attendance: {
@@ -502,6 +524,23 @@ export const API = {
     calendar: "/attendance/calendar/",
     recentPunches: "/attendance/recent-punches/",
     correction: "/attendance/correction/",
+    // "Requirements before marking attendance": what an employee must finish first (profile photo, ...), HR's rules, waivers and blocked punches.
+    requirements: {
+      my:       "/attendance/requirements/my/",
+      settings: "/attendance/requirements/settings/",
+      custom:   "/attendance/requirements/custom/",
+      customOptions: "/attendance/requirements/custom/options/",
+      customEmployees: (search: string) => `/attendance/requirements/custom/employees/?search=${encodeURIComponent(search)}`,
+      customDetail:  (id: string) => `/attendance/requirements/custom/${id}/`,
+      confirm:  (key: string) => `/attendance/requirements/${key}/confirm/`,
+      report:   (page: number, search: string, key: string) =>
+        `/attendance/requirements/report/?page=${page}&search=${encodeURIComponent(search)}&key=${encodeURIComponent(key)}`,
+      waivers:  "/attendance/requirements/waivers/",
+      waiver:   (waiverId: string) => `/attendance/requirements/waivers/${waiverId}/`,
+      revokeWaiver: (waiverId: string) => `/attendance/requirements/waivers/${waiverId}/revoke/`,
+      waiverList: (page: number, status: "active" | "all") => `/attendance/requirements/waivers/?page=${page}&status=${status}`,
+      blockedAttempts: (page: number) => `/attendance/requirements/blocked-attempts/?page=${page}`,
+    },
     geofencing: (branchPk: number) => `/branch/branches/${branchPk}/geofencing/`,
 
     // HR Management
@@ -593,7 +632,9 @@ export const API = {
     unreadCount: "/notifications/unread-count/",
     markRead: (id: string) => `/notifications/${id}/read/`,
     markAllRead: "/notifications/read-all/",
+    birthdayWish: "/notifications/birthday-wish/",
     settings: "/notifications/settings/",
+    settingsCatalog: "/notifications/settings/catalog/",
   },
 
   employeeDashboard: {

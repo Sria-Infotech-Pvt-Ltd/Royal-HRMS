@@ -7,7 +7,7 @@ from rest_framework.views import APIView
 
 from apps.auto_attendance import serializers
 from apps.auto_attendance.models import AutoCorrectionRequest, AutoDailySummary
-from apps.auto_attendance.services import admin_ops, consent, daily_activation, employee_state, geofence, recovery, reminders, rules
+from apps.auto_attendance.services import admin_ops, consent, daily_activation, day_detail, employee_state, geofence, recovery, reminders, rules
 from apps.auto_attendance.services.config import FeatureUnavailable, require_feature_enabled, runtime_identity
 from apps.auto_attendance.services.device_lifecycle import translate_feature_error
 from apps.auto_attendance.services.eligibility import current_row
@@ -89,6 +89,17 @@ class TimelineView(APIView):
     def get(self, request):
         day = _date_param(request)
         return success('Timeline.', {'workingDate': day.isoformat(), 'events': admin_ops.evidence_rows(request.user, day)})
+
+
+class DayView(APIView):
+    """GET day/?date= - the employee's own day: first in, last out, every period inside and outside, times in and out."""
+
+    permission_classes = [IsAuthenticated]
+
+    @mapped
+    def get(self, request):
+        day = _date_param(request)
+        return success('Day.', day_detail.build(request.user, day))
 
 
 class SummariesView(APIView):

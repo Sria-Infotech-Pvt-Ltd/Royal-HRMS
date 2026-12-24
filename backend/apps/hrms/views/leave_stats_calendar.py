@@ -18,6 +18,7 @@ from core.permissions import HasCompletedOnboardingStatus
 from rest_framework.views import APIView
 
 from core.pagination import paginate, paginated_data
+from core.person_photos import photo_url_of
 from core.permissions import has_perm as _has_perm
 from core.responses import error, first_error, get_client_ip, success
 
@@ -68,8 +69,12 @@ class LeaveStatsView(APIView):
             if not (_has_perm(request.user, 'employees.view') or has_approve):
                 return error('Permission denied.', http_status=status.HTTP_403_FORBIDDEN)
             from apps.accounts.models import User
+            from apps.accounts.views.shared import _employee_out_of_scope_strict
             stats_user = User.objects.filter(employee_id=employee_id_param).first()
-            if not stats_user:
+            # Same scoping as the leave list/record/policy endpoints: managers see direct reports only, branch-scoped
+            # roles their own branch. Without it any employees.view / leave.approve holder could read any employee's
+            # leave balances by changing employee_id (ATT-014). Out of scope is reported as not found.
+            if not stats_user or (stats_user.pk != request.user.pk and _employee_out_of_scope_strict(request.user, stats_user)):
                 return error('Employee not found.', http_status=status.HTTP_404_NOT_FOUND)
 
         own_scope = scope == 'own' or not has_approve or stats_user is not None
@@ -150,13 +155,18 @@ class LeaveCalendarView(APIView):
         qs = LeaveRequest.objects.select_related('employee').filter(
             scope_filter,
             status=REQ_APPROVED,
-            start_date__year=year,
         )
         if month:
             try:
-                qs = qs.filter(start_date__month=int(month))
+                month_number = int(month)
+                month_start = date(year, month_number, 1)
             except (TypeError, ValueError):
                 return error('month must be a valid integer between 1 and 12.')
+            month_end = (month_start.replace(day=28) + timedelta(days=4)).replace(day=1) - timedelta(days=1)
+            # Every leave that touches the month, including one that began in the month before and runs into it.
+            qs = qs.filter(start_date__lte=month_end, end_date__gte=month_start)
+        else:
+            qs = qs.filter(start_date__year=year)
 
         # system_admin can still narrow by branch via the UI branch dropdown
         branch = request.query_params.get('branch')
@@ -168,6 +178,7 @@ class LeaveCalendarView(APIView):
                 'id':            str(lr.id),
                 'employee_name': lr.employee.full_name,
                 'employee_code': lr.employee.employee_id,
+                'profile_photo_url': photo_url_of(lr.employee, request),
                 'leave_type':    lr.leave_type,
                 'leave_type_display': lr.get_leave_type_display(),
                 'start_date':    str(lr.start_date),

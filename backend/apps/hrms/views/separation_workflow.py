@@ -391,6 +391,13 @@ class SeparationSettlementFinalizeView(APIView):
             return err
         if not _has_perm(request.user, 'payroll.edit'):
             return error('Only Payroll/Finance can finalize a settlement.', http_status=status.HTTP_403_FORBIDDEN)
+        # HRM-02: money is only settled for a separation that has been approved - not one that is still pending, was
+        # rejected or cancelled. A draft can still be prepared and edited earlier; only finalizing is gated.
+        if sep_request.status != SEP_APPROVED:
+            return error(
+                'The settlement can only be finalized after the separation request has been approved.',
+                http_status=status.HTTP_409_CONFLICT,
+            )
         if not hasattr(sep_request, 'settlement'):
             return error('Compute the settlement before finalizing it.', http_status=status.HTTP_400_BAD_REQUEST)
         blocked = segregation_problem(request.user, sep_request, 'settlement_finalize')

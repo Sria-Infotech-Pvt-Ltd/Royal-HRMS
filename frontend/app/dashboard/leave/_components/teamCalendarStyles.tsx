@@ -32,6 +32,9 @@ export const TEAM_CALENDAR_CSS = `
 .tc-num{display:inline-flex;align-items:center;justify-content:center;min-width:26px;height:26px;padding:0 4px;border-radius:50%;font-size:13px;font-weight:700;color:var(--on-bg)}
 .tc-day.is-today .tc-num{background:linear-gradient(135deg,var(--primary),color-mix(in srgb,var(--primary) 55%,#ec4899));color:#fff;font-weight:800;box-shadow:0 4px 12px color-mix(in srgb,var(--primary) 40%,transparent)}
 .tc-count{font-size:10.5px;font-weight:800;line-height:1;padding:3px 7px;border-radius:99px;color:var(--primary);background:color-mix(in srgb,var(--primary) 14%,var(--surface,#fff))}
+.tc-marks{display:flex;gap:4px;font-size:13px;line-height:1}
+.tc-extras{display:flex;flex-direction:column;gap:8px;margin-top:10px}
+.tc-ava i{font-size:16px}
 .tc-stack{display:flex;align-items:center;min-height:22px}
 .tc-face{flex:none;display:inline-flex;align-items:center;justify-content:center;width:22px;height:22px;margin-left:-6px;border-radius:50%;border:2px solid var(--surface,#fff);font-size:8.5px;font-weight:800;color:var(--surface,#fff);background:var(--tc-accent,var(--primary))}
 .tc-face:first-child{margin-left:0}

@@ -27,9 +27,11 @@ export default function ApprovalRuleEditor({ editing, workflowCount, applyAll, s
   const l1Options = buildApproverOptions(editing.eligible, editing.l1_saved);
   const l2Options = buildApproverOptions(editing.eligible, editing.l2_saved);
   const labelOf = (options: { value: string; label: string }[], value: string) => options.find(option => option.value === value)?.label ?? "";
+  // The photo of a chosen person comes from the list of people the dropdown offers.
+  const photoOf = (choice: string) => editing.eligible.find(person => person.id === fromSelectValue(choice).userId)?.profile_photo_url;
   const steps = flowSteps(
-    { kind: fromSelectValue(editing.l1_choice).kind, label: labelOf(l1Options, editing.l1_choice) },
-    { kind: fromSelectValue(editing.l2_choice).kind, label: labelOf(l2Options, editing.l2_choice) },
+    { kind: fromSelectValue(editing.l1_choice).kind, label: labelOf(l1Options, editing.l1_choice), photoUrl: photoOf(editing.l1_choice) },
+    { kind: fromSelectValue(editing.l2_choice).kind, label: labelOf(l2Options, editing.l2_choice), photoUrl: photoOf(editing.l2_choice) },
   );
 
   return (

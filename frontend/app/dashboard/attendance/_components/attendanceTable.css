@@ -1,0 +1,39 @@
+/* Attendance list on a phone: each row becomes a card (person and status on top, then labelled time and hours). */
+@media (max-width: 640px) {
+  .att-table thead { display: none; }
+  .att-table, .att-table tbody { display: block; }
+  .att-table tr { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 12px; padding: 12px 14px; border-bottom: 1px solid var(--outline-v); }
+  .att-table td { display: block; padding: 0 !important; border: 0 !important; min-width: 0; }
+  .att-table td[data-cell="name"] { grid-column: 1 / 3; }
+  .att-table td[data-cell="chevron"] { display: none; }
+  .att-table td[data-label]::before { content: attr(data-label); display: block; margin-bottom: 2px; font-size: 10.5px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: var(--on-variant); }
+}
+
+/* Month list view on a phone: date and action on the first line, then status, time and hours. */
+@media (max-width: 640px) {
+  .month-list thead { display: none; }
+  .month-list, .month-list tbody { display: block; }
+  .month-list tr { display: grid; grid-template-columns: 1fr auto; gap: 6px 12px; align-items: center; padding: 10px 14px; border-bottom: 1px solid var(--outline-v); }
+  .month-list td { display: block; padding: 0 !important; border: 0 !important; min-width: 0; }
+  .month-list td[data-cell="action"] { grid-row: 1; grid-column: 2; }
+  .month-list td[data-cell="status"] { grid-column: 1 / 3; }
+  .month-list td[data-cell="time"], .month-list td[data-cell="hours"] { grid-column: 1 / 3; display: flex; justify-content: space-between; }
+  .month-list td[data-label]::before { content: attr(data-label); font-size: 10.5px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: var(--on-variant); font-family: inherit; }
+}
+
+/* The other attendance tables on a phone: the first cell is the card's title, the rest are labelled, the last holds the buttons. */
+@media (max-width: 640px) {
+  .att-cards thead { display: none; }
+  .att-cards, .att-cards tbody { display: block; }
+  .att-cards tr { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 12px; padding: 12px 14px; border-bottom: 1px solid var(--outline-v); }
+  .att-cards td { display: block; padding: 0 !important; border: 0 !important; min-width: 0; max-width: none !important; }
+  .att-cards td[data-cell="name"], .att-cards td[data-cell="actions"] { grid-column: 1 / 3; }
+  .att-cards td[data-cell="actions"] { text-align: left !important; }
+  .att-cards td[data-label]::before { content: attr(data-label); display: block; margin-bottom: 2px; font-size: 10.5px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: var(--on-variant); font-family: inherit; }
+}
+
+/* Attendance rules: a setting with its switch or menu beside the text stacks on a phone, everything left-aligned and menus full width. */
+@media (max-width: 640px) {
+  .att-setting-row { flex-direction: column !important; align-items: flex-start !important; gap: 10px !important; }
+  .att-setting-row > select { width: 100%; max-width: none !important; }
+}

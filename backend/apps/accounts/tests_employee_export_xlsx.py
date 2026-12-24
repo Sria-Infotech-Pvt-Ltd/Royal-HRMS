@@ -35,7 +35,7 @@ class EmployeeExportTests(TestCase):
     def setUp(self):
         cache.clear()
         self.hr = self._person('xp_hr', 'XP-HR', permissions=BASE)
-        self.full = self._person('xp_full', 'XP-FULL', permissions=[*BASE, 'employees.view_sensitive', 'payroll.view'])
+        self.full = self._person('xp_full', 'XP-FULL', permissions=[*BASE, 'employees.view_sensitive', 'payroll.view', 'onboarding.edit'])
         self.asha = self._person('xp_asha', 'XP-1', phone='+919000000001')
         self.submitted = self._person('xp_sub', 'XP-2', onboarding=User.ONBOARDING_SUBMITTED)
         self._person('xp_pending', 'XP-3', onboarding=User.ONBOARDING_PENDING)
@@ -97,6 +97,12 @@ class EmployeeExportTests(TestCase):
         self.assertEqual(
             [cell.value for cell in rows['XP-1'].values()], ['XP-1', 'ABCDE1234F', '001234567890', 480000, 40000])
 
+    def test_family_and_record_lists_need_the_permission_that_opens_them(self):
+        payroll = self._person('xp_pay', 'XP-PAY', permissions=[*BASE, 'employees.view_sensitive', 'payroll.view'])
+        for key in ('family_members', 'family_dates_of_birth', 'nominees', 'all_institutions', 'all_employers'):
+            self.assertEqual(_api(payroll).post(URL, {'fields': ['employee_id', key]}, format='json').status_code, 403, key)
+        self._sheet(['employee_id', 'highest_qualification'], user=payroll)
+
     def test_text_typed_by_an_employee_is_never_a_formula(self):
         _, rows = self._sheet(['father_name', 'phone', 'employee_id'])
         father = rows['XP-1']["Father's Name"]
@@ -109,7 +115,7 @@ class EmployeeExportTests(TestCase):
         DocumentTypeConfig.objects.update_or_create(type_key='pan_card', defaults={'label': 'PAN scan', 'visible': True})
         document = EmployeeDocument.objects.create(user=self.asha, document_type='pan_card', file='x/pan.pdf', file_name='pan.pdf', file_size=1)
         OnboardingFieldConfig.objects.create(field_key='tshirt', label='T-shirt Size', step=0, is_custom=True)
-        _, rows = self._sheet(['custom:tshirt', 'employee_id', 'all_institutions', 'document:pan_card'])
+        _, rows = self._sheet(['custom:tshirt', 'employee_id', 'all_institutions', 'document:pan_card'], user=self.full)
         self.assertEqual(rows['XP-1']['T-shirt Size'].value, 'M')
         self.assertEqual(sorted(rows['XP-1']['All Institutions'].value.split(' | ')), ['-', 'JNTU'])
         uploaded = f'Uploaded ({document.get_verification_status_display()})'
@@ -131,6 +137,10 @@ class EmployeeExportTests(TestCase):
         self._sheet(['employee_id', 'gender'], query='?search=XP-1')
         entry = AuditLog.objects.filter(action='employees_exported', user=self.hr).get()
         self.assertEqual((entry.changes['rows'], entry.changes['fields'], entry.changes['filters']), (1, ['gender', 'employee_id'], {'search': '<given>'}))
+        self.assertEqual(entry.changes['employee_ids'], [str(self.asha.pk)])
+        self._sheet(['employee_id', 'pan_number'], user=self.full, query='?search=XP-1')
+        entry = AuditLog.objects.get(action='employees_exported', user=self.full)
+        self.assertEqual(entry.changes['employee_ids'], [str(self.asha.pk)])
 
     def test_the_number_of_queries_does_not_grow_with_the_employees(self):
         fields = [item['key'] for category in _api(self.full).get(FIELDS_URL).data['data']['categories'] for item in category['fields']]

@@ -8,7 +8,8 @@ from django.test import TestCase
 from django.urls import reverse
 from rest_framework.test import APIClient
 
-from apps.accounts.factories import make_role, make_user
+from apps.accounts.factories import make_role, make_user, TEST_BRANCH_NAME
+from apps.accounts.tests_employee_scope import make_branch
 from apps.accounts.models import User
 from apps.recruitment.models import Candidate, ReferralBonus
 
@@ -29,10 +30,10 @@ class ReferralBonusDecimalTests(TestCase):
         cache.clear()  # avoid cross-test-class login-throttle pollution
         self.client = APIClient()
         hr_role = make_role('hr', permission_codenames=['recruitment.edit', 'recruitment.view'])
-        self.hr_user = make_user('hrrecruit@test.com', role=hr_role, password='TestPass123!')
-        self.referrer = make_user('referrer@test.com', role=make_role('employee'), password='TestPass123!')
+        self.hr_user = make_user('hrrecruit@test.com', role=hr_role, password='TestPass123!', branch=TEST_BRANCH_NAME)
+        self.referrer = make_user('referrer@test.com', role=make_role('employee'), password='TestPass123!', branch=TEST_BRANCH_NAME)
 
-        self.candidate = Candidate.objects.create(
+        self.candidate = Candidate.objects.create(branch=make_branch('TST-BR', TEST_BRANCH_NAME), 
             name='Jane Candidate', email='jane@candidate.test',
             position_applied='Backend Engineer',
             referral_by=self.referrer,
@@ -87,10 +88,10 @@ class HRDecisionTests(TestCase):
         cache.clear()
         self.client = APIClient()
         hr_role = make_role('hr', permission_codenames=['recruitment.approve', 'recruitment.view'])
-        self.hr_user = make_user('hrdecision@test.com', role=hr_role, password='TestPass123!')
-        portal_user = make_user('selectedcandidate@test.com', role=None, password='TestPass123!')
+        self.hr_user = make_user('hrdecision@test.com', role=hr_role, password='TestPass123!', branch=TEST_BRANCH_NAME)
+        portal_user = make_user('selectedcandidate@test.com', role=None, password='TestPass123!', branch=TEST_BRANCH_NAME)
 
-        self.candidate = Candidate.objects.create(
+        self.candidate = Candidate.objects.create(branch=make_branch('TST-BR', TEST_BRANCH_NAME), 
             name='Selected Candidate', email='selectedcandidate@test.com',
             position_applied='Engineer', status=Candidate.STATUS_SELECTED,
             portal_user=portal_user,
@@ -144,9 +145,8 @@ class CandidatePortalOnboardingTests(TestCase):
             permission_codenames=['recruitment.edit'],
         )
         self.recruiter = make_user(
-            'portal-recruiter@test.com', role=recruiter_role,
-        )
-        self.candidate = Candidate.objects.create(
+            'portal-recruiter@test.com', role=recruiter_role, branch=TEST_BRANCH_NAME)
+        self.candidate = Candidate.objects.create(branch=make_branch('TST-BR', TEST_BRANCH_NAME), 
             name='Interview Candidate', email='interview.candidate@test.com',
             position_applied='QA Engineer', status=Candidate.STATUS_SELECTED,
         )
@@ -177,7 +177,7 @@ class CandidateCreateValidationTests(TestCase):
         cache.clear()
         self.client = APIClient()
         role = make_role('recruiter_test', permission_codenames=['recruitment.create', 'settings.edit'])
-        self.user = make_user('recruiter@test.com', role=role, password='TestPass123!')
+        self.user = make_user('recruiter@test.com', role=role, password='TestPass123!', branch=TEST_BRANCH_NAME)
         _login(self.client, 'recruiter@test.com')
 
         from apps.branch.models import Branch, City, State
@@ -186,7 +186,7 @@ class CandidateCreateValidationTests(TestCase):
         self.branch, _ = Branch.objects.get_or_create(
             branch_code='RCT', defaults={'branch_name': 'Recruitment Test Branch', 'city': city, 'state': state},
         )
-        self.interviewer = make_user('interviewer@test.com', role=make_role('interviewer_test'), password='TestPass123!')
+        self.interviewer = make_user('interviewer@test.com', role=make_role('interviewer_test'), password='TestPass123!', branch=TEST_BRANCH_NAME)
 
     def _create(self, **overrides):
         import datetime
@@ -279,7 +279,7 @@ class CandidateListViewRegressionTests(TestCase):
         cache.clear()
         self.client = APIClient()
         role = make_role('recruiter_list_test', permission_codenames=['recruitment.view'])
-        self.user = make_user('recruiter-list@test.com', role=role, password='TestPass123!')
+        self.user = make_user('recruiter-list@test.com', role=role, password='TestPass123!', branch=TEST_BRANCH_NAME)
         _login(self.client, 'recruiter-list@test.com')
 
     def test_candidate_list_returns_status_choices_without_crashing(self):

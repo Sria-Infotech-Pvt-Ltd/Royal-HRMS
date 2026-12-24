@@ -122,18 +122,19 @@ class InternshipActionTests(TestCase):
         from django.core import mail
         with mock.patch(SMTP, outbox_connection):
             _api(self.hr).post(self.url('end'), {}, format='json')
+        # The completion email carries its letter and the certificate; the termination email carries its letter.
+        self.assertEqual(sorted(len(message.attachments) for message in mail.outbox), [1, 2])
         for message in mail.outbox:
-            self.assertEqual(len(message.attachments), 1)
-            name, content, mime = message.attachments[0]
-            self.assertEqual(mime, 'application/pdf')
-            self.assertTrue(content.startswith(b'%PDF'))
+            for name, content, mime in message.attachments:
+                self.assertEqual(mime, 'application/pdf')
+                self.assertTrue(content.startswith(b'%PDF'))
 
     def test_the_emailed_pdfs_are_kept_on_the_employees_record(self):
         from apps.accounts.models import IssuedLetter
         with mock.patch(SMTP, outbox_connection):
             _api(self.hr).post(self.url('end'), {}, format='json')
         kept = IssuedLetter.objects.filter(employee=self.intern)
-        self.assertEqual(sorted(kept.values_list('letter_name', flat=True)), ['Internship completion letter', 'Internship termination letter'])
+        self.assertEqual(sorted(kept.values_list('letter_name', flat=True)), ['Internship certificate', 'Internship completion letter', 'Internship termination letter'])
         self.assertTrue(all(bytes(item.pdf).startswith(b'%PDF') and item.emailed_to == self.intern.email for item in kept))
 
     def test_a_mail_that_fails_leaves_no_kept_copy(self):
@@ -148,7 +149,15 @@ class InternshipActionTests(TestCase):
         LetterTemplate.objects.filter(code='internship-completion-letter').update(is_active=False)
         with mock.patch(SMTP, outbox_connection):
             _api(self.hr).post(self.url('end'), {}, format='json')
-        self.assertEqual(sorted(len(m.attachments) for m in mail.outbox), [0, 1])
+        self.assertEqual(sorted(len(m.attachments) for m in mail.outbox), [1, 1])   # the certificate still goes with the completion email
+
+    def test_an_archived_certificate_is_not_attached(self):
+        from django.core import mail
+        from apps.accounts.models import LetterTemplate
+        LetterTemplate.objects.filter(code='internship-certificate').update(is_active=False)
+        with mock.patch(SMTP, outbox_connection):
+            _api(self.hr).post(self.url('end'), {}, format='json')
+        self.assertEqual(sorted(len(m.attachments) for m in mail.outbox), [1, 1])
 
     def test_a_pdf_that_cannot_be_drawn_stops_that_mail_and_is_reported(self):
         from django.core import mail

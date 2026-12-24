@@ -19,6 +19,12 @@ class NoBodySerializer(StrictSerializer):
     """For endpoints that take no input: any field sent is refused."""
 
 
+class CodeRequestSerializer(StrictSerializer):
+    reason = serializers.CharField(min_length=3, max_length=300, trim_whitespace=True, error_messages={
+        'required': 'Please tell HR why you need a new phone code.', 'blank': 'Please tell HR why you need a new phone code.',
+        'min_length': 'Please write at least 3 characters.', 'max_length': 'Please keep the reason within 300 characters.'})
+
+
 class EmployeeChallengeSerializer(StrictSerializer):
     purpose = serializers.ChoiceField(choices=['enroll', 'reauthorize', 'activate'])
     fingerprint = serializers.RegexField(r'^[0-9a-f]{64}$', required=False, allow_blank=True, default='')

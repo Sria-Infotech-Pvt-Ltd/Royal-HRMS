@@ -10,7 +10,7 @@ from django.test import TestCase
 from django.urls import reverse
 from rest_framework.test import APIClient
 
-from apps.accounts.factories import make_role, make_user
+from apps.accounts.factories import make_role, make_user, TEST_BRANCH_NAME
 from apps.accounts.models import EmployeeDocument
 
 
@@ -19,10 +19,10 @@ class DocumentVerificationTests(TestCase):
         cache.clear()
         self.client = APIClient()
         self.hr_role = make_role('hr_doc_verify_test', permission_codenames=['onboarding.approve'])
-        self.hr_user = make_user('hr-docverify@test.com', role=self.hr_role, password='TestPass123!')
+        self.hr_user = make_user('hr-docverify@test.com', role=self.hr_role, password='TestPass123!', branch=TEST_BRANCH_NAME)
         self.client.force_authenticate(user=self.hr_user)
 
-        self.target = make_user('doc-owner@test.com', role=make_role('employee_doc_verify_test'))
+        self.target = make_user('doc-owner@test.com', role=make_role('employee_doc_verify_test'), branch=TEST_BRANCH_NAME)
         self.doc = EmployeeDocument.objects.create(
             user=self.target, document_type='pan_card',
             file_name='pan.pdf', file_size=1024,
@@ -63,7 +63,7 @@ class DocumentVerificationTests(TestCase):
         self.assertEqual(resp.status_code, 400)
 
     def test_denied_without_permission(self):
-        no_perm = make_user('no-perm-docverify@test.com', role=make_role('no_perm_doc_verify_test'), password='TestPass123!')
+        no_perm = make_user('no-perm-docverify@test.com', role=make_role('no_perm_doc_verify_test'), password='TestPass123!', branch=TEST_BRANCH_NAME)
         self.client.force_authenticate(user=no_perm)
         resp = self.client.post(reverse('onboarding-document-verify', args=[self.doc.id]), {
             'verification_status': 'verified',

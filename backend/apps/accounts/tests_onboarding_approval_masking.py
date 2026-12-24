@@ -15,7 +15,7 @@ from django.test import TestCase
 from django.urls import reverse
 from rest_framework.test import APIClient
 
-from apps.accounts.factories import make_role, make_user
+from apps.accounts.factories import make_role, make_user, TEST_BRANCH_NAME
 from apps.accounts.models import EmployeeProfile, User
 
 
@@ -23,7 +23,7 @@ class OnboardingApprovalMaskingTests(TestCase):
     def setUp(self):
         cache.clear()
         self.client = APIClient()
-        self.target = make_user('submitted@test.com', role=make_role('employee_masking_test'))
+        self.target = make_user('submitted@test.com', role=make_role('employee_masking_test'), branch=TEST_BRANCH_NAME)
         self.target.onboarding_status = User.ONBOARDING_SUBMITTED
         self.target.save(update_fields=['onboarding_status'])
         EmployeeProfile.objects.create(
@@ -38,7 +38,7 @@ class OnboardingApprovalMaskingTests(TestCase):
 
     def test_viewer_without_view_sensitive_sees_masked_values(self):
         role = make_role('hr_no_sensitive_test', permission_codenames=['onboarding.approve'])
-        hr = make_user('hr-nosensitive@test.com', role=role, password='TestPass123!')
+        hr = make_user('hr-nosensitive@test.com', role=role, password='TestPass123!', branch=TEST_BRANCH_NAME)
         self.client.force_authenticate(user=hr)
 
         resp = self._get_detail()
@@ -57,7 +57,7 @@ class OnboardingApprovalMaskingTests(TestCase):
         # (AIRA-UAT bug 9) -- now even employees.view_sensitive holders must
         # go through EmployeeRevealSensitiveView, which audits every reveal.
         role = make_role('hr_sensitive_test', permission_codenames=['onboarding.approve', 'employees.view_sensitive'])
-        hr = make_user('hr-sensitive@test.com', role=role, password='TestPass123!')
+        hr = make_user('hr-sensitive@test.com', role=role, password='TestPass123!', branch=TEST_BRANCH_NAME)
         self.client.force_authenticate(user=hr)
 
         resp = self._get_detail()
@@ -70,7 +70,7 @@ class OnboardingApprovalMaskingTests(TestCase):
 
     def test_superuser_also_sees_masked_values(self):
         role = make_role('no_perms_masking_test')
-        admin = make_user('admin-masking@test.com', role=role, is_superuser=True)
+        admin = make_user('admin-masking@test.com', role=role, is_superuser=True, branch=TEST_BRANCH_NAME)
         self.client.force_authenticate(user=admin)
 
         resp = self._get_detail()

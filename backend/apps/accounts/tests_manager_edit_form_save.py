@@ -4,15 +4,15 @@ from django.test import TestCase
 from django.urls import reverse
 from rest_framework.test import APIClient
 
-from apps.accounts.factories import make_role, make_user
+from apps.accounts.factories import make_role, make_user, TEST_BRANCH_NAME
 
 
 class ManagerEditFormSaveTests(TestCase):
     def setUp(self):
         cache.clear()
-        self.admin = make_user('admin-mgr-edit@test.com', role=make_role('admin_mgr_edit', permission_codenames=['employees.edit', 'employees.view']))
-        self.other = make_user('other-mgr-edit@test.com', employee_id='20000002')
-        self.subject = make_user('subject-mgr-edit@test.com', employee_id='20000001', full_name='Manager Subject')
+        self.admin = make_user('admin-mgr-edit@test.com', role=make_role('admin_mgr_edit', permission_codenames=['employees.edit', 'employees.view']), branch=TEST_BRANCH_NAME)
+        self.other = make_user('other-mgr-edit@test.com', employee_id='20000002', branch=TEST_BRANCH_NAME)
+        self.subject = make_user('subject-mgr-edit@test.com', employee_id='20000001', full_name='Manager Subject', branch=TEST_BRANCH_NAME)
         self.client = APIClient()
         self.client.force_authenticate(user=self.admin)
         self.url = reverse('employee-detail', args=[self.subject.employee_id])

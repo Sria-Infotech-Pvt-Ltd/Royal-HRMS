@@ -1,5 +1,6 @@
 "use client";
 
+import "./attendanceTable.css";
 import { useState } from "react";
 import { useT } from "@/hooks/useI18n";
 import { useFetch } from "@/hooks/useFetch";
@@ -66,7 +67,7 @@ export default function UnpunchesTab() {
       <Notice tone="warn" icon="ti-alert-triangle">{t("Shown once the shift end and grace period have passed without a clock-out.")}</Notice>
       {error && <Notice tone="error" icon="ti-alert-circle">{error}</Notice>}
       <div className="table-wrap" style={{ marginTop: 14 }}>
-        <table>
+        <table className="att-cards">
           <thead>
             <tr><th>{t("Employee")}</th><th>{t("Company Code")}</th><th>{t("Date")}</th><th>{t("Clock In")}</th><th>{t("Expected Out")}</th><th>{t("Correction Status")}</th></tr>
           </thead>
@@ -74,12 +75,12 @@ export default function UnpunchesTab() {
             <TableStates columns={6} loading={loading} empty={rows.length === 0} icon="ti-circle-check" title={t("No un-punches found for this date.")} hint={t("Everyone who clocked in also clocked out.")} />
             {rows.map(r => (
               <tr key={`${r.employee_id}-${r.date}`}>
-                <td><PersonCell name={r.name} employeeId={r.employee_id} /></td>
-                <td>{r.branch}</td>
-                <td>{r.date}</td>
-                <td style={{ ...MONO, fontWeight: 700 }}>{r.clock_in}</td>
-                <td style={{ ...MONO, color: "var(--on-variant)" }}>{r.expected_out}</td>
-                <td>{r.correction_pending ? <Pill colour={PALETTE.late}>{t("Correction Submitted")}</Pill> : <Pill colour={PALETTE.not_marked}>{t("No Correction Filed")}</Pill>}</td>
+                <td data-cell="name"><PersonCell name={r.name} employeeId={r.employee_id} photoUrl={r.profile_photo_url} /></td>
+                <td data-label={t("Company Code")}>{r.branch}</td>
+                <td data-label={t("Date")}>{r.date}</td>
+                <td data-label={t("Clock In")} style={{ ...MONO, fontWeight: 700 }}>{r.clock_in}</td>
+                <td data-label={t("Expected Out")} style={{ ...MONO, color: "var(--on-variant)" }}>{r.expected_out}</td>
+                <td data-label={t("Correction Status")}>{r.correction_pending ? <Pill colour={PALETTE.late}>{t("Correction Submitted")}</Pill> : <Pill colour={PALETTE.not_marked}>{t("No Correction Filed")}</Pill>}</td>
               </tr>
             ))}
           </tbody>

@@ -15,13 +15,13 @@ export default function BranchPicker({ branches, branchId, onChange }: BranchPic
   const chosen = branches.find(branch => branch.branchId === branchId);
 
   return (
-    <div style={{ marginBottom: 12 }}>
+    <div>
       <label className="field-label" htmlFor="smart-geo-branch">{t("Branch")}</label>
       <select
         id="smart-geo-branch" className="field-input field-select" value={branchId ?? ""}
         onChange={event => onChange(event.target.value === "" ? null : Number(event.target.value))}
       >
-        <option value="">{t("Choose a branch")}</option>
+        <option value="">{t("All branches")}</option>
         {branches.map(branch => <option key={branch.branchId} value={branch.branchId}>{branch.name}</option>)}
       </select>
       {chosen && (

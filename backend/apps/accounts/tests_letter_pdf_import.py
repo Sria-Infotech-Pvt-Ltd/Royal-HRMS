@@ -77,3 +77,20 @@ class PdfImportApiTests(TestCase):
         client = APIClient()
         client.force_authenticate(make_user('plain.pdfimport@example.com', full_name='Plain'))
         self.assertEqual(client.post('/api/settings/letters/pdf-import/preview/', {'file': self._file()}, format='multipart').status_code, 403)
+
+
+class UseForAllLettersTests(TestCase):
+    def test_the_design_becomes_default_and_every_letter_moves_onto_it(self):
+        from apps.accounts.models import LetterTemplate
+        old, new = LetterPageDesign.objects.create(name='Old', is_default=True), LetterPageDesign.objects.create(name='New')
+        LetterTemplate.objects.create(code='t1', name='T1', page_design=old)
+        LetterTemplate.objects.create(code='t2', name='T2', page_design=None)
+        expected = LetterTemplate.objects.exclude(page_design=new).exclude(letter_type='certificate').count()   # the seeded letters too; certificates keep their own designs
+        client = APIClient()
+        client.force_authenticate(make_user('useall@example.com', is_superuser=True, full_name='Admin'))
+        response = client.post(f'/api/settings/letters/page-designs/{new.pk}/use-for-all/', {}, format='json')
+        self.assertEqual(response.status_code, 200, response.data)
+        self.assertEqual(response.data['data']['moved'], expected)
+        self.assertGreaterEqual(expected, 2)
+        self.assertEqual(list(LetterPageDesign.objects.filter(layout='letter', is_default=True).values_list('name', flat=True)), ['New'])
+        self.assertFalse(LetterTemplate.objects.exclude(page_design=new).exclude(letter_type='certificate').exists())

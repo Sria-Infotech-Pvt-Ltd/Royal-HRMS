@@ -122,3 +122,14 @@ describe("notificationRoute: the current screens, never the old standalone pages
     }
   })
 })
+
+describe("notificationRoute: birthday notices", () => {
+  it("the Birthday Today prompt opens the dashboard's wish box for that person", () => {
+    expect(notificationRoute({ module: "birthday", reference_id: "birthday:E102" })).toBe("/dashboard?wish=E102")
+  })
+
+  it("an older prompt or a received wish just opens the dashboard", () => {
+    expect(notificationRoute({ module: "birthday", reference_id: "3f2a9c1e-0000-4000-8000-000000000000" })).toBe("/dashboard")
+    expect(notificationRoute({ module: "birthday", reference_id: "wish:2026-12-30" })).toBe("/dashboard")
+  })
+})

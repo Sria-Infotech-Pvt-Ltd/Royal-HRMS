@@ -24,7 +24,7 @@ from django.core.mail import get_connection
 from rest_framework.test import APIClient
 
 from apps.accounts import services_employee_import_invites as invites
-from apps.accounts.factories import make_role, make_user
+from apps.accounts.factories import make_role, make_user, verify_required_documents
 from apps.accounts.models import Company, PasswordResetToken, User
 from apps.accounts.services_lifecycle_status import ACCOUNT_ACTIVE, ACCOUNT_INVITATION_PENDING, lifecycle_summary
 from apps.accounts.tests_employee_bulk_import import _ImportCase
@@ -168,6 +168,7 @@ class ActivationLifecycleTests(_ImportCase):
         # The onboarding form itself (required fields, documents) is exercised by the onboarding tests and the end-to-end run;
         # here the submitted state is set directly so that THIS test is only about activation and approval.
         User.objects.filter(pk=self.employee.pk).update(onboarding_status=User.ONBOARDING_SUBMITTED)
+        verify_required_documents(self.employee)
         self.assertEqual(lifecycle_summary(self.refresh())['onboarding_stage'], 'awaiting_review')
         response = self.client_for(self.approver).post(f'/api/onboarding/approvals/{self.employee.pk}/', {'decision': 'approve', 'remarks': 'ok'}, format='json')
         self.assertEqual(response.status_code, 200, response.data)
@@ -208,6 +209,7 @@ class SuperuserApprovalTests(_ImportCase):
 
     def test_the_superuser_can_approve_even_if_the_employee_has_not_set_a_password_yet(self):
         User.objects.filter(pk=self.employee.pk).update(onboarding_status=User.ONBOARDING_SUBMITTED)
+        verify_required_documents(self.employee)
         with self.captureOnCommitCallbacks(execute=False):
             response = self.client_for(self.admin).post(f'/api/onboarding/approvals/{self.employee.pk}/', {'decision': 'approve'}, format='json')
         self.assertEqual(response.status_code, 200, response.data)

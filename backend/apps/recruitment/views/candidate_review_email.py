@@ -61,8 +61,8 @@ class CandidateReviewListView(APIView):
         # company-wide instead of just their own branch.
         is_admin = _has_perm(request.user, 'settings.edit')
         user_branch = (getattr(request.user, 'branch', '') or '').strip()
-        if not is_admin and user_branch:
-            qs = qs.filter(branch__branch_name__iexact=user_branch)
+        if not is_admin:
+            qs = qs.filter(branch__branch_name__iexact=user_branch) if user_branch else qs.none()
 
         try:
             page_num  = max(1, int(request.query_params.get('page', 1)))
@@ -120,8 +120,8 @@ class CandidateEmailLogView(APIView):
         # correspondence log company-wide instead of just their own branch.
         is_admin = _has_perm(request.user, 'settings.edit')
         user_branch = (getattr(request.user, 'branch', '') or '').strip()
-        if not is_admin and user_branch:
-            qs = qs.filter(candidate__branch__branch_name__iexact=user_branch)
+        if not is_admin:
+            qs = qs.filter(candidate__branch__branch_name__iexact=user_branch) if user_branch else qs.none()
 
         if q := request.query_params.get('search'):
             if len(q) > 100:
@@ -218,6 +218,18 @@ class SendCandidateEmailView(APIView):
                         http_status=status.HTTP_404_NOT_FOUND,
                     )
 
+        # Recipient scope (HRM-11): the caller may only email people inside their own branch / reporting scope.
+        # Out-of-scope people look like missing ones so nobody can probe which ids exist.
+        if candidate and not _can_access_candidate(request.user, candidate):
+            return error('Candidate not found.', http_status=status.HTTP_404_NOT_FOUND)
+        if direct_user:
+            from apps.accounts.views.shared import _employee_out_of_scope_strict
+            if _employee_out_of_scope_strict(request.user, direct_user):
+                return error(
+                    f'No candidate or employee found with ID "{pk}".',
+                    http_status=status.HTTP_404_NOT_FOUND,
+                )
+
         company      = Company.objects.first()
         company_name = company.company_name if company else ''
 
@@ -253,7 +265,14 @@ class SendCandidateEmailView(APIView):
                 'referrer_name':          '',
             }
 
-        context.update(extra_context)
+        # The caller's extras fill extra placeholders only; the recipient and company values above are
+        # authoritative and cannot be overridden (a client-supplied company_name or candidate_name would
+        # let a sender forge the content of a mail that goes out from the company's own SMTP account).
+        safe_extra = {
+            key: str(value)[:2000] for key, value in extra_context.items()
+            if isinstance(key, str) and key.isidentifier() and len(key) <= 100
+        }
+        context = {**safe_extra, **context}
 
         sent_status = CandidateEmail.STATUS_FAILED
         try:

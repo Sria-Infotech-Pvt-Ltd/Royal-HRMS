@@ -13,10 +13,19 @@ logger = logging.getLogger(__name__)
 TEST_MAIL_LIMIT_PER_HOUR = 10
 
 
+def image_url(field) -> str:
+    """The public address of a stored picture, or '' when there is none or its file cannot be addressed."""
+    try:
+        return field.url if field else ''
+    except ValueError:
+        return ''
+
+
 def theme_from_row(row) -> DesignTheme:
     return DesignTheme(accent=row.accent_color, hero=row.hero_color, show_band=row.show_title_band, footer_note=row.footer_note,
                        logo_position=row.logo_position, logo_size=row.logo_size, header_style=row.header_style,
-                       show_company_name=row.show_company_name, show_header_divider=row.show_header_divider)
+                       show_company_name=row.show_company_name, show_header_divider=row.show_header_divider,
+                       banner_url=image_url(row.banner_image), footer_url=image_url(row.footer_image))
 
 
 def load_theme() -> DesignTheme:

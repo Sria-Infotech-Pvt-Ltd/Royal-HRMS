@@ -130,8 +130,16 @@ class PayslipDetailView(APIView):
     def get(self, request, pk):
         payslip = get_object_or_404(EmployeePayslip.objects.select_related('employee', 'cycle'), pk=pk)
 
-        if not _has_perm(request.user, 'payroll.view') and payslip.employee_id != request.user.id:
+        is_own = payslip.employee_id == request.user.id
+        if not _has_perm(request.user, 'payroll.view') and not is_own:
             return error('You can only view your own payslips.', http_status=403)
+        # PAY-005: payroll.view alone must not open every employee's pay. Someone else's payslip is only visible inside
+        # the viewer's scope (their branch, or their direct reports for a manager); settings.edit admins stay unrestricted.
+        # Out of scope is reported as not found, like the cycle payslip list does for another branch's cycle.
+        if not is_own:
+            from apps.accounts.views.shared import _employee_out_of_scope_strict
+            if _employee_out_of_scope_strict(request.user, payslip.employee):
+                return error('Payslip not found.', http_status=404)
 
         return success('Payslip retrieved.', EmployeePayslipSerializer(payslip).data)
 

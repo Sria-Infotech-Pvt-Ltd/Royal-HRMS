@@ -162,33 +162,61 @@ class PhoneCodeRequestTests(BranchScreenBase):
         person = self.staff[0]
         self.switch_on(person)
         with mock.patch(SEND) as sender:
-            response = self.employee_client(person).post(self.URL, {}, format='json')
+            response = self.employee_client(person).post(self.URL, {'reason': '  Lost my phone on the bus  '}, format='json')
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.json()['data']['status'], 'requested')
         sender.assert_not_called()
         self.assertFalse(AutoDeviceRegistry.objects.filter(employee=person).exclude(enrollment_code_hash='').exists())
-        self.assertIsNotNone(self.listed(person)['codeRequestedAt'])
+        row = self.listed(person)
+        self.assertIsNotNone(row['codeRequestedAt'])
+        self.assertEqual(row['codeRequestReason'], 'Lost my phone on the bus')
+        entry = AuditLog.objects.get(action='auto_attendance_phone_code_requested', object_id=str(person.pk))
+        self.assertEqual(entry.changes, {'reason': 'Lost my phone on the bus'})
 
-    def test_asking_twice_keeps_one_request(self):
+    def test_rows_without_a_request_show_no_reason(self):
+        self.switch_on(self.staff[0])
+        self.assertIsNone(self.listed(self.staff[0])['codeRequestReason'])
+
+    def test_the_reason_is_required_and_bounded(self):
         person = self.staff[0]
         self.switch_on(person)
         client = self.employee_client(person)
-        client.post(self.URL, {}, format='json')
-        second = client.post(self.URL, {}, format='json').json()
+        for body in ({}, {'reason': ''}, {'reason': '   '}, {'reason': 'ab'}, {'reason': ' a '}, {'reason': 'x' * 301}):
+            response = client.post(self.URL, body, format='json')
+            self.assertEqual(response.status_code, 400, body)
+            self.assertEqual(response.json()['code'] if 'code' in response.json() else 'INVALID_REQUEST', 'INVALID_REQUEST')
+        self.assertEqual(client.post(self.URL, {'reason': 'x' * 300}, format='json').status_code, 200)
+        self.assertEqual(AuditLog.objects.filter(action='auto_attendance_phone_code_requested', object_id=str(person.pk)).count(), 1)
+
+    def test_an_extra_field_is_refused(self):
+        person = self.staff[0]
+        self.switch_on(person)
+        response = self.employee_client(person).post(self.URL, {'reason': 'Lost phone', 'employeeId': 'x'}, format='json')
+        self.assertEqual(response.status_code, 400)
+        self.assertFalse(AuditLog.objects.filter(action='auto_attendance_phone_code_requested').exists())
+
+    def test_asking_twice_keeps_one_request_and_the_first_reason(self):
+        person = self.staff[0]
+        self.switch_on(person)
+        client = self.employee_client(person)
+        client.post(self.URL, {'reason': 'Lost phone'}, format='json')
+        second = client.post(self.URL, {'reason': 'Different reason'}, format='json').json()
         self.assertEqual(second['data']['status'], 'already_requested')
         self.assertEqual(AuditLog.objects.filter(action='auto_attendance_phone_code_requested', object_id=str(person.pk)).count(), 1)
+        self.assertEqual(self.listed(person)['codeRequestReason'], 'Lost phone')
 
     def test_giving_a_code_closes_the_request_and_a_new_one_can_follow(self):
         person = self.staff[0]
         self.switch_on(person)
         client = self.employee_client(person)
-        client.post(self.URL, {}, format='json')
+        client.post(self.URL, {'reason': 'Lost phone'}, format='json')
         self.root.post(ADMIN + f'employees/{person.pk}/device/open-enrollment/', {'reason': 'Lost phone'}, format='json')
         self.assertIsNone(self.listed(person)['codeRequestedAt'])
-        self.assertEqual(client.post(self.URL, {}, format='json').json()['data']['status'], 'requested')
+        self.assertIsNone(self.listed(person)['codeRequestReason'])
+        self.assertEqual(client.post(self.URL, {'reason': 'Lost it again'}, format='json').json()['data']['status'], 'requested')
 
     def test_someone_not_switched_on_is_told_to_contact_HR(self):
-        response = self.employee_client(self.staff[1]).post(self.URL, {}, format='json')
+        response = self.employee_client(self.staff[1]).post(self.URL, {'reason': 'Lost phone'}, format='json')
         self.assertEqual(response.status_code, 403)
         self.assertIn('contact HR', response.json()['message'])
 
@@ -196,5 +224,5 @@ class PhoneCodeRequestTests(BranchScreenBase):
         from rest_framework.test import APIClient
         person = self.staff[0]
         self.switch_on(person)
-        self.assertEqual(self.employee_client(person).post(self.URL, {'employeeId': 'x'}, format='json').status_code, 400)
+        self.assertEqual(self.employee_client(person).post(self.URL, {'employeeId': 'x', 'reason': 'Lost phone'}, format='json').status_code, 400)
         self.assertIn(APIClient().post(self.URL, {}, format='json').status_code, (401, 403))

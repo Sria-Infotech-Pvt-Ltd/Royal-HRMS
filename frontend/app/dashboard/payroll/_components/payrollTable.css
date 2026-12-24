@@ -1,0 +1,14 @@
+/* Payroll lists on a phone: each row becomes a card (person or period on top, then labelled values). */
+@media (max-width: 640px) {
+  .pr-cards thead { display: none; }
+  .pr-cards, .pr-cards tbody { display: block; }
+  .pr-cards tr { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 12px; padding: 12px 14px; border-bottom: 1px solid var(--outline-v); }
+  .pr-cards td { display: block; padding: 0 !important; border: 0 !important; min-width: 0; text-align: left !important; }
+  .pr-cards td[data-cell="name"] { grid-column: 1 / 3; }
+  .pr-cards td[data-cell="actions"] { grid-column: 1 / 3; }
+  .pr-cards td[data-cell="select"] { grid-column: 1 / 3; }
+  .pr-cards td[data-label]::before { content: attr(data-label); display: block; margin-bottom: 2px; font-size: 10.5px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: var(--on-variant); }
+  .pr-cards tfoot, .pr-cards tfoot tr { display: block; }
+  .pr-cards tfoot td:empty, .pr-cards tfoot td[colspan] { display: none; }
+  .pr-cards tfoot td { padding: 0 !important; }
+}

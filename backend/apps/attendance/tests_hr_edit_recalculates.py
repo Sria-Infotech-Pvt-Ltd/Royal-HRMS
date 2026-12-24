@@ -7,6 +7,7 @@ from django.urls import reverse
 from rest_framework.test import APIClient
 
 from apps.accounts.factories import make_role, make_user
+from apps.accounts.tests_employee_scope import make_branch
 from apps.accounts.models import User
 from apps.attendance.models import AttendanceRecord
 from apps.attendance.tests_recalculate_attendance import cfg
@@ -19,9 +20,11 @@ class HrEditRecalculatesTests(TestCase):
         patcher = mock.patch('apps.attendance.services_attendance._get_settings', return_value=cfg(full='8', half='4', break_minutes=30, grace=15, forgive_late=True))
         patcher.start()
         self.addCleanup(patcher.stop)
-        self.employee = make_user('hr-edit-emp@test.com', full_name='Edit Emp', employee_id='HE1', branch='Hyderabad')
+        branch = make_branch('HE-HYD', 'Hyderabad')  # HR edits only employees of their own branch
+        self.employee = make_user('hr-edit-emp@test.com', full_name='Edit Emp', employee_id='HE1', branch=branch.branch_name)
         self.admin = make_user('hr-edit-admin@test.com', make_role('r_hredit', permission_codenames=['attendance.view', 'attendance.create']),
-                               full_name='Admin', employee_id='HEA1', onboarding_status=User.ONBOARDING_COMPLETE)
+                               full_name='Admin', employee_id='HEA1', onboarding_status=User.ONBOARDING_COMPLETE,
+                               branch=branch.branch_name)
         self.client = APIClient()
         self.client.force_authenticate(user=self.admin)
 

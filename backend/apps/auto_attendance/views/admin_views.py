@@ -6,7 +6,7 @@ from core.employee_order import employee_id_order
 from apps.accounts.models import User
 from apps.auto_attendance import serializers
 from apps.auto_attendance.models import AutoCorrection, AutoDailySummary, AutoRejectedEvent, EmployeeAutoEligibility
-from apps.auto_attendance.services import admin_ops, audit, corrections, device_lifecycle, enrollment_email
+from apps.auto_attendance.services import admin_ops, audit, corrections, day_detail, device_lifecycle, enrollment_email
 from apps.auto_attendance.services.errors import AutoApiError
 from apps.auto_attendance.services.scope import can_manage, can_view_evidence, covers_employee, day_in_scope, scope_branch_id
 from apps.auto_attendance.views.base import mapped, validated
@@ -131,6 +131,18 @@ class AdminSummariesView(AdminAPIView):
         page, paginator = paginate(summaries.order_by('-working_date'), request)
         rows = [{'workingDate': s.working_date.isoformat(), **employee_state._summary_brief(s)} for s in page]
         return success('Summaries.', paginated_data(paginator, page, rows))
+
+
+class AdminDayView(AdminAPIView):
+    """GET employees/<id>/day/?date= - one day in plain terms (times in/out, periods). No coordinates: needs only the manage permission."""
+
+    @mapped
+    def get(self, request, employee_id):
+        employee = self.employee_in_scope(request, employee_id)
+        day = _date_param(request)
+        if not day_in_scope(request.user, employee.pk, day):
+            raise AutoApiError('NOT_FOUND', 'Employee not found.', 404)  # the day was recorded at a branch outside this admin's scope
+        return success('Day.', day_detail.build(employee, day))
 
 
 class AdminEvidenceView(AdminAPIView):

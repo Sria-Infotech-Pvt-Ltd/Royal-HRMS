@@ -6,15 +6,15 @@ from django.test import TestCase
 from django.urls import reverse
 from rest_framework.test import APIClient
 
-from apps.accounts.factories import make_role, make_user
+from apps.accounts.factories import make_role, make_user, TEST_BRANCH_NAME
 from apps.accounts.models import AuditLog, CompanyAsset
 
 
 class AssetIssueTests(TestCase):
     def setUp(self):
         cache.clear()
-        hr = make_user('hr-asset@test.com', role=make_role('hr_asset_test', permission_codenames=['onboarding.edit']), employee_id='EMPAS000')
-        self.employee = make_user('asset.emp@test.com', employee_id='EMPAS001', onboarding_status='complete')
+        hr = make_user('hr-asset@test.com', role=make_role('hr_asset_test', permission_codenames=['onboarding.edit']), employee_id='EMPAS000', branch=TEST_BRANCH_NAME)
+        self.employee = make_user('asset.emp@test.com', employee_id='EMPAS001', onboarding_status='complete', branch=TEST_BRANCH_NAME)
         self.asset = CompanyAsset.objects.create(employee=self.employee, asset_type='laptop', condition='new')  # issue later: no tag, no date
         self.client = APIClient()
         self.client.force_authenticate(user=hr)

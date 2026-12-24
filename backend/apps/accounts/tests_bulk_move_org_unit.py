@@ -9,7 +9,7 @@ from django.urls import reverse
 from django.utils import timezone
 from rest_framework.test import APIClient
 
-from apps.accounts.factories import make_role, make_user
+from apps.accounts.factories import make_role, make_user, TEST_BRANCH_NAME
 from apps.accounts.models import AuditLog, OrgUnit, Placement, Position
 from apps.accounts.services_placement import assign_position, current_placement
 
@@ -21,11 +21,11 @@ class BulkMoveOrgUnitTests(TestCase):
         cache.clear()
         self.old_unit = OrgUnit.objects.create(name='Old Unit')
         self.new_unit = OrgUnit.objects.create(name='New Unit')
-        self.hr = make_user('hr-move@test.com', role=make_role('hr_move', permission_codenames=['employees.edit', 'employees.view']))
-        self.viewer = make_user('viewer-move@test.com', role=make_role('viewer_move', permission_codenames=['employees.view']))
+        self.hr = make_user('hr-move@test.com', role=make_role('hr_move', permission_codenames=['employees.edit', 'employees.view']), branch=TEST_BRANCH_NAME)
+        self.viewer = make_user('viewer-move@test.com', role=make_role('viewer_move', permission_codenames=['employees.view']), branch=TEST_BRANCH_NAME)
         self.people, self.old_seats, self.new_seats = [], [], []
         for number in range(3):
-            person = make_user(f'mover{number}@test.com', employee_id=f'3000000{number}', full_name=f'Mover {number}')
+            person = make_user(f'mover{number}@test.com', employee_id=f'3000000{number}', full_name=f'Mover {number}', branch=TEST_BRANCH_NAME)
             old_seat = Position.objects.create(org_unit=self.old_unit, title=f'Analyst {number}', grade='L3')
             assign_position(person, old_seat, effective_from=START)
             self.people.append(person)
@@ -51,7 +51,7 @@ class BulkMoveOrgUnitTests(TestCase):
         self.assertEqual(AuditLog.objects.filter(changes__via='bulk_move_org_unit').count(), 3)
 
     def test_a_taken_seat_a_duplicate_seat_and_an_unknown_employee_are_skipped_the_rest_still_move(self):
-        other = make_user('occupant@test.com', employee_id='30000099')
+        other = make_user('occupant@test.com', employee_id='30000099', branch=TEST_BRANCH_NAME)
         assign_position(other, self.new_seats[0], effective_from=START)
         moves = self._moves()
         moves[2]['position_id'] = str(self.new_seats[1].pk)   # the same seat twice in one request
@@ -96,7 +96,7 @@ class BulkMoveOrgUnitTests(TestCase):
         self.assertIsNone(current_placement(self.new_seats[0], timezone.localdate()))
 
     def test_a_seat_with_a_holder_starting_later_is_not_vacant(self):
-        newcomer = make_user('newcomer@test.com', employee_id='30000098')
+        newcomer = make_user('newcomer@test.com', employee_id='30000098', branch=TEST_BRANCH_NAME)
         assign_position(newcomer, self.new_seats[0], effective_from=timezone.localdate() + timedelta(days=30))
         data = self._post(self._moves(1)).json()['data']
         self.assertIn('is taken by', data['skipped'][0]['reason'])

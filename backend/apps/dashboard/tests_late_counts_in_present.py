@@ -13,6 +13,7 @@ from rest_framework.test import APIClient
 
 from apps.accounts.factories import make_role, make_user
 from apps.accounts.models import User
+from apps.accounts.tests_employee_scope import make_branch
 from apps.attendance.models import AttendanceRecord
 
 TODAY = timezone.localdate()
@@ -45,9 +46,12 @@ class HrDashboardSummaryTests(TestCase):
 
 class EmployeeMonthCountsTests(TestCase):
     def test_present_days_include_late_days_and_late_days_include_late_logins(self):
+        branch = make_branch('LATE-M', 'Late Month Branch')
         admin = make_user('late-month-admin@test.com', make_role('r_latemonth', permission_codenames=['attendance.view']),
-                          full_name='Admin', employee_id='LM0', onboarding_status=User.ONBOARDING_COMPLETE)
-        employee = make_user('late-month-emp@test.com', employee_id='LM1', full_name='Month Emp')
+                          full_name='Admin', employee_id='LM0', onboarding_status=User.ONBOARDING_COMPLETE,
+                          branch=branch.branch_name)
+        employee = make_user('late-month-emp@test.com', employee_id='LM1', full_name='Month Emp',
+                             branch=branch.branch_name)
         month_start = TODAY.replace(day=1)
         for offset, fields in enumerate((dict(status='present'), dict(status='present', is_late=True), dict(status='late', is_late=True))):
             AttendanceRecord.objects.create(employee=employee, date=month_start + datetime.timedelta(days=offset), **fields)

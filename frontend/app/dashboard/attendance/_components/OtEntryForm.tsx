@@ -4,13 +4,14 @@
 // duration, who approved it and why. The same fields, rules and wording as before, laid out so each step is clear.
 
 import { useT } from "@/hooks/useI18n";
+import HolderAvatar from "@/app/dashboard/org-chart/_components/HolderAvatar";
 import SearchableSelect from "@/components/SearchableSelect";
 import type { OvertimeCreatePayload } from "@/types/attendance";
 import AttendanceDatePicker from "./AttendanceDatePicker";
 import { PALETTE, tint } from "./attendancePalette";
 import { OT_TYPES, durationLabel, minutesBetween } from "./otEntry";
 
-export interface PickerEmployee { employee_id: string; full_name: string; branch?: string }
+export interface PickerEmployee { employee_id: string; full_name: string; branch?: string; profile_photo_url?: string | null }
 
 interface Props {
   form: OvertimeCreatePayload;
@@ -24,8 +25,6 @@ interface Props {
   onSubmit: () => void;
   onReset: () => void;
 }
-
-const initialsOf = (name: string) => name.split(/\s+/).filter(Boolean).slice(0, 2).map(word => word[0].toUpperCase()).join("") || "?";
 
 function Step({ number, title, children }: { number: number; title: string; children: React.ReactNode }) {
   return (
@@ -66,7 +65,7 @@ export default function OtEntryForm({ form, onField, employees, approvers, today
               />
               {chosen && (
                 <div style={{ display: "flex", alignItems: "center", gap: 10, marginTop: 10, padding: "8px 12px", borderRadius: 12, background: tint(PALETTE.brand, 0.07), border: `1px solid ${tint(PALETTE.brand, 0.18)}` }}>
-                  <span aria-hidden="true" style={{ width: 30, height: 30, borderRadius: "50%", display: "grid", placeItems: "center", fontSize: 11, fontWeight: 800, color: "#fff", background: `linear-gradient(135deg, ${PALETTE.brand}, #A78BFA)` }}>{initialsOf(chosen.full_name)}</span>
+                  <HolderAvatar name={chosen.full_name} photoUrl={chosen.profile_photo_url} style={{ width: 30, height: 30, borderRadius: "50%", display: "grid", placeItems: "center", fontSize: 11, fontWeight: 800, color: "#fff", background: `linear-gradient(135deg, ${PALETTE.brand}, #A78BFA)` }} />
                   <span style={{ fontSize: 13, fontWeight: 600 }}>{chosen.full_name} <span style={{ color: "var(--on-variant)", fontWeight: 500 }}>· {chosen.employee_id}</span></span>
                 </div>
               )}

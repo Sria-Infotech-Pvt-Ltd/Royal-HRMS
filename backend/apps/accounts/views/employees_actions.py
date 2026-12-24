@@ -43,6 +43,7 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 from core.file_validation import validate_file_content as _validate_file_content
 from core.pagination import paginate, paginated_data
+from core.person_photos import photo_urls_for
 from core.permissions import HasSettingsPermission, has_perm as _has_perm
 from core.responses import error, first_error, get_client_ip, success
 from core.template_context import (
@@ -497,7 +498,9 @@ class AuditLogListView(APIView):
 
         paginator   = Paginator(qs, page_size)
         page_obj    = paginator.get_page(page_num)
-        serializer  = AuditLogSerializer(page_obj.object_list, many=True)
+        rows        = list(page_obj.object_list)
+        photos      = photo_urls_for({row.user_id for row in rows}, request)  # one query for the whole page
+        serializer  = AuditLogSerializer(rows, many=True, context={'actor_photo_urls': photos})
 
         return success('Audit logs retrieved.', data={
             'count':       paginator.count,

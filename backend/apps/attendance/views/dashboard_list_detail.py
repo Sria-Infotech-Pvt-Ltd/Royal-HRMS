@@ -48,6 +48,7 @@ from apps.attendance.services_hr_ops import (
     import_attendance_csv,
     list_overtime,
 )
+from apps.attendance.photo_fields import add_photo_urls
 from core.pagination import paginate, paginated_data
 from core.permissions import has_perm as _has_perm
 
@@ -137,10 +138,12 @@ class HRAttendanceDetailView(APIView):
             target_date=target_date,
             employee_id_str=employee_id_str,
             employee_ids=_manager_scope_employee_ids(request.user),
+            can_access=lambda employee: _manager_can_access_employee(request.user, employee),
         )
         if not detail:
             return error('Attendance record not found.', http_status=404)
 
+        add_photo_urls([detail], request)
         return success('Attendance detail loaded.', detail)
 
     def patch(self, request, pk: str):

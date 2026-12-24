@@ -5,6 +5,11 @@ import DOMPurify from "dompurify";
 import clientApi from "@/lib/clientApi";
 import TemplatePreviewColumn from "./TemplatePreviewColumn";
 import VariablesSidebar from "./VariablesSidebar";
+import RichToolbar from "@/components/RichToolbar";
+import EmailLayoutDesigner from "./EmailLayoutDesigner";
+import { useFetch } from "@/hooks/useFetch";
+import { API } from "@/lib/api/endpoints";
+import type { EmailDesign } from "@/types/emailDesign";
 import {
   validateTemplateForm, EMPTY_TEMPLATE_FORM, toSlug, catValue,
   ATTACHMENT_ACCEPT_ATTR, fileKind, FILE_KIND_META, formatBytes,
@@ -21,29 +26,11 @@ interface Props {
   onSave:   (form: TemplateForm) => Promise<void>;
 }
 
-const TOOLBAR = [
-  { cmd: "bold",                icon: "ti-bold",             tip: "Bold"          },
-  { cmd: "italic",              icon: "ti-italic",           tip: "Italic"        },
-  { cmd: "underline",           icon: "ti-underline",        tip: "Underline"     },
-  { cmd: "strikeThrough",       icon: "ti-strikethrough",    tip: "Strikethrough" },
-  { cmd: "|" },
-  { cmd: "insertUnorderedList", icon: "ti-list",             tip: "Bullet list"   },
-  { cmd: "insertOrderedList",   icon: "ti-list-numbers",     tip: "Numbered list" },
-  { cmd: "|" },
-  { cmd: "justifyLeft",         icon: "ti-align-left",       tip: "Align left"    },
-  { cmd: "justifyCenter",       icon: "ti-align-center",     tip: "Align center"  },
-  { cmd: "justifyRight",        icon: "ti-align-right",      tip: "Align right"   },
-  { cmd: "|" },
-  { cmd: "createLink",          icon: "ti-link",             tip: "Insert link"   },
-  { cmd: "unlink",              icon: "ti-unlink",           tip: "Remove link"   },
-  { cmd: "|" },
-  { cmd: "insertImage",         icon: "ti-photo",            tip: "Insert image"  },
-  { cmd: "|" },
-  { cmd: "removeFormat",        icon: "ti-clear-formatting", tip: "Clear format"  },
-];
-
 export default function EditTemplateModal({ template, saving, onClose, onSave }: Props) {
   const t = useT();
+  // The company's own mail colours, offered as "Theme colours" in the colour panel (left empty when the design cannot be read).
+  const design = useFetch<EmailDesign>(API.settings.emailDesign);
+  const themeColours = design.data ? [design.data.accent_color, design.data.hero_color] : [];
   const isAddMode = template === null;
 
   const [form,       setForm]       = useState<TemplateForm>(
@@ -66,6 +53,9 @@ export default function EditTemplateModal({ template, saving, onClose, onSave }:
   const imageInputRef = useRef<HTMLInputElement>(null);
   const [errors,     setErrors]     = useState<TemplateFormErrors>({});
   const [viewSource, setViewSource] = useState(false);
+  // One editor for a template: "content" (subject, body, attachments) and "layout" (the block designer). The designer opens on first use.
+  const [section,    setSection]    = useState<"content" | "layout">("content");
+  const [hasOpenedLayout, setHasOpenedLayout] = useState(false);
   const [mobileTab,  setMobileTab]  = useState<"editor" | "preview" | "sidebar">("editor");
 
   // ── Image editing state ────────────────────────────────────────────────────
@@ -142,7 +132,7 @@ export default function EditTemplateModal({ template, saving, onClose, onSave }:
     if (editorRef.current) setForm(p => ({ ...p, body: editorRef.current!.innerHTML }));
   }
 
-  async function execCmd(cmd: string) {
+  async function execCmd(cmd: string, argument?: string) {
     if (cmd === "insertImage") {
       imageInputRef.current?.click();
       return;
@@ -156,7 +146,8 @@ export default function EditTemplateModal({ template, saving, onClose, onSave }:
       if (savedRange && selection) { selection.removeAllRanges(); selection.addRange(savedRange); }
       if (url) document.execCommand("createLink", false, url);
     } else {
-      document.execCommand(cmd, false);
+      document.execCommand("styleWithCSS", false, "true");   // colours and sizes as inline styles, which mail apps keep
+      document.execCommand(cmd, false, argument);
     }
     syncBody();
     editorRef.current?.focus();
@@ -412,6 +403,24 @@ export default function EditTemplateModal({ template, saving, onClose, onSave }:
           </button>
         </div>
 
+        {/* ── One editor: content and layout design ── */}
+        {!isAddMode && (
+          <div role="tablist" style={{ display: "flex", gap: 4, padding: "0 20px", borderBottom: "1px solid var(--outline-v)", flexShrink: 0 }}>
+            {([["content", "ti-pencil", "Content"], ["layout", "ti-layout-board", "Layout design"]] as const).map(([id, icon, label]) => (
+              <button key={id} type="button" role="tab" aria-selected={section === id}
+                onClick={() => { setSection(id); if (id === "layout") setHasOpenedLayout(true); }}
+                style={{ display: "flex", alignItems: "center", gap: 7, padding: "11px 14px", border: 0, background: "none", cursor: "pointer", fontSize: 13.5, fontWeight: section === id ? 700 : 500, color: section === id ? "var(--primary)" : "var(--on-variant)", borderBottom: `2px solid ${section === id ? "var(--primary)" : "transparent"}`, marginBottom: -1 }}>
+                <i className={`ti ${icon}`} aria-hidden="true" /> {t(label)}
+              </button>
+            ))}
+          </div>
+        )}
+        {!isAddMode && hasOpenedLayout && (
+          <div style={{ display: section === "layout" ? "block" : "none", flex: 1, minHeight: 0, overflow: "auto" }}>
+            <EmailLayoutDesigner templateId={template.id} onBack={() => setSection("content")} />
+          </div>
+        )}
+        <div style={{ display: section === "layout" ? "none" : "flex", flexDirection: "column", flex: 1, minHeight: 0 }}>
         {/* ── Mobile tab bar (hidden on desktop via CSS) ── */}
         <div className="et-tab-bar" style={{ display: "none", borderBottom: "1px solid var(--outline-v)", background: "var(--bg-low)", flexShrink: 0 }}>
           {(["editor", "preview", "sidebar"] as const).map(tab => (
@@ -612,23 +621,7 @@ export default function EditTemplateModal({ template, saving, onClose, onSave }:
                 </div>
 
                 {/* Toolbar */}
-                {!viewSource && (
-                  <div style={{ display: "flex", alignItems: "center", gap: 2, flexWrap: "wrap", padding: "5px 8px", border: "1.5px solid var(--outline-v)", borderBottom: "none", borderRadius: "var(--radius) var(--radius) 0 0", background: "var(--bg-low)" }}>
-                    {TOOLBAR.map((btn, i) =>
-                      btn.cmd === "|" ? (
-                        <div key={i} style={{ width: 1, height: 16, background: "var(--outline-v)", margin: "0 3px" }} />
-                      ) : (
-                        <button key={btn.cmd} type="button" title={t(btn.tip ?? "")} suppressHydrationWarning
-                          onMouseDown={e => { e.preventDefault(); execCmd(btn.cmd!); }}
-                          style={{ width: 28, height: 28, display: "flex", alignItems: "center", justifyContent: "center", background: "none", border: "none", borderRadius: 4, cursor: "pointer", color: "var(--on-variant)", fontSize: 14 }}
-                          onMouseEnter={e => (e.currentTarget.style.background = "var(--bg-mid)")}
-                          onMouseLeave={e => (e.currentTarget.style.background = "none")}>
-                          <i className={`ti ${btn.icon}`} />
-                        </button>
-                      )
-                    )}
-                  </div>
-                )}
+                {!viewSource && <RichToolbar themeColours={themeColours} onCommand={(command, argument) => { void execCmd(command, argument); }} />}
 
                 {/* Image controls bar — shown when an image is selected */}
                 {selImg && !viewSource && (
@@ -849,6 +842,7 @@ export default function EditTemplateModal({ template, saving, onClose, onSave }:
               : <><i className="ti ti-device-floppy" /> {isAddMode ? t("Create Template") : t("Save Template")}</>
             }
           </button>
+        </div>
         </div>
 
         <style>{`

@@ -187,6 +187,7 @@ export interface AttendanceDetailPunch {
 export interface AttendanceDetail {
   record_id:     string;
   employee_id:   string;
+  profile_photo_url?: string | null;
   name:          string;
   department:    string;
   branch:        string;
@@ -257,6 +258,7 @@ export interface InvalidPunchConvertPayload {
 
 export interface UnpunchRow {
   employee_id:         string;
+  profile_photo_url?:  string | null;
   name:                string;
   initials:            string;
   date:                string;
@@ -273,6 +275,7 @@ export type CorrectionStageStatus = "approved" | "rejected" | null;
 export interface CorrectionRow {
   id:               string;
   employee_id:      string;
+  profile_photo_url?: string | null;
   name:             string;
   department:       string;
   branch:           string;

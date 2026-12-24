@@ -9,6 +9,8 @@ export interface EmployeeOption {
   full_name: string;
   department: string;
   designation: string;
+  /** The uploaded profile photo, when the employee has one (the employee list sends it). */
+  profile_photo_url?: string | null;
 }
 
 export interface DayRecord {

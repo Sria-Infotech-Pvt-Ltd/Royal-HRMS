@@ -73,14 +73,14 @@ class DeviceStatusView(APIView):
 
 
 class RequestPhoneCodeView(APIView):
-    """POST device/request-code/ - employee session. Asks HR for a new phone code; HR still has to give it (nothing is issued here)."""
+    """POST device/request-code/ - employee session. Asks HR for a new phone code and must say why; HR still has to give it (nothing is issued here)."""
 
     permission_classes = [IsAuthenticated]
 
     @mapped
     def post(self, request):
-        validated(serializers.NoBodySerializer, request.data)
-        result = phone_code_requests.request_code(request.user, ip_address=get_client_ip(request))
+        data = validated(serializers.CodeRequestSerializer, request.data)
+        result = phone_code_requests.request_code(request.user, data['reason'], ip_address=get_client_ip(request))
         message = 'Request sent to HR.' if result['status'] == 'requested' else 'You have already asked. HR will send your code.'
         return success(message, result)
 

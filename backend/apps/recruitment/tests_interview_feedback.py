@@ -16,7 +16,8 @@ from django.test import TestCase
 from django.urls import reverse
 from rest_framework.test import APIClient
 
-from apps.accounts.factories import make_role, make_user
+from apps.accounts.factories import make_role, make_user, TEST_BRANCH_NAME
+from apps.accounts.tests_employee_scope import make_branch
 from apps.accounts.models import User
 from apps.recruitment.models import Candidate, CandidateEmail, CandidateLog, InterviewFeedback
 from apps.recruitment.views.shared import (
@@ -37,15 +38,15 @@ class _FeedbackFixtures(TestCase):
     def setUp(self):
         cache.clear()
         self.hr = make_user('fb_hr@test.com', employee_id='FB001', full_name='Hema HR',
-                            role=make_role('fb_hr', permission_codenames=['recruitment.view', 'recruitment.edit']))
-        self.interviewer = make_user('fb_int1@test.com', employee_id='FB002', full_name='Ivan Interviewer', role=make_role('fb_plain'))
-        self.other_interviewer = make_user('fb_int2@test.com', employee_id='FB003', full_name='Olga Other', role=make_role('fb_plain2'))
+                            role=make_role('fb_hr', permission_codenames=['recruitment.view', 'recruitment.edit']), branch=TEST_BRANCH_NAME)
+        self.interviewer = make_user('fb_int1@test.com', employee_id='FB002', full_name='Ivan Interviewer', role=make_role('fb_plain'), branch=TEST_BRANCH_NAME)
+        self.other_interviewer = make_user('fb_int2@test.com', employee_id='FB003', full_name='Olga Other', role=make_role('fb_plain2'), branch=TEST_BRANCH_NAME)
         tomorrow = datetime.date.today() + datetime.timedelta(days=1)
         self.candidate = self._candidate('mine', self.interviewer, tomorrow)
         self.others_candidate = self._candidate('theirs', self.other_interviewer, tomorrow)
 
     def _candidate(self, tag: str, interviewer: User, day, status=Candidate.STATUS_INTERVIEW_SCHEDULED) -> Candidate:
-        return Candidate.objects.create(
+        return Candidate.objects.create(branch=make_branch('TST-BR', TEST_BRANCH_NAME), 
             name=f'Cand {tag}', email=f'fb_{tag}@test.com', phone='9000000000', position_applied='Engineer', status=status,
             interviewer=interviewer, interview_date=day, interview_time=datetime.time(11, 0), interview_mode=Candidate.MODE_VIDEO_CALL,
             meeting_link='https://meet.example.com/abc',
@@ -136,7 +137,7 @@ class HrReadsFeedbackTests(_FeedbackFixtures):
         self.assertEqual(data['summary'], {'count': 2, 'average_rating': 3.0, 'recommend': 1, 'undecided': 1, 'not_recommend': 0})
 
     def test_hr_without_recruitment_view_cannot_read_it(self):
-        plain = make_user('fb_plain@test.com', employee_id='FB009', role=make_role('fb_nothing'))
+        plain = make_user('fb_plain@test.com', employee_id='FB009', role=make_role('fb_nothing'), branch=TEST_BRANCH_NAME)
         self.assertEqual(_client(plain).get(reverse('candidate-feedback', args=[self.candidate.pk])).status_code, 403)
 
 

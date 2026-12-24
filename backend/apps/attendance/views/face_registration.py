@@ -155,14 +155,14 @@ class FaceRegistrationSubmitView(APIView):
                 activate_registration(face_request)
             return success(
                 'Face ID registered. You can use it right away.',
-                FaceRegistrationReadSerializer(face_request).data,
+                FaceRegistrationReadSerializer(face_request, context={'request': request}).data,
                 http_status=status.HTTP_201_CREATED,
             )
 
         notify_approvers_of_submission(face_request)
         return success(
             'Face registration request submitted for approval.',
-            FaceRegistrationReadSerializer(face_request).data,
+            FaceRegistrationReadSerializer(face_request, context={'request': request}).data,
             http_status=status.HTTP_201_CREATED,
         )
 
@@ -189,7 +189,7 @@ class FaceRegistrationMyStatusView(APIView):
             return success('No face registration found.', None)
         return success(
             'Face registration status retrieved.',
-            FaceRegistrationReadSerializer(latest).data,
+            FaceRegistrationReadSerializer(latest, context={'request': request}).data,
         )
 
 
@@ -215,7 +215,7 @@ class FaceRegistrationPendingListView(APIView):
             .order_by('-created_at')
         )
         page_obj, paginator = paginate(queryset, request)
-        serializer = FaceRegistrationReadSerializer(page_obj.object_list, many=True)
+        serializer = FaceRegistrationReadSerializer(page_obj.object_list, many=True, context={'request': request})
         return success(
             f'{paginator.count} pending face registration request(s) found.',
             paginated_data(paginator, page_obj, serializer.data),
@@ -293,7 +293,7 @@ class FaceRegistrationReviewView(APIView):
 
         return success(
             f"Face registration request {data['status']}.",
-            FaceRegistrationReadSerializer(face_request).data,
+            FaceRegistrationReadSerializer(face_request, context={'request': request}).data,
         )
 
 

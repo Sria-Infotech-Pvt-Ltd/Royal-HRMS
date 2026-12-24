@@ -12,7 +12,7 @@ from django.test import TestCase
 from django.urls import reverse
 from rest_framework.test import APIClient
 
-from apps.accounts.factories import make_role, make_user
+from apps.accounts.factories import make_role, make_user, TEST_BRANCH_NAME
 from apps.accounts.models import Company, PasswordResetToken
 from apps.accounts.utils import send_activation_invite
 
@@ -22,7 +22,7 @@ class ActivationInviteTests(TestCase):
         cache.clear()
         Company.objects.create(company_name='Test Co', portal_url='https://aira.nxsys.in')     # links are only built from a valid portal address
         self.role = make_role('employee_invite_test')
-        self.user = make_user('invited@test.com', role=self.role, must_change_password=True)
+        self.user = make_user('invited@test.com', role=self.role, must_change_password=True, branch=TEST_BRANCH_NAME)
 
     @patch('apps.accounts.utils._build_message')
     @patch('apps.accounts.utils._get_smtp_connection', return_value=(None, 'noreply@test.com', None))
@@ -93,7 +93,7 @@ class ActivationInviteTests(TestCase):
     def test_resend_invalidates_the_previous_link(self, _mock_conn, mock_build):
         mock_build.return_value.send.return_value = None
         admin_role = make_role('admin_invite_test', permission_codenames=['employees.reset_password', 'employees.edit'])
-        admin = make_user('admin-invite@test.com', role=admin_role, password='TestPass123!')
+        admin = make_user('admin-invite@test.com', role=admin_role, password='TestPass123!', branch=TEST_BRANCH_NAME)
 
         old_token, _ = send_activation_invite(self.user)
 
@@ -116,7 +116,7 @@ class ActivationInviteTests(TestCase):
         self.user.save(update_fields=['must_change_password'])
 
         admin_role = make_role('admin_invite_test2', permission_codenames=['employees.reset_password', 'employees.edit'])
-        admin = make_user('admin-invite2@test.com', role=admin_role, password='TestPass123!')
+        admin = make_user('admin-invite2@test.com', role=admin_role, password='TestPass123!', branch=TEST_BRANCH_NAME)
         client = APIClient()
         client.force_authenticate(user=admin)
 
@@ -128,7 +128,7 @@ class ActivationInviteTests(TestCase):
     def test_invite_status_endpoint_reflects_lifecycle(self, _mock_conn, mock_build):
         mock_build.return_value.send.return_value = None
         admin_role = make_role('admin_invite_test3', permission_codenames=['employees.reset_password', 'employees.edit'])
-        admin = make_user('admin-invite3@test.com', role=admin_role, password='TestPass123!')
+        admin = make_user('admin-invite3@test.com', role=admin_role, password='TestPass123!', branch=TEST_BRANCH_NAME)
         client = APIClient()
         client.force_authenticate(user=admin)
 

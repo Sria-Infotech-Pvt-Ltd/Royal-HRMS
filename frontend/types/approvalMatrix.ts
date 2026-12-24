@@ -23,6 +23,7 @@ export interface ApprovalRulePerson {
   employee_id: string;
   full_name:   string;
   department:  string;
+  profile_photo_url?: string | null;
 }
 
 export interface GlobalApprovalRule {
@@ -32,9 +33,11 @@ export interface GlobalApprovalRule {
   l1_approver_label:   string;
   /** Set only when l1_approver_kind is "person". */
   l1_approver_user_id: string | null;
+  l1_approver_photo_url?: string | null;
   l2_approver_kind:    ApproverKind;
   l2_approver_label:   string;
   l2_approver_user_id: string | null;
+  l2_approver_photo_url?: string | null;
   /** Everyone the dropdown offers next to "Reporting manager" and "HR partner". */
   eligible_approvers:  ApprovalRulePerson[];
 }

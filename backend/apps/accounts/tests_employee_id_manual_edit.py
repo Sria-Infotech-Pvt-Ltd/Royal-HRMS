@@ -16,7 +16,7 @@ from django.test import TestCase
 from django.urls import reverse
 from rest_framework.test import APIClient
 
-from apps.accounts.factories import make_role, make_user
+from apps.accounts.factories import make_role, make_user, TEST_BRANCH_NAME
 from apps.accounts.models import AuditLog, EmployeeCodeSeries, HireAction, OrgUnit, Position
 
 
@@ -25,11 +25,11 @@ class EmployeeIdManualEditTests(TestCase):
         cache.clear()
         self.client = APIClient()
         self.admin_role = make_role('id_edit_admin', permission_codenames=['employees.edit', 'employees.view', 'settings.edit'])
-        self.admin = make_user('id-edit-admin@test.com', role=self.admin_role)
+        self.admin = make_user('id-edit-admin@test.com', role=self.admin_role, branch=TEST_BRANCH_NAME)
         self.hr_role = make_role('id_edit_hr', permission_codenames=['employees.edit', 'employees.view'])
-        self.hr_only = make_user('id-edit-hr@test.com', role=self.hr_role)
+        self.hr_only = make_user('id-edit-hr@test.com', role=self.hr_role, branch=TEST_BRANCH_NAME)
         # An existing Permanent employee still on the old 8-digit number, about to be corrected to the payroll sheet.
-        self.employee = make_user('id-edit-target@test.com', employee_type='Permanent', employee_id='10000050')
+        self.employee = make_user('id-edit-target@test.com', employee_type='Permanent', employee_id='10000050', branch=TEST_BRANCH_NAME)
         self.permanent, _ = EmployeeCodeSeries.objects.update_or_create(
             employment_type='Permanent',
             defaults={'range_start': 9000000, 'range_end': 9099999, 'next_sequence': 9000072},
@@ -55,7 +55,7 @@ class EmployeeIdManualEditTests(TestCase):
         self.assertEqual(log.changes['employee_id'], {'from': '10000050', 'to': '9000024'})
 
     def test_primary_key_and_linked_records_are_untouched(self):
-        report = make_user('id-edit-report@test.com', reporting_manager=self.employee)
+        report = make_user('id-edit-report@test.com', reporting_manager=self.employee, branch=TEST_BRANCH_NAME)
         pk_before = self.employee.pk
         self._set_id(self.employee, '9000024')
         self.employee.refresh_from_db()
@@ -84,15 +84,15 @@ class EmployeeIdManualEditTests(TestCase):
         self.assertEqual(self.employee.employee_id, '10000050')
 
     def test_90_series_is_refused_for_other_employment_types(self):
-        contractor = make_user('id-edit-contract@test.com', employee_type='Contract', employee_id='20000005')
+        contractor = make_user('id-edit-contract@test.com', employee_type='Contract', employee_id='20000005', branch=TEST_BRANCH_NAME)
         self.assertEqual(self._set_id(contractor, '9000024').status_code, 400)
 
     def test_duplicate_id_rejected(self):
-        make_user('id-edit-other@test.com', employee_id='9000037', employee_type='Permanent')
+        make_user('id-edit-other@test.com', employee_id='9000037', employee_type='Permanent', branch=TEST_BRANCH_NAME)
         self.assertEqual(self._set_id(self.employee, '9000037').status_code, 400)
 
     def test_duplicate_of_an_inactive_employee_rejected(self):
-        make_user('id-edit-left@test.com', employee_id='9000037', employee_type='Permanent', is_active=False)
+        make_user('id-edit-left@test.com', employee_id='9000037', employee_type='Permanent', is_active=False, branch=TEST_BRANCH_NAME)
         self.assertEqual(self._set_id(self.employee, '9000037').status_code, 400)
 
     def test_number_reserved_by_a_hire_in_progress_rejected(self):
@@ -123,7 +123,7 @@ class EmployeeIdManualEditTests(TestCase):
         self.assertEqual(EmployeeCodeSeries.generate_employee_id_for_type('Permanent'), '9000081')
 
     def test_id_outside_other_worker_types_range_is_warned_not_blocked(self):
-        contractor = make_user('id-edit-contract2@test.com', employee_type='Contract', employee_id='20000006')
+        contractor = make_user('id-edit-contract2@test.com', employee_type='Contract', employee_id='20000006', branch=TEST_BRANCH_NAME)
         resp = self._set_id(contractor, '50000001')
         self.assertEqual(resp.status_code, 200, resp.data)
         self.assertIn('outside', resp.data['message'].lower())
@@ -131,7 +131,7 @@ class EmployeeIdManualEditTests(TestCase):
         self.assertEqual(contractor.employee_id, '50000001')
 
     def test_other_worker_types_still_need_8_digits(self):
-        contractor = make_user('id-edit-contract3@test.com', employee_type='Contract', employee_id='20000007')
+        contractor = make_user('id-edit-contract3@test.com', employee_type='Contract', employee_id='20000007', branch=TEST_BRANCH_NAME)
         self.assertEqual(self._set_id(contractor, '2000008').status_code, 400)
 
     def test_unchanged_id_is_rejected_as_no_updatable_fields(self):

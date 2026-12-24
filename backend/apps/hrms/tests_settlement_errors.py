@@ -65,6 +65,8 @@ class SettlementEditErrorTests(TestCase):
     def test_finalize_refuses_a_negative_net_that_is_not_a_recovery(self):
         self._patch({'advances_recovery_amount': '150000', 'is_recovery': True})
         SeparationSettlement.objects.filter(request=self.separation).update(is_recovery=False)
+        # Finalizing needs an approved separation (HRM-02); this test is about the negative-net rule.
+        SeparationRequest.objects.filter(pk=self.separation.pk).update(status='approved')
         finalize_url = reverse('separation-settlement-finalize', kwargs={'request_id': str(self.separation.id)})
         response = self.client.post(finalize_url, {}, format='json')
         self.assertEqual(response.status_code, 400)

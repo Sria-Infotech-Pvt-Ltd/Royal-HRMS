@@ -12,6 +12,7 @@ export type FaceRegistrationStatus = "pending" | "approved" | "rejected";
 export interface FaceRegistrationRequest {
   id:                      string;
   employee_name:           string;
+  profile_photo_url?: string | null;
   employee_email:          string;
   /** Employee ID and branch, so an approver can tell people apart without opening anything. */
   employee_code:           string;
@@ -82,6 +83,7 @@ export interface FaceRegistrationEmployee {
   branch:      string;
   department:  string;
   designation: string;
+  profile_photo_url?: string | null;
   /** Their Face ID state: approved (usable), pending, rejected, or none (nothing registered). */
   face_status: FaceRegistrationStatus | "none";
 }

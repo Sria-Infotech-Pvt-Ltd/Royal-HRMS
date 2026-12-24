@@ -32,6 +32,7 @@ import HomePayslipsPanel from "./HomePayslipsPanel";
 import HomeProjectsPanel from "./HomeProjectsPanel";
 import ReportingApprovalsCard from "@/components/approvals/ReportingApprovalsCard";
 import EssFaceIdCard from "./EssFaceIdCard";
+import RequirementsChecklist from "@/components/attendance/RequirementsChecklist";
 import { currentFinancialYearStart } from "@/app/dashboard/my-payslip/_components/types";
 import { tr } from "@/lib/i18n/tr";
 import { formatDate } from "@/lib/formatDate";
@@ -169,6 +170,8 @@ export default function HomeTab({ onNavigate, status, isReadOnly = false }: Prop
 
   return (
     <div>
+      {!isReadOnly && <RequirementsChecklist />}
+
       <HomeStatTiles tiles={tiles} />
 
       {!isReadOnly && <HomeWorkedTodayCard status={status} />}

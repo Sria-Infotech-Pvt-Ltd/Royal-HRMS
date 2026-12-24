@@ -10,7 +10,8 @@ from reportlab.platypus import (
     BaseDocTemplate, Frame, HRFlowable, KeepTogether, PageBreak, PageTemplate, Paragraph, Spacer, Table, TableStyle,
 )
 
-from apps.accounts.letter_page import PageFrame
+from apps.accounts.letter_certificate import PAGE as CERTIFICATE_PAGE, CertificateFrame, SignatureRule, heading_flowable
+from apps.accounts.letter_page import PageFrame, read_image
 from apps.accounts.letter_rich import rich_to_paragraphs
 from apps.accounts.letter_text import fill_rich, fill_text
 
@@ -42,7 +43,7 @@ def _rich_flowables(html: str, align: str, styles: _Styles, context: dict) -> li
             style = ParagraphStyle('li', parent=styles.body[align], leftIndent=16, bulletIndent=4, spaceAfter=2)
             flowables.append(Paragraph(item['markup'], style, bulletText=bullet))
         else:
-            flowables.append(Paragraph(item['markup'], styles.body[align]))
+            flowables.append(Paragraph(item['markup'], styles.body[item.get('align') or align]))
     return flowables
 
 
@@ -91,6 +92,15 @@ def _signature(props: dict, styles: _Styles, context: dict) -> list:
     return [KeepTogether([Spacer(1, 6 * mm), *lines[:1], Spacer(1, props['space_mm'] * mm), *lines[1:]])]
 
 
+def _certificate_signature(props: dict, styles: _Styles, context: dict) -> list:
+    """Space to sign, the signing line, then the signatory's name in bold and their title under it."""
+    lines = [line for line in props['lines'] if line]
+    style = styles.body[props['align']]
+    parts = [Paragraph(f'<b>{fill_text(lines[0], context)}</b>', style)] if lines else []
+    parts += [Paragraph(fill_text(line, context), style) for line in lines[1:]]
+    return [KeepTogether([Spacer(1, props['space_mm'] * mm), SignatureRule(props['align']), *parts])]
+
+
 def _acceptance(props: dict, styles: _Styles, context: dict, width: float) -> list:
     fields = [label for label, on in (('Name', props['show_name']), ('Date', props['show_date']), ('Signature', props['show_signature'])) if on]
     rows = [[Paragraph(f'{label}: ____________________________', styles.cell)] for label in fields]
@@ -102,13 +112,15 @@ def _acceptance(props: dict, styles: _Styles, context: dict, width: float) -> li
     return [KeepTogether(parts)]
 
 
-def _block_flowables(block: dict, styles: _Styles, context: dict, width: float) -> list:
+def _block_flowables(block: dict, styles: _Styles, context: dict, width: float, certificate: CertificateFrame | None = None) -> list:
     kind, props = block['type'], block['props']
     if kind == 'meta':
         row = [[Paragraph(fill_text(props['left'], context), styles.body['left']), Paragraph(fill_text(props['right'], context), styles.body['right'])]]
         table = Table(row, colWidths=[width * 0.6, width * 0.4])
         table.setStyle(TableStyle([('LEFTPADDING', (0, 0), (-1, -1), 0), ('RIGHTPADDING', (0, 0), (-1, -1), 0)]))
         return [table]
+    if kind == 'heading' and props.get('style') in ('display', 'script') and certificate is not None:
+        return [heading_flowable(props, context, certificate.style, certificate.accent)]
     if kind == 'heading':
         text = fill_text(props['text'], context)
         return [Paragraph(f'<u>{text}</u>' if props['underline'] else text, styles.heading(HEADING_POINTS[props['size']], props['align']))]
@@ -124,6 +136,8 @@ def _block_flowables(block: dict, styles: _Styles, context: dict, width: float) 
         return _salary_table(props, styles, context, width)
     if kind == 'acceptance':
         return _acceptance(props, styles, context, width)
+    if kind == 'signature' and certificate is not None:
+        return _certificate_signature(props, styles, context)
     if kind == 'signature':
         return _signature(props, styles, context)
     if kind == 'divider':
@@ -135,6 +149,8 @@ def _block_flowables(block: dict, styles: _Styles, context: dict, width: float) 
 
 def render_letter_pdf(data: dict, design, context: dict, title: str = 'Letter') -> bytes:
     """The PDF bytes of a normalised design (letter_blocks.normalise_data) for one person's context."""
+    if design is not None and design.layout == 'certificate':
+        return _render_certificate(data, design, context, title)
     page = PageFrame(design, context)
     styles = _Styles(page.regular, page.bold, design.font_size if design else 11)
     width, height = A4
@@ -151,5 +167,21 @@ def render_letter_pdf(data: dict, design, context: dict, title: str = 'Letter') 
     story = []
     for block in data['blocks']:
         story.extend(_block_flowables(block, styles, context, body_width))
+    doc.build(story or [Spacer(1, 1)])
+    return buffer.getvalue()
+
+
+def _render_certificate(data: dict, design, context: dict, title: str) -> bytes:
+    """One landscape page: the drawn frame, seal and values row, with the blocks centred inside it."""
+    frame = CertificateFrame(design, context, read_image(design.banner_image), read_image(getattr(design, 'background_image', None)))
+    styles = _Styles('Times-Roman', 'Times-Bold', max(design.font_size, 12))
+    width, height = CERTIFICATE_PAGE
+    body_width = width - 2 * frame.side
+    buffer = BytesIO()
+    doc = BaseDocTemplate(buffer, pagesize=CERTIFICATE_PAGE, title=title, author=str(context.get('company_name', '')))
+    doc.addPageTemplates([PageTemplate(id='certificate', frames=[Frame(frame.side, frame.bottom, body_width, height - frame.bottom - frame.top, id='c1')], onPage=frame.draw)])
+    story = []
+    for block in ([] if frame.is_name_only else data['blocks']):   # artwork-and-name designs print nothing else
+        story.extend(_block_flowables(block, styles, context, body_width, frame))
     doc.build(story or [Spacer(1, 1)])
     return buffer.getvalue()

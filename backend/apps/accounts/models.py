@@ -21,6 +21,7 @@ from core.storage import (
     AuthenticatedImageKitStorage,
     company_logo_upload_path,
     document_center_upload_path,
+    email_design_image_upload_path,
     email_template_attachment_upload_path,
     profile_photo_upload_path,
 )
@@ -1265,7 +1266,10 @@ class SMTPSettings(models.Model):
         EMAIL_ID          = 'email_id',          'Email ID'
         PERSONAL_EMAIL_ID = 'personal_email_id', 'Personal Email ID'
 
-    name                = models.CharField(max_length=100, unique=True)
+    # Not globally unique: an inactive config's name can be reused. Uniqueness is
+    # enforced among active configs only (see Meta.constraints) and, case-insensitively,
+    # in SMTPSettingsSerializer.validate().
+    name                = models.CharField(max_length=100)
     smtp_type           = models.CharField(
                               max_length=10,
                               choices=SMTPType.choices,
@@ -1306,6 +1310,12 @@ class SMTPSettings(models.Model):
         db_table         = 'hrms_smtp_settings'
         verbose_name     = 'SMTP Settings'
         verbose_name_plural = 'SMTP Settings'
+        constraints = [
+            models.UniqueConstraint(
+                fields=['name'], condition=models.Q(is_active=True),
+                name='hrms_smtp_settings_active_name_uniq',
+            ),
+        ]
 
     def __str__(self) -> str:
         status = 'active' if self.is_active else 'inactive'
@@ -1402,6 +1412,9 @@ class EmailDesign(models.Model):
     header_style        = models.CharField(max_length=10, default='white')
     show_company_name   = models.BooleanField(default=False)
     show_header_divider = models.BooleanField(default=False)
+    # A picture across the top (replaces the logo header) and one along the bottom (replaces the footer text), made from an uploaded design.
+    banner_image = models.ImageField(upload_to=email_design_image_upload_path, null=True, blank=True)
+    footer_image = models.ImageField(upload_to=email_design_image_upload_path, null=True, blank=True)
     created_at   = models.DateTimeField(auto_now_add=True)
     updated_at   = models.DateTimeField(auto_now=True)
     updated_by   = models.ForeignKey(
@@ -3316,3 +3329,6 @@ from .models_letter import IssuedLetter, LetterPageDesign, LetterTemplate, Lette
 
 # Administrator password changes, for Organization > Admin Changed Employee Passwords (additive) — see models_password_history.py.
 from .models_password_history import EmployeePasswordChange  # noqa: E402,F401
+
+# Saved email designs made from an uploaded image, PDF or Word file (additive) — see models_email_design_preset.py.
+from .models_email_design_preset import EmailDesignPreset  # noqa: E402,F401

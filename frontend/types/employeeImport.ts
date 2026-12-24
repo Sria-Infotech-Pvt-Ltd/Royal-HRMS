@@ -7,6 +7,10 @@ export interface ImportPreviewRow {
   errors: string[];
   // Non-sensitive columns only, keyed by column key (first_name, email, ...).
   values: Record<string, string>;
+  // The name as it will be saved (Title Case, single spaces) and as it was typed in the file.
+  saved_name: string;
+  name_in_file: string;
+  is_name_changed: boolean;
 }
 
 export interface ImportSummary {

@@ -16,7 +16,7 @@ import { useTimesheetAutosave } from "@/hooks/useTimesheetAutosave";
 import { clearHours, copyLastWeek, fillWorkingDays, fillFromPunches } from "@/lib/timesheetTools";
 import TimesheetHistory from "@/components/timesheet/TimesheetHistory";
 import TimesheetIssuesPanel from "@/components/timesheet/TimesheetIssuesPanel";
-import { billableTotal, cellHours, formatHours, hasInvalidCells, toGridLines, toSavePayload, weekTotal } from "@/lib/timesheet";
+import { billableTotal, cellHours, missingNoteCount, formatHours, hasInvalidCells, toGridLines, toSavePayload, weekTotal } from "@/lib/timesheet";
 import type { GridLine, TimesheetSavePayload, TimesheetWeekView } from "@/types/timesheet";
 
 interface Props {
@@ -61,6 +61,7 @@ export default function TimesheetEditor({ view, isReadOnly: isViewOnly = false, 
     return isFreshDraft && internal ? fillFromPunches(savedLines, view.days, internal.key) : savedLines;
   });
   const [mode, setMode] = useState<"week" | "day">("week");
+  const [hasTriedSubmit, setHasTriedSubmit] = useState(false);
   const isReadOnly = isViewOnly || !view.is_editable;
   const isBusy = isSaving || isSubmitting;
   const hasTypo = hasInvalidCells(lines);
@@ -79,12 +80,15 @@ export default function TimesheetEditor({ view, isReadOnly: isViewOnly = false, 
   });
   const total = weekTotal(lines, dates);
   const billable = billableTotal(lines, dates);
+  const missingNotes = missingNoteCount(lines, dates);
 
   function update(lineKey: string, change: (line: GridLine) => GridLine) {
     setLines(previous => previous.map(line => (line.key === lineKey ? change(line) : line)));
   }
 
   async function handleSubmit() {
+    setHasTriedSubmit(true);
+    if (missingNotes > 0) { setMode("week"); return; }   // the notes rows open and say which days; the server checks the same rule
     if (isChanged && !(await onSave(toSavePayload(lines)))) return;
     setSavedSnapshot(snapshot);
     await onSubmit();
@@ -94,6 +98,13 @@ export default function TimesheetEditor({ view, isReadOnly: isViewOnly = false, 
     <div>
       <StatusBanner view={view} />
       <TimesheetProgress status={view.status} total={total} target={Number(view.limits.weekly_target_hours)} billable={billable} saveState={saveState} isReadOnly={isReadOnly} />
+      {!isReadOnly && (
+        <Banner tone={hasTriedSubmit && missingNotes > 0 ? "crit" : "warn"}>
+          <b><span style={{ color: "var(--crit)" }}>*</span> {t("A work note is needed for every day you log hours.")}</b>{" "}
+          {t("It is your day-wise work report: write what you worked on in the note box under each day (or in the Daily log) before you submit.")}
+          {missingNotes > 0 && <> <b>{t("{count} day(s) still need a note.", { count: missingNotes })}</b></>}
+        </Banner>
+      )}
       <div className="ts-switch" role="group" aria-label={t("Timesheet view")}>
         <button type="button" aria-pressed={mode === "week"} onClick={() => setMode("week")}>{t("Week grid")}</button>
         <button type="button" aria-pressed={mode === "day"} onClick={() => setMode("day")}>{t("Daily log")}</button>
@@ -110,7 +121,7 @@ export default function TimesheetEditor({ view, isReadOnly: isViewOnly = false, 
       )}
       {mode === "week" && !isReadOnly && <TimesheetToolbar isCopying={isCopying} message={message} onCopyLastWeek={requestCopy} onClear={() => setLines(clearHours)} />}
       {mode === "week" && <TimesheetGrid
-        days={view.days} lines={lines} limits={view.limits} isReadOnly={isReadOnly}
+        days={view.days} lines={lines} limits={view.limits} isReadOnly={isReadOnly} shouldShowMissingNotes={hasTriedSubmit}
         onHoursChange={(key, date, hours) => update(key, line => ({ ...line, cells: { ...line.cells, [date]: { note: line.cells[date]?.note ?? "", hours } } }))}
         onNoteChange={(key, date, note) => update(key, line => ({ ...line, cells: { ...line.cells, [date]: { hours: line.cells[date]?.hours ?? "", note } } }))}
         onBillableChange={(key, isBillable) => update(key, line => ({ ...line, is_billable: isBillable }))}

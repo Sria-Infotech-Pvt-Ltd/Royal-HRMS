@@ -13,6 +13,7 @@ logger = logging.getLogger(__name__)
 MAX_PDF_BYTES = 5 * 1024 * 1024
 PREVIEW_WIDTH_PX = 900
 CUT_WIDTH_PX = 2000
+BACKGROUND_WIDTH_PX = 2480   # an A4 landscape certificate at about 210 dpi
 MIN_BOX = 0.02
 A4_WIDTH_MM = 210
 
@@ -70,6 +71,14 @@ def dominant_colours(image: Image.Image, count: int = 6) -> list[str]:
         if len(result) == count:
             break
     return result
+
+
+def page_as_background(pdf_bytes: bytes) -> bytes:
+    """The first page as a full-page picture (PNG) for a certificate's artwork. Only a landscape page is accepted."""
+    image, _pages = _render(pdf_bytes, BACKGROUND_WIDTH_PX)
+    if image.height >= image.width:
+        raise PdfImportError('Use a landscape certificate (wider than it is tall).')
+    return _png(image)
 
 
 def preview_first_page(pdf_bytes: bytes) -> dict:

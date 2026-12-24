@@ -47,7 +47,8 @@ import ApprovalAssignmentFields from "@/components/approvals/ApprovalAssignmentF
 import BasicPayStep, { EMPTY_BASIC_PAY, type BasicPayDraft } from "./BasicPayStep";
 import StatutoryAccountsStep, { EMPTY_STATUTORY, type StatutoryDraft } from "./StatutoryAccountsStep";
 import DocumentsChecklistStep, { certificateTypeForLevel, REQUIRED_DOC_KEYS, REQUIRED_DOC_LABELS, EMPTY_VERIFICATION, type VerificationDraft, type HireDocument } from "./DocumentsChecklistStep";
-import ReviewStep from "./ReviewStep";
+import ReviewStep from "./ReviewStep";
+import NameSavedAs from "./NameSavedAs"
 import DateInput from "@/components/shared/DateInput";
 import HireCompletionPanel from "./HireCompletionPanel";
 import type { FaceIdHireSummary } from "@/types/faceId";
@@ -908,6 +909,7 @@ export default function HireWizardClient({ hireActionId, onClose, onHired }: { h
                   <label className="block text-[12.5px] font-semibold mb-1.5">{t("Middle name")}</label>
                   <input value={middleName} onChange={e => setMiddleName(e.target.value)} placeholder={t("e.g. Kumar")} className="field-input" />
                   <FieldError message={issueMessages.middle_name} />
+                  <NameSavedAs parts={[middleName]} />
                 </div>
               </div>
               <div className="grid grid-cols-3 gap-3 mb-5">
@@ -915,6 +917,7 @@ export default function HireWizardClient({ hireActionId, onClose, onHired }: { h
                   <label className="block text-[12.5px] font-semibold mb-1.5">{t("Last name")} <span style={{ color: "var(--error)" }}>*</span></label>
                   <input value={lastName} onChange={e => setLastName(e.target.value)} placeholder={t("e.g. Sharma")} className="field-input" />
                   <FieldError message={issueMessages.last_name} />
+                  <NameSavedAs parts={[firstName, lastName]} />
                 </div>
                 <div>
                   <label className="block text-[12.5px] font-semibold mb-1.5">{t("Display name")} <span style={{ color: "var(--on-variant)", fontWeight: 400 }}>{t("auto")}</span></label>

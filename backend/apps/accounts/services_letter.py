@@ -4,6 +4,7 @@ import logging
 from django.db import transaction
 from django.utils import timezone
 
+from apps.accounts.letter_certificate import clean_style
 from apps.accounts.letter_blocks import LetterError, normalise_data, normalise_footer_columns
 from apps.accounts.letter_pdf import render_letter_pdf
 from apps.accounts.models import Company, LetterPageDesign, LetterTemplate, LetterTemplateVersion
@@ -128,15 +129,24 @@ def update_page_design(design: LetterPageDesign, values: dict) -> LetterPageDesi
     design.font_size = number(values.get('font_size', design.font_size), 9, 14, 11)
     design.margin_side_mm = number(values.get('margin_side_mm', design.margin_side_mm), 12, 40, 22)
     design.show_page_number = bool(values.get('show_page_number', design.show_page_number))
+    if design._state.adding:   # the kind of design is chosen when it is created and never changed afterwards
+        design.layout = choice(values.get('layout'), ('letter', 'certificate'), 'letter')
+    design.accent_color = colour(values.get('accent_color', design.accent_color), '#d81b60')
+    design.style = clean_style(values.get('style', design.style))
     design.save()
     if values.get('is_default'):
-        LetterPageDesign.objects.exclude(pk=design.pk).update(is_default=False)
+        LetterPageDesign.objects.filter(layout=design.layout).exclude(pk=design.pk).update(is_default=False)
         LetterPageDesign.objects.filter(pk=design.pk).update(is_default=True)
     return design
 
 
 def effective_design(template: LetterTemplate):
-    return template.page_design or LetterPageDesign.objects.filter(is_default=True).first() or LetterPageDesign.objects.first()
+    layout = 'certificate' if template.letter_type == 'certificate' else 'letter'
+    designs = LetterPageDesign.objects.filter(layout=layout)
+    found = template.page_design or designs.filter(is_default=True).first() or designs.first()
+    if found is None and layout == 'certificate':
+        return LetterPageDesign(name='Built-in certificate', layout='certificate')   # not saved: a certificate is still drawn landscape when no design exists
+    return found
 
 
 def draw_pdf(template: LetterTemplate, context: dict, data: dict | None = None, design=None) -> bytes:

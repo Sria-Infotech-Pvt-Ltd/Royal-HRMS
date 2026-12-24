@@ -8,7 +8,8 @@ import { useAnnouncementOpened } from "@/hooks/useAnnouncementOpened";
 import { useT } from "@/hooks/useI18n";
 import AnnouncementMarkers from "../../announcements/AnnouncementMarkers";
 import AnnouncementMedia from "../../announcements/AnnouncementMedia";
-import { avatarColor, fullDateTime, initials, CAT_BADGE, CAT_LABEL, type Announcement } from "../../announcements/_data";
+import HolderAvatar from "@/app/dashboard/org-chart/_components/HolderAvatar";
+import { avatarColor, fullDateTime, CAT_BADGE, CAT_LABEL, type Announcement } from "../../announcements/_data";
 
 interface Props {
   announcement: Announcement;
@@ -36,12 +37,10 @@ export default function EssAnnouncementDetailModal({ announcement, isOwn, onTogg
       actions={<button type="button" className="rvbtn pri" onClick={onClose}>{t("Close")}</button>}
     >
       <div className="ann-view-author-row">
-        <div style={{
+        <HolderAvatar name={announcement.posted_by_name} photoUrl={announcement.posted_by_photo_url} style={{
           width: 40, height: 40, borderRadius: "50%", flexShrink: 0, background: avatar.bg, color: avatar.color,
           display: "flex", alignItems: "center", justifyContent: "center", fontWeight: 700, fontSize: 14,
-        }}>
-          {initials(announcement.posted_by_name)}
-        </div>
+        }} />
         <div>
           <div className="ann-view-name-row">
             <span style={{ fontWeight: 600, fontSize: 14 }}>{announcement.posted_by_name}</span>

@@ -7,6 +7,7 @@ import re
 from rest_framework import serializers
 
 from core.file_validation import validate_file_content as _validate_file_content
+from core.person_photos import photo_url_of
 from core.permissions import has_perm as _has_perm
 
 from .profile_change_fields import spec_for_key, spec_for_label
@@ -65,16 +66,20 @@ class ExpenseSerializer(serializers.ModelSerializer):
     expense_ref    = serializers.SerializerMethodField()
     employee_code  = serializers.SerializerMethodField()
     employee_email = serializers.SerializerMethodField()
+    profile_photo_url = serializers.SerializerMethodField()
 
     class Meta:
         model  = Expense
         fields = [
             'expense_number', 'expense_ref', 'title', 'category', 'amount', 'expense_date',
             'description', 'status', 'remarks', 'receipts',
-            'employee_name', 'employee_code', 'employee_email', 'branch_name', 'created_at',
+            'employee_name', 'employee_code', 'employee_email', 'profile_photo_url', 'branch_name', 'created_at',
         ]
         # The approver's reason: set only by the approve / reject decision, never by an edit.
         read_only_fields = ['remarks']
+
+    def get_profile_photo_url(self, obj: Expense):
+        return photo_url_of(obj.employee, self.context.get('request')) if obj.employee_id else None
 
     def get_employee_code(self, obj: Expense) -> str:
         return (obj.employee.employee_id or '') if obj.employee_id else ''
@@ -414,13 +419,14 @@ class LeaveRequestSerializer(serializers.ModelSerializer):
     can_cancel         = serializers.SerializerMethodField()
     approved_by        = serializers.SerializerMethodField()
     approved_at        = serializers.SerializerMethodField()
+    profile_photo_url = serializers.SerializerMethodField()
 
     class Meta:
         model  = LeaveRequest
         fields = [
             'id', 'leave_type', 'leave_type_display', 'duration', 'duration_display',
             'start_date', 'end_date', 'total_days', 'lop_days', 'reason', 'status', 'is_lwp',
-            'employee_name', 'employee_code', 'employee_dept', 'employee_branch',
+            'employee_name', 'employee_code', 'employee_dept', 'employee_branch', 'profile_photo_url',
             'employee_email', 'l1_approver_name', 'l1_skipped', 'l1_status', 'l1_remarks', 'l1_actioned_at',
             'l2_approver_name', 'l2_status', 'l2_remarks', 'l2_actioned_at',
             'contact_during_leave', 'handover_to', 'handover_notes',
@@ -428,6 +434,9 @@ class LeaveRequestSerializer(serializers.ModelSerializer):
             'can_approve', 'can_cancel',
             'approved_by', 'approved_at',
         ]
+
+    def get_profile_photo_url(self, obj):
+        return photo_url_of(obj.employee, self.context.get('request')) if obj.employee_id else None
 
     def get_employee_name(self, obj):
         return obj.employee.full_name if obj.employee_id else ''
@@ -515,6 +524,7 @@ class WorkFromHomeRequestSerializer(serializers.ModelSerializer):
     can_cancel       = serializers.SerializerMethodField()
     can_set_location_policy = serializers.SerializerMethodField()
     location_unlocked_by_name = serializers.SerializerMethodField()
+    profile_photo_url = serializers.SerializerMethodField()
 
     class Meta:
         model  = WorkFromHomeRequest
@@ -522,7 +532,7 @@ class WorkFromHomeRequestSerializer(serializers.ModelSerializer):
             'id', 'start_date', 'end_date', 'reason', 'location_label',
             'latitude', 'longitude', 'location_source', 'status',
             'enforce_location', 'location_unlocked_by_name', 'location_unlocked_at', 'can_set_location_policy',
-            'employee_name', 'employee_code', 'employee_dept', 'employee_branch',
+            'employee_name', 'employee_code', 'employee_dept', 'employee_branch', 'profile_photo_url',
             'employee_email', 'l1_approver_name', 'l1_skipped', 'l1_status', 'l1_remarks', 'l1_actioned_at',
             'l2_approver_name', 'l2_status', 'l2_remarks', 'l2_actioned_at',
             'created_at',
@@ -540,6 +550,9 @@ class WorkFromHomeRequestSerializer(serializers.ModelSerializer):
             return False
         from apps.hrms.views.wfh_location_policy import can_set_location_policy
         return can_set_location_policy(user, obj)
+
+    def get_profile_photo_url(self, obj):
+        return photo_url_of(obj.employee, self.context.get('request')) if obj.employee_id else None
 
     def get_employee_name(self, obj):
         return obj.employee.full_name if obj.employee_id else ''
@@ -930,6 +943,7 @@ class SeparationRequestSerializer(serializers.ModelSerializer):
     is_own                    = serializers.SerializerMethodField()
     # The signed-in person raised this request, so another approver has to take each step (the page says so instead of buttons).
     is_requester_blocked      = serializers.SerializerMethodField()
+    profile_photo_url = serializers.SerializerMethodField()
 
     class Meta:
         model  = SeparationRequest
@@ -937,7 +951,7 @@ class SeparationRequestSerializer(serializers.ModelSerializer):
             'id', 'request_ref', 'is_stale', 'separation_type', 'separation_type_display', 'reason', 'reason_display', 'reason_note',
             'request_date', 'proposed_last_working_day', 'notice_period_days', 'comments',
             'status', 'status_display',
-            'employee_name', 'employee_code', 'employee_department', 'employee_designation', 'reporting_manager',
+            'employee_name', 'employee_code', 'employee_department', 'employee_designation', 'reporting_manager', 'profile_photo_url',
             'document_url', 'created_by_name', 'approval_stages',
             'can_approve', 'can_cancel', 'can_edit', 'can_delete', 'is_own', 'is_requester_blocked', 'created_at',
         ]
@@ -950,6 +964,9 @@ class SeparationRequestSerializer(serializers.ModelSerializer):
         from datetime import date
         from .models import SEP_PENDING, SEP_STAGE2_PENDING
         return obj.status in (SEP_PENDING, SEP_STAGE2_PENDING) and obj.proposed_last_working_day < date.today()
+
+    def get_profile_photo_url(self, obj):
+        return photo_url_of(obj.employee, self.context.get('request')) if obj.employee_id else None
 
     def get_employee_name(self, obj):
         return obj.employee.full_name if obj.employee_id else ''

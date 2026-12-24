@@ -6,6 +6,7 @@
 
 import type { CSSProperties, ReactNode } from "react";
 import { useT } from "@/hooks/useI18n";
+import HolderAvatar from "@/app/dashboard/org-chart/_components/HolderAvatar";
 import { PALETTE, tint } from "./attendancePalette";
 
 export const MONO: CSSProperties = { fontFamily: "Menlo, Consolas, monospace", fontSize: 12.5 };
@@ -61,13 +62,11 @@ export function Pill({ colour, children }: { colour: string; children: ReactNode
   return <span style={{ display: "inline-block", fontSize: 12, fontWeight: 700, padding: "3px 11px", borderRadius: 999, whiteSpace: "nowrap", background: tint(colour, 0.14), color: colour }}>{children}</span>;
 }
 
-const initialsOf = (name: string) => name.split(/\s+/).filter(Boolean).slice(0, 2).map(word => word[0].toUpperCase()).join("") || "?";
-
-/** A round avatar with the person's initials, their name and their employee ID. */
-export function PersonCell({ name, employeeId }: { name: string; employeeId: string }) {
+/** A round avatar (profile photo, or initials when there is none), their name and their employee ID. */
+export function PersonCell({ name, employeeId, photoUrl }: { name: string; employeeId: string; photoUrl?: string | null }) {
   return (
     <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-      <span aria-hidden="true" style={{ width: 32, height: 32, borderRadius: "50%", flexShrink: 0, display: "grid", placeItems: "center", fontSize: 11, fontWeight: 800, color: "#fff", background: `linear-gradient(135deg, ${PALETTE.brand}, #A78BFA)` }}>{initialsOf(name)}</span>
+      <HolderAvatar name={name} photoUrl={photoUrl} style={{ width: 32, height: 32, borderRadius: "50%", flexShrink: 0, display: "grid", placeItems: "center", fontSize: 11, fontWeight: 800, color: "#fff", background: `linear-gradient(135deg, ${PALETTE.brand}, #A78BFA)` }} />
       <div>
         <div style={{ fontWeight: 600, fontSize: 13, color: "var(--on-bg)" }}>{name}</div>
         <div style={{ ...MONO, fontSize: 11, color: "var(--on-variant)" }}>{employeeId}</div>

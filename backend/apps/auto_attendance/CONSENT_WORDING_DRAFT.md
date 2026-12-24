@@ -1,49 +1,48 @@
-# Location consent wording, version v1 (DRAFT, not approved)
+# Location consent wording, version v2 (PROPOSED, NOT APPROVED)
 
-Status: draft prepared for legal and HR review. It is not legal advice and has not been approved. Items in [brackets] must be filled in by the company. The app shows this text; the server stores only the version label (`consent_text_version`, now `v1`). Change the label whenever the approved text changes, so everyone is asked again.
+Status: proposed wording for version v2, prepared 2026-12-21. It is NOT approved and NOT active: the demo (Neon) database still holds `consent_text_version` = `v1`, and nothing is asked again until the owner approves this text and the version is changed to `v2`. This is not legal advice; the legal review under the Digital Personal Data Protection Act (open points at the end) is still to be done. The app shows this text; the server stores only the version label (`consent_text_version`). Change the label whenever the approved text changes, so everyone is asked again. Historical consent records (including the v1 record of DEMO-004) are never edited or deleted.
 
 ## Screen text (employee)
 
 **Automatic attendance and your location**
 
-[Company Name] would like to record your attendance automatically when you arrive at and leave your office. To do this, the app uses your phone's location.
+Your company uses Smart Geo to collect evidence of your arrival at and departure from your assigned office. Smart Geo is currently operating in shadow mode and does not directly change your official attendance records or payroll calculations.
 
 **What we collect**
-- Your phone's location (latitude, longitude and accuracy) when it is near your assigned office, during [attendance hours], while this feature is on for you.
+- When Smart Geo is enabled, the app collects your phone's location, including latitude, longitude and accuracy. The server compares the reported location with your assigned office's geofence and may flag inconsistencies.
 - The time you arrive and leave, and the result of your daily face check.
 - Basic details of your phone (model and app version) so we can confirm it is your enrolled phone.
 
-**What we do not do**
-- We do not track you outside [attendance hours] or away from your assigned office area.
-- We do not show your location to your colleagues.
-
 **Why**
-To mark your attendance and calculate your working time for payroll, and to correct mistakes.
+We collect this information to maintain records of office arrival and departure events and support attendance-related verification and correction requests.
 
 **Who can see it**
-[HR attendance team and your reporting manager, as set by the company], only as needed for attendance.
+Exact location records on the Smart Geo evidence screen are accessible only to users whose company-assigned roles have permission to view location evidence. Access may also be restricted by branch.
 
 **How long we keep it**
-Exact location coordinates are erased after [180] days. Your attendance record and daily summary are kept as part of your employment records for as long as the law and company policy require. Records of rejected location events are deleted after [90] days.
+Exact location coordinates are erased after 180 days.
 
 **Your choice**
-You can withdraw consent at any time in the app. After you withdraw, your location is no longer collected and you can mark attendance in the way your company allows. [Contact for questions: HR email or phone.]
+You can withdraw your Smart Geo consent at any time. After withdrawal, the server rejects further location uploads from your phone for this feature. Contact your HR team to understand the alternative attendance process applicable to you.
 
 [Accept]   [Not now]
 
-## Approved settings (owner, 2026-12-15)
+## Settings
 
 | Rule | Value |
 |---|---|
-| `consent_required` | on |
-| `consent_text_version` | `v1` |
+| `consent_required` | on (switched on in the demo database 2026-12-21) |
+| `consent_text_version` | `v1` is active in the demo database; `v2` is proposed and NOT yet set (set it only after the owner approves this text) |
 | `location_retention_days` | 180 |
-| `rejected_retention_days` | 90 |
+| `rejected_retention_days` | 90 in the wording, but the server refuses under 99 days (corrections reach back that far), so it is left at 0 (keep) and the sentence about rejected records is removed from the wording until the owner picks a number of at least 99 |
 
-These are administrator settings (`PUT admin/rules/`); the code defaults are unchanged (consent off, retention 0 = keep). They are not switched on in any database yet. Switch them on only after the wording is approved, because the nightly job then starts erasing old coordinates.
+These are administrator settings (`PUT admin/rules/`); the code defaults are unchanged (consent off, retention 0 = keep). In the demo (Neon) database consent is required and location retention is 180 days (switched on 2026-12-21), so the nightly job erases coordinates older than that. Other databases are unchanged.
 
 ## Open points for legal and HR
 - Confirm the lawful basis and notice wording under the Digital Personal Data Protection Act for employee location data.
-- Fill the bracketed items; check the local-language versions.
+- Check the local-language versions.
 - Confirm how long the attendance record itself must be kept.
-- Confirm what a withdrawn employee uses instead (manual punch today).
+- UNRESOLVED HR POLICY QUESTION: what alternative attendance process applies to an employee who withdraws consent. The wording only tells the employee to contact HR. Do not assume manual punch (or any other method) is available until HR confirms it.
+- BEFORE SWITCHING TO LIVE MODE: the sentence "Smart Geo is currently operating in shadow mode and does not directly change your official attendance records or payroll calculations" is true only in shadow mode. It must be reviewed, and the consent version changed, before any employee is switched to live mode.
+- Not verified: whether the phone app itself stops collecting location after withdrawal (the server rejects uploads; the app side is not confirmed), and whether location can appear anywhere other than the Smart Geo evidence screen (exports, reports) - not audited.
+- The exact v1 text that DEMO-004 saw is not stored in this repository (the server keeps only the version label; the app held the text).

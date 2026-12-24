@@ -88,7 +88,7 @@ class ApprovalQueueView(APIView):
                 waiting.append(review)
                 actions[str(review.pk)] = pending
         page, paginator = paginate(waiting, request, default_page_size=50)
-        rows = AppraisalRowSerializer(page.object_list, many=True).data
+        rows = AppraisalRowSerializer(page.object_list, many=True, context={'request': request}).data
         for row in rows:
             row['waiting_for'] = actions.get(str(row['id']), [])
         return success('Approval queue retrieved.', paginated_data(paginator, page, rows))

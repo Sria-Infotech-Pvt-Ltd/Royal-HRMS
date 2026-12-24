@@ -66,8 +66,10 @@ class BirthdaySettingsWriteTests(TestCase):
 
 class AttendanceOneEmployeeScopeTests(TestCase):
     def setUp(self):
-        self.viewer = make_user('audit_att_view@test.com', role=make_role('audit_att_view', permission_codenames=['attendance.view']))
-        self.employee = make_user('audit_att_emp@test.com', role=make_role('audit_att_emp'), employee_id='AUD0001')
+        # Same branch: a viewer with no branch of their own is out of scope for single-employee reads (core.access default-deny).
+        self.branch = make_branch('AUD-ATT', 'Audit Attendance Branch')
+        self.viewer = make_user('audit_att_view@test.com', role=make_role('audit_att_view', permission_codenames=['attendance.view']), branch=self.branch.branch_name)
+        self.employee = make_user('audit_att_emp@test.com', role=make_role('audit_att_emp'), employee_id='AUD0001', branch=self.branch.branch_name)
 
     def test_month_and_weekly_off_history_refuse_an_employee_the_viewer_may_not_see(self):
         with patch('apps.attendance.views.employee_month._manager_can_access_employee', return_value=False), \

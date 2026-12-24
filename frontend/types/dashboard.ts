@@ -29,6 +29,7 @@ export interface LifecycleEmployee {
   name?:             string;
   full_name?:        string;
   employee_name?:    string;
+  profile_photo_url?: string | null;
   designation?:      string;
   department?:       string;
   // new joiners
@@ -164,6 +165,7 @@ export interface AttendanceSummary {
 export interface HRLifecycleEmployee {
   employee_id:      string;
   full_name:        string;
+  profile_photo_url?: string | null;
   department:       string;
   designation?:     string;
   date_of_joining?: string;
@@ -201,6 +203,7 @@ export interface AttendanceToday {
 export interface HRBirthdayEmployee {
   employee_id:   string;
   full_name:     string;
+  profile_photo_url?: string | null;
   email?:        string;
   department:    string;
   branch?:       string;

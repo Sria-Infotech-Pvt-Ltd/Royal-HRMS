@@ -95,7 +95,7 @@ export default function EmployeeTableRow({ employee: e, canEditOnboarding, canEd
 
   return (
     <div className="tr grid-cols-emp" onClick={() => onOpen(e.id)}>
-      <div className="who">
+      <div className="who emp-who">
         <div style={isExited ? { filter: "grayscale(1)", opacity: 0.65 } : undefined}>
           <Avatar text={initials(e.firstName, e.lastName)} size={32} color={tint.bg} textColor={tint.text} shape="square" className="av" photoUrl={e.photoUrl} />
         </div>
@@ -104,19 +104,19 @@ export default function EmployeeTableRow({ employee: e, canEditOnboarding, canEd
           <div className="i truncate">{e.code}</div>
         </div>
       </div>
-      <div className="text-[13px] whitespace-nowrap" style={{ color: "var(--ink)" }}>{e.designation || "—"}</div>
-      <div className="dept whitespace-nowrap">
+      <div data-label={t("Position")} className="text-[13px] whitespace-nowrap" style={{ color: "var(--ink)" }}>{e.designation || "—"}</div>
+      <div data-label={t("Department")} className="dept whitespace-nowrap">
         <div className="text-[13.5px] font-semibold" style={{ color: "var(--ink)" }}>{e.orgUnitName || e.department || "—"}</div>
         {e.orgUnitParentName && <div className="u">{e.orgUnitParentName}</div>}
       </div>
       {/* Employment type (Permanent, Contract...): kept apart from the Status column and from probation. */}
-      <div className="text-[13px] whitespace-nowrap" style={{ color: "var(--ink)" }}>
+      <div data-label={t("Employment Type")} className="text-[13px] whitespace-nowrap" style={{ color: "var(--ink)" }}>
         {e.employeeType ? t(e.employeeType) : <span style={{ color: "var(--faint)" }}>{t("Not assigned")}</span>}
       </div>
-      <div className="text-[13px] whitespace-nowrap" style={{ color: "var(--ink)" }}>
+      <div data-label={t("Location")} className="text-[13px] whitespace-nowrap" style={{ color: "var(--ink)" }}>
         {e.location || <span style={{ color: "var(--faint)" }}>—</span>}
       </div>
-      <div>
+      <div data-label={t("Status")}>
         {canResendOnboardingEmail(badge) && e.uuid ? (
           // Its own click area: a click on the pill, or anywhere inside the dialog it opens (React hands portal clicks up to
           // the row), must not also open the employee's detail panel, which the whole row does on click.
@@ -155,8 +155,8 @@ export default function EmployeeTableRow({ employee: e, canEditOnboarding, canEd
           <div className="text-[11px]" style={{ color: "var(--muted)", marginTop: 2 }}>{t("On probation")}</div>
         )}
       </div>
-      <div className="text-[13px] whitespace-nowrap" style={{ color: "var(--muted)" }}>{slashDate(e.dateOfJoining)}</div>
-      <div className="text-[13px] whitespace-nowrap">
+      <div data-label={t("Joined")} className="text-[13px] whitespace-nowrap" style={{ color: "var(--muted)" }}>{slashDate(e.dateOfJoining)}</div>
+      <div data-label={t("Reporting Manager")} className="text-[13px] whitespace-nowrap">
         {rowStatus === "Notice Period" || isExited
           ? <span className="mgr" style={{ color: "var(--crit)", fontStyle: "italic" }}>{t("Last day {date}", { date: slashDate(e.lastWorkingDay) })}</span>
           : e.reportingManagerName
@@ -164,7 +164,7 @@ export default function EmployeeTableRow({ employee: e, canEditOnboarding, canEd
             : <span className="mgr none">{reportingManagerDisplay(e.reportingManagerName, e.noManagerByDesign)}</span>
         }
       </div>
-      <div onClick={ev => ev.stopPropagation()}>
+      <div className="emp-actions" onClick={ev => ev.stopPropagation()}>
         <EmployeeRowActionsMenu actions={actions.map(a => ({ ...a, onClick: toggling ? () => {} : a.onClick }))} />
         {showActionModal && (
           <PerformActionModal

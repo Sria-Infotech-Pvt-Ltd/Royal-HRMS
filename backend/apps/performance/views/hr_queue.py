@@ -44,7 +44,7 @@ class HRReviewQueueView(APIView):
             'cycles': _cycle_choices(),
             'stats': stats(request.user, params),
             'filters': filter_options(request.user, params),
-            'reviews': paginated_data(paginator, page, AppraisalRowSerializer(page.object_list, many=True).data),
+            'reviews': paginated_data(paginator, page, AppraisalRowSerializer(page.object_list, many=True, context={'request': request}).data),
         })
 
 

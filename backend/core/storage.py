@@ -260,3 +260,8 @@ def company_logo_upload_path(instance, filename) -> str:
 def letter_page_image_upload_path(instance, filename) -> str:
     # The banner and footer band printed on every letter page. They are company branding (not personal data), like the company logo.
     return f'letters/{filename}'
+
+
+def email_design_image_upload_path(instance, filename) -> str:
+    # The banner and footer pictures of the mail design. Company branding, like the logo.
+    return f'email_design/{filename}'

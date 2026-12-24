@@ -1,7 +1,7 @@
 
 from __future__ import annotations
 
-from core.access import can_manage_branch, can_manage_team, users_with_permission
+from core.access import can_manage_branch, can_manage_team, employee_in_scope, users_with_permission
 import csv
 import io
 import logging
@@ -607,14 +607,28 @@ def _employee_out_of_branch_scope(requesting_user, employee) -> bool:
         return False
     if can_manage_team(requesting_user):
         return employee.reporting_manager_id != requesting_user.id
-    if not _has_perm(requesting_user, 'settings.edit') and requesting_user.branch:
+    if requesting_user.branch:
         employee_branch = employee.branch
         if not employee_branch:
             candidate = employee.candidate_portal.first()
             if candidate and candidate.branch:
                 employee_branch = candidate.branch.branch_name
         return employee_branch != requesting_user.branch
-    return False
+    # No branch and not a manager: default-deny (ACC-001). This used to fall through to "in scope", so any HR account
+    # without a branch could read and edit every branch's employees. The one thing such a user keeps is their own
+    # record, which the old fall-through also let them reach.
+    return employee.pk != requesting_user.pk
+
+
+def _employee_out_of_scope_strict(requesting_user, employee) -> bool:
+    """Default-deny sibling of _employee_out_of_branch_scope, for endpoints where an out-of-scope read or write must never
+    succeed. Same rule for everyone EXCEPT the requester with no branch: the legacy helper above falls through to "in scope"
+    for a non-manager with no branch (it ends in `return False`); this one refuses them, as core.access.employee_in_scope does.
+    settings.edit (full admin) is still unrestricted here, exactly as in the legacy helper, so administrators keep access.
+    Returns True when the employee should be treated as not found for this requester."""
+    if _has_perm(requesting_user, 'settings.edit'):
+        return False
+    return not employee_in_scope(requesting_user, employee)
 
 
 # The 5 built-in step numbers (0-3 field steps + 4/Documents) are structural
@@ -815,6 +829,24 @@ def _missing_required_docs(user) -> list:
     return [
         c.label for c in DocumentTypeConfigCacheService.get_all()
         if c.visible and c.required and c.type_key not in uploaded
+    ]
+
+
+def _unverified_required_docs(user) -> list:
+    """Labels of required, visible document types with no document HR has marked Verified.
+
+    Stricter than _missing_required_docs (which only checks that something was uploaded): approving onboarding needs the
+    document reviewed, since a pending or needs-correction upload may be illegible, wrong or expired (HRM-08).
+    """
+    from apps.accounts.models import EmployeeDocument as ED
+    from core.cache_service import DocumentTypeConfigCacheService
+    verified = set(
+        ED.objects.filter(user=user, verification_status=ED.VERIFICATION_VERIFIED)
+        .values_list('document_type', flat=True)
+    )
+    return [
+        c.label for c in DocumentTypeConfigCacheService.get_all()
+        if c.visible and c.required and c.type_key not in verified
     ]
 
 
@@ -1523,6 +1555,7 @@ __all__ = [
     '_extract_step_data',
     '_field_filled',
     '_missing_required_docs',
+    '_unverified_required_docs',
     '_missing_education_experience',
     '_compute_completed_steps',
     '_submit_onboarding',

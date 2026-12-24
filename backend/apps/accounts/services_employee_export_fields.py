@@ -6,6 +6,7 @@ defined onboarding fields and document types are added from their configuration,
 
 Locked fields follow the rules of the screens: full PAN, Aadhaar, bank and passport numbers need employees.view_sensitive (as
 EmployeeRevealSensitiveView does), pay needs payroll.view. Disability details are locked too: they are health data.
+Family, nominee and full education/employment records need onboarding.edit, the permission that opens another person's records.
 """
 from __future__ import annotations
 
@@ -19,6 +20,7 @@ from core.permissions import has_perm
 
 SENSITIVE = 'employees.view_sensitive'
 PAYROLL = 'payroll.view'
+RECORDS = 'onboarding.edit'
 
 PERSONAL = 'personal'
 EMPLOYMENT = 'employment'
@@ -159,7 +161,8 @@ def _personal() -> list[ExportField]:
         ('nominees', 'Nominees', _records(
             'epf_nominees', lambda n: f'{n.family_member.name} ({n.get_scheme_display()}, {n.share_percentage}%)')),
     ]
-    return [ExportField(key, label, PERSONAL, read) for key, label, read in rows]
+    records = {'family_members', 'family_dates_of_birth', 'nominees'}
+    return [ExportField(key, label, PERSONAL, read, RECORDS if key in records else None) for key, label, read in rows]
 
 
 def _employment() -> list[ExportField]:
@@ -209,8 +212,11 @@ def _education_and_experience() -> list[ExportField]:
         ('all_responsibilities', 'All Responsibilities', _records('experience_records', lambda r: r.responsibilities)),
         ('all_leaving_reasons', 'All Reasons for Leaving', _records('experience_records', lambda r: r.reason_for_leaving)),
     ]
-    return ([ExportField(key, label, EDUCATION, read) for key, label, read in education]
-            + [ExportField(key, label, EXPERIENCE, read) for key, label, read in experience])
+    # The all_* columns read the person's record lists; the others are the summaries the directory already shows.
+    return [
+        ExportField(key, label, category, read, RECORDS if key.startswith('all_') else None)
+        for category, rows in ((EDUCATION, education), (EXPERIENCE, experience)) for key, label, read in rows
+    ]
 
 
 def _identification_and_bank() -> list[ExportField]:
@@ -321,7 +327,7 @@ def export_fields() -> list[ExportField]:
 
 def catalogue_for(viewer: User) -> list[dict]:
     """The categories and fields for the dialog; is_locked marks what this viewer may not export."""
-    allowed = {code: has_perm(viewer, code) for code in (SENSITIVE, PAYROLL)}
+    allowed = {code: has_perm(viewer, code) for code in (SENSITIVE, PAYROLL, RECORDS)}
     fields = export_fields()
     return [{
         'key': category, 'label': label,

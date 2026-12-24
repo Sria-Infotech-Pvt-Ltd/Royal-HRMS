@@ -5,10 +5,7 @@ import { createPortal } from "react-dom";
 import { formatDate } from "@/lib/formatDate";
 import { useT } from "@/hooks/useI18n";
 import type { BirthdayEmployee } from "@/types/employeeDashboard";
-
-function initials(name: string): string {
-  return name.split(" ").filter(Boolean).slice(0, 2).map(w => w[0]?.toUpperCase() ?? "").join("");
-}
+import HolderAvatar from "@/app/dashboard/org-chart/_components/HolderAvatar";
 
 interface Props {
   employee: BirthdayEmployee;
@@ -78,14 +75,12 @@ export default function BirthdayCelebrationModal({ employee, onClose }: Props) {
         {/* Employee photo — no avatar/photo field exists in this system yet, so this
             initials avatar (same convention used across every other dashboard widget)
             is the photo placeholder. */}
-        <div style={{
+        <HolderAvatar name={employee.full_name} photoUrl={employee.profile_photo_url} style={{
           width: 84, height: 84, borderRadius: "50%", margin: "0 auto 14px",
           background: "linear-gradient(135deg, #db2777, #9333ea)", color: "#fff",
           display: "flex", alignItems: "center", justifyContent: "center",
           fontSize: 28, fontWeight: 700,
-        }}>
-          {initials(employee.full_name)}
-        </div>
+        }} />
 
         <div style={{ fontSize: 20, fontWeight: 800, color: "var(--on-bg)" }}>
           {t("Happy Birthday, {name}!", { name: employee.full_name })}

@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { useCalendarExtras } from "@/hooks/useCalendarExtras";
 import { useFetch } from "@/hooks/useFetch";
 import { API } from "@/lib/api/endpoints";
 import type { LeaveTypeKey } from "../_data";
@@ -22,6 +23,8 @@ export default function TeamCalendar() {
   const [hiddenTypes, setHiddenTypes] = useState<ReadonlySet<LeaveTypeKey>>(new Set());
 
   const { data, loading } = useFetch<CalEvent[]>(API.leave.calendar + `?year=${year}&month=${month + 1}`);
+
+  const extras = useCalendarExtras(year, month);
 
   const allEvents = data ?? [];
   const events    = visibleEvents(allEvents, hiddenTypes);
@@ -60,11 +63,11 @@ export default function TeamCalendar() {
           </div>
         </div>
         <TeamCalendarGrid year={year} month={month} events={events} counts={counts} todayIso={todayIso}
-          selectedIso={selectedIso} loading={loading} onSelect={setPicked} />
+          selectedIso={selectedIso} loading={loading} onSelect={setPicked} extras={extras} />
       </section>
       <TeamCalendarSide year={year} month={month} allEvents={allEvents} peopleAway={peopleAway}
         leaveDays={leaveDays} busiest={busiestDay(counts)} selectedIso={selectedIso} dayEvents={dayEvents(events, selectedIso)}
-        hiddenTypes={hiddenTypes} onToggleType={toggleType} onSelect={setPicked} />
+        hiddenTypes={hiddenTypes} onToggleType={toggleType} onSelect={setPicked} extras={extras} todayIso={todayIso} />
       <TeamCalendarMonthList events={events} monthStartIso={isoDay(year, month, 1)} onSelect={setPicked} />
     </div>
   );

@@ -7,9 +7,18 @@ import EmployeeTable from "./EmployeeTable";
 
 afterEach(cleanup);
 
-const OFF_PERSON: SmartGeoEmployee = { employeeId: "e1", employeeCode: "EMP001", name: "Asha Rao", isEnabled: false, mode: null, monitoringBranchId: null, deviceState: "none", codeRequestedAt: null };
-const ON_PERSON: SmartGeoEmployee = { employeeId: "e2", employeeCode: "EMP002", name: "Ravi Kumar", isEnabled: true, mode: "shadow", monitoringBranchId: 1, deviceState: "active", codeRequestedAt: null };
-const SIGNED_OUT: SmartGeoEmployee = { employeeId: "e3", employeeCode: "EMP003", name: "Meena Das", isEnabled: true, mode: "shadow", monitoringBranchId: 1, deviceState: "suspended", codeRequestedAt: null };
+const OFF_PERSON: SmartGeoEmployee = { employeeId: "e1", branchId: 1, branchName: "Kondapur", employeeCode: "EMP001", name: "Asha Rao", isEnabled: false, mode: null, monitoringBranchId: null, deviceState: "none", codeRequestedAt: null, codePending: false, codeEmail: { status: "not_emailed", at: null } };
+const ON_PERSON: SmartGeoEmployee = { employeeId: "e2", branchId: 1, branchName: "Kondapur", employeeCode: "EMP002", name: "Ravi Kumar", isEnabled: true, mode: "shadow", monitoringBranchId: 1, deviceState: "active", codeRequestedAt: null, codePending: false, codeEmail: { status: "not_emailed", at: null } };
+const SIGNED_OUT: SmartGeoEmployee = { employeeId: "e3", branchId: 1, branchName: "Kondapur", employeeCode: "EMP003", name: "Meena Das", isEnabled: true, mode: "shadow", monitoringBranchId: 1, deviceState: "suspended", codeRequestedAt: null, codePending: false, codeEmail: { status: "not_emailed", at: null } };
+
+it("shows each person's code email state and a waiting code", () => {
+  const sent: SmartGeoEmployee = { ...OFF_PERSON, employeeId: "e9", branchId: 1, branchName: "Kondapur", employeeCode: "EMP009", name: "Kiran Rao", isEnabled: true, codePending: true, codeEmail: { status: "sent", at: "2026-12-22T08:00:00Z" } };
+  const failed: SmartGeoEmployee = { ...OFF_PERSON, employeeId: "e8", branchId: 1, branchName: "Kondapur", employeeCode: "EMP008", name: "Lata Rao", isEnabled: true, codeEmail: { status: "failed", at: "2026-12-22T08:00:00Z" } };
+  render(<EmployeeTable rows={[sent, failed, ON_PERSON]} isLoading={false} selected={new Set()} canChange onToggle={vi.fn()} onToggleAll={vi.fn()} onAction={vi.fn()} />);
+  expect(screen.getByText(/^Emailed/)).toBeTruthy();
+  expect(screen.getByText(/^Email failed/)).toBeTruthy();
+  expect(screen.getByText("Code waiting")).toBeTruthy();
+});
 
 function renderTable(overrides: Partial<React.ComponentProps<typeof EmployeeTable>> = {}) {
   const props = {
@@ -50,6 +59,13 @@ describe("EmployeeTable", () => {
   it("flags only the person who asked HR for a new phone code", () => {
     renderTable({ rows: [OFF_PERSON, { ...ON_PERSON, codeRequestedAt: "2026-12-19T10:00:00Z" }] });
     expect(screen.getAllByText("Asked for a new phone code")).toHaveLength(1);
+  });
+
+  it("shows the employee's reason as plain text next to the request flag", () => {
+    const reason = "<b>Lost</b> my phone";
+    renderTable({ rows: [{ ...ON_PERSON, codeRequestedAt: "2026-12-19T10:00:00Z", codeRequestReason: reason }] });
+    expect(screen.getByText(`Employee's reason: ${reason}`)).toBeTruthy();
+    expect(document.querySelector(".code-request-reason b")).toBeNull();
   });
 
   it("ticks one person or everyone on the page", () => {

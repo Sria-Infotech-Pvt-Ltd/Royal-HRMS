@@ -74,6 +74,9 @@ function timesheetRoute({ notification_type: type, reference_id: reference }: Pi
 
 /** The page a notification should open. Joining-day notices link to the employee (or to your own profile when it is you);
     every other module keeps its fixed page, and an unknown module falls back to the dashboard. */
+// Matches the reference of the "Birthday Today" notification (backend apps/hrms/tasks.py send_birthday_wishes).
+const BIRTHDAY_PROMPT_REFERENCE = "birthday:";
+
 export function notificationRoute(notification: Pick<Notification, "module" | "reference_id"> & Partial<Pick<Notification, "notification_type" | "is_for_approver">>): string {
   if (notification.module === "timesheet") return timesheetRoute(notification);
   if (notification.module === "payroll") {
@@ -93,6 +96,11 @@ export function notificationRoute(notification: Pick<Notification, "module" | "r
       const employeeId = reference.slice(EMPLOYEE_REFERENCE_PREFIX.length).trim();
       if (employeeId) return `/dashboard/employees/${encodeURIComponent(employeeId)}`;
     }
+  }
+  if (notification.module === "birthday") {
+    // The "Birthday Today" prompt names the birthday person: the dashboard opens its wish box for them.
+    const reference = notification.reference_id ?? "";
+    if (reference.startsWith(BIRTHDAY_PROMPT_REFERENCE)) return `/dashboard?wish=${encodeURIComponent(reference.slice(BIRTHDAY_PROMPT_REFERENCE.length))}`;
   }
   if (notification.module === "announcement" && /^\d+$/.test((notification.reference_id ?? "").trim())) {
     // reference_id is the announcement's id: open that one, not just the list.

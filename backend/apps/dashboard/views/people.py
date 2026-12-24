@@ -12,13 +12,14 @@ from rest_framework.views import APIView
 from core.pagination import paginate, paginated_data
 from core.permissions import HasCompletedOnboarding
 from core.responses import error, success
+from apps.dashboard.views.photos import attach_photos
 from apps.dashboard.views.overview import _hr_dashboard_branch, _is_system_admin, _is_hr_or_admin
 
 logger = logging.getLogger(__name__)
 _DENIED = 'You do not have permission to perform this action.'
 
 _TTL_LIFECYCLE = 60 * 60   # 1 h
-_TTL_BIRTHDAYS = 6 * 3600  # 6 h
+_TTL_BIRTHDAYS = 300  # 5 min, so a newly saved date of birth shows up quickly
 
 
 # ─── Shared Birthday Helpers ──────────────────────────────────────────────────
@@ -125,9 +126,9 @@ class SystemAdminEmployeeLifecycleView(APIView):
         anniversaries = [{**_emp(u), 'years': today.year - u.date_of_joining.year} for u in anniversaries_qs]
 
         return success('Employee lifecycle retrieved.', data={
-            'new_joiners':        {'count': len(new_joiners),   'employees': new_joiners},
+            'new_joiners':        {'count': len(new_joiners),   'employees': attach_photos(new_joiners, request)},
             'notice_period':      {'count': 0,                  'employees': []},
-            'work_anniversaries': {'count': len(anniversaries), 'employees': anniversaries},
+            'work_anniversaries': {'count': len(anniversaries), 'employees': attach_photos(anniversaries, request)},
         })
 
 
@@ -139,7 +140,7 @@ class SystemAdminBirthdayTodayView(APIView):
     def get(self, request):
         if not _is_system_admin(request.user):
             return error(_DENIED, http_status=403)
-        return success("Today's birthdays retrieved.", data=_today_birthdays_data())
+        return success("Today's birthdays retrieved.", data=attach_photos(_today_birthdays_data(), request))
 
 
 class SystemAdminBirthdayUpcomingView(APIView):
@@ -148,7 +149,7 @@ class SystemAdminBirthdayUpcomingView(APIView):
     def get(self, request):
         if not _is_system_admin(request.user):
             return error(_DENIED, http_status=403)
-        return success('Upcoming birthdays retrieved.', data=_upcoming_birthdays_data())
+        return success('Upcoming birthdays retrieved.', data=attach_photos(_upcoming_birthdays_data(), request))
 
 
 # ─── Audit Logs ───────────────────────────────────────────────────────────────
@@ -208,7 +209,7 @@ class HREmployeeLifecycleView(APIView):
         cache_key = f'dashboard:hr:lifecycle:{branch or "all"}'
         cached = cache.get(cache_key)
         if cached is not None:
-            return success('Employee lifecycle retrieved.', data=cached)
+            return success('Employee lifecycle retrieved.', data=_lifecycle_with_photos(cached, request))
 
         from apps.accounts.models import User
         from apps.accounts.services_headcount import _in_branch
@@ -261,10 +262,18 @@ class HREmployeeLifecycleView(APIView):
             'upcoming_anniversaries': {'count': upcoming_total, 'employees': upcoming},
         }
         cache.set(cache_key, data, _TTL_LIFECYCLE)
-        return success('Employee lifecycle retrieved.', data=data)
+        return success('Employee lifecycle retrieved.', data=_lifecycle_with_photos(data, request))
 
 
 _UPCOMING_ANNIVERSARY_DAYS = 30
+
+
+def _lifecycle_with_photos(data, request):
+    """The (cached) lifecycle groups that list people by employee code, each with their photo link added; the cache stays link-free."""
+    out = dict(data)
+    for tab in ('new_joiners', 'notice_period', 'work_anniversaries'):
+        out[tab] = {**data[tab], 'employees': attach_photos(data[tab]['employees'], request)}
+    return out
 
 
 def _serving_notice(people, today, cap):
@@ -323,7 +332,7 @@ class HRBirthdayTodayView(APIView):
     def get(self, request):
         if not _is_hr_or_admin(request.user):
             return error(_DENIED, http_status=403)
-        return success("Today's birthdays retrieved.", data=_today_birthdays_data())
+        return success("Today's birthdays retrieved.", data=attach_photos(_today_birthdays_data(), request))
 
 
 class HRBirthdayUpcomingView(APIView):
@@ -332,7 +341,7 @@ class HRBirthdayUpcomingView(APIView):
     def get(self, request):
         if not _is_hr_or_admin(request.user):
             return error(_DENIED, http_status=403)
-        return success('Upcoming birthdays retrieved.', data=_upcoming_birthdays_data())
+        return success('Upcoming birthdays retrieved.', data=attach_photos(_upcoming_birthdays_data(), request))
 
 
 # ─── Employee Dashboard — Birthday Announcement ──────────────────────────────
@@ -352,7 +361,7 @@ class EmployeeBirthdayTodayView(APIView):
         banner_message = BirthdaySettings.get().banner_message_template
         birthdays = [
             {**b, 'message': banner_message}
-            for b in _today_birthdays_data()
+            for b in attach_photos(_today_birthdays_data(), request)
         ]
         return success("Today's birthdays retrieved.", data={
             'count':     len(birthdays),

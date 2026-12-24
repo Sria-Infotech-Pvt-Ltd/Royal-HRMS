@@ -291,10 +291,14 @@ class LeaveRequestDetailView(APIView):
         return success('Leave request retrieved.', LeaveRequestSerializer(leave_request, context={'request': request}).data)
 
     def patch(self, request, request_id: str):
-        """Employee cancels their own pending request."""
+        """Employee cancels their own pending request. An approved request that has not started can be cancelled by
+        the employee or by an in-scope leave approver; the balance and attendance are restored (ATT-010)."""
         leave_request, err = self._get_request(request_id, request.user)
         if err:
             return err
+
+        if leave_request.status == REQ_APPROVED:
+            return self._cancel_approved(request, leave_request)
 
         if leave_request.employee_id != request.user.id:
             return error('Only the employee can cancel their own request.', http_status=status.HTTP_403_FORBIDDEN)
@@ -306,6 +310,18 @@ class LeaveRequestDetailView(APIView):
         leave_request.save(update_fields=['status', 'updated_at'])
         logger.info('Leave request %s cancelled by %s', leave_request.id, request.user.email)
         return success('Leave request cancelled.', LeaveRequestSerializer(leave_request, context={'request': request}).data)
+
+    def _cancel_approved(self, request, leave_request):
+        from ..services_leave_cancel import LeaveCancelError, cancel_approved_leave
+        is_owner = leave_request.employee_id == request.user.id
+        if not is_owner and not _has_perm(request.user, 'leave.approve'):
+            return error('Permission denied.', http_status=status.HTTP_403_FORBIDDEN)
+        try:
+            cancelled = cancel_approved_leave(leave_request.pk, request.user, get_client_ip(request))
+        except LeaveCancelError as exc:
+            return error(str(exc), http_status=status.HTTP_409_CONFLICT)
+        return success('Leave request cancelled and the leave balance restored.',
+                       LeaveRequestSerializer(cancelled, context={'request': request}).data)
 
     def put(self, request, request_id: str):
         return self.patch(request, request_id)
@@ -431,6 +447,13 @@ class LeaveApprovalView(APIView):
                         _sync_leave_attendance(leave_request)
 
             elif leave_request.status == REQ_L2_PENDING:
+                # Two-stage approval means two different people (ATT-016). Someone who already approved L1 may not also give
+                # the L2 approval, unless the request itself names them as its L2 approver (the organisation's own setup).
+                if leave_request.l1_approver_id == request.user.id and leave_request.l2_approver_id != request.user.id:
+                    return error(
+                        'You already approved this request at the first stage. A different approver has to take the second stage.',
+                        http_status=status.HTTP_403_FORBIDDEN,
+                    )
                 if not _can_approve_at_stage(request.user, leave_request, 'l2'):
                     return error(
                         'You are not authorised to act on this request at the L2 stage. '

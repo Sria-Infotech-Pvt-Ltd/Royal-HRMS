@@ -8,7 +8,7 @@ email — plus, new to this flow, an EmployeeSalaryConfig and the first
 EmployeeTaxDeclaration row if the wizard collected CTC/tax-regime data.
 """
 import logging
-from core.names import clean_full_name
+from core.names import clean_full_name, clean_person_name
 import re
 import secrets
 import string
@@ -219,6 +219,8 @@ def _apply_wizard_records(user, draft):
     from apps.accounts.services_education_experience import sync_legacy_education_experience_fields
 
     profile_fields = {k: draft[k] for k in _PROFILE_FIELDS if draft.get(k)}
+    if profile_fields.get('middle_name'):
+        profile_fields['middle_name'] = clean_person_name(profile_fields['middle_name'])   # same standard as the first and last name
     # The Statutory & Accounts step's "Branch / address" field is sent under
     # the key bank_branch_address (not in EmployeeProfile's own field name,
     # bank_branch_name) — without this alias it was silently dropped, never

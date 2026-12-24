@@ -30,7 +30,7 @@ from django.utils import timezone
 from rest_framework.test import APIClient
 
 import apps.accounts.tests_hire_wizard as wizard
-from apps.accounts.factories import make_role, make_user
+from apps.accounts.factories import make_role, make_user, verify_required_documents
 from apps.accounts.models import Company, EmailLog, OnboardingEvent, OrgUnit, PasswordResetToken, Position, User
 from apps.attendance.models import AttendancePunch
 from apps.hrms.models import REQ_APPROVED, REQ_L2_PENDING, REQ_REJECTED, LeaveBalance, LeavePolicy, LeaveRequest
@@ -444,6 +444,7 @@ class CandidatePortalLifecycleTests(TestCase):
         candidate.refresh_from_db()
         self.assertEqual(candidate.onboarding_status, User.ONBOARDING_SUBMITTED)
 
+        verify_required_documents(candidate)  # HR reviews the uploaded documents before approving (HRM-08)
         hr_client = APIClient()
         _login(hr_client, self.hr.email)
         approved = hr_client.post(reverse('onboarding-approve', args=[candidate.id]), {'decision': 'approve', 'position': str(self.position.id)}, format='json')

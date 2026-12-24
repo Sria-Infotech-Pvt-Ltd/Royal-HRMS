@@ -32,7 +32,7 @@ export default function SettingsPage() {
   return (
     <div className="plain-stack">
       <div style={{ fontSize: 12.5, color: "var(--muted)", marginBottom: 8 }}>{t("Dashboard / Settings")}</div>
-      <div className="pagehead">
+      <div className="pagehead" style={{ padding: "22px 24px", borderRadius: 18, background: "linear-gradient(135deg, color-mix(in srgb, var(--primary) 12%, var(--surface)), var(--surface) 70%)", border: "1px solid var(--outline-v)" }}>
         <div>
           <h1>{t("HRMS")} <em>{t("settings")}</em></h1>
           <p className="lede">
@@ -71,7 +71,13 @@ export default function SettingsPage() {
         </div>
       </div>
 
-      {activeCat === "all" && <SettingsSection label={t("Pinned")} blurb={t("Your shortcuts")} items={byId(pinned)} {...sectionProps} />}
+      {pinned.length > 0
+        ? <SettingsSection label={t("Pinned")} blurb={t("Your shortcuts")} items={byId(pinned)} {...sectionProps} />
+        : activeCat === "all" && (
+          <p style={{ margin: "0 0 24px", padding: "12px 16px", borderRadius: 12, border: "1px dashed var(--outline-v)", fontSize: 13, color: "var(--on-variant)" }}>
+            <i className="ti ti-star" aria-hidden="true" /> {t("Tap the star on any setting to pin it here for quick access.")}
+          </p>
+        )}
 
       {activeCat === "all"
         ? CATEGORY_ORDER.map(cat => <SettingsSection key={cat} label={t(CATEGORY_INFO[cat].label)} blurb={t(CATEGORY_INFO[cat].blurb)} items={visible.filter(item => item.cat === cat)} {...sectionProps} />)

@@ -7,7 +7,7 @@ from django.test import TestCase
 from django.urls import reverse
 from rest_framework.test import APIClient
 
-from apps.accounts.factories import make_role, make_user
+from apps.accounts.factories import make_role, make_user, verify_required_documents, TEST_BRANCH_NAME
 from apps.accounts.models import AuditLog, OrgUnit, OTPVerification, Position, User
 from apps.accounts.serializers import ForgotPasswordSerializer
 
@@ -23,7 +23,7 @@ class LoginFlowTests(TestCase):
         cache.clear()  # avoid cross-test-class login-throttle pollution
         self.client = APIClient()
         self.role = make_role('employee')
-        self.user = make_user('employee@test.com', role=self.role, password='CorrectPass123!')
+        self.user = make_user('employee@test.com', role=self.role, password='CorrectPass123!', branch=TEST_BRANCH_NAME)
 
     def test_valid_login_succeeds_and_sets_cookies(self):
         resp = self.client.post(
@@ -99,7 +99,7 @@ class TokenRefreshTests(TestCase):
         cache.clear()  # avoid cross-test-class login-throttle pollution
         self.client = APIClient()
         self.role = make_role('employee')
-        self.user = make_user('refresh@test.com', role=self.role, password='CorrectPass123!')
+        self.user = make_user('refresh@test.com', role=self.role, password='CorrectPass123!', branch=TEST_BRANCH_NAME)
         login_resp = self.client.post(
             reverse('login'),
             {'email': 'refresh@test.com', 'password': 'CorrectPass123!'},
@@ -132,7 +132,7 @@ class PasswordResetFlowTests(TestCase):
         cache.clear()  # avoid cross-test-class login-throttle pollution
         self.client = APIClient()
         self.role = make_role('employee')
-        self.user = make_user('reset@test.com', role=self.role, password='OldPass123!')
+        self.user = make_user('reset@test.com', role=self.role, password='OldPass123!', branch=TEST_BRANCH_NAME)
 
     def test_forgot_password_does_not_reveal_account_existence(self):
         """The API must not reveal whether an account exists: a known email and an unknown one are both valid input and get the
@@ -223,7 +223,7 @@ class ChangePasswordTests(TestCase):
         cache.clear()  # avoid cross-test-class login-throttle pollution
         self.client = APIClient()
         self.role = make_role('employee')
-        self.user = make_user('change@test.com', role=self.role, password='OldPass123!')
+        self.user = make_user('change@test.com', role=self.role, password='OldPass123!', branch=TEST_BRANCH_NAME)
         login_resp = self.client.post(
             reverse('login'),
             {'email': 'change@test.com', 'password': 'OldPass123!'},
@@ -269,9 +269,9 @@ class OnboardingApprovalReferralBonusTests(TestCase):
         self.client = APIClient()
         make_role('employee')  # OnboardingApprovalView looks this up by name
         hr_role = make_role('hr', permission_codenames=['onboarding.approve'])
-        self.hr_user = make_user('hronboard@test.com', role=hr_role, password='TestPass123!')
+        self.hr_user = make_user('hronboard@test.com', role=hr_role, password='TestPass123!', branch=TEST_BRANCH_NAME)
 
-        self.referrer = make_user('referrer2@test.com', role=make_role('employee'), password='TestPass123!')
+        self.referrer = make_user('referrer2@test.com', role=make_role('employee'), password='TestPass123!', branch=TEST_BRANCH_NAME)
 
         # OnboardingApprovalView now requires a Position on approve (Stage 6,
         # Part A) — department/designation are derived from it, not passed
@@ -285,8 +285,8 @@ class OnboardingApprovalReferralBonusTests(TestCase):
 
         self.new_hire = make_user(
             'newhire@test.com', role=None, password='TestPass123!',
-            onboarding_status=User.ONBOARDING_SUBMITTED,
-        )
+            onboarding_status=User.ONBOARDING_SUBMITTED, branch=TEST_BRANCH_NAME)
+        verify_required_documents(self.new_hire)
         self.candidate = Candidate.objects.create(
             name='New Hire', email='newhire@test.com', position_applied='Engineer',
             referral_by=self.referrer, portal_user=self.new_hire,

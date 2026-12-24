@@ -12,6 +12,7 @@ import ConfirmModal from "@/components/ConfirmModal";
 import type { EmployeePayslip, PayrollCycle, PayslipEmailSummary } from "@/types/payroll";
 import { formatPayAmount as fmt } from "@/lib/formatMoney";
 import { PayslipDispatchNotice, PayslipEmailBadge, PayslipEmailNotice } from "./PayslipEmails";
+import "./payrollTable.css";
 
 interface Props {
   cycleId: string;
@@ -105,7 +106,7 @@ export default function PayslipsStep({ cycleId, onNext, onBack }: Props) {
           </div>
         ) : (
           <div className="table-wrap">
-            <table>
+            <table className="pr-cards">
               <thead>
                 <tr>
                   <th>{t("Employee")}</th>
@@ -124,7 +125,7 @@ export default function PayslipsStep({ cycleId, onNext, onBack }: Props) {
                   const isSkipped = p.email_status === "skipped";
                   return (
                     <tr key={p.id}>
-                      <td>
+                      <td data-cell="name">
                         <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
                           <div style={{ width: 30, height: 30, borderRadius: "50%", background: "var(--primary)", color: "#fff", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 11, fontWeight: 700 }}>
                             {p.employee_name.charAt(0)}
@@ -135,16 +136,16 @@ export default function PayslipsStep({ cycleId, onNext, onBack }: Props) {
                           </div>
                         </div>
                       </td>
-                      <td style={{ textAlign: "right", fontWeight: 600 }}>{fmt(p.gross_earnings)}</td>
-                      <td style={{ textAlign: "right", color: "var(--error)" }}>{fmt(p.total_deductions)}</td>
-                      <td style={{ textAlign: "right", fontWeight: 700, color: "var(--success)" }}>{fmt(p.net_pay)}</td>
-                      <td>
+                      <td data-label={t("Gross")} style={{ textAlign: "right", fontWeight: 600 }}>{fmt(p.gross_earnings)}</td>
+                      <td data-label={t("Deductions")} style={{ textAlign: "right", color: "var(--error)" }}>{fmt(p.total_deductions)}</td>
+                      <td data-label={t("Net Salary")} style={{ textAlign: "right", fontWeight: 700, color: "var(--success)" }}>{fmt(p.net_pay)}</td>
+                      <td data-label={t("Status")}>
                         <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-semibold ${style.bg} ${style.text}`}>
                           {t(isSkipped && p.status === "sent" ? "Dispatched (Internal)" : style.label)}
                         </span>
                       </td>
-                      <td><PayslipEmailBadge status={p.email_status} error={p.email_error} /></td>
-                      <td style={{ fontSize: 11, color: "var(--on-variant)" }}>
+                      <td data-label={t("Email")}><PayslipEmailBadge status={p.email_status} error={p.email_error} /></td>
+                      <td data-label={t("Sent At")} style={{ fontSize: 11, color: "var(--on-variant)" }}>
                         {isSkipped ? t("Not sent") : p.sent_at
                           ? formatDateTime(p.sent_at)
                           : "—"}

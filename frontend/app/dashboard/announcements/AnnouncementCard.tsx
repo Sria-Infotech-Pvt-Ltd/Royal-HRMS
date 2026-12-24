@@ -1,6 +1,7 @@
 "use client";
 
-import { avatarColor, initials, timeAgo, CAT_BADGE, CAT_LABEL, type Announcement } from "./_data";
+import HolderAvatar from "@/app/dashboard/org-chart/_components/HolderAvatar";
+import { avatarColor, timeAgo, CAT_BADGE, CAT_LABEL, type Announcement } from "./_data";
 import { AnnouncementMediaPreview } from "./AnnouncementMedia";
 import AnnouncementMarkers from "./AnnouncementMarkers";
 import { useT } from "@/hooks/useI18n";
@@ -28,14 +29,12 @@ export default function AnnouncementCard({ ann, onOpen, onEdit, onArchive, onTog
       <div className="ann-card-body">
         {/* ── Author row ─────────────────────────────────────── */}
         <div style={{ display: "flex", alignItems: "flex-start", gap: 12, marginBottom: 12 }}>
-          <div style={{
+          <HolderAvatar name={ann.posted_by_name} photoUrl={ann.posted_by_photo_url} style={{
             width: 40, height: 40, borderRadius: "50%", flexShrink: 0,
             background: av.bg, color: av.color,
             display: "flex", alignItems: "center", justifyContent: "center",
             fontWeight: 700, fontSize: 14,
-          }}>
-            {initials(ann.posted_by_name)}
-          </div>
+          }} />
 
           <div style={{ flex: 1, minWidth: 0 }}>
             <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>

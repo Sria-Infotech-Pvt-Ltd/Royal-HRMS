@@ -10,6 +10,7 @@ export interface TimesheetPerson {
   id: string;
   name: string;
   employee_id: string;
+  profile_photo_url?: string | null;
 }
 
 export interface TimesheetDay {

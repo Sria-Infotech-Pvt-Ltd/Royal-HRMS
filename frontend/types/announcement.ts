@@ -40,6 +40,7 @@ export interface Announcement {
   posted_by:              string | null;
   posted_by_name:         string;
   posted_by_role:         string;
+  posted_by_photo_url?:   string | null;
   views_count:            number;
   reactions_count:        number;
   has_reacted:            boolean;

@@ -1,14 +1,11 @@
 "use client";
 
 import type { SeparationRequest } from "@/types/separation";
+import HolderAvatar from "@/app/dashboard/org-chart/_components/HolderAvatar";
 import { useT } from "@/hooks/useI18n";
 import { fmtDate, statusBadgeClass } from "../_workflow";
 import { lastDayCountdown } from "../_view";
 import { SeparationStyles } from "./separationStyles";
-
-function initialsOf(name: string): string {
-  return name.split(" ").filter(Boolean).slice(0, 2).map(part => part[0]?.toUpperCase() ?? "").join("") || "?";
-}
 
 interface Props {
   requests: SeparationRequest[];
@@ -65,7 +62,7 @@ export default function SeparationTable({ requests, onView, onEdit, onCancel, on
               </td>
               <td>
                 <div className="sp-person">
-                  <span className="sp-avatar" aria-hidden="true">{initialsOf(r.employee_name)}</span>
+                  <HolderAvatar name={r.employee_name} photoUrl={r.profile_photo_url} className="sp-avatar" />
                   <span style={{ fontWeight: 600 }}>{r.employee_name}</span>
                 </div>
               </td>

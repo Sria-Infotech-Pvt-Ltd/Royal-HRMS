@@ -106,6 +106,7 @@ export interface Announcement {
 export interface BirthdayEmployee {
   employee_id:   string;
   full_name:     string;
+  profile_photo_url?: string | null;
   email:         string;
   department:    string;
   designation:   string;

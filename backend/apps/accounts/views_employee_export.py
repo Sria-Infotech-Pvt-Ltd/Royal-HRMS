@@ -82,13 +82,14 @@ class EmployeeExportView(APIView):
         if total > EXPORT_MAX_ROWS:
             return error(f'This export has {total} employees; the limit is {EXPORT_MAX_ROWS}. Narrow the directory filters and try again.')
 
-        content, row_count = build_workbook(employees, fields)
+        content, exported_ids = build_workbook(employees, fields)
+        changes = {'rows': len(exported_ids), 'format': 'xlsx', 'fields': [item.key for item in fields], 'filters': audited_filters(request)}
+        changes['employee_ids'] = exported_ids   # whose data left, should a file ever leak
         AuditLog.objects.create(
             user=request.user, action='employees_exported', module='employees', object_id='',
-            changes={'rows': row_count, 'format': 'xlsx', 'fields': [item.key for item in fields], 'filters': audited_filters(request)},
-            branch=request.user.branch or '', ip_address=get_client_ip(request),
+            changes=changes, branch=request.user.branch or '', ip_address=get_client_ip(request),
         )
-        logger.info('Employee directory exported by %s: %s rows, %s fields', request.user.pk, row_count, len(fields))
+        logger.info('Employee directory exported by %s: %s rows, %s fields', request.user.pk, len(exported_ids), len(fields))
         response = HttpResponse(content, content_type=XLSX_TYPE)
         response['Content-Disposition'] = f'attachment; filename="employee-directory-{timezone.localdate().isoformat()}.xlsx"'
         response['Cache-Control'] = 'no-store'

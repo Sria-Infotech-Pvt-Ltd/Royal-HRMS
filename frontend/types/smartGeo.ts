@@ -24,13 +24,22 @@ export interface SmartGeoBranchList {
 
 export interface SmartGeoEmployee {
   employeeId: string;
+  profilePhotoUrl?: string | null;
   employeeCode: string;
   name: string;
+  branchId: number | null;
+  branchName: string;
   isEnabled: boolean;
   mode: "shadow" | "live" | null;
   monitoringBranchId: number | null;
   deviceState: SmartGeoDeviceState;
   codeRequestedAt: string | null; // set while the employee is waiting for HR to give a new phone code
+  /** Why the employee asked for a new code (their own free text: show as plain text only). Null when there is no open request. */
+  codeRequestReason?: string | null;
+  /** A phone code was made for this person and has not expired or been used. */
+  codePending: boolean;
+  /** Where the phone-code email stands: sent, failed, no address on file, or never emailed. */
+  codeEmail: { status: "sent" | "failed" | "no_email" | "not_emailed"; at: string | null };
 }
 
 export interface SmartGeoEmployeePage {
@@ -65,4 +74,56 @@ export interface SmartGeoEnrollment {
   enrollmentExpiresAt: string;
   /** Whether the server could email the code to the employee. Absent when no email was requested. */
   emailStatus?: "sent" | "failed" | "no_email";
+}
+
+/** Roll-out counts for one branch, or for every branch the manager may manage when branchId is null. */
+export interface SmartGeoSummary {
+  branchId: number | null;
+  people: number;
+  switchedOn: number;
+  switchedOff: number;
+  /** Of the people switched on. */
+  phone: { registered: number; suspended: number; codeWaiting: number; noPhone: number };
+  /** Of the people switched on who still have no phone: where their code email stands. */
+  codeEmail: { emailed: number; failed: number; noAddress: number; notEmailed: number };
+  /** Only on the all-branches summary: the same counts for each branch. */
+  byBranch?: SmartGeoBranchSummary[];
+}
+
+export interface SmartGeoBranchSummary extends Omit<SmartGeoSummary, "byBranch"> {
+  name: string;
+  isActive: boolean;
+  hasGeofence: boolean;
+}
+
+/** One stay at the office (INSIDE) or time away between two stays (OUTSIDE). An open one has started and not ended: endAt is null. */
+export interface SmartGeoPeriod {
+  kind: "INSIDE" | "OUTSIDE";
+  startAt: string;
+  endAt: string | null;
+  seconds: number;
+  confidence: string | null;
+  isOpen: boolean;
+}
+
+/** One employee-day from the server: no coordinates, evidence only while the person is in shadow mode. */
+export interface SmartGeoDay {
+  workingDate: string;
+  /** False means nothing was recorded. That is not an absence. */
+  hasData: boolean;
+  status: string;
+  reviewRequired: boolean;
+  currentState: "INSIDE" | "OUTSIDE" | "UNKNOWN";
+  firstInAt: string | null;
+  lastOutAt: string | null;
+  timesIn: number;
+  timesOut: number;
+  periods: SmartGeoPeriod[];
+  totals: { confirmedSeconds: number; observedSeconds: number; unverifiedSeconds: number; outsideSeconds: number };
+  officialAttendanceNotice: string;
+}
+
+/** The signed-in employee's own Smart Geo state; only `feature` is used by the day card. */
+export interface SmartGeoMyConfig {
+  feature: string;
 }
