@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 
 const changeBranch = vi.fn();
+let rows: unknown[] = [];
 let summaryData: { branches: string[]; blocked: number } | null = null;
 
 vi.mock("@/hooks/useI18n", () => ({ useT: () => (text: string) => text }));
@@ -10,7 +11,7 @@ vi.mock("@/hooks/usePermission", () => ({ usePermission: () => true }));
 vi.mock("@/hooks/useFetch", () => ({ useFetch: () => ({ data: [], loading: false, error: null, refetch: vi.fn() }) }));
 vi.mock("@/hooks/useSalarySetup", () => ({
   useSalarySetup: () => ({
-    list: { data: { results: [], count: 0, page: 1, total_pages: 1 }, loading: false, error: null },
+    list: { data: { results: rows, count: rows.length, page: 1, total_pages: 1 }, loading: false, error: null },
     summary: { data: summaryData },
     search: "", setSearch: vi.fn(), status: "all", changeStatus: vi.fn(), branch: "", changeBranch, page: 1, setPage: vi.fn(),
     save: vi.fn(), correctEffectiveFrom: vi.fn(), setPayrollActive: vi.fn(),
@@ -19,7 +20,11 @@ vi.mock("@/hooks/useSalarySetup", () => ({
 
 import SalarySetupTab from "./SalarySetupTab";
 
-afterEach(() => { cleanup(); summaryData = null; changeBranch.mockReset(); });
+vi.mock("./SalaryAssignModal", () => ({
+  default: ({ employee, opensHistory }: { employee: { full_name: string }; opensHistory?: boolean }) => <p>{`dialog ${employee.full_name} history ${opensHistory}`}</p>,
+}));
+
+afterEach(() => { cleanup(); summaryData = null; rows = []; changeBranch.mockReset(); });
 
 describe("SalarySetupTab", () => {
   it("says it is for permanent employees only, and says so again when nobody eligible is found", () => {
@@ -36,5 +41,20 @@ describe("SalarySetupTab", () => {
     expect(options).toEqual(["All branches", "Chennai Office", "Pune Office"]);
     fireEvent.change(select, { target: { value: "Pune Office" } });
     expect(changeBranch).toHaveBeenCalledWith("Pune Office");
+  });
+
+  it("links to the salary history of someone with more than one salary, and only of them", () => {
+    const person = (name: string, salaries: number) => ({
+      uuid: name, employee_id: name, full_name: name, department: "", branch: "", state: "configured", payroll_ready: true, payroll_active: true, blockers: [],
+      salary_record_count: salaries, salary: { annual_ctc: "480000", monthly_ctc: "40000", effective_from: "2024-04-01", structure_name: null },
+    });
+    rows = [person("One", 1), person("Two", 2)];
+    render(<SalarySetupTab />);
+    const links = screen.getAllByRole("button", { name: "Salary history ({count})" });
+    expect(links).toHaveLength(1);
+    fireEvent.click(links[0]);
+    expect(screen.getByText("dialog Two history true")).toBeTruthy();
+    fireEvent.click(screen.getAllByRole("button", { name: "Edit" })[0]);
+    expect(screen.getByText("dialog One history false")).toBeTruthy();
   });
 });

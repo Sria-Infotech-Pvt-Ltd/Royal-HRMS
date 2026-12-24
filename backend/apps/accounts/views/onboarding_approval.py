@@ -342,7 +342,8 @@ class OnboardingApprovalView(APIView):
                 from apps.payroll.models import EmployeeSalaryConfig as _SalaryConfig
                 try:
                     _annual_ctc = _Decimal(annual_ctc_raw)
-                    _SalaryConfig.objects.filter(employee=target, is_active=True).update(is_active=False)
+                    # Replaced, not deleted: only one salary record per start date may be in force.
+                    _SalaryConfig.objects.filter(employee=target, is_active=True).update(is_active=False, is_superseded=True)
                     _SalaryConfig.objects.create(
                         employee=target,
                         annual_ctc=_annual_ctc,

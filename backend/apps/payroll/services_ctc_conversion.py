@@ -68,7 +68,7 @@ def _new_breakdown(employee: User, structure, base: Decimal, on_date) -> dict:
 
 def _latest_configs(on_date):
     latest = {}
-    for config in EmployeeSalaryConfig.objects.filter(effective_from__lte=on_date, employee__is_active=True).select_related(
+    for config in EmployeeSalaryConfig.objects.filter(effective_from__lte=on_date, employee__is_active=True, is_superseded=False).select_related(
             'employee', 'employee__branch_fk', 'salary_structure').order_by('employee_id', 'effective_from', 'created_at'):
         latest[config.employee_id] = config
     return list(latest.values())

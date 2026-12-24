@@ -714,6 +714,8 @@ export const API = {
     salarySetupPayrollStatus: (employeeUuid: string) => `/payroll/salary-setup/${employeeUuid}/payroll-status/`,
     employeeSalary: "/payroll/employee-salary/",
     employeeSalaryDetail: (id: string) => `/payroll/employee-salary/${id}/`,
+    employeeSalaryImpact: "/payroll/employee-salary/impact/",
+    employeeSalaryBreakdown: (id: string) => `/payroll/employee-salary/${id}/breakdown/`,
     employeeSalaryHistory: (employeeId: string) => `/payroll/employee-salary/history/${employeeId}/`,
     employeePayslipHistory: (employeeId: string) => `/payroll/employees/${employeeId}/payslips/`,
 

@@ -1,10 +1,14 @@
 """Assembles one payslip from the calculation engine (services_ctc_breakdown): earnings, statutory contributions, PT,
 LWF, TDS, adjustments, net pay, and the calculation record kept with the payslip (calculation_details).
 
+When the salary changes inside the period, each salary record's full-month earnings are prorated by the calendar days it
+was in force (the same proration joiners and leavers get) and added up; the statutory contributions, PT and TDS are then
+worked out once, on the month's combined earnings.
+
 Pay does not depend on attendance: there is no loss of pay; the only date-based figure is proration for a mid-period
 joiner or leaver (the employed window), which is not attendance.
 """
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from decimal import Decimal
 
 from apps.payroll.services_ctc_breakdown import (
@@ -67,13 +71,57 @@ def _pt_and_lwf(gross, full_month_gross, statutory, cycle_month):
     return pt, ZERO, ZERO, False
 
 
-def calculate_payslip(inputs: EngineInputs, extras: PeriodExtras, *, structure, annual_ctc) -> dict:
-    pool, resolved, full_costs = solve_earnings_pool(inputs)
-    ctc_check = reconciliation(inputs, resolved, full_costs)
-    full_month_gross = resolved.gross
+def _merge_lines(target: list, lines: list) -> None:
+    by_key = {line.key: line for line in target}
+    for line in lines:
+        if line.key in by_key:
+            by_key[line.key].amount += line.amount
+        else:
+            target.append(replace(line))
+
+
+def _blend_segments(segments: list[EngineInputs]):
+    """(pool, combined earnings, CTC check, one row per salary) for a period paid on more than one salary record. Each
+    segment's employed window is the days its record was in force. The CTC check is that of the first salary that does not
+    reconcile, else of the last one, so a structure problem in either is reported."""
+    combined, checks, rows = None, [], []
+    for segment in segments:
+        pool, resolved, costs = solve_earnings_pool(segment)
+        checks.append(reconciliation(segment, resolved, costs))
+        monthly_gross = resolved.gross
+        _prorate(resolved, segment.proration)
+        rows.append({
+            'from': segment.employed_start.isoformat(), 'to': segment.employed_end.isoformat(),
+            'days': (segment.employed_end - segment.employed_start).days + 1, 'period_days': segment.period_days,
+            'annual_ctc': money(segment.annual_ctc), 'monthly_ctc': money(segment.monthly_ctc),
+            'monthly_gross': money(monthly_gross), 'gross': money(resolved.gross),
+        })
+        if combined is None:
+            combined = resolved
+            continue
+        _merge_lines(combined.earnings, resolved.earnings)
+        _merge_lines(combined.deductions, resolved.deductions)
+        combined.issues += [issue for issue in resolved.issues if issue not in combined.issues]
+        combined.has_balance = combined.has_balance or resolved.has_balance
+    check = next((item for item in checks if not item['reconciled']), checks[-1])
+    return pool, combined, check, rows
+
+
+def calculate_payslip(inputs: EngineInputs, extras: PeriodExtras, *, structure, annual_ctc, segments=None) -> dict:
+    """`segments`: one EngineInputs per salary record in force, when the salary changed inside the period; `inputs` is then
+    the last of those salaries over the whole employed window."""
     factor = inputs.proration
-    _prorate(resolved, factor)
-    costs = employer_costs(resolved, inputs, full_month=False) if factor != 1 else full_costs
+    salary_rows = []
+    if segments and len(segments) > 1:
+        pool, resolved, ctc_check, salary_rows = _blend_segments(segments)
+        full_month_gross = resolved.gross / factor
+        costs = employer_costs(resolved, inputs, full_month=False)
+    else:
+        pool, resolved, full_costs = solve_earnings_pool(inputs)
+        ctc_check = reconciliation(inputs, resolved, full_costs)
+        full_month_gross = resolved.gross
+        _prorate(resolved, factor)
+        costs = employer_costs(resolved, inputs, full_month=False) if factor != 1 else full_costs
     gross = resolved.gross
     basic, hra, special, other, other_deductions = _named_amounts(resolved)
     structure_deductions = sum((line.amount for line in resolved.deductions), ZERO)
@@ -91,6 +139,8 @@ def calculate_payslip(inputs: EngineInputs, extras: PeriodExtras, *, structure, 
     employer_total = pf.employer_total + costs.esi_employer + lwf_employer + costs.gratuity + edli + admin
     issues = collect_issues(inputs, resolved, costs, ctc_check, limited, extras)
     details = _details(inputs, extras, pool, ctc_check, costs, factor, issues, limited, pt, income_tax)
+    if salary_rows:
+        details['salary_segments'] = salary_rows
     return {
         'salary_structure': structure, 'annual_ctc': annual_ctc, 'monthly_ctc': to_paise(inputs.monthly_ctc),
         'basic': basic, 'hra': hra, 'special_allowance': special, 'other_earnings': other,

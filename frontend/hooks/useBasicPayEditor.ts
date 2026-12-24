@@ -162,7 +162,7 @@ export function useBasicPayEditor(employee: EmployeeLike, onSaved: () => void) {
   let delimitNote = "";
   if (current && effectiveFrom) {
     if (effectiveFrom === current.effective_from) delimitNote = tr("Updating the record in force from {date}.", { date: formatDateSlash(current.effective_from) });
-    else if (startsBeforeCurrent) delimitNote = tr("Must be on or after {date}.", { date: formatDateSlash(current.effective_from) });
+    else if (startsBeforeCurrent) delimitNote = tr("Must be on or after {date}. To record an earlier salary, use Payroll > Salary Setup.", { date: formatDateSlash(current.effective_from) });
     else delimitNote = tr("Current record will be delimited to {end}; the new record runs {start} → 31/12/9999.", { end: formatDateSlash(dayBefore(effectiveFrom)), start: formatDateSlash(effectiveFrom) });
   }
 

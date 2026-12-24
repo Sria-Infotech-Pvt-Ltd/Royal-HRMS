@@ -11,7 +11,9 @@ from types import SimpleNamespace
 from apps.payroll.services_ctc_breakdown import to_paise
 from apps.payroll.services_engine_inputs import build_engine_inputs, month_bounds
 from apps.payroll.services_payroll_engine import PeriodExtras, calculate_payslip
-from apps.payroll.services_salary_structure import effective_components
+from apps.payroll.services_salary_structure import (
+    effective_components, incomplete_structure_reason, leaves_ctc_unpaid,
+)
 
 ZERO = Decimal('0')
 TWELVE = Decimal('12')
@@ -90,6 +92,9 @@ def preview_ctc(*, annual_ctc, annual_variable_pay=ZERO, structure=None, branch=
         has_tax_declaration=declaration is not None, pf_meta=meta,
     )
     slip = calculate_payslip(inputs, extras, structure=structure, annual_ctc=annual_ctc)
+    incomplete = incomplete_structure_reason(structure, period_start)
+    if incomplete and leaves_ctc_unpaid(slip):
+        raise PreviewRefused(f'{incomplete}.')
     return _response(slip, inputs, components, structure, structure_source, declaration is not None)
 
 

@@ -11,15 +11,10 @@ import { usePermission } from "@/hooks/usePermission";
 import { PAY_REASONS, useBasicPayEditor } from "@/hooks/useBasicPayEditor";
 import { formatDateSlash } from "@/lib/formatDate";
 import { fullName, type Employee } from "../_data";
+import SalaryHistoryList from "@/components/payroll/SalaryHistoryList";
 import PayBreakupTables from "./PayBreakupTables";
 import DateInput from "@/components/shared/DateInput";
 
-const inr = (value: string | number) => `₹${Math.round(Number(value) || 0).toLocaleString("en-IN")}`;
-const dayBefore = (iso: string) => {
-  const date = new Date(`${iso}T00:00:00`);
-  date.setDate(date.getDate() - 1);
-  return date.toISOString().slice(0, 10);
-};
 const TAX_REGIME_LABEL = { new: "New regime (115BAC)", old: "Old regime", "": "New regime (115BAC)" } as const;
 
 export default function EmployeeBasicPayModal({ employee, onClose }: { employee: Employee; onClose: () => void }) {
@@ -161,26 +156,7 @@ export default function EmployeeBasicPayModal({ employee, onClose }: { employee:
       </div>
 
       <div className="sechead">{t("RECORD HISTORY")}</div>
-      {rows.length === 0 ? (
-        <div className="hint">{t("No pay record exists for this employee yet.")}</div>
-      ) : (
-        rows.map((row, index) => {
-          const next = rows[index - 1];
-          return (
-            <div key={row.id} className={`actrow${row.is_active ? " live" : ""}`}>
-              <span className="bar" />
-              <div className="meta">
-                <div className="t1">{inr(row.annual_ctc)} {t("p.a.")}{row.is_active && <span className="chip ok">{t("Current")}</span>}</div>
-                <div className="t2">{row.reason_display || "—"} · {t("scale {group}/{level}", { group: row.pay_scale_group || "—", level: row.pay_scale_level || "—" })}</div>
-              </div>
-              <div className="dates" style={{ textAlign: "right" }}>
-                {formatDateSlash(row.effective_from)}
-                <div className="actdel">{t("to {date}", { date: next ? formatDateSlash(dayBefore(next.effective_from)) : "31/12/9999" })}</div>
-              </div>
-            </div>
-          );
-        })
-      )}
+      <SalaryHistoryList rows={rows} />
     </RefModal>
   );
 }

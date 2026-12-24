@@ -8,18 +8,12 @@ import { useCallback, useEffect, useState } from "react";
 import { useFetch } from "@/hooks/useFetch";
 import clientApi from "@/lib/clientApi";
 import { API } from "@/lib/api/endpoints";
-import type { SalarySetupFilter, SalarySetupPage, SalarySetupSummary } from "@/types/salarySetup";
+import type { SalaryImpactSelection, SalarySetupFilter, SalaryValues, SalarySetupPage, SalarySetupSummary } from "@/types/salarySetup";
 
 export const SALARY_SETUP_PAGE_SIZE = 20;
 const SEARCH_DELAY_MS = 300;
 
-export interface SalarySavePayload {
-  employee: string;
-  annual_ctc: string;
-  annual_variable_pay: string;
-  effective_from: string;
-  salary_structure: string | null;
-}
+export type SalarySavePayload = { employee: string } & SalaryValues & SalaryImpactSelection;
 
 export function useSalarySetup() {
   const [search, setSearch] = useState("");

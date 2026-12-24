@@ -11,7 +11,7 @@ from apps.payroll.models import (
 )
 from apps.payroll.services_payroll_outdated import (
     mark_all_payslips_outdated, mark_branch_payslips_outdated, mark_employee_payslips_outdated,
-    mark_structure_payslips_outdated,
+    mark_salary_period_outdated, mark_structure_payslips_outdated,
 )
 
 _PAY_SETTINGS_FIELDS = (
@@ -20,7 +20,11 @@ _PAY_SETTINGS_FIELDS = (
 
 
 @receiver([post_save, post_delete], sender=EmployeeSalaryConfig)
-def _salary_config_changed(sender, instance, **kwargs):
+def _salary_config_changed(sender, instance, created=False, **kwargs):
+    if created:
+        # A new record only changes the periods it is in force in; an edit or removal may have moved its dates.
+        mark_salary_period_outdated(instance, 'The employee\'s CTC record changed.')
+        return
     mark_employee_payslips_outdated([instance.employee_id], 'The employee\'s CTC record changed.')
 
 

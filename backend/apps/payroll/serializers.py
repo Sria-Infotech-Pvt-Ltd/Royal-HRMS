@@ -419,6 +419,9 @@ class EmployeeSalaryConfigSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = EmployeeSalaryConfig
+        # The start-date rules (and their messages) are in services_salary_revision_rules; the database constraint stays
+        # as the last guard. DRF's own check would refuse replacing a record that starts on the same day.
+        validators = []
         fields = [
             'id',
             'employee',
@@ -443,10 +446,14 @@ class EmployeeSalaryConfigSerializer(serializers.ModelSerializer):
             'annual_variable_pay',
             'employee_tax_regime',
             'is_active',
+            'is_superseded',
+            'is_historical_correction',
             'created_at',
             'updated_at',
         ]
         read_only_fields = [
+            # Which record is the latest, or was replaced, follows from saving (services_salary_assignment), never from input.
+            'is_active', 'is_superseded', 'is_historical_correction',
             'id', 'employee_name', 'employee_id_code', 'employee_tax_regime',
             'structure_name', 'monthly_ctc', 'reason_display',
             'resolved_salary_structure',

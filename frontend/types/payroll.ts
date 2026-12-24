@@ -171,7 +171,14 @@ export interface EmployeeSalaryConfig {
   annual_variable_pay: string;
   /** The employee's own tax-regime election (read-only here). */
   employee_tax_regime: "old" | "new" | "";
+  /** The latest record, not "in force today": see state. */
   is_active: boolean;
+  is_historical_correction: boolean;
+  /** Last day in force; null while no later record exists (salary history only). */
+  effective_to: string | null;
+  state: "current" | "scheduled" | "past" | "replaced";
+  created_by_name: string | null;
+  modified_by_name: string | null;
   created_at: string;
   updated_at: string;
 }

@@ -665,7 +665,8 @@ def _on_salary_config_created(sender, instance, created, **kwargs):
     EmployeeSalaryConfig row (EmployeeSalaryConfigListView.post) rather than
     editing one in place — every new row here is a real compensation change
     worth notifying the employee about."""
-    if not created:
+    # A record added for an earlier period is not the employee's new salary, so "your CTC has been updated" would be wrong.
+    if not created or not instance.is_active:
         return
     _notify(
         instance.employee, 'Compensation Updated',

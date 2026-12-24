@@ -138,6 +138,27 @@ def first_component_start_after(structure, as_of):
     ).aggregate(first=Min('effective_from'))['first']
 
 
+def incomplete_structure_reason(structure, as_of) -> str | None:
+    """Which components of the structure only start after `as_of`, as a sentence, or None when all have started. Pay
+    calculated on that date leaves them out: HRA dated the 1st and Basic dated the 2nd would pay HRA alone."""
+    first_by_component = {}
+    revisions = SalaryComponentRevision.objects.filter(component__structure=structure).select_related('component')
+    for revision in revisions.order_by('effective_from', 'created_at'):
+        first_by_component.setdefault(revision.component_id, revision)
+    later = [
+        f'{revision.configuration["name"]} starts on {revision.effective_from:%d %b %Y}'
+        for revision in first_by_component.values()
+        if revision.effective_from > as_of and revision.configuration.get('is_active', True)
+    ]
+    return f'{structure.name} is not complete on {as_of:%d %b %Y}: {", ".join(later)}' if later else None
+
+
+def leaves_ctc_unpaid(payslip_fields) -> bool:
+    """True when a calculated payslip pays out less than the monthly CTC it was calculated from."""
+    ctc = payslip_fields['calculation_details']['ctc']
+    return not ctc['reconciled'] and Decimal(ctc['difference']) > 0
+
+
 def component_fields(component):
     return _component_fields(component)
 

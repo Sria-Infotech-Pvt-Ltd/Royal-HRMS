@@ -571,13 +571,32 @@ class EmployeeSalaryConfig(models.Model):
     # ((annual_ctc - annual_variable_pay) / 12) and never spreads the variable part into monthly take-home pay.
     annual_variable_pay = models.DecimalField(max_digits=12, decimal_places=2, default=0)
     earnings_override = models.JSONField(default=dict, blank=True, help_text='Monthly overrides keyed by SalaryComponent id (or a legacy earning code: basic, da, hra, conv, med, lta)')
+    # The employee's latest record (the one the salary screens open). NOT "in force today": which record pays a given
+    # month is decided by effective_from alone, see services_salary_timeline.
     is_active = models.BooleanField(default=True)
+    # Another record was saved over the same period, so this one is kept as history and never pays anything.
+    is_superseded = models.BooleanField(default=False)
+    # Added later, for a period in the past, as a correction (not an ordinary salary revision).
+    is_historical_correction = models.BooleanField(default=False)
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, related_name='+',
+    )
+    modified_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, related_name='+',
+    )
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
     class Meta:
         db_table = 'payroll_employee_salary_config'
         ordering = ['-effective_from']
+        constraints = [
+            # Two records in force from the same day would overlap. Replaced ones are history and may share a date.
+            models.UniqueConstraint(
+                fields=['employee', 'effective_from'], condition=models.Q(is_superseded=False),
+                name='uniq_salary_start_per_employee',
+            ),
+        ]
 
     def __str__(self):
         return f'{self.employee.full_name} – ₹{self.annual_ctc}/yr from {self.effective_from}'
