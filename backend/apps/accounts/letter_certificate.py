@@ -40,6 +40,8 @@ FRAME_COLOURS = {
 }
 MAX_COVERS = 24
 # Where the name goes on new artwork until HR draws it: the middle band of the page, where certificates carry the recipient's name.
+# The thin, tall script most printed certificates use for the recipient's name.
+ARTWORK_NAME_FONT = 'parisienne'
 DEFAULT_NAME_AREA = {'x': 0.2, 'y': 0.44, 'w': 0.6, 'h': 0.126, 'colour': ''}
 DEFAULT_STYLE = {'title_font': 'playfair', 'script_font': 'great_vibes', 'values_font': 'josefin', 'frame': 'gold', 'show_seal': True, 'show_values': True,
                  'inset_top_mm': 34, 'inset_bottom_mm': 38, 'inset_side_mm': 40, 'covers': [], 'name_area': None}

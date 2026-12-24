@@ -11,7 +11,7 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.views import APIView
 
 from apps.accounts.letter_blocks import LetterError
-from apps.accounts.letter_certificate import DEFAULT_NAME_AREA, clean_style
+from apps.accounts.letter_certificate import ARTWORK_NAME_FONT, DEFAULT_NAME_AREA, clean_style
 from apps.accounts.letter_pdf_import import PdfImportError, page_as_background
 from apps.accounts.models import AuditLog, LetterPageDesign, LetterTemplate
 from apps.accounts.services_letter import update_page_design
@@ -167,7 +167,7 @@ class PageDesignImageView(APIView):
             old.delete(save=False)
         setattr(design, field, upload)
         if is_background and not clean_style(design.style)['name_area']:   # artwork prints only the name, never the template wording over it
-            design.style = {**clean_style(design.style), 'name_area': DEFAULT_NAME_AREA}
+            design.style = {**clean_style(design.style), 'name_area': DEFAULT_NAME_AREA, 'script_font': ARTWORK_NAME_FONT}
         design.save()
         _audit(request, 'letter_page_design_saved', design, {'image': request.data.get('slot')})
         return success('Image saved.', data=_data(design))
