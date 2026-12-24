@@ -9621,4 +9621,7 @@ export const GUJARATI: Readonly<Record<string, string>> = {
   "Show salary history": "પગાર ઇતિહાસ બતાવો",
   "Delete this past salary? Payroll will stop using it. This cannot be undone.": "આ અગાઉનો પગાર કાઢી નાખવો? પેરોલ તેનો ઉપયોગ બંધ કરશે. આ પાછું લાવી શકાશે નહીં.",
   "Delete this past salary? This employee will then have no salary for its dates. This cannot be undone.": "આ અગાઉનો પગાર કાઢી નાખવો? પછી આ કર્મચારી માટે તે તારીખોનો કોઈ પગાર રહેશે નહીં. આ પાછું લાવી શકાશે નહીં.",
+  "{count} left out: no salary for {month}. Their salary starts later, so there is nothing to do.": "{count} સામેલ નથી: {month} માટે કોઈ પગાર નથી. તેમનો પગાર પછીથી શરૂ થાય છે, તેથી કંઈ કરવાની જરૂર નથી.",
+  "Salary starts {date}": "પગાર {date} થી શરૂ",
+  "Salary Starts Later": "પગાર પછીથી શરૂ થાય છે",
 };

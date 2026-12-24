@@ -9621,4 +9621,7 @@ export const BENGALI: Readonly<Record<string, string>> = {
   "Show salary history": "বেতনের ইতিহাস দেখান",
   "Delete this past salary? Payroll will stop using it. This cannot be undone.": "এই আগের বেতনটি মুছবেন? পেরোল এটি আর ব্যবহার করবে না। এটি ফেরানো যাবে না।",
   "Delete this past salary? This employee will then have no salary for its dates. This cannot be undone.": "এই আগের বেতনটি মুছবেন? তাহলে ওই তারিখগুলির জন্য এই কর্মচারীর কোনো বেতন থাকবে না। এটি ফেরানো যাবে না।",
+  "{count} left out: no salary for {month}. Their salary starts later, so there is nothing to do.": "{count} জন অন্তর্ভুক্ত নন: {month}-এর জন্য কোনো বেতন নেই। তাঁদের বেতন পরে শুরু হয়, তাই কিছু করার নেই।",
+  "Salary starts {date}": "বেতন {date} থেকে শুরু",
+  "Salary Starts Later": "বেতন পরে শুরু হয়",
 };

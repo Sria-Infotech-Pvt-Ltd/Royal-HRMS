@@ -1,5 +1,6 @@
 import logging
 from collections import defaultdict
+from datetime import date
 from decimal import Decimal, InvalidOperation
 
 from django.db import models as django_models
@@ -26,6 +27,7 @@ from apps.payroll.views.shared import _is_admin
 from apps.payroll.views.employee_salary import _resolve_employee
 
 from apps.payroll.services_payroll_validation import cycle_calculation_issues
+from apps.payroll.services_salary_timeline import salary_starts_after
 from apps.payroll.services_payslip_totals import cycle_totals, recompute_totals
 
 logger = logging.getLogger(__name__)
@@ -58,6 +60,11 @@ class EmployeePayslipHistoryView(APIView):
         payslips = EmployeePayslip.objects.filter(
             employee=employee,
         ).select_related('cycle', 'salary_structure').order_by('-cycle__cycle_start')
+        # An unreleased draft of a month before their salary starts is not a payslip they will get (dispatch refuses it).
+        # Released payslips always stay listed, whatever the salary dates say now.
+        salary_starts_on = salary_starts_after([employee.pk], date.min).get(employee.pk)
+        if salary_starts_on:
+            payslips = payslips.exclude(status=EmployeePayslip.STATUS_DRAFT, cycle__cycle_end__lt=salary_starts_on)
 
         page_obj, paginator = paginate(payslips, request)
         serializer = EmployeePayslipSerializer(page_obj.object_list, many=True)

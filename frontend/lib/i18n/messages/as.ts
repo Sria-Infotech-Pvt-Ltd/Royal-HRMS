@@ -9621,4 +9621,7 @@ export const ASSAMESE: Readonly<Record<string, string>> = {
   "Show salary history": "দৰমহাৰ ইতিহাস দেখুৱাওক",
   "Delete this past salary? Payroll will stop using it. This cannot be undone.": "এই আগৰ দৰমহাটো মচিবনে? পে'ৰোলে ইয়াক আৰু ব্যৱহাৰ নকৰিব। ইয়াক ঘূৰাই আনিব নোৱাৰি।",
   "Delete this past salary? This employee will then have no salary for its dates. This cannot be undone.": "এই আগৰ দৰমহাটো মচিবনে? তেতিয়া এই কৰ্মচাৰীজনৰ সেই তাৰিখবোৰৰ বাবে কোনো দৰমহা নাথাকিব। ইয়াক ঘূৰাই আনিব নোৱাৰি।",
+  "{count} left out: no salary for {month}. Their salary starts later, so there is nothing to do.": "{count} জন অন্তৰ্ভুক্ত নহয়: {month}ৰ বাবে কোনো দৰমহা নাই। তেওঁলোকৰ দৰমহা পাছত আৰম্ভ হয়, সেয়ে একো কৰিব নালাগে।",
+  "Salary starts {date}": "দৰমহা {date}ৰ পৰা আৰম্ভ",
+  "Salary Starts Later": "দৰমহা পাছত আৰম্ভ হয়",
 };

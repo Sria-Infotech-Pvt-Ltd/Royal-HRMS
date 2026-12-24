@@ -40,7 +40,9 @@ from apps.payroll.services_salary_structure import (
     effective_components, first_component_start_after, incomplete_structure_reason, leaves_ctc_unpaid,
 )
 from apps.payroll.services_payroll_method import WITHOUT_ATTENDANCE, reset_attendance_based_drafts
-from apps.payroll.services_salary_timeline import record_in_force, salary_segments, timelines
+from apps.payroll.services_salary_timeline import (
+    record_in_force, salary_segments, salary_starts_after, timelines,
+)
 from apps.payroll.services_payroll_status import payroll_inactive_employee_ids
 
 logger = logging.getLogger(__name__)
@@ -359,6 +361,7 @@ class CyclePayslips:
         self.computed: dict = {}         # employee pk -> payslip fields
         self.skipped: list[str] = []
         self.skipped_ids: list = []      # their draft payslip from an earlier run of this cycle is removed on saving
+        self.starts_later_ids: list = []   # first salary starts after this cycle: left out, not reported, no payslip kept
 
 
 def _run_payroll_processing(cycle: PayrollCycle, selected_employee_codes=None) -> dict:
@@ -392,6 +395,12 @@ def _calculate_cycle(cycle: PayrollCycle, employees: list, *, salary_records=Non
     # The salary in force on each day of the cycle pays it, never simply the latest record: a later hike must not change,
     # or remove, the pay of earlier months.
     records_by_employee = salary_records if salary_records is not None else timelines(employee_ids, until=cycle.cycle_end)
+
+    # Nobody is paid before their salary's own effective date. Those whose first salary starts after this cycle are simply
+    # left out; only someone with no salary at all is reported as skipped (HR has to set one).
+    salary_starts_later = salary_starts_after(
+        [pk for pk in employee_ids if not records_by_employee.get(pk)], cycle.cycle_end,
+    )
 
     # ── Bulk fetch: every branch referenced by these employees ─────────────
     # (was: Branch.objects.filter(branch_name=employee.branch).first() inside the loop)
@@ -507,6 +516,9 @@ def _calculate_cycle(cycle: PayrollCycle, employees: list, *, salary_records=Non
         segments = salary_segments(records, *window)
         # No segment: nothing employed in this cycle (calculated as a zero payslip, as before) or no salary yet.
         salary_config = segments[-1].record if segments else record_in_force(records, cycle.cycle_end)
+        if salary_config is None and employee.id in salary_starts_later:
+            result.starts_later_ids.append(employee.id)
+            continue
         if salary_config is None:
             _skip(employee, f'no CTC in effect by {cycle.cycle_end.isoformat()}')
             continue
@@ -563,11 +575,12 @@ def _store_cycle_payslips(cycle: PayrollCycle, result: CyclePayslips) -> dict:
         # An unfinished run calculated with attendance before payroll stopped depending on it loses those draft payslips first,
         # so no old loss of pay survives this recalculation (services_payroll_method).
         stale_payslips_removed = reset_attendance_based_drafts(cycle)
-        # Someone marked inactive, or skipped this time, after this (still unreleased) cycle was first calculated keeps no
-        # stale draft payslip. A payslip that arrears or a reversal already refer to is left alone (those only exist for
-        # paid payroll).
+        # Someone marked inactive, skipped this time, or whose salary now starts after this (still unreleased) cycle keeps no
+        # stale draft payslip from when it was first calculated. A payslip that arrears or a reversal already refer to is
+        # left alone (those only exist for paid payroll).
         EmployeePayslip.objects.filter(
-            Q(employee_id__in=payroll_inactive_employee_ids()) | Q(employee_id__in=result.skipped_ids),
+            Q(employee_id__in=payroll_inactive_employee_ids())
+            | Q(employee_id__in=[*result.skipped_ids, *result.starts_later_ids]),
             cycle=cycle, arrears_lines__isnull=True, reversal_entries__isnull=True,
         ).delete()
         existing_by_employee = {
@@ -595,7 +608,10 @@ def _store_cycle_payslips(cycle: PayrollCycle, result: CyclePayslips) -> dict:
         cycle.payroll_method = WITHOUT_ATTENDANCE   # what the stored payslips now are: calculated without attendance
         cycle.save(update_fields=['status', 'payroll_method', 'updated_at'])
 
-    return {'created_count': len(computed), 'skipped': result.skipped, 'stale_payslips_removed': stale_payslips_removed}
+    return {
+        'created_count': len(computed), 'skipped': result.skipped, 'stale_payslips_removed': stale_payslips_removed,
+        'salary_starts_later_count': len(result.starts_later_ids),
+    }
 
 
 __all__ = [

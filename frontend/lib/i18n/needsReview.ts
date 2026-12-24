@@ -984,4 +984,12 @@ export const NEEDS_REVIEW: Record<string, { drafted: string; texts: string[] }> 
       "Delete this past salary? This employee will then have no salary for its dates. This cannot be undone.",
     ],
   },
+  "payroll-salary-starts-later": {
+    drafted: "2026-12-24",
+    texts: [
+      "{count} left out: no salary for {month}. Their salary starts later, so there is nothing to do.",
+      "Salary starts {date}",
+      "Salary Starts Later",
+    ],
+  },
 };

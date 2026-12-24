@@ -12,6 +12,8 @@ from collections import defaultdict
 from datetime import date, timedelta
 from typing import NamedTuple
 
+from django.db.models import Min
+
 from apps.payroll.models import EmployeeSalaryConfig
 
 ONE_DAY = timedelta(days=1)
@@ -55,6 +57,19 @@ def record_in_force(records, day: date):
             break
         found = record
     return found
+
+
+def salary_starts_after(employee_ids, day: date) -> dict:
+    """employee id -> the day their first salary starts, only for those whose first salary starts after `day`.
+
+    They have a salary, just none yet on `day`, so a payroll month ending on `day` owes them nothing: they are left out of
+    it without an error, get no payslip and hold nothing up. Someone with no salary record at all is not in the answer:
+    that is a gap HR must fill."""
+    first_starts = (
+        timeline_records(employee_ids).filter(annual_ctc__gt=0).order_by()
+        .values('employee_id').annotate(starts_on=Min('effective_from')).values_list('employee_id', 'starts_on')
+    )
+    return {employee_id: starts_on for employee_id, starts_on in first_starts if starts_on > day}
 
 
 def end_dates(records) -> dict:

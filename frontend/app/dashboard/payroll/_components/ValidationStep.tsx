@@ -29,7 +29,7 @@ const SEV_CONFIG: Record<IssueSeverity, { icon: string; badge: string; label: st
 
 function titleOf(code: string): string {
   const titles: Record<string, string> = {
-    outdated: tr("Outdated Calculation"), previous_calculation: tr("Previous Payroll Calculation"),
+    outdated: tr("Outdated Calculation"), salary_starts_later: tr("Salary Starts Later"), previous_calculation: tr("Previous Payroll Calculation"),
     net_not_reconciled: tr("Net Pay Does Not Reconcile"), pf_split_not_reconciled: tr("PF Split Does Not Reconcile"),
     negative_net_pay: tr("Negative Net Pay"), ctc_over_allocated: tr("CTC Over-Allocated"),
     ctc_not_allocated: tr("CTC Not Fully Allocated"), negative_balancing: tr("Negative Balancing Component"),

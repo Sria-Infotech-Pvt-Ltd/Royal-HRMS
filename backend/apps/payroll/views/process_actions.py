@@ -132,6 +132,7 @@ class ProcessPayrollView(APIView):
                 'is_reprocess': is_reprocess, 'payslip_count': result['created_count'],
                 'skipped_count': len(result['skipped']), 'payroll_method': cycle.payroll_method,
                 'stale_payslips_removed': result['stale_payslips_removed'],
+                'salary_starts_later_count': result['salary_starts_later_count'],
             },
             branch=cycle.branch.branch_name if cycle.branch else '',
             ip_address=get_client_ip(request),
@@ -145,7 +146,8 @@ class ProcessPayrollView(APIView):
 class CycleEligibleEmployeesView(APIView):
     """GET /payroll/cycles/<pk>/eligible-employees/ — who the Run Payroll employee list offers for this cycle. Starts
     from the same _eligible_employees_qs() processing uses; `results` holds only those with a CTC in force by the cycle
-    end (nobody else can be paid), `without_ctc` the rest, so HR sees who is left out and why. Read-only."""
+    end (nobody else can be paid). The rest are split by why they are left out: `salary_starts_later` (no salary for this
+    month yet, nothing to do) and `without_ctc` (no salary at all, HR must set one). Read-only."""
 
     permission_classes = [IsAuthenticated]
 
@@ -165,8 +167,11 @@ class CycleEligibleEmployeesView(APIView):
             .order_by(*employee_id_order())
             .values('id', 'employee_id', 'full_name', 'department', 'designation', 'branch')
         )
-        with_ctc, without_ctc = split_by_ctc(employees, cycle.cycle_end)
-        return success('Eligible employees retrieved.', {'results': with_ctc, 'count': len(with_ctc), 'without_ctc': without_ctc})
+        split = split_by_ctc(employees, cycle.cycle_end)
+        return success('Eligible employees retrieved.', {
+            'results': split.with_ctc, 'count': len(split.with_ctc),
+            'salary_starts_later': split.starts_later, 'without_ctc': split.without_ctc,
+        })
 
 
 class MarkCyclePaidView(APIView):

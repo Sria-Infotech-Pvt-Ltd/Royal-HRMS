@@ -9621,4 +9621,7 @@ export const URDU: Readonly<Record<string, string>> = {
   "Show salary history": "تنخواہ کی تاریخ دکھائیں",
   "Delete this past salary? Payroll will stop using it. This cannot be undone.": "یہ پچھلی تنخواہ حذف کریں؟ پے رول اسے استعمال کرنا بند کر دے گا۔ اسے واپس نہیں لایا جا سکتا۔",
   "Delete this past salary? This employee will then have no salary for its dates. This cannot be undone.": "یہ پچھلی تنخواہ حذف کریں؟ پھر اس ملازم کی ان تاریخوں کے لیے کوئی تنخواہ نہیں رہے گی۔ اسے واپس نہیں لایا جا سکتا۔",
+  "{count} left out: no salary for {month}. Their salary starts later, so there is nothing to do.": "{count} شامل نہیں: {month} کے لیے کوئی تنخواہ نہیں۔ ان کی تنخواہ بعد میں شروع ہوتی ہے، اس لیے کچھ کرنے کی ضرورت نہیں۔",
+  "Salary starts {date}": "تنخواہ {date} سے شروع",
+  "Salary Starts Later": "تنخواہ بعد میں شروع ہوتی ہے",
 };

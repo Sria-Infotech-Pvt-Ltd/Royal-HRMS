@@ -9621,4 +9621,7 @@ export const MARATHI: Readonly<Record<string, string>> = {
   "Show salary history": "पगार इतिहास दाखवा",
   "Delete this past salary? Payroll will stop using it. This cannot be undone.": "हा मागील पगार हटवायचा? पेरोल तो वापरणे थांबवेल. हे परत आणता येणार नाही.",
   "Delete this past salary? This employee will then have no salary for its dates. This cannot be undone.": "हा मागील पगार हटवायचा? त्यानंतर या कर्मचाऱ्याला त्या तारखांसाठी कोणताही पगार राहणार नाही. हे परत आणता येणार नाही.",
+  "{count} left out: no salary for {month}. Their salary starts later, so there is nothing to do.": "{count} समाविष्ट नाहीत: {month} साठी वेतन नाही. त्यांचे वेतन नंतर सुरू होते, त्यामुळे काहीही करण्याची गरज नाही.",
+  "Salary starts {date}": "वेतन {date} पासून सुरू",
+  "Salary Starts Later": "वेतन नंतर सुरू होते",
 };

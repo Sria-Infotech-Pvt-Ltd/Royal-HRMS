@@ -1,13 +1,13 @@
 "use client";
 
-// Run Payroll step between Approval and Earn. & Deduct.: the employees this payroll calculates. Only employees with a
-// CTC are listed (nobody else can be paid); the rest are named in a notice so HR sees who is left out and why.
+// Run Payroll step between Period Setup and Earn. & Deduct.: the employees this payroll calculates. Only employees with a
+// salary in effect in the payroll month are listed (nobody else can be paid); PayrollLeftOutNotices names the rest.
 
-import { useState } from "react";
 import { useT } from "@/hooks/useI18n";
 import { usePayrollEmployeeSelection } from "@/hooks/usePayrollEmployeeSelection";
 import type { PayrollEmployeeSelection } from "@/types/payroll";
 import PayrollEmployeesTable from "./PayrollEmployeesTable";
+import PayrollLeftOutNotices from "./PayrollLeftOutNotices";
 
 interface Props {
   cycleId: string;
@@ -20,9 +20,6 @@ interface Props {
 export default function PayrollEmployeesStep({ cycleId, selection, onSelectionChange, onNext, onBack }: Props) {
   const t = useT();
   const list = usePayrollEmployeeSelection(cycleId, selection, onSelectionChange);
-  const [isWithoutCtcOpen, setIsWithoutCtcOpen] = useState(false);
-  // A search that finds someone without a CTC shows them, so "not in the list" is never a mystery.
-  const isWithoutCtcShown = isWithoutCtcOpen || (list.search.trim() !== "" && list.shownWithoutCtc.length > 0);
   const canContinue = list.isCalculated || list.selectedCount > 0;
 
   return (
@@ -62,24 +59,14 @@ export default function PayrollEmployeesStep({ cycleId, selection, onSelectionCh
         </div>
       )}
 
-      {list.withoutCtcCount > 0 && (
-        <div className="alert alert-warn" style={{ margin: "12px 20px 0", alignItems: "flex-start" }}>
-          <i className="ti ti-alert-triangle" />
-          <div style={{ flex: 1 }}>
-            <div style={{ display: "flex", justifyContent: "space-between", gap: 10 }}>
-              <span>{t("{count} not included — no CTC configured. Set it in Payroll → Salary Setup to include them.", { count: list.withoutCtcCount })}</span>
-              <button className="btn btn-ghost btn-sm" type="button" onClick={() => setIsWithoutCtcOpen(open => !open)} aria-expanded={isWithoutCtcShown}>
-                {isWithoutCtcShown ? t("Hide") : t("Show")}
-              </button>
-            </div>
-            {isWithoutCtcShown && (
-              <div style={{ marginTop: 6, fontSize: 12 }}>
-                {list.shownWithoutCtc.map(employee => `${employee.full_name} (${employee.employee_id})`).join(", ") || "—"}
-              </div>
-            )}
-          </div>
-        </div>
-      )}
+      <PayrollLeftOutNotices
+        monthLabel={list.monthLabel}
+        isSearching={list.search.trim() !== ""}
+        startsLaterCount={list.startsLaterCount}
+        shownStartsLater={list.shownStartsLater}
+        withoutCtcCount={list.withoutCtcCount}
+        shownWithoutCtc={list.shownWithoutCtc}
+      />
 
       {list.error && <div className="alert alert-error" role="alert" style={{ margin: "12px 20px 0" }}><i className="ti ti-alert-circle" /> {list.error}</div>}
 

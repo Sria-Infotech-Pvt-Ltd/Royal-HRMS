@@ -33,6 +33,7 @@ from core.responses import error, get_client_ip, success
 
 from apps.accounts.models import AuditLog
 from apps.payroll.models import EmployeePayslip, PayrollCycle, SalaryTransferBatch, SalaryTransferItem
+from apps.payroll.services_salary_timeline import salary_starts_after
 from apps.payroll.views.shared import (
     _eligible_employees_qs,
     _is_admin,
@@ -78,21 +79,34 @@ def _not_ready_reason(not_ready) -> str:
     return ' '.join(parts) or f'{not_ready.count()} payslip(s) are not yet acknowledged by the employee.'
 
 
+_NAMED_LIMIT = 5
+
+
+def _missing_payslip_reason(cycle, payslip_employee_ids: set) -> str:
+    """Why employees this cycle should pay but has no payslip for block the transfer; '' when there are none. Someone whose
+    salary starts after the cycle is owed nothing for it, so they never hold up everyone else's pay."""
+    eligible = _eligible_employees_qs(cycle)
+    missing_ids = set(eligible.values_list('id', flat=True)) - payslip_employee_ids
+    missing_ids -= set(salary_starts_after(missing_ids, cycle.cycle_end))
+    if not missing_ids:
+        return ''
+    names = list(eligible.filter(pk__in=missing_ids).order_by(*employee_id_order()).values_list('full_name', flat=True))
+    named = ', '.join(names[:_NAMED_LIMIT])
+    more = f' and {len(names) - _NAMED_LIMIT} more' if len(names) > _NAMED_LIMIT else ''
+    return (
+        f'{len(missing_ids)} payroll-eligible employee(s) do not have a payslip yet: {named}{more}. '
+        'Complete payroll processing for the remaining employees before confirming transfer.'
+    )
+
+
 def _cycle_ready_for_transfer_confirmation(cycle) -> tuple:
     """True (employee side satisfied) or (False, reason) for this cycle."""
     payslips = cycle.payslips.all()
     if not payslips.exists():
         return False, 'This cycle has no payslips generated yet.'
-    eligible_employee_ids = set(
-        _eligible_employees_qs(cycle).values_list('id', flat=True)
-    )
-    payslip_employee_ids = set(payslips.values_list('employee_id', flat=True))
-    missing_payslips = eligible_employee_ids - payslip_employee_ids
-    if missing_payslips:
-        return False, (
-            f'{len(missing_payslips)} payroll-eligible employee(s) do not have a payslip yet. '
-            'Complete payroll processing for the remaining employees before confirming transfer.'
-        )
+    missing_reason = _missing_payslip_reason(cycle, set(payslips.values_list('employee_id', flat=True)))
+    if missing_reason:
+        return False, missing_reason
     not_ready = payslips.exclude(status__in=_EMPLOYEE_CONFIRMED_STATUSES).exclude(_deemed_accepted(timezone.now()))
     if not_ready.exists():
         return False, _not_ready_reason(not_ready)

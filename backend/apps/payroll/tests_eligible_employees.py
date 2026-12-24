@@ -57,10 +57,11 @@ class EligibleEmployeesCtcTests(TestCase):
         data = self._list()
         offered = {row['employee_id']: row for row in data['results'] if row['employee_id'].startswith('ELG')}
         left_out = {row['employee_id'] for row in data['without_ctc'] if row['employee_id'].startswith('ELG')}
+        starts_later = {row['employee_id'] for row in data['salary_starts_later'] if row['employee_id'].startswith('ELG')}
         self.assertEqual(set(offered), {'ELG001'})
         self.assertEqual(offered['ELG001']['annual_ctc'], '240000.00')
-        # No record at all, and a record that only starts after this cycle ends.
-        self.assertEqual(left_out, {'ELG002', 'ELG003'})
+        # No record at all, and separately a record that only starts after this cycle ends (tests_salary_starts_later).
+        self.assertEqual((left_out, starts_later), ({'ELG002'}, {'ELG003'}))
         self.assertEqual(data['count'], len(data['results']))
 
     def test_a_run_of_the_offered_employees_pays_only_them(self):

@@ -9621,4 +9621,7 @@ export const KANNADA: Readonly<Record<string, string>> = {
   "Show salary history": "ಸಂಬಳ ಇತಿಹಾಸ ತೋರಿಸಿ",
   "Delete this past salary? Payroll will stop using it. This cannot be undone.": "ಈ ಹಿಂದಿನ ಸಂಬಳವನ್ನು ಅಳಿಸುವುದೇ? ಪೇರೋಲ್ ಇದನ್ನು ಇನ್ನು ಬಳಸುವುದಿಲ್ಲ. ಇದನ್ನು ಮರಳಿ ಪಡೆಯಲು ಸಾಧ್ಯವಿಲ್ಲ.",
   "Delete this past salary? This employee will then have no salary for its dates. This cannot be undone.": "ಈ ಹಿಂದಿನ ಸಂಬಳವನ್ನು ಅಳಿಸುವುದೇ? ಆಗ ಈ ಉದ್ಯೋಗಿಗೆ ಆ ದಿನಾಂಕಗಳಿಗೆ ಯಾವುದೇ ಸಂಬಳ ಇರುವುದಿಲ್ಲ. ಇದನ್ನು ಮರಳಿ ಪಡೆಯಲು ಸಾಧ್ಯವಿಲ್ಲ.",
+  "{count} left out: no salary for {month}. Their salary starts later, so there is nothing to do.": "{count} ಮಂದಿಯನ್ನು ಸೇರಿಸಿಲ್ಲ: {month}ಗೆ ಸಂಬಳವಿಲ್ಲ. ಅವರ ಸಂಬಳ ನಂತರ ಪ್ರಾರಂಭವಾಗುತ್ತದೆ, ಆದ್ದರಿಂದ ಏನೂ ಮಾಡಬೇಕಾಗಿಲ್ಲ.",
+  "Salary starts {date}": "ಸಂಬಳ {date} ರಿಂದ ಪ್ರಾರಂಭ",
+  "Salary Starts Later": "ಸಂಬಳ ನಂತರ ಪ್ರಾರಂಭವಾಗುತ್ತದೆ",
 };

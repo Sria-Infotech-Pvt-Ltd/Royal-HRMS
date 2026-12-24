@@ -9621,4 +9621,7 @@ export const ODIA: Readonly<Record<string, string>> = {
   "Show salary history": "ଦରମା ଇତିହାସ ଦେଖାନ୍ତୁ",
   "Delete this past salary? Payroll will stop using it. This cannot be undone.": "ଏହି ପୂର୍ବ ଦରମା ବିଲୋପ କରିବେ? ପେରୋଲ୍ ଏହାକୁ ଆଉ ବ୍ୟବହାର କରିବ ନାହିଁ। ଏହାକୁ ଫେରାଇ ହେବ ନାହିଁ।",
   "Delete this past salary? This employee will then have no salary for its dates. This cannot be undone.": "ଏହି ପୂର୍ବ ଦରମା ବିଲୋପ କରିବେ? ତା'ପରେ ଏହି କର୍ମଚାରୀଙ୍କର ସେହି ତାରିଖଗୁଡ଼ିକ ପାଇଁ କୌଣସି ଦରମା ରହିବ ନାହିଁ। ଏହାକୁ ଫେରାଇ ହେବ ନାହିଁ।",
+  "{count} left out: no salary for {month}. Their salary starts later, so there is nothing to do.": "{count} ଜଣ ଅନ୍ତର୍ଭୁକ୍ତ ନୁହଁନ୍ତି: {month} ପାଇଁ କୌଣସି ବେତନ ନାହିଁ। ସେମାନଙ୍କ ବେତନ ପରେ ଆରମ୍ଭ ହୁଏ, ତେଣୁ କିଛି କରିବାର ଆବଶ୍ୟକତା ନାହିଁ।",
+  "Salary starts {date}": "ବେତନ {date} ରୁ ଆରମ୍ଭ",
+  "Salary Starts Later": "ବେତନ ପରେ ଆରମ୍ଭ ହୁଏ",
 };

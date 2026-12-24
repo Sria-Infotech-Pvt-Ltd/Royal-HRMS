@@ -9621,4 +9621,7 @@ export const TELUGU: Readonly<Record<string, string>> = {
   "Show salary history": "జీత చరిత్రను చూపండి",
   "Delete this past salary? Payroll will stop using it. This cannot be undone.": "ఈ గత జీతాన్ని తొలగించాలా? పేరోల్ దీన్ని ఇక ఉపయోగించదు. దీన్ని తిరిగి పొందలేరు.",
   "Delete this past salary? This employee will then have no salary for its dates. This cannot be undone.": "ఈ గత జీతాన్ని తొలగించాలా? ఆ తర్వాత ఈ ఉద్యోగికి ఆ తేదీలకు జీతం ఉండదు. దీన్ని తిరిగి పొందలేరు.",
+  "{count} left out: no salary for {month}. Their salary starts later, so there is nothing to do.": "{count} మందిని చేర్చలేదు: {month}కు జీతం లేదు. వారి జీతం తర్వాత మొదలవుతుంది, కాబట్టి ఏమీ చేయనవసరం లేదు.",
+  "Salary starts {date}": "జీతం {date} నుండి మొదలవుతుంది",
+  "Salary Starts Later": "జీతం తర్వాత మొదలవుతుంది",
 };

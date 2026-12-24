@@ -9621,4 +9621,7 @@ export const TAMIL: Readonly<Record<string, string>> = {
   "Show salary history": "சம்பள வரலாற்றைக் காட்டு",
   "Delete this past salary? Payroll will stop using it. This cannot be undone.": "இந்த முந்தைய சம்பளத்தை நீக்கவா? பேரோல் இனி இதைப் பயன்படுத்தாது. இதை மீட்டெடுக்க முடியாது.",
   "Delete this past salary? This employee will then have no salary for its dates. This cannot be undone.": "இந்த முந்தைய சம்பளத்தை நீக்கவா? பின்னர் இந்த ஊழியருக்கு அந்தத் தேதிகளுக்குச் சம்பளம் இருக்காது. இதை மீட்டெடுக்க முடியாது.",
+  "{count} left out: no salary for {month}. Their salary starts later, so there is nothing to do.": "{count} பேர் சேர்க்கப்படவில்லை: {month} மாதத்திற்குச் சம்பளம் இல்லை. அவர்களின் சம்பளம் பின்னர் தொடங்குகிறது, எனவே எதுவும் செய்யத் தேவையில்லை.",
+  "Salary starts {date}": "சம்பளம் {date} முதல் தொடங்குகிறது",
+  "Salary Starts Later": "சம்பளம் பின்னர் தொடங்குகிறது",
 };
