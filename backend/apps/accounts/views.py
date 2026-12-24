@@ -7096,14 +7096,18 @@ _WORKFLOW_ORDER = [
     ApprovalWorkflowRule.WORKFLOW_EXPENSE,
     ApprovalWorkflowRule.WORKFLOW_ATTENDANCE_CORRECTION,
     ApprovalWorkflowRule.WORKFLOW_WFH,
+    ApprovalWorkflowRule.WORKFLOW_TIMESHEET,
 ]
+# Workflows given a company default automatically. Timesheet is not: without a rule
+# the reporting manager approves (apps.hrms.views.projects._approvers_at_submission).
+_AUTO_DEFAULT_WORKFLOWS = [wf for wf in _WORKFLOW_ORDER if wf != ApprovalWorkflowRule.WORKFLOW_TIMESHEET]
 
 
 def _ensure_default_rules():
     """Create default rules for any workflow types that don't have one yet.
     Never overwrites existing rules — safe to call on every request."""
     existing = set(ApprovalWorkflowRule.objects.filter(branch__isnull=True).values_list('workflow_type', flat=True))
-    missing  = [wf for wf in _WORKFLOW_ORDER if wf not in existing]
+    missing  = [wf for wf in _AUTO_DEFAULT_WORKFLOWS if wf not in existing]
     if not missing:
         return
     manager_role = Role.objects.filter(can_manage_team=True, is_active=True).first()
@@ -7154,6 +7158,18 @@ def _serialize_rule(rule: ApprovalWorkflowRule, *, inherited: bool = False, can_
         'branch':             None if inherited else rule.branch_id,
         'inherited':          inherited,
         'can_edit':           can_edit,
+        'configured':         True,
+    }
+
+
+def _unconfigured_row(workflow_type: str, *, inherited: bool, can_edit: bool) -> dict:
+    """A workflow with no rule at all (Timesheet: the reporting manager approves)."""
+    return {
+        'workflow_type': workflow_type, 'workflow_label': dict(ApprovalWorkflowRule.WORKFLOW_CHOICES)[workflow_type],
+        'l1_approver_role': None, 'l1_approver_label': '', 'l2_approver_role': None, 'l2_approver_label': '',
+        'l1_approver_user': None, 'l1_approver_user_name': '', 'l2_approver_user': None,
+        'l2_approver_user_name': '', 'branch': None, 'inherited': inherited, 'can_edit': can_edit,
+        'configured': False,
     }
 
 
@@ -7224,6 +7240,8 @@ class ApprovalWorkflowRuleView(APIView):
                 data.append(_serialize_rule(own_rules[wf], can_edit=can_edit))
             elif wf in defaults:
                 data.append(_serialize_rule(defaults[wf], inherited=branch is not None, can_edit=can_edit))
+            else:
+                data.append(_unconfigured_row(wf, inherited=branch is not None, can_edit=can_edit))
         return success('Approval rules retrieved.', data=data)
 
     def patch(self, request):
@@ -7282,10 +7300,19 @@ class ApprovalWorkflowRuleView(APIView):
         if err:
             return err
         if branch is None:
-            return error('Only a branch rule can be reset; the company default stays.')
+            # The company Timesheet rule can be removed (back to the reporting manager);
+            # the other company defaults always stay.
+            if workflow_type != ApprovalWorkflowRule.WORKFLOW_TIMESHEET:
+                return error('Only a branch rule can be reset; the company default stays.')
+            if not _rule_scope(request.user)[0]:
+                return error('The company default rules are read-only for a Branch Admin.',
+                             http_status=status.HTTP_403_FORBIDDEN)
         ApprovalWorkflowRule.objects.filter(workflow_type=workflow_type, branch=branch).delete()
         from core.cache_service import ApprovalWorkflowCacheService
-        ApprovalWorkflowCacheService.invalidate(workflow_type, branch.pk)
+        ApprovalWorkflowCacheService.invalidate(workflow_type, branch.pk if branch else None)
+        if branch is None:
+            logger.info('Company Timesheet approval rule removed by %s', request.user.email)
+            return success('Timesheet rule removed. The reporting manager approves again.')
         logger.info('Approval rule for %s (branch %s) reset to company default by %s',
                     workflow_type, branch.pk, request.user.email)
         return success('Branch rule removed. The company default applies again.')
@@ -7379,6 +7406,8 @@ def _resolve_rule_approver(role, employee, approve_perm: str = 'leave.approve'):
 def _rule_approve_perm(rule: ApprovalWorkflowRule) -> str:
     """The permission an HR-type approver needs for this workflow (display
     check only — routing itself is services_approval.resolve_approval_chain)."""
+    if rule.workflow_type == ApprovalWorkflowRule.WORKFLOW_TIMESHEET:
+        return 'timesheets.approve'
     return 'wfh.approve' if rule.workflow_type == ApprovalWorkflowRule.WORKFLOW_WFH else 'leave.approve'
 
 
@@ -7526,7 +7555,7 @@ class EmployeeApprovalMatrixView(APIView):
         override.save(update_fields=['l1_override', 'l2_override', 'updated_by', 'updated_at'])
 
         _ensure_default_rules()
-        rule = _effective_rules(employee).get(workflow_type)
+        rule = _effective_rules(employee).get(workflow_type) or ApprovalWorkflowRule(workflow_type=workflow_type)
         override.refresh_from_db()
         return success('Approval matrix updated.', data=_build_matrix_row(rule, override, employee))
 
@@ -7559,7 +7588,7 @@ class EmployeeApprovalMatrixView(APIView):
         ).delete()
 
         _ensure_default_rules()
-        rule = _effective_rules(employee).get(workflow_type)
+        rule = _effective_rules(employee).get(workflow_type) or ApprovalWorkflowRule(workflow_type=workflow_type)
         return success(
             f'Override for "{workflow_type}" cleared. Global default is now active.',
             data=_build_matrix_row(rule, None, employee),

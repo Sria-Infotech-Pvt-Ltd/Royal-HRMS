@@ -1613,11 +1613,15 @@ class ApprovalWorkflowRule(models.Model):
     WORKFLOW_EXPENSE               = 'expense'
     WORKFLOW_ATTENDANCE_CORRECTION = 'attendance_correction'
     WORKFLOW_WFH                   = 'wfh'
+    # No company default is created automatically: without a Timesheet rule the
+    # employee's reporting manager approves (apps.hrms.views.projects).
+    WORKFLOW_TIMESHEET             = 'timesheet'
     WORKFLOW_CHOICES = [
         (WORKFLOW_LEAVE,                 'Leave Request'),
         (WORKFLOW_EXPENSE,               'Expense Claim'),
         (WORKFLOW_ATTENDANCE_CORRECTION, 'Attendance Correction'),
         (WORKFLOW_WFH,                   'Work From Home Request'),
+        (WORKFLOW_TIMESHEET,             'Timesheet'),
     ]
 
     workflow_type    = models.CharField(max_length=25, choices=WORKFLOW_CHOICES)

@@ -13,8 +13,18 @@ export function approverQuery(roleId: number | null, branch: number | null): str
   return q.toString();
 }
 
-export function sourceLabel(rule: Pick<GlobalApprovalRule, "inherited">): string {
+export function sourceLabel(rule: Pick<GlobalApprovalRule, "inherited" | "configured">): string {
+  if (rule.configured === false) return "Reporting manager";
   return rule.inherited ? "Company default" : "Branch rule";
+}
+
+/** A branch rule can go back to the company default; of the company defaults only the
+ *  Timesheet rule can be removed (back to the reporting manager). */
+export function canReset(rule: Pick<GlobalApprovalRule, "workflow_type" | "inherited" | "configured">,
+                         branch: number | null): boolean {
+  if (rule.configured === false) return false;
+  if (branch !== null) return !rule.inherited;
+  return rule.workflow_type === "timesheet";
 }
 
 /** PATCH body: no L2 role means no L2 employee either. */

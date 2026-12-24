@@ -1,4 +1,4 @@
-export type ApprovalWorkflowType = "leave" | "expense" | "attendance_correction" | "wfh";
+export type ApprovalWorkflowType = "leave" | "expense" | "attendance_correction" | "wfh" | "timesheet";
 
 export interface WorkflowMatrixRow {
   workflow_type:     ApprovalWorkflowType;
@@ -32,6 +32,8 @@ export interface GlobalApprovalRule {
   branch?:    number | null;
   inherited?: boolean;
   can_edit?:  boolean;
+  // false = no rule at all for this workflow (Timesheet: the reporting manager approves).
+  configured?: boolean;
 }
 
 export interface ApprovalRuleOptions {

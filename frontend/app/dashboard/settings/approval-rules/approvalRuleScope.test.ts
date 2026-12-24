@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { approverQuery, rulesUrl, ruleSaveBody, sourceLabel } from "./approvalRuleScope";
+import { approverQuery, canReset, rulesUrl, ruleSaveBody, sourceLabel } from "./approvalRuleScope";
 
 describe("approval rule scope helpers", () => {
   it("lists the company default or one branch", () => {
@@ -16,6 +16,15 @@ describe("approval rule scope helpers", () => {
   it("labels inherited rows as the company default", () => {
     expect(sourceLabel({ inherited: true })).toBe("Company default");
     expect(sourceLabel({ inherited: false })).toBe("Branch rule");
+  });
+
+  it("shows an unconfigured Timesheet as the reporting manager and allows removing only that default", () => {
+    expect(sourceLabel({ inherited: true, configured: false })).toBe("Reporting manager");
+    expect(canReset({ workflow_type: "timesheet", inherited: false, configured: true }, null)).toBe(true);
+    expect(canReset({ workflow_type: "leave", inherited: false, configured: true }, null)).toBe(false);
+    expect(canReset({ workflow_type: "timesheet", inherited: false, configured: false }, null)).toBe(false);
+    expect(canReset({ workflow_type: "leave", inherited: false, configured: true }, 4)).toBe(true);
+    expect(canReset({ workflow_type: "leave", inherited: true, configured: true }, 4)).toBe(false);
   });
 
   it("drops an employee whose level has no role", () => {

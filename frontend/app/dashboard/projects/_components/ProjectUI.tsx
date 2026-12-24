@@ -8,7 +8,7 @@ import { useToast } from "@/components/ToastProvider";
 import { API } from "@/lib/api/endpoints";
 import clientApi from "@/lib/clientApi";
 import {
-  ATTENDANCE_LABEL, DAY_TYPE_LABEL, TIMESHEET_STATUS_LABEL, apiError, attendanceBadge, fmtDate, fmtMinutes, timesheetBadge,
+  ATTENDANCE_LABEL, DAY_TYPE_LABEL, TIMESHEET_STATUS_LABEL, apiError, pendingApproverName, timesheetStageLabel, attendanceBadge, fmtDate, fmtMinutes, timesheetBadge,
   type HistoryEntry, type Page, type Timesheet,
 } from "@/lib/projects";
 
@@ -117,7 +117,7 @@ export function TimesheetList({ view, showEmployee, refreshKey }: {
                 : "—"}
               {t.flagged && <span className="badge badge-error" style={{ marginLeft: 4 }}>Flagged</span>}
             </Td>
-            <Td><span className={`badge ${timesheetBadge(t.status)}`}>{TIMESHEET_STATUS_LABEL[t.status]}</span></Td>
+            <Td><span className={`badge ${timesheetBadge(t.status)}`}>{timesheetStageLabel(t)}</span></Td>
           </tr>
         ))}
       </Table>
@@ -191,7 +191,7 @@ export function TimesheetDetailModal({ id, onClose, onChanged }: { id: string; o
             <Info label="Expected">{fmtMinutes(t.expected_minutes)}</Info>
             <Info label="Attendance hours">{t.attendance_minutes !== null ? fmtMinutes(t.attendance_minutes) : "—"}</Info>
             <Info label="Logged">{fmtMinutes(t.total_minutes)}</Info>
-            <Info label="Status"><span className={`badge ${timesheetBadge(t.status)}`}>{TIMESHEET_STATUS_LABEL[t.status]}</span></Info>
+            <Info label="Status"><span className={`badge ${timesheetBadge(t.status)}`}>{timesheetStageLabel(t)}</span></Info>
           </div>
           <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginBottom: 10 }}>
             {t.attendance_status && <span className={`badge ${attendanceBadge(t.attendance_status)}`}>{ATTENDANCE_LABEL[t.attendance_status]}</span>}
@@ -226,7 +226,10 @@ export function TimesheetDetailModal({ id, onClose, onChanged }: { id: string; o
             </div>
           )}
           <div className="text-[12px] text-[var(--on-variant)]" style={{ marginTop: 10 }}>
-            {t.submitted_at && <>Submitted {fmtDate(t.submitted_at)} · Approver: {t.approver?.name ?? "HR"}</>}
+            {t.submitted_at && <>Submitted {fmtDate(t.submitted_at)} · {t.l2_approver ? "L1 approver" : "Approver"}: {t.approver?.name ?? "HR"}</>}
+            {t.l2_approver && <> · L2 approver: {t.l2_approver.name}</>}
+            {t.l1_approved_by && <> · Approved at L1 by {t.l1_approved_by.name}{t.l1_approved_at ? ` (${fmtDate(t.l1_approved_at)})` : ""}</>}
+            {t.status === "submitted" && <> · Waiting for {pendingApproverName(t)}</>}
             {t.actioned_by && <> · {TIMESHEET_STATUS_LABEL[t.status]} by {t.actioned_by.name}</>}
             {t.remarks && <div style={{ marginTop: 4 }}>Reason: {t.remarks}</div>}
           </div>

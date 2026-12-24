@@ -56,6 +56,9 @@ export interface Timesheet extends ShiftInfo {
   actioned_by: Person | null; actioned_at: string | null; remarks: string; can_approve?: boolean; can_edit?: boolean;
   can_reopen?: boolean; can_view_history?: boolean; attendance_status: AttendanceStatus | ""; attendance_minutes: number | null;
   discrepancy_minutes: number; discrepancy_reason: string; flagged: boolean;
+  /** Approval Rules L1 / optional L2: level 2 = approved at L1, waiting for l2_approver (status stays submitted). */
+  l2_approver?: Person | null; approval_level?: number; current_approver?: Person | null;
+  l1_approved_by?: Person | null; l1_approved_at?: string | null;
   /** Submitted timesheets only: the attendance as it is now, and whether it changed since submission. */
   attendance_now?: AttendanceCheck; attendance_changed?: boolean;
 }
@@ -187,4 +190,16 @@ export function fmtDate(iso: string | null | undefined): string {
 export function todayIso(): string {
   const d = new Date();
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+}
+
+/** Status text, telling "approved at L1, waiting for L2" apart from a plain submission. */
+export function timesheetStageLabel(t: Pick<Timesheet, "status" | "approval_level">): string {
+  if (t.status === "submitted" && (t.approval_level ?? 1) >= 2) return "Approved at L1 · L2 pending";
+  return TIMESHEET_STATUS_LABEL[t.status];
+}
+
+/** Who must act now: the L1 approver, or the L2 approver once approved at L1 (none = HR). */
+export function pendingApproverName(t: Pick<Timesheet, "approver" | "current_approver" | "approval_level">): string {
+  const who = (t.approval_level ?? 1) >= 2 ? t.current_approver : (t.current_approver ?? t.approver);
+  return who?.name ?? "HR";
 }

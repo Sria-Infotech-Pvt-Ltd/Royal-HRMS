@@ -1029,6 +1029,30 @@ def _approver_for(employee):
     return m if m and m.is_active and m.pk != employee.pk else None
 
 
+def _approvers_at_submission(employee):
+    """(L1, L2) for a new submission. With a Timesheet approval rule (the employee's
+    branch, else the company default) or an employee override, the shared approval
+    engine decides (L2 optional); without any, the reporting manager approves alone,
+    as before. None at L1 = HR in scope approves."""
+    from apps.accounts.models import ApprovalWorkflowRule, EmployeeApprovalOverride
+    from apps.accounts.services_approval import effective_rule, resolve_approval_chain
+    wf = ApprovalWorkflowRule.WORKFLOW_TIMESHEET
+    if effective_rule(employee, wf) is None and not EmployeeApprovalOverride.objects.filter(
+            employee=employee, workflow_type=wf).exists():
+        return _approver_for(employee), None
+    l1, l2 = resolve_approval_chain(employee, wf)
+    if l1 is None:                 # no eligible L1: the L2 approver becomes the only level
+        l1, l2 = l2, None
+    if l2 is not None and l1 is not None and l2.pk == l1.pk:
+        l2 = None
+    return l1, l2
+
+
+def current_approver(ts: Timesheet):
+    """Who decides the timesheet now: L1 approver, or L2 once approved at L1."""
+    return ts.l2_approver if ts.approval_level == 2 else ts.approver
+
+
 def _hr_approvers(employee):
     from apps.accounts.models import RolePermission, User
     role_ids = RolePermission.objects.filter(
@@ -1040,10 +1064,10 @@ def _hr_approvers(employee):
 def can_approve(user, ts: Timesheet) -> bool:
     if ts.employee_id == user.pk:
         return False
-    approver = ts.approver
+    approver = current_approver(ts)
     if approver is not None and approver.is_active and approver.pk != ts.employee_id:
         return approver.pk == user.pk
-    return _in_scope(user, ts.employee, 'timesheets.approve')   # HR fallback: no eligible manager
+    return _in_scope(user, ts.employee, 'timesheets.approve')   # HR fallback: no eligible approver
 
 
 def can_reopen(user, ts: Timesheet) -> bool:
@@ -1053,7 +1077,7 @@ def can_reopen(user, ts: Timesheet) -> bool:
 
 
 def visible_q(user) -> Q:
-    base = Q(employee=user) | Q(approver=user) | Q(employee__reporting_manager=user)
+    base = Q(employee=user) | Q(approver=user) | Q(l2_approver=user) | Q(employee__reporting_manager=user)
     hr = hr_scope_q(user, 'projects.view', 'timesheets.approve')
     if hr is None:
         return base
@@ -1064,10 +1088,12 @@ def visible_q(user) -> Q:
 
 def approvals_q(user) -> Q:
     """Submitted timesheets `user` may decide (mirrors can_approve)."""
-    mine = Q(approver=user, approver__is_active=True)
+    l1, l2 = Q(approval_level__lt=2), Q(approval_level=2)
+    mine = (l1 & Q(approver=user, approver__is_active=True)) | (l2 & Q(l2_approver=user, l2_approver__is_active=True))
     hr = hr_scope_q(user, 'timesheets.approve')
     if hr is not None:
-        no_manager = Q(approver__isnull=True) | Q(approver__is_active=False)
+        no_manager = ((l1 & (Q(approver__isnull=True) | Q(approver__is_active=False)))
+                      | (l2 & (Q(l2_approver__isnull=True) | Q(l2_approver__is_active=False))))
         mine |= no_manager & (_prefixed(hr, 'employee__') if hr.children else Q(pk__isnull=False))
     return Q(status=Timesheet.STATUS_SUBMITTED) & mine & ~Q(employee=user)
 
@@ -1083,6 +1109,10 @@ def timesheet_out(ts: Timesheet, user=None, *, live=False) -> dict:
            'remaining_hours': _hours(max(ts.expected_minutes - ts.total_minutes, 0)),
            'additional_minutes': ts.additional_minutes, 'additional_hours': _hours(ts.additional_minutes),
            'additional_reason': ts.additional_reason, 'approver': _person(ts.approver),
+           'l2_approver': _person(ts.l2_approver), 'approval_level': ts.approval_level,
+           'current_approver': _person(current_approver(ts)),
+           'l1_approved_by': _person(ts.l1_approved_by),
+           'l1_approved_at': ts.l1_approved_at.isoformat() if ts.l1_approved_at else None,
            'attendance_status': ts.attendance_status, 'attendance_minutes': ts.attendance_minutes,
            'attendance_hours': _hours(ts.attendance_minutes) if ts.attendance_minutes is not None else None,
            'discrepancy_minutes': ts.discrepancy_minutes, 'discrepancy_hours': _hours(ts.discrepancy_minutes),
@@ -1109,7 +1139,8 @@ def timesheet_out(ts: Timesheet, user=None, *, live=False) -> dict:
 
 
 def _with_related(qs):
-    return qs.select_related('employee', 'approver', 'actioned_by').prefetch_related('entries__project')
+    return (qs.select_related('employee', 'approver', 'l2_approver', 'l1_approved_by', 'actioned_by')
+            .prefetch_related('entries__project'))
 
 
 def _week(employee, day):
@@ -1231,7 +1262,8 @@ def submit_timesheet(ts: Timesheet, *, user) -> tuple[Timesheet, dict]:
             ts.discrepancy_reason = ''
         ts.attendance_status, ts.attendance_minutes = chk['status'], chk['minutes']
         ts.discrepancy_minutes, ts.flagged = chk['discrepancy_minutes'], chk['flagged']
-        ts.approver = _approver_for(ts.employee)
+        ts.approver, ts.l2_approver = _approvers_at_submission(ts.employee)
+        ts.approval_level, ts.l1_approved_by, ts.l1_approved_at = 1, None, None
         ts.status, ts.submitted_at = Timesheet.STATUS_SUBMITTED, timezone.now()
         ts.actioned_by, ts.actioned_at = None, None
         ts.save()
@@ -1263,7 +1295,8 @@ DECISION_WORD = {'approve': 'approved', 'reject': 'rejected', 'return': 'returne
 
 def decide(ts: Timesheet, *, user, action: str, remarks: str) -> Timesheet:
     with transaction.atomic():
-        ts = Timesheet.objects.select_for_update(of=('self',)).select_related('employee', 'approver').get(pk=ts.pk)
+        ts = (Timesheet.objects.select_for_update(of=('self',))
+              .select_related('employee', 'approver', 'l2_approver').get(pk=ts.pk))
         if ts.status != Timesheet.STATUS_SUBMITTED:
             raise ProjectError('Only a submitted timesheet can be approved, rejected or returned.', status_code=409)
         if not can_approve(user, ts):
@@ -1271,9 +1304,29 @@ def decide(ts: Timesheet, *, user, action: str, remarks: str) -> Timesheet:
         if action != 'approve' and not remarks:
             raise ProjectError(f'Give a reason for {"rejecting" if action == "reject" else "returning"} it.',
                                'remarks')
-        ts.status = DECISIONS[action]
-        ts.actioned_by, ts.actioned_at, ts.remarks = user, timezone.now(), remarks
-        ts.save()
+        if action == 'approve' and ts.approval_level < 2 and ts.l2_approver_id:
+            # Approved at L1: now waiting for the L2 approver; still "submitted".
+            ts.approval_level, ts.l1_approved_by, ts.l1_approved_at = 2, user, timezone.now()
+            ts.remarks = remarks
+            ts.save()
+            moved = True
+        else:
+            ts.status = DECISIONS[action]
+            ts.actioned_by, ts.actioned_at, ts.remarks = user, timezone.now(), remarks
+            ts.save()
+            moved = False
+    if moved:
+        who = ts.employee.full_name or ts.employee.email
+        next_up = ts.l2_approver if ts.l2_approver.is_active else None
+        for u in ([next_up] if next_up else _hr_approvers(ts.employee)):
+            _notify(u, 'Timesheet Awaiting Approval',
+                    f'{who}\'s timesheet of {ts.work_date:%d %b %Y} was approved at L1 and is waiting for your '
+                    'approval.' + (' Flagged for review.' if ts.flagged else ''),
+                    'timesheet_l1_approved', str(ts.pk), user)
+        _notify(ts.employee, 'Timesheet Approved at L1',
+                f'Your timesheet of {ts.work_date:%d %b %Y} was approved at L1 and is waiting for final approval.',
+                'timesheet_l1_approved', str(ts.pk), user)
+        return ts
     word = DECISION_WORD[action]
     _notify(ts.employee, f'Timesheet {word[0].upper() + word[1:]}',
             f'Your timesheet of {ts.work_date:%d %b %Y} was {word}.' + (f' Reason: {remarks}' if remarks else ''),
@@ -1453,18 +1506,24 @@ class TimesheetActionView(APIView):
                 _audit(request, 'timesheet_reopened', ts.pk, details)
             else:
                 ts = decide(ts, user=request.user, action=action, remarks=remarks)
-                _audit(request, f'timesheet_{action}{"ed" if action == "return" else "d"}', ts.pk, {
+                l1_only = action == 'approve' and ts.status == Timesheet.STATUS_SUBMITTED
+                _audit(request, 'timesheet_l1_approved' if l1_only
+                       else f'timesheet_{action}{"ed" if action == "return" else "d"}', ts.pk, {
                     'employee': ts.employee.employee_id, 'date': str(ts.work_date), 'reason': remarks,
                     'total_minutes': ts.total_minutes, 'additional_minutes': ts.additional_minutes,
                     'attendance_status': ts.attendance_status, 'discrepancy_minutes': ts.discrepancy_minutes,
                     'flagged': ts.flagged})
         except ProjectError as exc:
             return _bad(exc)
-        return success(self.MESSAGES[action],
+        message = self.MESSAGES[action]
+        if action == 'approve' and ts.status == Timesheet.STATUS_SUBMITTED:
+            message = 'Approved at L1. The timesheet is now waiting for L2 approval.'
+        return success(message,
                        timesheet_out(_with_related(Timesheet.objects).get(pk=ts.pk), request.user, live=True))
 
 
 HISTORY_LABEL = {'timesheet_submitted': 'Submitted', 'timesheet_resubmitted': 'Resubmitted after correction',
+                 'timesheet_l1_approved': 'Approved at L1 — waiting for L2',
                  'timesheet_approved': 'Approved', 'timesheet_rejected': 'Rejected',
                  'timesheet_returned': 'Returned for correction', 'timesheet_reopened': 'Reopened for correction'}
 
@@ -1473,7 +1532,7 @@ def can_view_history(user, ts: Timesheet) -> bool:
     """The approver, the employee's reporting manager and HR in scope — not the employee."""
     if ts.employee_id == user.pk:
         return False
-    if ts.approver_id == user.pk or ts.employee.reporting_manager_id == user.pk:
+    if user.pk in (ts.approver_id, ts.l2_approver_id) or ts.employee.reporting_manager_id == user.pk:
         return True
     return _in_scope(user, ts.employee, 'projects.view', 'timesheets.approve')
 

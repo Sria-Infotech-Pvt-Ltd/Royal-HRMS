@@ -1105,6 +1105,15 @@ class Timesheet(models.Model):
     # Reporting manager at submission; null = authorised HR approves.
     approver = models.ForeignKey('accounts.User', on_delete=models.SET_NULL, null=True, blank=True,
                                  related_name='timesheets_to_approve')
+    # Optional second level from the Timesheet approval rule (Settings → Approval Rules).
+    # approval_level 1 = waiting for `approver`; 2 = approved at L1, waiting for `l2_approver`.
+    # The status stays "submitted" until the final approval.
+    l2_approver = models.ForeignKey('accounts.User', on_delete=models.SET_NULL, null=True, blank=True,
+                                    related_name='timesheets_to_approve_l2')
+    approval_level = models.PositiveSmallIntegerField(default=1)
+    l1_approved_by = models.ForeignKey('accounts.User', on_delete=models.SET_NULL, null=True, blank=True,
+                                       related_name='+')
+    l1_approved_at = models.DateTimeField(null=True, blank=True)
     submitted_at = models.DateTimeField(null=True, blank=True)
     actioned_by = models.ForeignKey('accounts.User', on_delete=models.SET_NULL, null=True, blank=True,
                                     related_name='+')

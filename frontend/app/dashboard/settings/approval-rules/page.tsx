@@ -12,7 +12,7 @@ import Modal from "@/components/Modal";
 import EscalationSettingsCard from "./_components/EscalationSettingsCard";
 import PayrollApprovalSettings from "./_components/PayrollApprovalSettings";
 import { usePermission } from "@/hooks/usePermission";
-import { approverQuery, rulesUrl, ruleSaveBody, sourceLabel } from "./approvalRuleScope";
+import { approverQuery, canReset, rulesUrl, ruleSaveBody, sourceLabel } from "./approvalRuleScope";
 
 interface RoleOption {
   id:           number;
@@ -30,6 +30,7 @@ const WORKFLOW_ICONS: Record<string, string> = {
   leave:                 "ti-beach",
   expense:               "ti-wallet",
   attendance_correction: "ti-clock-edit",
+  timesheet:             "ti-calendar-time",
 };
 
 interface EditState {
@@ -145,11 +146,14 @@ export default function ApprovalRulesPage() {
   }
 
   async function handleReset(rule: GlobalApprovalRule) {
-    if (branch === null) return;
-    if (!window.confirm(`Use the company default for ${rule.workflow_label} in ${branchName ?? "this branch"}?`)) return;
+    const question = branch === null
+      ? `Remove the company ${rule.workflow_label} rule? The reporting manager approves again where no branch rule is set.`
+      : `Use the company default for ${rule.workflow_label} in ${branchName ?? "this branch"}?`;
+    if (!window.confirm(question)) return;
     try {
-      await clientApi.delete(`${API.settings.approvalRules}?workflow_type=${rule.workflow_type}&branch=${branch}`);
-      setNotice(`${rule.workflow_label}: the company default applies again.`);
+      await clientApi.delete(`${API.settings.approvalRules}?workflow_type=${rule.workflow_type}${branch === null ? "" : `&branch=${branch}`}`);
+      setNotice(branch === null ? `${rule.workflow_label}: the reporting manager approves again.`
+                                : `${rule.workflow_label}: the company default applies again.`);
       refetch();
     } catch (err: unknown) {
       const msg = (err as { response?: { data?: { message?: string } } })?.response?.data?.message;
@@ -252,12 +256,20 @@ export default function ApprovalRulesPage() {
                         </div>
                       </div>
                     </td>
-                    <td style={{ padding: "14px", color: "var(--on-bg)" }}>
-                      <ApproverCell label={rule.l1_approver_label} person={rule.l1_approver_user_name} empty="Not set" />
-                    </td>
-                    <td style={{ padding: "14px", color: rule.l2_approver_role ? "var(--on-bg)" : "var(--on-variant)" }}>
-                      <ApproverCell label={rule.l2_approver_label} person={rule.l2_approver_user_name} empty="Single level" />
-                    </td>
+                    {rule.configured === false ? (
+                      <td colSpan={2} style={{ padding: "14px", color: "var(--on-variant)" }}>
+                        Not configured — the employee&apos;s reporting manager approves (single level).
+                      </td>
+                    ) : (
+                      <>
+                        <td style={{ padding: "14px", color: "var(--on-bg)" }}>
+                          <ApproverCell label={rule.l1_approver_label} person={rule.l1_approver_user_name} empty="Not set" />
+                        </td>
+                        <td style={{ padding: "14px", color: rule.l2_approver_role ? "var(--on-bg)" : "var(--on-variant)" }}>
+                          <ApproverCell label={rule.l2_approver_label} person={rule.l2_approver_user_name} empty="Single level" />
+                        </td>
+                      </>
+                    )}
                     {branch !== null && (
                       <td style={{ padding: "14px" }}>
                         <span className={`badge ${rule.inherited ? "badge-neutral" : "badge-info"}`}>{sourceLabel(rule)}</span>
@@ -266,10 +278,10 @@ export default function ApprovalRulesPage() {
                     <td style={{ padding: "14px", textAlign: "right", whiteSpace: "nowrap" }}>
                       {rule.can_edit !== false && (
                         <>
-                          {branch !== null && !rule.inherited && (
+                          {canReset(rule, branch) && (
                             <button className="btn btn-ghost" style={{ padding: "4px 10px", fontSize: 12, marginRight: 6 }}
                                     onClick={() => handleReset(rule)}>
-                              <i className="ti ti-arrow-back-up" /> Use default
+                              <i className="ti ti-arrow-back-up" /> {branch === null ? "Use reporting manager" : "Use default"}
                             </button>
                           )}
                           <button

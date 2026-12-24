@@ -11,7 +11,7 @@ import { API } from "@/lib/api/endpoints";
 import clientApi from "@/lib/clientApi";
 import {
   ATTENDANCE_LABEL, DAY_TYPE_LABEL, TIMESHEET_STATUS_LABEL, apiError, attendanceBadge, fmtDate, fmtMinutes, parseHours,
-  previewAttendance, timesheetBadge, todayIso, type DayView,
+  pendingApproverName, previewAttendance, timesheetBadge, timesheetStageLabel, todayIso, type DayView,
 } from "@/lib/projects";
 import { Info, Table, Td, TimesheetList, rowStyle } from "../projects/_components/ProjectUI";
 
@@ -155,7 +155,7 @@ function DayPanel() {
           <button className="btn btn-ghost btn-sm" onClick={() => setDate(shiftDate(date, 1))} disabled={date >= todayIso()} aria-label="Next day"><i className="ti ti-chevron-right" /></button>
           {date !== todayIso() && <button className="btn btn-ghost btn-sm" onClick={() => setDate(todayIso())}>Today</button>}
           <div style={{ flex: 1 }} />
-          {ts && <span className={`badge ${timesheetBadge(ts.status)}`}>{TIMESHEET_STATUS_LABEL[ts.status]}</span>}
+          {ts && <span className={`badge ${timesheetBadge(ts.status)}`}>{timesheetStageLabel(ts)}</span>}
         </div>
         {err && <div className="alert alert-error" style={{ marginTop: 10 }}>{err}</div>}
         {day && (
@@ -306,7 +306,7 @@ function DayPanel() {
           )}
           {ts && !editable && (
             <div className="text-[12px] text-[var(--on-variant)]" style={{ marginTop: 10 }}>
-              {ts.status === "submitted" ? `Waiting for ${ts.approver?.name ?? "HR"} to approve.${ts.flagged ? " Flagged for review." : ""}` :
+              {ts.status === "submitted" ? `${(ts.approval_level ?? 1) >= 2 ? `Approved at L1${ts.l1_approved_by ? ` by ${ts.l1_approved_by.name}` : ""}. ` : ""}Waiting for ${pendingApproverName(ts)} to approve.${ts.flagged ? " Flagged for review." : ""}` :
                 `${TIMESHEET_STATUS_LABEL[ts.status]}${ts.actioned_by ? ` by ${ts.actioned_by.name}` : ""}${ts.remarks ? ` — ${ts.remarks}` : ""}`}
             </div>
           )}
