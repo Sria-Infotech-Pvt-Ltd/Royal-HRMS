@@ -32,6 +32,8 @@ interface Props {
   onClose: () => void;
   /** Throws a readable error to show in the dialog; resolves when the changes are saved. */
   onSave: (changes: SalaryEditChanges) => Promise<void>;
+  /** A past salary was deleted from the history (with the server's message): what this dialog shows is out of date. */
+  onHistoryDeleted?: (message: string) => void;
 }
 
 const formatRupees = (amount: number | string) => `₹${Number(amount).toLocaleString("en-IN", { minimumFractionDigits: 0 })}`;
@@ -50,7 +52,7 @@ const REASONS = [
   { value: "other", label: "Other" },
 ];
 
-export default function SalaryAssignModal({ employee, structures, canChangePayrollStatus, opensHistory = false, onClose, onSave }: Props) {
+export default function SalaryAssignModal({ employee, structures, canChangePayrollStatus, opensHistory = false, onClose, onSave, onHistoryDeleted }: Props) {
   const t = useT();
   const current = employee.salary;
   const [form, setForm] = useState<Form>({
@@ -158,7 +160,7 @@ export default function SalaryAssignModal({ employee, structures, canChangePayro
       </button>
       {showsHistory && history.loading && <p style={{ fontSize: 12 }}>{t("Loading…")}</p>}
       {showsHistory && history.error && <div className="alert alert-error" role="alert">{history.error}</div>}
-      {showsHistory && history.data && <SalaryHistoryList rows={history.data} />}
+      {showsHistory && history.data && <SalaryHistoryList rows={history.data} onDeleted={onHistoryDeleted} />}
     </div>
   );
 

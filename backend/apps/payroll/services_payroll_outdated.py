@@ -22,14 +22,22 @@ def mark_employee_payslips_outdated(employee_ids, reason: str) -> int:
 
 
 def mark_salary_period_outdated(record, reason: str) -> int:
-    """The employee's drafts of the periods `record` is in force in: the others are still paid on the same salary."""
-    from apps.payroll.services_salary_timeline import end_dates, timelines
+    """The employee's drafts of the periods `record` is, or until it was deleted was, in force in: up to the day before
+    the next record. The others are still paid on the same salary."""
+    from apps.payroll.services_salary_timeline import timeline_records
 
-    ends = end_dates(timelines([record.employee_id]).get(record.employee_id, []))
     payslips = _unreleased().filter(employee_id=record.employee_id, cycle__cycle_end__gte=record.effective_from)
-    if ends.get(record.pk):
-        payslips = payslips.filter(cycle__cycle_start__lte=ends[record.pk])
+    following = timeline_records([record.employee_id]).filter(effective_from__gt=record.effective_from).first()
+    if following is not None:
+        payslips = payslips.filter(cycle__cycle_start__lt=following.effective_from)
     return payslips.update(is_outdated=True, outdated_reason=reason[:_REASON_LENGTH])
+
+
+def mark_month_payslips_outdated(employee_id, month, reason: str) -> int:
+    """The employee's draft of one payroll month: its one-time adjustments changed."""
+    return _unreleased().filter(
+        employee_id=employee_id, cycle__cycle_start__year=month.year, cycle__cycle_start__month=month.month,
+    ).update(is_outdated=True, outdated_reason=reason[:_REASON_LENGTH])
 
 
 def mark_branch_payslips_outdated(branch_name: str, reason: str) -> int:

@@ -980,6 +980,8 @@ export const NEEDS_REVIEW: Record<string, { drafted: string; texts: string[] }> 
       "Make this a historical correction",
       "Hide salary history",
       "Show salary history",
+      "Delete this past salary? Payroll will stop using it. This cannot be undone.",
+      "Delete this past salary? This employee will then have no salary for its dates. This cannot be undone.",
     ],
   },
 };

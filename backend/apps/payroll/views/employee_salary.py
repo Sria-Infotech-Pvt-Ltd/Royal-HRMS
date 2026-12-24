@@ -20,6 +20,7 @@ from apps.payroll.models import EmployeeSalaryConfig
 from apps.payroll.serializers import EmployeeSalaryConfigSerializer
 from apps.payroll.services_ctc_preview import PreviewRefused, preview_ctc
 from apps.payroll.services_salary_impact import SalaryChangeRefused, apply_salary_change, preview_salary_change
+from apps.payroll.services_salary_removal import delete_past_salary, is_deletable, leaves_no_salary
 from apps.payroll.services_salary_revision_rules import correction_error
 from apps.payroll.services_salary_timeline import end_dates, timelines
 from apps.payroll.services_salary_setup_eligibility import is_salary_setup_eligible, not_eligible_message
@@ -217,8 +218,22 @@ class SalaryRecordBreakdownView(APIView):
         return success('Salary breakdown calculated.', breakdown)
 
 
+def _deleted_message(removed) -> str:
+    until = f' to {removed.effective_to:%d %b %Y}' if removed.effective_to else ''
+    parts = [f'Past salary deleted: {removed.effective_from:%d %b %Y}{until}.']
+    if removed.brought_back:
+        parts.append('The earlier correction for the same date is used again.')
+    if removed.first_salary_from:
+        parts.append(f'The first salary now starts on {removed.first_salary_from:%d %b %Y}.')
+    if removed.arrears_months:
+        parts.append(f'Its arrears were removed from {", ".join(removed.arrears_months)} payroll.')
+    if removed.months_to_recompute:
+        parts.append(f'Recompute {", ".join(removed.months_to_recompute)} before releasing it.')
+    return ' '.join(parts)
+
+
 class EmployeeSalaryConfigDetailView(APIView):
-    """Retrieve / update a single salary config record."""
+    """Retrieve / update a single salary config record, or delete a past one (services_salary_removal)."""
 
     permission_classes = [IsAuthenticated]
 
@@ -264,6 +279,18 @@ class EmployeeSalaryConfigDetailView(APIView):
             )
         return success('Salary config updated.', serializer.data)
 
+    def delete(self, request, pk):
+        if not _has_perm(request.user, 'payroll.edit'):
+            return error('Only HR admin can delete a past salary.', http_status=403)
+        config = get_object_or_404(EmployeeSalaryConfig, pk=pk)
+        if not _is_admin(request.user) and config.employee.branch != request.user.branch:
+            return error('Access denied.', http_status=403)
+        try:
+            removed = delete_past_salary(config.pk, request.user, ip_address=get_client_ip(request))
+        except SalaryChangeRefused as exc:
+            return error(exc.message, data=exc.data or None, http_status=exc.http_status)
+        return success(_deleted_message(removed), {'months_to_recompute': removed.months_to_recompute})
+
 
 class EmployeeSalaryHistoryView(APIView):
     """All salary config records for a specific employee (history)."""
@@ -290,6 +317,7 @@ class EmployeeSalaryHistoryView(APIView):
         today = date.today()
         # Who recorded it is for payroll staff, not part of the employee's own pay history.
         shows_authors = _has_perm(request.user, 'payroll.view')
+        may_delete = not is_own_record and _has_perm(request.user, 'payroll.edit')
         rows = []
         for config, row in zip(configs, EmployeeSalaryConfigSerializer(configs, many=True).data):
             last_day = ends.get(config.pk)
@@ -303,5 +331,7 @@ class EmployeeSalaryHistoryView(APIView):
                 **row, 'effective_to': last_day.isoformat() if last_day else None, 'state': state,
                 'created_by_name': config.created_by.full_name if shows_authors and config.created_by else None,
                 'modified_by_name': config.modified_by.full_name if shows_authors and config.modified_by else None,
+                'can_delete': may_delete and is_deletable(config, configs),
+                'delete_leaves_no_salary': leaves_no_salary(config, configs),
             })
         return success('Salary history retrieved.', rows)

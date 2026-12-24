@@ -9619,4 +9619,6 @@ export const BENGALI: Readonly<Record<string, string>> = {
   "Make this a historical correction": "এটিকে পূর্ববর্তী সময়ের সংশোধন করুন",
   "Hide salary history": "বেতনের ইতিহাস লুকান",
   "Show salary history": "বেতনের ইতিহাস দেখান",
+  "Delete this past salary? Payroll will stop using it. This cannot be undone.": "এই আগের বেতনটি মুছবেন? পেরোল এটি আর ব্যবহার করবে না। এটি ফেরানো যাবে না।",
+  "Delete this past salary? This employee will then have no salary for its dates. This cannot be undone.": "এই আগের বেতনটি মুছবেন? তাহলে ওই তারিখগুলির জন্য এই কর্মচারীর কোনো বেতন থাকবে না। এটি ফেরানো যাবে না।",
 };

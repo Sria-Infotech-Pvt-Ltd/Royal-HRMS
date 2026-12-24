@@ -9619,4 +9619,6 @@ export const TELUGU: Readonly<Record<string, string>> = {
   "Make this a historical correction": "దీన్ని గత కాలపు సవరణగా చేయండి",
   "Hide salary history": "జీత చరిత్రను దాచండి",
   "Show salary history": "జీత చరిత్రను చూపండి",
+  "Delete this past salary? Payroll will stop using it. This cannot be undone.": "ఈ గత జీతాన్ని తొలగించాలా? పేరోల్ దీన్ని ఇక ఉపయోగించదు. దీన్ని తిరిగి పొందలేరు.",
+  "Delete this past salary? This employee will then have no salary for its dates. This cannot be undone.": "ఈ గత జీతాన్ని తొలగించాలా? ఆ తర్వాత ఈ ఉద్యోగికి ఆ తేదీలకు జీతం ఉండదు. దీన్ని తిరిగి పొందలేరు.",
 };

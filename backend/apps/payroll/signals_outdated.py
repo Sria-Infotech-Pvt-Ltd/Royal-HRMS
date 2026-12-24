@@ -19,10 +19,16 @@ _PAY_SETTINGS_FIELDS = (
 )
 
 
-@receiver([post_save, post_delete], sender=EmployeeSalaryConfig)
+@receiver(post_delete, sender=EmployeeSalaryConfig)
+def _salary_config_deleted(sender, instance, **kwargs):
+    if not instance.is_superseded:   # a replaced record never paid anything
+        mark_salary_period_outdated(instance, 'The employee\'s CTC record was deleted.')
+
+
+@receiver(post_save, sender=EmployeeSalaryConfig)
 def _salary_config_changed(sender, instance, created=False, **kwargs):
     if created:
-        # A new record only changes the periods it is in force in; an edit or removal may have moved its dates.
+        # A new record only changes the periods it is in force in; an edit may have moved its dates.
         mark_salary_period_outdated(instance, 'The employee\'s CTC record changed.')
         return
     mark_employee_payslips_outdated([instance.employee_id], 'The employee\'s CTC record changed.')

@@ -198,8 +198,14 @@ export function useBasicPayEditor(employee: EmployeeLike, onSaved: () => void) {
     }
   }
 
+  /** A past salary was deleted from the history: this dialog's figures may be out of date, so it closes, as after a save. */
+  function closeAfterDelete(message: string) {
+    showToast(message, "success");
+    onSaved();
+  }
+
   return {
-    rows, current,
+    rows, current, closeAfterDelete,
     loading: history.loading || detail.loading || payrollSettings.loading || structures.loading || selectedStructure.loading || !seeded,
     loadError: history.error || detail.error || payrollSettings.error || structures.error || selectedStructure.error,
     detail: detail.data, location,

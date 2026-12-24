@@ -40,6 +40,9 @@ export function useSalarySetup() {
   const changeStatus = useCallback((value: SalarySetupFilter) => { setStatus(value); setPage(1); }, []);
   const changeBranch = useCallback((value: string) => { setBranch(value); setPage(1); }, []);
 
+  /** Re-reads the list and the counts after a change made elsewhere (a past salary deleted from the history). */
+  const refresh = useCallback(() => { refetchList(); refetchSummary(); }, [refetchList, refetchSummary]);
+
   /** Saves a salary; resolves to the server's message (and whether nothing changed). Throws with a readable message. */
   const save = useCallback(async (payload: SalarySavePayload): Promise<{ message: string; isUnchanged: boolean }> => {
     const response = await clientApi.post<{ message?: string; data?: { unchanged?: boolean } }>(API.payroll.employeeSalary, payload);
@@ -65,5 +68,5 @@ export function useSalarySetup() {
     return response.data.message ?? tr("Saved.");
   }, [refetchList, refetchSummary]);
 
-  return { list, summary, search, setSearch, status, changeStatus, branch, changeBranch, page, setPage, save, correctEffectiveFrom, setPayrollActive };
+  return { list, summary, search, setSearch, status, changeStatus, branch, changeBranch, page, setPage, save, correctEffectiveFrom, setPayrollActive, refresh };
 }

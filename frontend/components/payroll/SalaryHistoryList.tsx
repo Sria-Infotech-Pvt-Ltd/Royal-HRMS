@@ -2,6 +2,7 @@
 
 // Every salary record of an employee, newest first: amounts, the dates it was in force, why and by whom it was recorded, and
 // (on request) its earnings, deductions and employer contributions. Replaced records stay listed with their original values.
+// A previous salary or historical correction added by mistake can be deleted; the server refuses one that was paid on.
 
 import { useState } from "react";
 import CtcBreakdownPreview from "@/app/dashboard/payroll/_components/CtcBreakdownPreview";
@@ -9,6 +10,7 @@ import { useFetch } from "@/hooks/useFetch";
 import { useT } from "@/hooks/useI18n";
 import { useVisiblePayLines } from "@/hooks/useVisiblePayLines";
 import { API } from "@/lib/api/endpoints";
+import clientApi from "@/lib/clientApi";
 import { formatDate } from "@/lib/formatDate";
 import type { EmployeeSalaryConfig } from "@/types/payroll";
 import type { CtcPreview } from "@/types/payrollCtc";
@@ -22,9 +24,58 @@ function RecordBreakdown({ recordId }: { recordId: string }) {
   return <CtcBreakdownPreview preview={breakdown.data} loading={breakdown.loading} error={breakdown.error} visibleLineCodes={visibleLineCodes} />;
 }
 
-export default function SalaryHistoryList({ rows }: { rows: EmployeeSalaryConfig[] }) {
+interface DeleteSalaryProps {
+  recordId: string;
+  leavesNoSalary: boolean;
+  onDeleted: (message: string) => void;
+  onCancel: () => void;
+}
+
+/** Asks once, deletes the past salary and passes on the server's message (what was removed, what to recompute). */
+function DeletePastSalary({ recordId, leavesNoSalary, onDeleted, onCancel }: DeleteSalaryProps) {
+  const t = useT();
+  const [isDeleting, setIsDeleting] = useState(false);
+  const [error, setError] = useState("");
+
+  async function remove() {
+    setIsDeleting(true);
+    setError("");
+    try {
+      const response = await clientApi.delete<{ message?: string }>(API.payroll.employeeSalaryDetail(recordId));
+      onDeleted(response.data.message ?? "");
+    } catch (err: unknown) {
+      setError((err as { message?: string } | null)?.message || t("Something went wrong. Please try again."));
+      setIsDeleting(false);
+    }
+  }
+
+  const question = leavesNoSalary
+    ? t("Delete this past salary? This employee will then have no salary for its dates. This cannot be undone.")
+    : t("Delete this past salary? Payroll will stop using it. This cannot be undone.");
+  return (
+    <div className={`alert ${error ? "alert-error" : "alert-warn"}`} role="alert" style={{ margin: "8px 0 0", alignItems: "center", flexWrap: "wrap" }}>
+      <i className="ti ti-alert-triangle" aria-hidden />
+      <span style={{ flex: "1 1 220px" }}>{error || question}</span>
+      <button type="button" className="btn btn-ghost btn-sm" onClick={onCancel} disabled={isDeleting}>{error ? t("Close") : t("Cancel")}</button>
+      {!error && (
+        <button type="button" className="btn btn-danger btn-sm" onClick={remove} disabled={isDeleting}>
+          {isDeleting ? t("Deleting…") : t("Delete")}
+        </button>
+      )}
+    </div>
+  );
+}
+
+interface Props {
+  rows: EmployeeSalaryConfig[];
+  /** Called with the server's message after a past salary was deleted; without it nothing can be deleted here. */
+  onDeleted?: (message: string) => void;
+}
+
+export default function SalaryHistoryList({ rows, onDeleted }: Props) {
   const t = useT();
   const [openId, setOpenId] = useState<string | null>(null);
+  const [deletingId, setDeletingId] = useState<string | null>(null);
   const stateLabel = {
     current: t("Current"), scheduled: t("Scheduled"), past: t("Previous"), replaced: t("Replaced"),
   } as const;
@@ -57,9 +108,17 @@ export default function SalaryHistoryList({ rows }: { rows: EmployeeSalaryConfig
                   <button type="button" className="btn btn-ghost btn-sm" aria-expanded={isOpen} onClick={() => setOpenId(isOpen ? null : row.id)}>
                     {isOpen ? t("Hide details") : t("Show details")}
                   </button>
+                  {onDeleted && row.can_delete && deletingId !== row.id && (
+                    <button type="button" className="btn btn-ghost btn-sm" style={{ marginLeft: 6, color: "var(--error)" }} onClick={() => setDeletingId(row.id)}>
+                      <i className="ti ti-trash" aria-hidden /> {t("Delete")}
+                    </button>
+                  )}
                 </div>
               </div>
             </div>
+            {onDeleted && deletingId === row.id && (
+              <DeletePastSalary recordId={row.id} leavesNoSalary={!!row.delete_leaves_no_salary} onDeleted={onDeleted} onCancel={() => setDeletingId(null)} />
+            )}
             {isOpen && <RecordBreakdown recordId={row.id} />}
           </li>
         );

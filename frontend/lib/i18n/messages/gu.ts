@@ -9619,4 +9619,6 @@ export const GUJARATI: Readonly<Record<string, string>> = {
   "Make this a historical correction": "આને અગાઉના સમયગાળાનો સુધારો બનાવો",
   "Hide salary history": "પગાર ઇતિહાસ છુપાવો",
   "Show salary history": "પગાર ઇતિહાસ બતાવો",
+  "Delete this past salary? Payroll will stop using it. This cannot be undone.": "આ અગાઉનો પગાર કાઢી નાખવો? પેરોલ તેનો ઉપયોગ બંધ કરશે. આ પાછું લાવી શકાશે નહીં.",
+  "Delete this past salary? This employee will then have no salary for its dates. This cannot be undone.": "આ અગાઉનો પગાર કાઢી નાખવો? પછી આ કર્મચારી માટે તે તારીખોનો કોઈ પગાર રહેશે નહીં. આ પાછું લાવી શકાશે નહીં.",
 };
