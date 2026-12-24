@@ -1383,3 +1383,90 @@ class ExpenseSelfApprovalTests(TestCase):
         )
         self.assertEqual(resp.status_code, 403)
         self.assertIn('cannot approve', resp.data['message'].lower())
+
+
+class PrivateAttachmentLinkTests(TestCase):
+    """Expense receipts, leave documents, WFH proof, separation request documents and
+    separation documents are private (type='authenticated') Cloudinary files. Their links
+    must be Cloudinary's signed download URL — the plain signed CDN link returns 401 for
+    PDFs on this account ("Failed to load PDF document"). JPG / PNG use the same link.
+    The link is signed with the API secret but never contains it."""
+    SECRET = 'test-secret-must-not-leak'
+
+    def setUp(self):
+        import cloudinary
+        cfg = cloudinary.config()
+        self._saved = (cfg.cloud_name, cfg.api_key, cfg.api_secret)
+        cloudinary.config(cloud_name='demo-cloud', api_key='123456789', api_secret=self.SECRET)
+
+    def tearDown(self):
+        import cloudinary
+        cloud_name, api_key, api_secret = self._saved
+        cloudinary.config(cloud_name=cloud_name, api_key=api_key, api_secret=api_secret)
+
+    def assertDownloadLink(self, url, name, fmt):
+        from urllib.parse import parse_qs, urlparse
+        self.assertIsNotNone(url)
+        parsed = urlparse(url)
+        q = parse_qs(parsed.query)
+        self.assertEqual((parsed.scheme, parsed.netloc), ('https', 'api.cloudinary.com'))
+        self.assertTrue(parsed.path.endswith('/demo-cloud/raw/download'), parsed.path)
+        self.assertEqual((q['public_id'][0], q['format'][0], q['type'][0]), (name, fmt, 'authenticated'))
+        self.assertIn('signature', q)
+        self.assertGreater(int(q['expires_at'][0]), int(datetime.datetime.now().timestamp()))
+        self.assertNotIn(self.SECRET, url)
+        self.assertNotIn('res.cloudinary.com', url)        # never the CDN link that 401s for PDFs
+
+    def test_helper_pdf_jpg_png_and_empty(self):
+        from core.storage import signed_download_url
+        from apps.hrms.models import SeparationDocument
+        for ext in ('pdf', 'jpg', 'png'):
+            name = f'tenant_x/separation_documents/Letter_ab12cd.{ext}'
+            self.assertDownloadLink(signed_download_url(SeparationDocument(file=name).file), name, ext)
+        self.assertIsNone(signed_download_url(SeparationDocument(file='').file))
+        self.assertIsNone(signed_download_url(None))
+
+    def test_all_five_attachment_links(self):
+        from apps.hrms.models import ExpenseReceipt, SeparationDocument, SeparationRequest, WorkFromHomeRequest
+        from apps.hrms.serializers import (
+            ExpenseReceiptSerializer, LeaveRequestSerializer, SeparationDocumentSerializer,
+            SeparationRequestSerializer, WorkFromHomeRequestSerializer,
+        )
+        cases = [
+            ('expense receipt', lambda n: ExpenseReceiptSerializer().get_url(ExpenseReceipt(file=n)), 'expenses/receipts'),
+            ('leave document', lambda n: LeaveRequestSerializer().get_document_url(LeaveRequest(document=n)), 'leave_documents'),
+            ('WFH proof', lambda n: WorkFromHomeRequestSerializer().get_supporting_document_url(
+                WorkFromHomeRequest(supporting_document=n)), 'wfh_documents'),
+            ('separation request document', lambda n: SeparationRequestSerializer().get_document_url(
+                SeparationRequest(document=n)), 'separation_documents'),
+            ('separation document', lambda n: SeparationDocumentSerializer().get_file_url(SeparationDocument(file=n)),
+             'separation_documents'),
+        ]
+        for label, link, folder in cases:
+            for ext in ('pdf', 'jpg', 'png'):
+                with self.subTest(label, ext=ext):
+                    name = f'tenant_x/{folder}/attachment_ab12cd.{ext}'
+                    self.assertDownloadLink(link(name), name, ext)
+            with self.subTest(label, ext='none'):
+                self.assertIsNone(link(''))
+
+    def test_other_storage_keeps_its_own_link(self):
+        from unittest import mock
+        from django.core.files.storage import InMemoryStorage
+        from core.storage import signed_download_url
+        from apps.hrms.models import WorkFromHomeRequest
+        field = WorkFromHomeRequest._meta.get_field('supporting_document')
+        with mock.patch.object(field, 'storage', InMemoryStorage(base_url='/media/')):
+            req = WorkFromHomeRequest(supporting_document='tenant_x/wfh_documents/rx.pdf')
+            self.assertEqual(signed_download_url(req.supporting_document), '/media/tenant_x/wfh_documents/rx.pdf')
+
+    def test_cloudinary_error_falls_back_without_failing(self):
+        from unittest import mock
+        from core.storage import signed_download_url
+        from apps.hrms.models import SeparationDocument
+        doc = SeparationDocument(file='tenant_x/separation_documents/photo_ab12cd.jpg')
+        with mock.patch('core.storage.cloudinary.utils.private_download_url', side_effect=ValueError('boom')), \
+                self.assertLogs('core.storage', level='WARNING'):
+            url = signed_download_url(doc.file)
+        self.assertIn('res.cloudinary.com', url)
+        self.assertNotIn(self.SECRET, url)

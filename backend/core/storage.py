@@ -22,6 +22,7 @@ functions below fix (2) by prefixing the stored path with the active
 schema name, the same way apps.accounts.models._employee_doc_path already
 namespaces EmployeeDocument by employee_id.
 """
+import logging
 import os
 import re
 import time
@@ -33,6 +34,8 @@ import cloudinary.utils
 import requests
 from cloudinary_storage.storage import RawMediaCloudinaryStorage
 from django.db import connection
+
+logger = logging.getLogger(__name__)
 
 SIGNED_URL_TTL_SECONDS = 7200  # 2 hours
 
@@ -98,6 +101,40 @@ class AuthenticatedRawMediaCloudinaryStorage(RawMediaCloudinaryStorage):
         response = requests.get(url, timeout=timeout)
         response.raise_for_status()
         return response.content
+
+
+def signed_download_url(field_file) -> str | None:
+    """
+    Browser link for a private (type='authenticated') file: Cloudinary's signed
+    download API URL, valid for SIGNED_URL_TTL_SECONDS. Use this instead of
+    field_file.url for attachments people open or download: this account
+    refuses CDN delivery of PDFs through the signed res.cloudinary.com URL
+    (401, empty body — "Failed to load PDF document"), while the download API
+    serves PDF, JPG and PNG alike. Same link as the employee-documents screen
+    (accounts.views._cloudinary_signed_url). The URL carries the API key and a
+    signature made with the API secret — never the secret itself.
+    """
+    if not field_file or not getattr(field_file, 'name', ''):
+        return None
+    # Only files in this private storage get the download-API link; any other
+    # storage (e.g. a test's in-memory storage) keeps its own URL.
+    if not isinstance(getattr(field_file, 'storage', None), AuthenticatedRawMediaCloudinaryStorage):
+        return field_file.url
+    name = field_file.name
+    parts = os.path.basename(name).rsplit('.', 1)
+    fmt = parts[1].lower() if len(parts) == 2 else 'raw'
+    try:
+        return cloudinary.utils.private_download_url(
+            name, fmt,
+            resource_type='raw',
+            type='authenticated',
+            attachment=False,
+            expires_at=int(time.time()) + SIGNED_URL_TTL_SECONDS,
+        )
+    except Exception:
+        # Never fail the response over a link: fall back to the signed CDN URL (works for images).
+        logger.warning('signed_download_url: download link failed for %s; using the CDN link', name, exc_info=True)
+        return field_file.url
 
 
 def _tenant_schema() -> str:

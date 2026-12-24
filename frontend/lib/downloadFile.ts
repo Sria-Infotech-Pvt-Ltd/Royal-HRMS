@@ -62,3 +62,17 @@ export function downloadPayslipPdf(
   const name = `Payslip_${payslip.employee_id_code || "employee"}_${payslip.cycle_start.slice(0, 7)}.pdf`;
   return downloadBlobFile(API.payroll.payslipPdf(payslip.id), {}, name);
 }
+
+/** File name of an attachment link, e.g. "Relieving_Letter_ab12cd.pdf". Cloudinary's
+ *  signed download links (…/raw/download?…&public_id=<path>&…) carry the stored path in
+ *  `public_id`; other links end with it. "" when there is none. */
+export function fileNameFromUrl(url?: string | null): string {
+  if (!url) return "";
+  let path = url.split(/[?#]/)[0];
+  try {
+    const parsed = new URL(url, "http://placeholder.local");
+    path = parsed.searchParams.get("public_id") || parsed.pathname;
+  } catch { /* keep the part before ? / # */ }
+  const last = path.substring(path.lastIndexOf("/") + 1);
+  try { return decodeURIComponent(last); } catch { return last; }
+}

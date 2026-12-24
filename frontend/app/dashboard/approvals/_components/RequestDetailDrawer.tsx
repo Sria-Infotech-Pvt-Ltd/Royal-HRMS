@@ -7,6 +7,7 @@ import { ApprovalItem, CorrectionRequest, ExpenseRequest, fmtAmount, fmtSubmitte
 import type { WorkFromHomeRequest } from "@/types/workFromHome";
 import type { PayslipQuery } from "@/types/payroll";
 import { TypeBadge, StatusChip } from "./Badges";
+import { fileNameFromUrl } from "@/lib/downloadFile";
 
 interface Props {
   item:      ApprovalItem | null;
@@ -18,13 +19,9 @@ interface Props {
 // DocPreviewModal decides image-vs-PDF rendering from the file extension in
 // `fileName` — without it every attachment (including photo receipts) got
 // treated as a PDF and fetched as a blob instead of shown as an <img>.
-function fileNameFromUrl(url: string): string {
-  try {
-    const path = new URL(url, "http://placeholder.local").pathname;
-    return decodeURIComponent(path.split("/").pop() || "file");
-  } catch {
-    return url.split("/").pop() || "file";
-  }
+// Signed download links carry the file name in `public_id` (lib/downloadFile fileNameFromUrl).
+function attachmentFileName(url: string): string {
+  return fileNameFromUrl(url) || "file";
 }
 
 function isLeave(item: ApprovalItem): item is ApprovalItem & { raw: LeaveRequest } {
@@ -199,7 +196,7 @@ export default function RequestDetailDrawer({ item, onClose, onApprove, onReject
                   {isLeave(item) && item.raw.document_url && (
                     <div
                       className="ta-attachment"
-                      onClick={() => setPreview({ name: "Supporting Document", url: item.raw.document_url as string, fileName: fileNameFromUrl(item.raw.document_url as string) })}
+                      onClick={() => setPreview({ name: "Supporting Document", url: item.raw.document_url as string, fileName: attachmentFileName(item.raw.document_url as string) })}
                     >
                       <i className="ti ti-paperclip" />
                       <span style={{ fontSize: 13, fontWeight: 500 }}>Supporting Document</span>
@@ -208,7 +205,7 @@ export default function RequestDetailDrawer({ item, onClose, onApprove, onReject
                   {isWfh(item) && item.raw.supporting_document_url && (
                     <div
                       className="ta-attachment"
-                      onClick={() => setPreview({ name: "Medical Proof", url: item.raw.supporting_document_url as string, fileName: fileNameFromUrl(item.raw.supporting_document_url as string) })}
+                      onClick={() => setPreview({ name: "Medical Proof", url: item.raw.supporting_document_url as string, fileName: attachmentFileName(item.raw.supporting_document_url as string) })}
                     >
                       <i className="ti ti-paperclip" />
                       <span style={{ fontSize: 13, fontWeight: 500 }}>Medical Proof</span>
@@ -218,7 +215,7 @@ export default function RequestDetailDrawer({ item, onClose, onApprove, onReject
                     <div
                       key={r.id}
                       className="ta-attachment"
-                      onClick={() => setPreview({ name: `Receipt ${idx + 1}`, url: r.url as string, fileName: fileNameFromUrl(r.url as string) })}
+                      onClick={() => setPreview({ name: `Receipt ${idx + 1}`, url: r.url as string, fileName: attachmentFileName(r.url as string) })}
                     >
                       <i className="ti ti-receipt" />
                       <span style={{ fontSize: 13, fontWeight: 500 }}>Receipt {idx + 1}</span>

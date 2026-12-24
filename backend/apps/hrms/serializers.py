@@ -5,6 +5,7 @@ from django.db.models import Q
 from rest_framework import serializers
 
 from core.permissions import role_holds
+from core.storage import signed_download_url
 
 from .models import (
     APPROVAL_PENDING,
@@ -38,11 +39,8 @@ class ExpenseReceiptSerializer(serializers.ModelSerializer):
         fields = ['id', 'url']
 
     def get_url(self, obj: ExpenseReceipt) -> str | None:
-        if not obj.file:
-            return None
-        request = self.context.get('request')
-        url = obj.file.url
-        return request.build_absolute_uri(url) if request else url
+        # Signed download link: the plain CDN link fails for PDFs (core.storage.signed_download_url).
+        return signed_download_url(obj.file)
 
 
 class ExpenseSerializer(serializers.ModelSerializer):
@@ -433,11 +431,8 @@ class LeaveRequestSerializer(_LeaveTypeLabelMixin, serializers.ModelSerializer):
         return obj.l2_approver.full_name if obj.l2_approver_id else ''
 
     def get_document_url(self, obj):
-        if not obj.document:
-            return None
-        request = self.context.get('request')
-        url = obj.document.url
-        return request.build_absolute_uri(url) if request else url
+        # Signed download link: the plain CDN link fails for PDFs (core.storage.signed_download_url).
+        return signed_download_url(obj.document)
 
     def get_approved_by(self, obj):
         """Latest actioner: HR if they acted, else manager if they acted, else assigned manager."""
@@ -568,11 +563,7 @@ class WorkFromHomeRequestSerializer(serializers.ModelSerializer):
 
     def get_supporting_document_url(self, obj):
         # Same approach as leave attachments (LeaveRequestSerializer.get_document_url).
-        if not obj.supporting_document:
-            return None
-        request = self.context.get('request')
-        url = obj.supporting_document.url
-        return request.build_absolute_uri(url) if request else url
+        return signed_download_url(obj.supporting_document)
 
 
 WFH_DOCUMENT_MAX_BYTES = 5 * 1024 * 1024
@@ -987,11 +978,8 @@ class SeparationRequestSerializer(serializers.ModelSerializer):
         return obj.created_by.full_name if obj.created_by_id else ''
 
     def get_document_url(self, obj):
-        if not obj.document:
-            return None
-        request = self.context.get('request')
-        url = obj.document.url
-        return request.build_absolute_uri(url) if request else url
+        # Signed download link: the plain CDN link fails for PDFs (core.storage.signed_download_url).
+        return signed_download_url(obj.document)
 
     def get_status_display(self, obj):
         if obj.status in (SEP_APPROVED, SEP_REJECTED, SEP_CANCELLED):
@@ -1155,9 +1143,8 @@ class SeparationDocumentSerializer(serializers.ModelSerializer):
         return obj.uploaded_by.full_name if obj.uploaded_by_id else ''
 
     def get_file_url(self, obj):
-        request = self.context.get('request')
-        url = obj.file.url
-        return request.build_absolute_uri(url) if request else url
+        # Signed download link: the plain CDN link fails for PDFs (core.storage.signed_download_url).
+        return signed_download_url(obj.file)
 
 
 class SeparationDocumentCreateSerializer(serializers.ModelSerializer):

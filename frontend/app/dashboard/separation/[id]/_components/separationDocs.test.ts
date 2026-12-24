@@ -21,4 +21,13 @@ describe("separation documents", () => {
       .toBe("Relieving Letter.pdf");
     expect(docFileName(undefined)).toBe("");
   });
+
+  it("reads the file name from Cloudinary's signed download link (public_id), for PDF / JPG / PNG", () => {
+    const dl = (publicId: string) => "https://api.cloudinary.com/v1_1/demo/raw/download?api_key=1&attachment=false"
+      + `&expires_at=9&format=pdf&public_id=${encodeURIComponent(publicId)}&signature=abc&timestamp=1&type=authenticated`;
+    expect(docFileName(dl("media/tenant_x/separation_documents/Relieving Letter_ab12cd.pdf"))).toBe("Relieving Letter_ab12cd.pdf");
+    expect(docFileName(dl("media/tenant_x/leave_documents/photo_ab12cd.jpg"))).toBe("photo_ab12cd.jpg");
+    expect(docFileName(dl("media/tenant_x/expenses/receipts/bill_ab12cd.png"))).toBe("bill_ab12cd.png");
+    expect(docFileName(dl("x")).endsWith("download")).toBe(false);
+  });
 });

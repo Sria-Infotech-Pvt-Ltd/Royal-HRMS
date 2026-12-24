@@ -1,6 +1,8 @@
 // Separation documents — pure helpers for DocumentsSection (matches the backend
 // SeparationDocumentSerializer / SeparationDocumentCreateSerializer).
 
+import { fileNameFromUrl } from "@/lib/downloadFile";
+
 export interface SeparationDocTypeOption {
   value: string;
   label: string;
@@ -32,8 +34,5 @@ export function documentUploadBody(file: File, documentType: string): FormData {
 
 /** File name from the download URL (signed URLs carry a query string). */
 export function docFileName(url?: string | null): string {
-  if (!url) return "";
-  const path = url.split(/[?#]/)[0];
-  const last = path.substring(path.lastIndexOf("/") + 1);
-  try { return decodeURIComponent(last); } catch { return last; }
+  return fileNameFromUrl(url);
 }
