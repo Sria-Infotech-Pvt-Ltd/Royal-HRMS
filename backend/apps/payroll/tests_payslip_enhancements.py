@@ -180,6 +180,9 @@ class TabularLayoutTests(Fixture):
         self.assertEqual(t['net'], float(slip.net_pay))
         self.assertAlmostEqual(t['earnings'] - t['deductions'], t['net'], places=2)
         self.assertEqual([d[0] for d in model['deductions']][:2], ['Professional Tax', 'Provident Fund'])
+        # Actual column: full-month amounts (35000 monthly; no LOP, so Actual = Amount here)
+        self.assertEqual(t['actual'], 35000)
+        self.assertEqual([(e[1], e[2]) for e in model['earnings'][:2]], [(20000.0, 20000), (10000.0, 10000)])
 
         # Performance Allowance withheld: shown as a deduction, Net Pay = the amount paid.
         EmployeePayslip.objects.filter(pk=slip.pk).update(pa_withheld=D('1000'), final_payable=slip.net_pay - D('1000'))

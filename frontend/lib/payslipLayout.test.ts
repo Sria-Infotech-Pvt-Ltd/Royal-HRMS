@@ -158,6 +158,10 @@ describe("tabularModel", () => {
     const m = tabularModel(base);
     expect(m.earnings.map(e => e.label)).toEqual(["Basic", "House Rent Allowance", "Special Allowance"]);
     expect(m.deductions.map(d => d.label)).toEqual(["Professional Tax", "Provident Fund", "LWF"]);
+    // Actual = full-month amounts; Amount = earned after LOP
+    expect(m.earnings.map(e => e.actual)).toEqual([20000, 10000, 5000]);
+    expect(m.totals.actual).toBe(35000);
+    expect(m.totals.earnings).toBe(Math.round(35000 - 1346.15));
     expect(m.totals.net).toBe(31643.85);
     expect(m.totals.earnings - m.totals.deductions).toBeCloseTo(m.totals.net, 0);
   });
@@ -169,7 +173,7 @@ describe("tabularModel", () => {
   });
   it("Performance Allowance released is an earning", () => {
     const m = tabularModel({ ...base, pa_released: "500.00", final_payable: "32143.85" });
-    expect(m.earnings.at(-1)).toEqual({ label: "Performance Allowance (Released)", amount: 500 });
+    expect(m.earnings.at(-1)).toEqual({ label: "Performance Allowance (Released)", actual: null, amount: 500 });
     expect(m.totals.earnings - m.totals.deductions).toBeCloseTo(m.totals.net, 0);
   });
   it("title uses the cycle's end month", () => {

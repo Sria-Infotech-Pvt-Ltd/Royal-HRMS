@@ -115,7 +115,10 @@ export default function TabularPayslipDocument({ slip, company }: {
 
       <table className="tp-table tp-grid">
         <thead>
-          <tr><th>Earnings</th><th className="tp-num">Amount (Rs)</th><th>Deductions</th><th className="tp-num">Amount (Rs)</th></tr>
+          <tr>
+            <th>Earnings</th><th className="tp-num">Actual (Rs)</th><th className="tp-num">Amount (Rs)</th>
+            <th>Deductions</th><th className="tp-num">Amount (Rs)</th>
+          </tr>
         </thead>
         <tbody>
           {Array.from({ length: gridRows }, (_, i) => {
@@ -124,6 +127,7 @@ export default function TabularPayslipDocument({ slip, company }: {
             return (
               <tr key={i}>
                 <td>{e?.label ?? ""}</td>
+                <td className="tp-num">{e && e.actual !== null ? amt(e.actual) : ""}</td>
                 <td className="tp-num tp-sep">{e ? amt(e.amount) : ""}</td>
                 <td>{d?.label ?? ""}</td>
                 <td className="tp-num">{d ? amt(d.amount) : ""}</td>
@@ -132,6 +136,7 @@ export default function TabularPayslipDocument({ slip, company }: {
           })}
           <tr className="tp-total">
             <td>Total Earnings</td>
+            <td className="tp-num">{amt2(model.totals.actual)}</td>
             <td className="tp-num tp-sep">{amt2(model.totals.earnings)}</td>
             <td>Total Deductions</td>
             <td className="tp-num">{amt2(model.totals.deductions)}</td>

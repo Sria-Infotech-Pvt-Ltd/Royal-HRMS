@@ -256,10 +256,13 @@ export function wageSlipPeriodLabel(cycleStart: string, cycleEnd: string): strin
   return `WAGES SLIP FOR THE PERIOD ${fmt(sy, sm, sd)} TO ${fmt(ey, em, ed)}`;
 }
 
+/** amount = earned for the days paid; actual = full-month amount (null for bonus / additions / PA released). */
+export interface TabularEarning { label: string; actual: number | null; amount: number }
+
 export interface TabularModel {
-  earnings: AmountRow[];
+  earnings: TabularEarning[];
   deductions: AmountRow[];
-  totals: { earnings: number; deductions: number; net: number };
+  totals: { actual: number; earnings: number; deductions: number; net: number };
 }
 
 const TABULAR_EARNING_LABELS: Record<string, string> = { HRA: "House Rent Allowance" };
@@ -273,10 +276,12 @@ export function tabularModel(
   fixedRows: string[] = [],
 ): TabularModel {
   const wage = wageSlipModel(slip, fixedRows);
-  const earnings: AmountRow[] = wage.earnings.map(e => ({ label: TABULAR_EARNING_LABELS[e.label] ?? e.label, amount: e.earned }));
+  const earnings: TabularEarning[] = wage.earnings.map(e => ({
+    label: TABULAR_EARNING_LABELS[e.label] ?? e.label, actual: e.actual, amount: e.earned,
+  }));
   const released = num(slip.pa_released);
   const withheld = num(slip.pa_withheld);
-  if (released) earnings.push({ label: "Performance Allowance (Released)", amount: released });
+  if (released) earnings.push({ label: "Performance Allowance (Released)", actual: null, amount: released });
   const [pf, pt, esic, lwf, ...rest] = wage.deductions;
   const deductions: AmountRow[] = [
     { label: "Professional Tax", amount: pt.amount },
@@ -290,6 +295,7 @@ export function tabularModel(
     earnings,
     deductions,
     totals: {
+      actual: wage.totals.actual,
       earnings: round2(earnings.reduce((a, r) => a + r.amount, 0)),
       deductions: round2(deductions.reduce((a, r) => a + r.amount, 0)),
       net: amountPayable(slip),

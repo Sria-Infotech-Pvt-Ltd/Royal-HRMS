@@ -1256,10 +1256,11 @@ def _tabular_model(slip) -> dict:
     Allowance released (earning) / withheld (deduction), so Net Pay is the amount paid
     (frontend: lib/payslipLayout tabularModel)."""
     wage = _wage_slip_model(slip)
-    earnings = [(_TABULAR_EARNING_LABELS.get(label, label), earned) for label, _, earned in wage['earnings']]
+    # (label, earned, actual): actual is the full-month amount; None for bonus / additions / PA released
+    earnings = [(_TABULAR_EARNING_LABELS.get(label, label), earned, actual) for label, actual, earned in wage['earnings']]
     released, withheld = _num(slip.get('pa_released')), _num(slip.get('pa_withheld'))
     if released:
-        earnings.append(('Performance Allowance (Released)', released))
+        earnings.append(('Performance Allowance (Released)', released, None))
     pf, pt, esic, lwf, *rest = wage['deductions']
     deductions = [('Professional Tax', pt[1]), ('Provident Fund', pf[1])]
     if esic[1]:
@@ -1268,8 +1269,8 @@ def _tabular_model(slip) -> dict:
     if withheld:
         deductions.append(('Performance Allowance (Withheld)', withheld))
     return {'earnings': earnings, 'deductions': deductions, 'totals': {
-        'earnings': round(sum(a for _, a in earnings), 2), 'deductions': round(sum(a for _, a in deductions), 2),
-        'net': _num(slip.get('amount_payable'))}}
+        'earnings': round(sum(e[1] for e in earnings), 2), 'deductions': round(sum(a for _, a in deductions), 2),
+        'actual': wage['totals']['actual'], 'net': _num(slip.get('amount_payable'))}}
 
 
 def _tabular_title(cycle_end: str) -> str:
@@ -1355,20 +1356,23 @@ def _tabular_story(slip, header, company):
 
     model = _tabular_model(slip)
     n = max(len(model['earnings']), len(model['deductions']))
-    grid = [[P('Earnings', 9, bold), P('Amount (Rs)', 8.5, bold, 2), P('Deductions', 9, bold), P('Amount (Rs)', 8.5, bold, 2)]]
+    grid = [[P('Earnings', 9, bold), P('Actual (Rs)', 8.5, bold, 2), P('Amount (Rs)', 8.5, bold, 2),
+             P('Deductions', 9, bold), P('Amount (Rs)', 8.5, bold, 2)]]
     for i in range(n):
         e = model['earnings'][i] if i < len(model['earnings']) else None
         d = model['deductions'][i] if i < len(model['deductions']) else None
-        grid.append([P(e[0]) if e else '', P(amt(e[1]), align=2) if e else '',
+        grid.append([P(e[0]) if e else '', P(amt(e[2]), align=2) if e and e[2] is not None else '',
+                     P(amt(e[1]), align=2) if e else '',
                      P(d[0]) if d else '', P(amt(d[1]), align=2) if d else ''])
     t = model['totals']
-    grid.append([P('Total Earnings', 9, bold), P(amt2(t['earnings']), 9, bold, 2),
+    grid.append([P('Total Earnings', 9, bold), P(amt2(t['actual']), 9, bold, 2), P(amt2(t['earnings']), 9, bold, 2),
                  P('Total Deductions', 9, bold), P(amt2(t['deductions']), 9, bold, 2)])
-    gt = Table(grid, colWidths=[W * 0.34, W * 0.16, W * 0.34, W * 0.16])
+    gt = Table(grid, colWidths=[W * 0.26, W * 0.14, W * 0.14, W * 0.32, W * 0.14])
     gt.setStyle(TableStyle([('BOX', (0, 0), (-1, -1), 0.8, LINE), ('BACKGROUND', (0, 0), (-1, 0), YELLOW),
                             ('LINEBELOW', (0, 0), (-1, 0), 0.6, LINE), ('LINEABOVE', (0, -1), (-1, -1), 0.8, LINE),
-                            ('LINEAFTER', (1, 0), (1, -1), 0.6, LINE), ('LINEAFTER', (0, 0), (0, -1), 0.3, LINE),
-                            ('LINEAFTER', (2, 0), (2, -1), 0.3, LINE), ('VALIGN', (0, 0), (-1, -1), 'MIDDLE')]))
+                            ('LINEAFTER', (2, 0), (2, -1), 0.6, LINE), ('LINEAFTER', (0, 0), (0, -1), 0.3, LINE),
+                            ('LINEAFTER', (1, 0), (1, -1), 0.3, LINE), ('LINEAFTER', (3, 0), (3, -1), 0.3, LINE),
+                            ('VALIGN', (0, 0), (-1, -1), 'MIDDLE')]))
     story.append(gt)
 
     foot = [[P('Net Pay:', 9, bold), P(amt2(t['net']), 9, bold)],
