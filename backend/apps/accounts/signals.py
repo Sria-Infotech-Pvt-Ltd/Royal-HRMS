@@ -144,3 +144,16 @@ def sign_out_deactivated_user(sender, instance, created=False, update_fields=Non
             logger.info('Signed out deactivated user %s (%s sessions)', instance.pk, revoked)
 
     transaction.on_commit(_revoke)
+
+
+@receiver(post_save, sender='accounts.Position')
+def give_new_seat_its_starter_permissions(sender, instance, created, raw=False, **kwargs):
+    """A new HR seat or team-manager seat starts with its default permissions instead of nothing (see
+    services_default_seat_permissions). Only on creation: later edits by an administrator are never undone."""
+    if not created or raw:
+        return
+    from apps.accounts.services_default_seat_permissions import apply_default_permissions
+    try:
+        apply_default_permissions(instance)
+    except Exception:  # noqa: BLE001 - creating a seat must not fail because its starter permissions could not be written
+        logger.warning('Default permissions could not be set for seat %s', instance.pk, exc_info=True)

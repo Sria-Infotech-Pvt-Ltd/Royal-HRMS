@@ -7950,3 +7950,9 @@ Still open: legal review of consent v3 wording; security sign-off for head-turn-
 - With no certificate design at all, certificates still render landscape (`effective_design` returns an unsaved built-in).
 - `frontend/tailwind.config.js` ignores `lib/i18n/messages` (another editor deleting/re-creating those files crashed globals.css in dev with ENOENT).
 - Tests: `tests_certificate_background`, `tests_letter_pdf_import`, `core/tests_names`, `tests_standardise_names`, `tests_employee_bulk_import`; machine-written translations still need native review.
+
+## Default seat permissions, HR approver move, onboarding document review (2026-12-24)
+- New HR seats and team-manager seats start with a default permission set (`apps/accounts/services_default_seat_permissions.py`, applied by a `post_save` signal on Position creation only; templates "Team Manager (default)" and "HR Operations (default)" are recorded in Settings). Never includes `SENSITIVE_PERMISSIONS` (payroll, settings, salary/ID data, exports, audit). A seat that already has any permission is never changed.
+- Backfill: `manage.py apply_default_seat_permissions` (report; `--apply` writes; holders are logged out once). Applied to hrms_dev (53 seats). Run on the server after deploy.
+- Leave / WFH / attendance-correction requests go to the employee's saved HR partner (`User.hr`), so a new HR lead sees nothing until they are that partner: `manage.py reassign_hr_partner --from <id|email> --to <id|email> [--branch NAME] [--apply]` moves employees, the branch HR (if empty or the old person) and requests still waiting. Not applied anywhere yet.
+- Onboarding approval now also needs every uploaded document reviewed (Verified or Needs correction), not just the required types (`_pending_uploaded_docs` in `views/shared.py`), so optional uploads no longer stay Pending in the employee's Documents module. Employees approved before this still show old Pending documents.
