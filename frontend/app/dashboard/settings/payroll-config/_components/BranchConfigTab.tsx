@@ -427,6 +427,7 @@ export default function BranchConfigTab() {
                       <option value="">Company setting</option>
                       <option value="standard">Standard</option>
                       <option value="wage_slip">Wage slip</option>
+                      <option value="tabular">Tabular</option>
                     </select>
                   </div>
                   <div>

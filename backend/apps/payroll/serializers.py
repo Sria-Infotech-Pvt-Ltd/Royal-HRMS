@@ -13,6 +13,7 @@ from .models import (
     PayslipQuery,
     PayrollAdjustment,
     PAYSLIP_TEMPLATE_STANDARD,
+    PAYSLIP_TEMPLATE_TABULAR,
 )
 
 MAX_FIXED_DEDUCTION_ROWS = 15
@@ -72,6 +73,8 @@ class PayrollSettingsSerializer(serializers.ModelSerializer):
             'mask_esic',
             'fixed_deduction_rows',
             'payslip_stamp_url',
+            'payslip_contact_email',
+            'payslip_contact_phone',
             'created_at',
             'updated_at',
         ]
@@ -506,6 +509,11 @@ class EmployeePayslipSerializer(serializers.ModelSerializer):
     # Wage-slip presentation settings (live — layout configuration, not payroll data).
     fixed_deduction_rows = serializers.SerializerMethodField()
     stamp_url = serializers.SerializerMethodField()
+    # Tabular layout only (None on other layouts): PAN in full, date of joining
+    # (saved at processing) and the contact line under the letterhead (live).
+    pan_number = serializers.SerializerMethodField()
+    date_of_joining = serializers.SerializerMethodField()
+    payslip_contact = serializers.SerializerMethodField()
     cycle_start = serializers.DateField(source='cycle.cycle_start', read_only=True)
     cycle_end = serializers.DateField(source='cycle.cycle_end', read_only=True)
     pay_date = serializers.DateField(source='cycle.pay_date', read_only=True)
@@ -542,6 +550,9 @@ class EmployeePayslipSerializer(serializers.ModelSerializer):
             'esic_display',
             'fixed_deduction_rows',
             'stamp_url',
+            'pan_number',
+            'date_of_joining',
+            'payslip_contact',
             'salary_structure',
             'structure_name',
             'annual_ctc',
@@ -705,6 +716,35 @@ class EmployeePayslipSerializer(serializers.ModelSerializer):
             ps = self._payroll_settings()
             root._stamp_url_cache = signed_file_url(ps.payslip_stamp) if ps else None
         return root._stamp_url_cache
+
+    def _is_tabular(self, obj):
+        return self.get_payslip_template(obj) == PAYSLIP_TEMPLATE_TABULAR
+
+    def get_pan_number(self, obj):
+        if not self._is_tabular(obj):
+            return None
+        profile = getattr(obj.employee, 'profile', None)
+        return ((getattr(profile, 'pan_number', '') if profile else '') or '').strip().upper() or None
+
+    def get_date_of_joining(self, obj):
+        if not self._is_tabular(obj):
+            return None
+        doj = obj.employee.date_of_joining
+        return self._identity(obj, 'date_of_joining', doj.isoformat() if doj else None)
+
+    def get_payslip_contact(self, obj):
+        if not self._is_tabular(obj):
+            return None
+        root = self.root
+        if not hasattr(root, '_payslip_contact_cache'):
+            from apps.accounts.models import Company
+            ps = self._payroll_settings()
+            phone = (ps.payslip_contact_phone if ps else '') or ''
+            if not phone:
+                company = Company.objects.only('official_phone').first()
+                phone = getattr(company, 'official_phone', '') or ''
+            root._payslip_contact_cache = {'email': (ps.payslip_contact_email if ps else '') or '', 'phone': phone}
+        return root._payslip_contact_cache
 
     def get_open_query_count(self, obj):
         return obj.queries.filter(status=PayslipQuery.STATUS_OPEN).count()

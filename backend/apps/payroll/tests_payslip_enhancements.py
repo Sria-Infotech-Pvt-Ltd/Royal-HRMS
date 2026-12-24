@@ -133,6 +133,74 @@ class SnapshotTests(Fixture):
         self.assertEqual(slip.template, 'wage_slip')
 
 
+class TabularLayoutTests(Fixture):
+    """Tabular layout: PAN in full and Date of Joining only on this layout, the contact
+    line from Payslip settings (phone falls back to the company phone), totals that
+    reconcile to the amount paid, and a PDF in the same layout."""
+    PAN = 'ABCDE1234F'
+
+    def setUp(self):
+        super().setUp()
+        EmployeeProfile.objects.filter(user=self.emp_a).update(pan_number=self.PAN)
+        self.emp_a.date_of_joining = datetime.date(2026, 2, 2)
+        self.emp_a.save(update_fields=['date_of_joining'])
+
+    def test_other_layouts_do_not_send_pan(self):
+        _, slip = self.processed()
+        data = self.detail(slip).data['data']
+        self.assertEqual((data['pan_number'], data['date_of_joining'], data['payslip_contact']), (None, None, None))
+        self.assertNotIn(self.PAN, json.dumps(data, default=str))
+
+    def test_pan_doj_and_contact_on_tabular(self):
+        PayrollSettings.objects.update_or_create(defaults={
+            'payslip_template': 'tabular', 'payslip_contact_email': 'payroll@example.com', 'payslip_contact_phone': ''})
+        _, slip = self.processed()
+        self.assertEqual(slip.template, 'tabular')
+        self.assertEqual(slip.identity_snapshot['date_of_joining'], '2026-02-02')
+        data = self.detail(slip).data['data']
+        self.assertEqual((data['payslip_template'], data['pan_number'], data['date_of_joining']),
+                         ('tabular', self.PAN, '2026-02-02'))
+        from apps.accounts.models import Company
+        company_phone = getattr(Company.objects.first(), 'official_phone', '') or ''
+        self.assertEqual(data['payslip_contact'], {'email': 'payroll@example.com', 'phone': company_phone})
+        PayrollSettings.objects.update(payslip_contact_phone='+91 90000 00000')
+        self.assertEqual(self.detail(slip).data['data']['payslip_contact']['phone'], '+91 90000 00000')
+        # The employee sees the same on their own payslip once it is sent.
+        EmployeePayslip.objects.filter(pk=slip.pk).update(status=EmployeePayslip.STATUS_SENT)
+        own = self.detail(slip, self.client_for(self.emp_a)).data['data']
+        self.assertEqual(own['pan_number'], self.PAN)
+
+    def test_tabular_totals_reconcile_with_pa_and_pdf_builds(self):
+        from apps.payroll.serializers import EmployeePayslipSerializer
+        from apps.payroll.views.ecr import _tabular_model, build_payslip_pdf
+        PayrollSettings.objects.update_or_create(defaults={'payslip_template': 'tabular'})
+        _, slip = self.processed()
+        model = _tabular_model(EmployeePayslipSerializer(slip).data)
+        t = model['totals']
+        self.assertEqual(t['net'], float(slip.net_pay))
+        self.assertAlmostEqual(t['earnings'] - t['deductions'], t['net'], places=2)
+        self.assertEqual([d[0] for d in model['deductions']][:2], ['Professional Tax', 'Provident Fund'])
+
+        # Performance Allowance withheld: shown as a deduction, Net Pay = the amount paid.
+        EmployeePayslip.objects.filter(pk=slip.pk).update(pa_withheld=D('1000'), final_payable=slip.net_pay - D('1000'))
+        slip.refresh_from_db()
+        model = _tabular_model(EmployeePayslipSerializer(slip).data)
+        t = model['totals']
+        self.assertEqual(model['deductions'][-1], ('Performance Allowance (Withheld)', 1000.0))
+        self.assertEqual(t['net'], float(slip.net_pay - D('1000')))
+        self.assertAlmostEqual(t['earnings'] - t['deductions'], t['net'], places=2)
+        self.assertTrue(build_payslip_pdf(slip).startswith(b'%PDF'))
+
+    def test_contact_settings_saved_and_validated(self):
+        url = reverse('payroll-settings')
+        resp = self.api.put(url, {'payslip_template': 'tabular', 'payslip_contact_email': 'hr@example.com',
+                                  'payslip_contact_phone': '+91 63500 00000'}, format='json')
+        self.assertEqual(resp.status_code, 200, resp.data)
+        self.assertEqual((resp.data['data']['payslip_contact_email'], resp.data['data']['payslip_contact_phone']),
+                         ('hr@example.com', '+91 63500 00000'))
+        self.assertEqual(self.api.put(url, {'payslip_contact_email': 'not-an-email'}, format='json').status_code, 400)
+
+
 class EmployeeVisibilityTests(Fixture):
     def test_drafts_hidden_from_employee(self):
         _, slip = self.processed()                               # processing leaves drafts

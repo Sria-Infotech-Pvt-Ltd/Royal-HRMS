@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
-  additionsOutsideGross, adjustmentRows, amountPayable, componentRows, earnedRows, monthDays, paidDays, paLines, splitLop, wageSlipModel,
-  wageSlipPeriodLabel, type PayslipAmounts, type PayslipDayBreakdown,
+  additionsOutsideGross, adjustmentRows, amountPayable, componentRows, earnedRows, monthDays, paidDays, paLines, splitLop, tabularModel,
+  tabularTitle, wageSlipModel, wageSlipPeriodLabel, type PayslipAmounts, type PayslipDayBreakdown,
 } from "./payslipLayout";
 
 const base: PayslipAmounts = {
@@ -150,5 +150,29 @@ describe("component-wise earned salary", () => {
     expect(paLines({ net_pay: "17034.00", pa_withheld: "0.00", pa_released: "1000.00", amount_payable: "18034.00" }))
       .toEqual([["Add: Performance Allowance released", 1000], ["FINAL PAYABLE", 18034]]);
     expect(paLines({ net_pay: "26150.00", pa_withheld: null, pa_released: null })).toEqual([]);   // nothing held: Net Pay is paid
+  });
+});
+
+describe("tabularModel", () => {
+  it("earned amounts and deductions reconcile to the net pay; PT first, ESIC only when deducted", () => {
+    const m = tabularModel(base);
+    expect(m.earnings.map(e => e.label)).toEqual(["Basic", "House Rent Allowance", "Special Allowance"]);
+    expect(m.deductions.map(d => d.label)).toEqual(["Professional Tax", "Provident Fund", "LWF"]);
+    expect(m.totals.net).toBe(31643.85);
+    expect(m.totals.earnings - m.totals.deductions).toBeCloseTo(m.totals.net, 0);
+  });
+  it("Performance Allowance withheld is a deduction and Net Pay is the amount paid", () => {
+    const m = tabularModel({ ...base, pa_withheld: "1000.00", final_payable: "30643.85" });
+    expect(m.deductions.at(-1)).toEqual({ label: "Performance Allowance (Withheld)", amount: 1000 });
+    expect(m.totals.net).toBe(30643.85);
+    expect(m.totals.earnings - m.totals.deductions).toBeCloseTo(m.totals.net, 0);
+  });
+  it("Performance Allowance released is an earning", () => {
+    const m = tabularModel({ ...base, pa_released: "500.00", final_payable: "32143.85" });
+    expect(m.earnings.at(-1)).toEqual({ label: "Performance Allowance (Released)", amount: 500 });
+    expect(m.totals.earnings - m.totals.deductions).toBeCloseTo(m.totals.net, 0);
+  });
+  it("title uses the cycle's end month", () => {
+    expect(tabularTitle("2026-11-30")).toBe("Payslip For the Month of Nov - 2026");
   });
 });

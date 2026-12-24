@@ -1,6 +1,6 @@
 import type { PayslipDayBreakdown } from "@/lib/payslipLayout";
 
-export type PayslipTemplate = "standard" | "wage_slip";
+export type PayslipTemplate = "standard" | "wage_slip" | "tabular";
 /** Divisor of the per-day salary for LOP (Payroll Config → Branch Config). */
 export type SalaryDaysBasis = "working_days" | "calendar_days" | "fixed_30" | "scheduled_days";
 export const SALARY_DAYS_BASIS_LABELS: Record<SalaryDaysBasis, string> = {
@@ -116,6 +116,9 @@ export interface PayrollSettings {
   mask_esic: boolean;
   fixed_deduction_rows: string[];
   payslip_stamp_url: string | null;
+  /** Contact line under the Tabular payslip letterhead; a blank phone uses the company phone. */
+  payslip_contact_email?: string;
+  payslip_contact_phone?: string;
   created_at: string;
   updated_at: string;
 }
@@ -474,6 +477,10 @@ export interface EmployeePayslip {
   esic_display: string | null;
   fixed_deduction_rows: string[];
   stamp_url: string | null;
+  /** Tabular layout only (null otherwise): PAN, date of joining and the contact line. */
+  pan_number?: string | null;
+  date_of_joining?: string | null;
+  payslip_contact?: { email: string; phone: string } | null;
   salary_structure: string | null;
   structure_name: string | null;
   annual_ctc: string;

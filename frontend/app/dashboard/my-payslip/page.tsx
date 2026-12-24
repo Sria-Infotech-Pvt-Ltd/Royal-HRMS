@@ -9,6 +9,7 @@ import Modal from "@/components/Modal";
 import PayslipDocument, { fmtDate, fmtMonth, type PayslipCompany } from "@/components/payroll/PayslipDocument";
 import PayslipPrintCopy from "@/components/payroll/PayslipPrint";
 import WageSlipDocument from "@/components/payroll/WageSlipDocument";
+import TabularPayslipDocument from "@/components/payroll/TabularPayslipDocument";
 import { acknowledgementLabel, queryWindowHours, type PayslipAdjustmentItem, type PayslipCompanyHeader, type PayslipTemplate } from "@/types/payroll";
 import {
   QUERY_MAX_LENGTH, QUERY_STATUS_LABEL, canRaiseQuery, queriesFor, validateQueryText, type PayslipQueryRow,
@@ -56,6 +57,10 @@ interface ApiPayslip {
   esic_display: string | null;
   fixed_deduction_rows: string[];
   stamp_url: string | null;
+  /** Tabular layout only. */
+  pan_number?: string | null;
+  date_of_joining?: string | null;
+  payslip_contact?: { email: string; phone: string } | null;
   total_deductions: string;
   net_pay: string;
   status: string;
@@ -236,6 +241,8 @@ export default function MyPayslipPage() {
   const header = slip && company && slip.company_header ? { ...company, ...slip.company_header } : company;
   const doc = slip && (slip.payslip_template === "wage_slip" ? (
     <WageSlipDocument slip={slip} company={company} />
+  ) : slip.payslip_template === "tabular" ? (
+    <TabularPayslipDocument slip={slip} company={company} />
   ) : (
     <PayslipDocument
       slip={slip}

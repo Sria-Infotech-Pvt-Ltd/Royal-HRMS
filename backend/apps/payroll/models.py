@@ -9,9 +9,11 @@ from core.storage import AuthenticatedRawMediaCloudinaryStorage, payslip_upload_
 # Payslip layouts (frontend renders each from the same stored payslip data).
 PAYSLIP_TEMPLATE_STANDARD = 'standard'
 PAYSLIP_TEMPLATE_WAGE_SLIP = 'wage_slip'
+PAYSLIP_TEMPLATE_TABULAR = 'tabular'
 PAYSLIP_TEMPLATE_CHOICES = [
     (PAYSLIP_TEMPLATE_STANDARD, 'Standard'),
     (PAYSLIP_TEMPLATE_WAGE_SLIP, 'Wage slip (salary head / actual / earning / deduction)'),
+    (PAYSLIP_TEMPLATE_TABULAR, 'Tabular (employee details, earnings | deductions table)'),
 ]
 
 
@@ -126,6 +128,11 @@ class PayrollSettings(models.Model):
     # Deduction rows the wage slip always shows (as 0 when unused), e.g.
     # ["Food", "Shoes", "Accommodation"] — labels only.
     fixed_deduction_rows = models.JSONField(default=list, blank=True)
+    # Contact line printed (centred) under the letterhead of the Tabular payslip.
+    # Read live, so a change shows on every payslip from then on. A blank phone
+    # falls back to the company's official phone.
+    payslip_contact_email = models.EmailField(blank=True, default='')
+    payslip_contact_phone = models.CharField(max_length=30, blank=True, default='')
 
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)

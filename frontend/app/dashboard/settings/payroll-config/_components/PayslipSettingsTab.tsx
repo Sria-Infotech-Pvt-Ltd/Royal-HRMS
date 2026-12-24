@@ -16,6 +16,7 @@ type Display = "hidden" | "masked" | "full";
 const LAYOUTS: { value: PayslipTemplate; label: string; description: string }[] = [
   { value: "standard", label: "Standard", description: "Earnings and deductions in two columns with a net-pay banner." },
   { value: "wage_slip", label: "Wage slip", description: "Salary head / actual / earning / deduction grid with signatures and stamp." },
+  { value: "tabular", label: "Tabular", description: "Employee details table, Earnings | Deductions table, Net Pay and Mode of Payment." },
 ];
 
 function displayOf(show: boolean, mask: boolean): Display {
@@ -31,6 +32,8 @@ export default function PayslipSettingsTab({ settings, onSaved }: { settings: Pa
   const [uan, setUan] = useState<Display>(displayOf(settings.show_uan, settings.mask_uan));
   const [esic, setEsic] = useState<Display>(displayOf(settings.show_esic, settings.mask_esic));
   const [rows, setRows] = useState((settings.fixed_deduction_rows ?? []).join("\n"));
+  const [contactEmail, setContactEmail] = useState(settings.payslip_contact_email ?? "");
+  const [contactPhone, setContactPhone] = useState(settings.payslip_contact_phone ?? "");
   const [saving, setSaving] = useState(false);
   const [stampBusy, setStampBusy] = useState(false);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
@@ -45,6 +48,8 @@ export default function PayslipSettingsTab({ settings, onSaved }: { settings: Pa
         show_uan: uan !== "hidden", mask_uan: uan !== "full",
         show_esic: esic !== "hidden", mask_esic: esic !== "full",
         fixed_deduction_rows: rows.split("\n").map(r => r.trim()).filter(Boolean),
+        payslip_contact_email: contactEmail.trim(),
+        payslip_contact_phone: contactPhone.trim(),
       });
       setMsg({ ok: true, text: "Payslip settings saved. They apply to payroll processed from now on." });
       onSaved();
@@ -125,6 +130,26 @@ export default function PayslipSettingsTab({ settings, onSaved }: { settings: Pa
                 </select>
               </div>
             ))}
+        </div>
+
+        <div>
+          <div className="field-label mb-1">Contact on payslip (Tabular layout)</div>
+          <div className="text-[11px] mb-2" style={{ color: "var(--outline)" }}>
+            Printed in the centre under the company address. A change shows on screen straight away and in payslip PDFs
+            created from then on (PDFs already created keep the earlier details). Leave the number blank to use the company phone.
+          </div>
+          <div className="grid gap-4" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(240px, 1fr))" }}>
+            <div>
+              <label className="field-label">Email</label>
+              <input className="field-input" type="email" maxLength={254} placeholder="e.g. payroll@company.com"
+                value={contactEmail} onChange={e => setContactEmail(e.target.value)} />
+            </div>
+            <div>
+              <label className="field-label">Contact number</label>
+              <input className="field-input" maxLength={30} placeholder="e.g. +91 90000 00000"
+                value={contactPhone} onChange={e => setContactPhone(e.target.value)} />
+            </div>
+          </div>
         </div>
 
         {template === "wage_slip" && (

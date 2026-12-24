@@ -255,3 +255,52 @@ export function wageSlipPeriodLabel(cycleStart: string, cycleEnd: string): strin
   const fmt = (y: number, m: number, d: number) => `${d} ${MONTHS[m - 1]}-${String(y).slice(-2)}`;
   return `WAGES SLIP FOR THE PERIOD ${fmt(sy, sm, sd)} TO ${fmt(ey, em, ed)}`;
 }
+
+export interface TabularModel {
+  earnings: AmountRow[];
+  deductions: AmountRow[];
+  totals: { earnings: number; deductions: number; net: number };
+}
+
+const TABULAR_EARNING_LABELS: Record<string, string> = { HRA: "House Rent Allowance" };
+
+/** Tabular layout (server: ecr._tabular_model): the wage slip's earned amounts and
+ *  deductions, plus Performance Allowance released (earning) / withheld (deduction),
+ *  so Net Pay is the amount paid. */
+export function tabularModel(
+  slip: PayslipAmounts & { final_payable?: string | null; amount_payable?: string;
+                           pa_withheld?: string | null; pa_released?: string | null },
+  fixedRows: string[] = [],
+): TabularModel {
+  const wage = wageSlipModel(slip, fixedRows);
+  const earnings: AmountRow[] = wage.earnings.map(e => ({ label: TABULAR_EARNING_LABELS[e.label] ?? e.label, amount: e.earned }));
+  const released = num(slip.pa_released);
+  const withheld = num(slip.pa_withheld);
+  if (released) earnings.push({ label: "Performance Allowance (Released)", amount: released });
+  const [pf, pt, esic, lwf, ...rest] = wage.deductions;
+  const deductions: AmountRow[] = [
+    { label: "Professional Tax", amount: pt.amount },
+    { label: "Provident Fund", amount: pf.amount },
+    ...(esic.amount ? [{ label: "ESIC", amount: esic.amount }] : []),
+    { label: "LWF", amount: lwf.amount },
+    ...rest,
+  ];
+  if (withheld) deductions.push({ label: "Performance Allowance (Withheld)", amount: withheld });
+  return {
+    earnings,
+    deductions,
+    totals: {
+      earnings: round2(earnings.reduce((a, r) => a + r.amount, 0)),
+      deductions: round2(deductions.reduce((a, r) => a + r.amount, 0)),
+      net: amountPayable(slip),
+    },
+  };
+}
+
+const MONTHS_TITLE = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+
+/** "Payslip For the Month of Nov - 2026" — the salary month is the cycle's end month. */
+export function tabularTitle(cycleEnd: string): string {
+  const [y, m] = cycleEnd.split("-").map(Number);
+  return `Payslip For the Month of ${MONTHS_TITLE[m - 1]} - ${y}`;
+}

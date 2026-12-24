@@ -13,6 +13,7 @@ import { downloadPayslipPdf } from "@/lib/downloadFile";
 import { useToast } from "@/components/ToastProvider";
 import PayslipDocument, { fmtDate, type PayslipCompany } from "@/components/payroll/PayslipDocument";
 import WageSlipDocument from "@/components/payroll/WageSlipDocument";
+import TabularPayslipDocument from "@/components/payroll/TabularPayslipDocument";
 import PrintCopy from "@/components/payroll/PayslipPrint";
 import { acknowledgementLabel, type EmployeePayslip } from "@/types/payroll";
 
@@ -51,6 +52,8 @@ export default function PayslipViewPage({ params }: { params: Promise<{ id: stri
   const header = company && slip.company_header ? { ...company, ...slip.company_header } : company;
   const doc = slip.payslip_template === "wage_slip" ? (
     <WageSlipDocument slip={slip} company={company} />
+  ) : slip.payslip_template === "tabular" ? (
+    <TabularPayslipDocument slip={slip} company={company} />
   ) : (
     <PayslipDocument
       slip={slip}

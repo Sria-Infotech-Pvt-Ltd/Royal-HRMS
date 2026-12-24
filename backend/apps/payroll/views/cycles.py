@@ -1327,6 +1327,7 @@ def _payslip_copies(employee, branch_config, adjustments, company_header, compan
             'department': employee.department,
             'designation': employee.designation,
             'branch': employee.branch,
+            'date_of_joining': employee.date_of_joining.isoformat() if employee.date_of_joining else None,
             'principal_employer_name': branch_config.principal_employer_name if branch_config is not None else '',
             'company': company_header,
         },
