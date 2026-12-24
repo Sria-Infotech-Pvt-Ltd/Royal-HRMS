@@ -1303,10 +1303,14 @@ def _tabular_story(slip, header, company):
     story = []
     address = ', '.join(x for x in [header.get('address'), header.get('city'), header.get('state'),
                                     header.get('pin_code')] if x)
-    logo = _image(_file_bytes(getattr(company, 'logo', None)), 48 * mm, 34 * mm) if company else None
-    # logo | name | empty column of the logo's width, so the name is centred on the page
-    top = Table([[logo or '', P(header.get('company_name') or '—', 13, bold, 1), '']],
-                colWidths=[W * 0.28, W * 0.44, W * 0.28])
+    logo = _image(_file_bytes(getattr(company, 'logo', None)), 34 * mm, 34 * mm) if company else None
+    # logo | name | empty column of the logo's width, so the name is centred on the page;
+    # the name's size is reduced (13pt down to 9pt) to keep it on one line where it can.
+    from reportlab.pdfbase.pdfmetrics import stringWidth
+    name = header.get('company_name') or '—'
+    name_w = W - 2 * 36 * mm - 16          # less the cell's left/right padding (6pt each)
+    name_size = max(9.0, min(13.0, 13.0 * name_w / max(stringWidth(name, bold, 13), 1)))
+    top = Table([[logo or '', P(name, name_size, bold, 1), '']], colWidths=[36 * mm, W - 72 * mm, 36 * mm])
     top.setStyle(TableStyle([('VALIGN', (0, 0), (-1, -1), 'MIDDLE')]))
     head = [[top]]
     if address:

@@ -152,9 +152,9 @@ export default function TabularPayslipDocument({ slip, company }: {
         .tp-doc { background: #fff; color: #111; width: 100%; max-width: 820px; margin-inline: auto;
           border: 1px solid #555; font-size: 12.5px; }
         .tp-head { padding: 10px 12px 6px; }
-        .tp-brand { display: grid; grid-template-columns: 190px 1fr 190px; align-items: center; gap: 8px; }
-        .tp-logo { display: block; max-height: 120px; max-width: 190px; object-fit: contain; }
-        .tp-company { text-align: center; font-size: 18px; font-weight: 700; }
+        .tp-brand { display: grid; grid-template-columns: 130px 1fr 130px; align-items: center; gap: 8px; }
+        .tp-logo { display: block; max-height: 120px; max-width: 130px; object-fit: contain; }
+        .tp-company { text-align: center; font-size: 16px; font-weight: 700; letter-spacing: .2px; }
         .tp-center { text-align: center; margin-top: 6px; }
         .tp-contact { display: flex; justify-content: center; flex-wrap: wrap; gap: 6px 28px; font-weight: 700; }
         .tp-title { background: #ffc000; text-align: center; font-weight: 700; padding: 4px; border-top: 1px solid #555;
