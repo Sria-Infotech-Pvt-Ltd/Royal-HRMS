@@ -8,11 +8,12 @@ import Modal from "@/components/Modal";
 import ToggleSwitch from "@/components/ToggleSwitch";
 import { useToast } from "@/components/ToastProvider";
 import { useAnyPermission } from "@/hooks/usePermission";
+import { useCurrentUser } from "@/hooks/useCurrentUser";
 import { useFetch } from "@/hooks/useFetch";
 import { API } from "@/lib/api/endpoints";
 import clientApi from "@/lib/clientApi";
 import {
-  PROJECT_STATUS_LABEL, SUFFIX_OPTIONS, apiError, codePrefix, fmtDate, manualCodeError, projectBadge, todayIso,
+  PROJECT_STATUS_LABEL, SUFFIX_OPTIONS, apiError, canEditProjectSettings, canEditProjects, codePrefix, fmtDate, manualCodeError, projectBadge, todayIso,
   type Assignable, type Member, type Page, type Project, type ProjectSettings, type ProjectStatus,
 } from "@/lib/projects";
 import { Field, Pager, Table, Td, TimesheetList, rowStyle } from "./_components/ProjectUI";
@@ -20,8 +21,10 @@ import { Field, Pager, Table, Td, TimesheetList, rowStyle } from "./_components/
 type Tab = "projects" | "timesheets" | "approvals" | "settings";
 
 export default function ProjectsPage() {
-  const canManage = useAnyPermission("projects.manage", "settings.edit");
-  const canSettings = useAnyPermission("projects.manage_settings", "settings.edit");
+  // Create / edit / Active switch / delete: company-wide roles only (Branch Admins get a 403 from the server).
+  const user = useCurrentUser();
+  const canManage = canEditProjects(user);
+  const canSettings = canEditProjectSettings(user);
   const canTimesheets = useAnyPermission("projects.view", "timesheets.approve", "settings.edit");
   const canApprove = useAnyPermission("timesheets.approve", "settings.edit");
   const [tab, setTab] = useState<Tab>("projects");

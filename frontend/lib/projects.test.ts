@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { moduleForPath } from "./modules";
 import { buildNav, isSection, type NavItem } from "./navConfig";
-import { codePrefix, fmtMinutes, manualCodeError, parseHours, previewAttendance, type AttendanceCheck } from "./projects";
+import { canEditProjectSettings, canEditProjects, codePrefix, fmtMinutes, manualCodeError, parseHours, previewAttendance, type AttendanceCheck } from "./projects";
 
 const ids = (perms: string[], modules?: string[]) =>
   buildNav(perms, modules).filter(e => !isSection(e)).map(e => (e as NavItem).id);
@@ -81,5 +81,42 @@ describe("attendance cross-check preview (mirrors the backend)", () => {
     expect(previewAttendance(att({ status: "unverifiable" }), "working", 480).needsJustification).toBe(false);
     expect(previewAttendance(att({ status: "not_expected", minutes: null }), "holiday", 120).needsJustification).toBe(false);
     expect(previewAttendance(null, "working", 480).needsJustification).toBe(false);
+  });
+});
+
+describe("canEditProjects (create / edit / Active switch / delete)", () => {
+  const u = (permissions: string[], extra: { is_superuser?: boolean; can_manage_branch?: boolean } = {}) =>
+    ({ permissions, is_superuser: false, can_manage_branch: false, ...extra });
+
+  it("allows the System Admin and company-wide project managers", () => {
+    expect(canEditProjects(u([], { is_superuser: true }))).toBe(true);
+    expect(canEditProjects(u(["settings.edit"]))).toBe(true);
+    expect(canEditProjects(u(["projects.manage"]))).toBe(true);
+  });
+
+  it("never allows a Branch Admin, whatever the role holds (the server answers 403)", () => {
+    const all = ["projects.view", "projects.manage", "projects.assign", "timesheets.approve", "settings.edit"];
+    expect(canEditProjects(u(all, { can_manage_branch: true }))).toBe(false);
+  });
+
+  it("does not allow view/assign/approve-only roles or a signed-out user", () => {
+    expect(canEditProjects(u(["projects.view", "projects.assign", "timesheets.approve"]))).toBe(false);
+    expect(canEditProjects(null)).toBe(false);
+  });
+});
+
+describe("canEditProjectSettings (Projects Settings tab)", () => {
+  const u = (permissions: string[], extra: { is_superuser?: boolean; can_manage_branch?: boolean } = {}) =>
+    ({ permissions, is_superuser: false, can_manage_branch: false, ...extra });
+
+  it("shows it to the System Admin and company-wide settings roles", () => {
+    expect(canEditProjectSettings(u([], { is_superuser: true }))).toBe(true);
+    expect(canEditProjectSettings(u(["projects.manage_settings"]))).toBe(true);
+    expect(canEditProjectSettings(u(["settings.edit"]))).toBe(true);
+  });
+
+  it("hides it from a Branch Admin and from roles without the permission", () => {
+    expect(canEditProjectSettings(u(["projects.manage_settings", "settings.edit"], { can_manage_branch: true }))).toBe(false);
+    expect(canEditProjectSettings(u(["projects.manage", "projects.assign"]))).toBe(false);
   });
 });

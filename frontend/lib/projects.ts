@@ -29,6 +29,25 @@ export interface ProjectSettings {
   updated_at: string | null; updated_by: Person | null;
 }
 
+type ProjectsUser = { is_superuser?: boolean; can_manage_branch?: boolean; permissions?: string[] } | null;
+// Mirrors the backend's _company_wide: projects are company-wide, so a branch-limited role
+// (Branch Admin: can_manage_branch) never may, whatever it holds.
+function companyWide(user: ProjectsUser, perm: string): boolean {
+  if (!user) return false;
+  if (user.is_superuser) return true;
+  if (user.can_manage_branch) return false;
+  return (user.permissions ?? []).some(p => p === perm || p === "settings.edit");
+}
+/** Create, edit, activate/deactivate or delete projects (backend can_manage_projects).
+ *  Assigning employees and approving timesheets are separate checks. */
+export function canEditProjects(user: ProjectsUser): boolean {
+  return companyWide(user, "projects.manage");
+}
+/** The Projects Settings tab — mirrors the backend's can_manage_settings (company-wide roles only). */
+export function canEditProjectSettings(user: ProjectsUser): boolean {
+  return companyWide(user, "projects.manage_settings");
+}
+
 export type TimesheetStatus = "draft" | "submitted" | "approved" | "rejected" | "returned";
 export type AttendanceStatus = "verified" | "missing" | "incomplete" | "pending_correction" | "invalid_punch"
   | "unverifiable" | "not_expected" | "not_tracked";
