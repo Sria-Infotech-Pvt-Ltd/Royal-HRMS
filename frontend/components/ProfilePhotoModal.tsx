@@ -10,11 +10,12 @@ import { createPortal } from "react-dom";
 import { useProfilePhotoCapture } from "@/hooks/useProfilePhotoCapture";
 import { useProfilePhotoUpload } from "@/hooks/useProfilePhotoUpload";
 import FaceStatusPanel from "@/components/FaceStatusPanel";
+import { PHOTO_MAX_BYTES, PHOTO_MIN_BYTES, shrinkPhotoFile } from "@/lib/photoFit";
 
 const ACCEPTED_TYPES = ["image/jpeg", "image/png"];
 const ACCEPT_ATTR     = ".jpg,.jpeg,.png,image/jpeg,image/png";
-const MIN_SIZE        = 100 * 1024; // 100 KB
-const MAX_SIZE        = 200 * 1024; // 200 KB
+const MIN_SIZE        = PHOTO_MIN_BYTES; // 100 KB
+const MAX_SIZE        = PHOTO_MAX_BYTES; // 1 MB — larger photos are shrunk automatically
 
 interface ProfilePhotoModalProps {
   onClose:    () => void;
@@ -31,6 +32,7 @@ export default function ProfilePhotoModal({ onClose, onUploaded, hasExistingPhot
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [previewUrl, setPreviewUrl]     = useState<string | null>(null);
   const [validationError, setValidationError] = useState<string | null>(null);
+  const [shrinking, setShrinking] = useState(false);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   const { upload, remove, uploading, error: uploadError } = useProfilePhotoUpload();
@@ -74,7 +76,7 @@ export default function ProfilePhotoModal({ onClose, onUploaded, hasExistingPhot
     void startCamera();
   }
 
-  function handleFileChange(e: React.ChangeEvent<HTMLInputElement>) {
+  async function handleFileChange(e: React.ChangeEvent<HTMLInputElement>) {
     const files = e.target.files;
     e.target.value = ""; // always reset so choosing the same file twice still fires onChange
     if (!files || files.length === 0) return;
@@ -89,10 +91,27 @@ export default function ProfilePhotoModal({ onClose, onUploaded, hasExistingPhot
       setValidationError("Only JPG, JPEG, and PNG files are allowed.");
       return;
     }
-    if (file.size < MIN_SIZE || file.size > MAX_SIZE) {
+    if (file.size < MIN_SIZE) {
       setValidationError(
-        `Image must be between 100 KB and 200 KB (selected file is ${Math.round(file.size / 1024)} KB).`
+        `Image is too small (${Math.round(file.size / 1024)} KB). Please choose a photo of at least 100 KB.`
       );
+      return;
+    }
+    if (file.size > MAX_SIZE) {
+      // Phone photos are usually several MB: shrink to fit instead of rejecting.
+      setShrinking(true);
+      try {
+        const smaller = await shrinkPhotoFile(file);
+        if (!smaller) {
+          setValidationError("This photo could not be resized to 1 MB or less. Please choose another photo.");
+          return;
+        }
+        applySelection(smaller);
+      } catch {
+        setValidationError("This photo could not be read. Please choose another JPG or PNG photo.");
+      } finally {
+        setShrinking(false);
+      }
       return;
     }
     applySelection(file);
@@ -158,7 +177,7 @@ export default function ProfilePhotoModal({ onClose, onUploaded, hasExistingPhot
               <FaceStatusPanel
                 icon="ti-user-circle" iconColor="var(--primary)" iconBg="rgba(30,78,140,0.08)"
                 title="Add a profile photo"
-                message="JPG, JPEG, or PNG, between 100 KB and 200 KB. Choose one photo, or capture a new one with your camera."
+                message="JPG, JPEG, or PNG, from 100 KB up to 1 MB (larger photos are resized automatically). Choose one photo, or capture a new one with your camera."
                 action={{ label: "Capture Photo", onClick: handleChooseCamera }}
                 secondaryAction={{ label: "Upload from Device", onClick: handleChooseDevice }}
               />
@@ -212,7 +231,8 @@ export default function ProfilePhotoModal({ onClose, onUploaded, hasExistingPhot
                 <video ref={videoRef} muted playsInline className="w-full h-full object-cover" style={{ transform: "scaleX(-1)" }} />
               </div>
               <canvas ref={canvasRef} className="hidden" />
-              <button className="btn btn-primary btn-sm mt-4" suppressHydrationWarning onClick={capture}>
+              {cameraError && <p className="text-sm mt-3" style={{ color: "var(--error)" }}>{cameraError}</p>}
+              <button className="btn btn-primary btn-sm mt-4" suppressHydrationWarning onClick={() => void capture()}>
                 <i className="ti ti-camera" /> Capture
               </button>
             </div>
@@ -241,6 +261,13 @@ export default function ProfilePhotoModal({ onClose, onUploaded, hasExistingPhot
                 </button>
               </div>
             </div>
+          )}
+
+          {mode === "device" && shrinking && (
+            <FaceStatusPanel
+              icon="ti-photo" iconColor="var(--primary)" iconBg="rgba(30,78,140,0.08)" spinning
+              title="Resizing your photo" message="Large photos are made smaller to fit 1 MB."
+            />
           )}
 
           {mode === "device" && !previewUrl && validationError && (

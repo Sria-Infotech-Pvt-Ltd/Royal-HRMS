@@ -6,6 +6,7 @@
 // the current video frame to a canvas and hands back a JPEG Blob. The camera
 // lifecycle (open/close) mirrors useFaceLivenessCapture's pattern.
 import { useCallback, useEffect, useRef, useState, type RefObject } from "react";
+import { canvasEncoder, fitPhoto } from "@/lib/photoFit";
 
 export type PhotoCapturePhase =
   | "idle"
@@ -30,8 +31,6 @@ interface UseProfilePhotoCapture {
   stop:         () => void;
 }
 
-const JPEG_QUALITY = 0.85;
-
 export function useProfilePhotoCapture(
   { onCaptured }: UseProfilePhotoCaptureOptions,
 ): UseProfilePhotoCapture {
@@ -51,6 +50,16 @@ export function useProfilePhotoCapture(
   }, []);
 
   useEffect(() => () => stopCamera(), [stopCamera]); // always release the camera on unmount
+
+  // The <video> is only rendered once the phase is "live", so attach the stream then
+  // (attaching inside start() found no element and left the preview black).
+  useEffect(() => {
+    const video = videoRef.current;
+    const stream = streamRef.current;
+    if (phase !== "live" || !video || !stream || video.srcObject === stream) return;
+    video.srcObject = stream;
+    video.play().catch(() => { /* autoplay of a muted inline video is allowed; ignore a racing pause */ });
+  }, [phase]);
 
   const start = useCallback(async () => {
     setErrorMessage(null);
@@ -74,25 +83,32 @@ export function useProfilePhotoCapture(
     }
   }, []);
 
-  const capture = useCallback(() => {
-    const video  = videoRef.current;
-    const canvas = canvasRef.current;
-    if (!video || !canvas) return;
-    canvas.width  = video.videoWidth;
-    canvas.height = video.videoHeight;
-    const ctx = canvas.getContext("2d");
-    if (!ctx) return;
-    ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
-    canvas.toBlob(blob => {
-      if (!blob) {
-        setErrorMessage("Could not capture the photo. Please try again.");
-        setPhase("error");
-        return;
-      }
+  // Snapshot the centre square of the current frame, sized to the accepted 100 KB – 1 MB range.
+  const capturing = useRef(false);
+  const capture = useCallback(async () => {
+    const video = videoRef.current;
+    if (capturing.current) return;              // a second click while sizing the photo
+    if (!video || !video.videoWidth || !video.videoHeight) {
+      setErrorMessage("The camera is not ready yet. Wait for your picture to appear, then capture.");
+      return;
+    }
+    setErrorMessage(null);
+    capturing.current = true;
+    let blob: Blob | null;
+    try {
+      blob = await fitPhoto(canvasEncoder(video, video.videoWidth, video.videoHeight, { square: true }));
+    } finally {
+      capturing.current = false;
+    }
+    if (!blob) {
+      setErrorMessage("Could not capture the photo. Please try again or upload one from your device.");
+      setPhase("error");
       stopCamera();
-      setPhase("idle");
-      onCapturedRef.current(blob);
-    }, "image/jpeg", JPEG_QUALITY);
+      return;
+    }
+    stopCamera();
+    setPhase("idle");
+    onCapturedRef.current(blob);
   }, [stopCamera]);
 
   const stop = useCallback(() => {

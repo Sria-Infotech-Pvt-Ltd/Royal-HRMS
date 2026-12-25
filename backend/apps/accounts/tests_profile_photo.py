@@ -54,6 +54,13 @@ def _make_image_upload(size_bytes: int, image_format: str = 'PNG', filename: str
 class ProfilePhotoUploadTests(TestCase):
     def setUp(self):
         cache.clear()
+        # Keep uploads in memory — the real storage is Cloudinary, which needs credentials.
+        from unittest import mock
+        from django.core.files.storage import InMemoryStorage
+        from apps.accounts.models import User
+        patcher = mock.patch.object(User._meta.get_field('profile_photo'), 'storage', InMemoryStorage(base_url='/media/'))
+        patcher.start()
+        self.addCleanup(patcher.stop)
         self.client = APIClient()
         self.user   = make_user('photo-employee@test.com', role=make_role('employee_photo'))
         _login(self.client, 'photo-employee@test.com')
@@ -74,10 +81,16 @@ class ProfilePhotoUploadTests(TestCase):
         self.assertIn('too small', resp.data['message'].lower())
 
     def test_upload_above_maximum_size_is_rejected(self):
-        photo = _make_image_upload(250 * 1024)
+        photo = _make_image_upload(1024 * 1024 + 1)
         resp  = self.client.post(reverse('my-profile-photo'), {'photo': photo}, format='multipart')
         self.assertEqual(resp.status_code, 422, resp.data)
         self.assertIn('too large', resp.data['message'].lower())
+
+    def test_upload_up_to_one_megabyte_succeeds(self):
+        for size in (500 * 1024, 1024 * 1024):
+            photo = _make_image_upload(size)
+            resp  = self.client.post(reverse('my-profile-photo'), {'photo': photo}, format='multipart')
+            self.assertEqual(resp.status_code, 200, (size, resp.data))
 
     def test_disallowed_format_is_rejected(self):
         photo = _make_image_upload(150 * 1024, image_format='GIF', filename='photo.gif')

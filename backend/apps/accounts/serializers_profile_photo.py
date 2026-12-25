@@ -31,7 +31,7 @@ class ProfilePhotoUploadSerializer(serializers.Serializer):
             )
         if value.size > User.PROFILE_PHOTO_MAX_SIZE:
             raise serializers.ValidationError(
-                f'Image is too large ({value.size / 1024:.0f} KB). Maximum size is 200 KB.'
+                f'Image is too large ({value.size / 1024:.0f} KB). Maximum size is 1 MB.'
             )
         value.name = os.path.basename(value.name).strip()
         return value
