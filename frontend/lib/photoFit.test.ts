@@ -15,12 +15,12 @@ const fake = (bytesPerMegapixelAtQ1: number): { encode: PhotoEncoder; calls: [nu
 };
 
 describe("fitPhoto", () => {
-  it("shrinks a large photo to the ~500 KB target, never above 1 MB", async () => {
+  it("shrinks a large photo to the ~250 KB target, never above 1 MB", async () => {
     const { encode } = fake(900 * KB);       // a detailed phone photo
     const blob = await fitPhoto(encode);
     expect(blob).not.toBeNull();
     expect(blob!.size).toBeGreaterThanOrEqual(PHOTO_MIN_BYTES);
-    expect(blob!.size).toBeLessThanOrEqual(500 * KB);
+    expect(blob!.size).toBeLessThanOrEqual(250 * KB);
   });
 
   it("enlarges a small webcam frame until it reaches the 100 KB minimum", async () => {

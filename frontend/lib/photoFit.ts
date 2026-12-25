@@ -4,7 +4,7 @@
 
 export const PHOTO_MIN_BYTES = 100 * 1024;        // 100 KB — server minimum
 export const PHOTO_MAX_BYTES = 1024 * 1024;       // 1 MB   — server maximum
-export const PHOTO_TARGET_BYTES = 500 * 1024;     // aim at or below ~500 KB
+export const PHOTO_TARGET_BYTES = 250 * 1024;     // aim at or below ~250 KB: quick to upload, still sharp
 
 /** Encodes the image with its longest side scaled to `dim` px at JPEG `quality`. */
 export type PhotoEncoder = (dim: number, quality: number) => Promise<Blob | null>;

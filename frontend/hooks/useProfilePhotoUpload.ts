@@ -26,8 +26,11 @@ export function useProfilePhotoUpload(): UseProfilePhotoUpload {
     try {
       const formData = new FormData();
       formData.append("photo", file);
+      // 60 s like the app's other uploads: on a slow connection a photo can take longer
+      // than the default 15 s to send, and the browser would give up mid-upload.
       const res = await clientApi.post(API.employees.myPhoto, formData, {
         headers: { "Content-Type": "multipart/form-data" },
+        timeout: 60000,
       });
       const envelope = res.data as { data?: { profile_photo_url?: string | null } };
       return envelope.data?.profile_photo_url ?? null;
