@@ -188,6 +188,8 @@ class TabularLayoutTests(Fixture):
         self.assertAlmostEqual(t['earnings'] - t['deductions'], t['net'], places=2)
         self.assertEqual([d[0] for d in model['deductions']][:2], ['Professional Tax', 'Provident Fund'])
         self.assertIn(('Advance', 0.0), model['deductions'])            # always shown, 0 when none
+        self.assertIn(('ESIC', 0.0), model['deductions'])               # always shown, 0 when not deducted
+        self.assertIn(('Other Allowance', 0.0, 0), model['earnings'])   # always shown, 0 in Actual and Amount
         # Actual column: full-month amounts (35000 monthly; no LOP, so Actual = Amount here)
         self.assertEqual(t['actual'], 35000)
         self.assertEqual([(e[1], e[2]) for e in model['earnings'][:2]], [(20000.0, 20000), (10000.0, 10000)])
@@ -218,6 +220,17 @@ class TabularLayoutTests(Fixture):
         self.assertEqual(amount_in_words('1234567.50'),
                          'Rupees Twelve Lakh Thirty Four Thousand Five Hundred Sixty Seven and Fifty Paise Only')
         self.assertEqual(amount_in_words(10000000), 'Rupees One Crore Only')
+
+    def test_bonus_label_and_other_allowance_not_duplicated(self):
+        from apps.payroll.views.ecr import _tabular_model
+        slip = {'basic': '20000', 'hra': '10000', 'special_allowance': '0', 'other_earnings': {'Other Allowance': 2000},
+                'bonus': '1100', 'reimbursements': '0', 'lop_deduction': '0', 'pf_employee': '1800',
+                'pt_deduction': '200', 'esi_employee': '0', 'lwf_employee': '0', 'total_deductions': '2000',
+                'net_pay': '31100', 'amount_payable': '31100', 'gross_earnings': '33100'}
+        model = _tabular_model(slip)
+        self.assertEqual([e for e in model['earnings'] if 'other allowance' in e[0].lower()], [('Other Allowance', 2000, 2000)])
+        self.assertEqual(model['earnings'][-1], ('Bonus 8.33%', 1100.0, None))
+        self.assertAlmostEqual(model['totals']['earnings'] - model['totals']['deductions'], model['totals']['net'], places=2)
 
     def test_contact_settings_saved_and_validated(self):
         url = reverse('payroll-settings')

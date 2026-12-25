@@ -265,7 +265,7 @@ export interface TabularModel {
   totals: { actual: number; earnings: number; deductions: number; net: number };
 }
 
-const TABULAR_EARNING_LABELS: Record<string, string> = { HRA: "House Rent Allowance" };
+const TABULAR_EARNING_LABELS: Record<string, string> = { HRA: "House Rent Allowance", Bonus: "Bonus 8.33%" };
 
 /** Tabular layout (server: ecr._tabular_model): the wage slip's earned amounts and
  *  deductions, plus Performance Allowance released (earning) / withheld (deduction),
@@ -281,12 +281,19 @@ export function tabularModel(
   }));
   const released = num(slip.pa_released);
   const withheld = num(slip.pa_withheld);
+  // Always an "Other Allowance" row (0 in both columns) after the salary components,
+  // unless a component of that name is already listed.
+  if (!earnings.some(e => e.label.toLowerCase().includes("other allowance"))) {
+    let componentsEnd = 0;
+    earnings.forEach((e, i) => { if (e.actual !== null) componentsEnd = i + 1; });
+    earnings.splice(componentsEnd, 0, { label: "Other Allowance", actual: 0, amount: 0 });
+  }
   if (released) earnings.push({ label: "Performance Allowance (Released)", actual: null, amount: released });
   const [pf, pt, esic, lwf, ...rest] = wage.deductions;
   const deductions: AmountRow[] = [
     { label: "Professional Tax", amount: pt.amount },
     { label: "Provident Fund", amount: pf.amount },
-    ...(esic.amount ? [{ label: "ESIC", amount: esic.amount }] : []),
+    { label: "ESIC", amount: esic.amount },             // always shown, 0 when not deducted
     { label: "LWF", amount: lwf.amount },
     ...rest,
   ];

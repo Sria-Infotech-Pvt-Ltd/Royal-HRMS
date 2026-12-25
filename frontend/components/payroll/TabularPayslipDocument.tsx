@@ -181,7 +181,7 @@ export default function TabularPayslipDocument({ slip, company }: {
         .tp-num { text-align: right !important; font-variant-numeric: tabular-nums; white-space: nowrap; }
         .tp-foot { border: 1px solid #555; border-top: none; }
         .tp-foot th:first-child { width: 24%; }
-        .tp-foot td { font-size: 11.5px; }
+        .tp-foot td { font-size: 11.5px; font-weight: 700; }
         @media (max-width: 640px) {
           .tp-doc { font-size: 11px; }
           .tp-brand { grid-template-columns: 90px 1fr 90px; }

@@ -157,10 +157,10 @@ describe("component-wise earned salary", () => {
 describe("tabularModel", () => {
   it("earned amounts and deductions reconcile to the net pay; PT first, ESIC only when deducted", () => {
     const m = tabularModel(base);
-    expect(m.earnings.map(e => e.label)).toEqual(["Basic", "House Rent Allowance", "Special Allowance"]);
-    expect(m.deductions.map(d => d.label)).toEqual(["Professional Tax", "Provident Fund", "LWF", "Advance"]);
+    expect(m.earnings.map(e => e.label)).toEqual(["Basic", "House Rent Allowance", "Special Allowance", "Other Allowance"]);
+    expect(m.deductions.map(d => d.label)).toEqual(["Professional Tax", "Provident Fund", "ESIC", "LWF", "Advance"]);
     // Actual = full-month amounts; Amount = earned after LOP
-    expect(m.earnings.map(e => e.actual)).toEqual([20000, 10000, 5000]);
+    expect(m.earnings.map(e => e.actual)).toEqual([20000, 10000, 5000, 0]);
     expect(m.totals.actual).toBe(35000);
     expect(m.totals.earnings).toBe(Math.round(35000 - 1346.15));
     expect(m.totals.net).toBe(31643.85);
@@ -219,5 +219,19 @@ describe("tabular payslip: Advance row and net pay in words", () => {
     expect(amountInWords(1234567.5)).toBe("Rupees Twelve Lakh Thirty Four Thousand Five Hundred Sixty Seven and Fifty Paise Only");
     expect(amountInWords(10000000)).toBe("Rupees One Crore Only");
     expect(amountInWords(0)).toBe("Rupees Zero Only");
+  });
+});
+
+describe("tabular payslip: ESIC, Other Allowance and Bonus 8.33%", () => {
+  it("always lists ESIC (0 when not deducted) and Other Allowance (0 / 0) after the components", () => {
+    const m = tabularModel(base);
+    expect(m.deductions.find(d => d.label === "ESIC")).toEqual({ label: "ESIC", amount: 0 });
+    expect(m.earnings[3]).toEqual({ label: "Other Allowance", actual: 0, amount: 0 });
+  });
+  it("shows an Other Allowance component once, with its amounts, and Bonus as 'Bonus 8.33%'", () => {
+    const m = tabularModel({ ...base, bonus: "1100.00", other_earnings: { "Other Allowance": 2000 },
+                             gross_earnings: "38100.00", net_pay: "34743.85" });
+    expect(m.earnings.filter(e => e.label.toLowerCase().includes("other allowance")).map(e => e.actual)).toEqual([2000]);
+    expect(m.earnings.at(-1)).toEqual({ label: "Bonus 8.33%", actual: null, amount: 1100 });
   });
 });

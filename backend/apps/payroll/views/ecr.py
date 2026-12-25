@@ -1248,7 +1248,7 @@ def _wage_slip_story(slip, header, stamp_bytes):
     return story
 
 
-_TABULAR_EARNING_LABELS = {'HRA': 'House Rent Allowance'}
+_TABULAR_EARNING_LABELS = {'HRA': 'House Rent Allowance', 'Bonus': 'Bonus 8.33%'}
 
 
 def _tabular_model(slip) -> dict:
@@ -1258,13 +1258,17 @@ def _tabular_model(slip) -> dict:
     wage = _wage_slip_model(slip)
     # (label, earned, actual): actual is the full-month amount; None for bonus / additions / PA released
     earnings = [(_TABULAR_EARNING_LABELS.get(label, label), earned, actual) for label, actual, earned in wage['earnings']]
+    # Always an "Other Allowance" row (0 in both columns) after the salary components,
+    # unless a component of that name is already listed.
+    if not any('other allowance' in e[0].lower() for e in earnings):
+        components_end = max((i + 1 for i, e in enumerate(earnings) if e[2] is not None), default=0)
+        earnings.insert(components_end, ('Other Allowance', 0.0, 0))
     released, withheld = _num(slip.get('pa_released')), _num(slip.get('pa_withheld'))
     if released:
         earnings.append(('Performance Allowance (Released)', released, None))
     pf, pt, esic, lwf, *rest = wage['deductions']
     deductions = [('Professional Tax', pt[1]), ('Provident Fund', pf[1])]
-    if esic[1]:
-        deductions.append(('ESIC', esic[1]))
+    deductions.append(('ESIC', esic[1]))                 # always shown, 0 when not deducted
     deductions += [('LWF', lwf[1]), *rest]
     # Always an "Advance" row (0 when none) unless a deduction for an advance is already listed,
     # e.g. a "Salary Advance" adjustment.
@@ -1422,7 +1426,7 @@ def _tabular_story(slip, header, company):
             [P('Net Pay (In Words):', 9, bold), P(amount_in_words(t['net']), 9, bold)],
             [P('Mode Of Payment:', 9, bold), P('Bank Transfer', 9, bold)],
             [P('Total Net Payable:', 9, bold), P(amt2(t['net']), 9, bold)],
-            [P('This is system generated payslip and does not require authentication', 8), '']]
+            [P('This is system generated payslip and does not require authentication', 8.5, bold), '']]
     ft = Table(foot, colWidths=[W * 0.24, W * 0.76])
     ft.setStyle(TableStyle([('BOX', (0, 0), (-1, -1), 0.8, LINE), ('LINEBELOW', (0, 0), (-1, -2), 0.4, LINE),
                             ('SPAN', (0, -1), (1, -1))]))
