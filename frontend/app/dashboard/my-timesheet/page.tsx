@@ -74,7 +74,6 @@ function DayPanel() {
   const [justification, setJustification] = useState("");
   const [tried, setTried] = useState(false);       // a submit was attempted: show the required-field hints
   const [busy, setBusy] = useState(false);
-  const [weekProblems, setWeekProblems] = useState<WeekProblem[]>([]);
   const { confirm, dialog } = useConfirmDialog();
 
   const load = useCallback(() => {
@@ -189,7 +188,6 @@ function DayPanel() {
         </>
       ),
       action: async () => {
-        setWeekProblems([]);
         try {
           if (dayHasHours) {
             await clientApi.put(API.timesheets.day, { date: day.date, entries: rowEntries(rows), additional_reason: reason.trim(),
@@ -199,8 +197,11 @@ function DayPanel() {
           showToast(r.data?.message ?? "Week submitted for approval.", "success");
         } catch (e) {
           const days = (e as { response?: { data?: { data?: { days?: WeekProblem[] } } } })?.response?.data?.data?.days;
-          if (days?.length) setWeekProblems(days);
-          showToast(apiError(e, "Could not submit the week."), "error");
+          if (days?.length) {
+            showToast(`Nothing was submitted. Fix ${days.map(p => `${fmtDate(p.date)}: ${p.message}`).join(" ")}`, "error");
+          } else {
+            showToast(apiError(e, "Could not submit the week."), "error");
+          }
         } finally {
           load();
         }
@@ -432,16 +433,6 @@ function DayPanel() {
             <div className="alert alert-warn" style={{ marginTop: 8 }}>
               {fmtMinutes(weekShort)} below the expected hours for this week ({fmtMinutes(day.week.logged_minutes)} of {fmtMinutes(day.week.expected_minutes)}).
               This is a reminder only — you can still save and submit.
-            </div>
-          )}
-          {weekProblems.length > 0 && (
-            <div className="alert alert-error" style={{ marginTop: 8 }}>
-              <b>Nothing was submitted.</b> Fix these days and try again:
-              {weekProblems.map(p => (
-                <div key={p.date} style={{ marginTop: 4 }}>
-                  <button className="btn btn-ghost btn-sm" style={{ padding: "0 4px" }} onClick={() => setDate(p.date)}>{fmtDate(p.date)}</button> {p.message}
-                </div>
-              ))}
             </div>
           )}
         </div>
