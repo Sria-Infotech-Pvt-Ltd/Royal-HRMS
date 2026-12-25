@@ -263,6 +263,28 @@ export default function ProfilePhotoModal({ onClose, onUploaded, hasExistingPhot
             </div>
           )}
 
+          {mode === "camera" && cameraPhase === "idle" && !previewUrl && (
+            <FaceStatusPanel
+              icon="ti-camera" iconColor="var(--primary)" iconBg="rgba(30,78,140,0.08)"
+              title="Take a photo"
+              message="Start the camera, look at it and press Capture."
+              action={{ label: "Start Camera", onClick: handleChooseCamera }}
+              secondaryAction={{ label: "Upload Instead", onClick: handleChooseDevice }}
+            />
+          )}
+
+          {/* Device mode before a file is chosen (picker open, or closed without choosing):
+              never leave the box empty. */}
+          {mode === "device" && !previewUrl && !validationError && !shrinking && (
+            <FaceStatusPanel
+              icon="ti-photo" iconColor="var(--primary)" iconBg="rgba(30,78,140,0.08)"
+              title="Choose a photo"
+              message="JPG, JPEG, or PNG, from 100 KB up to 1 MB (larger photos are resized automatically)."
+              action={{ label: "Choose Photo", onClick: handleChooseDevice }}
+              secondaryAction={{ label: "Capture Instead", onClick: handleChooseCamera }}
+            />
+          )}
+
           {mode === "device" && shrinking && (
             <FaceStatusPanel
               icon="ti-photo" iconColor="var(--primary)" iconBg="rgba(30,78,140,0.08)" spinning
