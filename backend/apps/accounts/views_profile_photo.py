@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import logging
 
+from django.db import transaction
 from rest_framework import status
 from rest_framework.parsers import FormParser, MultiPartParser
 from rest_framework.permissions import IsAuthenticated
@@ -24,6 +25,27 @@ from core.responses import error, first_error, success
 from apps.accounts.serializers_profile_photo import ProfilePhotoUploadSerializer
 
 logger = logging.getLogger(__name__)
+
+
+def _delete_later(name: str) -> None:
+    """Delete a replaced / removed photo file in the background, after the response — the
+    storage round trip (Cloudinary) used to add seconds to every upload. If the task queue
+    cannot be reached, delete it right away as before."""
+    if not name:
+        return
+    from apps.accounts.tasks import delete_replaced_profile_photo_task
+
+    def _dispatch():
+        try:
+            delete_replaced_profile_photo_task.delay(name)
+        except Exception:  # noqa: BLE001 — broker down: fall back to the old inline delete
+            logger.warning('Task queue unavailable; deleting old profile photo %s inline', name)
+            try:
+                from apps.accounts.models import User
+                User._meta.get_field('profile_photo').storage.delete(name)
+            except Exception:  # noqa: BLE001 — a leftover file is harmless
+                logger.exception('Could not delete old profile photo %s', name)
+    transaction.on_commit(_dispatch)
 
 
 def _photo_url(user, request) -> str | None:
@@ -51,12 +73,12 @@ class ProfilePhotoView(APIView):
             )
 
         user = request.user
-        # Replace old photo file when a new one is uploaded — same pattern as
-        # Company.logo replacement (views.py CompanyRetrieveUpdateView).
-        if user.profile_photo:
-            user.profile_photo.delete(save=False)
+        # Replace the photo; the old file is removed from storage in the background.
+        old_name = user.profile_photo.name if user.profile_photo else ''
         user.profile_photo = serializer.validated_data['photo']
         user.save(update_fields=['profile_photo', 'updated_at'])
+        if old_name and old_name != user.profile_photo.name:
+            _delete_later(old_name)
 
         logger.info('Profile photo updated by %s', user.email)
         return success('Profile photo updated successfully.', {
@@ -66,9 +88,10 @@ class ProfilePhotoView(APIView):
     def delete(self, request: Request) -> Response:
         user = request.user
         if user.profile_photo:
-            user.profile_photo.delete(save=False)
+            old_name = user.profile_photo.name
             user.profile_photo = None
             user.save(update_fields=['profile_photo', 'updated_at'])
+            _delete_later(old_name)
 
         logger.info('Profile photo removed by %s', user.email)
         return success('Profile photo removed successfully.', {'profile_photo_url': None})

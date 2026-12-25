@@ -191,3 +191,16 @@ def send_onboarding_approved_notification_task(self, schema_name, user_id, assig
             user_id, exc, exc_info=True,
         )
         raise self.retry(exc=exc)
+
+
+@shared_task(bind=True, max_retries=3, default_retry_delay=60)
+def delete_replaced_profile_photo_task(self, name):
+    """Removes a replaced / removed profile photo from storage after the request has
+    answered, so the user does not wait for the storage (Cloudinary) round trip.
+    `name` is the stored file name (already tenant-prefixed); no tenant context needed."""
+    from apps.accounts.models import User
+    try:
+        User._meta.get_field('profile_photo').storage.delete(name)
+    except Exception as exc:  # noqa: BLE001 — retried; a leftover file is harmless
+        logger.warning('Could not delete old profile photo %s: %s', name, exc)
+        raise self.retry(exc=exc)

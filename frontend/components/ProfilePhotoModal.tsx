@@ -10,7 +10,7 @@ import { createPortal } from "react-dom";
 import { useProfilePhotoCapture } from "@/hooks/useProfilePhotoCapture";
 import { useProfilePhotoUpload } from "@/hooks/useProfilePhotoUpload";
 import FaceStatusPanel from "@/components/FaceStatusPanel";
-import { PHOTO_MAX_BYTES, PHOTO_MIN_BYTES, shrinkPhotoFile } from "@/lib/photoFit";
+import { PHOTO_MAX_BYTES, PHOTO_MIN_BYTES, PHOTO_TARGET_BYTES, shrinkPhotoFile } from "@/lib/photoFit";
 
 const ACCEPTED_TYPES = ["image/jpeg", "image/png"];
 const ACCEPT_ATTR     = ".jpg,.jpeg,.png,image/jpeg,image/png";
@@ -99,18 +99,21 @@ export default function ProfilePhotoModal({ onClose, onUploaded, hasExistingPhot
       );
       return;
     }
-    if (file.size > MAX_SIZE) {
-      // Phone photos are usually several MB: shrink to fit instead of rejecting.
+    if (file.size > PHOTO_TARGET_BYTES) {
+      // Resize anything above ~250 KB (phone photos are several MB): a smaller file
+      // uploads several times faster on a slow connection and still looks sharp.
       setShrinking(true);
       try {
         const smaller = await shrinkPhotoFile(file);
         if (!smaller) {
+          if (file.size <= MAX_SIZE) { applySelection(file); return; }   // could not resize: send as is
           setValidationError("This photo could not be resized to 1 MB or less. Please choose another photo.");
           return;
         }
         applySelection(smaller);
       } catch {
-        setValidationError("This photo could not be read. Please choose another JPG or PNG photo.");
+        if (file.size <= MAX_SIZE) applySelection(file);                    // could not resize: send as is
+        else setValidationError("This photo could not be read. Please choose another JPG or PNG photo.");
       } finally {
         setShrinking(false);
       }
@@ -290,7 +293,7 @@ export default function ProfilePhotoModal({ onClose, onUploaded, hasExistingPhot
           {mode === "device" && shrinking && (
             <FaceStatusPanel
               icon="ti-photo" iconColor="var(--primary)" iconBg="rgba(30,78,140,0.08)" spinning
-              title="Resizing your photo" message="Large photos are made smaller to fit 1 MB."
+              title="Resizing your photo" message="Making the photo smaller so it uploads quickly."
             />
           )}
 

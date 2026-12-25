@@ -111,6 +111,32 @@ class ProfilePhotoUploadTests(TestCase):
         self.user.refresh_from_db()
         self.assertNotEqual(self.user.profile_photo.name, first_name)
 
+    def test_old_file_is_deleted_after_the_response(self):
+        from unittest import mock
+        from apps.accounts.models import User
+        from apps.accounts.tasks import delete_replaced_profile_photo_task as task
+        storage = User._meta.get_field('profile_photo').storage
+        # Run the background delete in-process (the local broker may queue it instead).
+        # task.run calls the task body directly (apply() would close the test DB connection).
+        run_now = mock.patch.object(task, 'delay', side_effect=lambda name: task.run(name))
+        run_now.start()
+        self.addCleanup(run_now.stop)
+        self.client.post(reverse('my-profile-photo'), {'photo': _make_image_upload(150 * 1024)}, format='multipart')
+        self.user.refresh_from_db()
+        first = self.user.profile_photo.name
+        self.assertTrue(storage.exists(first))
+        with self.captureOnCommitCallbacks(execute=True):
+            resp = self.client.post(reverse('my-profile-photo'), {'photo': _make_image_upload(160 * 1024)},
+                                    format='multipart')
+        self.assertEqual(resp.status_code, 200, resp.data)
+        self.assertFalse(storage.exists(first))                         # replaced file removed
+        self.user.refresh_from_db()
+        second = self.user.profile_photo.name
+        self.assertTrue(storage.exists(second))                         # new file kept
+        with self.captureOnCommitCallbacks(execute=True):
+            self.client.delete(reverse('my-profile-photo'))
+        self.assertFalse(storage.exists(second))                        # removed photo's file removed
+
     def test_delete_removes_the_photo(self):
         photo = _make_image_upload(150 * 1024)
         self.client.post(reverse('my-profile-photo'), {'photo': photo}, format='multipart')
