@@ -9,8 +9,13 @@
 import { useRef, useState } from "react";
 import clientApi from "@/lib/clientApi";
 import { API } from "@/lib/api/endpoints";
+import { useCurrentUser } from "@/hooks/useCurrentUser";
 import type { PayrollSettings, PayslipTemplate } from "@/types/payroll";
 import PayslipLayoutPreview from "./PayslipLayoutPreview";
+import PayslipComponentsPicker from "./PayslipComponentsPicker";
+
+/** UAN / ESIC already have their own company control on this tab (hidden / masked / full). */
+const COMPANY_PICKER_EXCLUDE = ["uan", "esic_number"];
 
 type Display = "hidden" | "masked" | "full";
 
@@ -35,6 +40,10 @@ export default function PayslipSettingsTab({ settings, onSaved }: { settings: Pa
   const [rows, setRows] = useState((settings.fixed_deduction_rows ?? []).join("\n"));
   const [contactEmail, setContactEmail] = useState(settings.payslip_contact_email ?? "");
   const [contactPhone, setContactPhone] = useState(settings.payslip_contact_phone ?? "");
+  const [hiddenComponents, setHiddenComponents] = useState<string[]>(settings.payslip_hidden ?? []);
+  // Company components: System Admin / company-wide roles only (a Branch Admin sets their branch in Branch Config).
+  const user = useCurrentUser();
+  const branchLimited = !!user?.can_manage_branch && !user?.is_superuser;
   const [saving, setSaving] = useState(false);
   const [stampBusy, setStampBusy] = useState(false);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
@@ -52,6 +61,7 @@ export default function PayslipSettingsTab({ settings, onSaved }: { settings: Pa
         fixed_deduction_rows: rows.split("\n").map(r => r.trim()).filter(Boolean),
         payslip_contact_email: contactEmail.trim(),
         payslip_contact_phone: contactPhone.trim(),
+        payslip_hidden: hiddenComponents,
       });
       setMsg({ ok: true, text: "Payslip settings saved. They apply to payroll processed from now on." });
       onSaved();
@@ -160,6 +170,19 @@ export default function PayslipSettingsTab({ settings, onSaved }: { settings: Pa
           </div>
         </div>
 
+        {(settings.payslip_component_catalog?.length ?? 0) > 0 && (
+          <div>
+            <div className="field-label mb-1">Payslip components (company default)</div>
+            <div className="text-[11px] mb-2" style={{ color: "var(--outline)" }}>
+              {branchLimited
+                ? "Set by the System Admin. You can choose components for your own branch in Branch Config."
+                : "Untick what should not be printed. A branch can use its own selection (Branch Config). UAN and ESIC: use the settings above."}
+            </div>
+            <PayslipComponentsPicker catalog={settings.payslip_component_catalog ?? []} hidden={hiddenComponents}
+              onChange={setHiddenComponents} disabled={branchLimited} exclude={COMPANY_PICKER_EXCLUDE} />
+          </div>
+        )}
+
         {template === "wage_slip" && (
           <>
             <div>
@@ -210,6 +233,7 @@ export default function PayslipSettingsTab({ settings, onSaved }: { settings: Pa
             fixedRows: rows.split("\n").map(r => r.trim()).filter(Boolean),
             contactEmail, contactPhone,
             stampUrl: settings.payslip_stamp_url,
+            hidden: hiddenComponents,
           }}
           onClose={() => setPreviewing(false)}
         />

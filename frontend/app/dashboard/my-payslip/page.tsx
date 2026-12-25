@@ -6,7 +6,7 @@ import { useFetch } from "@/hooks/useFetch";
 import { API } from "@/lib/api/endpoints";
 import { downloadPayslipPdf } from "@/lib/downloadFile";
 import Modal from "@/components/Modal";
-import PayslipDocument, { fmtDate, fmtMonth, type PayslipCompany } from "@/components/payroll/PayslipDocument";
+import PayslipDocument, { fmtDate, fmtMonth, type PayslipCompany, type PayslipStripCell } from "@/components/payroll/PayslipDocument";
 import PayslipPrintCopy from "@/components/payroll/PayslipPrint";
 import WageSlipDocument from "@/components/payroll/WageSlipDocument";
 import TabularPayslipDocument from "@/components/payroll/TabularPayslipDocument";
@@ -62,6 +62,8 @@ interface ApiPayslip {
   account_number_display?: string | null;
   date_of_joining?: string | null;
   payslip_contact?: { email: string; phone: string } | null;
+  /** Payslip components switched off (branch setting, else company). */
+  payslip_hidden?: string[];
   total_deductions: string;
   net_pay: string;
   status: string;
@@ -250,13 +252,14 @@ export default function MyPayslipPage() {
       company={header}
       strip={[
         ["Employee ID",  slip.employee_id_code || "—"],
-        ["Bank",        me?.profile?.bank_name || "—"],
-        ["Account No.", bankMasked],
-        ["IFSC Code",   me?.profile?.ifsc_code || "—"],
-        ...(slip.uan_display ? [["UAN", slip.uan_display] as [string, string]] : []),
-        ...(slip.esic_display ? [["ESIC No.", slip.esic_display] as [string, string]] : []),
+        ["Bank",        me?.profile?.bank_name || "—", "bank_account"],
+        ["Account No.", bankMasked, "bank_account"],
+        ["IFSC Code",   me?.profile?.ifsc_code || "—", "bank_account"],
+        ...(slip.uan_display ? [["UAN", slip.uan_display, "uan"] as PayslipStripCell] : []),
+        ...(slip.esic_display ? [["ESIC No.", slip.esic_display, "esic_number"] as PayslipStripCell] : []),
       ]}
-      netSubline={`Paid on ${fmtDate(slip.pay_date)}${me?.profile?.bank_name ? ` · ${me.profile.bank_name} ${bankMasked}` : ""}`}
+      netSubline={`Paid on ${fmtDate(slip.pay_date)}${me?.profile?.bank_name && !slip.payslip_hidden?.includes("bank_account")
+        ? ` · ${me.profile.bank_name} ${bankMasked}` : ""}`}
     />
  ));
 

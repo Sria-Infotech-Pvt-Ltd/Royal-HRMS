@@ -16,6 +16,64 @@ PAYSLIP_TEMPLATE_CHOICES = [
     (PAYSLIP_TEMPLATE_TABULAR, 'Tabular (employee details, earnings | deductions table)'),
 ]
 
+# Payslip components that can be switched off (presentation only — amounts, totals and
+# payroll records never change). Company default: PayrollSettings.payslip_hidden; a branch
+# may replace it (BranchPayrollConfig.payslip_hidden, None = company setting). Applied live
+# to the screen views and draft PDFs; a published payslip's stored PDF is never rebuilt.
+#   kind 'show': the detail is printed or not.
+#   kind 'zero': a row that some layouts print as 0 — hidden only while its amount is 0
+#                (a non-zero amount is always printed, so the payslip still adds up).
+# Not listed (always shown): employee name and ID, pay period, earnings and deductions
+# with an amount, Performance Allowance when withheld / released, the totals and Net Pay.
+# To add a component: one entry here, then skip it in each layout that prints it
+# (apps/payroll/views/ecr.py and frontend components/payroll/*) — the settings screens
+# list it automatically.
+_ALL_LAYOUTS = (PAYSLIP_TEMPLATE_STANDARD, PAYSLIP_TEMPLATE_WAGE_SLIP, PAYSLIP_TEMPLATE_TABULAR)
+PAYSLIP_COMPONENTS = [
+    # (key, label, group, layouts, kind)
+    ('logo', 'Company logo', 'Company & branch', (PAYSLIP_TEMPLATE_STANDARD, PAYSLIP_TEMPLATE_TABULAR), 'show'),
+    ('company_address', 'Company address / Head Office', 'Company & branch', _ALL_LAYOUTS, 'show'),
+    ('cin', 'CIN', 'Company & branch', (PAYSLIP_TEMPLATE_STANDARD,), 'show'),
+    ('contact_line', 'Contact email and phone', 'Company & branch', (PAYSLIP_TEMPLATE_TABULAR,), 'show'),
+    ('principal_employer', 'Client / principal employer', 'Company & branch', (PAYSLIP_TEMPLATE_WAGE_SLIP,), 'show'),
+    ('branch', 'Branch / Location', 'Employee details', (PAYSLIP_TEMPLATE_STANDARD, PAYSLIP_TEMPLATE_TABULAR), 'show'),
+    ('department', 'Department', 'Employee details', _ALL_LAYOUTS, 'show'),
+    ('designation', 'Designation', 'Employee details', _ALL_LAYOUTS, 'show'),
+    ('date_of_joining', 'Date of joining', 'Employee details', (PAYSLIP_TEMPLATE_TABULAR,), 'show'),
+    ('pan', 'PAN', 'Employee details', (PAYSLIP_TEMPLATE_TABULAR,), 'show'),
+    ('attendance', 'Working / paid / LOP days', 'Employee details', _ALL_LAYOUTS, 'show'),
+    ('uan', 'UAN', 'UAN, ESIC and bank', _ALL_LAYOUTS, 'show'),
+    ('esic_number', 'ESIC number', 'UAN, ESIC and bank', _ALL_LAYOUTS, 'show'),
+    ('bank_account', 'Bank account details', 'UAN, ESIC and bank', (PAYSLIP_TEMPLATE_STANDARD, PAYSLIP_TEMPLATE_TABULAR), 'show'),
+    ('mode_of_payment', 'Mode of payment', 'UAN, ESIC and bank', (PAYSLIP_TEMPLATE_TABULAR,), 'show'),
+    ('pf_row', 'PF', 'PF, ESI and PT rows when 0', (PAYSLIP_TEMPLATE_WAGE_SLIP, PAYSLIP_TEMPLATE_TABULAR), 'zero'),
+    ('esi_row', 'ESI', 'PF, ESI and PT rows when 0', (PAYSLIP_TEMPLATE_WAGE_SLIP, PAYSLIP_TEMPLATE_TABULAR), 'zero'),
+    ('pt_row', 'Professional Tax', 'PF, ESI and PT rows when 0', (PAYSLIP_TEMPLATE_WAGE_SLIP, PAYSLIP_TEMPLATE_TABULAR), 'zero'),
+    ('lwf_row', 'LWF', 'PF, ESI and PT rows when 0', (PAYSLIP_TEMPLATE_WAGE_SLIP, PAYSLIP_TEMPLATE_TABULAR), 'zero'),
+    ('other_allowance_row', 'Other Allowance', 'Other rows when 0', (PAYSLIP_TEMPLATE_TABULAR,), 'zero'),
+    ('advance_row', 'Advance', 'Other rows when 0', (PAYSLIP_TEMPLATE_TABULAR,), 'zero'),
+    ('fixed_deduction_rows', 'Always-shown deduction rows (Food, Shoes, …)', 'Other rows when 0',
+     (PAYSLIP_TEMPLATE_WAGE_SLIP, PAYSLIP_TEMPLATE_TABULAR), 'zero'),
+    ('net_pay_words', 'Net pay in words', 'Totals and footer', (PAYSLIP_TEMPLATE_TABULAR,), 'show'),
+    ('signature_stamp', 'Signatures and company stamp', 'Totals and footer', (PAYSLIP_TEMPLATE_WAGE_SLIP,), 'show'),
+    ('footer_note', '“Computer / system generated” note', 'Totals and footer',
+     (PAYSLIP_TEMPLATE_STANDARD, PAYSLIP_TEMPLATE_TABULAR), 'show'),
+]
+PAYSLIP_COMPONENT_KEYS = [c[0] for c in PAYSLIP_COMPONENTS]
+
+
+def clean_payslip_hidden(value, allow_none=False):
+    """A list of component keys, de-duplicated in catalogue order. Raises ValueError for
+    anything else (None allowed for a branch: use the company setting)."""
+    if value is None and allow_none:
+        return None
+    if not isinstance(value, (list, tuple)) or not all(isinstance(v, str) for v in value):
+        raise ValueError('Send a list of payslip component keys.')
+    unknown = sorted(set(value) - set(PAYSLIP_COMPONENT_KEYS))
+    if unknown:
+        raise ValueError(f'Unknown payslip component: {", ".join(unknown)}.')
+    return [k for k in PAYSLIP_COMPONENT_KEYS if k in set(value)]
+
 
 class PayrollSettings(models.Model):
     """Company-wide payroll configuration. Only one active record should exist."""
@@ -133,6 +191,8 @@ class PayrollSettings(models.Model):
     # falls back to the company's official phone.
     payslip_contact_email = models.EmailField(blank=True, default='')
     payslip_contact_phone = models.CharField(max_length=30, blank=True, default='')
+    # Company default: payslip components switched off (keys of PAYSLIP_COMPONENTS).
+    payslip_hidden = models.JSONField(default=list, blank=True)
 
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
@@ -395,6 +455,8 @@ class BranchPayrollConfig(models.Model):
     )
     # Client / principal employer shown on this branch's wage slips.
     principal_employer_name = models.CharField(max_length=200, blank=True, default='')
+    # Payslip components switched off for this branch; None = the company setting.
+    payslip_hidden = models.JSONField(null=True, blank=True, default=None)
 
     # Salary Days Basis: the divisor of the per-day salary used for LOP
     # (per-day salary = monthly gross / salary days). Only the LOP divisor

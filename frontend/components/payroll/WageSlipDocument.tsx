@@ -8,7 +8,7 @@
 
 import type { PayslipCompanyHeader } from "@/types/payroll";
 import type { PayslipCompany } from "@/components/payroll/PayslipDocument";
-import { monthDays, paidDays, paLines, wageSlipModel, wageSlipPeriodLabel, type PayslipAmounts, type PayslipDayBreakdown } from "@/lib/payslipLayout";
+import { WAGE_ZERO_ROW_KEYS, dropZeroRows, hiddenComponents, monthDays, paidDays, paLines, wageSlipModel, wageSlipPeriodLabel, type PayslipAmounts, type PayslipDayBreakdown } from "@/lib/payslipLayout";
 
 export interface WageSlipData extends PayslipAmounts {
   cycle_start: string;
@@ -26,6 +26,8 @@ export interface WageSlipData extends PayslipAmounts {
   esic_display: string | null;
   fixed_deduction_rows: string[];
   stamp_url: string | null;
+  /** Payslip components switched off (server-resolved: branch setting, else company). */
+  payslip_hidden?: string[] | null;
   /** Performance Allowance withheld / released and the amount paid (Final Payable). */
   pa_withheld?: string | null;
   pa_released?: string | null;
@@ -40,24 +42,27 @@ export default function WageSlipDocument({ slip, company }: {
   /** Live company record — logo only; name/address come from the payslip's saved header when present. */
   company: PayslipCompany | null | undefined;
 }) {
+  const hidden = hiddenComponents(slip);
   const header = slip.company_header ?? company;
-  const address = header ? [header.address, header.city, header.state, header.pin_code].filter(Boolean).join(", ") : "";
-  const model = wageSlipModel(slip, slip.fixed_deduction_rows ?? []);
+  const address = header && !hidden.has("company_address")
+    ? [header.address, header.city, header.state, header.pin_code].filter(Boolean).join(", ") : "";
+  const base = wageSlipModel(slip, hidden.has("fixed_deduction_rows") ? [] : (slip.fixed_deduction_rows ?? []));
+  const model = { ...base, deductions: dropZeroRows(base.deductions, hidden, WAGE_ZERO_ROW_KEYS) };
   const lopDays = Number(slip.lop_days ?? 0);
   const paid = paidDays(slip);
 
   const left: [string, string][] = [
     ["EMPLOYEE CODE", slip.employee_id_code || "—"],
     ["EMPLOYEE NAME", slip.employee_name || "—"],
-    ["DEPARTMENT", slip.department || "—"],
-    ["DESIGNATION", slip.designation || "—"],
+    ...(hidden.has("department") ? [] : [["DEPARTMENT", slip.department || "—"] as [string, string]]),
+    ...(hidden.has("designation") ? [] : [["DESIGNATION", slip.designation || "—"] as [string, string]]),
   ];
   const right: [string, string][] = [
-    ...(slip.uan_display !== null ? [["PF / UAN", slip.uan_display || "—"] as [string, string]] : []),
-    ...(slip.esic_display !== null ? [["ESIC NO.", slip.esic_display || "—"] as [string, string]] : []),
-    ["MONTH DAYS", String(monthDays(slip))],
-    ["PRESENT", String(paid)],
-    ["LOP DAYS", String(lopDays)],
+    ...(slip.uan_display !== null && !hidden.has("uan") ? [["PF / UAN", slip.uan_display || "—"] as [string, string]] : []),
+    ...(slip.esic_display !== null && !hidden.has("esic_number") ? [["ESIC NO.", slip.esic_display || "—"] as [string, string]] : []),
+    ...(hidden.has("attendance") ? [] : [
+      ["MONTH DAYS", String(monthDays(slip))], ["PRESENT", String(paid)], ["LOP DAYS", String(lopDays)],
+    ] as [string, string][]),
   ];
   const infoRows = Math.max(left.length, right.length);
   const gridRows = Math.max(model.earnings.length, model.deductions.length);
@@ -65,7 +70,9 @@ export default function WageSlipDocument({ slip, company }: {
   return (
     <div className="ws-doc payslip-doc">
       <div className="ws-head">
-        {slip.principal_employer_name && <div className="ws-client">{slip.principal_employer_name}</div>}
+        {slip.principal_employer_name && !hidden.has("principal_employer") && (
+          <div className="ws-client">{slip.principal_employer_name}</div>
+        )}
         <div className="ws-company">{header?.company_name ?? "—"}</div>
         {address && <div className="ws-address">{address}</div>}
         <div className="ws-title">{wageSlipPeriodLabel(slip.cycle_start, slip.cycle_end)}</div>
@@ -122,16 +129,18 @@ export default function WageSlipDocument({ slip, company }: {
         </tbody>
       </table>
 
-      <div className="ws-sign">
-        <div className="ws-sign-box">Employee Signature</div>
-        <div className="ws-sign-box ws-sign-right">
-          {slip.stamp_url && (
-            // eslint-disable-next-line @next/next/no-img-element
-            <img src={slip.stamp_url} alt="Company stamp" className="ws-stamp" />
-          )}
-          Authorized Signature
+      {!hidden.has("signature_stamp") && (
+        <div className="ws-sign">
+          <div className="ws-sign-box">Employee Signature</div>
+          <div className="ws-sign-box ws-sign-right">
+            {slip.stamp_url && (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img src={slip.stamp_url} alt="Company stamp" className="ws-stamp" />
+            )}
+            Authorized Signature
+          </div>
         </div>
-      </div>
+      )}
 
       <style jsx>{`
         .ws-doc { background: #fff; color: #111; width: 100%; max-width: 820px; margin-inline: auto;

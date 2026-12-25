@@ -2,11 +2,13 @@
 
 import { useState } from "react";
 import { useFetch } from "@/hooks/useFetch";
+import { useCurrentUser } from "@/hooks/useCurrentUser";
+import PayslipComponentsPicker from "./PayslipComponentsPicker";
 import clientApi from "@/lib/clientApi";
 import { API } from "@/lib/api/endpoints";
 import {
   EARNED_ROUNDING_LABELS, PF_WAGES_ON_LABELS, PRORATION_METHOD_LABELS, SALARY_DAYS_BASIS_LABELS, SALARY_WEEKDAYS,
-  type BranchPayrollConfig, type EarnedRounding, type PfWagesOn, type ProrationMethod, type SalaryDaysBasis,
+  type BranchPayrollConfig, type EarnedRounding, type PayrollSettings, type PfWagesOn, type ProrationMethod, type SalaryDaysBasis,
   type SalaryStructureListItem, type SalaryWeekday,
 } from "@/types/payroll";
 
@@ -19,6 +21,9 @@ export default function BranchConfigTab() {
   const { data: configs, loading: configLoading, refetch } = useFetch<BranchPayrollConfig[]>(API.payroll.branchConfig);
   const { data: structures } = useFetch<SalaryStructureListItem[]>(API.payroll.structures);
   const { data: branchPage, loading: branchLoading } = useFetch<PagedResponse<BranchOption>>(API.branches.list);
+  // Payslip components: the list and the company default.
+  const { data: payrollSettings } = useFetch<PayrollSettings>(API.payroll.settings);
+  const user = useCurrentUser();
 
   const branches = branchPage?.results ?? [];
   const loading = configLoading || branchLoading;
@@ -35,6 +40,13 @@ export default function BranchConfigTab() {
   const existingConfig = selectedBranchId ? (configByBranch.get(selectedBranchId) ?? null) : null;
   const current: Partial<BranchPayrollConfig> = { ...existingConfig, ...draft };
   const hasChanges = Object.keys(draft).length > 0;
+  // Payslip components: a Branch Admin may change them for their own branch only (server-checked too).
+  const branchLimited = !!user?.can_manage_branch && !user?.is_superuser;
+  const ownBranch = !!selectedBranch && !!user?.branch
+    && user.branch.trim().toLowerCase() === selectedBranch.branch_name.trim().toLowerCase();
+  const canEditComponents = !branchLimited || ownBranch;
+  const companyHidden = payrollSettings?.payslip_hidden ?? [];
+  const branchHidden = current.payslip_hidden ?? null;
 
   function set<K extends keyof BranchPayrollConfig>(key: K, value: BranchPayrollConfig[K]) {
     setDraft(prev => ({ ...prev, [key]: value }));
@@ -436,7 +448,30 @@ export default function BranchConfigTab() {
                       value={current.principal_employer_name ?? ""}
                       onChange={e => set("principal_employer_name", e.target.value)} />
                   </div>
+                  {(payrollSettings?.payslip_component_catalog?.length ?? 0) > 0 && (
+                    <div>
+                      <label className="field-label">Payslip components</label>
+                      <select className="field-input" value={branchHidden === null ? "" : "custom"} disabled={!canEditComponents}
+                        onChange={e => set("payslip_hidden", e.target.value ? [...companyHidden] : null)}>
+                        <option value="">Company setting</option>
+                        <option value="custom">Custom for this branch</option>
+                      </select>
+                    </div>
+                  )}
                 </div>
+                {(payrollSettings?.payslip_component_catalog?.length ?? 0) > 0 && (
+                  <>
+                    {!canEditComponents && (
+                      <div className="text-[11px]" style={{ color: "var(--outline)" }}>
+                        You can change payslip components only for your own branch.
+                      </div>
+                    )}
+                    <PayslipComponentsPicker catalog={payrollSettings?.payslip_component_catalog ?? []}
+                      hidden={branchHidden ?? companyHidden}
+                      onChange={next => set("payslip_hidden", next)}
+                      disabled={branchHidden === null || !canEditComponents} />
+                  </>
+                )}
               </div>
             </div>
           </div>

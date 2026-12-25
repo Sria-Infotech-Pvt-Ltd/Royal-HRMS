@@ -910,6 +910,17 @@ def _additions_outside_gross(slip) -> bool:
     return abs(_num(slip.get('gross_earnings')) - inside) > 0.5
 
 
+def _hidden(slip) -> frozenset:
+    """Payslip components switched off for this payslip (serializer payslip_hidden)."""
+    return frozenset(slip.get('payslip_hidden') or ())
+
+
+def _drop_zero_rows(rows: list, hidden: frozenset, keys: dict) -> list:
+    """Deduction rows (label, amount) without the switched-off ones whose amount is 0;
+    a non-zero amount is always kept, so the payslip still adds up."""
+    return [r for r in rows if not (keys.get(r[0]) in hidden and not _num(r[1]))]
+
+
 def _wage_slip_model(slip) -> dict:
     saved = _earned_rows(slip)
     if saved:      # component-wise earned salary: the saved amounts, unrounded
@@ -1018,12 +1029,16 @@ def _standard_story(slip, header, company):
     story = []
     address = ', '.join(x for x in [header.get('address'), header.get('city'), header.get('state'),
                                     header.get('pin_code')] if x)
+    hidden = _hidden(slip)
     left = []
-    logo = _image(_file_bytes(getattr(company, 'logo', None)), 45 * mm, 14 * mm) if company else None
+    logo = (_image(_file_bytes(getattr(company, 'logo', None)), 45 * mm, 14 * mm)
+            if company and 'logo' not in hidden else None)
     if logo:
         left.append(logo)
-    left += [P(header.get('company_name') or '—', 13, '#ffffff', bold), P(address, 8, '#dbe4f3')]
-    if header.get('cin'):
+    left.append(P(header.get('company_name') or '—', 13, '#ffffff', bold))
+    if 'company_address' not in hidden:
+        left.append(P(address, 8, '#dbe4f3'))
+    if header.get('cin') and 'cin' not in hidden:
         left.append(P(f"CIN: {header['cin']}", 7.5, '#c7d4ea'))
     right = [P('PAYSLIP', 18, '#ffffff', bold, 2), P(_fmt_month(slip['cycle_start']), 9, '#dbe4f3', align=2),
              P(f"Salary Date: {_fmt_date(slip.get('pay_date'))}", 8, '#c7d4ea', align=2)]
@@ -1033,9 +1048,12 @@ def _standard_story(slip, header, company):
                               ('TOPPADDING', (0, 0), (-1, -1), 12), ('BOTTOMPADDING', (0, 0), (-1, -1), 12)]))
     story.append(head)
 
-    strip = [('Employee', slip.get('employee_name') or '—'), ('Employee ID', slip.get('employee_id_code') or '—'),
-             ('Department', slip.get('department') or '—'), ('Branch', slip.get('branch') or '—')]
-    if slip.get('designation'):
+    strip = [('Employee', slip.get('employee_name') or '—'), ('Employee ID', slip.get('employee_id_code') or '—')]
+    if 'department' not in hidden:
+        strip.append(('Department', slip.get('department') or '—'))
+    if 'branch' not in hidden:
+        strip.append(('Branch', slip.get('branch') or '—'))
+    if slip.get('designation') and 'designation' not in hidden:
         strip.append(('Designation', slip['designation']))
     if slip.get('uan_display'):
         strip.append(('UAN', slip['uan_display']))
@@ -1078,7 +1096,8 @@ def _standard_story(slip, header, company):
     at.setStyle(TableStyle([('BOX', (0, 0), (-1, -1), 0.5, C(_PS_OUTLINE_V)),
                             ('LINEAFTER', (0, 0), (-2, -1), 0.5, C(_PS_OUTLINE_V)),
                             ('TOPPADDING', (0, 0), (-1, -1), 6), ('BOTTOMPADDING', (0, 0), (-1, -1), 6)]))
-    story += [at, Spacer(1, 5 * mm)]
+    if 'attendance' not in hidden:
+        story += [at, Spacer(1, 5 * mm)]
 
     additions = _adjustment_rows(slip, 'earning')
     separate = _additions_outside_gross(slip)
@@ -1156,11 +1175,12 @@ def _standard_story(slip, header, company):
                   colWidths=[W * 0.7, W * 0.3])
         t.setStyle(TableStyle([('BACKGROUND', (0, 0), (-1, 0), C(_PS_INFO_C)), ('BOX', (0, 0), (-1, -1), 0.5, C(_PS_INFO_C))]))
         story += [t, Spacer(1, 5 * mm)]
-    foot = 'This is a computer-generated payslip and does not require a signature.'
-    phone = getattr(company, 'official_phone', '') if company else ''
-    if phone:
-        foot += f' For queries contact HR at {phone}.'
-    story.append(P(foot, 7.5, _PS_OUTLINE, align=1))
+    if 'footer_note' not in hidden:
+        foot = 'This is a computer-generated payslip and does not require a signature.'
+        phone = getattr(company, 'official_phone', '') if company else ''
+        if phone:
+            foot += f' For queries contact HR at {phone}.'
+        story.append(P(foot, 7.5, _PS_OUTLINE, align=1))
     return story
 
 
@@ -1183,12 +1203,13 @@ def _wage_slip_story(slip, header, stamp_bytes):
     story = []
     address = ', '.join(x for x in [header.get('address'), header.get('city'), header.get('state'),
                                     header.get('pin_code')] if x)
+    hidden = _hidden(slip)
     head = []
-    if slip.get('principal_employer_name'):
+    if slip.get('principal_employer_name') and 'principal_employer' not in hidden:
         head.append(P(slip['principal_employer_name'], 7.5, bold, 2))
     from xml.sax.saxutils import escape
     head.append(P(f"<u>{escape(header.get('company_name') or '—')}</u>", 14, bold, 1, '#c00000', markup=True))
-    if address:
+    if address and 'company_address' not in hidden:
         head.append(P(address, 8, align=1))
     head.append(P(_wage_slip_title(slip['cycle_start'], slip['cycle_end']), 9, bold, 1))
     ht = Table([[head]], colWidths=[W])
@@ -1198,15 +1219,19 @@ def _wage_slip_story(slip, header, stamp_bytes):
     lop_days = _num(slip.get('lop_days'))
     working = _num(slip.get('total_working_days'))
     fmt_days = lambda d: _indian(d, 1) if d % 1 else str(int(d))
-    left = [('EMPLOYEE CODE', slip.get('employee_id_code') or '—'), ('EMPLOYEE NAME', slip.get('employee_name') or '—'),
-            ('DEPARTMENT', slip.get('department') or '—'), ('DESIGNATION', slip.get('designation') or '—')]
+    left = [('EMPLOYEE CODE', slip.get('employee_id_code') or '—'), ('EMPLOYEE NAME', slip.get('employee_name') or '—')]
+    if 'department' not in hidden:
+        left.append(('DEPARTMENT', slip.get('department') or '—'))
+    if 'designation' not in hidden:
+        left.append(('DESIGNATION', slip.get('designation') or '—'))
     right = []
     if slip.get('uan_display') is not None:
         right.append(('PF / UAN', slip.get('uan_display') or '—'))
     if slip.get('esic_display') is not None:
         right.append(('ESIC NO.', slip.get('esic_display') or '—'))
-    right += [('MONTH DAYS', fmt_days(working)), ('PRESENT', fmt_days(working - lop_days)),
-              ('LOP DAYS', fmt_days(lop_days))]
+    if 'attendance' not in hidden:
+        right += [('MONTH DAYS', fmt_days(working)), ('PRESENT', fmt_days(working - lop_days)),
+                  ('LOP DAYS', fmt_days(lop_days))]
     rows = []
     for i in range(max(len(left), len(right))):
         l = left[i] if i < len(left) else ('', '')
@@ -1218,6 +1243,7 @@ def _wage_slip_story(slip, header, stamp_bytes):
     story.append(it)
 
     model = _wage_slip_model(slip)
+    model['deductions'] = _drop_zero_rows(model['deductions'], hidden, _WAGE_ZERO_ROW_KEYS)
     n = max(len(model['earnings']), len(model['deductions']))
     grid = [[P('SALARY HEAD', 8, bold, 1), P('ACTUAL', 8, bold, 1), P('EARNING', 8, bold, 1),
              P('DEDUCTION', 8, bold, 1), '']]
@@ -1239,6 +1265,8 @@ def _wage_slip_story(slip, header, stamp_bytes):
                             ('SPAN', (3, 0), (4, 0)), *spans]))
     story += [gt, Spacer(1, 8 * mm)]
 
+    if 'signature_stamp' in hidden:
+        return story
     stamp = _image(stamp_bytes, 60 * mm, 40 * mm) if stamp_bytes else None   # about the size of the Excel wage slip's stamp
     right_cell = ([stamp] if stamp else []) + [P('Authorized Signature', 8.5, align=2)]
     sign = Table([[P('Employee Signature', 8.5), right_cell]], colWidths=[W / 2, W / 2])
@@ -1246,6 +1274,12 @@ def _wage_slip_story(slip, header, stamp_bytes):
                               ('TOPPADDING', (0, 0), (-1, -1), 18)]))
     story.append(sign)
     return story
+
+
+# Rows each layout prints as 0 that a payslip component can switch off while 0.
+_WAGE_ZERO_ROW_KEYS = {'PF': 'pf_row', 'PT': 'pt_row', 'ESIC': 'esi_row', 'LWF': 'lwf_row'}
+_TABULAR_ZERO_ROW_KEYS = {'Provident Fund': 'pf_row', 'Professional Tax': 'pt_row', 'ESIC': 'esi_row', 'LWF': 'lwf_row',
+                          'Advance': 'advance_row'}
 
 
 _TABULAR_EARNING_LABELS = {'HRA': 'House Rent Allowance', 'Bonus': 'Bonus 8.33%'}
@@ -1256,11 +1290,12 @@ def _tabular_model(slip) -> dict:
     Allowance released (earning) / withheld (deduction), so Net Pay is the amount paid
     (frontend: lib/payslipLayout tabularModel)."""
     wage = _wage_slip_model(slip)
+    hidden = _hidden(slip)
     # (label, earned, actual): actual is the full-month amount; None for bonus / additions / PA released
     earnings = [(_TABULAR_EARNING_LABELS.get(label, label), earned, actual) for label, actual, earned in wage['earnings']]
     # Always an "Other Allowance" row (0 in both columns) after the salary components,
-    # unless a component of that name is already listed.
-    if not any('other allowance' in e[0].lower() for e in earnings):
+    # unless a component of that name is already listed (or the row is switched off).
+    if 'other_allowance_row' not in hidden and not any('other allowance' in e[0].lower() for e in earnings):
         components_end = max((i + 1 for i, e in enumerate(earnings) if e[2] is not None), default=0)
         earnings.insert(components_end, ('Other Allowance', 0.0, 0))
     released, withheld = _num(slip.get('pa_released')), _num(slip.get('pa_withheld'))
@@ -1274,6 +1309,7 @@ def _tabular_model(slip) -> dict:
     # e.g. a "Salary Advance" adjustment.
     if not any('advance' in label.lower() for label, _ in deductions):
         deductions.append(('Advance', 0.0))
+    deductions = _drop_zero_rows(deductions, hidden, _TABULAR_ZERO_ROW_KEYS)
     if withheld:
         deductions.append(('Performance Allowance (Withheld)', withheld))
     return {'earnings': earnings, 'deductions': deductions, 'totals': {
@@ -1353,7 +1389,9 @@ def _tabular_story(slip, header, company):
     story = []
     address = ', '.join(x for x in [header.get('address'), header.get('city'), header.get('state'),
                                     header.get('pin_code')] if x)
-    logo = _image(_file_bytes(getattr(company, 'logo', None)), 34 * mm, 34 * mm) if company else None
+    hidden = _hidden(slip)
+    logo = (_image(_file_bytes(getattr(company, 'logo', None)), 34 * mm, 34 * mm)
+            if company and 'logo' not in hidden else None)
     # logo | name | empty column of the logo's width, so the name is centred on the page;
     # the name's size is reduced (13pt down to 9pt) to keep it on one line where it can.
     from reportlab.pdfbase.pdfmetrics import stringWidth
@@ -1363,7 +1401,7 @@ def _tabular_story(slip, header, company):
     top = Table([[logo or '', P(name, name_size, bold, 1), '']], colWidths=[36 * mm, W - 72 * mm, 36 * mm])
     top.setStyle(TableStyle([('VALIGN', (0, 0), (-1, -1), 'MIDDLE')]))
     head = [[top]]
-    if address:
+    if address and 'company_address' not in hidden:
         head.append([P(f'<u><font name="{bold}">Head Office:</font></u> {escape(address)}', 9, align=1, markup=True)])
     contact = slip.get('payslip_contact') or {}
     parts = []
@@ -1384,13 +1422,17 @@ def _tabular_story(slip, header, company):
     lop_days = _num(slip.get('lop_days'))
     worked = _num(breakdown['paid_days']) if breakdown.get('paid_days') is not None else max(0.0, working - lop_days)
     fmt_days = lambda d: _indian(d, 1) if d % 1 else str(int(d))
-    left = [('Employee Id', slip.get('employee_id_code') or '—'), ('Designation', slip.get('designation') or '—'),
-            ('Date Of Joining', _fmt_dmy(slip.get('date_of_joining'))), ('PAN', slip.get('pan_number') or '—'),
-            ('Department', slip.get('department') or '—')]
+    left = [('Employee Id', slip.get('employee_id_code') or '—', None),
+            ('Designation', slip.get('designation') or '—', 'designation'),
+            ('Date Of Joining', _fmt_dmy(slip.get('date_of_joining')), 'date_of_joining'),
+            ('PAN', slip.get('pan_number') or '—', 'pan'), ('Department', slip.get('department') or '—', 'department')]
     # UAN / ESIC as set in Payslip settings (masked / full), account number masked; '—' when not available.
-    right = [('Location', slip.get('branch') or '—'), ('LOP Days', fmt_days(lop_days)),
-             ('Worked Days', fmt_days(worked)), ('UAN', slip.get('uan_display') or '—'),
-             ('ESIC No.', slip.get('esic_display') or '—'), ('Account No.', slip.get('account_number_display') or '—')]
+    right = [('Location', slip.get('branch') or '—', 'branch'), ('LOP Days', fmt_days(lop_days), 'attendance'),
+             ('Worked Days', fmt_days(worked), 'attendance'), ('UAN', slip.get('uan_display') or '—', 'uan'),
+             ('ESIC No.', slip.get('esic_display') or '—', 'esic_number'),
+             ('Account No.', slip.get('account_number_display') or '—', 'bank_account')]
+    left = [(label, value) for label, value, key in left if key not in hidden]
+    right = [(label, value) for label, value, key in right if key not in hidden]
     rows = [[P('Employee Name :', 8.5, bold), P(slip.get('employee_name') or '—', 8.5, bold), '', '']]
     for i in range(max(len(left), len(right))):
         l = left[i] if i < len(left) else ('', '')
@@ -1422,14 +1464,18 @@ def _tabular_story(slip, header, company):
                             ('VALIGN', (0, 0), (-1, -1), 'MIDDLE')]))
     story.append(gt)
 
-    foot = [[P('Net Pay:', 9, bold), P(amt2(t['net']), 9, bold)],
-            [P('Net Pay (In Words):', 9, bold), P(amount_in_words(t['net']), 9, bold)],
-            [P('Mode Of Payment:', 9, bold), P('Bank Transfer', 9, bold)],
-            [P('Total Net Payable:', 9, bold), P(amt2(t['net']), 9, bold)],
-            [P('This is system generated payslip and does not require authentication', 8.5, bold), '']]
+    foot = [[P('Net Pay:', 9, bold), P(amt2(t['net']), 9, bold)]]
+    if 'net_pay_words' not in hidden:
+        foot.append([P('Net Pay (In Words):', 9, bold), P(amount_in_words(t['net']), 9, bold)])
+    if 'mode_of_payment' not in hidden:
+        foot.append([P('Mode Of Payment:', 9, bold), P('Bank Transfer', 9, bold)])
+    foot.append([P('Total Net Payable:', 9, bold), P(amt2(t['net']), 9, bold)])
+    note = 'footer_note' not in hidden
+    if note:
+        foot.append([P('This is system generated payslip and does not require authentication', 8.5, bold), ''])
     ft = Table(foot, colWidths=[W * 0.24, W * 0.76])
     ft.setStyle(TableStyle([('BOX', (0, 0), (-1, -1), 0.8, LINE), ('LINEBELOW', (0, 0), (-1, -2), 0.4, LINE),
-                            ('SPAN', (0, -1), (1, -1))]))
+                            *([('SPAN', (0, -1), (1, -1))] if note else [])]))
     story.append(ft)
     return story
 

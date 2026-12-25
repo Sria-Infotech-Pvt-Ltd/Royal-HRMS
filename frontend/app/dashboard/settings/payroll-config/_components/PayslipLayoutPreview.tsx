@@ -11,7 +11,7 @@ import { useState } from "react";
 import Modal from "@/components/Modal";
 import { useFetch } from "@/hooks/useFetch";
 import { API } from "@/lib/api/endpoints";
-import PayslipDocument, { type PayslipCompany } from "@/components/payroll/PayslipDocument";
+import PayslipDocument, { type PayslipCompany, type PayslipStripCell } from "@/components/payroll/PayslipDocument";
 import WageSlipDocument from "@/components/payroll/WageSlipDocument";
 import TabularPayslipDocument from "@/components/payroll/TabularPayslipDocument";
 import PrintCopy from "@/components/payroll/PayslipPrint";
@@ -26,6 +26,8 @@ export interface PreviewOptions {
   contactEmail: string;
   contactPhone: string;
   stampUrl: string | null;
+  /** Payslip components switched off (as entered on the page). */
+  hidden?: string[];
 }
 
 const LAYOUT_LABELS: [PayslipTemplate, string][] = [["standard", "Standard"], ["wage_slip", "Wage slip"], ["tabular", "Tabular"]];
@@ -62,6 +64,7 @@ export function samplePayslip(opts: PreviewOptions, today = new Date()) {
     uan_display: display(SAMPLE_UAN, opts.uan), esic_display: display(SAMPLE_ESIC, opts.esic),
     fixed_deduction_rows: opts.fixedRows, stamp_url: opts.stampUrl,
     payslip_contact: { email: opts.contactEmail.trim(), phone: opts.contactPhone.trim() },
+    payslip_hidden: opts.hidden ?? [],
     basic: "15000.00", hra: "7500.00", special_allowance: "3000.00", other_earnings: { "Performance Allowance": 3242 },
     other_deductions: {}, bonus: bonus.toFixed(2), reimbursements: "0.00", gross_earnings: gross.toFixed(2),
     total_working_days: 25, lop_days: "3", day_breakdown: null, lop_deduction: "0.00",
@@ -96,11 +99,11 @@ export default function PayslipLayoutPreview({ initial, options, onClose }: {
       strip={[
         ["Employee", slip.employee_name],
         ["Employee ID", slip.employee_id_code],
-        ["Department", slip.department],
-        ["Branch", slip.branch],
-        ["Designation", slip.designation],
-        ...(slip.uan_display ? [["UAN", slip.uan_display] as [string, string]] : []),
-        ...(slip.esic_display ? [["ESIC No.", slip.esic_display] as [string, string]] : []),
+        ["Department", slip.department, "department"],
+        ["Branch", slip.branch, "branch"],
+        ["Designation", slip.designation, "designation"],
+        ...(slip.uan_display ? [["UAN", slip.uan_display, "uan"] as PayslipStripCell] : []),
+        ...(slip.esic_display ? [["ESIC No.", slip.esic_display, "esic_number"] as PayslipStripCell] : []),
       ]}
       netLabel="Net Salary"
       netSubline="Sample payslip"

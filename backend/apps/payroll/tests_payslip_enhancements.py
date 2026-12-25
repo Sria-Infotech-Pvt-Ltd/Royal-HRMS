@@ -485,3 +485,204 @@ class AssignImportTests(Fixture):
                       {'file': _csv('a.csv', ASSIGN_HEADER, 'SCA,Site,2026-02-01'), 'dry_run': 'true'},
                       format='multipart')
         self.assertEqual(resp.data['data']['rows'][0]['message'], 'Employee not found.')
+
+
+def _story_text(flowables) -> str:
+    """All text a PDF story prints (paragraphs, including inside tables)."""
+    out = []
+
+    def walk(item):
+        if isinstance(item, (list, tuple)):
+            for x in item:
+                walk(x)
+        elif hasattr(item, '_cellvalues'):
+            walk(item._cellvalues)
+        elif hasattr(item, 'text'):
+            out.append(str(item.text))
+        elif isinstance(item, str):
+            out.append(item)
+    walk(flowables)
+    return '\n'.join(out)
+
+
+class PayslipComponentTests(Fixture):
+    """Payslip components switched off (company default, branch override): kept out of the
+    screen data and the PDFs of all three layouts, live for drafts; amounts and totals never
+    change, non-zero amounts are always printed, and a published payslip's stored PDF stays
+    as issued. Branch Admins may change them only for their own branch."""
+    PAN = 'ABCDE1234F'
+    ACCOUNT = '123456784529'
+
+    def setUp(self):
+        super().setUp()
+        profile = EmployeeProfile.objects.get(user=self.emp_a)
+        profile.pan_number, profile.account_number = self.PAN, self.ACCOUNT
+        profile.save()
+        self.emp_a.date_of_joining = datetime.date(2026, 2, 2)
+        self.emp_a.save(update_fields=['date_of_joining'])
+        from apps.branch.models import Branch
+        from apps.payroll.models import BranchPayrollConfig
+        self.other_branch = Branch.objects.create(branch_code='PCOB', branch_name='OtherBranch',
+                                                  status=Branch.STATUS_ACTIVE, state=self.state, city=self.branch.city)
+        self.other_config = BranchPayrollConfig.objects.create(branch=self.other_branch)
+        ba_role = make_role('pse_branch_admin', permission_codenames=[
+            'payroll.view', 'payroll.edit', 'payroll.create', 'settings.edit'])
+        ba_role.can_manage_branch = True
+        ba_role.save(update_fields=['can_manage_branch'])
+        self.badmin = make_user('pse.ba@test.com', role=ba_role, employee_id='PSBA', full_name='Branch Admin',
+                                branch=self.branch.branch_name)
+
+    def tabular(self):
+        PayrollSettings.objects.update_or_create(defaults={
+            'payslip_template': 'tabular', 'payslip_contact_email': 'payroll@example.com'})
+        return self.processed()
+
+    def set_company(self, hidden):
+        PayrollSettings.objects.update_or_create(defaults={'payslip_hidden': hidden})
+
+    def test_catalog_and_validation(self):
+        from apps.payroll.models import PAYSLIP_COMPONENT_KEYS
+        url = reverse('payroll-settings')
+        data = self.api.get(url).data['data']
+        self.assertEqual([c['key'] for c in data['payslip_component_catalog']], PAYSLIP_COMPONENT_KEYS)
+        self.assertEqual(data['payslip_hidden'], [])
+        resp = self.api.put(url, {'payslip_hidden': ['uan', 'pan', 'uan']}, format='json')
+        self.assertEqual(resp.status_code, 200, resp.data)
+        self.assertEqual(resp.data['data']['payslip_hidden'], ['pan', 'uan'])          # catalogue order, once each
+        self.assertEqual(self.api.put(url, {'payslip_hidden': ['salary']}, format='json').status_code, 400)
+        self.assertEqual(self.api.put(url, {'payslip_hidden': None}, format='json').status_code, 400)
+        detail = reverse('branch-config-detail', kwargs={'pk': self.branch_config.pk})
+        self.assertEqual(self.api.put(detail, {'payslip_hidden': 'pan'}, format='json').status_code, 400)
+        resp = self.api.put(detail, {'payslip_hidden': None}, format='json')            # = company setting
+        self.assertEqual((resp.status_code, resp.data['data']['payslip_hidden']), (200, None))
+
+    def test_company_default_branch_override_live_and_amounts_unchanged(self):
+        _, slip = self.tabular()
+        before = (slip.gross_earnings, slip.total_deductions, slip.net_pay, slip.final_payable)
+        self.set_company(['pan', 'bank_account', 'date_of_joining', 'contact_line', 'uan', 'esic_number'])
+        data = self.detail(slip).data['data']
+        self.assertEqual(set(data['payslip_hidden']),
+                         {'pan', 'bank_account', 'date_of_joining', 'contact_line', 'uan', 'esic_number'})
+        for key in ('pan_number', 'account_number_display', 'date_of_joining', 'payslip_contact', 'uan_display',
+                    'esic_display'):
+            self.assertIsNone(data[key], key)
+        body = json.dumps(data, default=str)
+        for secret in (self.PAN, '4529', '9012', '3210'):
+            self.assertNotIn(secret, body)                       # hidden numbers never reach the browser
+        # The branch's own list replaces the company default (here: nothing hidden) ...
+        self.branch_config.payslip_hidden = []
+        self.branch_config.save(update_fields=['payslip_hidden'])
+        data = self.detail(slip).data['data']
+        self.assertEqual((data['payslip_hidden'], data['pan_number']), ([], self.PAN))
+        # ... also for a branch payroll run (matched by the run's branch) ...
+        from apps.payroll.models import PayrollCycle
+        PayrollCycle.objects.filter(pk=slip.cycle_id).update(branch=self.branch)
+        self.branch_config.payslip_hidden = ['designation']
+        self.branch_config.save(update_fields=['payslip_hidden'])
+        self.assertEqual(self.detail(slip).data['data']['payslip_hidden'], ['designation'])
+        # ... and None goes back to the company default.
+        self.branch_config.payslip_hidden = None
+        self.branch_config.save(update_fields=['payslip_hidden'])
+        self.assertIn('pan', self.detail(slip).data['data']['payslip_hidden'])
+        slip.refresh_from_db()
+        self.assertEqual((slip.gross_earnings, slip.total_deductions, slip.net_pay, slip.final_payable), before)
+
+    def test_zero_rows_hidden_non_zero_always_printed(self):
+        from apps.payroll.views.ecr import _tabular_model
+        from apps.payroll.serializers import EmployeePayslipSerializer
+        PayrollSettings.objects.update_or_create(defaults={'fixed_deduction_rows': ['Food', 'Shoes']})
+        _, slip = self.tabular()
+        self.set_company(['pf_row', 'esi_row', 'pt_row', 'lwf_row', 'advance_row', 'other_allowance_row',
+                          'fixed_deduction_rows'])
+        data = EmployeePayslipSerializer(slip).data
+        self.assertEqual(data['fixed_deduction_rows'], [])
+        model = _tabular_model(data)
+        labels = [d[0] for d in model['deductions']]
+        # PF 1800, PT 200 and LWF 10 have amounts, so they stay; ESIC and Advance are 0, so they go.
+        self.assertEqual(labels, ['Professional Tax', 'Provident Fund', 'LWF'])
+        self.assertFalse(any('other allowance' in e[0].lower() for e in model['earnings']))
+        t = model['totals']
+        self.assertEqual(t['net'], float(slip.net_pay))
+        self.assertAlmostEqual(t['earnings'] - t['deductions'], t['net'], places=2)
+
+    def test_all_three_layouts_leave_hidden_components_out_of_the_pdf(self):
+        from apps.payroll.models import PAYSLIP_COMPONENT_KEYS, PayrollCycle
+        from apps.payroll.serializers import EmployeePayslipSerializer
+        from apps.payroll.views.ecr import (_standard_story, _tabular_story, _wage_slip_story, build_payslip_pdf)
+        self.branch_config.principal_employer_name = 'Client Site Ltd'
+        self.branch_config.save()
+        PayrollSettings.objects.update_or_create(defaults={'payslip_contact_email': 'payroll@example.com'})
+        _, slip = self.processed()
+        header = {'company_name': 'Acme Staffing', 'address': '1 Main Road', 'city': 'Hyderabad', 'cin': 'U12345'}
+        builders = {'standard': lambda d: _standard_story(d, header, None),
+                    'wage_slip': lambda d: _wage_slip_story(d, header, None),
+                    'tabular': lambda d: _tabular_story(d, header, None)}
+        shown = {'standard': ['1 Main Road', 'CIN', 'DEPARTMENT', 'BRANCH', 'Working Days', 'computer-generated'],
+                 'wage_slip': ['Client Site Ltd', '1 Main Road', 'DEPARTMENT', 'MONTH DAYS', 'Authorized Signature',
+                               'ESIC'],
+                 'tabular': ['Head Office', 'payroll@example.com', 'Date Of Joining', 'PAN', 'Worked Days',
+                             'Account No.', 'In Words', 'Mode Of Payment', 'system generated', 'Advance',
+                             'Other Allowance']}
+        for layout, build in builders.items():
+            with self.subTest(layout=layout):
+                EmployeePayslip.objects.filter(pk=slip.pk).update(template=layout)
+                slip.refresh_from_db()
+                self.set_company([])
+                full = _story_text(build(EmployeePayslipSerializer(slip).data))
+                for text in shown[layout]:
+                    self.assertIn(text, full)                     # printed by default
+                self.set_company(PAYSLIP_COMPONENT_KEYS)          # everything that can be switched off
+                data = EmployeePayslipSerializer(slip).data
+                text = _story_text(build(data))
+                for gone in shown[layout]:
+                    self.assertNotIn(gone, text)
+                # Always printed: the employee, the totals and Net Pay.
+                for kept in ('Emp A', 'SCA'):
+                    self.assertIn(kept, text)
+                self.assertTrue(build_payslip_pdf(slip).startswith(b'%PDF'))
+        self.assertTrue(PayrollCycle.objects.filter(pk=slip.cycle_id).exists())
+
+    def test_published_pdf_is_never_rebuilt(self):
+        from apps.payroll.views.ecr import build_payslip_pdf, ensure_payslip_pdf
+        storage = InMemoryStorage()
+        with mock.patch.object(EmployeePayslip._meta.get_field('payslip_pdf'), 'storage', storage):
+            _, slip = self.tabular()
+            EmployeePayslip.objects.filter(pk=slip.pk).update(status=EmployeePayslip.STATUS_SENT)
+            slip.refresh_from_db()
+            issued = ensure_payslip_pdf(slip)                     # stored when published
+            self.set_company(['pan', 'net_pay_words', 'footer_note'])
+            slip.refresh_from_db()
+            self.assertEqual(ensure_payslip_pdf(slip), issued)    # the employee's copy is unchanged
+            self.assertNotEqual(build_payslip_pdf(slip), issued)  # a draft would use the new setting
+
+    def test_branch_admin_only_own_branch(self):
+        ba = self.client_for(self.badmin)
+        own = reverse('branch-config-detail', kwargs={'pk': self.branch_config.pk})
+        other = reverse('branch-config-detail', kwargs={'pk': self.other_config.pk})
+        settings_url = reverse('payroll-settings')
+        resp = ba.put(own, {'payslip_hidden': ['pan']}, format='json')
+        self.assertEqual(resp.status_code, 200, resp.data)
+        resp = ba.put(other, {'payslip_hidden': ['pan']}, format='json')
+        self.assertEqual(resp.status_code, 403)
+        self.assertIn('own branch', resp.data['message'])
+        self.other_config.refresh_from_db()
+        self.assertIsNone(self.other_config.payslip_hidden)
+        # The rest of Branch Config keeps its existing permissions; an unchanged list is fine.
+        resp = ba.put(other, {'principal_employer_name': 'Client X', 'payslip_hidden': None}, format='json')
+        self.assertEqual(resp.status_code, 200, resp.data)
+        # Company default: System Admin / company-wide roles only; other payslip settings unchanged.
+        self.assertEqual(ba.put(settings_url, {'payslip_hidden': ['pan']}, format='json').status_code, 403)
+        self.assertEqual(ba.put(settings_url, {'payslip_hidden': []}, format='json').status_code, 200)
+        self.assertEqual(ba.put(settings_url, {'payslip_contact_email': 'a@example.com'}, format='json').status_code, 200)
+        self.assertEqual(PayrollSettings.objects.first().payslip_hidden, [])
+        # Creating another branch's config with components: refused; without them: as before.
+        from apps.branch.models import Branch
+        third = Branch.objects.create(branch_code='PCTB', branch_name='ThirdBranch', status=Branch.STATUS_ACTIVE,
+                                      state=self.state, city=self.branch.city)
+        create = reverse('branch-config-list')
+        self.assertEqual(ba.post(create, {'branch': str(third.pk), 'payslip_hidden': ['pan']},
+                                 format='json').status_code, 403)
+        self.assertEqual(ba.post(create, {'branch': str(third.pk)}, format='json').status_code, 201)
+        # A company-wide role (HR here) may set any branch and the company default.
+        self.assertEqual(self.api.put(other, {'payslip_hidden': ['uan']}, format='json').status_code, 200)
+        self.assertEqual(self.api.put(settings_url, {'payslip_hidden': ['uan']}, format='json').status_code, 200)

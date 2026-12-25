@@ -9,7 +9,7 @@
 
 import type { PayslipCompanyHeader } from "@/types/payroll";
 import type { PayslipCompany } from "@/components/payroll/PayslipDocument";
-import { amountInWords, paidDays, tabularModel, tabularTitle, type PayslipAmounts, type PayslipDayBreakdown } from "@/lib/payslipLayout";
+import { amountInWords, hiddenComponents, paidDays, tabularModel, tabularTitle, type PayslipAmounts, type PayslipDayBreakdown } from "@/lib/payslipLayout";
 
 export interface TabularSlipData extends PayslipAmounts {
   cycle_end: string;
@@ -30,6 +30,8 @@ export interface TabularSlipData extends PayslipAmounts {
   account_number_display?: string | null;
   date_of_joining?: string | null;
   payslip_contact?: { email: string; phone: string } | null;
+  /** Payslip components switched off (server-resolved: branch setting, else company). */
+  payslip_hidden?: string[] | null;
   pa_withheld?: string | null;
   pa_released?: string | null;
   final_payable?: string | null;
@@ -52,29 +54,34 @@ export default function TabularPayslipDocument({ slip, company }: {
   /** Live company record — logo only; name/address come from the payslip's saved header when present. */
   company: PayslipCompany | null | undefined;
 }) {
+  const hidden = hiddenComponents(slip);
   const header = slip.company_header ?? company;
-  const address = header ? [header.address, header.city, header.state, header.pin_code].filter(Boolean).join(", ") : "";
-  const logo = company?.logo_url ?? company?.logo ?? null;
-  const contact = slip.payslip_contact;
-  const model = tabularModel(slip, slip.fixed_deduction_rows ?? []);
+  const address = header && !hidden.has("company_address")
+    ? [header.address, header.city, header.state, header.pin_code].filter(Boolean).join(", ") : "";
+  const logo = hidden.has("logo") ? null : (company?.logo_url ?? company?.logo ?? null);
+  const contact = hidden.has("contact_line") ? null : slip.payslip_contact;
+  const model = tabularModel(slip, hidden.has("fixed_deduction_rows") ? [] : (slip.fixed_deduction_rows ?? []));
   const lopDays = Number(slip.lop_days ?? 0);
 
-  const left: [string, string][] = [
-    ["Employee Id", slip.employee_id_code || "—"],
-    ["Designation", slip.designation || "—"],
-    ["Date Of Joining", dmy(slip.date_of_joining)],
-    ["PAN", slip.pan_number || "—"],
-    ["Department", slip.department || "—"],
-  ];
-  const right: [string, string][] = [
-    ["Location", slip.branch || "—"],
-    ["LOP Days", days(lopDays)],
-    ["Worked Days", days(paidDays(slip))],
+  // [label, value, component that switches the row off]
+  const visible = (rows: [string, string, string | null][]): [string, string][] =>
+    rows.filter(([, , key]) => !key || !hidden.has(key)).map(([label, value]) => [label, value]);
+  const left = visible([
+    ["Employee Id", slip.employee_id_code || "—", null],
+    ["Designation", slip.designation || "—", "designation"],
+    ["Date Of Joining", dmy(slip.date_of_joining), "date_of_joining"],
+    ["PAN", slip.pan_number || "—", "pan"],
+    ["Department", slip.department || "—", "department"],
+  ]);
+  const right = visible([
+    ["Location", slip.branch || "—", "branch"],
+    ["LOP Days", days(lopDays), "attendance"],
+    ["Worked Days", days(paidDays(slip)), "attendance"],
     // UAN / ESIC as set in Payslip settings, account number masked; "—" when not available.
-    ["UAN", slip.uan_display || "—"],
-    ["ESIC No.", slip.esic_display || "—"],
-    ["Account No.", slip.account_number_display || "—"],
-  ];
+    ["UAN", slip.uan_display || "—", "uan"],
+    ["ESIC No.", slip.esic_display || "—", "esic_number"],
+    ["Account No.", slip.account_number_display || "—", "bank_account"],
+  ]);
   const infoRows = Math.max(left.length, right.length);
   const gridRows = Math.max(model.earnings.length, model.deductions.length);
 
@@ -151,10 +158,12 @@ export default function TabularPayslipDocument({ slip, company }: {
       <table className="tp-table tp-foot">
         <tbody>
           <tr><th>Net Pay:</th><th>{amt2(model.totals.net)}</th></tr>
-          <tr><th>Net Pay (In Words):</th><th>{amountInWords(model.totals.net)}</th></tr>
-          <tr><th>Mode Of Payment:</th><th>Bank Transfer</th></tr>
+          {!hidden.has("net_pay_words") && <tr><th>Net Pay (In Words):</th><th>{amountInWords(model.totals.net)}</th></tr>}
+          {!hidden.has("mode_of_payment") && <tr><th>Mode Of Payment:</th><th>Bank Transfer</th></tr>}
           <tr><th>Total Net Payable:</th><th>{amt2(model.totals.net)}</th></tr>
-          <tr><td colSpan={2}>This is system generated payslip and does not require authentication</td></tr>
+          {!hidden.has("footer_note") && (
+            <tr><td colSpan={2}>This is system generated payslip and does not require authentication</td></tr>
+          )}
         </tbody>
       </table>
 

@@ -14,6 +14,8 @@ from .models import (
     PayrollAdjustment,
     PAYSLIP_TEMPLATE_STANDARD,
     PAYSLIP_TEMPLATE_TABULAR,
+    PAYSLIP_COMPONENTS,
+    clean_payslip_hidden,
 )
 
 MAX_FIXED_DEDUCTION_ROWS = 15
@@ -31,6 +33,19 @@ def mask_statutory_number(value: str, show: bool, mask: bool) -> str | None:
     return value
 
 
+def payslip_component_catalog() -> list:
+    """The switchable payslip components, for the settings screens (models.PAYSLIP_COMPONENTS)."""
+    return [{'key': k, 'label': label, 'group': group, 'layouts': list(layouts), 'kind': kind}
+            for k, label, group, layouts, kind in PAYSLIP_COMPONENTS]
+
+
+def _validate_payslip_hidden(value, allow_none):
+    try:
+        return clean_payslip_hidden(value, allow_none=allow_none)
+    except ValueError as exc:
+        raise serializers.ValidationError(str(exc))
+
+
 def signed_file_url(field_file) -> str | None:
     # AuthenticatedRawMediaCloudinaryStorage.url() is a short-lived signed URL.
     if not field_file:
@@ -43,6 +58,7 @@ def signed_file_url(field_file) -> str | None:
 
 class PayrollSettingsSerializer(serializers.ModelSerializer):
     payslip_stamp_url = serializers.SerializerMethodField()
+    payslip_component_catalog = serializers.SerializerMethodField()
 
     class Meta:
         model = PayrollSettings
@@ -75,13 +91,22 @@ class PayrollSettingsSerializer(serializers.ModelSerializer):
             'payslip_stamp_url',
             'payslip_contact_email',
             'payslip_contact_phone',
+            'payslip_hidden',
+            'payslip_component_catalog',
             'created_at',
             'updated_at',
         ]
-        read_only_fields = ['id', 'payslip_stamp_url', 'deemed_ack_from', 'created_at', 'updated_at']
+        read_only_fields = ['id', 'payslip_stamp_url', 'payslip_component_catalog', 'deemed_ack_from',
+                            'created_at', 'updated_at']
 
     def get_payslip_stamp_url(self, obj):
         return signed_file_url(obj.payslip_stamp)
+
+    def get_payslip_component_catalog(self, obj):
+        return payslip_component_catalog()
+
+    def validate_payslip_hidden(self, value):
+        return _validate_payslip_hidden(value, allow_none=False)
 
     def save(self, **kwargs):
         # Switching deemed acknowledgement ON starts it from now: only payslips sent from this
@@ -269,6 +294,7 @@ class BranchPayrollConfigSerializer(serializers.ModelSerializer):
             'pf_wage_ceiling',
             'payslip_template',
             'principal_employer_name',
+            'payslip_hidden',
             'salary_days_basis',
             'salary_excluded_weekdays',
             'lop_deduction_enabled',
@@ -284,6 +310,9 @@ class BranchPayrollConfigSerializer(serializers.ModelSerializer):
 
     def validate_principal_employer_name(self, value):
         return ' '.join((value or '').split())
+
+    def validate_payslip_hidden(self, value):
+        return _validate_payslip_hidden(value, allow_none=True)
 
     def validate_salary_excluded_weekdays(self, value):
         """Weekday names, each once, in week order; at least one day must stay payable."""
@@ -516,6 +545,9 @@ class EmployeePayslipSerializer(serializers.ModelSerializer):
     account_number_display = serializers.SerializerMethodField()
     date_of_joining = serializers.SerializerMethodField()
     payslip_contact = serializers.SerializerMethodField()
+    # Payslip components switched off for this payslip's branch (else the company setting),
+    # read live. Hidden personal numbers are also left out of the response.
+    payslip_hidden = serializers.SerializerMethodField()
     cycle_start = serializers.DateField(source='cycle.cycle_start', read_only=True)
     cycle_end = serializers.DateField(source='cycle.cycle_end', read_only=True)
     pay_date = serializers.DateField(source='cycle.pay_date', read_only=True)
@@ -556,6 +588,7 @@ class EmployeePayslipSerializer(serializers.ModelSerializer):
             'account_number_display',
             'date_of_joining',
             'payslip_contact',
+            'payslip_hidden',
             'salary_structure',
             'structure_name',
             'annual_ctc',
@@ -701,18 +734,50 @@ class EmployeePayslipSerializer(serializers.ModelSerializer):
         profile = getattr(obj.employee, 'profile', None)
         return mask_statutory_number(getattr(profile, attr, '') if profile else '', show, mask)
 
+    def get_payslip_hidden(self, obj):
+        """The branch's own list when it has one, else the company default (live)."""
+        root = self.root
+        if not hasattr(root, '_branch_payslip_hidden_cache'):
+            by_id, by_name = {}, {}
+            for cfg in (BranchPayrollConfig.objects.exclude(payslip_hidden=None)
+                        .select_related('branch').only('payslip_hidden', 'branch__branch_name')):
+                by_id[cfg.branch_id] = by_name[(cfg.branch.branch_name or '').strip().lower()] = cfg.payslip_hidden
+            root._branch_payslip_hidden_cache = (by_id, by_name)
+        by_id, by_name = root._branch_payslip_hidden_cache
+        if obj.cycle.branch_id:              # branch payroll run
+            branch_list = by_id.get(obj.cycle.branch_id)
+        else:                                # company-wide run: the employee's branch on the payslip
+            branch_list = by_name.get((self.get_branch(obj) or '').strip().lower())
+        if branch_list is not None:
+            return list(branch_list)
+        ps = self._payroll_settings()
+        return list(ps.payslip_hidden or []) if ps else []
+
+    def _hidden(self, obj, key) -> bool:
+        cache = self.root.__dict__.setdefault('_payslip_hidden_by_obj', {})
+        if obj.pk not in cache:
+            cache[obj.pk] = frozenset(self.get_payslip_hidden(obj))
+        return key in cache[obj.pk]
+
     def get_uan_display(self, obj):
+        if self._hidden(obj, 'uan'):
+            return None
         return self._statutory_number(obj, 'uan_number', 'show_uan', 'mask_uan')
 
     def get_esic_display(self, obj):
+        if self._hidden(obj, 'esic_number'):
+            return None
         return self._statutory_number(obj, 'esi_number', 'show_esic', 'mask_esic')
 
     def get_fixed_deduction_rows(self, obj):
+        # The labels are always-0 placeholder rows: switched off with the component.
+        if self._hidden(obj, 'fixed_deduction_rows'):
+            return []
         ps = self._payroll_settings()
         return list(ps.fixed_deduction_rows or []) if ps else []
 
     def get_stamp_url(self, obj):
-        if self.get_payslip_template(obj) == PAYSLIP_TEMPLATE_STANDARD:
+        if self.get_payslip_template(obj) == PAYSLIP_TEMPLATE_STANDARD or self._hidden(obj, 'signature_stamp'):
             return None
         root = self.root
         if not hasattr(root, '_stamp_url_cache'):
@@ -724,25 +789,25 @@ class EmployeePayslipSerializer(serializers.ModelSerializer):
         return self.get_payslip_template(obj) == PAYSLIP_TEMPLATE_TABULAR
 
     def get_pan_number(self, obj):
-        if not self._is_tabular(obj):
+        if not self._is_tabular(obj) or self._hidden(obj, 'pan'):
             return None
         profile = getattr(obj.employee, 'profile', None)
         return ((getattr(profile, 'pan_number', '') if profile else '') or '').strip().upper() or None
 
     def get_account_number_display(self, obj):
-        if not self._is_tabular(obj):
+        if not self._is_tabular(obj) or self._hidden(obj, 'bank_account'):
             return None
         profile = getattr(obj.employee, 'profile', None)
         return mask_statutory_number(getattr(profile, 'account_number', '') if profile else '', True, True)
 
     def get_date_of_joining(self, obj):
-        if not self._is_tabular(obj):
+        if not self._is_tabular(obj) or self._hidden(obj, 'date_of_joining'):
             return None
         doj = obj.employee.date_of_joining
         return self._identity(obj, 'date_of_joining', doj.isoformat() if doj else None)
 
     def get_payslip_contact(self, obj):
-        if not self._is_tabular(obj):
+        if not self._is_tabular(obj) or self._hidden(obj, 'contact_line'):
             return None
         root = self.root
         if not hasattr(root, '_payslip_contact_cache'):

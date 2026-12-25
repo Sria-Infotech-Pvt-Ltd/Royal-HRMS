@@ -11,7 +11,7 @@ import { useFetch } from "@/hooks/useFetch";
 import { API } from "@/lib/api/endpoints";
 import { downloadPayslipPdf } from "@/lib/downloadFile";
 import { useToast } from "@/components/ToastProvider";
-import PayslipDocument, { fmtDate, type PayslipCompany } from "@/components/payroll/PayslipDocument";
+import PayslipDocument, { fmtDate, type PayslipCompany, type PayslipStripCell } from "@/components/payroll/PayslipDocument";
 import WageSlipDocument from "@/components/payroll/WageSlipDocument";
 import TabularPayslipDocument from "@/components/payroll/TabularPayslipDocument";
 import PrintCopy from "@/components/payroll/PayslipPrint";
@@ -61,11 +61,11 @@ export default function PayslipViewPage({ params }: { params: Promise<{ id: stri
       strip={[
         ["Employee", slip.employee_name || "—"],
         ["Employee ID", slip.employee_id_code || "—"],
-        ["Department", slip.department || "—"],
-        ["Branch", slip.branch || "—"],
-        ...(slip.designation ? [["Designation", slip.designation] as [string, string]] : []),
-        ...(slip.uan_display ? [["UAN", slip.uan_display] as [string, string]] : []),
-        ...(slip.esic_display ? [["ESIC No.", slip.esic_display] as [string, string]] : []),
+        ["Department", slip.department || "—", "department"],
+        ["Branch", slip.branch || "—", "branch"],
+        ...(slip.designation ? [["Designation", slip.designation, "designation"] as PayslipStripCell] : []),
+        ...(slip.uan_display ? [["UAN", slip.uan_display, "uan"] as PayslipStripCell] : []),
+        ...(slip.esic_display ? [["ESIC No.", slip.esic_display, "esic_number"] as PayslipStripCell] : []),
       ]}
       netLabel={isPaid ? "Net Salary Paid" : "Net Salary"}
       netSubline={isPaid && slip.paid_at

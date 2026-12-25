@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
-  additionsOutsideGross, adjustmentRows, amountPayable, componentRows, earnedRows, monthDays, paidDays, paLines, splitLop, tabularModel,
+  WAGE_ZERO_ROW_KEYS, additionsOutsideGross, adjustmentRows, amountPayable, componentRows, dropZeroRows, earnedRows, hiddenComponents,
+  monthDays, paidDays, paLines, splitLop, tabularModel,
   tabularTitle, wageSlipModel, wageSlipPeriodLabel, amountInWords, type PayslipAmounts, type PayslipDayBreakdown,
 } from "./payslipLayout";
 import { samplePayslip } from "@/app/dashboard/settings/payroll-config/_components/PayslipLayoutPreview";
@@ -233,5 +234,33 @@ describe("tabular payslip: ESIC, Other Allowance and Bonus 8.33%", () => {
                              gross_earnings: "38100.00", net_pay: "34743.85" });
     expect(m.earnings.filter(e => e.label.toLowerCase().includes("other allowance")).map(e => e.actual)).toEqual([2000]);
     expect(m.earnings.at(-1)).toEqual({ label: "Bonus 8.33%", actual: null, amount: 1100 });
+  });
+});
+
+describe("payslip components switched off (same rules as the PDF)", () => {
+  const ZERO_ROWS = ["pf_row", "esi_row", "pt_row", "lwf_row", "advance_row", "other_allowance_row"];
+
+  it("hides 0 rows but always keeps an amount, so the totals still reconcile", () => {
+    const shown = tabularModel(base);
+    const m = tabularModel({ ...base, payslip_hidden: ZERO_ROWS });
+    // PF 1800, PT 200 and LWF 10 have amounts and stay; ESIC and Advance are 0 and go.
+    expect(m.deductions.map(d => d.label)).toEqual(["Professional Tax", "Provident Fund", "LWF"]);
+    expect(m.earnings.some(e => e.label === "Other Allowance")).toBe(false);
+    expect(m.totals).toEqual(shown.totals);                       // amounts and totals never change
+  });
+
+  it("keeps a non-zero Advance and the withheld Performance Allowance", () => {
+    const m = tabularModel({ ...base, payslip_hidden: ZERO_ROWS, adjustments_deduction: "500.00",
+      adjustment_items: [{ label: "Salary Advance", type: "deduction", amount: "500.00" }],
+      pa_withheld: "1000.00", final_payable: "31490.00" });
+    expect(m.deductions.map(d => d.label)).toContain("Salary Advance");
+    expect(m.deductions.at(-1)).toEqual({ label: "Performance Allowance (Withheld)", amount: 1000 });
+  });
+
+  it("wage slip: only 0 statutory rows are dropped", () => {
+    const rows = wageSlipModel({ ...base, pf_employee: "0.00" }).deductions;
+    const kept = dropZeroRows(rows, hiddenComponents({ payslip_hidden: ["pf_row", "esi_row", "lwf_row"] }), WAGE_ZERO_ROW_KEYS);
+    expect(kept.map(d => d.label)).toEqual(["PT", "LWF"]);       // LWF has 10, so it stays
+    expect(dropZeroRows(rows, hiddenComponents({}), WAGE_ZERO_ROW_KEYS)).toEqual(rows);
   });
 });

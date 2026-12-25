@@ -4,9 +4,9 @@ from rest_framework.permissions import IsAuthenticated
 from django.shortcuts import get_object_or_404
 
 from core.responses import success, error, first_error
-from core.permissions import has_perm as _has_perm
+from core.permissions import has_perm as _has_perm, is_branch_restricted
 from apps.payroll.audit import log_change, snapshot
-from apps.payroll.models import BranchPayrollConfig
+from apps.payroll.models import BranchPayrollConfig, clean_payslip_hidden
 from apps.payroll.serializers import BranchPayrollConfigSerializer
 from apps.branch.models import Branch
 
@@ -28,6 +28,29 @@ def _calc_settings(config):
             config.pf_rounding or BranchPayrollConfig.ROUND_NONE,
             config.withhold_performance_allowance is True,
             tuple(w for w in BranchPayrollConfig.WEEKDAYS if w in config.excluded_weekdays()))
+
+
+def payslip_components_denied(user, data, current, branch) -> str | None:
+    """Why `user` may not change payslip components with this request, or None.
+    Only for the payslip components setting (the rest of Branch Config keeps its existing
+    permissions): a branch-limited role (Branch Admin) may change them for its own branch
+    only, and never the company default (branch None). Sending the current value unchanged
+    is always allowed."""
+    if 'payslip_hidden' not in data or not is_branch_restricted(user):
+        return None
+    try:
+        requested = clean_payslip_hidden(data.get('payslip_hidden'), allow_none=branch is not None)
+    except ValueError:
+        requested = data.get('payslip_hidden')          # invalid: counts as a change
+    if requested == current:
+        return None
+    if branch is None:
+        return ('Company payslip components can be changed by the System Admin only. '
+                'Set them for your own branch in Branch Config.')
+    own = (getattr(user, 'branch', '') or '').strip().lower()
+    if own and own == (branch.branch_name or '').strip().lower():
+        return None
+    return 'You can change payslip components only for your own branch.'
 
 
 def _recompute_notice(branch, before, after):
@@ -75,6 +98,10 @@ class BranchPayrollConfigListView(APIView):
         branch_id = request.data.get('branch')
         if BranchPayrollConfig.objects.filter(branch_id=branch_id).exists():
             return error('Payroll config for this branch already exists. Use PUT to update.')
+        branch = Branch.objects.filter(pk=branch_id).first() if branch_id else None
+        denied = payslip_components_denied(request.user, request.data, None, branch) if branch else None
+        if denied:
+            return error(denied, http_status=403)
 
         serializer = BranchPayrollConfigSerializer(data=request.data)
         if not serializer.is_valid():
@@ -111,7 +138,10 @@ class BranchPayrollConfigDetailView(APIView):
         if not _has_perm(request.user, 'payroll.edit'):
             return error('Only HR admin can update branch payroll configs.', http_status=403)
 
-        config = get_object_or_404(BranchPayrollConfig, pk=pk)
+        config = get_object_or_404(BranchPayrollConfig.objects.select_related('branch'), pk=pk)
+        denied = payslip_components_denied(request.user, request.data, config.payslip_hidden, config.branch)
+        if denied:
+            return error(denied, http_status=403)
         before = snapshot(config)
         before_calc = _calc_settings(config)
         serializer = BranchPayrollConfigSerializer(config, data=request.data, partial=True)

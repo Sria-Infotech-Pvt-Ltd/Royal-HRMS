@@ -40,6 +40,10 @@ class PayrollSettingsView(APIView):
         settings_obj = PayrollSettings.objects.first()
         if settings_obj is None:
             settings_obj = PayrollSettings()
+        from apps.payroll.views.branch_config import payslip_components_denied
+        denied = payslip_components_denied(request.user, request.data, list(settings_obj.payslip_hidden or []), None)
+        if denied:
+            return error(denied, http_status=403)
 
         before = snapshot(settings_obj) if settings_obj.pk and PayrollSettings.objects.filter(pk=settings_obj.pk).exists() else None
         serializer = PayrollSettingsSerializer(settings_obj, data=request.data, partial=True)

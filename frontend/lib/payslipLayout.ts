@@ -115,6 +115,24 @@ export function additionsOutsideGross(slip: PayslipAmounts): boolean {
   return Math.abs(num(slip.gross_earnings) - inside) > 0.5;
 }
 
+/** Payslip components switched off for this payslip (server: payslip_hidden — the branch's
+ *  setting, else the company's). Server: ecr._hidden. */
+export function hiddenComponents(slip: { payslip_hidden?: string[] | null }): Set<string> {
+  return new Set(slip.payslip_hidden ?? []);
+}
+
+/** Rows a layout prints as 0 that a payslip component can switch off while 0 (server: ecr._*_ZERO_ROW_KEYS). */
+export const WAGE_ZERO_ROW_KEYS: Record<string, string> = { PF: "pf_row", PT: "pt_row", ESIC: "esi_row", LWF: "lwf_row" };
+const TABULAR_ZERO_ROW_KEYS: Record<string, string> = {
+  "Provident Fund": "pf_row", "Professional Tax": "pt_row", ESIC: "esi_row", LWF: "lwf_row", Advance: "advance_row",
+};
+
+/** Deduction rows without the switched-off ones whose amount is 0; a non-zero amount is always
+ *  kept, so the payslip still adds up (server: ecr._drop_zero_rows). */
+export function dropZeroRows<T extends AmountRow>(rows: T[], hidden: Set<string>, keys: Record<string, string>): T[] {
+  return rows.filter(r => !(hidden.has(keys[r.label]) && !r.amount));
+}
+
 export interface WageSlipModel {
   earnings: WageSlipEarning[];
   deductions: AmountRow[];
@@ -272,25 +290,26 @@ const TABULAR_EARNING_LABELS: Record<string, string> = { HRA: "House Rent Allowa
  *  so Net Pay is the amount paid. */
 export function tabularModel(
   slip: PayslipAmounts & { final_payable?: string | null; amount_payable?: string;
-                           pa_withheld?: string | null; pa_released?: string | null },
+                           pa_withheld?: string | null; pa_released?: string | null; payslip_hidden?: string[] | null },
   fixedRows: string[] = [],
 ): TabularModel {
   const wage = wageSlipModel(slip, fixedRows);
+  const hidden = hiddenComponents(slip);
   const earnings: TabularEarning[] = wage.earnings.map(e => ({
     label: TABULAR_EARNING_LABELS[e.label] ?? e.label, actual: e.actual, amount: e.earned,
   }));
   const released = num(slip.pa_released);
   const withheld = num(slip.pa_withheld);
   // Always an "Other Allowance" row (0 in both columns) after the salary components,
-  // unless a component of that name is already listed.
-  if (!earnings.some(e => e.label.toLowerCase().includes("other allowance"))) {
+  // unless a component of that name is already listed (or the row is switched off).
+  if (!hidden.has("other_allowance_row") && !earnings.some(e => e.label.toLowerCase().includes("other allowance"))) {
     let componentsEnd = 0;
     earnings.forEach((e, i) => { if (e.actual !== null) componentsEnd = i + 1; });
     earnings.splice(componentsEnd, 0, { label: "Other Allowance", actual: 0, amount: 0 });
   }
   if (released) earnings.push({ label: "Performance Allowance (Released)", actual: null, amount: released });
   const [pf, pt, esic, lwf, ...rest] = wage.deductions;
-  const deductions: AmountRow[] = [
+  let deductions: AmountRow[] = [
     { label: "Professional Tax", amount: pt.amount },
     { label: "Provident Fund", amount: pf.amount },
     { label: "ESIC", amount: esic.amount },             // always shown, 0 when not deducted
@@ -299,6 +318,7 @@ export function tabularModel(
   ];
   // Always an "Advance" row (0 when none) unless a deduction for an advance is already listed.
   if (!deductions.some(d => d.label.toLowerCase().includes("advance"))) deductions.push({ label: "Advance", amount: 0 });
+  deductions = dropZeroRows(deductions, hidden, TABULAR_ZERO_ROW_KEYS);
   if (withheld) deductions.push({ label: "Performance Allowance (Withheld)", amount: withheld });
   return {
     earnings,

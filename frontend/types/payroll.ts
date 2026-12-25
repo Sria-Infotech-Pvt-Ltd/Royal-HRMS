@@ -119,8 +119,22 @@ export interface PayrollSettings {
   /** Contact line under the Tabular payslip letterhead; a blank phone uses the company phone. */
   payslip_contact_email?: string;
   payslip_contact_phone?: string;
+  /** Company default: payslip components switched off (keys of payslip_component_catalog). */
+  payslip_hidden?: string[];
+  /** Read-only: the payslip components that can be switched off (server list). */
+  payslip_component_catalog?: PayslipComponentInfo[];
   created_at: string;
   updated_at: string;
+}
+
+/** A payslip component that can be switched off (server: payroll.models.PAYSLIP_COMPONENTS).
+ *  kind "show": printed or not; "zero": a row printed as 0, hidden only while its amount is 0. */
+export interface PayslipComponentInfo {
+  key: string;
+  label: string;
+  group: string;
+  layouts: PayslipTemplate[];
+  kind: "show" | "zero";
 }
 
 export interface SalaryComponent {
@@ -220,6 +234,8 @@ export interface BranchPayrollConfig {
   payslip_template: PayslipTemplate | "";
   /** Client / principal employer printed on this branch's wage slips. */
   principal_employer_name: string;
+  /** Payslip components switched off for this branch; null = the company setting. */
+  payslip_hidden?: string[] | null;
   salary_days_basis: SalaryDaysBasis;
   /** Calendar days only: non-payable weekdays left out of the salary days (empty = every day). */
   salary_excluded_weekdays?: SalaryWeekday[];
@@ -482,6 +498,8 @@ export interface EmployeePayslip {
   account_number_display?: string | null;
   date_of_joining?: string | null;
   payslip_contact?: { email: string; phone: string } | null;
+  /** Payslip components switched off for this payslip (branch setting, else company). */
+  payslip_hidden?: string[];
   salary_structure: string | null;
   structure_name: string | null;
   annual_ctc: string;

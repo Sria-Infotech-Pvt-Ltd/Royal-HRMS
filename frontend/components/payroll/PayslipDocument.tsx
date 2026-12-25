@@ -5,7 +5,7 @@
 // only; nothing is recalculated here. Zero amounts are hidden from the
 // breakdown rows (as before) but totals always show, including ₹0.
 
-import { additionsOutsideGross, adjustmentRows, amountPayable, earnedRows, paidDays, type AdjustmentItem, type PayslipDayBreakdown, type SavedEarnedComponent } from "@/lib/payslipLayout";
+import { additionsOutsideGross, adjustmentRows, amountPayable, earnedRows, hiddenComponents, paidDays, type AdjustmentItem, type PayslipDayBreakdown, type SavedEarnedComponent } from "@/lib/payslipLayout";
 import { excludedWeekdaysLabel } from "@/types/payroll";
 
 export interface PayslipDocData {
@@ -48,7 +48,12 @@ export interface PayslipDocData {
   pa_released?: string | null;
   final_payable?: string | null;
   amount_payable?: string;
+  /** Payslip components switched off (server-resolved: branch setting, else company). */
+  payslip_hidden?: string[] | null;
 }
+
+/** A detail cell under the letterhead: [label, value] or [label, value, payslip component that hides it]. */
+export type PayslipStripCell = [string, string] | [string, string, string];
 
 export interface PayslipCompany {
   company_name:   string;
@@ -98,8 +103,9 @@ export default function PayslipDocument({
 }: {
   slip: PayslipDocData;
   company: PayslipCompany | null | undefined;
-  /** The four label/value cells under the letterhead (e.g. Employee ID, bank details). */
-  strip: [string, string][];
+  /** The label/value cells under the letterhead (e.g. Employee ID, bank details); a cell
+   *  naming a payslip component is left out when that component is switched off. */
+  strip: PayslipStripCell[];
   netLabel?: string;
   /** Line under the net amount label, e.g. "Paid on 30 Sept 2026 · HDFC ••••1234". */
   netSubline: string;
@@ -131,7 +137,9 @@ export default function PayslipDocument({
   // Component-wise earned salary: each component as earned for the pay days.
   const earned = earnedRows(slip);
   const EARNED_LABELS: Record<string, string> = { Basic: "Basic Salary", HRA: "House Rent Allowance (HRA)" };
-  const companyAddress = company
+  const hidden = hiddenComponents(slip);
+  const cells = strip.filter(c => !(c[2] && hidden.has(c[2])));
+  const companyAddress = company && !hidden.has("company_address")
     ? [company.address, company.city, company.state, company.pin_code].filter(Boolean).join(", ")
     : "";
 
@@ -143,7 +151,7 @@ export default function PayslipDocument({
       <div className="payslip-head px-7 py-6" style={{ background: "linear-gradient(to right, var(--primary), var(--primary), var(--primary-c))" }}>
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div>
-            {(company?.logo_url || company?.logo) && (
+            {(company?.logo_url || company?.logo) && !hidden.has("logo") && (
               // eslint-disable-next-line @next/next/no-img-element
               <img
                 src={company.logo_url ?? company.logo ?? ""}
@@ -155,7 +163,7 @@ export default function PayslipDocument({
               {company?.company_name ?? "—"}
             </div>
             <div className="text-xs mt-1" style={{ color: "rgba(255,255,255,0.75)" }}>{companyAddress}</div>
-            {company?.cin && (
+            {company?.cin && !hidden.has("cin") && (
               <div className="text-[11px] mt-0.5" style={{ color: "rgba(255,255,255,0.6)" }}>CIN: {company.cin}</div>
             )}
           </div>
@@ -169,7 +177,7 @@ export default function PayslipDocument({
 
       {/* Employee details strip */}
       <div className="payslip-detail-strip grid grid-cols-4 border-b" style={{ background: "var(--bg-low)", borderColor: "var(--outline-v)" }}>
-        {strip.map(([label, value], idx) => (
+        {cells.map(([label, value], idx) => (
           <div key={label} className="px-5 py-3 border-[var(--outline-v)]" style={{ borderLeftWidth: idx > 0 ? 1 : 0, borderLeftStyle: "solid" }}>
             <div className="text-[10px] uppercase tracking-wider mb-0.5" style={{ color: "var(--outline)" }}>{label}</div>
             <div className="text-xs font-semibold font-mono break-words" style={{ color: "var(--on-bg)" }}>{value}</div>
@@ -178,6 +186,7 @@ export default function PayslipDocument({
       </div>
 
       {/* Attendance summary */}
+      {!hidden.has("attendance") && (
       <div className="flex items-center mx-6 mt-5 mb-5 rounded-xl overflow-hidden border" style={{ borderColor: "var(--outline-v)" }}>
         {[
           { label: "Working Days", value: slip.total_working_days, color: "var(--on-bg)", sub: fmtMonth(slip.cycle_start) },
@@ -201,6 +210,7 @@ export default function PayslipDocument({
           </div>
         ))}
       </div>
+      )}
 
       {/* Earnings + Deductions */}
       <div className="payslip-earn-ded grid grid-cols-2 gap-0 mx-6 mb-5 rounded-xl overflow-hidden border" style={{ borderColor: "var(--outline-v)" }}>
@@ -339,12 +349,14 @@ export default function PayslipDocument({
       </div>
 
       {/* Footer */}
-      <div className="text-center text-[11px] pb-5" style={{ color: "var(--outline)" }}>
-        This is a computer-generated payslip and does not require a signature.
-        {company?.official_phone && (
-          <> For queries contact HR at <span style={{ color: "var(--primary)" }}>{company.official_phone}</span>.</>
-        )}
-      </div>
+      {!hidden.has("footer_note") && (
+        <div className="text-center text-[11px] pb-5" style={{ color: "var(--outline)" }}>
+          This is a computer-generated payslip and does not require a signature.
+          {company?.official_phone && (
+            <> For queries contact HR at <span style={{ color: "var(--primary)" }}>{company.official_phone}</span>.</>
+          )}
+        </div>
+      )}
 
       <style jsx>{`
         @media (max-width: 640px) {
