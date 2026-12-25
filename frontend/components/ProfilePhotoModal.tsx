@@ -77,9 +77,11 @@ export default function ProfilePhotoModal({ onClose, onUploaded, hasExistingPhot
   }
 
   async function handleFileChange(e: React.ChangeEvent<HTMLInputElement>) {
-    const files = e.target.files;
+    // Copy the files BEFORE resetting the input: in Chrome / Edge, clearing `value` also
+    // empties the live FileList, which made every selection look like "no file chosen".
+    const files = Array.from(e.target.files ?? []);
     e.target.value = ""; // always reset so choosing the same file twice still fires onChange
-    if (!files || files.length === 0) return;
+    if (files.length === 0) return;
     // The <input> has no `multiple` attribute so the browser only ever offers
     // one, but a defensive check costs nothing and covers pasted/dropped lists.
     if (files.length > 1) {
