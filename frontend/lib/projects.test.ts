@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { moduleForPath } from "./modules";
 import { buildNav, isSection, type NavItem } from "./navConfig";
-import { canEditProjectSettings, canEditProjects, codePrefix, fmtMinutes, manualCodeError, parseHours, previewAttendance, type AttendanceCheck } from "./projects";
+import { canEditProjectSettings, canEditProjects, codePrefix, fmtMinutes, manualCodeError, pageWindow, parseHours, previewAttendance, type AttendanceCheck } from "./projects";
 
 const ids = (perms: string[], modules?: string[]) =>
   buildNav(perms, modules).filter(e => !isSection(e)).map(e => (e as NavItem).id);
@@ -118,5 +118,22 @@ describe("canEditProjectSettings (Projects Settings tab)", () => {
   it("hides it from a Branch Admin and from roles without the permission", () => {
     expect(canEditProjectSettings(u(["projects.manage_settings", "settings.edit"], { can_manage_branch: true }))).toBe(false);
     expect(canEditProjectSettings(u(["projects.manage", "projects.assign"]))).toBe(false);
+  });
+});
+
+describe("pageWindow (project list pager)", () => {
+  it("lists every page when there are only a few", () => {
+    expect(pageWindow(1, 1)).toEqual([1]);
+    expect(pageWindow(2, 4)).toEqual([1, 2, 3, 4]);
+  });
+
+  it("keeps first, last and neighbours, with … for longer gaps", () => {
+    expect(pageWindow(6, 12)).toEqual([1, "…", 5, 6, 7, "…", 12]);
+    expect(pageWindow(1, 12)).toEqual([1, 2, "…", 12]);
+    expect(pageWindow(12, 12)).toEqual([1, "…", 11, 12]);
+  });
+
+  it("shows a single hidden page instead of …", () => {
+    expect(pageWindow(4, 12)).toEqual([1, 2, 3, 4, 5, "…", 12]);
   });
 });

@@ -8,7 +8,7 @@ import { useToast } from "@/components/ToastProvider";
 import { API } from "@/lib/api/endpoints";
 import clientApi from "@/lib/clientApi";
 import {
-  ATTENDANCE_LABEL, DAY_TYPE_LABEL, TIMESHEET_STATUS_LABEL, apiError, pendingApproverName, timesheetStageLabel, attendanceBadge, fmtDate, fmtMinutes, timesheetBadge,
+  ATTENDANCE_LABEL, DAY_TYPE_LABEL, TIMESHEET_STATUS_LABEL, apiError, pendingApproverName, timesheetStageLabel, attendanceBadge, fmtDate, fmtMinutes, pageWindow, timesheetBadge,
   type HistoryEntry, type Page, type Timesheet,
 } from "@/lib/projects";
 
@@ -32,14 +32,45 @@ export function Table({ head, children, empty }: { head: string[]; children: Rea
   );
 }
 
-export function Pager({ page, count, size, onPage }: { page: number; count: number; size: number; onPage: (p: number) => void }) {
+export const PAGE_SIZES = [10, 20, 50] as const;
+
+/** Pager under a list. Without `onSize` it is the plain Previous / Next pager (hidden for one page);
+ *  with `onSize` it always shows "Showing a–b of N", numbered pages and a rows-per-page choice. */
+export function Pager({ page, count, size, onPage, onSize }: {
+  page: number; count: number; size: number; onPage: (p: number) => void; onSize?: (s: number) => void;
+}) {
   const pages = Math.max(1, Math.ceil(count / size));
-  if (pages <= 1) return null;
+  if (!onSize) {
+    if (pages <= 1) return null;
+    return (
+      <div style={{ display: "flex", gap: 8, justifyContent: "flex-end", alignItems: "center", marginTop: 10, fontSize: 13 }}>
+        <button className="btn btn-ghost btn-sm" disabled={page <= 1} onClick={() => onPage(page - 1)}>Previous</button>
+        <span>Page {page} of {pages}</span>
+        <button className="btn btn-ghost btn-sm" disabled={page >= pages} onClick={() => onPage(page + 1)}>Next</button>
+      </div>
+    );
+  }
+  if (!count) return null;
+  const from = (page - 1) * size + 1;
+  const to = Math.min(page * size, count);
   return (
-    <div style={{ display: "flex", gap: 8, justifyContent: "flex-end", alignItems: "center", marginTop: 10, fontSize: 13 }}>
-      <button className="btn btn-ghost btn-sm" disabled={page <= 1} onClick={() => onPage(page - 1)}>Previous</button>
-      <span>Page {page} of {pages}</span>
-      <button className="btn btn-ghost btn-sm" disabled={page >= pages} onClick={() => onPage(page + 1)}>Next</button>
+    <div style={{ display: "flex", flexWrap: "wrap", gap: 10, justifyContent: "space-between", alignItems: "center",
+                  marginTop: 10, paddingTop: 10, borderTop: "1px solid var(--outline-v)", fontSize: 13 }}>
+      <span style={{ color: "var(--on-variant)" }}>Showing {from}–{to} of {count}</span>
+      <div style={{ display: "flex", gap: 4, alignItems: "center", flexWrap: "wrap" }}>
+        <button className="btn btn-ghost btn-sm" disabled={page <= 1} onClick={() => onPage(page - 1)} aria-label="Previous page">
+          <i className="ti ti-chevron-left" /> Prev</button>
+        {pageWindow(page, pages).map((p, i) => p === "…"
+          ? <span key={`gap${i}`} style={{ padding: "0 4px", color: "var(--on-variant)" }}>…</span>
+          : <button key={p} className={`btn btn-sm ${p === page ? "btn-filled" : "btn-ghost"}`} style={{ minWidth: 32 }}
+                    aria-current={p === page ? "page" : undefined} onClick={() => p !== page && onPage(p)}>{p}</button>)}
+        <button className="btn btn-ghost btn-sm" disabled={page >= pages} onClick={() => onPage(page + 1)} aria-label="Next page">
+          Next <i className="ti ti-chevron-right" /></button>
+        <select className="field-input field-select" style={{ width: "auto", marginLeft: 8, padding: "4px 28px 4px 8px" }}
+                value={size} onChange={e => onSize(Number(e.target.value))} aria-label="Rows per page">
+          {PAGE_SIZES.map(s => <option key={s} value={s}>{s} / page</option>)}
+        </select>
+      </div>
     </div>
   );
 }

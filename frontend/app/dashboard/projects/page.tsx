@@ -63,6 +63,7 @@ function ProjectsPanel({ canManage }: { canManage: boolean }) {
   const { showToast } = useToast();
   const [f, setF] = useState({ search: "", status: "" });
   const [page, setPage] = useState(1);
+  const [size, setSize] = useState(10);
   const [tick, setTick] = useState(0);
   const [creating, setCreating] = useState(false);
   const [open, setOpen] = useState<string | null>(null);
@@ -70,10 +71,14 @@ function ProjectsPanel({ canManage }: { canManage: boolean }) {
   const [err, setErr] = useState("");
 
   useEffect(() => {
-    const params = { page, page_size: 20, ...Object.fromEntries(Object.entries(f).filter(([, v]) => v)) };
-    clientApi.get(API.projects.list, { params }).then(r => { setData(r.data?.data ?? null); setErr(""); })
-      .catch(e => setErr(apiError(e, "Could not load projects.")));
-  }, [page, f, tick]);
+    const params = { page, page_size: size, ...Object.fromEntries(Object.entries(f).filter(([, v]) => v)) };
+    clientApi.get(API.projects.list, { params }).then(r => {
+      const d: Page<Project> | null = r.data?.data ?? null;
+      // A page past the end (e.g. after a delete or a smaller filter) falls back to the last page.
+      if (d && !d.results.length && d.count && page > 1) { setPage(Math.ceil(d.count / size)); return; }
+      setData(d); setErr("");
+    }).catch(e => setErr(apiError(e, "Could not load projects.")));
+  }, [page, size, f, tick]);
 
   // Quick Active ⇄ Inactive switch. Inactive projects take no new timesheet hours; history is kept.
   async function setActive(p: Project, active: boolean) {
@@ -125,7 +130,8 @@ function ProjectsPanel({ canManage }: { canManage: boolean }) {
           </tr>
         ))}
       </Table>
-      {data && <Pager page={data.page} count={data.count} size={data.page_size} onPage={setPage} />}
+      {data && <Pager page={data.page} count={data.count} size={data.page_size} onPage={setPage}
+                      onSize={s => { setPage(1); setSize(s); }} />}
       {creating && <CreateProjectModal onClose={() => setCreating(false)}
                                        onSaved={p => { setCreating(false); setTick(x => x + 1); setOpen(p.id); }} />}
       {open && <ProjectModal id={open} canManage={canManage} onClose={() => setOpen(null)} onChanged={() => setTick(x => x + 1)} />}

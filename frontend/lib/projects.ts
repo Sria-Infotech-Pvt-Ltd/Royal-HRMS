@@ -48,6 +48,21 @@ export function canEditProjectSettings(user: ProjectsUser): boolean {
   return companyWide(user, "projects.manage_settings");
 }
 
+/** Page buttons to show: always the first, last and the pages around the current one, with "…" for gaps.
+ *  e.g. page 6 of 12 → [1, "…", 5, 6, 7, "…", 12]. */
+export function pageWindow(page: number, pages: number): (number | "…")[] {
+  const keep = new Set([1, pages, page - 1, page, page + 1].filter(p => p >= 1 && p <= pages));
+  const out: (number | "…")[] = [];
+  let prev = 0;
+  for (const p of [...keep].sort((a, b) => a - b)) {
+    if (p - prev === 2) out.push(prev + 1);          // a single hidden page is shown instead of "…"
+    else if (p - prev > 2) out.push("…");
+    out.push(p);
+    prev = p;
+  }
+  return out;
+}
+
 export type TimesheetStatus = "draft" | "submitted" | "approved" | "rejected" | "returned";
 export type AttendanceStatus = "verified" | "missing" | "incomplete" | "pending_correction" | "invalid_punch"
   | "unverifiable" | "not_expected" | "not_tracked";
