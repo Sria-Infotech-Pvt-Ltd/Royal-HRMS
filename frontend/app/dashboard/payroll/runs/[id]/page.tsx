@@ -10,6 +10,7 @@ import { API } from "@/lib/api/endpoints";
 import type { PayrollCycle, EmployeePayslip } from "@/types/payroll";
 import { formatDate } from "@/lib/formatDate";
 import { isAttendanceBasedRun } from "@/lib/payrollMethod";
+import EmployeeProfileLink from "@/components/employees/EmployeeProfileLink";
 import { cyclePeriodLabel } from "../../_components/payrollDashboardShared";
 
 const STATUS_LABEL: Record<string, string> = {
@@ -355,8 +356,7 @@ export default function PayrollRunDetailPage({ params }: { params: Promise<{ id:
                   <tr key={ps.id} style={{ borderTop: "1px solid var(--outline-v)" }}>
                     <td style={{ padding: "8px 12px", color: "var(--on-variant)", fontSize: 12 }}>{idx + 1}</td>
                     <td style={{ padding: "8px 12px" }}>
-                      <div style={{ fontWeight: 600, color: "var(--on-bg)" }}>{ps.employee_name}</div>
-                      <div style={{ fontSize: 11, color: "var(--on-variant)" }}>{ps.employee_id_code}</div>
+                      <EmployeeProfileLink name={ps.employee_name} code={ps.employee_id_code} />
                     </td>
                     <td style={{ padding: "8px 12px", color: "var(--on-variant)" }}>{ps.department}</td>
                     <td style={{ padding: "8px 12px", fontWeight: 600, color: "var(--on-bg)" }}>{fmt(ps.gross_earnings)}</td>
