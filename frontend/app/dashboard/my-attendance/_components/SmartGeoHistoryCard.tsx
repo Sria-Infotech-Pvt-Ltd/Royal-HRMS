@@ -26,12 +26,14 @@ export default function SmartGeoHistoryCard() {
   const t = useT();
   const now = new Date();
   const [view, setView] = useState({ year: now.getFullYear(), month: now.getMonth() + 1 });
-  const [openDate, setOpenDate] = useState<string | null>(null);
+  // undefined = nothing chosen yet, so the newest day is shown open (like the phone); null = the person closed it.
+  const [openChoice, setOpenChoice] = useState<string | null | undefined>(undefined);
   const { isEnabled, month, loading, error, refetch } = useMySmartGeoHistoryMonth(view.year, view.month);
   if (!isEnabled) return null;
 
-  const move = (delta: number) => { setOpenDate(null); setView(shiftMonth(view.year, view.month, delta)); };
+  const move = (delta: number) => { setOpenChoice(undefined); setView(shiftMonth(view.year, view.month, delta)); };
   const days = month?.days ?? [];
+  const openDate = openChoice === undefined ? (days.length > 0 ? days[days.length - 1].date : null) : openChoice;
   const totalBreaks = days.reduce((sum, day) => sum + day.breakCount, 0);
   const totalArrivals = days.reduce((sum, day) => sum + day.arrivalCount, 0);
   const totalDepartures = days.reduce((sum, day) => sum + day.departureCount, 0);
@@ -71,7 +73,7 @@ export default function SmartGeoHistoryCard() {
                 <tbody>
                   {[...days].reverse().map(day => (
                     <Fragment key={day.date}>
-                      <tr className="sgh-row" onClick={() => setOpenDate(openDate === day.date ? null : day.date)}>
+                      <tr className="sgh-row" onClick={() => setOpenChoice(openDate === day.date ? null : day.date)}>
                         <td data-cell="date"><button className="btn btn-ghost btn-sm" aria-expanded={openDate === day.date} aria-label={`${t("Details")} ${formatDayHeading(day.date)}`}>{formatDayHeading(day.date)}</button></td>
                         <td data-label={t("First in")}>{formatClock(day.firstCheckIn)}</td>
                         <td data-label={t("Last out")}>{day.lastCheckOut ? formatClock(day.lastCheckOut) : "—"}</td>

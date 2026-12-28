@@ -9641,4 +9641,7 @@ export const MALAYALAM: Readonly<Record<string, string>> = {
   "Salary Starts Later": "ശമ്പളം പിന്നീട് തുടങ്ങുന്നു",
   "Arrivals": "എത്തിച്ചേരലുകൾ",
   "Departures": "പുറപ്പെടലുകൾ",
+  "This day needs verification. Official net working hours are not final.": "ഈ ദിവസത്തിന് പരിശോധന ആവശ്യമാണ്. ഔദ്യോഗിക അറ്റ പ്രവൃത്തി സമയം ഇനിയും അന്തിമമല്ല.",
+  "This day is not over yet: the totals will still change.": "ഈ ദിവസം ഇനിയും കഴിഞ്ഞിട്ടില്ല: മൊത്തം സമയം ഇനിയും മാറും.",
+  "Total office": "മൊത്തം ഓഫീസ് സമയം",
 };

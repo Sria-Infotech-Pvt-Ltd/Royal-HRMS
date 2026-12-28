@@ -109,7 +109,8 @@ def summary_block(summary: dict, sequence: list, zone: ZoneInfo, break_count: in
         'breakCount': break_count, 'arrivalCount': sum(1 for kind, _ in sequence if kind == 'CHECK_IN'),
         'departureCount': sum(1 for kind, _ in sequence if kind == 'CHECK_OUT'), 'status': status, 'engineStatus': summary['status'],
         'verificationStatus': 'VERIFIED' if summary.get('first_verified_in_ms') is not None else 'UNVERIFIED',
-        'reviewRequired': summary['review_required'], 'currentState': (summary.get('presence') or {}).get('state', 'UNKNOWN'),
+        'reviewRequired': summary['review_required'], 'reviewReasons': list(summary.get('review_reasons') or []),  # the engine's own list, never worked out again here
+        'currentState': (summary.get('presence') or {}).get('state', 'UNKNOWN'),
         'carriedOverFromPreviousDay': carried, 'continuesToNextDay': continues, 'issues': issues(summary, continues),
         'rejectedEventCount': rejected_count,
     }

@@ -9641,4 +9641,7 @@ export const BENGALI: Readonly<Record<string, string>> = {
   "Salary Starts Later": "বেতন পরে শুরু হয়",
   "Arrivals": "আগমনসমূহ",
   "Departures": "প্রস্থানসমূহ",
+  "This day needs verification. Official net working hours are not final.": "এই দিনের যাচাই প্রয়োজন। সরকারি নেট কাজের ঘণ্টা এখনও চূড়ান্ত নয়।",
+  "This day is not over yet: the totals will still change.": "এই দিন এখনও শেষ হয়নি: মোট সময় আরও বদলাবে।",
+  "Total office": "মোট অফিস সময়",
 };

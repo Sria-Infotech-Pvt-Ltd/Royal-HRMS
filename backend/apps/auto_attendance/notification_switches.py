@@ -9,8 +9,10 @@ from apps.notifications.notification_switches import Option, Switch, SwitchError
 
 GROUP = 'Smart Geo attendance'
 SWITCH_KEY = 'smart_geo_push_reminders'
+NOTICES_KEY = 'smart_geo_attendance_notices'
 CONFIRM_ON = 'This sends a push to every employee enabled for Smart Geo who arrived and has not done the face check'
 NOT_CONFIGURED = 'Server push needs Firebase set up on the server'
+CONFIRM_NOTICES = 'This tells every employee enabled for Smart Geo, on their phone, when their office arrival or departure is recorded and, in live mode, when an automatic check-in or check-out is written'
 
 
 def _can_edit(user) -> bool:
@@ -46,8 +48,19 @@ def _status(user) -> dict:
     return {'kind': 'firebase', 'configured': configured, 'message': None if configured else NOT_CONFIGURED}
 
 
+def _notices_switch() -> Switch:
+    return Switch(
+        key=NOTICES_KEY, group=GROUP, label='Arrival, departure and automatic check-in notices', icon='ti-map-pin',
+        description=rules.CATALOGUE['attendance_notifications_enabled'].label,
+        get=lambda user: bool(rules.get('attendance_notifications_enabled')),
+        set=lambda user, value, ip: _save(user, {'attendance_notifications_enabled': value}, ip),
+        can_edit=_can_edit, can_see=_can_see, status=_status, self_audited=True, confirm_on=CONFIRM_NOTICES,
+        options=(_option('attendance_notice_max_delay_minutes', 'min'),),
+    )
+
+
 def smart_geo_switches() -> list[Switch]:
-    return [Switch(
+    return [_notices_switch(), Switch(
         key=SWITCH_KEY, group=GROUP, label='Face-check push reminders', icon='ti-bell-ringing',
         description=rules.CATALOGUE['push_reminders_enabled'].label,
         get=lambda user: bool(rules.get('push_reminders_enabled')),

@@ -9641,4 +9641,7 @@ export const MARATHI: Readonly<Record<string, string>> = {
   "Salary Starts Later": "वेतन नंतर सुरू होते",
   "Arrivals": "आगमने",
   "Departures": "प्रस्थाने",
+  "This day needs verification. Official net working hours are not final.": "या दिवसाची पडताळणी आवश्यक आहे. अधिकृत निव्वळ कामाचे तास अजून अंतिम नाहीत.",
+  "This day is not over yet: the totals will still change.": "हा दिवस अजून संपलेला नाही: एकूण वेळ अजून बदलेल.",
+  "Total office": "एकूण कार्यालयीन वेळ",
 };

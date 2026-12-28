@@ -382,3 +382,55 @@ class HistoryMonthTests(HistoryBase):
         item = self.month()['days'][0]
         self.assertEqual(item['netWorkingMinutes'], self.get_day(self.month_days[0])['summary']['netWorkingMinutes'])
         self.assertIn('DUPLICATE_OR_REPEATED_EVENTS', item['issues'])
+
+
+@CONFIGURED
+class ReviewReasonsTests(HistoryBase):
+    """`reviewReasons` is the engine's own list, passed through. B3 tests record today's rule for NO_DAILY_VERIFICATION; they do not change it."""
+
+    def reasons(self, day=None):
+        aggregation.drain()
+        return self.get_day(day)['summary']['reviewReasons']
+
+    def test_clean_verified_day_has_an_empty_list(self):
+        self.worked_example()
+        self.assertEqual(self.reasons(), [])
+
+    def test_empty_day_has_an_empty_list(self):
+        self.assertEqual(self.get_day()['summary']['reviewReasons'], [])
+
+    def test_smart_geo_events_without_the_daily_face_check_list_the_reason(self):
+        self.sequence([('CHECK_IN', 9, 0), ('CHECK_OUT', 17, 0)])
+        self.assertIn('NO_DAILY_VERIFICATION', self.reasons())
+        self.assertEqual(self.get_day()['summary']['status'], 'PENDING_VERIFICATION')
+
+    def test_multiple_reasons_are_all_listed(self):
+        self.put('CHECK_IN', 9, 0)
+        self.put('CHECK_IN', 9, 0, status='FLAGGED')
+        self.put('CHECK_OUT', 17, 0)
+        self.assertGreaterEqual(len(self.reasons()), 2)
+
+    def test_an_official_web_punch_does_not_satisfy_the_smart_geo_daily_check(self):
+        self.sequence([('CHECK_IN', 9, 0), ('CHECK_OUT', 17, 0)])
+        AttendancePunch.objects.create(employee=self.user, punch_type='IN', punched_at=self.at_day(self.day, 8, 55), source='web', face_verified=True)
+        self.assertIn('NO_DAILY_VERIFICATION', self.reasons())
+
+    def test_a_day_still_in_progress_also_carries_the_reason_today(self):
+        today = timezone.localdate()
+        self.put('CHECK_IN', 0, 5, day=today, moment=timezone.now() - timedelta(minutes=2))
+        self.assertIn('NO_DAILY_VERIFICATION', self.reasons(today))
+
+    def test_existing_summary_fields_are_unchanged(self):
+        self.worked_example()
+        summary = self.get_day()['summary']
+        for key in ('status', 'netWorkingMinutes', 'arrivalCount', 'departureCount', 'issues'):
+            self.assertIn(key, summary)
+
+    def test_month_row_carries_the_same_list_as_the_day(self):
+        self.sequence([('CHECK_IN', 9, 0), ('CHECK_OUT', 17, 0)])
+        mark_dirty(self.user.pk, self.day)
+        aggregation.drain()
+        month = self.own.get(BASE + f'history/month/?year={self.day.year}&month={self.day.month}').json()['data']
+        row = next(item for item in month['days'] if item['date'] == self.day.isoformat())
+        self.assertEqual(row['reviewReasons'], self.get_day()['summary']['reviewReasons'])
+        self.assertIn('NO_DAILY_VERIFICATION', row['reviewReasons'])

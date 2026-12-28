@@ -9641,4 +9641,7 @@ export const HINDI: Readonly<Record<string, string>> = {
   "Salary Starts Later": "वेतन बाद में शुरू होता है",
   "Arrivals": "आगमन",
   "Departures": "प्रस्थान",
+  "This day needs verification. Official net working hours are not final.": "इस दिन का सत्यापन ज़रूरी है। आधिकारिक कुल कार्य घंटे अभी अंतिम नहीं हैं।",
+  "This day is not over yet: the totals will still change.": "यह दिन अभी खत्म नहीं हुआ है: कुल समय अभी बदलेगा।",
+  "Total office": "कुल कार्यालय समय",
 };

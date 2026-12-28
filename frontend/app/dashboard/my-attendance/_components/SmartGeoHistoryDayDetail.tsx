@@ -6,6 +6,7 @@ import { useMySmartGeoHistoryDay } from "@/hooks/useSmartGeoHistory";
 import { formatClock } from "@/lib/smartGeoDay";
 import { buildDayBar, formatMinutes } from "@/lib/smartGeoHistory";
 import SmartGeoDayBar from "./SmartGeoDayBar";
+import SmartGeoStatusPill from "./SmartGeoStatusPill";
 
 interface SmartGeoHistoryDayDetailProps {
   date: string;
@@ -26,6 +27,19 @@ export default function SmartGeoHistoryDayDetail({ date }: SmartGeoHistoryDayDet
   const bar = buildDayBar(day);
   return (
     <div style={{ display: "grid", gap: 16 }}>
+      <div className="sgh-tiles">
+        <div className="sgh-tile">
+          <div className="sgh-tile-label">{t("Net working")}</div>
+          <div className="sgh-tile-value">{day.summary.status === "PENDING_VERIFICATION" ? t("Pending verification") : formatMinutes(day.summary.netWorkingMinutes)}</div>
+        </div>
+        <div className="sgh-tile"><div className="sgh-tile-label">{t("First in")}</div><div className="sgh-tile-value">{formatClock(day.summary.firstCheckIn)}</div></div>
+        <div className="sgh-tile"><div className="sgh-tile-label">{t("Last out")}</div><div className="sgh-tile-value">{day.summary.lastCheckOut ? formatClock(day.summary.lastCheckOut) : "—"}</div></div>
+        <div className="sgh-tile"><div className="sgh-tile-label">{t("Total office")}</div><div className="sgh-tile-value">{formatMinutes(day.summary.totalDurationMinutes)}</div></div>
+        <div className="sgh-tile"><div className="sgh-tile-label">{t("Time outside")}</div><div className="sgh-tile-value">{formatMinutes(day.summary.totalBreakMinutes)}</div></div>
+        <div className="sgh-tile"><div className="sgh-tile-label">{t("Status")}</div><div className="sgh-tile-value"><SmartGeoStatusPill status={day.summary.status} /></div></div>
+      </div>
+      {day.summary.reviewRequired && <div className="alert alert-warn" role="alert"><i className="ti ti-alert-circle" /><span>{t("This day needs verification. Official net working hours are not final.")}</span></div>}
+      {day.isProvisional && <div className="alert alert-info" role="note"><i className="ti ti-info-circle" /><span>{t("This day is not over yet: the totals will still change.")}</span></div>}
       {bar !== null && <SmartGeoDayBar bar={bar} />}
       <div>
         <div style={{ fontWeight: 600, marginBottom: 8 }}>{t("Every arrival and departure")}</div>

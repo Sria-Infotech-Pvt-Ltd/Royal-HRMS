@@ -1006,6 +1006,14 @@ export const NEEDS_REVIEW: Record<string, { drafted: string; texts: string[] }> 
       "No breaks recorded for this date.",
     ],
   },
+  "smart-geo-day-summary": {
+    drafted: "2026-12-28",
+    texts: [
+      "This day needs verification. Official net working hours are not final.",
+      "This day is not over yet: the totals will still change.",
+      "Total office",
+    ],
+  },
   "payroll-salary-starts-later": {
     drafted: "2026-12-24",
     texts: [

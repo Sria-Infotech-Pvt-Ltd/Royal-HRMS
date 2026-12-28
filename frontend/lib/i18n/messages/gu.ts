@@ -9641,4 +9641,7 @@ export const GUJARATI: Readonly<Record<string, string>> = {
   "Salary Starts Later": "પગાર પછીથી શરૂ થાય છે",
   "Arrivals": "આગમનો",
   "Departures": "પ્રસ્થાનો",
+  "This day needs verification. Official net working hours are not final.": "આ દિવસની ચકાસણી જરૂરી છે. સત્તાવાર ચોખ્ખા કામના કલાકો હજી અંતિમ નથી.",
+  "This day is not over yet: the totals will still change.": "આ દિવસ હજી પૂરો થયો નથી: કુલ સમય હજી બદલાશે.",
+  "Total office": "કુલ ઓફિસ સમય",
 };

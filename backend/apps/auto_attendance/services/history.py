@@ -105,7 +105,7 @@ def _empty_day(working_date: date, notice: str, rejected: int, timezone_name: st
             'firstCheckIn': None, 'lastCheckOut': None, 'totalDurationMinutes': 0, 'totalDurationSeconds': zero['duration'],
             'totalBreakMinutes': 0, 'totalBreakSeconds': 0, 'netWorkingMinutes': 0, 'netWorkingSeconds': 0, 'breakCount': 0, 'arrivalCount': 0, 'departureCount': 0,
             'status': status, 'engineStatus': metrics.NO_EVENTS, 'verificationStatus': 'UNVERIFIED', 'reviewRequired': False,
-            'currentState': 'UNKNOWN', 'carriedOverFromPreviousDay': False, 'continuesToNextDay': False, 'issues': [],
+            'reviewReasons': [], 'currentState': 'UNKNOWN', 'carriedOverFromPreviousDay': False, 'continuesToNextDay': False, 'issues': [],
             'rejectedEventCount': rejected,
         },
         'breaks': [], 'events': [], 'officialAttendanceNotice': notice,
@@ -171,6 +171,7 @@ def _month_item(working_date: date, block: dict, is_provisional: bool) -> dict:
         'totalBreakSeconds': block['totalBreakSeconds'], 'breakCount': block['breakCount'], 'arrivalCount': block['arrivalCount'],
         'departureCount': block['departureCount'], 'status': block['status'],
         'verificationStatus': block['verificationStatus'], 'isProvisional': is_provisional, 'issues': block['issues'],
+        'reviewReasons': block['reviewReasons'],
     }
 
 

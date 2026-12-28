@@ -9641,4 +9641,7 @@ export const URDU: Readonly<Record<string, string>> = {
   "Salary Starts Later": "تنخواہ بعد میں شروع ہوتی ہے",
   "Arrivals": "آمدیں",
   "Departures": "روانگیاں",
+  "This day needs verification. Official net working hours are not final.": "اس دن کی تصدیق ضروری ہے۔ سرکاری خالص کام کے گھنٹے ابھی حتمی نہیں ہیں۔",
+  "This day is not over yet: the totals will still change.": "یہ دن ابھی ختم نہیں ہوا: کل وقت ابھی بدلے گا۔",
+  "Total office": "کل دفتری وقت",
 };

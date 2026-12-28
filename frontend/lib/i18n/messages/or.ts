@@ -9641,4 +9641,7 @@ export const ODIA: Readonly<Record<string, string>> = {
   "Salary Starts Later": "ବେତନ ପରେ ଆରମ୍ଭ ହୁଏ",
   "Arrivals": "ଆଗମନ",
   "Departures": "ପ୍ରସ୍ଥାନ",
+  "This day needs verification. Official net working hours are not final.": "ଏହି ଦିନର ଯାଞ୍ଚ ଆବଶ୍ୟକ। ସରକାରୀ ନେଟ୍ କାମ ଘଣ୍ଟା ଏପର୍ଯ୍ୟନ୍ତ ଅନ୍ତିମ ନୁହେଁ।",
+  "This day is not over yet: the totals will still change.": "ଏହି ଦିନ ଏପର୍ଯ୍ୟନ୍ତ ଶେଷ ହୋଇନାହିଁ: ମୋଟ ସମୟ ଆହୁରି ବଦଳିବ।",
+  "Total office": "ମୋଟ ଅଫିସ୍ ସମୟ",
 };

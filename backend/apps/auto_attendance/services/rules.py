@@ -97,6 +97,8 @@ CATALOGUE: dict[str, Rule] = {
     'rejected_retention_days': _int('Consent and retention', 'Delete rejected-event records after this many days (0 = never)', 0, 0, 3650),
     'retention_batch_size': _int('Consent and retention', 'Rows erased per step of the nightly job', 1000, 100, 10000),
     # Push-notification backup for the face-verification reminder (off until an administrator turns it on and Firebase is configured)
+    'attendance_notifications_enabled': Rule('Attendance notices', 'Tell the employee on their phone about office arrival, departure and automatic check-in or check-out', False, 'bool'),
+    'attendance_notice_max_delay_minutes': _int('Attendance notices', 'Do not announce an event that reached the server later than this (minutes)', 30, 1, 1440),
     'push_reminders_enabled': Rule('Push reminders', 'Send a server push if the face check is still not done', False, 'bool'),
     'push_first_delay_minutes': _int('Push reminders', 'First push this long after arrival (minutes)', 6, 1, 120),
     'push_repeat_minutes': _int('Push reminders', 'Time between pushes (minutes)', 10, 1, 240),

@@ -26,7 +26,7 @@ const MONTH: SmartGeoHistoryMonth = {
 
 const DAY: SmartGeoHistoryDay = {
   date: "2026-12-22", hasData: true, isProvisional: false,
-  summary: { firstCheckIn: null, lastCheckOut: null, totalDurationMinutes: 540, totalBreakMinutes: 60, netWorkingMinutes: 480, breakCount: 2, arrivalCount: 3, departureCount: 3, status: "COMPLETED", reviewRequired: false, issues: [], rejectedEventCount: 0 },
+  summary: { firstCheckIn: "2026-12-22T09:00:00+05:30", lastCheckOut: "2026-12-22T18:00:00+05:30", totalDurationMinutes: 540, totalBreakMinutes: 60, netWorkingMinutes: 480, breakCount: 2, arrivalCount: 3, departureCount: 3, status: "COMPLETED", reviewRequired: false, issues: [], rejectedEventCount: 0 },
   breaks: [{ breakNumber: 1, breakStart: "2026-12-22T12:00:00+05:30", breakEnd: "2026-12-22T12:45:00+05:30", durationMinutes: 45, durationSeconds: 2700, status: "COMPLETED" }],
   events: [
     { id: "a", eventType: "CHECK_IN", eventTimestamp: "2026-12-22T09:00:00+05:30", eventSource: "GEOFENCE_TRANSITION", eventStatus: "FLAGGED", verificationStatus: "UNVERIFIED", branch: { id: "1", name: "Kondapur" }, receivedAt: "2026-12-22T09:00:02+05:30", countsInCalculation: true },
@@ -53,17 +53,31 @@ describe("SmartGeoHistoryCard", () => {
     expect(screen.getByText("8h 00m", { selector: "td" })).toBeTruthy();
     expect(screen.getByText("2", { selector: "td" })).toBeTruthy();
     expect(screen.getAllByText("3", { selector: "td" })).toHaveLength(2); // arrivals and departures of the day
-    expect(screen.getByText("Completed")).toBeTruthy();
+    expect(screen.getAllByText("Completed").length).toBeGreaterThan(0);
   });
 
-  it("lists every arrival and departure, and marks a repeated one as not counted, when a day is opened", () => {
+  it("opens the newest day by default, like the phone, and lists every arrival and departure, marking a repeated one as not counted", () => {
     render(<SmartGeoHistoryCard />);
-    fireEvent.click(screen.getByRole("button", { name: /Details/ }));
     expect(screen.getAllByText("Office arrival")).toHaveLength(2);
     expect(screen.getByText("Office departure")).toBeTruthy();
     expect(screen.getByText("Repeated, not counted")).toBeTruthy();
     expect(screen.getByText("Flagged")).toBeTruthy();
     expect(screen.getByText("This is evidence only.")).toBeTruthy();
+  });
+
+  it("lets the person close the open day and open it again", () => {
+    render(<SmartGeoHistoryCard />);
+    fireEvent.click(screen.getByRole("button", { name: /Details/ }));
+    expect(screen.queryByText("Every arrival and departure")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: /Details/ }));
+    expect(screen.getByText("Every arrival and departure")).toBeTruthy();
+  });
+
+  it("shows the verification warning and the not-over-yet note, as the phone does", () => {
+    dayHook.mockReturnValue({ day: { ...DAY, isProvisional: true, summary: { ...DAY.summary, status: "PENDING_VERIFICATION", reviewRequired: true } }, loading: false, error: null, refetch: vi.fn() });
+    render(<SmartGeoHistoryCard />);
+    expect(screen.getByText("This day needs verification. Official net working hours are not final.")).toBeTruthy();
+    expect(screen.getByText("This day is not over yet: the totals will still change.")).toBeTruthy();
   });
 
   it("says nothing was recorded, not an absence, for an empty month", () => {

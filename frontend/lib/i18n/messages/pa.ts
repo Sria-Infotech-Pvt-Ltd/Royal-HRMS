@@ -9641,4 +9641,7 @@ export const PUNJABI: Readonly<Record<string, string>> = {
   "Salary Starts Later": "ਤਨਖਾਹ ਬਾਅਦ ਵਿੱਚ ਸ਼ੁਰੂ ਹੁੰਦੀ ਹੈ",
   "Arrivals": "ਆਮਦਾਂ",
   "Departures": "ਰਵਾਨਗੀਆਂ",
+  "This day needs verification. Official net working hours are not final.": "ਇਸ ਦਿਨ ਦੀ ਪੁਸ਼ਟੀ ਲੋੜੀਂਦੀ ਹੈ। ਅਧਿਕਾਰਤ ਸ਼ੁੱਧ ਕੰਮ ਦੇ ਘੰਟੇ ਅਜੇ ਅੰਤਿਮ ਨਹੀਂ ਹਨ।",
+  "This day is not over yet: the totals will still change.": "ਇਹ ਦਿਨ ਅਜੇ ਖਤਮ ਨਹੀਂ ਹੋਇਆ: ਕੁੱਲ ਸਮਾਂ ਅਜੇ ਬਦਲੇਗਾ।",
+  "Total office": "ਕੁੱਲ ਦਫ਼ਤਰ ਸਮਾਂ",
 };

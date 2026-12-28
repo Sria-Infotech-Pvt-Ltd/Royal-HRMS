@@ -12,6 +12,7 @@ from apps.notifications.models import NotificationSettings
 URL = '/api/notifications/settings/catalog/'
 OLD_URL = '/api/notifications/settings/'
 SG = 'smart_geo_push_reminders'
+SG_NOTICES = 'smart_geo_attendance_notices'
 OLD_KEYS = ['is_leave_enabled', 'is_expense_enabled', 'is_separation_enabled', 'is_payroll_enabled', 'is_approval_enabled',
             'is_document_enabled', 'is_attendance_enabled', 'is_system_enabled']
 
@@ -43,7 +44,7 @@ class CatalogTests(LiveAdminBase):
     def test_catalog_lists_the_eight_old_switches_and_smart_geo(self):
         response = self.root.get(URL)
         self.assertEqual(response.status_code, 200)
-        self.assertEqual(keys_of(response), OLD_KEYS + [SG])
+        self.assertEqual(keys_of(response), OLD_KEYS + [SG_NOTICES, SG])
         group_names = [g['name'] for g in response.json()['data']['groups']]
         self.assertEqual(group_names, ['General', 'Smart Geo attendance'])
         smart = switch_of(response, SG)

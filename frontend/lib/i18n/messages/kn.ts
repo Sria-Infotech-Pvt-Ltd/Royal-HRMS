@@ -9641,4 +9641,7 @@ export const KANNADA: Readonly<Record<string, string>> = {
   "Salary Starts Later": "ಸಂಬಳ ನಂತರ ಪ್ರಾರಂಭವಾಗುತ್ತದೆ",
   "Arrivals": "ಆಗಮನಗಳು",
   "Departures": "ನಿರ್ಗಮನಗಳು",
+  "This day needs verification. Official net working hours are not final.": "ಈ ದಿನಕ್ಕೆ ಪರಿಶೀಲನೆ ಅಗತ್ಯ. ಅಧಿಕೃತ ನಿವ್ವಳ ಕೆಲಸದ ಗಂಟೆಗಳು ಇನ್ನೂ ಅಂತಿಮವಲ್ಲ.",
+  "This day is not over yet: the totals will still change.": "ಈ ದಿನ ಇನ್ನೂ ಮುಗಿದಿಲ್ಲ: ಒಟ್ಟು ಸಮಯ ಇನ್ನೂ ಬದಲಾಗುತ್ತದೆ.",
+  "Total office": "ಒಟ್ಟು ಕಚೇರಿ ಸಮಯ",
 };
