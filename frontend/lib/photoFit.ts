@@ -33,15 +33,19 @@ export async function fitPhoto(encode: PhotoEncoder, opts = {
   return fallback;
 }
 
-/** A canvas encoder for an image / video frame. `square` crops the centre square first. */
+/** A source region in image pixels. */
+export interface CropRect { sx: number; sy: number; sw: number; sh: number }
+
+/** A canvas encoder for an image / video frame. `square` crops the centre square first;
+ *  `crop` encodes exactly that region (the employee's own crop). */
 export function canvasEncoder(
-  source: CanvasImageSource, width: number, height: number, { square = false } = {},
+  source: CanvasImageSource, width: number, height: number,
+  { square = false, crop }: { square?: boolean; crop?: CropRect } = {},
 ): PhotoEncoder {
   const side = Math.min(width, height);
-  const sx = square ? (width - side) / 2 : 0;
-  const sy = square ? (height - side) / 2 : 0;
-  const sw = square ? side : width;
-  const sh = square ? side : height;
+  const { sx, sy, sw, sh } = crop ?? (square
+    ? { sx: (width - side) / 2, sy: (height - side) / 2, sw: side, sh: side }
+    : { sx: 0, sy: 0, sw: width, sh: height });
   return (dim, quality) => new Promise(resolve => {
     const scale = dim / Math.max(sw, sh);
     const canvas = document.createElement("canvas");
@@ -55,22 +59,62 @@ export function canvasEncoder(
   });
 }
 
-/** A chosen device photo is re-saved when it is under the server's 100 KB minimum (enlarged,
- *  as a camera capture is) or above the ~250 KB target (shrunk, so it uploads quickly). */
-export function needsRefit(size: number): boolean {
-  return size < PHOTO_MIN_BYTES || size > PHOTO_TARGET_BYTES;
+// ── Crop (Profile Photo modal) ───────────────────────────────────────────────────────────
+// The photo is shown behind a square `view` px frame. At zoom 1 it just covers the frame;
+// `x`/`y` are where the photo's top-left corner sits relative to the frame (always <= 0).
+
+export const CROP_MAX_ZOOM = 4;
+
+export interface CropView { zoom: number; x: number; y: number }
+
+/** Displayed pixels per image pixel. */
+export function cropScale(imgW: number, imgH: number, view: number, zoom: number): number {
+  return (view / Math.min(imgW, imgH)) * zoom;
 }
 
-/** Re-saves a device photo (as JPEG) inside the accepted 100 KB – 1 MB range with the same
- *  search camera captures use (fitPhoto): large photos are shrunk, small ones enlarged.
+/** Keeps the zoom within 1 – CROP_MAX_ZOOM and the photo covering the whole frame. */
+export function clampCrop(imgW: number, imgH: number, view: number, c: CropView): CropView {
+  const zoom = Math.min(CROP_MAX_ZOOM, Math.max(1, c.zoom));
+  const s = cropScale(imgW, imgH, view, zoom);
+  const clamp = (v: number, min: number) => Math.min(0, Math.max(min, v));
+  return { zoom, x: clamp(c.x, view - imgW * s), y: clamp(c.y, view - imgH * s) };
+}
+
+/** The view at zoom 1 with the photo centred in the frame. */
+export function initialCrop(imgW: number, imgH: number, view: number): CropView {
+  const s = cropScale(imgW, imgH, view, 1);
+  return { zoom: 1, x: (view - imgW * s) / 2, y: (view - imgH * s) / 2 };
+}
+
+/** Zooms to `zoom` keeping the point at frame position (px, py) still (default: the centre). */
+export function zoomCrop(
+  imgW: number, imgH: number, view: number, c: CropView, zoom: number,
+  px = view / 2, py = view / 2,
+): CropView {
+  const z = Math.min(CROP_MAX_ZOOM, Math.max(1, zoom));
+  const ratio = cropScale(imgW, imgH, view, z) / cropScale(imgW, imgH, view, c.zoom);
+  return clampCrop(imgW, imgH, view, { zoom: z, x: px - (px - c.x) * ratio, y: py - (py - c.y) * ratio });
+}
+
+/** The square region of the photo (in image pixels) that is inside the frame. */
+export function cropRect(imgW: number, imgH: number, view: number, c: CropView): CropRect {
+  const s = cropScale(imgW, imgH, view, c.zoom);
+  const side = Math.min(view / s, imgW, imgH);
+  return {
+    sx: Math.min(Math.max(0, -c.x / s), imgW - side),
+    sy: Math.min(Math.max(0, -c.y / s), imgH - side),
+    sw: side, sh: side,
+  };
+}
+
+/** Saves the cropped square as a JPEG inside the accepted 100 KB – 1 MB range, with the same
+ *  size search camera captures use (fitPhoto): small crops are enlarged, large ones shrunk.
  *  Null when no encoding fits. */
-export async function fitPhotoFile(file: File): Promise<File | null> {
+export async function cropPhotoFile(file: Blob, crop: CropRect): Promise<File | null> {
   const bitmap = await createImageBitmap(file, { imageOrientation: "from-image" });
   try {
-    const blob = await fitPhoto(canvasEncoder(bitmap, bitmap.width, bitmap.height));
-    if (!blob) return null;
-    const name = file.name.replace(/\.[^.]+$/, "") || "profile-photo";
-    return new File([blob], `${name}.jpg`, { type: "image/jpeg" });
+    const blob = await fitPhoto(canvasEncoder(bitmap, bitmap.width, bitmap.height, { crop }));
+    return blob ? new File([blob], "profile-photo.jpg", { type: "image/jpeg" }) : null;
   } finally {
     bitmap.close();
   }

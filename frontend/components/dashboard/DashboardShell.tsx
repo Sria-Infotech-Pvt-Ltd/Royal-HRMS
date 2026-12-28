@@ -5,6 +5,7 @@ import { useRouter, usePathname } from "next/navigation";
 import type { SessionPayload } from "@/lib/session";
 import { clearAuth } from "@/lib/auth";
 import clientApi, { MODULES_CHANGED_EVENT, markIntentionalLogout } from "@/lib/clientApi";
+import { PROFILE_PHOTO_CHANGED_EVENT } from "@/hooks/useProfilePhotoUpload";
 import { API } from "@/lib/api/endpoints";
 import {
   buildNav, isSection,
@@ -75,7 +76,11 @@ export default function DashboardShell({
   // Fetched independently of the server-rendered session cookie (name/role
   // only) so a photo change shows up immediately, without needing to log in
   // again for the cookie to refresh.
-  const { data: myProfile } = useFetch<{ profile_photo_url: string | null }>(API.employees.me);
+  const { data: myProfile, refetch: refetchMyProfile } = useFetch<{ profile_photo_url: string | null }>(API.employees.me);
+  useEffect(() => {
+    window.addEventListener(PROFILE_PHOTO_CHANGED_EVENT, refetchMyProfile);
+    return () => window.removeEventListener(PROFILE_PHOTO_CHANGED_EVENT, refetchMyProfile);
+  }, [refetchMyProfile]);
 
   const [collapsed, setCollapsed] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);

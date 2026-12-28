@@ -299,7 +299,8 @@ export default function ProfileClient({ session }: { session: SessionPayload }) 
     if (faceTabHidden && active === "face") setActive("personal");
   }, [faceTabHidden, active]);
 
-  const [showPhotoModal, setShowPhotoModal] = useState(false);
+  // false = closed; "choose" = change photo; "view" = open on the current photo.
+  const [showPhotoModal, setShowPhotoModal] = useState<false | "choose" | "view">(false);
   const [photoOverride,  setPhotoOverride]  = useState<string | null | undefined>(undefined);
   // undefined = "no local change yet, trust the fetched profile"; null/string = optimistic
   // override after an upload/remove, shown immediately without waiting for a refetch.
@@ -460,10 +461,18 @@ export default function ProfileClient({ session }: { session: SessionPayload }) 
       {/* ── Avatar + name banner ── */}
       <div className="card mb-16" style={{ padding: "20px 24px", display: "flex", alignItems: "center", gap: 20 }}>
         <div style={{ position: "relative", width: 72, height: 72, flexShrink: 0 }}>
-          <Avatar text={ini} size={72} photoUrl={photoUrl} />
           <button
             type="button"
-            onClick={() => setShowPhotoModal(true)}
+            onClick={() => setShowPhotoModal(photoUrl ? "view" : "choose")}
+            suppressHydrationWarning
+            title={photoUrl ? "View profile photo" : "Add profile photo"}
+            style={{ padding: 0, border: "none", background: "none", borderRadius: "50%", cursor: "pointer" }}
+          >
+            <Avatar text={ini} size={72} photoUrl={photoUrl} />
+          </button>
+          <button
+            type="button"
+            onClick={() => setShowPhotoModal("choose")}
             suppressHydrationWarning
             title="Change profile photo"
             style={{
@@ -1033,6 +1042,8 @@ export default function ProfileClient({ session }: { session: SessionPayload }) 
         {showPhotoModal && (
           <ProfilePhotoModal
             hasExistingPhoto={Boolean(photoUrl)}
+            currentPhotoUrl={photoUrl}
+            initialMode={showPhotoModal}
             onClose={() => setShowPhotoModal(false)}
             onUploaded={url => { setPhotoOverride(url); setShowPhotoModal(false); }}
             onRemoved={() => { setPhotoOverride(null); setShowPhotoModal(false); }}

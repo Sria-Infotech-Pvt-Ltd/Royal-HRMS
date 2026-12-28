@@ -10,29 +10,39 @@ import { createPortal } from "react-dom";
 import { useProfilePhotoCapture } from "@/hooks/useProfilePhotoCapture";
 import { useProfilePhotoUpload } from "@/hooks/useProfilePhotoUpload";
 import FaceStatusPanel from "@/components/FaceStatusPanel";
-import { PHOTO_MAX_BYTES, PHOTO_MIN_BYTES, fitPhotoFile, needsRefit } from "@/lib/photoFit";
+import PhotoCropper from "@/components/PhotoCropper";
+import { type CropRect, cropPhotoFile } from "@/lib/photoFit";
 
 const ACCEPTED_TYPES = ["image/jpeg", "image/png"];
 const ACCEPT_ATTR     = ".jpg,.jpeg,.png,image/jpeg,image/png";
-const MIN_SIZE        = PHOTO_MIN_BYTES; // 100 KB
-const MAX_SIZE        = PHOTO_MAX_BYTES; // 1 MB — photos outside 100 KB – ~250 KB are re-saved automatically
+// The chosen photo is cropped and re-saved inside the server's 100 KB – 1 MB range before
+// upload (lib/photoFit), so any size can be picked; this only refuses files too big to open.
+const MAX_SOURCE_SIZE = 25 * 1024 * 1024;
 
 interface ProfilePhotoModalProps {
   onClose:    () => void;
   onUploaded: (url: string) => void;
   /** Whether the user currently has a photo set — shows a "Remove Photo" option when true. */
   hasExistingPhoto?: boolean;
+  /** The current photo, shown on the "View Photo" screen. */
+  currentPhotoUrl?: string | null;
+  /** "view" opens straight on the current photo (clicking the avatar on My Profile). */
+  initialMode?: "choose" | "view";
   onRemoved?: () => void;
 }
 
-type Mode = "choose" | "device" | "camera";
+type Mode = "choose" | "view" | "device" | "camera";
 
-export default function ProfilePhotoModal({ onClose, onUploaded, hasExistingPhoto, onRemoved }: ProfilePhotoModalProps) {
-  const [mode, setMode]                 = useState<Mode>("choose");
-  const [selectedFile, setSelectedFile] = useState<File | null>(null);
+export default function ProfilePhotoModal({
+  onClose, onUploaded, hasExistingPhoto, currentPhotoUrl, initialMode, onRemoved,
+}: ProfilePhotoModalProps) {
+  const hasPhoto = Boolean(hasExistingPhoto || currentPhotoUrl);
+  const [mode, setMode]                 = useState<Mode>(initialMode === "view" && currentPhotoUrl ? "view" : "choose");
+  // The chosen / captured photo the employee is cropping.
+  const [sourceBlob, setSourceBlob]     = useState<Blob | null>(null);
   const [previewUrl, setPreviewUrl]     = useState<string | null>(null);
   const [validationError, setValidationError] = useState<string | null>(null);
-  const [shrinking, setShrinking] = useState(false);
+  const [preparing, setPreparing] = useState(false);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   const { upload, remove, uploading, error: uploadError } = useProfilePhotoUpload();
@@ -40,17 +50,14 @@ export default function ProfilePhotoModal({ onClose, onUploaded, hasExistingPhot
     phase: cameraPhase, errorMessage: cameraError,
     videoRef, canvasRef, start: startCamera, capture, stop: stopCamera,
   } = useProfilePhotoCapture({
-    onCaptured: blob => {
-      const file = new File([blob], "profile-photo.jpg", { type: "image/jpeg" });
-      applySelection(file);
-    },
+    onCaptured: blob => applySelection(blob),
   });
 
-  function applySelection(file: File) {
+  function applySelection(blob: Blob) {
     if (previewUrl) URL.revokeObjectURL(previewUrl);
     setValidationError(null);
-    setSelectedFile(file);
-    setPreviewUrl(URL.createObjectURL(file));
+    setSourceBlob(blob);
+    setPreviewUrl(URL.createObjectURL(blob));
   }
 
   function handleClose() {
@@ -90,47 +97,49 @@ export default function ProfilePhotoModal({ onClose, onUploaded, hasExistingPhot
     }
     const file = files[0];
     if (!ACCEPTED_TYPES.includes(file.type)) {
+      clearSelection();
       setValidationError("Only JPG, JPEG, and PNG files are allowed.");
       return;
     }
-    if (needsRefit(file.size)) {
-      // Re-saved the same way as a camera capture: a photo under 100 KB (WhatsApp images,
-      // screenshots) is enlarged to the 100 KB minimum the server requires; one above
-      // ~250 KB (phone photos are several MB) is shrunk so it uploads quickly.
-      const inRange = file.size >= MIN_SIZE && file.size <= MAX_SIZE;     // could be sent as is
-      setShrinking(true);
-      try {
-        const fitted = await fitPhotoFile(file);
-        if (!fitted) {
-          if (inRange) { applySelection(file); return; }
-          setValidationError(file.size < MIN_SIZE
-            ? "This photo could not be prepared for upload. Please choose another, larger photo."
-            : "This photo could not be resized to 1 MB or less. Please choose another photo.");
-          return;
-        }
-        applySelection(fitted);
-      } catch {
-        if (inRange) applySelection(file);
-        else setValidationError("This photo could not be read. Please choose another JPG or PNG photo.");
-      } finally {
-        setShrinking(false);
-      }
+    if (file.size > MAX_SOURCE_SIZE) {
+      clearSelection();
+      setValidationError("This photo is too large to open (over 25 MB). Please choose another photo.");
       return;
     }
     applySelection(file);
   }
 
-  function handleRetake() {
+  function clearSelection() {
     if (previewUrl) URL.revokeObjectURL(previewUrl);
     setPreviewUrl(null);
-    setSelectedFile(null);
-    setValidationError(null);
-    if (mode === "camera") void startCamera();
+    setSourceBlob(null);
   }
 
-  async function handleConfirm() {
-    if (!selectedFile) return;
-    const url = await upload(selectedFile);
+  function handleRetake() {
+    clearSelection();
+    setValidationError(null);
+    if (mode === "camera") void startCamera();
+    else fileInputRef.current?.click();
+  }
+
+  // Crop the chosen square, size it to the server's 100 KB – 1 MB range, then upload.
+  async function handleCropDone(crop: CropRect) {
+    if (!sourceBlob) return;
+    setValidationError(null);
+    setPreparing(true);
+    let file: File | null = null;
+    try {
+      file = await cropPhotoFile(sourceBlob, crop);
+    } catch {
+      file = null;
+    } finally {
+      setPreparing(false);
+    }
+    if (!file) {
+      setValidationError("This photo could not be prepared for upload. Please zoom out a little or choose another photo.");
+      return;
+    }
+    const url = await upload(file);
     if (url) onUploaded(url);
   }
 
@@ -177,14 +186,33 @@ export default function ProfilePhotoModal({ onClose, onUploaded, hasExistingPhot
 
           {mode === "choose" && (
             <>
+              {currentPhotoUrl && (
+                <div className="flex flex-col items-center mb-1">
+                  <button
+                    type="button" title="View photo" suppressHydrationWarning
+                    onClick={() => setMode("view")}
+                    style={{ background: "none", border: "none", padding: 0, cursor: "pointer" }}
+                  >
+                    {/* eslint-disable-next-line @next/next/no-img-element -- a user-uploaded Cloudinary URL, not a static asset next/image needs to optimise */}
+                    <img src={currentPhotoUrl} alt="Current profile photo" className="rounded-full object-cover" style={{ width: 88, height: 88 }} />
+                  </button>
+                  <button
+                    type="button" className="text-sm mt-1.5" suppressHydrationWarning
+                    style={{ color: "var(--primary)", background: "none", border: "none", cursor: "pointer" }}
+                    onClick={() => setMode("view")}
+                  >
+                    <i className="ti ti-eye" /> View Photo
+                  </button>
+                </div>
+              )}
               <FaceStatusPanel
                 icon="ti-user-circle" iconColor="var(--primary)" iconBg="rgba(30,78,140,0.08)"
-                title="Add a profile photo"
-                message="JPG, JPEG, or PNG. Photos are resized automatically to suit the upload. Choose one photo, or capture a new one with your camera."
+                title={currentPhotoUrl ? "Change your profile photo" : "Add a profile photo"}
+                message="JPG, JPEG, or PNG. Choose one photo, or capture a new one with your camera — you can crop it before saving."
                 action={{ label: "Capture Photo", onClick: handleChooseCamera }}
                 secondaryAction={{ label: "Upload from Device", onClick: handleChooseDevice }}
               />
-              {hasExistingPhoto && (
+              {hasPhoto && (
                 <div className="flex justify-center -mt-3">
                   <button
                     type="button"
@@ -199,6 +227,28 @@ export default function ProfilePhotoModal({ onClose, onUploaded, hasExistingPhot
                 </div>
               )}
             </>
+          )}
+
+          {mode === "view" && currentPhotoUrl && (
+            <div className="flex flex-col items-center">
+              {/* eslint-disable-next-line @next/next/no-img-element -- a user-uploaded Cloudinary URL, not a static asset next/image needs to optimise */}
+              <img
+                src={currentPhotoUrl}
+                alt="Your profile photo"
+                className="rounded-2xl object-cover"
+                style={{ width: "min(320px, 100%)", aspectRatio: "1 / 1" }}
+              />
+              {uploadError && <p className="text-sm mt-3" style={{ color: "var(--error)" }}>{uploadError}</p>}
+              <div className="flex gap-3 mt-4">
+                <button className="btn btn-ghost btn-sm" suppressHydrationWarning onClick={handleRemove} disabled={uploading}
+                        style={{ color: "var(--error)" }}>
+                  {uploading ? "Removing…" : "Remove Photo"}
+                </button>
+                <button className="btn btn-primary btn-sm" suppressHydrationWarning onClick={() => setMode("choose")} disabled={uploading}>
+                  <i className="ti ti-camera" /> Change Photo
+                </button>
+              </div>
+            </div>
           )}
 
           {mode === "camera" && cameraPhase === "requesting_camera" && (
@@ -242,28 +292,14 @@ export default function ProfilePhotoModal({ onClose, onUploaded, hasExistingPhot
           )}
 
           {previewUrl && (
-            <div className="flex flex-col items-center">
-              {/* eslint-disable-next-line @next/next/no-img-element -- transient blob: preview URL, not a static/remote asset next/image can optimise */}
-              <img
-                src={previewUrl}
-                alt="Selected profile photo preview"
-                className="rounded-2xl object-cover"
-                style={{ width: 200, height: 200 }}
-              />
-              {(validationError || uploadError) && (
-                <p className="text-sm mt-3" style={{ color: "var(--error)" }}>{validationError || uploadError}</p>
-              )}
-              <div className="flex gap-3 mt-4">
-                <button className="btn btn-ghost btn-sm" suppressHydrationWarning onClick={handleRetake} disabled={uploading}>
-                  {mode === "camera" ? "Retake" : "Choose Another"}
-                </button>
-                <button className="btn btn-primary btn-sm" suppressHydrationWarning onClick={handleConfirm} disabled={uploading}>
-                  {uploading
-                    ? <><i className="ti ti-loader-2 animate-spin" /> Uploading…</>
-                    : <>Use This Photo</>}
-                </button>
-              </div>
-            </div>
+            <PhotoCropper
+              src={previewUrl}
+              busy={preparing || uploading}
+              error={validationError || uploadError}
+              backLabel={mode === "camera" ? "Retake" : "Choose Another"}
+              onBack={handleRetake}
+              onDone={crop => void handleCropDone(crop)}
+            />
           )}
 
           {mode === "camera" && cameraPhase === "idle" && !previewUrl && (
@@ -278,20 +314,13 @@ export default function ProfilePhotoModal({ onClose, onUploaded, hasExistingPhot
 
           {/* Device mode before a file is chosen (picker open, or closed without choosing):
               never leave the box empty. */}
-          {mode === "device" && !previewUrl && !validationError && !shrinking && (
+          {mode === "device" && !previewUrl && !validationError && (
             <FaceStatusPanel
               icon="ti-photo" iconColor="var(--primary)" iconBg="rgba(30,78,140,0.08)"
               title="Choose a photo"
-              message="JPG, JPEG, or PNG. Photos are resized automatically to suit the upload."
+              message="JPG, JPEG, or PNG. You can crop it before saving."
               action={{ label: "Choose Photo", onClick: handleChooseDevice }}
               secondaryAction={{ label: "Capture Instead", onClick: handleChooseCamera }}
-            />
-          )}
-
-          {mode === "device" && shrinking && (
-            <FaceStatusPanel
-              icon="ti-photo" iconColor="var(--primary)" iconBg="rgba(30,78,140,0.08)" spinning
-              title="Preparing your photo" message="Resizing the photo for upload."
             />
           )}
 

@@ -6,6 +6,11 @@ import { API } from "@/lib/api/endpoints";
 
 type NormalisedError = { message?: string };
 
+/** Fired on window after the photo is uploaded or removed, so the header avatar
+ *  (DashboardShell) refreshes without a page reload. */
+export const PROFILE_PHOTO_CHANGED_EVENT = "profile:photo-changed";
+const announce = () => window.dispatchEvent(new Event(PROFILE_PHOTO_CHANGED_EVENT));
+
 interface UseProfilePhotoUpload {
   uploading: boolean;
   error:     string | null;
@@ -33,6 +38,7 @@ export function useProfilePhotoUpload(): UseProfilePhotoUpload {
         timeout: 60000,
       });
       const envelope = res.data as { data?: { profile_photo_url?: string | null } };
+      announce();
       return envelope.data?.profile_photo_url ?? null;
     } catch (err: unknown) {
       setError((err as NormalisedError)?.message ?? "Upload failed. Please try again.");
@@ -47,6 +53,7 @@ export function useProfilePhotoUpload(): UseProfilePhotoUpload {
     setError(null);
     try {
       await clientApi.delete(API.employees.myPhoto);
+      announce();
       return true;
     } catch (err: unknown) {
       setError((err as NormalisedError)?.message ?? "Failed to remove photo. Please try again.");

@@ -6,7 +6,7 @@
 // the current video frame to a canvas and hands back a JPEG Blob. The camera
 // lifecycle (open/close) mirrors useFaceLivenessCapture's pattern.
 import { useCallback, useEffect, useRef, useState, type RefObject } from "react";
-import { canvasEncoder, fitPhoto } from "@/lib/photoFit";
+import { canvasEncoder } from "@/lib/photoFit";
 
 export type PhotoCapturePhase =
   | "idle"
@@ -16,7 +16,7 @@ export type PhotoCapturePhase =
   | "error";
 
 interface UseProfilePhotoCaptureOptions {
-  /** Fired once per Capture click with a JPEG Blob of the current frame.
+  /** Fired once per Capture click with a full-resolution JPEG Blob of the current frame.
    *  The camera is released immediately after — call start() again to retake. */
   onCaptured: (blob: Blob) => void;
 }
@@ -83,7 +83,8 @@ export function useProfilePhotoCapture(
     }
   }, []);
 
-  // Snapshot the centre square of the current frame, sized to the accepted 100 KB – 1 MB range.
+  // Snapshot the whole current frame at full resolution. The employee then crops it in
+  // ProfilePhotoModal, which also sizes it to the accepted 100 KB – 1 MB range.
   const capturing = useRef(false);
   const capture = useCallback(async () => {
     const video = videoRef.current;
@@ -96,7 +97,8 @@ export function useProfilePhotoCapture(
     capturing.current = true;
     let blob: Blob | null;
     try {
-      blob = await fitPhoto(canvasEncoder(video, video.videoWidth, video.videoHeight, { square: true }));
+      const w = video.videoWidth, h = video.videoHeight;
+      blob = await canvasEncoder(video, w, h)(Math.max(w, h), 0.95);
     } finally {
       capturing.current = false;
     }

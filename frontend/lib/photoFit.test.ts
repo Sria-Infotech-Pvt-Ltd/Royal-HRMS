@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { PHOTO_MAX_BYTES, PHOTO_MIN_BYTES, PHOTO_TARGET_BYTES, fitPhoto, needsRefit, type PhotoEncoder } from "./photoFit";
+import {
+  CROP_MAX_ZOOM, PHOTO_MAX_BYTES, PHOTO_MIN_BYTES, clampCrop, cropRect, fitPhoto, initialCrop, zoomCrop,
+  type PhotoEncoder,
+} from "./photoFit";
 
 const KB = 1024;
 // A fake encoder whose size grows with resolution² and quality, like JPEG.
@@ -37,19 +40,51 @@ describe("fitPhoto", () => {
   });
 });
 
-describe("needsRefit (Upload from Device)", () => {
-  it("re-saves photos under the 100 KB minimum, like a camera capture, and large ones", () => {
-    expect(needsRefit(19 * KB)).toBe(true);                    // e.g. a WhatsApp image: enlarged
-    expect(needsRefit(PHOTO_MIN_BYTES - 1)).toBe(true);
-    expect(needsRefit(PHOTO_TARGET_BYTES + 1)).toBe(true);     // phone photo: shrunk
+describe("crop (Profile Photo modal)", () => {
+  const V = 260;
+
+  it("starts centred at zoom 1, covering the frame: a landscape photo crops its centre square", () => {
+    const c = initialCrop(1200, 800, V);
+    expect(c.zoom).toBe(1);
+    expect(c.y).toBe(0);
+    const r = cropRect(1200, 800, V, c);
+    expect(r.sw).toBeCloseTo(800);
+    expect(r.sh).toBeCloseTo(800);
+    expect(r.sx).toBeCloseTo(200);
+    expect(r.sy).toBeCloseTo(0);
   });
-  it("sends photos already inside 100 KB – ~250 KB unchanged", () => {
-    expect(needsRefit(PHOTO_MIN_BYTES)).toBe(false);
-    expect(needsRefit(180 * KB)).toBe(false);
-    expect(needsRefit(PHOTO_TARGET_BYTES)).toBe(false);
+
+  it("dragging can never uncover the frame (photo always fills it)", () => {
+    const far = clampCrop(1200, 800, V, { zoom: 1, x: 5000, y: -5000 });
+    const r = cropRect(1200, 800, V, far);
+    expect(r.sx).toBeCloseTo(0);
+    expect(r.sy).toBeCloseTo(0);
+    const other = cropRect(1200, 800, V, clampCrop(1200, 800, V, { zoom: 1, x: -5000, y: 0 }));
+    expect(other.sx + other.sw).toBeCloseTo(1200);
   });
-  it("a small uploaded photo goes through the same search as a camera capture and ends up in range", async () => {
-    const { encode } = fake(30 * KB);                          // a 19 KB-type, low-detail image
+
+  it("zooming in selects a smaller region around the frame centre, within the zoom limits", () => {
+    const start = initialCrop(800, 800, V);
+    const z2 = zoomCrop(800, 800, V, start, 2);
+    const r = cropRect(800, 800, V, z2);
+    expect(r.sw).toBeCloseTo(400);
+    expect(r.sx).toBeCloseTo(200);
+    expect(r.sy).toBeCloseTo(200);
+    expect(zoomCrop(800, 800, V, start, 99).zoom).toBe(CROP_MAX_ZOOM);
+    expect(zoomCrop(800, 800, V, z2, 0.1).zoom).toBe(1);
+  });
+
+  it("the cropped region always stays inside the photo", () => {
+    const c = zoomCrop(640, 480, V, initialCrop(640, 480, V), 3, 0, 0);
+    const r = cropRect(640, 480, V, clampCrop(640, 480, V, { ...c, x: 10, y: 10 }));
+    expect(r.sx).toBeGreaterThanOrEqual(0);
+    expect(r.sy).toBeGreaterThanOrEqual(0);
+    expect(r.sx + r.sw).toBeLessThanOrEqual(640 + 1e-9);
+    expect(r.sy + r.sh).toBeLessThanOrEqual(480 + 1e-9);
+  });
+
+  it("a small cropped photo is sized up into the accepted range, like a camera capture", async () => {
+    const { encode } = fake(30 * KB);                          // e.g. a 19 KB WhatsApp image
     const blob = await fitPhoto(encode);
     expect(blob!.size).toBeGreaterThanOrEqual(PHOTO_MIN_BYTES);
     expect(blob!.size).toBeLessThanOrEqual(PHOTO_MAX_BYTES);
