@@ -9636,4 +9636,7 @@ export const GUJARATI: Readonly<Record<string, string>> = {
   "Pending verification": "ચકાસણી બાકી",
   "No recorded events": "કોઈ નોંધાયેલ ઘટના નથી",
   "No breaks recorded for this date.": "આ તારીખ માટે કોઈ બ્રેક નોંધાયો નથી.",
+  "{count} left out: no salary for {month}. Their salary starts later, so there is nothing to do.": "{count} સામેલ નથી: {month} માટે કોઈ પગાર નથી. તેમનો પગાર પછીથી શરૂ થાય છે, તેથી કંઈ કરવાની જરૂર નથી.",
+  "Salary starts {date}": "પગાર {date} થી શરૂ",
+  "Salary Starts Later": "પગાર પછીથી શરૂ થાય છે",
 };

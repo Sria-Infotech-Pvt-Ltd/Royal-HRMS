@@ -473,6 +473,13 @@ tr:hover td {
   background: color-mix(in srgb, var(--success) 65%, black);
 }
 
+/* A locked success button (e.g. "Mark All Paid" before the salary transfer is confirmed) must not look clickable. */
+.btn-success:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+  background: var(--success);
+}
+
 .btn i {
   font-size: 15px;
 }

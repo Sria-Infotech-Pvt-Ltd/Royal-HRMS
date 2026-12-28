@@ -9636,4 +9636,7 @@ export const MARATHI: Readonly<Record<string, string>> = {
   "Pending verification": "पडताळणी प्रलंबित",
   "No recorded events": "नोंदवलेल्या घटना नाहीत",
   "No breaks recorded for this date.": "या तारखेसाठी कोणताही ब्रेक नोंदवलेला नाही.",
+  "{count} left out: no salary for {month}. Their salary starts later, so there is nothing to do.": "{count} समाविष्ट नाहीत: {month} साठी वेतन नाही. त्यांचे वेतन नंतर सुरू होते, त्यामुळे काहीही करण्याची गरज नाही.",
+  "Salary starts {date}": "वेतन {date} पासून सुरू",
+  "Salary Starts Later": "वेतन नंतर सुरू होते",
 };

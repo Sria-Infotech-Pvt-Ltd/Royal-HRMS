@@ -9636,4 +9636,7 @@ export const KANNADA: Readonly<Record<string, string>> = {
   "Pending verification": "ಪರಿಶೀಲನೆ ಬಾಕಿ",
   "No recorded events": "ದಾಖಲಾದ ಘಟನೆಗಳಿಲ್ಲ",
   "No breaks recorded for this date.": "ಈ ದಿನಾಂಕಕ್ಕೆ ಯಾವುದೇ ವಿರಾಮ ದಾಖಲಾಗಿಲ್ಲ.",
+  "{count} left out: no salary for {month}. Their salary starts later, so there is nothing to do.": "{count} ಮಂದಿಯನ್ನು ಸೇರಿಸಿಲ್ಲ: {month}ಗೆ ಸಂಬಳವಿಲ್ಲ. ಅವರ ಸಂಬಳ ನಂತರ ಪ್ರಾರಂಭವಾಗುತ್ತದೆ, ಆದ್ದರಿಂದ ಏನೂ ಮಾಡಬೇಕಾಗಿಲ್ಲ.",
+  "Salary starts {date}": "ಸಂಬಳ {date} ರಿಂದ ಪ್ರಾರಂಭ",
+  "Salary Starts Later": "ಸಂಬಳ ನಂತರ ಪ್ರಾರಂಭವಾಗುತ್ತದೆ",
 };

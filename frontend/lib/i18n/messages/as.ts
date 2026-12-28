@@ -9636,4 +9636,7 @@ export const ASSAMESE: Readonly<Record<string, string>> = {
   "Pending verification": "সত্যাপন বাকী আছে",
   "No recorded events": "কোনো ৰেকৰ্ড কৰা ঘটনা নাই",
   "No breaks recorded for this date.": "এই তাৰিখৰ বাবে কোনো বিৰতি ৰেকৰ্ড কৰা হোৱা নাই।",
+  "{count} left out: no salary for {month}. Their salary starts later, so there is nothing to do.": "{count} জন অন্তৰ্ভুক্ত নহয়: {month}ৰ বাবে কোনো দৰমহা নাই। তেওঁলোকৰ দৰমহা পাছত আৰম্ভ হয়, সেয়ে একো কৰিব নালাগে।",
+  "Salary starts {date}": "দৰমহা {date}ৰ পৰা আৰম্ভ",
+  "Salary Starts Later": "দৰমহা পাছত আৰম্ভ হয়",
 };

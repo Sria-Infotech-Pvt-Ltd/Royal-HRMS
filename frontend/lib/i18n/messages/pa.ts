@@ -9636,4 +9636,7 @@ export const PUNJABI: Readonly<Record<string, string>> = {
   "Pending verification": "ਤਸਦੀਕ ਬਾਕੀ",
   "No recorded events": "ਕੋਈ ਦਰਜ ਘਟਨਾ ਨਹੀਂ",
   "No breaks recorded for this date.": "ਇਸ ਤਾਰੀਖ਼ ਲਈ ਕੋਈ ਬ੍ਰੇਕ ਦਰਜ ਨਹੀਂ ਹੋਇਆ।",
+  "{count} left out: no salary for {month}. Their salary starts later, so there is nothing to do.": "{count} ਸ਼ਾਮਲ ਨਹੀਂ: {month} ਲਈ ਕੋਈ ਤਨਖਾਹ ਨਹੀਂ। ਉਨ੍ਹਾਂ ਦੀ ਤਨਖਾਹ ਬਾਅਦ ਵਿੱਚ ਸ਼ੁਰੂ ਹੁੰਦੀ ਹੈ, ਇਸ ਲਈ ਕੁਝ ਕਰਨ ਦੀ ਲੋੜ ਨਹੀਂ।",
+  "Salary starts {date}": "ਤਨਖਾਹ {date} ਤੋਂ ਸ਼ੁਰੂ",
+  "Salary Starts Later": "ਤਨਖਾਹ ਬਾਅਦ ਵਿੱਚ ਸ਼ੁਰੂ ਹੁੰਦੀ ਹੈ",
 };

@@ -9636,4 +9636,7 @@ export const MALAYALAM: Readonly<Record<string, string>> = {
   "Pending verification": "സ്ഥിരീകരണം തീർപ്പാക്കാനുണ്ട്",
   "No recorded events": "രേഖപ്പെടുത്തിയ സംഭവങ്ങളില്ല",
   "No breaks recorded for this date.": "ഈ തീയതിയിൽ ഇടവേളകളൊന്നും രേഖപ്പെടുത്തിയിട്ടില്ല.",
+  "{count} left out: no salary for {month}. Their salary starts later, so there is nothing to do.": "{count} പേരെ ഉൾപ്പെടുത്തിയിട്ടില്ല: {month}-ൽ ശമ്പളമില്ല. അവരുടെ ശമ്പളം പിന്നീട് തുടങ്ങുന്നു, അതിനാൽ ഒന്നും ചെയ്യേണ്ടതില്ല.",
+  "Salary starts {date}": "ശമ്പളം {date} മുതൽ തുടങ്ങുന്നു",
+  "Salary Starts Later": "ശമ്പളം പിന്നീട് തുടങ്ങുന്നു",
 };

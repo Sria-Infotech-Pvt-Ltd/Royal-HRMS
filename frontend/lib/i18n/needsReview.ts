@@ -1004,4 +1004,12 @@ export const NEEDS_REVIEW: Record<string, { drafted: string; texts: string[] }> 
       "No breaks recorded for this date.",
     ],
   },
+  "payroll-salary-starts-later": {
+    drafted: "2026-12-24",
+    texts: [
+      "{count} left out: no salary for {month}. Their salary starts later, so there is nothing to do.",
+      "Salary starts {date}",
+      "Salary Starts Later",
+    ],
+  },
 };

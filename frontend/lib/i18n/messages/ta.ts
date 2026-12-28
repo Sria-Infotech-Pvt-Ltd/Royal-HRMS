@@ -9636,4 +9636,7 @@ export const TAMIL: Readonly<Record<string, string>> = {
   "Pending verification": "சரிபார்ப்பு நிலுவையில்",
   "No recorded events": "பதிவான நிகழ்வுகள் இல்லை",
   "No breaks recorded for this date.": "இந்தத் தேதிக்கு இடைவேளை எதுவும் பதிவாகவில்லை.",
+  "{count} left out: no salary for {month}. Their salary starts later, so there is nothing to do.": "{count} பேர் சேர்க்கப்படவில்லை: {month} மாதத்திற்குச் சம்பளம் இல்லை. அவர்களின் சம்பளம் பின்னர் தொடங்குகிறது, எனவே எதுவும் செய்யத் தேவையில்லை.",
+  "Salary starts {date}": "சம்பளம் {date} முதல் தொடங்குகிறது",
+  "Salary Starts Later": "சம்பளம் பின்னர் தொடங்குகிறது",
 };

@@ -45,7 +45,7 @@ afterEach(() => cleanup());
 function open() {
   const onSave = vi.fn<(changes: SalaryEditChanges) => Promise<void>>().mockResolvedValue(undefined);
   render(<SalaryAssignModal employee={EMPLOYEE} structures={[]} canChangePayrollStatus onClose={() => undefined} onSave={onSave} />);
-  const dateFields = screen.getAllByPlaceholderText("DD-MM-YYYY") as HTMLInputElement[];
+  const dateFields = screen.getAllByPlaceholderText("DD/MM/YYYY") as HTMLInputElement[];
   return { onSave, dateFields, effective: dateFields[0] };
 }
 
@@ -67,14 +67,14 @@ describe("SalaryAssignModal", () => {
 
   it("corrects the record's date when only Effective From changed", async () => {
     const { onSave, effective } = open();
-    fireEvent.change(effective, { target: { value: "01-07-2024" } });
+    fireEvent.change(effective, { target: { value: "01/07/2024" } });
     expect(await saved(onSave)).toEqual({ salary: null, correctedEffectiveFrom: "2024-07-01", payrollActive: null });
   });
 
   it("adds a new salary when the CTC changes, with the new Effective From", async () => {
     const { onSave, effective } = open();
     fireEvent.change(screen.getByPlaceholderText("e.g. 600000"), { target: { value: "1200000" } });
-    fireEvent.change(effective, { target: { value: "01-12-2026" } });
+    fireEvent.change(effective, { target: { value: "01/12/2026" } });
     expect(await saved(onSave)).toEqual({
       // Variable pay is part of Annual CTC and is sent with it; this employee has none.
       salary: { annual_ctc: "1200000", annual_variable_pay: "0", effective_from: "2026-12-01", salary_structure: null,
@@ -92,7 +92,7 @@ describe("SalaryAssignModal", () => {
     ];
     const { onSave, effective } = open();
     fireEvent.change(screen.getByLabelText("Type of change"), { target: { value: "historical" } });
-    fireEvent.change(effective, { target: { value: "01-08-2023" } });
+    fireEvent.change(effective, { target: { value: "01/08/2023" } });
     fireEvent.change(screen.getByLabelText("Note *"), { target: { value: "Entered late" } });
     await screen.findByText("Payroll already calculated for this period", {}, { timeout: 3000 });
     expect((screen.getByLabelText("Recompute Oct 2026") as HTMLInputElement).checked).toBe(false);
@@ -106,14 +106,14 @@ describe("SalaryAssignModal", () => {
   it("asks for the date of an earlier salary instead of keeping the present one's", async () => {
     const { onSave, effective } = open();
     const type = screen.getByLabelText("Type of change");
-    expect(effective.value).toBe("06-07-2024");
+    expect(effective.value).toBe("06/07/2024");
     fireEvent.change(type, { target: { value: "historical" } });
     expect(effective.value).toBe("");
     fireEvent.click(screen.getByRole("button", { name: /Save CTC/ }));
     expect(await screen.findByText("Choose the date this takes effect.")).toBeTruthy();
     expect(onSave).not.toHaveBeenCalled();
     fireEvent.change(type, { target: { value: "revision" } });
-    expect(effective.value).toBe("06-07-2024");
+    expect(effective.value).toBe("06/07/2024");
   });
 
   it("offers a historical correction when the date is refused, and asks for a note", async () => {

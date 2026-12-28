@@ -9636,4 +9636,7 @@ export const URDU: Readonly<Record<string, string>> = {
   "Pending verification": "تصدیق زیرِ التوا",
   "No recorded events": "کوئی ریکارڈ شدہ واقعہ نہیں",
   "No breaks recorded for this date.": "اس تاریخ کے لیے کوئی بریک ریکارڈ نہیں ہوا۔",
+  "{count} left out: no salary for {month}. Their salary starts later, so there is nothing to do.": "{count} شامل نہیں: {month} کے لیے کوئی تنخواہ نہیں۔ ان کی تنخواہ بعد میں شروع ہوتی ہے، اس لیے کچھ کرنے کی ضرورت نہیں۔",
+  "Salary starts {date}": "تنخواہ {date} سے شروع",
+  "Salary Starts Later": "تنخواہ بعد میں شروع ہوتی ہے",
 };

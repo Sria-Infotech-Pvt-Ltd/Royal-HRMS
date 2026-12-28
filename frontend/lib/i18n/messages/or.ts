@@ -9636,4 +9636,7 @@ export const ODIA: Readonly<Record<string, string>> = {
   "Pending verification": "ଯାଞ୍ଚ ବାକି",
   "No recorded events": "କୌଣସି ରେକର୍ଡ ହୋଇଥିବା ଘଟଣା ନାହିଁ",
   "No breaks recorded for this date.": "ଏହି ତାରିଖ ପାଇଁ କୌଣସି ବ୍ରେକ୍ ରେକର୍ଡ ହୋଇନାହିଁ।",
+  "{count} left out: no salary for {month}. Their salary starts later, so there is nothing to do.": "{count} ଜଣ ଅନ୍ତର୍ଭୁକ୍ତ ନୁହଁନ୍ତି: {month} ପାଇଁ କୌଣସି ବେତନ ନାହିଁ। ସେମାନଙ୍କ ବେତନ ପରେ ଆରମ୍ଭ ହୁଏ, ତେଣୁ କିଛି କରିବାର ଆବଶ୍ୟକତା ନାହିଁ।",
+  "Salary starts {date}": "ବେତନ {date} ରୁ ଆରମ୍ଭ",
+  "Salary Starts Later": "ବେତନ ପରେ ଆରମ୍ଭ ହୁଏ",
 };

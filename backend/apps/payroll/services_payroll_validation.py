@@ -2,7 +2,8 @@
 
 Blocking (dispatch refused): a payslip outdated by a configuration change, a calculation error recorded by the engine
 (CTC over-allocated, negative balancing, circular formula, negative component), stored figures that do not reconcile
-(EPF + EPS = employer PF; gross - deductions + adjustments = net pay), negative net pay.
+(EPF + EPS = employer PF; gross - deductions + adjustments = net pay), negative net pay, a draft payslip for a month
+before the employee's salary starts (it must never reach them; recomputing removes it).
 Warnings (shown, not blocking): unallocated CTC, ESI switched off for low earners, missing state configuration, an
 excluded employee newly due PF, a configuration the statutory rules no longer allow.
 """
@@ -11,6 +12,7 @@ from decimal import Decimal
 
 from core.employee_order import employee_id_order
 from apps.payroll.models import EmployeePayslip
+from apps.payroll.services_salary_timeline import salary_starts_after
 
 TOLERANCE = Decimal('0.01')
 
@@ -43,8 +45,13 @@ def _stored_reconciliation(slip: EmployeePayslip, groups, name) -> None:
 def cycle_calculation_issues(cycle) -> dict:
     groups: OrderedDict = OrderedDict()
     payslips = list(cycle.payslips.select_related('employee').order_by(*employee_id_order('employee')))
+    starts_later = salary_starts_after([slip.employee_id for slip in payslips], cycle.cycle_end)
     for slip in payslips:
         name = slip.employee.full_name
+        if slip.status == EmployeePayslip.STATUS_DRAFT and slip.employee_id in starts_later:
+            _group(groups, 'salary_starts_later', 'error',
+                   'No salary for this month: their salary starts later, so they must not get this payslip. '
+                   'Recompute payroll to remove it.', name)
         if slip.is_outdated:
             _group(groups, 'outdated', 'error',
                    'Calculated before a change to its configuration (CTC, PF, structure or statutory settings). '

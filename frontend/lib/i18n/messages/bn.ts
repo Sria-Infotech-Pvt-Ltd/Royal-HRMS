@@ -9636,4 +9636,7 @@ export const BENGALI: Readonly<Record<string, string>> = {
   "Pending verification": "যাচাই অপেক্ষমাণ",
   "No recorded events": "কোনো রেকর্ড করা ঘটনা নেই",
   "No breaks recorded for this date.": "এই তারিখের জন্য কোনো বিরতি রেকর্ড করা হয়নি।",
+  "{count} left out: no salary for {month}. Their salary starts later, so there is nothing to do.": "{count} জন অন্তর্ভুক্ত নন: {month}-এর জন্য কোনো বেতন নেই। তাঁদের বেতন পরে শুরু হয়, তাই কিছু করার নেই।",
+  "Salary starts {date}": "বেতন {date} থেকে শুরু",
+  "Salary Starts Later": "বেতন পরে শুরু হয়",
 };

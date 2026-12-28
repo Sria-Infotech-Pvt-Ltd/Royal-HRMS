@@ -68,8 +68,8 @@ export default function SalaryImpactReview({ impact, choices, onChange }: Props)
                 <tr key={row.effective_from} style={{ borderTop: "1px solid var(--outline-v)", fontWeight: row.is_new ? 600 : 400 }}>
                   <td style={firstCell}>
                     {row.effective_to
-                      ? t("{start} to {end}", { start: formatDate(row.effective_from), end: formatDate(row.effective_to) })
-                      : t("{start} onwards", { start: formatDate(row.effective_from) })}
+                      ? t("{start} to {end}", { start: formatDate(row.effective_from, "/"), end: formatDate(row.effective_to, "/") })
+                      : t("{start} onwards", { start: formatDate(row.effective_from, "/") })}
                     {row.is_new && <span className="badge badge-info" style={{ marginLeft: 8 }}>{t("New")}</span>}
                   </td>
                   <td style={cell}>{rupees(row.annual_ctc)}{t("/year")}</td>

@@ -20,6 +20,7 @@ from __future__ import annotations
 
 import datetime
 from dataclasses import dataclass, field
+from typing import NamedTuple
 
 from django.contrib.auth import get_user_model
 from django.db.models import Q
@@ -29,7 +30,9 @@ from apps.accounts.services_headcount import current_workforce
 from apps.payroll.models import BranchPayrollConfig, SalaryStructure
 from apps.payroll.services_payroll_status import payroll_inactive_employee_ids
 from apps.payroll.services_salary_structure import effective_components
-from apps.payroll.services_salary_timeline import record_in_force, timeline_records, timelines
+from apps.payroll.services_salary_timeline import (
+    record_in_force, salary_starts_after, timeline_records, timelines,
+)
 
 User = get_user_model()
 
@@ -158,18 +161,26 @@ def ctc_in_force(employee_ids, as_of: datetime.date) -> dict:
     return ctc_by_employee
 
 
-def split_by_ctc(employee_rows: list[dict], as_of: datetime.date) -> tuple[list[dict], list[dict]]:
-    """Splits `employee_rows` (dicts with an 'id') into (with a CTC in force on `as_of`, without one). A payroll run
-    calculates only the first group; each of its rows gets its 'annual_ctc' (as a string) added."""
-    ctc_by_employee = ctc_in_force([row['id'] for row in employee_rows], as_of)
-    with_ctc, without_ctc = [], []
+class CtcSplit(NamedTuple):
+    with_ctc: list        # a CTC in force: the only people a payroll run calculates (rows get 'annual_ctc', a string)
+    starts_later: list    # their first salary starts after the date: nothing to pay yet (rows get 'salary_starts_on')
+    without_ctc: list     # no salary at all: HR must set one
+
+
+def split_by_ctc(employee_rows: list[dict], as_of: datetime.date) -> CtcSplit:
+    """Splits `employee_rows` (dicts with an 'id') by the salary each has on `as_of`, the last day of a payroll month."""
+    employee_ids = [row['id'] for row in employee_rows]
+    ctc_by_employee = ctc_in_force(employee_ids, as_of)
+    starts_by_employee = salary_starts_after([pk for pk in employee_ids if pk not in ctc_by_employee], as_of)
+    split = CtcSplit([], [], [])
     for row in employee_rows:
-        annual_ctc = ctc_by_employee.get(row['id'])
-        if annual_ctc is None:
-            without_ctc.append(row)
+        if row['id'] in ctc_by_employee:
+            split.with_ctc.append({**row, 'annual_ctc': str(ctc_by_employee[row['id']])})
+        elif row['id'] in starts_by_employee:
+            split.starts_later.append({**row, 'salary_starts_on': starts_by_employee[row['id']].isoformat()})
         else:
-            with_ctc.append({**row, 'annual_ctc': str(annual_ctc)})
-    return with_ctc, without_ctc
+            split.without_ctc.append(row)
+    return split
 
 
 def _structure_ids(employees, employee_ids: set, as_of: datetime.date) -> tuple[set, set]:

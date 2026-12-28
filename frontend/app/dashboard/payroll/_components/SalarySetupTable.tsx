@@ -2,6 +2,7 @@
 
 import type { SalarySetupRow } from "@/types/salarySetup";
 import { useT } from "@/hooks/useI18n";
+import { formatDate } from "@/lib/formatDate";
 import "./payrollTable.css";
 
 const formatRupees = (amount: number | string) => `₹${Number(amount).toLocaleString("en-IN", { minimumFractionDigits: 0 })}`;
@@ -60,7 +61,7 @@ export default function SalarySetupTable({ rows, onEdit, onShowHistory, onToggle
                 )}
               </td>
               <td data-label={t("Monthly CTC")} style={{ textAlign: "right", fontSize: 13, color: "var(--on-variant)" }}>{row.salary ? formatRupees(row.salary.monthly_ctc) : "—"}</td>
-              <td data-label={t("Effective From")} style={{ fontSize: 12, color: "var(--on-variant)" }}>{row.salary?.effective_from ?? "—"}</td>
+              <td data-label={t("Effective From")} style={{ fontSize: 12, color: "var(--on-variant)" }}>{formatDate(row.salary?.effective_from, "/") || "—"}</td>
               <td data-label={t("Structure")} style={{ fontSize: 12, color: "var(--on-variant)" }}>{row.salary?.structure_name ?? (row.salary ? t("Default") : "—")}</td>
               <td data-label={t("Payroll")} style={{ fontSize: 12 }}>
                 {!row.payroll_active ? (

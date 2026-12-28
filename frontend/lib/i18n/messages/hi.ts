@@ -9636,4 +9636,7 @@ export const HINDI: Readonly<Record<string, string>> = {
   "Pending verification": "सत्यापन लंबित",
   "No recorded events": "कोई दर्ज घटना नहीं",
   "No breaks recorded for this date.": "इस तारीख के लिए कोई ब्रेक दर्ज नहीं।",
+  "{count} left out: no salary for {month}. Their salary starts later, so there is nothing to do.": "{count} शामिल नहीं: {month} के लिए कोई वेतन नहीं। उनका वेतन बाद में शुरू होता है, इसलिए कुछ करने की ज़रूरत नहीं।",
+  "Salary starts {date}": "वेतन {date} से शुरू",
+  "Salary Starts Later": "वेतन बाद में शुरू होता है",
 };

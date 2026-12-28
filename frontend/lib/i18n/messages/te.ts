@@ -9636,4 +9636,7 @@ export const TELUGU: Readonly<Record<string, string>> = {
   "Pending verification": "ధృవీకరణ పెండింగ్",
   "No recorded events": "నమోదైన సంఘటనలు లేవు",
   "No breaks recorded for this date.": "ఈ తేదీకి బ్రేక్‌లు ఏవీ నమోదు కాలేదు.",
+  "{count} left out: no salary for {month}. Their salary starts later, so there is nothing to do.": "{count} మందిని చేర్చలేదు: {month}కు జీతం లేదు. వారి జీతం తర్వాత మొదలవుతుంది, కాబట్టి ఏమీ చేయనవసరం లేదు.",
+  "Salary starts {date}": "జీతం {date} నుండి మొదలవుతుంది",
+  "Salary Starts Later": "జీతం తర్వాత మొదలవుతుంది",
 };

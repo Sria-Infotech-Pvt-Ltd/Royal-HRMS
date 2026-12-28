@@ -7,6 +7,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { useFetch } from "@/hooks/useFetch";
 import { API } from "@/lib/api/endpoints";
+import { cyclePeriodLabel } from "@/app/dashboard/payroll/_components/payrollDashboardShared";
 import type { EligibleEmployee, EligibleEmployeesResponse, PayrollCycle, PayrollEmployeeSelection } from "@/types/payroll";
 
 function matchesSearch(employee: EligibleEmployee, term: string): boolean {
@@ -26,9 +27,12 @@ export function usePayrollEmployeeSelection(
 
   const withCtc = useMemo(() => eligible.data?.results ?? [], [eligible.data]);
   const withoutCtc = useMemo(() => eligible.data?.without_ctc ?? [], [eligible.data]);
+  // Absent from a server that is not updated yet.
+  const startsLater = useMemo(() => eligible.data?.salary_starts_later ?? [], [eligible.data]);
   const term = search.trim().toLowerCase();
   const shown = useMemo(() => withCtc.filter(employee => matchesSearch(employee, term)), [withCtc, term]);
   const shownWithoutCtc = useMemo(() => withoutCtc.filter(employee => matchesSearch(employee, term)), [withoutCtc, term]);
+  const shownStartsLater = useMemo(() => startsLater.filter(employee => matchesSearch(employee, term)), [startsLater, term]);
 
   // Everyone with a CTC is selected the first time the list arrives.
   useEffect(() => {
@@ -68,6 +72,9 @@ export function usePayrollEmployeeSelection(
     search, setSearch,
     total: withCtc.length,
     shown, shownWithoutCtc, withoutCtcCount: withoutCtc.length,
+    /** No salary for this month yet: their first salary starts after it. Left out, nothing to fix. */
+    shownStartsLater, startsLaterCount: startsLater.length,
+    monthLabel: cycle.data ? cyclePeriodLabel(cycle.data) : "",
     selectedCount: codes.size,
     isSelected: (code: string) => codes.has(code),
     isAllShownSelected,

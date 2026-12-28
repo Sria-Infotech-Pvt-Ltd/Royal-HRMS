@@ -202,13 +202,17 @@ export interface EligibleEmployee {
   branch: string;
   /** The CTC payroll calculates from; only on employees in `results`. */
   annual_ctc?: string;
+  /** The day their first salary starts (YYYY-MM-DD); only on employees in `salary_starts_later`. */
+  salary_starts_on?: string;
 }
 
 /** GET payroll/cycles/<id>/eligible-employees/: `results` are the employees with a CTC in force by the cycle end, the
- *  only people a run can pay; `without_ctc` are the rest of the cycle's employees, shown as not included. */
+ *  only people a run can pay. The rest are left out: `salary_starts_later` have no salary for this month yet (nothing to
+ *  do; absent on an older server), `without_ctc` have no salary at all (HR must set one). */
 export interface EligibleEmployeesResponse {
   results: EligibleEmployee[];
   count: number;
+  salary_starts_later?: EligibleEmployee[];
   without_ctc: EligibleEmployee[];
 }
 
