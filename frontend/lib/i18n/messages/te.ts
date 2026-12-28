@@ -9639,4 +9639,6 @@ export const TELUGU: Readonly<Record<string, string>> = {
   "{count} left out: no salary for {month}. Their salary starts later, so there is nothing to do.": "{count} మందిని చేర్చలేదు: {month}కు జీతం లేదు. వారి జీతం తర్వాత మొదలవుతుంది, కాబట్టి ఏమీ చేయనవసరం లేదు.",
   "Salary starts {date}": "జీతం {date} నుండి మొదలవుతుంది",
   "Salary Starts Later": "జీతం తర్వాత మొదలవుతుంది",
+  "Arrivals": "రాకలు",
+  "Departures": "నిష్క్రమణలు",
 };

@@ -90,7 +90,10 @@ def map_status(summary: dict, *, has_events: bool, rejected_count: int, continue
 
 
 def summary_block(summary: dict, sequence: list, zone: ZoneInfo, break_count: int, *, rejected_count: int = 0) -> dict:
-    """The `summary` object. `sequence` = [(event_type, detected_at)] of the date, accepted/flagged events, in time order."""
+    """The `summary` object. `sequence` = [(event_type, detected_at)] of the date, accepted/flagged events, in time order.
+
+    `arrivalCount` / `departureCount` are the number of stored arrivals / departures of the date: the same events the day's event list shows,
+    including a repeated one (it carries `countsInCalculation: false` there and the issue DUPLICATE_OR_REPEATED_EVENTS)."""
     sums = totals(summary)
     continues = continues_to_next_day(summary, sequence)
     carried = bool(summary.get('carried_over_presence'))
@@ -103,7 +106,8 @@ def summary_block(summary: dict, sequence: list, zone: ZoneInfo, break_count: in
         'totalDurationMinutes': sums['duration'] // 60, 'totalDurationSeconds': sums['duration'],
         'totalBreakMinutes': sums['breaks'] // 60, 'totalBreakSeconds': sums['breaks'],
         'netWorkingMinutes': sums['net'] // 60, 'netWorkingSeconds': sums['net'],
-        'breakCount': break_count, 'status': status, 'engineStatus': summary['status'],
+        'breakCount': break_count, 'arrivalCount': sum(1 for kind, _ in sequence if kind == 'CHECK_IN'),
+        'departureCount': sum(1 for kind, _ in sequence if kind == 'CHECK_OUT'), 'status': status, 'engineStatus': summary['status'],
         'verificationStatus': 'VERIFIED' if summary.get('first_verified_in_ms') is not None else 'UNVERIFIED',
         'reviewRequired': summary['review_required'], 'currentState': (summary.get('presence') or {}).get('state', 'UNKNOWN'),
         'carriedOverFromPreviousDay': carried, 'continuesToNextDay': continues, 'issues': issues(summary, continues),

@@ -9639,4 +9639,6 @@ export const URDU: Readonly<Record<string, string>> = {
   "{count} left out: no salary for {month}. Their salary starts later, so there is nothing to do.": "{count} شامل نہیں: {month} کے لیے کوئی تنخواہ نہیں۔ ان کی تنخواہ بعد میں شروع ہوتی ہے، اس لیے کچھ کرنے کی ضرورت نہیں۔",
   "Salary starts {date}": "تنخواہ {date} سے شروع",
   "Salary Starts Later": "تنخواہ بعد میں شروع ہوتی ہے",
+  "Arrivals": "آمدیں",
+  "Departures": "روانگیاں",
 };

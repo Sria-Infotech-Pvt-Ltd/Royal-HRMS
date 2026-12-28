@@ -9639,4 +9639,6 @@ export const KANNADA: Readonly<Record<string, string>> = {
   "{count} left out: no salary for {month}. Their salary starts later, so there is nothing to do.": "{count} ಮಂದಿಯನ್ನು ಸೇರಿಸಿಲ್ಲ: {month}ಗೆ ಸಂಬಳವಿಲ್ಲ. ಅವರ ಸಂಬಳ ನಂತರ ಪ್ರಾರಂಭವಾಗುತ್ತದೆ, ಆದ್ದರಿಂದ ಏನೂ ಮಾಡಬೇಕಾಗಿಲ್ಲ.",
   "Salary starts {date}": "ಸಂಬಳ {date} ರಿಂದ ಪ್ರಾರಂಭ",
   "Salary Starts Later": "ಸಂಬಳ ನಂತರ ಪ್ರಾರಂಭವಾಗುತ್ತದೆ",
+  "Arrivals": "ಆಗಮನಗಳು",
+  "Departures": "ನಿರ್ಗಮನಗಳು",
 };

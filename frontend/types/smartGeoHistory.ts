@@ -13,6 +13,8 @@ export interface SmartGeoHistoryMonthDay {
   netWorkingMinutes: number;
   netWorkingSeconds: number;
   breakCount: number;
+  arrivalCount: number;
+  departureCount: number;
   status: SmartGeoHistoryStatus;
   verificationStatus: "VERIFIED" | "UNVERIFIED";
   isProvisional: boolean;
@@ -65,6 +67,8 @@ export interface SmartGeoHistoryDay {
     totalBreakMinutes: number;
     netWorkingMinutes: number;
     breakCount: number;
+    arrivalCount: number;
+    departureCount: number;
     status: SmartGeoHistoryStatus;
     reviewRequired: boolean;
     issues: string[];

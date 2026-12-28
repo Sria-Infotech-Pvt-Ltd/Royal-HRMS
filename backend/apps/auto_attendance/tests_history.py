@@ -107,6 +107,7 @@ class HistoryDayTests(HistoryBase):
         self.assertEqual(summary['lastCheckOut'], f'{self.day}T18:00:00+05:30')
         self.assertEqual((summary['totalDurationMinutes'], summary['totalBreakMinutes'], summary['netWorkingMinutes'], summary['breakCount']), (540, 60, 480, 2))
         self.assertEqual((summary['totalDurationSeconds'], summary['netWorkingSeconds']), (32400, 28800))
+        self.assertEqual((summary['arrivalCount'], summary['departureCount']), (3, 3))
         self.assertEqual([(b['durationMinutes'], b['breakStart'][11:16], b['breakEnd'][11:16]) for b in data['breaks']], [(45, '13:00', '13:45'), (15, '15:30', '15:45')])
         self.assertEqual(summary['status'], 'COMPLETED')
         self.assertEqual(sum(b['durationMinutes'] for b in data['breaks']), summary['totalBreakMinutes'])
@@ -159,6 +160,7 @@ class HistoryDayTests(HistoryBase):
         data = self.get_day()
         self.assertEqual(data['summary']['netWorkingMinutes'], 480)
         self.assertIn('DUPLICATE_OR_REPEATED_EVENTS', data['summary']['issues'])
+        self.assertEqual((data['summary']['arrivalCount'], data['summary']['departureCount']), (2, 1))  # the stored events, as listed
         counted = {e['id']: e['countsInCalculation'] for e in data['events']}
         self.assertEqual(sorted(counted[str(e.pk)] for e in (first, second)), [False, True])
 
@@ -215,6 +217,7 @@ class HistoryDayTests(HistoryBase):
     def test_empty_history(self):
         data = self.get_day()
         self.assertEqual((data['hasData'], data['isProvisional'], data['summary']['status'], data['breaks'], data['events']), (False, False, 'NO_RECORDED_EVENTS', [], []))
+        self.assertEqual((data['summary']['arrivalCount'], data['summary']['departureCount']), (0, 0))
         self.assertIn('official', data['officialAttendanceNotice'].lower())
 
     def test_official_punches_are_never_touched(self):
@@ -347,9 +350,10 @@ class HistoryMonthTests(HistoryBase):
         self.assertEqual([d['date'] for d in data['days']], [d.isoformat() for d in self.month_days[:3]])
         for item in data['days']:
             summary = self.get_day(date.fromisoformat(item['date']))['summary']
-            for key in ('firstCheckIn', 'lastCheckOut', 'totalDurationMinutes', 'totalBreakMinutes', 'netWorkingMinutes', 'breakCount', 'status', 'verificationStatus'):
+            for key in ('firstCheckIn', 'lastCheckOut', 'totalDurationMinutes', 'totalBreakMinutes', 'netWorkingMinutes', 'breakCount', 'arrivalCount', 'departureCount', 'status', 'verificationStatus'):
                 self.assertEqual(item[key], summary[key], key)
             self.assertEqual((item['netWorkingMinutes'], item['totalBreakMinutes'], item['breakCount'], item['isProvisional']), (480, 60, 2, False))
+            self.assertEqual((item['arrivalCount'], item['departureCount']), (3, 3))
         self.assertEqual(data['totals'], {'daysWithData': 3, 'totalNetWorkingMinutes': 1440, 'totalBreakMinutes': 180,
                                           'totalNetWorkingSeconds': 86400, 'totalBreakSeconds': 10800})
 

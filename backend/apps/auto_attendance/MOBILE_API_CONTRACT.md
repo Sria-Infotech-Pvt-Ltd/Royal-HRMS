@@ -208,7 +208,7 @@ Errors: 400 `INVALID_DATE` for a missing/malformed date, a date in the future, a
     "totalDurationMinutes": 540, "totalDurationSeconds": 32400,
     "totalBreakMinutes": 60,     "totalBreakSeconds": 3600,
     "netWorkingMinutes": 480,    "netWorkingSeconds": 28800,
-    "breakCount": 2,
+    "breakCount": 2, "arrivalCount": 3, "departureCount": 3,
     "status": "IN_PROGRESS|ON_BREAK|COMPLETED|INCOMPLETE|PENDING_VERIFICATION|REJECTED|NO_RECORDED_EVENTS",
     "engineStatus": "<raw engine status: NO_RECORDED_EVENTS|REVIEW_REQUIRED|INCOMPLETE|PROVISIONAL|COMPLETED_OBSERVED>",
     "verificationStatus": "VERIFIED|UNVERIFIED", "reviewRequired": false,
@@ -229,7 +229,7 @@ Never present: latitude, longitude, accuracy, geofence internals, device ids, fi
 ```
 { "year": 2026, "month": 12, "timezone": "Asia/Kolkata",
   "days": [ { "date", "firstCheckIn", "lastCheckOut", "totalDurationMinutes", "totalBreakMinutes", "totalBreakSeconds", "netWorkingMinutes",
-              "netWorkingSeconds", "breakCount", "status", "verificationStatus", "isProvisional", "issues": [] } ],      // only days with data, by date
+              "netWorkingSeconds", "breakCount", "arrivalCount", "departureCount", "status", "verificationStatus", "isProvisional", "issues": [] } ],      // only days with data, by date
   "totals": { "daysWithData", "totalNetWorkingMinutes", "totalBreakMinutes", "totalNetWorkingSeconds", "totalBreakSeconds" } }
 ```
 A day row has the same numbers as `history/day/` for the same day. Cost: one query on the stored daily summaries and one on the month's event times; only a day that is still open (today) or has repeated/unmatched/ambiguous events is recalculated with the day service so it still matches. Month totals add exact seconds, then round down once.
@@ -238,6 +238,7 @@ A day row has the same numbers as `history/day/` for the same day. Cost: one que
 - Arrival = the first accepted/flagged CHECK_IN of the date; departure = the last CHECK_OUT, but only when it is the date's last event. A date that ends with a CHECK_IN (still inside) has `lastCheckOut: null`: an unmatched check-in never creates a departure.
 - A break = an OUT followed by the next IN on the same date, between two stays. Breaks are measured one by one and summed. Total duration = presence + breaks; net = duration - breaks. While the person is on an open (unmatched) CHECK_OUT, that break is listed with `status: ONGOING`, `breakEnd: null`, `durationMinutes` up to now; it is NOT added to `totalBreakMinutes` or `breakCount` (net time is the same either way) and `lastCheckOut` is that provisional departure.
 - Minutes are whole minutes, rounded down, per field; the `*Seconds` fields are exact. Never negative.
+- `arrivalCount` / `departureCount` = how many arrivals / departures are STORED for the date (the same events `events` lists, in the branch of the day), including a repeated one (it has `countsInCalculation: false` and the issue `DUPLICATE_OR_REPEATED_EVENTS`). Refused events are not included. They are counts for display; the totals do not use them.
 - Rejected events never count. Same-instant duplicates count once (`countsInCalculation: false` on the extra) and add `DUPLICATE_OR_REPEATED_EVENTS`. Same-instant IN and OUT cannot be ordered: neither counts (`AMBIGUOUS_TIMESTAMPS`). Events arriving late are sorted by the time the phone detected them, not by receipt, so the day is the same whatever the arrival order.
 - `isProvisional: true` = the date is not over yet: totals run up to now and will still change. A finished date is never provisional; if it is incomplete the status says so.
 - Accepted never means verified: `verificationStatus` is `VERIFIED` only when the daily face verification exists for the date. An event is `VERIFIED` only if accepted and detected at/after that verification.

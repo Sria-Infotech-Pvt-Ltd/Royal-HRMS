@@ -103,7 +103,7 @@ def _empty_day(working_date: date, notice: str, rejected: int, timezone_name: st
         'date': working_date.isoformat(), 'timezone': timezone_name, 'branch': None, 'hasData': False, 'isProvisional': False,
         'summary': {
             'firstCheckIn': None, 'lastCheckOut': None, 'totalDurationMinutes': 0, 'totalDurationSeconds': zero['duration'],
-            'totalBreakMinutes': 0, 'totalBreakSeconds': 0, 'netWorkingMinutes': 0, 'netWorkingSeconds': 0, 'breakCount': 0,
+            'totalBreakMinutes': 0, 'totalBreakSeconds': 0, 'netWorkingMinutes': 0, 'netWorkingSeconds': 0, 'breakCount': 0, 'arrivalCount': 0, 'departureCount': 0,
             'status': status, 'engineStatus': metrics.NO_EVENTS, 'verificationStatus': 'UNVERIFIED', 'reviewRequired': False,
             'currentState': 'UNKNOWN', 'carriedOverFromPreviousDay': False, 'continuesToNextDay': False, 'issues': [],
             'rejectedEventCount': rejected,
@@ -168,7 +168,8 @@ def _month_item(working_date: date, block: dict, is_provisional: bool) -> dict:
         'date': working_date.isoformat(), 'firstCheckIn': block['firstCheckIn'], 'lastCheckOut': block['lastCheckOut'],
         'totalDurationMinutes': block['totalDurationMinutes'], 'totalBreakMinutes': block['totalBreakMinutes'],
         'netWorkingMinutes': block['netWorkingMinutes'], 'netWorkingSeconds': block['netWorkingSeconds'],
-        'totalBreakSeconds': block['totalBreakSeconds'], 'breakCount': block['breakCount'], 'status': block['status'],
+        'totalBreakSeconds': block['totalBreakSeconds'], 'breakCount': block['breakCount'], 'arrivalCount': block['arrivalCount'],
+        'departureCount': block['departureCount'], 'status': block['status'],
         'verificationStatus': block['verificationStatus'], 'isProvisional': is_provisional, 'issues': block['issues'],
     }
 

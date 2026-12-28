@@ -9639,4 +9639,6 @@ export const GUJARATI: Readonly<Record<string, string>> = {
   "{count} left out: no salary for {month}. Their salary starts later, so there is nothing to do.": "{count} સામેલ નથી: {month} માટે કોઈ પગાર નથી. તેમનો પગાર પછીથી શરૂ થાય છે, તેથી કંઈ કરવાની જરૂર નથી.",
   "Salary starts {date}": "પગાર {date} થી શરૂ",
   "Salary Starts Later": "પગાર પછીથી શરૂ થાય છે",
+  "Arrivals": "આગમનો",
+  "Departures": "પ્રસ્થાનો",
 };

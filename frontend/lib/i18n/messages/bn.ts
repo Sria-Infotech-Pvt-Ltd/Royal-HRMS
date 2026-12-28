@@ -9639,4 +9639,6 @@ export const BENGALI: Readonly<Record<string, string>> = {
   "{count} left out: no salary for {month}. Their salary starts later, so there is nothing to do.": "{count} জন অন্তর্ভুক্ত নন: {month}-এর জন্য কোনো বেতন নেই। তাঁদের বেতন পরে শুরু হয়, তাই কিছু করার নেই।",
   "Salary starts {date}": "বেতন {date} থেকে শুরু",
   "Salary Starts Later": "বেতন পরে শুরু হয়",
+  "Arrivals": "আগমনসমূহ",
+  "Departures": "প্রস্থানসমূহ",
 };

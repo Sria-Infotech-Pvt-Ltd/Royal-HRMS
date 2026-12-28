@@ -987,6 +987,8 @@ export const NEEDS_REVIEW: Record<string, { drafted: string; texts: string[] }> 
   "smart-geo-history": {
     drafted: "2026-12-28",
     texts: [
+      "Arrivals",
+      "Departures",
       "My Smart Geo history",
       "Could not load this month.",
       "Nothing was recorded for this month. That is not an absence.",

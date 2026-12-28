@@ -9639,4 +9639,6 @@ export const MALAYALAM: Readonly<Record<string, string>> = {
   "{count} left out: no salary for {month}. Their salary starts later, so there is nothing to do.": "{count} പേരെ ഉൾപ്പെടുത്തിയിട്ടില്ല: {month}-ൽ ശമ്പളമില്ല. അവരുടെ ശമ്പളം പിന്നീട് തുടങ്ങുന്നു, അതിനാൽ ഒന്നും ചെയ്യേണ്ടതില്ല.",
   "Salary starts {date}": "ശമ്പളം {date} മുതൽ തുടങ്ങുന്നു",
   "Salary Starts Later": "ശമ്പളം പിന്നീട് തുടങ്ങുന്നു",
+  "Arrivals": "എത്തിച്ചേരലുകൾ",
+  "Departures": "പുറപ്പെടലുകൾ",
 };

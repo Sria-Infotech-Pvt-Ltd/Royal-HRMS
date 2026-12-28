@@ -11,7 +11,7 @@ import "./smartGeoHistory.css";
 import SmartGeoHistoryDayDetail from "./SmartGeoHistoryDayDetail";
 import SmartGeoStatusPill from "./SmartGeoStatusPill";
 
-const COLUMN_COUNT = 7;
+const COLUMN_COUNT = 9;
 
 function Tile({ label, value }: { label: string; value: string | number }) {
   return (
@@ -32,7 +32,9 @@ export default function SmartGeoHistoryCard() {
 
   const move = (delta: number) => { setOpenDate(null); setView(shiftMonth(view.year, view.month, delta)); };
   const days = month?.days ?? [];
-  const totalExits = days.reduce((sum, day) => sum + day.breakCount, 0);
+  const totalBreaks = days.reduce((sum, day) => sum + day.breakCount, 0);
+  const totalArrivals = days.reduce((sum, day) => sum + day.arrivalCount, 0);
+  const totalDepartures = days.reduce((sum, day) => sum + day.departureCount, 0);
 
   return (
     <div className="card" style={{ marginTop: 16 }}>
@@ -52,7 +54,9 @@ export default function SmartGeoHistoryCard() {
           <>
             <div className="sgh-tiles">
               <Tile label={t("Days recorded")} value={month.totals.daysWithData} />
-              <Tile label={t("Breaks")} value={totalExits} />
+              <Tile label={t("Arrivals")} value={totalArrivals} />
+              <Tile label={t("Departures")} value={totalDepartures} />
+              <Tile label={t("Breaks")} value={totalBreaks} />
               <Tile label={t("Time outside")} value={formatMinutes(month.totals.totalBreakMinutes)} />
               <Tile label={t("Net working")} value={formatMinutes(month.totals.totalNetWorkingMinutes)} />
             </div>
@@ -60,7 +64,7 @@ export default function SmartGeoHistoryCard() {
               <table className="sgh-table">
                 <thead>
                   <tr>
-                    <th>{t("Date")}</th><th>{t("First in")}</th><th>{t("Last out")}</th><th>{t("Breaks")}</th>
+                    <th>{t("Date")}</th><th>{t("First in")}</th><th>{t("Last out")}</th><th>{t("Arrivals")}</th><th>{t("Departures")}</th><th>{t("Breaks")}</th>
                     <th>{t("Time outside")}</th><th>{t("Net working")}</th><th>{t("Status")}</th>
                   </tr>
                 </thead>
@@ -71,6 +75,8 @@ export default function SmartGeoHistoryCard() {
                         <td data-cell="date"><button className="btn btn-ghost btn-sm" aria-expanded={openDate === day.date} aria-label={`${t("Details")} ${formatDayHeading(day.date)}`}>{formatDayHeading(day.date)}</button></td>
                         <td data-label={t("First in")}>{formatClock(day.firstCheckIn)}</td>
                         <td data-label={t("Last out")}>{day.lastCheckOut ? formatClock(day.lastCheckOut) : "—"}</td>
+                        <td data-label={t("Arrivals")}>{day.arrivalCount}</td>
+                        <td data-label={t("Departures")}>{day.departureCount}</td>
                         <td data-label={t("Breaks")}>{day.breakCount}</td>
                         <td data-label={t("Time outside")}>{formatMinutes(day.totalBreakMinutes)}</td>
                         <td data-label={t("Net working")}>{formatMinutes(day.netWorkingMinutes)}</td>

@@ -9639,4 +9639,6 @@ export const MARATHI: Readonly<Record<string, string>> = {
   "{count} left out: no salary for {month}. Their salary starts later, so there is nothing to do.": "{count} समाविष्ट नाहीत: {month} साठी वेतन नाही. त्यांचे वेतन नंतर सुरू होते, त्यामुळे काहीही करण्याची गरज नाही.",
   "Salary starts {date}": "वेतन {date} पासून सुरू",
   "Salary Starts Later": "वेतन नंतर सुरू होते",
+  "Arrivals": "आगमने",
+  "Departures": "प्रस्थाने",
 };

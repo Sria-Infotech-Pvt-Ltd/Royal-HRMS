@@ -9639,4 +9639,6 @@ export const ODIA: Readonly<Record<string, string>> = {
   "{count} left out: no salary for {month}. Their salary starts later, so there is nothing to do.": "{count} ଜଣ ଅନ୍ତର୍ଭୁକ୍ତ ନୁହଁନ୍ତି: {month} ପାଇଁ କୌଣସି ବେତନ ନାହିଁ। ସେମାନଙ୍କ ବେତନ ପରେ ଆରମ୍ଭ ହୁଏ, ତେଣୁ କିଛି କରିବାର ଆବଶ୍ୟକତା ନାହିଁ।",
   "Salary starts {date}": "ବେତନ {date} ରୁ ଆରମ୍ଭ",
   "Salary Starts Later": "ବେତନ ପରେ ଆରମ୍ଭ ହୁଏ",
+  "Arrivals": "ଆଗମନ",
+  "Departures": "ପ୍ରସ୍ଥାନ",
 };
