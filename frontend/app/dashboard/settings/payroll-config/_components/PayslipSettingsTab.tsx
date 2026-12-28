@@ -10,6 +10,7 @@ import { useRef, useState } from "react";
 import clientApi from "@/lib/clientApi";
 import { API } from "@/lib/api/endpoints";
 import { useCurrentUser } from "@/hooks/useCurrentUser";
+import { useToast } from "@/components/ToastProvider";
 import type { PayrollSettings, PayslipTemplate } from "@/types/payroll";
 import PayslipLayoutPreview from "./PayslipLayoutPreview";
 import PayslipComponentsPicker from "./PayslipComponentsPicker";
@@ -46,13 +47,12 @@ export default function PayslipSettingsTab({ settings, onSaved }: { settings: Pa
   const branchLimited = !!user?.can_manage_branch && !user?.is_superuser;
   const [saving, setSaving] = useState(false);
   const [stampBusy, setStampBusy] = useState(false);
-  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const { showToast } = useToast();
   const [previewing, setPreviewing] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
 
   async function save() {
     setSaving(true);
-    setMsg(null);
     try {
       await clientApi.put(API.payroll.settings, {
         payslip_template: template,
@@ -63,10 +63,10 @@ export default function PayslipSettingsTab({ settings, onSaved }: { settings: Pa
         payslip_contact_phone: contactPhone.trim(),
         payslip_hidden: hiddenComponents,
       });
-      setMsg({ ok: true, text: "Payslip settings saved. They apply to payroll processed from now on." });
+      showToast("Payslip settings saved. They apply to payroll processed from now on.", "success");
       onSaved();
     } catch (err) {
-      setMsg({ ok: false, text: apiMessage(err, "Failed to save. Please try again.") });
+      showToast(apiMessage(err, "Failed to save. Please try again."), "error");
     } finally {
       setSaving(false);
     }
@@ -75,15 +75,14 @@ export default function PayslipSettingsTab({ settings, onSaved }: { settings: Pa
   async function uploadStamp(file: File | undefined) {
     if (!file) return;
     setStampBusy(true);
-    setMsg(null);
     const fd = new FormData();
     fd.append("stamp", file);
     try {
       await clientApi.post(API.payroll.settingsStamp, fd, { headers: { "Content-Type": undefined } });
-      setMsg({ ok: true, text: "Stamp uploaded." });
+      showToast("Stamp uploaded.", "success");
       onSaved();
     } catch (err) {
-      setMsg({ ok: false, text: apiMessage(err, "Could not upload the stamp.") });
+      showToast(apiMessage(err, "Could not upload the stamp."), "error");
     } finally {
       setStampBusy(false);
       if (fileRef.current) fileRef.current.value = "";
@@ -96,7 +95,7 @@ export default function PayslipSettingsTab({ settings, onSaved }: { settings: Pa
       await clientApi.delete(API.payroll.settingsStamp);
       onSaved();
     } catch (err) {
-      setMsg({ ok: false, text: apiMessage(err, "Could not remove the stamp.") });
+      showToast(apiMessage(err, "Could not remove the stamp."), "error");
     } finally {
       setStampBusy(false);
     }
@@ -112,8 +111,6 @@ export default function PayslipSettingsTab({ settings, onSaved }: { settings: Pa
       </div>
 
       <div className="p-5 flex flex-col gap-5">
-        {msg && <div className={`alert ${msg.ok ? "alert-success" : "alert-error"}`}>{msg.text}</div>}
-
         <div>
           <div className="flex items-center justify-between gap-2 mb-2">
             <div className="field-label" style={{ marginBottom: 0 }}>Layout</div>
