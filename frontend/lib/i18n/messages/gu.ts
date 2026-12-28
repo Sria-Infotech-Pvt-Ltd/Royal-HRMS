@@ -9644,4 +9644,5 @@ export const GUJARATI: Readonly<Record<string, string>> = {
   "This day needs verification. Official net working hours are not final.": "આ દિવસની ચકાસણી જરૂરી છે. સત્તાવાર ચોખ્ખા કામના કલાકો હજી અંતિમ નથી.",
   "This day is not over yet: the totals will still change.": "આ દિવસ હજી પૂરો થયો નથી: કુલ સમય હજી બદલાશે.",
   "Total office": "કુલ ઓફિસ સમય",
+  "Smart Geo daily face check not done. Your official attendance is not affected.": "Smart Geo ની દૈનિક ચહેરા ચકાસણી થઈ નથી. તમારી સત્તાવાર હાજરી પર અસર થતી નથી.",
 };

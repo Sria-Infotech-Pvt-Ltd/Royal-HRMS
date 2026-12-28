@@ -9644,4 +9644,5 @@ export const TAMIL: Readonly<Record<string, string>> = {
   "This day needs verification. Official net working hours are not final.": "இந்த நாளுக்கு சரிபார்ப்பு தேவை. அதிகாரப்பூர்வ நிகர வேலை நேரம் இன்னும் இறுதியானது அல்ல.",
   "This day is not over yet: the totals will still change.": "இந்த நாள் இன்னும் முடியவில்லை: மொத்த நேரம் இன்னும் மாறும்.",
   "Total office": "மொத்த அலுவலக நேரம்",
+  "Smart Geo daily face check not done. Your official attendance is not affected.": "Smart Geo தினசரி முக சரிபார்ப்பு செய்யப்படவில்லை. உங்கள் அதிகாரப்பூர்வ வருகை பாதிக்கப்படாது.",
 };

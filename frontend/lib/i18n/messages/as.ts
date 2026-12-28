@@ -9644,4 +9644,5 @@ export const ASSAMESE: Readonly<Record<string, string>> = {
   "This day needs verification. Official net working hours are not final.": "এই দিনটোৰ সত্যাপন প্ৰয়োজন। চৰকাৰী নেট কামৰ ঘণ্টা এতিয়াও অন্তিম নহয়।",
   "This day is not over yet: the totals will still change.": "এই দিনটো এতিয়াও শেষ হোৱা নাই: মুঠ সময় এতিয়াও সলনি হ'ব।",
   "Total office": "মুঠ কাৰ্যালয়ৰ সময়",
+  "Smart Geo daily face check not done. Your official attendance is not affected.": "Smart Geo ৰ দৈনিক মুখ পৰীক্ষা কৰা হোৱা নাই। আপোনাৰ চৰকাৰী উপস্থিতিত কোনো প্ৰভাৱ নপৰে।",
 };

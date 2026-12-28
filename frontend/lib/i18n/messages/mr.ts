@@ -9644,4 +9644,5 @@ export const MARATHI: Readonly<Record<string, string>> = {
   "This day needs verification. Official net working hours are not final.": "या दिवसाची पडताळणी आवश्यक आहे. अधिकृत निव्वळ कामाचे तास अजून अंतिम नाहीत.",
   "This day is not over yet: the totals will still change.": "हा दिवस अजून संपलेला नाही: एकूण वेळ अजून बदलेल.",
   "Total office": "एकूण कार्यालयीन वेळ",
+  "Smart Geo daily face check not done. Your official attendance is not affected.": "Smart Geo ची दैनंदिन चेहरा तपासणी झालेली नाही. तुमच्या अधिकृत उपस्थितीवर परिणाम होत नाही.",
 };

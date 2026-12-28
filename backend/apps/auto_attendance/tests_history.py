@@ -399,10 +399,31 @@ class ReviewReasonsTests(HistoryBase):
     def test_empty_day_has_an_empty_list(self):
         self.assertEqual(self.get_day()['summary']['reviewReasons'], [])
 
-    def test_smart_geo_events_without_the_daily_face_check_list_the_reason(self):
+    def test_missing_daily_check_is_its_own_flag_not_a_review_reason_and_the_day_still_completes(self):
         self.sequence([('CHECK_IN', 9, 0), ('CHECK_OUT', 17, 0)])
-        self.assertIn('NO_DAILY_VERIFICATION', self.reasons())
-        self.assertEqual(self.get_day()['summary']['status'], 'PENDING_VERIFICATION')
+        summary = self.get_day()['summary']
+        self.assertTrue(summary['dailyVerificationMissing'])
+        self.assertNotIn('NO_DAILY_VERIFICATION', self.reasons())
+        self.assertFalse(summary['reviewRequired'])
+        self.assertEqual(summary['status'], 'COMPLETED')
+        self.assertEqual(summary['netWorkingMinutes'], 480)
+
+    def test_verified_day_does_not_carry_the_flag(self):
+        self.worked_example()
+        self.assertFalse(self.get_day()['summary']['dailyVerificationMissing'])
+
+    def test_a_real_problem_still_needs_verification_with_or_without_the_daily_check(self):
+        self.put('CHECK_IN', 9, 0, status='FLAGGED')
+        self.put('CHECK_OUT', 17, 0)
+        summary = self.get_day()['summary']
+        self.assertEqual(summary['status'], 'PENDING_VERIFICATION')
+        self.assertTrue(summary['reviewRequired'])
+        self.assertIn('FLAGGED_EVENTS', summary['reviewReasons'])
+        self.assertTrue(summary['dailyVerificationMissing'])
+
+    def test_a_finished_day_with_a_missing_departure_is_incomplete_not_pending(self):
+        self.sequence([('CHECK_IN', 9, 0)])
+        self.assertEqual(self.get_day()['summary']['status'], 'INCOMPLETE')
 
     def test_multiple_reasons_are_all_listed(self):
         self.put('CHECK_IN', 9, 0)
@@ -413,12 +434,16 @@ class ReviewReasonsTests(HistoryBase):
     def test_an_official_web_punch_does_not_satisfy_the_smart_geo_daily_check(self):
         self.sequence([('CHECK_IN', 9, 0), ('CHECK_OUT', 17, 0)])
         AttendancePunch.objects.create(employee=self.user, punch_type='IN', punched_at=self.at_day(self.day, 8, 55), source='web', face_verified=True)
-        self.assertIn('NO_DAILY_VERIFICATION', self.reasons())
+        self.assertTrue(self.get_day()['summary']['dailyVerificationMissing'])
 
-    def test_a_day_still_in_progress_also_carries_the_reason_today(self):
+    def test_a_day_still_in_progress_shows_in_progress_with_the_flag(self):
         today = timezone.localdate()
         self.put('CHECK_IN', 0, 5, day=today, moment=timezone.now() - timedelta(minutes=2))
-        self.assertIn('NO_DAILY_VERIFICATION', self.reasons(today))
+        aggregation.drain()
+        summary = self.get_day(today)['summary']
+        self.assertEqual(summary['status'], 'IN_PROGRESS')
+        self.assertTrue(summary['dailyVerificationMissing'])
+        self.assertFalse(summary['reviewRequired'])
 
     def test_existing_summary_fields_are_unchanged(self):
         self.worked_example()
@@ -433,4 +458,5 @@ class ReviewReasonsTests(HistoryBase):
         month = self.own.get(BASE + f'history/month/?year={self.day.year}&month={self.day.month}').json()['data']
         row = next(item for item in month['days'] if item['date'] == self.day.isoformat())
         self.assertEqual(row['reviewReasons'], self.get_day()['summary']['reviewReasons'])
-        self.assertIn('NO_DAILY_VERIFICATION', row['reviewReasons'])
+        self.assertTrue(row['dailyVerificationMissing'])
+        self.assertEqual(row['status'], 'COMPLETED')

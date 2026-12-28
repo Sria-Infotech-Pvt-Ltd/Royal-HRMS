@@ -9644,4 +9644,5 @@ export const ODIA: Readonly<Record<string, string>> = {
   "This day needs verification. Official net working hours are not final.": "ଏହି ଦିନର ଯାଞ୍ଚ ଆବଶ୍ୟକ। ସରକାରୀ ନେଟ୍ କାମ ଘଣ୍ଟା ଏପର୍ଯ୍ୟନ୍ତ ଅନ୍ତିମ ନୁହେଁ।",
   "This day is not over yet: the totals will still change.": "ଏହି ଦିନ ଏପର୍ଯ୍ୟନ୍ତ ଶେଷ ହୋଇନାହିଁ: ମୋଟ ସମୟ ଆହୁରି ବଦଳିବ।",
   "Total office": "ମୋଟ ଅଫିସ୍ ସମୟ",
+  "Smart Geo daily face check not done. Your official attendance is not affected.": "Smart Geo ର ଦୈନିକ ମୁହଁ ଯାଞ୍ଚ ହୋଇନାହିଁ। ଆପଣଙ୍କ ସରକାରୀ ଉପସ୍ଥିତି ଉପରେ କୌଣସି ପ୍ରଭାବ ପଡ଼ିବ ନାହିଁ।",
 };

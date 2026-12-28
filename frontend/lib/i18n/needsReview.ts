@@ -1012,6 +1012,7 @@ export const NEEDS_REVIEW: Record<string, { drafted: string; texts: string[] }> 
       "This day needs verification. Official net working hours are not final.",
       "This day is not over yet: the totals will still change.",
       "Total office",
+      "Smart Geo daily face check not done. Your official attendance is not affected.",
     ],
   },
   "payroll-salary-starts-later": {

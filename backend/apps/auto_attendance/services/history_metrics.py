@@ -71,8 +71,32 @@ def issues(summary: dict, continues: bool) -> list[str]:
     return found
 
 
+NO_DAILY_VERIFICATION = 'NO_DAILY_VERIFICATION'
+
+
+def other_review_reasons(summary: dict) -> list[str]:
+    """The engine's review reasons without the missing Smart Geo daily face check, which is reported on its own (`dailyVerificationMissing`)."""
+    return [reason for reason in (summary.get('review_reasons') or []) if reason != NO_DAILY_VERIFICATION]
+
+
+def needs_review(summary: dict) -> bool:
+    """A day needs review for a real data problem. A missing Smart Geo daily check alone does not: official attendance does not depend on it."""
+    return bool(summary['review_required']) and (bool(other_review_reasons(summary)) or not summary.get('review_reasons'))
+
+
+def status_without_daily_check(summary: dict) -> str:
+    """The engine status the day would have if the only review reason was the missing daily check (same order as the engine's day_status)."""
+    if summary['day_closed'] and summary.get('unmatched_check_in_count', 0) + summary.get('unmatched_check_out_count', 0) > 0:
+        return 'INCOMPLETE'
+    if not summary['day_closed'] or summary.get('open_presence') is not None:
+        return 'PROVISIONAL'
+    return 'COMPLETED_OBSERVED'
+
+
 def map_status(summary: dict, *, has_events: bool, rejected_count: int, continues: bool, presence_seconds: int) -> str:
     """Engine status -> history status. First match wins."""
+    if summary['review_required'] and not needs_review(summary):
+        summary = {**summary, 'review_required': False, 'status': status_without_daily_check(summary)}
     if not has_events:
         return 'REJECTED' if rejected_count else NO_EVENTS
     if summary['review_required']:
@@ -109,7 +133,8 @@ def summary_block(summary: dict, sequence: list, zone: ZoneInfo, break_count: in
         'breakCount': break_count, 'arrivalCount': sum(1 for kind, _ in sequence if kind == 'CHECK_IN'),
         'departureCount': sum(1 for kind, _ in sequence if kind == 'CHECK_OUT'), 'status': status, 'engineStatus': summary['status'],
         'verificationStatus': 'VERIFIED' if summary.get('first_verified_in_ms') is not None else 'UNVERIFIED',
-        'reviewRequired': summary['review_required'], 'reviewReasons': list(summary.get('review_reasons') or []),  # the engine's own list, never worked out again here
+        'reviewRequired': needs_review(summary), 'reviewReasons': other_review_reasons(summary),  # the engine's own list, never worked out again here
+        'dailyVerificationMissing': NO_DAILY_VERIFICATION in (summary.get('review_reasons') or []),  # Smart Geo daily face check not done; official attendance is separate
         'currentState': (summary.get('presence') or {}).get('state', 'UNKNOWN'),
         'carriedOverFromPreviousDay': carried, 'continuesToNextDay': continues, 'issues': issues(summary, continues),
         'rejectedEventCount': rejected_count,

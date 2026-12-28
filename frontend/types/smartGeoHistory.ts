@@ -19,6 +19,8 @@ export interface SmartGeoHistoryMonthDay {
   verificationStatus: "VERIFIED" | "UNVERIFIED";
   isProvisional: boolean;
   issues: string[];
+  reviewReasons: string[];
+  dailyVerificationMissing: boolean;
 }
 
 export interface SmartGeoHistoryMonth {
@@ -71,6 +73,8 @@ export interface SmartGeoHistoryDay {
     departureCount: number;
     status: SmartGeoHistoryStatus;
     reviewRequired: boolean;
+    reviewReasons: string[];
+    dailyVerificationMissing: boolean;
     issues: string[];
     rejectedEventCount: number;
   };

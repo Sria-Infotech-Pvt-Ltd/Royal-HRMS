@@ -9644,4 +9644,5 @@ export const PUNJABI: Readonly<Record<string, string>> = {
   "This day needs verification. Official net working hours are not final.": "ਇਸ ਦਿਨ ਦੀ ਪੁਸ਼ਟੀ ਲੋੜੀਂਦੀ ਹੈ। ਅਧਿਕਾਰਤ ਸ਼ੁੱਧ ਕੰਮ ਦੇ ਘੰਟੇ ਅਜੇ ਅੰਤਿਮ ਨਹੀਂ ਹਨ।",
   "This day is not over yet: the totals will still change.": "ਇਹ ਦਿਨ ਅਜੇ ਖਤਮ ਨਹੀਂ ਹੋਇਆ: ਕੁੱਲ ਸਮਾਂ ਅਜੇ ਬਦਲੇਗਾ।",
   "Total office": "ਕੁੱਲ ਦਫ਼ਤਰ ਸਮਾਂ",
+  "Smart Geo daily face check not done. Your official attendance is not affected.": "Smart Geo ਦੀ ਰੋਜ਼ਾਨਾ ਚਿਹਰਾ ਜਾਂਚ ਨਹੀਂ ਹੋਈ। ਤੁਹਾਡੀ ਅਧਿਕਾਰਤ ਹਾਜ਼ਰੀ 'ਤੇ ਕੋਈ ਅਸਰ ਨਹੀਂ ਪੈਂਦਾ।",
 };
