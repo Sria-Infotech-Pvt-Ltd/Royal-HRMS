@@ -543,6 +543,8 @@ class EmployeePayslipSerializer(serializers.ModelSerializer):
     pan_number = serializers.SerializerMethodField()
     # Bank account number, masked to the last 4 digits (Tabular layout only).
     account_number_display = serializers.SerializerMethodField()
+    # The employee's bank name (Tabular layout only; same switch as the account number).
+    bank_name = serializers.SerializerMethodField()
     date_of_joining = serializers.SerializerMethodField()
     payslip_contact = serializers.SerializerMethodField()
     # Payslip components switched off for this payslip's branch (else the company setting),
@@ -586,6 +588,7 @@ class EmployeePayslipSerializer(serializers.ModelSerializer):
             'stamp_url',
             'pan_number',
             'account_number_display',
+            'bank_name',
             'date_of_joining',
             'payslip_contact',
             'payslip_hidden',
@@ -799,6 +802,12 @@ class EmployeePayslipSerializer(serializers.ModelSerializer):
             return None
         profile = getattr(obj.employee, 'profile', None)
         return mask_statutory_number(getattr(profile, 'account_number', '') if profile else '', True, True)
+
+    def get_bank_name(self, obj):
+        if not self._is_tabular(obj) or self._hidden(obj, 'bank_account'):
+            return None
+        profile = getattr(obj.employee, 'profile', None)
+        return ((getattr(profile, 'bank_name', '') if profile else '') or '').strip() or None
 
     def get_date_of_joining(self, obj):
         if not self._is_tabular(obj) or self._hidden(obj, 'date_of_joining'):

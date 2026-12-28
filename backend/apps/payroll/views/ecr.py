@@ -1430,6 +1430,7 @@ def _tabular_story(slip, header, company):
     right = [('Location', slip.get('branch') or '—', 'branch'), ('LOP Days', fmt_days(lop_days), 'attendance'),
              ('Worked Days', fmt_days(worked), 'attendance'), ('UAN', slip.get('uan_display') or '—', 'uan'),
              ('ESIC No.', slip.get('esic_display') or '—', 'esic_number'),
+             ('Bank Name', slip.get('bank_name') or '—', 'bank_account'),
              ('Account No.', slip.get('account_number_display') or '—', 'bank_account')]
     left = [(label, value) for label, value, key in left if key not in hidden]
     right = [(label, value) for label, value, key in right if key not in hidden]
@@ -1445,7 +1446,7 @@ def _tabular_story(slip, header, company):
 
     model = _tabular_model(slip)
     n = max(len(model['earnings']), len(model['deductions']))
-    grid = [[P('Earnings', 9, bold), P('Actual (Rs)', 8.5, bold, 2), P('Amount (Rs)', 8.5, bold, 2),
+    grid = [[P('Salary Head', 9, bold), P('Actual (Rs)', 8.5, bold, 2), P('Amount (Rs)', 8.5, bold, 2),
              P('Deductions', 9, bold), P('Amount (Rs)', 8.5, bold, 2)]]
     for i in range(n):
         e = model['earnings'][i] if i < len(model['earnings']) else None

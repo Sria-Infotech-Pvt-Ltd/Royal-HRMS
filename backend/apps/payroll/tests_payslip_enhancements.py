@@ -143,7 +143,7 @@ class TabularLayoutTests(Fixture):
     def setUp(self):
         super().setUp()
         profile = EmployeeProfile.objects.get(user=self.emp_a)
-        profile.pan_number, profile.account_number = self.PAN, self.ACCOUNT
+        profile.pan_number, profile.account_number, profile.bank_name = self.PAN, self.ACCOUNT, 'Sample Bank'
         profile.save()
         self.emp_a.date_of_joining = datetime.date(2026, 2, 2)
         self.emp_a.save(update_fields=['date_of_joining'])
@@ -153,6 +153,7 @@ class TabularLayoutTests(Fixture):
         data = self.detail(slip).data['data']
         self.assertEqual((data['pan_number'], data['date_of_joining'], data['payslip_contact']), (None, None, None))
         self.assertIsNone(data['account_number_display'])
+        self.assertIsNone(data['bank_name'])
         self.assertNotIn(self.PAN, json.dumps(data, default=str))
 
     def test_pan_doj_and_contact_on_tabular(self):
@@ -166,6 +167,7 @@ class TabularLayoutTests(Fixture):
                          ('tabular', self.PAN, '2026-02-02'))
         # Bank account number: masked to the last 4 digits; the full number is never sent.
         self.assertEqual(data['account_number_display'], '********4529')
+        self.assertEqual(data['bank_name'], 'Sample Bank')
         self.assertNotIn(self.ACCOUNT, json.dumps(data, default=str))
         from apps.accounts.models import Company
         company_phone = getattr(Company.objects.first(), 'official_phone', '') or ''
@@ -516,7 +518,7 @@ class PayslipComponentTests(Fixture):
     def setUp(self):
         super().setUp()
         profile = EmployeeProfile.objects.get(user=self.emp_a)
-        profile.pan_number, profile.account_number = self.PAN, self.ACCOUNT
+        profile.pan_number, profile.account_number, profile.bank_name = self.PAN, self.ACCOUNT, 'Sample Bank'
         profile.save()
         self.emp_a.date_of_joining = datetime.date(2026, 2, 2)
         self.emp_a.save(update_fields=['date_of_joining'])
@@ -563,8 +565,8 @@ class PayslipComponentTests(Fixture):
         data = self.detail(slip).data['data']
         self.assertEqual(set(data['payslip_hidden']),
                          {'pan', 'bank_account', 'date_of_joining', 'contact_line', 'uan', 'esic_number'})
-        for key in ('pan_number', 'account_number_display', 'date_of_joining', 'payslip_contact', 'uan_display',
-                    'esic_display'):
+        for key in ('pan_number', 'account_number_display', 'bank_name', 'date_of_joining', 'payslip_contact',
+                    'uan_display', 'esic_display'):
             self.assertIsNone(data[key], key)
         body = json.dumps(data, default=str)
         for secret in (self.PAN, '4529', '9012', '3210'):
@@ -621,7 +623,7 @@ class PayslipComponentTests(Fixture):
                  'wage_slip': ['Client Site Ltd', '1 Main Road', 'DEPARTMENT', 'MONTH DAYS', 'Authorized Signature',
                                'ESIC'],
                  'tabular': ['Head Office', 'payroll@example.com', 'Date Of Joining', 'PAN', 'Worked Days',
-                             'Account No.', 'In Words', 'Mode Of Payment', 'system generated', 'Advance',
+                             'Account No.', 'Bank Name', 'Sample Bank', 'In Words', 'Mode Of Payment', 'system generated', 'Advance',
                              'Other Allowance']}
         for layout, build in builders.items():
             with self.subTest(layout=layout):

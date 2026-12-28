@@ -28,6 +28,7 @@ export interface TabularSlipData extends PayslipAmounts {
   pan_number?: string | null;
   /** Bank account number, masked by the server (last 4 digits). */
   account_number_display?: string | null;
+  bank_name?: string | null;
   date_of_joining?: string | null;
   payslip_contact?: { email: string; phone: string } | null;
   /** Payslip components switched off (server-resolved: branch setting, else company). */
@@ -80,6 +81,7 @@ export default function TabularPayslipDocument({ slip, company }: {
     // UAN / ESIC as set in Payslip settings, account number masked; "—" when not available.
     ["UAN", slip.uan_display || "—", "uan"],
     ["ESIC No.", slip.esic_display || "—", "esic_number"],
+    ["Bank Name", slip.bank_name || "—", "bank_account"],
     ["Account No.", slip.account_number_display || "—", "bank_account"],
   ]);
   const infoRows = Math.max(left.length, right.length);
@@ -127,7 +129,7 @@ export default function TabularPayslipDocument({ slip, company }: {
       <table className="tp-table tp-grid">
         <thead>
           <tr>
-            <th>Earnings</th><th className="tp-num">Actual (Rs)</th><th className="tp-num">Amount (Rs)</th>
+            <th>Salary Head</th><th className="tp-num">Actual (Rs)</th><th className="tp-num">Amount (Rs)</th>
             <th>Deductions</th><th className="tp-num">Amount (Rs)</th>
           </tr>
         </thead>

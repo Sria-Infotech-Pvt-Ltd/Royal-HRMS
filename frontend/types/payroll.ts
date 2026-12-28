@@ -496,6 +496,7 @@ export interface EmployeePayslip {
   /** Tabular layout only (null otherwise): PAN, date of joining and the contact line. */
   pan_number?: string | null;
   account_number_display?: string | null;
+  bank_name?: string | null;
   date_of_joining?: string | null;
   payslip_contact?: { email: string; phone: string } | null;
   /** Payslip components switched off for this payslip (branch setting, else company). */

@@ -60,6 +60,7 @@ interface ApiPayslip {
   /** Tabular layout only. */
   pan_number?: string | null;
   account_number_display?: string | null;
+  bank_name?: string | null;
   date_of_joining?: string | null;
   payslip_contact?: { email: string; phone: string } | null;
   /** Payslip components switched off (branch setting, else company). */
