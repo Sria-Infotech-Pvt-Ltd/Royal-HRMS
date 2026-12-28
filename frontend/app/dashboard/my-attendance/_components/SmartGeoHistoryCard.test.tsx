@@ -1,0 +1,73 @@
+// @vitest-environment jsdom
+// The employee's Smart Geo history: nothing when Smart Geo is off, one row per day with the break count, and every arrival and departure of an opened day.
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { SmartGeoHistoryDay, SmartGeoHistoryMonth } from "@/types/smartGeoHistory";
+import SmartGeoHistoryCard from "./SmartGeoHistoryCard";
+
+const monthHook = vi.fn();
+const dayHook = vi.fn();
+vi.mock("@/hooks/useSmartGeoHistory", () => ({
+  useMySmartGeoHistoryMonth: (...args: unknown[]) => monthHook(...args),
+  useMySmartGeoHistoryDay: (...args: unknown[]) => dayHook(...args),
+}));
+
+afterEach(cleanup);
+
+const MONTH: SmartGeoHistoryMonth = {
+  year: 2026, month: 12, timezone: "Asia/Kolkata",
+  days: [{
+    date: "2026-12-22", firstCheckIn: "2026-12-22T09:00:00+05:30", lastCheckOut: "2026-12-22T18:00:00+05:30", totalDurationMinutes: 540,
+    totalBreakMinutes: 60, totalBreakSeconds: 3600, netWorkingMinutes: 480, netWorkingSeconds: 28800, breakCount: 2, status: "COMPLETED",
+    verificationStatus: "VERIFIED", isProvisional: false, issues: [],
+  }],
+  totals: { daysWithData: 1, totalNetWorkingMinutes: 480, totalBreakMinutes: 60, totalNetWorkingSeconds: 28800, totalBreakSeconds: 3600 },
+};
+
+const DAY: SmartGeoHistoryDay = {
+  date: "2026-12-22", hasData: true, isProvisional: false,
+  summary: { firstCheckIn: null, lastCheckOut: null, totalDurationMinutes: 540, totalBreakMinutes: 60, netWorkingMinutes: 480, breakCount: 2, status: "COMPLETED", reviewRequired: false, issues: [], rejectedEventCount: 0 },
+  breaks: [{ breakNumber: 1, breakStart: "2026-12-22T12:00:00+05:30", breakEnd: "2026-12-22T12:45:00+05:30", durationMinutes: 45, durationSeconds: 2700, status: "COMPLETED" }],
+  events: [
+    { id: "a", eventType: "CHECK_IN", eventTimestamp: "2026-12-22T09:00:00+05:30", eventSource: "GEOFENCE_TRANSITION", eventStatus: "FLAGGED", verificationStatus: "UNVERIFIED", branch: { id: "1", name: "Kondapur" }, receivedAt: "2026-12-22T09:00:02+05:30", countsInCalculation: true },
+    { id: "b", eventType: "CHECK_IN", eventTimestamp: "2026-12-22T09:00:00+05:30", eventSource: "BOOT_RECONCILIATION", eventStatus: "ACCEPTED", verificationStatus: "UNVERIFIED", branch: { id: "1", name: "Kondapur" }, receivedAt: "2026-12-22T09:00:03+05:30", countsInCalculation: false },
+    { id: "c", eventType: "CHECK_OUT", eventTimestamp: "2026-12-22T18:00:00+05:30", eventSource: "GEOFENCE_TRANSITION", eventStatus: "ACCEPTED", verificationStatus: "UNVERIFIED", branch: { id: "1", name: "Kondapur" }, receivedAt: "2026-12-22T18:00:02+05:30", countsInCalculation: true },
+  ],
+  officialAttendanceNotice: "This is evidence only.",
+};
+
+beforeEach(() => {
+  monthHook.mockReturnValue({ isEnabled: true, month: MONTH, loading: false, error: null, refetch: vi.fn() });
+  dayHook.mockReturnValue({ day: DAY, loading: false, error: null, refetch: vi.fn() });
+});
+
+describe("SmartGeoHistoryCard", () => {
+  it("renders nothing when Smart Geo is not on for the employee", () => {
+    monthHook.mockReturnValue({ isEnabled: false, month: null, loading: false, error: null, refetch: vi.fn() });
+    const { container } = render(<SmartGeoHistoryCard />);
+    expect(container.innerHTML).toBe("");
+  });
+
+  it("shows one row per day with the number of breaks and the net time", () => {
+    render(<SmartGeoHistoryCard />);
+    expect(screen.getByText("8h 00m", { selector: "td" })).toBeTruthy();
+    expect(screen.getByText("2", { selector: "td" })).toBeTruthy();
+    expect(screen.getByText("Completed")).toBeTruthy();
+  });
+
+  it("lists every arrival and departure, and marks a repeated one as not counted, when a day is opened", () => {
+    render(<SmartGeoHistoryCard />);
+    fireEvent.click(screen.getByRole("button", { name: /Details/ }));
+    expect(screen.getAllByText("Office arrival")).toHaveLength(2);
+    expect(screen.getByText("Office departure")).toBeTruthy();
+    expect(screen.getByText("Repeated, not counted")).toBeTruthy();
+    expect(screen.getByText("Flagged")).toBeTruthy();
+    expect(screen.getByText("This is evidence only.")).toBeTruthy();
+  });
+
+  it("says nothing was recorded, not an absence, for an empty month", () => {
+    monthHook.mockReturnValue({ isEnabled: true, month: { ...MONTH, days: [] }, loading: false, error: null, refetch: vi.fn() });
+    render(<SmartGeoHistoryCard />);
+    expect(screen.getByText("Nothing was recorded for this month. That is not an absence.")).toBeTruthy();
+  });
+});
