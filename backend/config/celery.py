@@ -52,10 +52,13 @@ app.autodiscover_tasks()
 # "connection already closed". close_old_connections() actively probes and
 # closes anything unusable, forcing a fresh connection on the very next
 # query — this is the standard Django+Celery fix for exactly this failure,
-# and it runs for both a real worker dispatch and Celery's eager (in-process)
-# execution path, since task_prerun/task_postrun fire either way.
+# and it runs for a real worker dispatch only (an eager task shares the caller's connection and is skipped, see below).
 @task_prerun.connect
 @task_postrun.connect
-def _close_stale_db_connections(**kwargs):
+def _close_stale_db_connections(sender=None, **kwargs):
+    # An eager task runs inside the caller's own process and shares its database connection, which may be mid-transaction (tests run
+    # in one). Closing it there breaks the caller, so only a real worker dispatch is cleaned up.
+    if getattr(getattr(sender, 'request', None), 'is_eager', False):
+        return
     from django.db import close_old_connections
     close_old_connections()

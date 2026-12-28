@@ -146,13 +146,16 @@ def launch(cycle, actor, *, should_notify: bool = True) -> list:
 def _notify_started(reviews, cycle, actor) -> None:
     from apps.notifications.models import Notification
 
-    Notification.objects.bulk_create([
+    notifications = [
         Notification(user_id=review.employee_id, title='Appraisal cycle started',
                      message=f'{cycle.name} has started. Your self-review is due by {cycle.self_review_due:%d %b %Y}.',
                      notification_type=NOTIFICATION_TYPE, module=NOTIFICATION_MODULE, reference_id=str(review.pk),
                      created_by=actor)
         for review in reviews
-    ])
+    ]
+    Notification.objects.bulk_create(notifications)
+    from apps.notifications.signals import queue_phone_pushes
+    queue_phone_pushes(notifications)   # bulk_create sends no post_save
 
 
 def ensure_launched(cycle) -> None:

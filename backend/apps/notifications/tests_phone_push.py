@@ -63,3 +63,40 @@ class PhonePushTests(TestCase):
                 self.captureOnCommitCallbacks(execute=True):
             signals._notify(self.user, 'Hello', 'World', 'general', 'leave')
         queue.assert_called_once()
+
+    def test_a_notice_created_directly_by_another_feature_is_pushed_too(self):
+        with mock.patch('apps.notifications.tasks.send_phone_push_task.apply_async') as queue, self.captureOnCommitCallbacks(execute=True):
+            made = Notification.objects.create(user=self.user, title='Payslip ready', message='x', notification_type='system', module='system')
+        queue.assert_called_once()
+        self.assertEqual(queue.call_args.kwargs['args'], [str(made.pk)])
+
+    def test_notify_pushes_exactly_once(self):
+        from apps.notifications import signals
+
+        with mock.patch('apps.notifications.tasks.send_phone_push_task.apply_async') as queue, self.captureOnCommitCallbacks(execute=True):
+            signals._notify(self.user, 'Hello', 'World', 'general', 'leave')
+        self.assertEqual(queue.call_count, 1)
+
+    def test_bulk_created_notices_are_pushed_once_each_through_the_helper(self):
+        from apps.notifications import signals
+
+        other = make_user('phone-push-2@example.com', make_role('phone_push_role_2', permission_codenames=[]))
+        rows = [Notification(user=person, title='Announcement', message='m', notification_type='announcement', module='announcements')
+                for person in (self.user, other)]
+        with mock.patch('apps.notifications.tasks.send_phone_push_task.apply_async') as queue, self.captureOnCommitCallbacks(execute=True):
+            Notification.objects.bulk_create(rows)
+            queue.assert_not_called()   # bulk_create alone sends no post_save
+            signals.queue_phone_pushes(rows)
+        self.assertEqual(sorted(call.kwargs['args'][0] for call in queue.call_args_list), sorted(str(row.pk) for row in rows))
+
+    def test_a_down_broker_does_not_break_creating_the_notice(self):
+        with mock.patch('apps.notifications.tasks.send_phone_push_task.apply_async', side_effect=RuntimeError('broker down')), \
+                self.captureOnCommitCallbacks(execute=True):
+            made = Notification.objects.create(user=self.user, title='T', message='m', notification_type='system', module='system')
+        self.assertTrue(Notification.objects.filter(pk=made.pk).exists())
+
+    def test_an_edit_does_not_push_again(self):
+        with mock.patch('apps.notifications.tasks.send_phone_push_task.apply_async') as queue, self.captureOnCommitCallbacks(execute=True):
+            self.notification.is_read = True
+            self.notification.save()
+        queue.assert_not_called()
