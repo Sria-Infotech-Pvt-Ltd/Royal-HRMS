@@ -55,8 +55,16 @@ export function canvasEncoder(
   });
 }
 
-/** Shrinks a device photo larger than the maximum into the accepted range (as JPEG). */
-export async function shrinkPhotoFile(file: File): Promise<File | null> {
+/** A chosen device photo is re-saved when it is under the server's 100 KB minimum (enlarged,
+ *  as a camera capture is) or above the ~250 KB target (shrunk, so it uploads quickly). */
+export function needsRefit(size: number): boolean {
+  return size < PHOTO_MIN_BYTES || size > PHOTO_TARGET_BYTES;
+}
+
+/** Re-saves a device photo (as JPEG) inside the accepted 100 KB – 1 MB range with the same
+ *  search camera captures use (fitPhoto): large photos are shrunk, small ones enlarged.
+ *  Null when no encoding fits. */
+export async function fitPhotoFile(file: File): Promise<File | null> {
   const bitmap = await createImageBitmap(file, { imageOrientation: "from-image" });
   try {
     const blob = await fitPhoto(canvasEncoder(bitmap, bitmap.width, bitmap.height));

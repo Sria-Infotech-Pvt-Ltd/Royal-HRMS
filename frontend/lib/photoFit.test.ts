@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { PHOTO_MAX_BYTES, PHOTO_MIN_BYTES, fitPhoto, type PhotoEncoder } from "./photoFit";
+import { PHOTO_MAX_BYTES, PHOTO_MIN_BYTES, PHOTO_TARGET_BYTES, fitPhoto, needsRefit, type PhotoEncoder } from "./photoFit";
 
 const KB = 1024;
 // A fake encoder whose size grows with resolution² and quality, like JPEG.
@@ -34,5 +34,24 @@ describe("fitPhoto", () => {
   it("returns null when no encoding fits the accepted range", async () => {
     const { encode } = fake(1);                // practically empty image
     expect(await fitPhoto(encode)).toBeNull();
+  });
+});
+
+describe("needsRefit (Upload from Device)", () => {
+  it("re-saves photos under the 100 KB minimum, like a camera capture, and large ones", () => {
+    expect(needsRefit(19 * KB)).toBe(true);                    // e.g. a WhatsApp image: enlarged
+    expect(needsRefit(PHOTO_MIN_BYTES - 1)).toBe(true);
+    expect(needsRefit(PHOTO_TARGET_BYTES + 1)).toBe(true);     // phone photo: shrunk
+  });
+  it("sends photos already inside 100 KB – ~250 KB unchanged", () => {
+    expect(needsRefit(PHOTO_MIN_BYTES)).toBe(false);
+    expect(needsRefit(180 * KB)).toBe(false);
+    expect(needsRefit(PHOTO_TARGET_BYTES)).toBe(false);
+  });
+  it("a small uploaded photo goes through the same search as a camera capture and ends up in range", async () => {
+    const { encode } = fake(30 * KB);                          // a 19 KB-type, low-detail image
+    const blob = await fitPhoto(encode);
+    expect(blob!.size).toBeGreaterThanOrEqual(PHOTO_MIN_BYTES);
+    expect(blob!.size).toBeLessThanOrEqual(PHOTO_MAX_BYTES);
   });
 });

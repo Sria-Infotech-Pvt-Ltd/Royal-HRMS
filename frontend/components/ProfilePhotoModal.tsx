@@ -10,12 +10,12 @@ import { createPortal } from "react-dom";
 import { useProfilePhotoCapture } from "@/hooks/useProfilePhotoCapture";
 import { useProfilePhotoUpload } from "@/hooks/useProfilePhotoUpload";
 import FaceStatusPanel from "@/components/FaceStatusPanel";
-import { PHOTO_MAX_BYTES, PHOTO_MIN_BYTES, PHOTO_TARGET_BYTES, shrinkPhotoFile } from "@/lib/photoFit";
+import { PHOTO_MAX_BYTES, PHOTO_MIN_BYTES, fitPhotoFile, needsRefit } from "@/lib/photoFit";
 
 const ACCEPTED_TYPES = ["image/jpeg", "image/png"];
 const ACCEPT_ATTR     = ".jpg,.jpeg,.png,image/jpeg,image/png";
 const MIN_SIZE        = PHOTO_MIN_BYTES; // 100 KB
-const MAX_SIZE        = PHOTO_MAX_BYTES; // 1 MB — larger photos are shrunk automatically
+const MAX_SIZE        = PHOTO_MAX_BYTES; // 1 MB — photos outside 100 KB – ~250 KB are re-saved automatically
 
 interface ProfilePhotoModalProps {
   onClose:    () => void;
@@ -93,26 +93,24 @@ export default function ProfilePhotoModal({ onClose, onUploaded, hasExistingPhot
       setValidationError("Only JPG, JPEG, and PNG files are allowed.");
       return;
     }
-    if (file.size < MIN_SIZE) {
-      setValidationError(
-        `Image is too small (${Math.round(file.size / 1024)} KB). Please choose a photo of at least 100 KB.`
-      );
-      return;
-    }
-    if (file.size > PHOTO_TARGET_BYTES) {
-      // Resize anything above ~250 KB (phone photos are several MB): a smaller file
-      // uploads several times faster on a slow connection and still looks sharp.
+    if (needsRefit(file.size)) {
+      // Re-saved the same way as a camera capture: a photo under 100 KB (WhatsApp images,
+      // screenshots) is enlarged to the 100 KB minimum the server requires; one above
+      // ~250 KB (phone photos are several MB) is shrunk so it uploads quickly.
+      const inRange = file.size >= MIN_SIZE && file.size <= MAX_SIZE;     // could be sent as is
       setShrinking(true);
       try {
-        const smaller = await shrinkPhotoFile(file);
-        if (!smaller) {
-          if (file.size <= MAX_SIZE) { applySelection(file); return; }   // could not resize: send as is
-          setValidationError("This photo could not be resized to 1 MB or less. Please choose another photo.");
+        const fitted = await fitPhotoFile(file);
+        if (!fitted) {
+          if (inRange) { applySelection(file); return; }
+          setValidationError(file.size < MIN_SIZE
+            ? "This photo could not be prepared for upload. Please choose another, larger photo."
+            : "This photo could not be resized to 1 MB or less. Please choose another photo.");
           return;
         }
-        applySelection(smaller);
+        applySelection(fitted);
       } catch {
-        if (file.size <= MAX_SIZE) applySelection(file);                    // could not resize: send as is
+        if (inRange) applySelection(file);
         else setValidationError("This photo could not be read. Please choose another JPG or PNG photo.");
       } finally {
         setShrinking(false);
@@ -182,7 +180,7 @@ export default function ProfilePhotoModal({ onClose, onUploaded, hasExistingPhot
               <FaceStatusPanel
                 icon="ti-user-circle" iconColor="var(--primary)" iconBg="rgba(30,78,140,0.08)"
                 title="Add a profile photo"
-                message="JPG, JPEG, or PNG, from 100 KB up to 1 MB (larger photos are resized automatically). Choose one photo, or capture a new one with your camera."
+                message="JPG, JPEG, or PNG. Photos are resized automatically to suit the upload. Choose one photo, or capture a new one with your camera."
                 action={{ label: "Capture Photo", onClick: handleChooseCamera }}
                 secondaryAction={{ label: "Upload from Device", onClick: handleChooseDevice }}
               />
@@ -284,7 +282,7 @@ export default function ProfilePhotoModal({ onClose, onUploaded, hasExistingPhot
             <FaceStatusPanel
               icon="ti-photo" iconColor="var(--primary)" iconBg="rgba(30,78,140,0.08)"
               title="Choose a photo"
-              message="JPG, JPEG, or PNG, from 100 KB up to 1 MB (larger photos are resized automatically)."
+              message="JPG, JPEG, or PNG. Photos are resized automatically to suit the upload."
               action={{ label: "Choose Photo", onClick: handleChooseDevice }}
               secondaryAction={{ label: "Capture Instead", onClick: handleChooseCamera }}
             />
@@ -293,7 +291,7 @@ export default function ProfilePhotoModal({ onClose, onUploaded, hasExistingPhot
           {mode === "device" && shrinking && (
             <FaceStatusPanel
               icon="ti-photo" iconColor="var(--primary)" iconBg="rgba(30,78,140,0.08)" spinning
-              title="Resizing your photo" message="Making the photo smaller so it uploads quickly."
+              title="Preparing your photo" message="Resizing the photo for upload."
             />
           )}
 
