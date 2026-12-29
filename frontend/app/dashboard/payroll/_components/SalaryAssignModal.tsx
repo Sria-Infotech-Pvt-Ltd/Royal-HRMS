@@ -7,6 +7,7 @@
 
 import { useState } from "react";
 import Modal from "@/components/Modal";
+import MasterDataHint, { type MasterListState } from "@/components/masterData/MasterDataHint";
 import DateInput from "@/components/shared/DateInput";
 import type { SalaryStructureListItem } from "@/types/payroll";
 import type { SalaryEditChanges, SalarySetupRow, SalaryValues } from "@/types/salarySetup";
@@ -25,6 +26,7 @@ import SalaryImpactReview from "./SalaryImpactReview";
 interface Props {
   employee: SalarySetupRow;
   structures: SalaryStructureListItem[];
+  structureList: MasterListState;
   /** Shows the Status (payroll active / inactive) field; false when the viewer may not change it. */
   canChangePayrollStatus: boolean;
   /** Opens with the salary history shown first (the list's Salary history link). */
@@ -52,7 +54,7 @@ const REASONS = [
   { value: "other", label: "Other" },
 ];
 
-export default function SalaryAssignModal({ employee, structures, canChangePayrollStatus, opensHistory = false, onClose, onSave, onHistoryDeleted }: Props) {
+export default function SalaryAssignModal({ employee, structures, structureList, canChangePayrollStatus, opensHistory = false, onClose, onSave, onHistoryDeleted }: Props) {
   const t = useT();
   const current = employee.salary;
   const [form, setForm] = useState<Form>({
@@ -232,6 +234,7 @@ export default function SalaryAssignModal({ employee, structures, canChangePayro
             <option value="">{t("— Use Company Code / company default —")}</option>
             {structures.filter(item => item.is_active).map(item => <option key={item.id} value={item.id}>{item.name}{item.is_default ? ` ${t("(Default)")}` : ""}</option>)}
           </select>
+          <MasterDataHint kind="salaryStructure" count={structures.filter(item => item.is_active).length} list={structureList} />
         </div>
         {isPayEdited && (
           <div className="form-row cols-2">

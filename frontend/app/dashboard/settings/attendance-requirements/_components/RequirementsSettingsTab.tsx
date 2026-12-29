@@ -79,7 +79,7 @@ export default function RequirementsSettingsTab({ settings }: RequirementsSettin
       </div>
       {editing !== null && (
         <CustomRequirementModal
-          existing={editing === "new" ? null : editing} options={custom.options} isSaving={custom.isSaving} onClose={() => setEditing(null)}
+          existing={editing === "new" ? null : editing} options={custom.options} optionsList={custom.optionsList} isSaving={custom.isSaving} onClose={() => setEditing(null)}
           onSave={async input => {
             const isSaved = editing === "new" || !editing.id ? await custom.create(input) : await custom.update(editing.id, input);
             if (isSaved) setEditing(null);

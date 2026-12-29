@@ -22,16 +22,16 @@ describe("groupNav", () => {
       groupsFor(ADMIN_PERMISSIONS).bar.flatMap(entry => (entry.kind === "menu" ? [[entry.title, entry.items.map(item => item.label)]] : [])),
     );
     expect(menus["Recruitment"]).toEqual(["Interview List", "Review & Onboarding", "Assessments", "Face ID Registrations"]);
-    expect(menus["Workforce"]).toEqual(["Employees", "Organization Management", "Performance", "Company Codes"]);
+    expect(menus["Workforce"]).toEqual(["Employees", "Organization Management", "Position Change Approvals", "Performance", "Company Codes"]);
     expect(menus["Time & Pay"]).toEqual(["Attendance", "Payroll", "Leave Management", "Work From Home", "Expenses"]);
     expect(menus["HR Ops"]).toEqual(["Approvals", "Separation & Exit", "Document Center"]);
     expect(menus["System"]).toEqual(["Reports", "Audit Log", "Email Logs", "Settings"]);
   });
 
-  it("makes all 29 pages reachable, 3 of them newly linked in the profile menu", () => {
+  it("makes all 30 pages reachable, 3 of them newly linked in the profile menu", () => {
     const { bar, profile } = groupsFor(ADMIN_PERMISSIONS);
     const barPages = bar.flatMap(entry => (entry.kind === "link" ? [entry.item] : entry.items));
-    expect(barPages.length + profile.length).toBe(29);
+    expect(barPages.length + profile.length).toBe(30);
     expect(profile.map(item => item.label)).toEqual([
       "My Workspace", "My Attendance", "My Requests", "My Payslips", "My Assessments", "My Referrals", "My Interviews",
     ]);
@@ -46,9 +46,9 @@ describe("groupNav", () => {
   });
 
   it("hides a section with no visible pages and shows a one-page section as a plain link", () => {
-    const { bar } = groupsFor(["employees.view"]);
-    expect(bar.map(labelOf)).toEqual(["Dashboard", "Employees", "Separation & Exit"]);
-    expect(bar.find(entry => labelOf(entry) === "Employees")?.kind).toBe("link");
+    const { bar } = groupsFor(["branches.view"]);
+    expect(bar.map(labelOf)).toEqual(["Dashboard", "Company Codes", "Separation & Exit"]);
+    expect(bar.find(entry => labelOf(entry) === "Company Codes")?.kind).toBe("link");
     expect(bar.some(entry => labelOf(entry) === "Recruitment")).toBe(false);
   });
 
@@ -224,7 +224,7 @@ describe("Changed Passwords navigation", () => {
 
   it("sits under Organization in Workforce for someone who may manage accounts (reset password AND edit)", () => {
     expect(workforceOf([...ADMIN_PERMISSIONS, "employees.reset_password", "employees.edit"])).toEqual([
-      "Employees", "Organization Management", "Changed Passwords", "Performance", "Company Codes",
+      "Employees", "Organization Management", "Position Change Approvals", "Changed Passwords", "Performance", "Company Codes",
     ]);
   });
 

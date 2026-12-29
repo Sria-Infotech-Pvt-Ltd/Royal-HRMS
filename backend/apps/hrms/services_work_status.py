@@ -9,8 +9,9 @@ from decimal import Decimal
 
 from django.db.models import Prefetch
 
-from apps.hrms.models import ProjectAssignment, ProjectAssignmentEvent, ProjectSyncLog
+from apps.hrms.models import ProjectAssignment, ProjectAssignmentEvent, ProjectSyncLog, ProjectTask
 from apps.hrms.services_project_assignments import OPEN_STATUSES
+from apps.hrms.services_project_tasks import task_dicts
 
 MANAGED_IN = 'Project Budgeting'
 MAX_ALLOCATION_PERCENT = Decimal('100')
@@ -43,8 +44,11 @@ def assignment_dict(assignment: ProjectAssignment, today: date) -> dict:
         'project_id':                assignment.project_id,
         'project_code':              assignment.project_code,
         'project_name':              assignment.project_name,
+        'project_description':       assignment.project_description,
         'project_status':            assignment.project_status,
         'project_status_display':    assignment.project_status_display,
+        'project_start_date':        _iso(assignment.project_start_date),
+        'project_end_date':          _iso(assignment.project_end_date),
         'milestone_name':            assignment.milestone_name,
         'role':                      assignment.role,
         'allocation_percent':        str(assignment.allocation_percent) if assignment.allocation_percent is not None else None,
@@ -54,6 +58,7 @@ def assignment_dict(assignment: ProjectAssignment, today: date) -> dict:
         'assignment_status':         assignment.assignment_status,
         'assignment_status_display': assignment.assignment_status_display,
         'is_current':                is_current(assignment, today),
+        'tasks':                     task_dicts(list(assignment.tasks.all())),
         'last_change':               _event_dict(events[0]) if events else None,
         'change_log':                [_event_dict(event) for event in events],
     }
@@ -62,9 +67,10 @@ def assignment_dict(assignment: ProjectAssignment, today: date) -> dict:
 def history_queryset(employee_code: str):
     """Every assignment the employee has ever had, most recent first."""
     events = Prefetch('events', queryset=ProjectAssignmentEvent.objects.order_by('-created_at'))
+    tasks = Prefetch('tasks', queryset=ProjectTask.objects.filter(is_removed=False))
     return (
         ProjectAssignment.objects.filter(employee_code=employee_code)
-        .prefetch_related(events)
+        .prefetch_related(events, tasks)
         .order_by('-assignment_start_date', '-assignment_id')
     )
 

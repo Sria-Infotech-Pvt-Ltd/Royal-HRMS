@@ -6,7 +6,7 @@
 // uploaded here or from the Statutory step's own inline upload show up in
 // both places, since both read/write the same underlying document list.
 
-import { useEffect, useRef } from "react";
+import { Fragment, useEffect, useRef } from "react";
 import DocUploadButton, { type HireDocument } from "@/components/DocUploadButton";
 import DateInput from "@/components/shared/DateInput";
 import { useT } from "@/hooks/useI18n";
@@ -95,8 +95,10 @@ export default function DocumentsChecklistStep({ documents, uploading, error, on
       {error && (
         <div ref={errorRef} className="alert alert-error mb-16"><i className="ti ti-alert-circle" /><div>{error}</div></div>
       )}
-      {categories.map(cat => (
-        <div key={cat} className="mb-5">
+      {categories.map((cat, index) => (
+        <Fragment key={cat}>
+        {index > 0 && <div className="divider" />}
+        <div className="mb-5">
           <div className="hw-section">{t(cat)}</div>
           <div className="space-y-2">
             {items.filter(d => d.category === cat).map(d => (
@@ -138,9 +140,12 @@ export default function DocumentsChecklistStep({ documents, uploading, error, on
             ))}
           </div>
         </div>
+        </Fragment>
       ))}
 
       {otherDocuments.length > 0 && (
+        <>
+        <div className="divider" />
         <div className="mb-5">
           <div className="hw-section">{t("Other documents")}</div>
           <div className="space-y-2">
@@ -159,8 +164,10 @@ export default function DocumentsChecklistStep({ documents, uploading, error, on
             ))}
           </div>
         </div>
+        </>
       )}
 
+      <div className="divider" />
       <div className="hw-section">{t("Background verification")}</div>
       <div className="grid grid-cols-3 gap-3">
         <div>

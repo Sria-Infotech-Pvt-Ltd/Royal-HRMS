@@ -5,6 +5,7 @@
 
 import { useMemo, useState } from "react";
 import Modal from "@/components/Modal";
+import MasterDataHint from "@/components/masterData/MasterDataHint";
 import { useT } from "@/hooks/useI18n";
 import FieldError from "@/components/shared/FieldError";
 import { useToast } from "@/components/ToastProvider";
@@ -27,7 +28,8 @@ export default function BulkAssignManagerModal({ onClose, onDone }: BulkAssignMa
   const { showToast } = useToast();
   const { fieldErrors, handleError, clearAll } = useApiErrors();
   const { data: employeePage, loading: isLoadingEmployees } = useFetch<{ results: ApiEmployee[] }>(EMPLOYEE_LIST_URL);
-  const { data: managers } = useFetch<ManagerOption[]>(MANAGER_LIST_URL);
+  const managerList = useFetch<ManagerOption[]>(MANAGER_LIST_URL);
+  const managers = managerList.data ?? [];
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [managerId, setManagerId] = useState("");
   const [isSaving, setIsSaving] = useState(false);
@@ -85,10 +87,11 @@ export default function BulkAssignManagerModal({ onClose, onDone }: BulkAssignMa
           <label htmlFor="bulk-manager">{t("Reporting manager")}</label>
           <select id="bulk-manager" className="finput" value={managerId} onChange={event => setManagerId(event.target.value)}>
             <option value="">{t("Select a manager")}</option>
-            {(managers ?? []).map(manager => (
+            {managers.map(manager => (
               <option key={manager.id} value={manager.employee_id}>{manager.full_name} ({manager.employee_id})</option>
             ))}
           </select>
+          <MasterDataHint kind="employee" count={managers.length} list={managerList} />
           <FieldError message={fieldErrors.manager_id} />
         </div>
 

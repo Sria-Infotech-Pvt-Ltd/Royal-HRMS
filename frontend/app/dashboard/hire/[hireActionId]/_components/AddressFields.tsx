@@ -259,6 +259,7 @@ export default function AddressFields({ form, extras, onFieldChange, onExtrasCha
 
       {!sameAsCurrent && (
         <>
+          <div className="divider" />
           <div className="sechead">{t("PERMANENT ADDRESS")}</div>
           <div className="g2" style={{ marginBottom: 10 }}>
             <div className="f">

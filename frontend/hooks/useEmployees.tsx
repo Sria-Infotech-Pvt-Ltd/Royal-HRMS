@@ -10,7 +10,10 @@ import {
 import type { EmployeeStatCard } from "@/app/dashboard/employees/_components/EmployeeStatCards";
 import { confirmDialog } from "@/components/DialogProvider";
 import { filterQueryParams } from "@/lib/employeeLifecycle";
+import { NO_TOOLBAR_FILTERS, toolbarParams, type ToolbarFilters } from "@/lib/employeeDirectoryToolbar";
+import { STANDARD_COLUMNS } from "@/lib/employeeDirectory";
 import type { AccountAccessFilter } from "@/types/accountAccess";
+import type { DirectoryFilter, DirectorySort } from "@/types/employeeDirectory";
 import type { EmploymentStageCounts } from "@/types/employeeLifecycle";
 
 // total == active + onboarding + notice_period; probation is a subset of active (see backend services_headcount).
@@ -29,9 +32,20 @@ const EMPTY_STATS: EmployeeStats = {
   new_this_month: 0, needs_reporting_manager: 0,
 };
 
+/** What the table shows on top of the toolbar's filters: the chosen columns, the added filters and the sort. */
+export interface DirectoryLayout {
+  columns: string[];
+  filters: DirectoryFilter[];
+  sort: DirectorySort | null;
+  /** False until the person's default view (if any) has been applied, so the list is not fetched twice. */
+  isReady: boolean;
+}
+
+const STANDARD_LAYOUT: DirectoryLayout = { columns: STANDARD_COLUMNS, filters: [], sort: null, isReady: true };
+
 /** Data-fetching + filter state for the Employee Directory list/stats — the
  * page component only composes UI around what this returns. */
-export function useEmployees() {
+export function useEmployees({ columns, filters, sort, isReady }: DirectoryLayout = STANDARD_LAYOUT) {
   const [isAdmin, setIsAdmin] = useState(false);
   const [userBranch, setUserBranch] = useState("");
 
@@ -39,6 +53,8 @@ export function useEmployees() {
   const [loading, setLoading] = useState(true);
   const [fetchError, setFetchError] = useState("");
   const [search, setSearch] = useState("");
+  const [query, setQuery] = useState("");       // the search the list was asked for: follows the typing after a short pause
+  const [requests, setRequests] = useState(0);  // goes up to ask again even when nothing else changed (Enter, Clear filters)
   const [branch, setBranch] = useState("all");
   const [dept, setDept] = useState("all");
   const [status, setStatus] = useState<"all" | EmployeeStatusFilter>("all");
@@ -58,36 +74,24 @@ export function useEmployees() {
     if (searchRef.current) clearTimeout(searchRef.current);
   }, []);
 
-  const fetchEmployees = useCallback(async (
-    q = "", p = 1,
-    overrides?: {
-      branch?: string; dept?: string; status?: "all" | EmployeeStatusFilter; employmentType?: string; accountAccess?: AccountAccessFilter;
-    },
-  ) => {
+  const toolbar = useMemo(
+    () => toolbarParams({ branch, dept, status, employmentType, accountAccess }, query),
+    [branch, dept, status, employmentType, accountAccess, query],
+  );
+
+  const fetchEmployees = useCallback(async (newPage = 1) => {
     const requestId = ++employeeRequestId.current;
     setLoading(true);
     setFetchError("");
-    const effBranch = overrides?.branch ?? branch;
-    const effDept   = overrides?.dept   ?? dept;
-    const effStatus = overrides?.status ?? status;
-    const effType   = overrides?.employmentType ?? employmentType;
-    const effAccess = overrides?.accountAccess ?? accountAccess;
     try {
-      const params: Record<string, string | number> = { page: p };
-      if (q)                  params.search     = q;
-      if (effBranch !== "all") params.branch     = effBranch;
-      if (effDept   !== "all") params.department = effDept;
-      if (effType   !== "all") params.employee_type = effType;
-      if (effAccess !== "all") params.account_access = effAccess;
-      Object.assign(params, filterQueryParams(effStatus));
-      const { data } = await clientApi.get<{
+      const { data } = await clientApi.post<{
         data: { results: ApiEmployee[]; count: number; page: number; total_pages: number };
-      }>(API.employees.list, { params });
+      }>(API.employees.directory.list, { columns, filters, sort, toolbar, page: newPage });
       if (requestId === employeeRequestId.current) {
         setEmployees((data.data?.results ?? []).map(apiToEmployee));
         setTotalPages(data.data?.total_pages ?? 1);
         setTotalCount(data.data?.count ?? 0);
-        setPage(data.data?.page ?? p);
+        setPage(data.data?.page ?? newPage);
       }
     } catch {
       if (requestId === employeeRequestId.current) {
@@ -96,15 +100,13 @@ export function useEmployees() {
     } finally {
       if (requestId === employeeRequestId.current) setLoading(false);
     }
-  }, [branch, dept, status, employmentType, accountAccess]);
+  }, [columns, filters, sort, toolbar]);
 
-  // Runs on mount, and again whenever a filter changes (fetchEmployees'
-  // identity changes with branch/dept/status/employment type) — always resets
-  // to page 1, keeps the current search term.
+  // Runs once the layout is ready, and again whenever a column, filter, sort or search changes (fetchEmployees' identity
+  // changes with them) or the list is asked for again: always from page 1.
   useEffect(() => {
-    if (searchRef.current) clearTimeout(searchRef.current);
-    fetchEmployees(search, 1);
-  }, [fetchEmployees]); // eslint-disable-line react-hooks/exhaustive-deps
+    if (isReady) fetchEmployees(1);
+  }, [fetchEmployees, isReady, requests]);
 
   // Takes the SAME branch/dept/status/employment-type filters the table itself
   // uses (not just branch) so the KPI cards never show a count the filtered
@@ -140,16 +142,13 @@ export function useEmployees() {
     setLoading(true);
     setFetchError("");
     if (searchRef.current) clearTimeout(searchRef.current);
-    searchRef.current = setTimeout(() => fetchEmployees(val.trim(), 1), 350);
+    searchRef.current = setTimeout(() => askFor(val), 350);
   }
 
-  function submitSearch() {
+  function askFor(text: string) {
     if (searchRef.current) clearTimeout(searchRef.current);
-    fetchEmployees(search.trim(), 1);
-  }
-
-  function handlePageChange(newPage: number) {
-    fetchEmployees(search, newPage);
+    setQuery(text.trim());
+    setRequests(count => count + 1);
   }
 
   function handleBranchChange(v: string) {
@@ -157,41 +156,18 @@ export function useEmployees() {
     setDept("all");
   }
 
-  function clearFilters() {
-    setSearch(""); setBranch("all"); setDept("all"); setStatus("all"); setEmploymentType("all"); setAccountAccess("all");
-    // fetchEmployees's closure still holds the PRE-clear branch/dept/status
-    // (setState above is async/batched, so this call runs before those
-    // updates land) — most visibly after an AI Assist filter is applied,
-    // where the dropdowns visually reset to "All" but the table kept
-    // showing the AI-Assist-filtered rows. Passing explicit overrides
-    // (the same mechanism applyFilters already uses) makes this call
-    // actually query with "all" instead of the stale values.
-    fetchEmployees("", 1, { branch: "all", dept: "all", status: "all", employmentType: "all", accountAccess: "all" });
+  /** Replaces every toolbar filter and the search at once, with a single request for the list. */
+  function applyToolbar(next: ToolbarFilters, nextSearch = "") {
+    setBranch(next.branch); setDept(next.dept); setStatus(next.status);
+    setEmploymentType(next.employmentType); setAccountAccess(next.accountAccess);
+    setSearch(nextSearch);
+    askFor(nextSearch);
   }
 
   // AI Assist's answer is a whole new set of filters: it has no employment type, so that resets to all too.
   function applyFilters(result: { status: "all" | EmployeeStatusFilter | null; branch: string | null; dept: string | null; search: string }) {
-    const nextStatus = result.status ?? "all";
-    const nextBranch = result.branch ?? "all";
-    const nextDept = result.dept ?? "all";
-    setStatus(nextStatus);
-    setBranch(nextBranch);
-    setDept(nextDept);
-    setEmploymentType("all");
-    setAccountAccess("all");
-    setSearch(result.search);
-    fetchEmployees(result.search, 1, { branch: nextBranch, dept: nextDept, status: nextStatus, employmentType: "all", accountAccess: "all" });
+    applyToolbar({ ...NO_TOOLBAR_FILTERS, status: result.status ?? "all", branch: result.branch ?? "all", dept: result.dept ?? "all" }, result.search);
   }
-
-  // The table's current filters as API query parameters, for the Excel export: the file holds the people the table shows.
-  const exportFilters: Record<string, string> = {
-    ...(search.trim() ? { search: search.trim() } : {}),
-    ...(branch !== "all" ? { branch } : {}),
-    ...(dept !== "all" ? { department: dept } : {}),
-    ...(employmentType !== "all" ? { employee_type: employmentType } : {}),
-    ...(accountAccess !== "all" ? { account_access: accountAccess } : {}),
-    ...filterQueryParams(status),
-  };
 
   async function toggleStatus(employee: Employee) {
     const isCurrentlyActive = employee.status !== "inactive";
@@ -251,7 +227,7 @@ export function useEmployees() {
   // Import, Delete/deactivate) so the cards never go stale until a manual
   // reload.
   function refetchAll() {
-    fetchEmployees(search, page);
+    fetchEmployees(page);
     refreshStats();
   }
 
@@ -260,7 +236,7 @@ export function useEmployees() {
     employees, loading, fetchError, total: empStats.total,
     /** Employees with no joining date (Employment Stage Unknown): HR is asked to correct these. */
     missingJoiningDates: empStats.stages?.unknown ?? 0,
-    search, setSearch: handleSearch, submitSearch,
+    search, setSearch: handleSearch, submitSearch: () => askFor(search),
     branch, setBranch: handleBranchChange,
     dept, setDept,
     status, setStatus,
@@ -271,8 +247,10 @@ export function useEmployees() {
     ),
     page, totalPages, totalCount,
     branchOptions, deptOptions, stats,
-    toggling, exportFilters,
+    toggling,
+    /** The toolbar filters as the API names them: what the Excel export and a saved view keep. */
+    toolbar,
     fetchEmployees, refreshStats, refetchAll,
-    handlePageChange, toggleStatus, clearFilters, applyFilters,
+    handlePageChange: (newPage: number) => { void fetchEmployees(newPage); }, toggleStatus, clearFilters: () => applyToolbar(NO_TOOLBAR_FILTERS), applyFilters, applyToolbar,
   };
 }

@@ -115,6 +115,7 @@ from apps.accounts.serializers import (
     VerifyOTPSerializer,
 )
 from apps.accounts.services_onboarding_queue import QUEUE_MEMBERSHIP, apply_queue_filters, order_queue, queue_counts
+from apps.accounts.services_position_guard import direct_change_refusal
 from apps.accounts.services_placement import assign_position, sync_from_position
 from apps.accounts.throttles import ForgotPasswordRateThrottle, LoginRateThrottle, OTPVerifyRateThrottle, ResetPasswordRateThrottle
 from apps.accounts.tokens import FreshClaimsTokenRefreshSerializer, RoleBasedRefreshToken
@@ -245,6 +246,10 @@ class OnboardingApprovalView(APIView):
                 refusal = assignment_refusal(request.user, target, req_position_obj)
                 if refusal:
                     return error(refusal.message, http_status=refusal.status)
+                # The first position is given here; one the person already has changes only through a position change request.
+                change_refusal = direct_change_refusal(target, req_position_obj)
+                if change_refusal:
+                    return error(change_refusal, data={'position': change_refusal}, http_status=status.HTTP_409_CONFLICT)
 
             if req_pan_number:
                 # Validated before any state changes below — an invalid/duplicate
@@ -443,7 +448,10 @@ class OnboardingApprovalView(APIView):
             AuditLog.objects.create(
                 user=request.user, action='onboarding_approved', module='accounts',
                 object_id=str(target.pk),
-                changes={'target': target.email, 'remarks': remarks},
+                changes={
+                    'target': target.email, 'remarks': remarks,
+                    **({'position': f'{req_position_obj.title} ({req_position_obj.org_unit.name})'} if req_position_obj is not None else {}),
+                },
                 branch=target.branch,
                 ip_address=get_client_ip(request),
             )

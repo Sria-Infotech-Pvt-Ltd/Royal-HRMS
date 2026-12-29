@@ -18,7 +18,12 @@ from django.db.models import Q
 from django.utils import timezone
 
 if TYPE_CHECKING:
-    from apps.accounts.models import Placement, Position, User
+    from apps.accounts.models import Placement, Position, PositionChangeRequest, User
+
+
+def seat_title(position: 'Position') -> str:
+    """The title people see for a seat: its job title when one is set, else the position's own name."""
+    return position.job_template.name if position.job_template_id else position.title
 
 
 def current_placement(position: 'Position', as_of=None) -> 'Placement | None':
@@ -51,7 +56,9 @@ def occupied_seat_refusal(employee: 'User', position: 'Position', as_of=None) ->
     if upcoming is not None:
         who = upcoming.employee.full_name or upcoming.employee.employee_id
         return f'"{position.title}" is taken by {who} from {upcoming.effective_from.isoformat()}. Choose a vacant position.'
-    return None
+    from apps.accounts.services_position_guard import reservation_refusal
+
+    return reservation_refusal(employee, position)
 
 
 def active_position_for_assignment(position_id: str) -> 'Position | None':
@@ -131,7 +138,7 @@ def sync_from_position(position: 'Position', *, force: bool = False, as_of=None)
     update_fields = []
 
     if force or holder.designation_synced_from_position:
-        effective_title = position.job_template.name if position.job_template_id else position.title
+        effective_title = seat_title(position)
         if holder.designation != effective_title or not holder.designation_synced_from_position:
             holder.designation = effective_title
             holder.designation_synced_from_position = True
@@ -173,9 +180,13 @@ def vacate_employee(employee: 'User') -> None:
 
 def assign_position(
     employee: 'User', position: 'Position', *, effective_from, effective_to=None,
-    note: str = '', created_by: 'User | None' = None,
+    note: str = '', created_by: 'User | None' = None, position_change: 'PositionChangeRequest | None' = None,
 ) -> 'Placement':
-    """Assigns `employee` to `position` starting `effective_from`. Closes
+    """NO DIRECT POSITION EDITING: only a person's FIRST position may be assigned directly. Moving somebody who has (or had)
+    a position needs `position_change`, the approved request being applied; anything else raises PositionChangeRequired, and an
+    occupied seat is never taken from its holder (services_position_guard.enforce_assignment).
+
+    Assigns `employee` to `position` starting `effective_from`. Closes
     whichever placement is currently open on that seat (turning "assign"
     and "reassign" into the same operation for the position side), AND
     whichever placement `employee` currently holds elsewhere — required
@@ -186,9 +197,13 @@ def assign_position(
     and department (when the nearest is_department_level unit in the
     position's Org Unit chain resolves one) from the position. Returns the
     new Placement."""
-    from apps.accounts.models import Placement
+    from apps.accounts.models import Placement, Position
+    from apps.accounts.services_position_guard import enforce_assignment
 
     with transaction.atomic():
+        # Locked first, so two people cannot be given the same vacant seat at the same moment.
+        Position.objects.select_for_update().filter(pk=position.pk).first()
+        enforce_assignment(employee, position, effective_from, position_change, effective_to)
         day_before = effective_from - timedelta(days=1)
 
         prior_on_seat = position.placements.filter(effective_to__isnull=True).first()

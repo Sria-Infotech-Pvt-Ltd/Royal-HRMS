@@ -7,6 +7,8 @@
 import { useState } from "react";
 import Avatar from "@/app/dashboard/employees/_components/Avatar";
 import { initialsOf } from "@/lib/accessListView";
+import AddMasterLink from "@/components/masterData/AddMasterLink";
+import { useMasterDataRefresh } from "@/hooks/useMasterDataRefresh";
 import { useT } from "@/hooks/useI18n";
 import type { BulkMove } from "@/hooks/useBulkMoveOrgUnit";
 import { DRAG_TYPE } from "./MovePeoplePane";
@@ -17,6 +19,7 @@ interface MoveSeatsPaneProps { move: BulkMove }
 export default function MoveSeatsPane({ move }: MoveSeatsPaneProps) {
   const t = useT();
   const [overSeat, setOverSeat] = useState<string | null>(null);
+  useMasterDataRefresh("position", move.positionList.refetchQuietly);
 
   if (!move.toUnitId) {
     return (
@@ -64,7 +67,7 @@ export default function MoveSeatsPane({ move }: MoveSeatsPaneProps) {
 
       <div className={styles.paneBody} role="list">
         {move.vacantSeats.length === 0 && (
-          <div className={styles.emptyPane}><i className="ti ti-armchair-off" /><b style={{ color: "var(--ink-2)" }}>{t("No vacant positions here")}</b>{t("Add positions to this unit in Organization Management, then come back.")}</div>
+          <div className={styles.emptyPane}><i className="ti ti-armchair-off" /><b style={{ color: "var(--ink-2)" }}>{t("No vacant positions here")}</b>{t("Add positions to this unit in Organization Management, then come back.")}<AddMasterLink kind="position" /></div>
         )}
         {move.vacantSeats.map(seat => {
           const occupant = occupantOf(seat.id);

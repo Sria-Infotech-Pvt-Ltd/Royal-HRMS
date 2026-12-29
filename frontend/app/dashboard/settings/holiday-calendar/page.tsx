@@ -71,7 +71,8 @@ export default function HolidayCalendarPage() {
   const { data: listData, loading, refetch: refetchList } = useFetch<HolidayListData>(listUrl);
   const listHolidays = useMemo(() => listData?.holidays ?? [], [listData]);
 
-  const { data: branchData } = useFetch<BranchOption[] | { results: BranchOption[] }>(`${API.branches.list}?page_size=100`);
+  const branchList = useFetch<BranchOption[] | { results: BranchOption[] }>(`${API.branches.list}?page_size=100`);
+  const { data: branchData } = branchList;
   const branches = Array.isArray(branchData) ? branchData : (branchData?.results ?? []);
 
   // Stats/tab counts always reflect the whole year, independent of the
@@ -369,7 +370,7 @@ export default function HolidayCalendarPage() {
         <HolidayViewModal holiday={editing} onClose={closeModal} onEdit={() => setModal("edit")} />
       )}
       {(modal === "add" || modal === "edit") && (
-        <HolidayFormModal mode={modal} editing={editing} branches={branches} onClose={closeModal} onSaved={refetch} />
+        <HolidayFormModal mode={modal} editing={editing} branches={branches} branchList={branchList} onClose={closeModal} onSaved={refetch} />
       )}
       {deleteTarget && (
         <DeleteHolidayModal holiday={deleteTarget} onClose={() => setDeleteTarget(null)} onDeleted={refetch} />

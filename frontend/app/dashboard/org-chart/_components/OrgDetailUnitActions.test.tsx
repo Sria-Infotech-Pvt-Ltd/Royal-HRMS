@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import type { OrgUnit } from "@/types/orgStructure";
+import type { OrgUnit, Position } from "@/types/orgStructure";
 
 const confirmDialog = vi.fn();
 vi.mock("@/components/DialogProvider", () => ({ confirmDialog: (message: string) => confirmDialog(message) }));
@@ -14,16 +14,17 @@ const unit = (over: Partial<OrgUnit> = {}): OrgUnit => ({
   position_count: 0, child_count: 0, created_at: "", updated_at: "", ...over,
 });
 
-function mount(orgUnit: OrgUnit, extra: { canEdit?: boolean } = {}) {
+function mount(orgUnit: OrgUnit, extra: { canEdit?: boolean; positions?: Position[]; selected?: { type: "unit" | "position"; id: string } } = {}) {
   const onDeactivateUnit = vi.fn();
   const onReactivateUnit = vi.fn();
   render(
     <OrgDetail
-      selected={{ type: "unit", id: orgUnit.id }} units={[orgUnit]} positions={[]} jobs={[]} branches={[]} canEdit={extra.canEdit ?? true}
+      selected={extra.selected ?? { type: "unit", id: orgUnit.id }} units={[orgUnit]} positions={extra.positions ?? []} jobs={[]} branches={[]} canEdit={extra.canEdit ?? true}
       placementHistory={[]} placementHistoryLoading={false} onSelect={vi.fn()} onAddSubUnit={vi.fn()} onDeleteUnit={vi.fn()}
       onDeactivateUnit={onDeactivateUnit} onReactivateUnit={onReactivateUnit} onAddPosition={vi.fn()} onAssign={vi.fn()} onVacate={vi.fn()}
       onDeactivate={vi.fn()} canManagePermissions={false} onPermissions={vi.fn()} onReactivate={vi.fn()} canDelete onDelete={vi.fn()}
       onCancelScheduled={vi.fn()} onUnitField={vi.fn()} onPositionField={vi.fn()} onToggleChief={vi.fn()}
+      jobTemplateSource={{ kind: "jobTemplate", list: { refetch: vi.fn() } }} branchList={{ refetch: vi.fn() }}
     />,
   );
   return { onDeactivateUnit, onReactivateUnit };
@@ -59,5 +60,39 @@ describe("Org unit: deactivate / reactivate", () => {
   it("hides both from someone who cannot edit", () => {
     mount(unit(), { canEdit: false });
     expect(screen.queryByRole("button", { name: /Deactivate unit|Reactivate unit/ })).toBeNull();
+  });
+});
+
+const position = (over: Partial<Position> = {}): Position => ({
+  id: "p1", org_unit: "u1", org_unit_name: "QA Demo Personas", job_template: null, job_template_name: null, title: "Analyst", grade: "L3", is_chief: false, is_active: true,
+  holder: null, holder_name: null, holder_employee_id: null, holder_since: null, scheduled: null, branch: null, branch_name: null, reports_to: null,
+  created_at: "", updated_at: "", ...over,
+});
+
+describe("Positions: nobody is moved from the org chart", () => {
+  const held = position({ holder: "person-1", holder_name: "Asha Holder", holder_since: "2026-01-01" });
+
+  it("offers Assign on a vacant position only", () => {
+    mount(unit(), { positions: [held, position({ id: "p2", title: "Vacant Analyst" })] });
+    expect(screen.getAllByRole("button", { name: "Assign" })).toHaveLength(1);
+    expect(screen.queryByRole("button", { name: /Reassign|Move employees/ })).toBeNull();
+  });
+
+  it("has no Reassign on a position somebody holds", () => {
+    mount(unit(), { positions: [held], selected: { type: "position", id: "p1" } });
+    expect(screen.getAllByText("Asha Holder").length).toBeGreaterThan(0);
+    expect(screen.queryByRole("button", { name: /assign/i })).toBeNull();
+  });
+
+  it("locks the title and Deactivate of a filled position, and leaves both open on a vacant one", () => {
+    mount(unit(), { positions: [held], selected: { type: "position", id: "p1" } });
+    expect((screen.getByDisplayValue("Analyst") as HTMLInputElement).disabled).toBe(true); // the query returns the title input
+    expect((screen.getByRole("button", { name: /Deactivate/ }) as HTMLButtonElement).disabled).toBe(true); // role button is a <button> here
+    expect(screen.getByText(/This position is filled/)).toBeTruthy();
+    cleanup();
+    mount(unit(), { positions: [position()], selected: { type: "position", id: "p1" } });
+    expect((screen.getByDisplayValue("Analyst") as HTMLInputElement).disabled).toBe(false); // the query returns the title input
+    expect((screen.getByRole("button", { name: /Deactivate/ }) as HTMLButtonElement).disabled).toBe(false); // role button is a <button> here
+    expect(screen.queryByText(/This position is filled/)).toBeNull();
   });
 });

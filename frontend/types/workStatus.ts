@@ -9,6 +9,42 @@ export interface WorkStatusChange {
   at:           string;
 }
 
+/** One task inside an assignment. The server sends open tasks first, the earliest due date on top. */
+export interface WorkStatusTask {
+  task_id:             string;
+  task_name:           string;
+  /** Absent on older servers. */
+  task_description?:   string;
+  task_status:         string;
+  task_status_display: string;
+  progress_percent:    number | null;
+  due_date:            string | null;
+}
+
+export type WorkTaskView = "open" | "overdue" | "completed" | "all";
+
+/** A task in the person's own list: the same task, with the project it belongs to. */
+export interface WorkTask extends WorkStatusTask {
+  assignment_id:         number;
+  is_overdue:            boolean;
+  project_name:          string;
+  project_code:          string;
+  milestone_name:        string;
+  assignment_end_date:   string | null;
+  /** False once the assignment has ended; its unfinished tasks stay on the list. */
+  is_assignment_current: boolean;
+}
+
+export interface WorkTaskPage {
+  count:       number;
+  page:        number;
+  page_size:   number;
+  total_pages: number;
+  results:     WorkTask[];
+  /** The size of every view, whatever is searched for. */
+  counts:      Record<WorkTaskView, number>;
+}
+
 export interface WorkStatusAssignment {
   assignment_id:             number;
   project_id:                number;
@@ -16,6 +52,10 @@ export interface WorkStatusAssignment {
   project_name:              string;
   project_status:            string;
   project_status_display:    string;
+  /** These three are absent on older servers. */
+  project_description?:      string;
+  project_start_date?:       string | null;
+  project_end_date?:         string | null;
   milestone_name:            string;
   role:                      string;
   allocation_percent:        string | null;
@@ -25,6 +65,8 @@ export interface WorkStatusAssignment {
   assignment_status:         string;
   assignment_status_display: string;
   is_current:                boolean;
+  /** Absent on older servers. */
+  tasks?:                    WorkStatusTask[];
   last_change:               WorkStatusChange | null;
   change_log:                WorkStatusChange[];
 }

@@ -5,6 +5,7 @@ import clientApi from "@/lib/clientApi";
 import { API } from "@/lib/api/endpoints";
 import { usePermission } from "@/hooks/usePermission";
 import { useCurrentUser } from "@/hooks/useCurrentUser";
+import { useMasterDataRefresh } from "@/hooks/useMasterDataRefresh";
 import { isUnrestrictedUser } from "@/lib/auth";
 import Modal from "@/components/Modal";
 import { useT } from "@/hooks/useI18n";
@@ -80,6 +81,29 @@ export default function BranchManagement() {
   const [editLoading, setEditLoading] = useState(false);
   const editRequestRef = useRef(0);
 
+  // Best-effort only: a problem with the GST registrations must never block the Company Codes page itself.
+  const loadGstRegistrations = useCallback(() => {
+    clientApi
+      .get<Envelope<Paginated<GSTRegistration>>>(API.settings.gstRegistrations.list, { params: { page_size: 100 } })
+      .then(response => setGstRegistrations(response.data.data?.results ?? []))
+      .catch(() => {});
+  }, []);
+  useMasterDataRefresh("gstRegistration", loadGstRegistrations);
+
+  // A position or employee added in another tab appears in the admin section; everything already filled in stays as it is.
+  const reloadAdminOptions = () => {
+    if (!modalMode) return;
+    const requestId = editRequestRef.current;
+    loadBranchAdminOptions().then(({ seats, employees }) => {
+      if (requestId !== editRequestRef.current) return;  // another form was opened meanwhile
+      const admin = currentAdmin?.employee;
+      setBranchAdminSeats(modalMode === "add" ? seats.filter(seat => !seat.holder_name) : seats);
+      setLeaderEmployees(admin && !employees.some(employee => employee.id === admin.id) ? [admin, ...employees] : employees);
+    });
+  };
+  useMasterDataRefresh("branchAdminPosition", reloadAdminOptions);
+  useMasterDataRefresh("employee", reloadAdminOptions);
+
   const fetchData = useCallback(async () => {
     setIsLoading(true);
     setError(null);
@@ -94,21 +118,14 @@ export default function BranchManagement() {
       setStats(statsRes.data.data ?? { total_branches: 0, total_employees: 0, total_active_branches: 0, total_inactive_branches: 0, total_cities: 0 });
       setDistribution(distRes.data.data ?? []);
       setStates(statesRes.data.data ?? []);
-
-      // Best-effort only — a GST registration list issue must never block
-      // the branches page itself, so this is fetched and failed silently
-      // outside the critical Promise.all above.
-      clientApi
-        .get<Envelope<Paginated<GSTRegistration>>>(API.settings.gstRegistrations.list, { params: { page_size: 100 } })
-        .then(res => setGstRegistrations(res.data.data?.results ?? []))
-        .catch(() => {});
+      loadGstRegistrations();
     } catch (err: unknown) {
       const e = err as { message?: string };
       setError(e.message ?? tr("Failed to load branch data."));
     } finally {
       setIsLoading(false);
     }
-  }, []);
+  }, [loadGstRegistrations]);
 
   useEffect(() => {
     fetchData();

@@ -2,6 +2,7 @@
 
 // The basics of a new review cycle: name, type, template, every deadline and the company-policy switches.
 
+import MasterDataHint, { type MasterListState } from "@/components/masterData/MasterDataHint";
 import DateInput from "@/components/shared/DateInput";
 import { useT } from "@/hooks/useI18n";
 import type { CycleForm } from "@/lib/appraisalCycleForm";
@@ -11,6 +12,7 @@ import type { ReviewTemplate } from "@/types/performanceHub";
 interface Props {
   form: CycleForm;
   templates: ReviewTemplate[];
+  templateList: MasterListState;
   onChange: (patch: Partial<CycleForm>) => void;
 }
 
@@ -29,7 +31,7 @@ function policyPatch(key: PolicyKey, value: boolean): Partial<CycleForm> {
   return patch;
 }
 
-export default function CycleFormFields({ form, templates, onChange }: Props) {
+export default function CycleFormFields({ form, templates, templateList, onChange }: Props) {
   const t = useT();
   const dates: { key: DateKey; label: string }[] = [
     { key: "period_start", label: t("Period Start") },
@@ -65,6 +67,7 @@ export default function CycleFormFields({ form, templates, onChange }: Props) {
           <option value="">{t("Match each employee to a template (department, designation, type)")}</option>
           {templates.map(template => <option key={template.id} value={template.id}>{template.name}</option>)}
         </select>
+        <MasterDataHint kind="appraisalTemplate" count={templates.length} list={templateList} />
       </div>
       <div className="form-row cols-2">
         {dates.map(item => (

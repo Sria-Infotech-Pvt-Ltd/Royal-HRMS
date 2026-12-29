@@ -1,10 +1,12 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import Modal from "@/components/Modal";
 import { API } from "@/lib/api/endpoints";
 import { CompanyInfo, renderTemplateVars } from "@/lib/emailPreview";
 import { useEmailShellPreview } from "@/hooks/useEmailShellPreview";
+import { useMasterDataRefresh } from "@/hooks/useMasterDataRefresh";
+import AddMasterLink from "@/components/masterData/AddMasterLink";
 import { Candidate, EmailTemplate, MODE_LABELS, RECRUITMENT_API } from "./_data";
 import clientApi from "@/lib/clientApi";
 import { useT } from "@/hooks/useI18n";
@@ -25,6 +27,7 @@ export function MarkCandidateModal({ candidate, targetStatus, onClose, onConfirm
   const [apiError,         setApiError]         = useState("");
   const [loadingTemplates, setLoadingTemplates] = useState(true);
   const [selectedTemplate, setSelectedTemplate] = useState<EmailTemplate | null>(null);
+  const [isTemplateMissing, setTemplateMissing] = useState(false);
   const [company,          setCompany]          = useState<CompanyInfo | null>(null);
   const [serverContext,    setServerContext]    = useState<Record<string, string>>({});
 
@@ -32,8 +35,9 @@ export function MarkCandidateModal({ candidate, targetStatus, onClose, onConfirm
   // "rejected" always sends candidate_rejected. No manual override.
   const defaultSlug = isSelect ? "candidate_selected" : "candidate_rejected";
 
-  // Fetch templates and company info in parallel on open
-  useEffect(() => {
+  // Fetch templates and company info in parallel on open (and again when the missing template has been added in another tab)
+  const loadTemplates = useCallback(() => {
+    setApiError("");
     Promise.all([
       clientApi.get<{ data: { results: Record<string, EmailTemplate[]> } }>(API.settings.emailTemplates),
       clientApi.get<{ data: CompanyInfo }>(API.settings.company),
@@ -43,6 +47,7 @@ export function MarkCandidateModal({ candidate, targetStatus, onClose, onConfirm
         const all = Object.values(grouped).flat().filter(template => template.is_active);
         const found = all.find(template => template.name === defaultSlug) ?? null;
         setSelectedTemplate(found);
+        setTemplateMissing(!found);
         if (!found) {
           setApiError(t("No active \"{slug}\" email template found. Create one in Settings → Email Templates first.", { slug: defaultSlug }));
         }
@@ -52,6 +57,8 @@ export function MarkCandidateModal({ candidate, targetStatus, onClose, onConfirm
       .catch(() => setApiError(t("Could not load templates or company info.")))
       .finally(() => setLoadingTemplates(false));
   }, [defaultSlug, t]);
+  useEffect(() => { loadTemplates(); }, [loadTemplates]);
+  useMasterDataRefresh("emailTemplate", loadTemplates);
 
   // Resolve every real variable the backend knows for this candidate — the
   // source of truth, so any template variable matching a real field
@@ -181,7 +188,7 @@ export function MarkCandidateModal({ candidate, targetStatus, onClose, onConfirm
             <i className="ti ti-lock" style={{ color: "var(--on-variant)", fontSize: 14 }} />
             {selectedTemplate.display_name}
           </div>
-        ) : null}
+        ) : isTemplateMissing ? <AddMasterLink kind="emailTemplate" /> : null}
       </div>
 
       {/* Remarks */}

@@ -1,4 +1,5 @@
 import Modal from "@/components/Modal";
+import MasterDataHint, { type MasterListState } from "@/components/masterData/MasterDataHint";
 import { useT } from "@/hooks/useI18n";
 import type { Assessment, AssignEmployee, EmailTemplateOption } from "../_types";
 
@@ -13,6 +14,8 @@ interface AssignAssessmentModalProps {
   assignTemplate: string;
   setAssignTemplate: (v: string) => void;
   emailTemplateOptions: EmailTemplateOption[] | null | undefined;
+  emailTemplateList: MasterListState;
+  employeeList: MasterListState;
   assignCandidates: AssignEmployee[];
   filteredCandidates: AssignEmployee[];
   assigning: boolean;
@@ -24,7 +27,7 @@ interface AssignAssessmentModalProps {
 export default function AssignAssessmentModal({
   assignFor, onClose, assignCids, toggleAssignCid, toggleSelectAll,
   assignSearch, setAssignSearch, assignTemplate, setAssignTemplate,
-  emailTemplateOptions, assignCandidates, filteredCandidates,
+  emailTemplateOptions, emailTemplateList, employeeList, assignCandidates, filteredCandidates,
   assigning, assignErr, assignOk, doAssign,
 }: AssignAssessmentModalProps) {
   const t = useT();
@@ -63,6 +66,7 @@ export default function AssignAssessmentModal({
                 ))
               )}
             </select>
+            <MasterDataHint kind="emailTemplate" count={emailTemplateOptions?.length ?? 0} list={emailTemplateList} />
           </div>
 
           {/* Search */}
@@ -98,7 +102,8 @@ export default function AssignAssessmentModal({
           <div style={{ maxHeight: 260, overflowY: "auto", border: "1px solid var(--outline-v)", borderRadius: 8 }}>
             {filteredCandidates.length === 0 && (
               <div style={{ padding: "20px", textAlign: "center", color: "var(--on-variant)", fontSize: 13 }}>
-                {assignCandidates.length === 0 ? <><i className="ti ti-loader-2 spin mr-6" />{t("Loading…")}</> : t("No employees match.")}
+                {employeeList.loading ? <><i className="ti ti-loader-2 spin mr-6" />{t("Loading…")}</> : assignCandidates.length > 0 && t("No employees match.")}
+                <MasterDataHint kind="employee" count={assignCandidates.length} list={employeeList} />
               </div>
             )}
             {filteredCandidates.map((e, idx) => {

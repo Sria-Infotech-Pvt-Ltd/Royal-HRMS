@@ -1,7 +1,7 @@
-"""POST /employees/bulk-move-org-unit/ — HR moves several employees to seats in another org unit in one go.
+"""POST /employees/bulk-move-org-unit/ — HR gives several employees WITHOUT a position a seat in an org unit in one go.
 
-An employee's org unit is not stored on them: it follows the position they hold. Moving someone to another unit therefore means giving
-them a vacant position in that unit. `assign_position` ends their old placement, so the old seat shows as vacant from the effective date.
+An employee's org unit is not stored on them: it follows the position they hold. Somebody who already has a position is skipped: their
+position changes only through an approved position change request (services_position_change.py).
 Each move is checked and saved on its own: one that cannot be done is skipped with a reason and the rest still go through.
 """
 from __future__ import annotations
@@ -18,6 +18,7 @@ from rest_framework.views import APIView
 from apps.accounts.models import AuditLog, Placement, Position
 from apps.accounts.services_access_guards import assignment_refusal
 from apps.accounts.services_placement import assign_position, current_placement, occupied_seat_refusal
+from apps.accounts.services_position_guard import direct_change_refusal
 from apps.accounts.views.shared import _employee_out_of_branch_scope, _get_employee
 from core.permissions import has_perm as _has_perm
 from core.responses import error, get_client_ip, success
@@ -94,6 +95,9 @@ class EmployeeBulkMoveOrgUnitView(APIView):
         refusal = assignment_refusal(request.user, employee, position)
         if refusal:
             return skip(refusal.message)
+        change_refusal = direct_change_refusal(employee, position)
+        if change_refusal:
+            return skip(change_refusal)
 
         old_unit, old_title = _current_seat(employee)
         try:

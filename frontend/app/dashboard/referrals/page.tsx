@@ -51,14 +51,14 @@ export default function ReferralsPage() {
   // read-only label, and the backend never even accepts a submitted branch
   // from a non-admin referrer (see ReferralSubmitSerializer). Gating this
   // fetch on isAdmin avoids a 403 for every other role.
-  const { data: branchData } =
+  const branchList =
     useFetch<{ results: Branch[] }>(isAdmin ? `${API.branches.list}?status=active&page_size=100` : null);
   const { data: rulesData, loading: rulesLoading } =
     useFetch<{ results: ReferralRule[] }>(API.referralRules.list);
 
   const myReferrals  = myData?.results  ?? [];
   const allReferrals = allData?.results ?? [];
-  const branches     = branchData?.results ?? [];
+  const branches     = branchList.data?.results ?? [];
   const rules        = [...(rulesData?.results ?? [])].sort((a, b) => a.order - b.order).filter(r => r.is_active);
 
   // Prefer backend stats from the /all/ endpoint (includes org-wide totals).
@@ -216,6 +216,7 @@ export default function ReferralsPage() {
           isAdmin={isAdmin}
           myBranch={myBranch}
           branches={branches}
+          branchList={branchList}
           onSubmit={handleSubmit}
           onClose={() => setShowModal(false)}
         />

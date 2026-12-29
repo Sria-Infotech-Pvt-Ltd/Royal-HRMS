@@ -25,6 +25,8 @@ export const MODULE_ROUTES: Record<NotificationModule, string> = {
   timesheet:      "/dashboard/ess?tab=timesheet",
   // The employee's own appraisal (goals assigned, returned for correction, outcome published).
   performance:    "/dashboard/ess?tab=appraisals",
+  // The employee's own position change; a notice to the manager or HR opens the request itself (see positionChangeRoute below).
+  position_change: "/dashboard/ess?tab=employment",
 };
 
 /** Payroll attendance sign-off (Approvals > Attendance Approval). */
@@ -72,6 +74,13 @@ function timesheetRoute({ notification_type: type, reference_id: reference }: Pi
   return week ? `/dashboard/ess?tab=timesheet&week=${week}` : MODULE_ROUTES.timesheet;
 }
 
+/** Position change notices: the manager and HR open the request on its page, the employee their own employment details. */
+function positionChangeRoute({ notification_type: type, reference_id: reference }: Pick<Notification, "reference_id"> & Partial<Pick<Notification, "notification_type">>): string {
+  if (type !== "position_change_request") return MODULE_ROUTES.position_change;
+  const requestId = (reference ?? "").trim();
+  return requestId ? `/dashboard/position-changes?request=${encodeURIComponent(requestId)}` : "/dashboard/position-changes";
+}
+
 /** The page a notification should open. Joining-day notices link to the employee (or to your own profile when it is you);
     every other module keeps its fixed page, and an unknown module falls back to the dashboard. */
 // Matches the reference of the "Birthday Today" notification (backend apps/hrms/tasks.py send_birthday_wishes).
@@ -79,6 +88,7 @@ const BIRTHDAY_PROMPT_REFERENCE = "birthday:";
 
 export function notificationRoute(notification: Pick<Notification, "module" | "reference_id"> & Partial<Pick<Notification, "notification_type" | "is_for_approver">>): string {
   if (notification.module === "timesheet") return timesheetRoute(notification);
+  if (notification.module === "position_change") return positionChangeRoute(notification);
   if (notification.module === "payroll") {
     const reference = notification.reference_id ?? "";
     if (reference.startsWith(COMMITTEE_DECISION_REFERENCE)) return PAYROLL_RUNS_ROUTE;

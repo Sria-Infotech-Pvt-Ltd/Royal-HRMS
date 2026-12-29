@@ -2,6 +2,7 @@
 
 import type { ApprovalEmail } from "@/hooks/useApprovalEmail";
 import { useT } from "@/hooks/useI18n";
+import MasterDataHint from "@/components/masterData/MasterDataHint";
 
 interface Props {
   email:          ApprovalEmail;
@@ -39,6 +40,7 @@ export function ApprovalEmailSection({ email, employeeName, employeeEmail }: Pro
             ))}
           </select>
         )}
+        <MasterDataHint kind="emailTemplate" count={email.groups.length} list={email.templateList} />
       </div>
 
       {manualKeys.length > 0 && (

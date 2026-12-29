@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { act, cleanup, renderHook, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { announceMasterDataCreated } from "@/lib/masterDataEvents";
 import { REQUESTS_UPDATED_EVENT, useFetch } from "./useFetch";
 
 const get = vi.fn();
@@ -120,5 +121,33 @@ describe("useFetch: refreshOnReturn keeps a list current while the page stays op
     await loaded();
     await act(async () => { window.dispatchEvent(new Event("focus")); window.dispatchEvent(new CustomEvent(REQUESTS_UPDATED_EVENT)); });
     expect(get).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("useFetch: a list that got a new master record", () => {
+  it("refetchQuietly keeps what is on screen until the new answer is there, and a failure changes nothing", async () => {
+    const view = renderHook(() => useFetch<string[]>("/branches/"));
+    await act(async () => { respond(0, ["Hyderabad"]); });
+    act(() => { view.result.current.refetchQuietly(); });
+    expect(view.result.current.loading).toBe(false);
+    expect(view.result.current.data).toEqual(["Hyderabad"]);
+    await act(async () => { respond(1, ["Hyderabad", "Pune"]); });
+    expect(view.result.current.data).toEqual(["Hyderabad", "Pune"]);
+
+    act(() => { view.result.current.refetchQuietly(); });
+    await act(async () => { pending[2].reject(new Error("offline")); });
+    expect(view.result.current.data).toEqual(["Hyderabad", "Pune"]);
+    expect(view.result.current.error).toBeNull();
+  });
+
+  it("does not hand out a kept list from before the record was added", async () => {
+    const first = renderHook(() => useFetch<string[]>("/branches/kept/", { cache: true }));
+    await act(async () => { respond(0, []); });
+    first.unmount();
+    renderHook(() => useFetch<string[]>("/branches/kept/", { cache: true })).unmount();
+    expect(get).toHaveBeenCalledTimes(1);
+    announceMasterDataCreated("branch");
+    renderHook(() => useFetch<string[]>("/branches/kept/", { cache: true }));
+    expect(get).toHaveBeenCalledTimes(2);
   });
 });

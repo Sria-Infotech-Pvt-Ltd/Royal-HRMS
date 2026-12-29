@@ -20,7 +20,7 @@ from django.utils import timezone
 from rest_framework.test import APIClient
 from rest_framework_simplejwt.token_blacklist.models import BlacklistedToken
 
-from apps.accounts.factories import make_role, make_user
+from apps.accounts.factories import make_role, make_user, move_to_position
 from apps.accounts.models import OrgUnit, Permission, Placement, Position, PositionPermission, User
 from apps.accounts.models_permission_template import PermissionTemplate
 from core.permissions import effective_permission_codenames
@@ -187,23 +187,29 @@ class HrManagerPositionTests(TestCase):
         self.assertEqual(self._assign(self.hr_employee, self.hr_position, start=self.today + timedelta(days=3)).status_code, 200)
         self.assertFalse(self._holds_hr_access(self.hr_employee))
 
-    def test_ending_an_assignment_removes_the_access_immediately(self):
+    def test_an_active_employees_assignment_cannot_be_ended_but_a_leavers_can_and_removes_the_access(self):
         employee = self._hr_manager()
         self.assertTrue(self._holds_hr_access(employee))
-        ended = self.admin_client.post(f'/api/org-structure/positions/{self.hr_position.pk}/placements/end/', {'effective_to': (self.today - timedelta(days=1)).isoformat()}, format='json')
+        url, body = f'/api/org-structure/positions/{self.hr_position.pk}/placements/end/', {'effective_to': (self.today - timedelta(days=1)).isoformat()}
+        self.assertEqual(self.admin_client.post(url, body, format='json').status_code, 409)
+        self.assertTrue(self._holds_hr_access(employee))
+        User.objects.filter(pk=employee.pk).update(is_active=False)
+        ended = self.admin_client.post(url, body, format='json')
         self.assertEqual(ended.status_code, 200, ended.json())
+        User.objects.filter(pk=employee.pk).update(is_active=True)
         self.assertFalse(self._holds_hr_access(employee))
         self._assert_capabilities(employee, set())
 
-    def test_reassigning_the_seat_moves_the_access_to_the_new_holder(self):
+    def test_the_seat_and_its_access_are_never_taken_from_its_holder(self):
         first = self._hr_manager(self.hr_employee)
-        self.assertEqual(self._assign(self.other_employee, self.hr_position, start=self.today).status_code, 200)
-        self.assertFalse(self._holds_hr_access(first))
-        self.assertTrue(self._holds_hr_access(self.other_employee))
+        self.assertEqual(self._assign(self.other_employee, self.hr_position, start=self.today).status_code, 409)
+        self.assertTrue(self._holds_hr_access(first))
+        self.assertFalse(self._holds_hr_access(self.other_employee))
 
     def test_moving_the_employee_to_another_seat_replaces_their_access(self):
         employee = self._hr_manager()
-        self.assertEqual(self._assign(employee, self.plain_position, start=self.today).status_code, 200)
+        self.assertEqual(self._assign(employee, self.plain_position, start=self.today).status_code, 409)   # never directly
+        move_to_position(employee, self.plain_position, effective_from=self.today)
         self.assertFalse(self._holds_hr_access(employee))
         self.assertEqual(set(effective_permission_codenames(employee)) & set(HR_MANAGER_KEYS), set())
 
@@ -213,13 +219,10 @@ class HrManagerPositionTests(TestCase):
         self.assertFalse(self._holds_hr_access(employee))
 
     def test_changing_an_assignment_signs_the_affected_holders_out(self):
-        for user in (self.hr_employee, self.other_employee):
-            self.assertEqual(APIClient().post('/api/login/', {'email': user.email, 'password': 'TestPass123!'}, format='json').status_code, 200)
+        self.assertEqual(APIClient().post('/api/login/', {'email': self.hr_employee.email, 'password': 'TestPass123!'}, format='json').status_code, 200)
         self._set_permissions(self.hr_position, HR_MANAGER_KEYS)
         self.assertEqual(self._assign(self.hr_employee, self.hr_position, start=self.today - timedelta(days=5)).status_code, 200)
         self.assertTrue(BlacklistedToken.objects.filter(token__user=self.hr_employee).exists(), 'the new holder picks up the new access')
-        self.assertEqual(self._assign(self.other_employee, self.hr_position, start=self.today).status_code, 200)
-        self.assertTrue(BlacklistedToken.objects.filter(token__user=self.other_employee).exists())
 
     # ── scope and everything else keeps working ───────────────────────────────
 

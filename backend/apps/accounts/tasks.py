@@ -19,6 +19,7 @@ logger = logging.getLogger(__name__)
 from apps.accounts.tasks_employee_import import (  # noqa: E402,F401
     purge_old_import_jobs, requeue_stale_import_invites, requeue_stale_import_jobs, run_employee_import_job, send_import_invite,
 )
+from apps.accounts.tasks_position_change import apply_due_position_changes  # noqa: E402,F401
 
 
 @shared_task(bind=True, max_retries=3, default_retry_delay=300)

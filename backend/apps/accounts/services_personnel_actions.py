@@ -246,6 +246,16 @@ def _require_vacant_seat(employee: User, position_id: str, as_of) -> None:
         raise ActionRequestError(refusal)
 
 
+def _require_no_position_change(employee: User, position_id: str) -> None:
+    """A held position changes only through a position change request, so an action may at most give somebody their first one.
+    Checked again on approval: an action raised before this rule must stay pending, to be rejected, instead of failing half-way."""
+    from .services_position_guard import direct_change_refusal
+
+    refusal = direct_change_refusal(employee, Position.objects.filter(pk=position_id).first())
+    if refusal:
+        raise ActionRequestError(refusal, 409)
+
+
 def raise_request(raiser: User, employee: User, data: dict) -> PAR:
     action_type = str(data.get('action_type') or '').strip()
     if action_type not in dict(PAR.TYPE_CHOICES):
@@ -265,6 +275,7 @@ def raise_request(raiser: User, employee: User, data: dict) -> PAR:
         _require_vacant_seat(employee, payload['position'], effective_from)
     if payload.get('position'):
         _check_position_authority(raiser, employee, payload['position'])
+        _require_no_position_change(employee, payload['position'])
     if PAR.objects.filter(employee=employee, action_type=action_type, status=PAR.STATUS_PENDING).exists():
         raise ActionRequestError(
             f'There is already a pending {dict(PAR.TYPE_CHOICES)[action_type].lower()} for this employee awaiting approval.', 409,
@@ -298,6 +309,8 @@ def decide(req_id, user: User, decision: str, note: str = '') -> PAR:
         raise ActionRequestError('Add a reason for rejecting this request.')
     if decision == 'approve' and step['key'] == STEP_HR and req.payload.get('position'):
         _check_position_authority(user, req.employee, req.payload['position'])  # the HR approver is the one who applies it
+    if decision == 'approve' and req.payload.get('position'):
+        _require_no_position_change(req.employee, req.payload['position'])
 
     step.update(
         status='approved' if decision == 'approve' else 'rejected',

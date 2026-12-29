@@ -28,6 +28,7 @@ describe("AssignHolderModal", () => {
       <AssignHolderModal
         position={position}
         employees={[{ id: "10000002", uuid: "3ba8599b-ff6f-4372-aad1-acc6ab8f0dd3", full_name: "Asha Rao", employee_id: "10000002" }]}
+        employeeList={{ refetch: vi.fn() }}
         onClose={() => {}} onAssigned={onAssigned}
       />,
     );
@@ -37,5 +38,11 @@ describe("AssignHolderModal", () => {
     fireEvent.click(submit);
     await vi.waitFor(() => expect(onAssigned).toHaveBeenCalled());
     expect(post).toHaveBeenCalledWith(expect.any(String), expect.objectContaining({ employee: "3ba8599b-ff6f-4372-aad1-acc6ab8f0dd3" }));
+  });
+
+  it("says that it only gives a first position and where a change is requested", () => {
+    const position = { id: "pos-1", title: "Analyst", org_unit_name: "Unit", holder: null } as unknown as Position;   // only these fields are read
+    render(<AssignHolderModal position={position} employees={[]} employeeList={{ refetch: vi.fn() }} onClose={() => {}} onAssigned={() => {}} />);
+    expect(screen.getByText(/Only employees without a position are listed\..*Change position on the employee's record, with HR approval\./)).toBeTruthy();
   });
 });

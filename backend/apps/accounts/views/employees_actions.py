@@ -236,6 +236,23 @@ class EmployeePromotionHistoryView(APIView):
         return success('Promotion history retrieved.', data=data)
 
 
+def _applied_position_changes(employee) -> list[dict]:
+    """Approved position changes that took effect. Promotions are left out: each one also has a PromotionRecord, listed below."""
+    from apps.accounts.models import PositionChangeRequest
+
+    changes = PositionChangeRequest.objects.filter(
+        employee=employee, status=PositionChangeRequest.STATUS_APPROVED, applied_at__isnull=False,
+    ).exclude(change_type=PositionChangeRequest.TYPE_PROMOTION)
+    return [{
+        'action_type':     change.get_change_type_display(),
+        'reason_display':  f'{change.previous_position_title or "—"} → {change.new_position_title}',
+        'position_title':  change.new_position_title,
+        'org_unit_name':   change.new_department,
+        'status_display':  '',
+        'effective_from':  str(change.effective_date),
+    } for change in changes]
+
+
 class EmployeeActionHistoryView(APIView):
     """GET /employees/<employee_id>/action-history/ — a real, unified
     lifecycle timeline for the Employee Drawer's "Action History" section:
@@ -292,20 +309,19 @@ class EmployeeActionHistoryView(APIView):
                 'effective_from':  str(hire_action.effective_from),
             })
         elif employee.date_of_joining:
-            current_placement = employee.placements.filter(effective_to__isnull=True).select_related(
-                'position', 'position__org_unit',
-            ).first()
+            first_placement = employee.placements.select_related('position', 'position__org_unit').order_by('effective_from').first()
             rows.append({
                 'action_type':     'Hire',
                 'reason_display':  '',
-                'position_title':  current_placement.position.title if current_placement else employee.designation,
-                'org_unit_name':   current_placement.position.org_unit.name if current_placement else employee.department,
+                'position_title':  first_placement.position.title if first_placement else employee.designation,
+                'org_unit_name':   first_placement.position.org_unit.name if first_placement else employee.department,
                 'status_display':  self._current_status_display(employee),
                 'effective_from':  str(employee.date_of_joining),
             })
 
+        moves = _applied_position_changes(employee)
         for promo in PromotionRecord.objects.filter(employee=employee).order_by('effective_date'):
-            rows.append({
+            moves.append({
                 'action_type':     'Promotion',
                 'reason_display':  f'{promo.previous_designation} → {promo.new_designation}',
                 'position_title':  promo.new_designation,
@@ -313,6 +329,7 @@ class EmployeeActionHistoryView(APIView):
                 'status_display':  '',
                 'effective_from':  str(promo.effective_date),
             })
+        rows += sorted(moves, key=lambda move: move['effective_from'])
 
         for i, row in enumerate(rows):
             row['is_current'] = (i == len(rows) - 1)

@@ -848,7 +848,7 @@ export default function HireWizardClient({ hireActionId, onClose, onHired }: { h
         <button onClick={onClose} className="btn btn-ghost">{t("Close")}</button>
       )}
     >
-      <div className="wiz hire-wiz">
+      <div className="wiz hire-wiz wiz-sections">
         <HireWizardSidebar steps={STEPS} currentStep={tab} highestSaved={highestSaved} progressPct={progressPct}
           onStepClick={goToStep} missingByStep={missingByStep} />
 
@@ -891,6 +891,7 @@ export default function HireWizardClient({ hireActionId, onClose, onHired }: { h
             <div className="mstep on">
               <EmployeePhotoUpload hireActionId={hireActionId} photoUrl={photoUrl} onPhotoChange={setPhotoUrl} />
 
+              <div className="divider" />
               <div className="hw-section">{t("Identity")}</div>
               <div className="grid grid-cols-3 gap-3 mb-3">
                 <div>
@@ -944,6 +945,7 @@ export default function HireWizardClient({ hireActionId, onClose, onHired }: { h
                 </div>
               </div>
 
+              <div className="divider" />
               <div className="hw-section">{t("Basic details")}</div>
               <div className="grid grid-cols-3 gap-3 mb-3">
                 <div {...fieldProps("date_of_birth")}>
@@ -1011,6 +1013,7 @@ export default function HireWizardClient({ hireActionId, onClose, onHired }: { h
                 </div>
               </div>
 
+              <div className="divider" />
               <div className="hw-section">{t("Statutory declarations")}</div>
               <div className="grid grid-cols-2 gap-3 mb-5">
                 <div>
@@ -1035,6 +1038,7 @@ export default function HireWizardClient({ hireActionId, onClose, onHired }: { h
                 </div>
               </div>
 
+              <div className="divider" />
               <div className="hw-section">{t("Voluntary self-declaration")}</div>
               <p className="text-[11.5px] mb-2" style={{ color: "var(--on-variant)" }}>
                 {t("Not required of a private employer. Collect only where a government, PSU or aided establishment must report it, or a state incentive scheme requires it. Self-declared, and hidden from reporting managers.")}
@@ -1053,6 +1057,7 @@ export default function HireWizardClient({ hireActionId, onClose, onHired }: { h
                 </div>
               </div>
 
+              <div className="divider" />
               <div className="hw-section">{t("Contact")}</div>
               <div className="grid grid-cols-3 gap-3 mb-5">
                 <div {...fieldProps("email")}>
@@ -1074,6 +1079,7 @@ export default function HireWizardClient({ hireActionId, onClose, onHired }: { h
                 </div>
               </div>
 
+              <div className="divider" />
               <AddressFields
                 form={form}
                 extras={addressExtras}
@@ -1102,6 +1108,7 @@ export default function HireWizardClient({ hireActionId, onClose, onHired }: { h
                 onCustomFileUpload={() => {}} onCustomFileDelete={() => {}}
               />
 
+              <div className="divider" />
               <EmergencyContactsList
                 entries={emergencyContacts}
                 onAdd={addEmergencyContact}
@@ -1172,6 +1179,7 @@ export default function HireWizardClient({ hireActionId, onClose, onHired }: { h
                 error={null}
               />
               </div>
+              <div className="divider" />
               <ExperienceList
                 totalExperienceYears={null} entries={experienceEntries} fieldConfig={eduExpFieldConfig.experience}
                 onAdd={() => setExperienceEntries(p => [...p, { id: nextTempId(), employer_name: "", designation: "", employment_type: "full_time", start_date: "", end_date: "", is_current: false, responsibilities: "", reason_for_leaving: "" }])}

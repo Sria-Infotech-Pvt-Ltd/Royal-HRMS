@@ -1,9 +1,10 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import clientApi from "@/lib/clientApi";
 import { API } from "@/lib/api/endpoints";
 import { useCurrentUser } from "@/hooks/useCurrentUser";
+import { useMasterList } from "@/hooks/useMasterList";
+import type { MasterListState } from "@/components/masterData/MasterDataHint";
 import { getEffectiveBranch, isUnrestrictedUser } from "@/lib/auth";
 import { NAME_RE, POSITION_RE, sanitizeName, sanitizePosition, todayDateString } from "@/lib/candidateValidation";
 import { Branch, Candidate, InterviewMode, MODE_LABELS, RECRUITMENT_API } from "./_data";
@@ -15,6 +16,7 @@ import { useT } from "@/hooks/useI18n";
 interface Props {
   candidate: Candidate;
   branches:  Branch[];
+  branchList: MasterListState;
   onClose:   () => void;
   onSaved:   (updated: Candidate) => void;
 }
@@ -24,7 +26,7 @@ interface PickerEmployee { uuid: string; id: string; full_name: string }
 const MODE_OPTIONS: InterviewMode[] = ["in_person", "video_call", "phone"];
 const todayStr = todayDateString();
 
-export function EditCandidateModal({ candidate, branches, onClose, onSaved }: Props) {
+export function EditCandidateModal({ candidate, branches, branchList, onClose, onSaved }: Props) {
   const t = useT();
   const user            = useCurrentUser();
   const unrestricted    = isUnrestrictedUser(user);
@@ -49,19 +51,13 @@ export function EditCandidateModal({ candidate, branches, onClose, onSaved }: Pr
   const [interviewMode,  setInterviewMode]  = useState<InterviewMode>(candidate.interview_mode ?? "in_person");
   const [meetingLink,    setMeetingLink]    = useState<string>(candidate.meeting_link ?? "");
   const [interviewer,    setInterviewer]    = useState<string>(candidate.interviewer ?? "");
-  const [employees,      setEmployees]      = useState<PickerEmployee[]>([]);
   const [saving,         setSaving]         = useState(false);
   const [error,          setError]          = useState("");
 
   // Employees for the Interviewer picker — the candidate serializer's
   // `interviewer` field is a straight FK, so it needs the real user uuid,
   // not the human-readable employee_id code `_employee_dict` puts under `id`.
-  useEffect(() => {
-    clientApi
-      .get<{ data: { results: PickerEmployee[] } }>(API.employees.list, { params: { page_size: 200 } })
-      .then(r => setEmployees(r.data?.data?.results ?? []))
-      .catch(() => {/* non-blocking — user can still save without an interviewer */});
-  }, []);
+  const { rows: employees, list: employeeList } = useMasterList<PickerEmployee>(`${API.employees.list}?page_size=200`);
 
   async function handleSave() {
     const trimmedName = name.trim();
@@ -177,6 +173,7 @@ export function EditCandidateModal({ candidate, branches, onClose, onSaved }: Pr
                 value={branch} onChange={setBranch}
                 placeholder={t("Select Company Code")}
                 options={branches.map(b => ({ value: String(b.id), label: `${b.branch_name} (${b.branch_code})` }))}
+                master={{ kind: "branch", list: branchList }}
                 inputClassName="field-input"
               />
             ) : (
@@ -230,6 +227,7 @@ export function EditCandidateModal({ candidate, branches, onClose, onSaved }: Pr
               value={interviewer} onChange={setInterviewer}
               placeholder={t("— Select interviewer —")}
               options={employees.map(e => ({ value: e.uuid, label: `${e.full_name} (${e.id})` }))}
+              master={{ kind: "employee", list: employeeList }}
               inputClassName="field-input"
             />
           </div>

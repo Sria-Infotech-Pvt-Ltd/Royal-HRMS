@@ -179,18 +179,22 @@ class EveryAssignmentCallSiteIsGuardedTests(TestCase):
 
     GUARDS = {'assignment_refusal', 'placement_refusal', '_check_position_authority'}
     EXEMPT = {
-        ('accounts/services_actions.py', 'reverse_employment_action'): 'restores the seat the person already held before the action',
+        ('accounts/services_position_change_apply.py', 'apply_change'): (
+            'applies an APPROVED position change: services_position_change approve() checked the approver with assignment_refusal, and '
+            'enforce_assignment() re-reads the approved request'),
+        ('accounts/services_actions.py', 'reverse_employment_action'): 'restores the seat the person already held before the action, and only when it is still theirs (_require_reversible_placement)',
         ('accounts/services_employee_import_commit.py', '_create_one'): (
             'the seat was already checked when the row was accepted: services_employee_import_seats allocate() refuses any seat the '
             'importer may not assign (assignment_refusal) and any full-access seat, and only returns an Allocation for a seat that passed'),
     }
     SKIPPED_PARTS = {'migrations', 'management', 'tests'}
+    TEST_SUPPORT = {'accounts/factories.py', 'accounts/position_change_test_support.py'}  # build test data, reachable from no request
 
     def _functions_calling(self, name: str):
         apps_dir = Path(__file__).resolve().parents[1]
         for path in apps_dir.rglob('*.py'):
             relative = path.relative_to(apps_dir).as_posix()
-            if self.SKIPPED_PARTS & set(path.parts) or path.name.startswith('tests') or relative == 'accounts/services_placement.py':
+            if self.SKIPPED_PARTS & set(path.parts) or path.name.startswith('tests') or relative in {'accounts/services_placement.py', *self.TEST_SUPPORT}:
                 continue
             for node in ast.walk(ast.parse(path.read_text(encoding='utf-8'))):
                 if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):

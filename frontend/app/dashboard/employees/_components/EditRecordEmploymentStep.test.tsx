@@ -59,6 +59,17 @@ function mount(initial: EmploymentDraft) {
 const branchSelect = () => screen.getByText("Company Code").closest(".f")!.querySelector("select") as HTMLSelectElement;
 const optionLabels = () => Array.from(branchSelect().options).map(option => option.textContent);
 
+describe("EditRecordEmploymentStep > Position", () => {
+  it("shows the position without any way to edit it, and says how it changes", () => {
+    mockNetwork("ok");
+    mount(draftOf());
+    const position = screen.getByLabelText<HTMLInputElement>("Position");
+    expect(position.value).toBe("Engineer");
+    expect(position.readOnly).toBe(true);
+    expect(screen.getByText(/goes through Change position on the employee's record, with HR approval/)).toBeTruthy();
+  });
+});
+
 describe("EditRecordEmploymentStep > Company Code", () => {
   it("lists the active branches with their codes, asking the API for active ones only", async () => {
     mockNetwork("ok");

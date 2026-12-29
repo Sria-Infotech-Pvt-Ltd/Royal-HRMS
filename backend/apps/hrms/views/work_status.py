@@ -21,6 +21,7 @@ from apps.hrms.services_work_status import (
     is_current,
     last_synced_at,
 )
+from apps.hrms.services_work_tasks import MAX_SEARCH_LENGTH, TASK_VIEWS, employee_tasks, task_counts, work_task_dict
 
 
 def _can_view_work_status(viewer: User, employee: User) -> bool:
@@ -54,6 +55,21 @@ def _work_status_response(request, employee: User, *, sync_pending: bool = False
     })
 
 
+def _work_tasks_response(request, employee: User):
+    view = request.query_params.get('view', 'open')
+    search = request.query_params.get('search', '').strip()
+    if view not in TASK_VIEWS:
+        return error(f'view must be one of: {", ".join(TASK_VIEWS)}.')
+    if len(search) > MAX_SEARCH_LENGTH:
+        return error(f'The search can have at most {MAX_SEARCH_LENGTH} characters.')
+    today = timezone.localdate()
+    page, paginator = paginate(employee_tasks(employee.employee_id, today, view=view, search=search), request, default_page_size=20)
+    return success('Tasks retrieved.', {
+        **paginated_data(paginator, page, [work_task_dict(task, today) for task in page]),
+        'counts': task_counts(employee.employee_id, today),
+    })
+
+
 class MyWorkStatusView(APIView):
     """GET /api/work-status/me/ — the signed-in employee's own current projects and history."""
     permission_classes = [IsAuthenticated, HasCompletedOnboarding]
@@ -77,6 +93,27 @@ class EmployeeWorkStatusView(APIView):
         if employee is None or not _can_view_work_status(request.user, employee):
             return error('No employee found with that employee_id.', http_status=404)
         return _work_status_response(request, employee)
+
+
+class MyWorkTasksView(APIView):
+    """GET /api/work-status/me/tasks/?view=open|overdue|completed|all&search=&page= — the signed-in employee's own tasks."""
+    permission_classes = [IsAuthenticated, HasCompletedOnboarding]
+
+    def get(self, request):
+        if not request.user.employee_id:
+            return error('Your account has no employee ID.', http_status=404)
+        return _work_tasks_response(request, request.user)
+
+
+class EmployeeWorkTasksView(APIView):
+    """GET /api/work-status/<employee_id>/tasks/ — the same list for whoever may open this employee's Work Status."""
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request, employee_id):
+        employee = User.objects.filter(employee_id=employee_id).first()
+        if employee is None or not _can_view_work_status(request.user, employee):
+            return error('No employee found with that employee_id.', http_status=404)
+        return _work_tasks_response(request, employee)
 
 
 class ProjectSyncStatusView(APIView):

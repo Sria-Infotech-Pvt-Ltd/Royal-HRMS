@@ -2,8 +2,8 @@
 
 import { useEffect, useState } from "react";
 import { API } from "@/lib/api/endpoints";
-import clientApi from "@/lib/clientApi";
 import { useCurrentUser } from "@/hooks/useCurrentUser";
+import { useMasterList } from "@/hooks/useMasterList";
 import { useOrgUnitsAndPositions } from "@/hooks/useOrgUnitsAndPositions";
 import { getEffectiveBranch, isUnrestrictedUser } from "@/lib/auth";
 import {
@@ -40,11 +40,14 @@ export function AddCandidateModal({ onClose, onSaved }: Props) {
     branch: "", interview_date: "", interview_time: "",
     interview_mode: "in_person", meeting_link: "", interviewer: "", notes: "",
   });
-  const [branches,  setBranches]  = useState<Branch[]>([]);
-  const [employees, setEmployees] = useState<PickerEmployee[]>([]);
   const [saving,    setSaving]    = useState(false);
   const [error,     setError]     = useState("");
-  const { positions } = useOrgUnitsAndPositions();
+  const { positions, positionList } = useOrgUnitsAndPositions();
+  const { rows: branches, list: branchList } = useMasterList<Branch>(`${API.branches.list}?status=active&page_size=100`);
+  // Employees for the Interviewer picker — the candidate serializer's
+  // `interviewer` field is a straight FK, so it needs the real user uuid,
+  // not the human-readable employee_id code `_employee_dict` puts under `id`.
+  const { rows: employees, list: employeeList } = useMasterList<PickerEmployee>(`${API.employees.list}?page_size=200`);
 
   // Dropdown options for Position Applied: every active position's title,
   // deduped (several seats can share a title) and narrowed to the selected
@@ -57,26 +60,6 @@ export function AddCandidateModal({ onClose, onSaved }: Props) {
       .filter(p => p.is_active && (selectedBranchId == null || p.branch === null || p.branch === selectedBranchId))
       .map(p => p.title),
   )).sort((a, b) => a.localeCompare(b));
-
-  // Fetch active branches for the dropdown using branch app URL
-  useEffect(() => {
-    clientApi
-      .get<{ data: { results: Branch[] } }>(API.branches.list, {
-        params: { status: "active", page_size: 100 },
-      })
-      .then(r => setBranches(r.data?.data?.results ?? []))
-      .catch(() => {/* non-blocking — user can still submit without branch */});
-  }, []);
-
-  // Employees for the Interviewer picker — the candidate serializer's
-  // `interviewer` field is a straight FK, so it needs the real user uuid,
-  // not the human-readable employee_id code `_employee_dict` puts under `id`.
-  useEffect(() => {
-    clientApi
-      .get<{ data: { results: PickerEmployee[] } }>(API.employees.list, { params: { page_size: 200 } })
-      .then(r => setEmployees(r.data?.data?.results ?? []))
-      .catch(() => {/* non-blocking — user can still submit without an interviewer */});
-  }, []);
 
   // Branch-restricted users (everyone except system_admin) always add candidates
   // to their own branch — lock the field instead of offering every branch.
@@ -177,6 +160,7 @@ export function AddCandidateModal({ onClose, onSaved }: Props) {
                 onChange={v => set("position_applied", v)}
                 placeholder={t("— Select Position —")}
                 options={positionTitles.map(title => ({ value: title, label: title }))}
+                master={{ kind: "position", list: positionList }}
                 inputClassName="field-input"
               />
             </div>
@@ -195,6 +179,7 @@ export function AddCandidateModal({ onClose, onSaved }: Props) {
                 onChange={v => set("branch", v)}
                 placeholder={t("— Select Company Code —")}
                 options={branches.map(b => ({ value: String(b.id), label: `${b.branch_name} (${b.branch_code})` }))}
+                master={{ kind: "branch", list: branchList }}
                 inputClassName="field-input"
               />
             ) : (
@@ -236,6 +221,7 @@ export function AddCandidateModal({ onClose, onSaved }: Props) {
               value={form.interviewer} onChange={v => set("interviewer", v)}
               placeholder={t("— Select interviewer —")}
               options={employees.map(e => ({ value: e.uuid, label: `${e.full_name} (${e.id})` }))}
+              master={{ kind: "employee", list: employeeList }}
               inputClassName="field-input"
             />
           </div>

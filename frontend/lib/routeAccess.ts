@@ -26,6 +26,9 @@ export const ROUTE_PERMISSIONS: Record<string, RoutePermission> = {
   "/dashboard/email-logs": "email_logs.view",
   "/dashboard/employees": "employees.view",
   "/dashboard/org-chart": "org_chart.view",
+  // Reporting managers follow the requests they raised, HR approvers decide, HR Admin sees all of them and the settings. Which
+  // requests each of them gets is decided by the server (apps/accounts/services_position_change_access.py).
+  "/dashboard/position-changes": ["employees.view", "employees.approve", "settings.edit"],
   // Account administrators: both permissions, the same rule as Change Password and its APIs (views_password_management.py).
   "/dashboard/password-management": { all: ["employees.reset_password", "employees.edit"] },
   // The menu (and the branch list API) use branches.view; settings.view stays accepted so nobody loses access they had.

@@ -40,7 +40,65 @@
 .tbl-wrap .tr>div.whitespace-nowrap:not(.who){white-space:normal;overflow-wrap:anywhere}
 /* Nine columns with Employment Type after Department (aira-theme.css's .tbl-h/.tr grid has eight). Status keeps room for its
    longest pill ("Awaiting activation"). Narrower screens scroll the table sideways inside .tbl-wrap, never the page. */
-.tbl-h.grid-cols-emp,.tr.grid-cols-emp{grid-template-columns:1.9fr 1.3fr 1.25fr .9fr .9fr 1.3fr .85fr 1.15fr 46px;min-width:1080px}
+.tbl-h.grid-cols-emp,.tr.grid-cols-emp{grid-template-columns:var(--emp-cols,1.9fr 1.3fr 1.25fr .9fr .9fr 1.3fr .85fr 1.15fr 46px);min-width:var(--emp-min,1080px)}
+/* Chosen columns (lib/employeeDirectory.ts tableStyle sets both variables): with many of them the table scrolls sideways while
+   the employee's name and the row menu stay in view. The edge appears only once it has been scrolled. */
+.tr.grid-cols-emp{background:var(--surface)}
+.tr.grid-cols-emp:hover{background:var(--brand-tint)}
+.grid-cols-emp>.emp-who,.grid-cols-emp>.emp-actions{position:sticky;z-index:1;align-self:stretch;display:flex;align-items:center;background:inherit}
+.grid-cols-emp>.emp-who{left:0;margin-left:-28px;padding-left:28px}
+.grid-cols-emp>.emp-actions{right:0;margin-left:-12px;padding-left:12px}   /* covers the grid gap, so a passing column never touches it */
+/* The spinner that replaces the magnifier keeps its place inside the search box (spinning uses transform, so no translate). */
+.emp-fit .toolbar .search>i{position:absolute;left:12px;top:calc(50% - 8px);line-height:1;color:var(--faint)}
+.tbl-h.grid-cols-emp>.emp-who,.tbl-h.grid-cols-emp>.emp-actions{align-items:flex-start}
+.tbl-wrap[data-scrolled] .emp-who{box-shadow:1px 0 0 var(--line)}
+.dir-date{white-space:nowrap}
+.dir-text{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden}
+.dir-sort{display:inline-flex;align-items:center;gap:4px;padding:0;border:0;background:none;font:inherit;letter-spacing:inherit;text-align:left;color:inherit;cursor:pointer}
+.dir-sort i{font-size:12px;opacity:0}
+.dir-sort:hover i,.dir-sort:focus-visible i{opacity:.6}
+.dir-sort:hover,.dir-sort.is-on{color:var(--brand-ink)}
+.dir-sort.is-on i{opacity:1}
+/* Views, Add filter and Columns above the table, and the added filters as chips. */
+.dir-controls{display:flex;flex-wrap:wrap;gap:8px}
+.dir-view-current{max-width:180px;overflow:hidden;text-overflow:ellipsis}
+.dir-chips{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:0 14px 8px}
+.dir-chips .chip{display:inline-flex;align-items:center;gap:6px;max-width:100%;padding:5px 6px 5px 12px;font-size:12px;font-weight:500;white-space:normal}
+.dir-chips .chip button{padding:0;border:0;background:none;font:inherit;text-align:left;color:inherit;overflow-wrap:anywhere;cursor:pointer}
+.dir-chips .chip button:last-child{flex:none;display:grid;place-items:center;width:20px;height:20px;border-radius:50%}
+.dir-chips .chip button:last-child:hover{background:color-mix(in srgb,currentColor 16%,transparent)}
+.dir-chips .rvbtn{height:28px}
+.dir-note{padding:0 14px 8px;margin:0}
+.dir-views{position:fixed;z-index:1000;width:min(340px,calc(100vw - 24px));padding:6px;border:1px solid var(--line);border-radius:12px;background:var(--surface);box-shadow:0 16px 40px rgba(0,0,0,.18)}
+.dir-views ul{max-height:280px;margin:0;padding:0;overflow-y:auto;list-style:none}
+.dir-views li{display:flex;align-items:center;gap:2px;border-radius:8px}
+.dir-views li:hover{background:var(--sunken)}
+.dir-view-name{flex:1;min-width:0;display:flex;align-items:center;gap:8px;padding:8px 10px;border:0;background:none;font:inherit;font-size:13px;text-align:left;color:var(--ink);cursor:pointer}
+.dir-view-name i{flex:none;width:16px;color:var(--brand)}
+.dir-view-name span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.dir-view-name[aria-current=true]{font-weight:700}
+.dir-views-foot{display:flex;flex-direction:column;align-items:stretch;gap:8px;margin-top:6px;padding:10px 8px 6px;border-top:1px solid var(--line-soft)}
+.dir-views-foot .rvbtn{justify-content:center}
+.dir-views-foot .hint{margin:0}
+/* The column chooser: the fields on the left, the shown columns in order on the right. */
+.dir-chooser{display:grid;grid-template-columns:minmax(0,1fr) 290px;gap:14px;align-items:start}
+.dir-chooser-fields{display:flex;flex-direction:column;gap:11px;min-width:0}
+.dir-chosen{position:sticky;top:0;max-height:min(62vh,620px);margin:0;padding:8px;overflow-y:auto;list-style:none;border:1px solid var(--line);border-radius:12px;background:var(--surface-2)}
+.dir-chosen li{display:flex;align-items:center;gap:6px;padding:4px 4px 4px 6px;border-radius:8px;font-size:12.5px;color:var(--ink);cursor:grab}
+.dir-chosen li>span{flex:1;min-width:0;overflow-wrap:anywhere}
+.dir-chosen li>i{flex:none;color:var(--faint)}
+.dir-chosen li.is-fixed{padding:8px 8px 8px 6px;color:var(--muted);cursor:default}
+.dir-chosen li.is-dragged{background:var(--brand-tint)}
+.dir-chosen li:not(.is-fixed):hover{background:var(--sunken)}
+.dir-chosen .xbtn{padding:4px}
+.dir-chosen .xbtn:disabled{opacity:.3;cursor:default}
+/* The filter dialog. */
+.dir-filter{display:flex;flex-direction:column;gap:14px}
+.dir-between{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.dir-choices{display:flex;flex-direction:column;gap:8px;min-width:0;margin:0;padding:0;border:0}
+.dir-choices>div{max-height:240px;overflow-y:auto;padding:6px 10px;border:1px solid var(--line);border-radius:var(--r-field)}
+.dir-choices label{display:flex;align-items:center;gap:9px;padding:6px 0;font-size:13px;color:var(--ink-2);cursor:pointer}
+@media (max-width:760px){.dir-chooser{grid-template-columns:minmax(0,1fr)}.dir-chosen{position:static;order:-1;max-height:240px}}
 /* Organization > Changed Passwords: one bordered panel with seven columns, sized to its rows (the page scrolls,
    the table never does). Where the columns would not fit, each employee becomes a card with the column names as labels. Measured on the panel,
    not the window, because the navigation rail takes a varying part of the window. */
@@ -96,6 +154,7 @@
 @media (min-width:761px){
   .emp-fit{flex:1 1 auto;min-height:0;gap:8px}
   .emp-fit>.panel{flex:1 1 0;min-height:260px}
+  .emp-fit>.panel:has(.dir-chips){min-height:430px}   /* the chips take a line: keep a few rows in view */
   .emp-fit>.pagehead{align-items:center;flex-wrap:nowrap;gap:12px}
   .emp-fit>.pagehead h1{font-size:28px}
   .emp-fit>.pagehead .lede{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:78ch;margin-top:4px;font-size:11.5px;line-height:1.35}
@@ -131,13 +190,15 @@
 .skill-tags-list li.is-on,.skill-tags-list li:hover{background:var(--brand-tint);color:var(--brand-ink)}
 
 /* Employee directory on a phone: each row becomes a card (person on top, labelled details in two columns, the menu in the corner). */
-.emp-table-min{min-width:1140px}
+.emp-table-min{min-width:var(--emp-min,1140px)}
+.emp-fit .rows{min-width:0}
 @media (max-width:760px){
   .emp-table-min,.emp-fit .rows{min-width:0}
   .tbl-h.grid-cols-emp{display:none}
   .tr.grid-cols-emp{grid-template-columns:repeat(2,minmax(0,1fr));min-width:0;align-items:start;gap:10px 16px;padding:14px 16px;position:relative}
   .tr.grid-cols-emp .emp-who{grid-column:1/-1;padding-right:40px}
-  .tr.grid-cols-emp .emp-actions{position:absolute;top:10px;right:10px}
+  .tr.grid-cols-emp .emp-who{position:static;margin-left:0;padding-left:0;box-shadow:none}
+  .tr.grid-cols-emp .emp-actions{position:absolute;top:10px;right:10px;align-self:auto}
   .tr.grid-cols-emp>div[data-label]::before{content:attr(data-label);display:block;margin-bottom:2px;font-size:11px;font-weight:600;color:var(--muted)}
 }
 

@@ -772,8 +772,8 @@ export default function EditRecordModal({ employee, onClose, onChanged }: EditRe
         // none yet and are therefore NOT sent here).
         employee_type: employment.employment_type || '',
         branch: employment.branch || null,
-        // Only sent when the user picked a different position / joining date (see EditRecordEmploymentStep).
-        ...(employment.position ? { position: employment.position } : {}),
+        // The position is never sent: it changes only through an approved position change request.
+        // The joining date only when it was changed.
         ...(employment.date_of_joining && employment.date_of_joining !== baselineJoiningDate.current
           ? { date_of_joining: employment.date_of_joining } : {}),
         reporting_manager_id: employment.reporting_manager_id || null,
@@ -974,7 +974,7 @@ export default function EditRecordModal({ employee, onClose, onChanged }: EditRe
           {t("Loading…")}
         </div>
       ) : (
-        <div className="wiz">
+        <div className="wiz wiz-sections">
           <EditRecordSidebar
             currentStep={step}
             onStepClick={setStep}
@@ -1037,6 +1037,7 @@ export default function EditRecordModal({ employee, onClose, onChanged }: EditRe
                     </div>
                   </div>
 
+                  <div className="divider" />
                   <div className="text-[11px] font-bold uppercase tracking-wide mb-2" style={{ color: "var(--on-variant)" }}>{t("Identity")}</div>
                   <div className="grid grid-cols-3 gap-3 mb-3">
                     <div>
@@ -1079,6 +1080,7 @@ export default function EditRecordModal({ employee, onClose, onChanged }: EditRe
                     </div>
                   </div>
 
+                  <div className="divider" />
                   <div className="text-[11px] font-bold uppercase tracking-wide mb-2" style={{ color: "var(--on-variant)" }}>{t("Basic details")}</div>
                   <div className="grid grid-cols-3 gap-3 mb-3">
                     <div>
@@ -1152,6 +1154,7 @@ export default function EditRecordModal({ employee, onClose, onChanged }: EditRe
                     </div>
                   </div>
 
+                  <div className="divider" />
                   <div className="text-[11px] font-bold uppercase tracking-wide mb-2" style={{ color: "var(--on-variant)" }}>{t("Statutory declarations")}</div>
                   <div className="grid grid-cols-2 gap-3 mb-5">
                     <div>
@@ -1176,6 +1179,7 @@ export default function EditRecordModal({ employee, onClose, onChanged }: EditRe
                     </div>
                   </div>
 
+                  <div className="divider" />
                   <div className="text-[11px] font-bold uppercase tracking-wide mb-1" style={{ color: "var(--on-variant)" }}>{t("Voluntary self-declaration")}</div>
                   <p className="text-[11.5px] mb-2" style={{ color: "var(--on-variant)" }}>
                     {t("Not required of a private employer. Collect only where a government, PSU or aided establishment must report it, or a state incentive scheme requires it. Self-declared, and hidden from reporting managers.")}
@@ -1194,6 +1198,7 @@ export default function EditRecordModal({ employee, onClose, onChanged }: EditRe
                     </div>
                   </div>
 
+                  <div className="divider" />
                   <div className="text-[11px] font-bold uppercase tracking-wide mb-2" style={{ color: "var(--on-variant)" }}>{t("Contact")}</div>
                   <div className="grid grid-cols-3 gap-3 mb-5">
                     <EditRecordContactFields
@@ -1214,6 +1219,7 @@ export default function EditRecordModal({ employee, onClose, onChanged }: EditRe
                     </div>
                   </div>
 
+                  <div className="divider" />
                   <AddressFields
                     form={{
                       current_address: values.currentAddress || "",
@@ -1238,6 +1244,7 @@ export default function EditRecordModal({ employee, onClose, onChanged }: EditRe
                     onExtrasChange={(key, value) => setAddressExtras(x => ({ ...x, [key]: value }))}
                   />
 
+                  <div className="divider" />
                   <EmergencyContactsList
                     entries={emergencyContacts}
                     onAdd={() => setEmergencyContacts(p => [...p, { id: nextTempId(), name: "", relationship: "", phone: "", alternate_phone: "", email: "", address: "", is_primary: p.length === 0 }])}
@@ -1457,6 +1464,7 @@ export default function EditRecordModal({ employee, onClose, onChanged }: EditRe
                     documents={hireDocs} uploading={uploadingDocType} onUploadDoc={onUploadDocument}
                     error={null}
                   />
+                  <div className="divider" />
                   <div className="flex flex-wrap gap-x-6 gap-y-2 rounded-lg px-3.5 py-2.5 mb-3 mt-5" style={{ background: "var(--brand-tint)" }}>
                     {[
                       ["Employers", String(experienceEntries.length)],

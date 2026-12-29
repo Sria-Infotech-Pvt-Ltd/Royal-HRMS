@@ -1,6 +1,7 @@
 import { useState, useEffect, useCallback, useRef } from "react";
 import type { AxiosResponse } from "axios";
 import clientApi from "@/lib/clientApi";
+import { onMasterDataCreated } from "@/lib/masterDataEvents";
 
 interface FetchState<T> {
   data:    T | null;
@@ -12,6 +13,8 @@ interface FetchState<T> {
   // whether `data` is empty.
   status:  number | null;
   refetch: () => void;
+  // Fetch again without the loading state: what is on screen stays until the new answer arrives, and a failure changes nothing.
+  refetchQuietly: () => void;
 }
 
 export interface UseFetchOptions {
@@ -49,6 +52,9 @@ const DEFAULT_CACHE_TTL_MS = 5 * 60 * 1000;
 // step) but not a full page reload — matches "within the same wizard
 // session" from QA #67, not a permanent cross-session cache.
 const responseCache = new Map<string, { data: unknown; expiresAt: number }>();
+
+// A new master record (saved in this tab or another one) can belong to any kept list, so none of them is reused after it.
+onMasterDataCreated(() => responseCache.clear());
 
 // GETs currently on their way, by URL. Several components on one screen often ask for the same URL in the same moment (the
 // Home page asked for attendance/today five times), and each of those was a separate round trip. A request that mounts while an
@@ -146,6 +152,7 @@ export function useFetch<T>(url: string | null, options?: UseFetchOptions): Fetc
   // explicitly asks to refetch means "get me the latest", not "give me back
   // what I already have cached".
   const refetch = useCallback(() => run({ bypassCache: true }), [run]);
+  const refetchQuietly = useCallback(() => run({ bypassCache: true, quiet: true }), [run]);
 
   useEffect(() => {
     if (!refreshOnReturn || !url) return;
@@ -165,5 +172,5 @@ export function useFetch<T>(url: string | null, options?: UseFetchOptions): Fetc
     };
   }, [refreshOnReturn, url, run]);
 
-  return { data, loading, error, status, refetch };
+  return { data, loading, error, status, refetch, refetchQuietly };
 }

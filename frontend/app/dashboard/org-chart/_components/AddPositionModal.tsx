@@ -7,13 +7,16 @@ import Modal from "@/components/Modal";
 import { useT } from "@/hooks/useI18n";
 import ToggleSwitch from "@/components/ToggleSwitch";
 import SearchableSelect from "@/components/SearchableSelect";
+import type { MasterListState, MasterSource } from "@/components/masterData/MasterDataHint";
 import type { JobTemplate, OrgUnit, Position, PositionPayload } from "@/types/orgStructure";
 import type { BranchOption } from "./OrgStructureClient";
 
 interface Props {
   unit: OrgUnit | null;
   jobs: JobTemplate[];
+  jobTemplateSource: MasterSource;
   branches: BranchOption[];
+  branchList: MasterListState;
   hasChief: boolean;
   onClose: () => void;
   onCreated: (position: Position) => void;
@@ -23,7 +26,7 @@ function Spin() {
   return <i className="ti ti-loader-2" style={{ animation: "spin 1s linear infinite" }} />;
 }
 
-export default function AddPositionModal({ unit, jobs, branches, hasChief, onClose, onCreated }: Props) {
+export default function AddPositionModal({ unit, jobs, jobTemplateSource, branches, branchList, hasChief, onClose, onCreated }: Props) {
   const t = useT();
   const [title, setTitle]       = useState("");
   const [jobTemplate, setJobTemplate] = useState("");
@@ -93,7 +96,7 @@ export default function AddPositionModal({ unit, jobs, branches, hasChief, onClo
         <SearchableSelect
           value={jobTemplate} onChange={setJobTemplate} placeholder={t("None")}
           options={jobs.filter(j => j.is_active).map(j => ({ value: String(j.id), label: `${j.name}${j.band ? ` · ${j.band}` : ""}` }))}
-          inputClassName="field-input"
+          inputClassName="field-input" master={jobTemplateSource}
         />
       </div>
 
@@ -107,7 +110,7 @@ export default function AddPositionModal({ unit, jobs, branches, hasChief, onClo
         <SearchableSelect
           value={branch} onChange={setBranch} placeholder={t("Company-wide")}
           options={branches.map(b => ({ value: String(b.id), label: b.branch_name }))}
-          inputClassName="field-input"
+          inputClassName="field-input" master={{ kind: "branch", list: branchList }}
         />
       </div>
 

@@ -3,6 +3,7 @@
 // The fields of the create/edit announcement form. State and saving live in hooks/useAnnouncementForm.ts.
 
 import SearchableSelect from "@/components/SearchableSelect";
+import type { MasterListState } from "@/components/masterData/MasterDataHint";
 import DateInput from "@/components/shared/DateInput";
 import FieldError from "@/components/shared/FieldError";
 import { useT } from "@/hooks/useI18n";
@@ -19,6 +20,9 @@ interface Props {
   controller: AnnouncementFormController;
   orgUnits:   OrgUnit[];
   branches:   Branch[];
+  /** How the two lists above are doing: loading, failed, and how to load them again. */
+  orgUnitList: MasterListState;
+  branchList:  MasterListState;
   isOrgWide:  boolean;
   /** Whether the e-mail option is offered (posters only). */
   canEmail:   boolean;
@@ -29,7 +33,7 @@ type BooleanField = "is_pinned" | "notify_in_app" | "send_email";
 const TEXTAREA_STYLE = { height: "auto", padding: "10px 12px", resize: "vertical" } as const;
 const CHECK_STYLE = { display: "flex", alignItems: "center", gap: 8, cursor: "pointer", fontSize: 13 } as const;
 
-export default function AnnouncementFormFields({ controller, orgUnits, branches, isOrgWide, canEmail }: Props) {
+export default function AnnouncementFormFields({ controller, orgUnits, branches, orgUnitList, branchList, isOrgWide, canEmail }: Props) {
   const t = useT();
   const { form, errors, setField, hasPublished, submitting, editTarget } = controller;
   const isBusy = submitting !== null;
@@ -68,6 +72,7 @@ export default function AnnouncementFormFields({ controller, orgUnits, branches,
           {isOrgWide && !hasPublished ? (
             <SearchableSelect inputClassName="finput" value={form.target_branch} onChange={value => setField("target_branch", value)}
               disabled={form.visibility === "department" || isBusy} placeholder={t("All Company Codes")}
+              master={form.visibility === "department" ? undefined : { kind: "branch", list: branchList }}
               options={branches.map(branch => ({ value: String(branch.id), label: `${branch.branch_name} (${branch.branch_code})` }))} />
           ) : (
             <div className="finput auto" style={{ display: "flex", alignItems: "center", gap: 8 }}>
@@ -90,7 +95,7 @@ export default function AnnouncementFormFields({ controller, orgUnits, branches,
         <div className={`f${errors.target_org_unit ? " err" : ""}`}>
           <label>{t("Org Unit")} {required}</label>
           <SearchableSelect inputClassName="finput" value={form.target_org_unit} onChange={value => setField("target_org_unit", value)}
-            disabled={hasPublished || isBusy} placeholder={t("Select org unit…")}
+            disabled={hasPublished || isBusy} placeholder={t("Select org unit…")} master={{ kind: "orgUnit", list: orgUnitList }}
             options={orgUnits.filter(unit => unit.is_active).map(unit => ({ value: unit.id, label: unit.name }))} />
           <FieldError message={errors.target_org_unit} />
         </div>

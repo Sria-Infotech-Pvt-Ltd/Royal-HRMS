@@ -6,6 +6,7 @@
 import { useT } from "@/hooks/useI18n";
 import HolderAvatar from "@/app/dashboard/org-chart/_components/HolderAvatar";
 import SearchableSelect from "@/components/SearchableSelect";
+import type { MasterListState } from "@/components/masterData/MasterDataHint";
 import type { OvertimeCreatePayload } from "@/types/attendance";
 import AttendanceDatePicker from "./AttendanceDatePicker";
 import { PALETTE, tint } from "./attendancePalette";
@@ -18,6 +19,9 @@ interface Props {
   onField: <K extends keyof OvertimeCreatePayload>(key: K, value: OvertimeCreatePayload[K]) => void;
   employees: PickerEmployee[];
   approvers: PickerEmployee[];
+  employeeList: MasterListState;
+  /** Null until an employee is chosen: the approvers are those of that employee's Company Code. */
+  approverList: MasterListState | null;
   todayISO: string;
   error: string | null;
   canCreate: boolean;
@@ -38,7 +42,7 @@ function Step({ number, title, children }: { number: number; title: string; chil
   );
 }
 
-export default function OtEntryForm({ form, onField, employees, approvers, todayISO, error, canCreate, submitting, onSubmit, onReset }: Props) {
+export default function OtEntryForm({ form, onField, employees, approvers, employeeList, approverList, todayISO, error, canCreate, submitting, onSubmit, onReset }: Props) {
   const t = useT();
   const minutes = minutesBetween(form.ot_start, form.ot_end);
   const chosen = employees.find(employee => employee.employee_id === form.employee_id);
@@ -62,6 +66,7 @@ export default function OtEntryForm({ form, onField, employees, approvers, today
               <SearchableSelect
                 value={form.employee_id} onChange={value => onField("employee_id", value)} placeholder={t("Select employee…")} searchPlaceholder={t("Search by name or ID…")}
                 options={employees.map(employee => ({ value: employee.employee_id, label: `${employee.full_name} (${employee.employee_id})` }))} inputClassName="field-input"
+                master={{ kind: "employee", list: employeeList }}
               />
               {chosen && (
                 <div style={{ display: "flex", alignItems: "center", gap: 10, marginTop: 10, padding: "8px 12px", borderRadius: 12, background: tint(PALETTE.brand, 0.07), border: `1px solid ${tint(PALETTE.brand, 0.18)}` }}>
@@ -121,6 +126,7 @@ export default function OtEntryForm({ form, onField, employees, approvers, today
               <SearchableSelect
                 value={form.approved_by} onChange={value => onField("approved_by", value)} placeholder={t("Select approver…")} searchPlaceholder={t("Search approvers…")}
                 options={approvers.map(approver => ({ value: approver.employee_id, label: approver.full_name ?? approver.employee_id }))} inputClassName="field-input"
+                master={approverList ? { kind: "employee", list: approverList } : undefined}
               />
             </div>
             <div style={{ gridColumn: "1 / -1" }}>

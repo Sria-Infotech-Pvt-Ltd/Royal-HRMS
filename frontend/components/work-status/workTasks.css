@@ -1,0 +1,64 @@
+/* The task list from Project Budgeting (WorkTasksCard, HomeTasksPanel). The columns follow the width of the card, not of the
+   window, because the same list is shown on a full page and inside the narrow employee record. */
+.wt-card{container-type:inline-size}
+.wt-head{flex-wrap:wrap;gap:8px}
+.wt-tools{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;padding:12px 20px;border-bottom:1px solid var(--outline-v)}
+.wt-views{display:flex;flex-wrap:wrap;gap:6px}
+.wt-views button{display:inline-flex;align-items:center;gap:6px;height:32px;padding:0 12px;border:1px solid var(--outline-v);border-radius:99px;background:var(--surface);font:inherit;font-size:12.5px;font-weight:600;color:var(--on-variant);cursor:pointer}
+.wt-views button:hover{border-color:var(--primary);color:var(--on-bg)}
+.wt-views button[aria-pressed="true"]{border-color:var(--primary);background:color-mix(in srgb,var(--primary) 10%,var(--surface));color:var(--primary)}
+.wt-views button:focus-visible{outline:2px solid var(--primary);outline-offset:2px}
+.wt-count{min-width:20px;padding:1px 6px;border-radius:99px;background:var(--bg-high);font-size:11px;font-weight:700;text-align:center;color:var(--on-variant)}
+.wt-views button[aria-pressed="true"] .wt-count{background:color-mix(in srgb,var(--primary) 16%,var(--surface));color:inherit}
+.wt-views .has-late .wt-count{background:var(--error-c);color:var(--error)}
+.wt-search{position:relative;flex:0 1 240px;min-width:160px}
+.wt-search i{position:absolute;inset-inline-start:11px;top:50%;transform:translateY(-50%);font-size:15px;color:var(--on-variant);pointer-events:none}
+.wt-search input{width:100%;height:34px;padding:0 12px;padding-inline-start:32px;border:1px solid var(--outline-v);border-radius:var(--radius);background:var(--surface);font:inherit;font-size:13px;color:var(--on-bg)}
+.wt-search input:focus-visible{outline:2px solid var(--primary);outline-offset:1px}
+
+.wt-columns,.wt-item{display:grid;grid-template-columns:22px minmax(0,1fr) 112px 118px 112px;gap:4px 14px;padding:0 20px}
+.wt-columns{padding-block:8px;border-bottom:1px solid var(--outline-v);background:var(--bg-low);font-size:11px;font-weight:700;color:var(--on-variant)}
+.wt-columns span:first-child{grid-column:1/3}
+.wt-list{margin:0;padding:0;list-style:none}
+.wt-item{align-items:start;padding-block:14px;border-bottom:1px solid var(--outline-v);font-size:12.5px;color:var(--on-bg)}
+.wt-list>.wt-item:last-child{border-bottom:0}
+.wt-item:hover{background:var(--bg-low)}
+.wt-icon{margin-top:1px;font-size:18px;color:var(--on-variant)}
+.wt-icon[data-status="in_progress"]{color:var(--info)}
+.wt-icon[data-status="completed"]{color:var(--success)}
+.wt-icon[data-status="on_hold"]{color:var(--warn)}
+.wt-name{font-size:13.5px;font-weight:600;overflow-wrap:anywhere}
+.is-done .wt-name{color:var(--on-variant)}
+.wt-id{margin-left:2px;font-size:11.5px;font-weight:500;color:var(--on-variant);white-space:nowrap}
+.wt-project{position:relative;display:flex;flex-wrap:wrap;gap:0 10px;padding-inline-start:19px;margin-top:6px;font-size:12px;color:var(--on-variant);overflow-wrap:anywhere}
+.wt-project i{position:absolute;inset-inline-start:0;top:2px;font-size:14px}
+.wt-ended{white-space:nowrap;font-style:italic}
+.wt-due{font-variant-numeric:tabular-nums}
+.wt-label{display:none}
+.wt-urgency{margin-top:2px;font-size:11.5px;font-weight:700;color:var(--warn)}
+.is-late .wt-due,.is-late .wt-urgency{color:var(--error)}
+.wt-none{color:var(--on-variant)}
+.wt-progress{display:flex;align-items:center;gap:8px;font-size:12px;font-variant-numeric:tabular-nums;color:var(--on-variant)}
+.wt-bar{flex:1;height:6px;border-radius:99px;background:var(--bg-high);overflow:hidden}
+.wt-bar span{display:block;height:100%;border-radius:99px;background:var(--primary)}
+.is-done .wt-bar span{background:var(--success)}
+.wt-loading{opacity:.6;transition:opacity .15s ease .15s}
+.wt-empty{display:flex;flex-direction:column;align-items:center;gap:8px;padding:32px 20px;font-size:13px;text-align:center;color:var(--on-variant)}
+.wt-empty p{margin:0}
+.wt-empty>i{font-size:24px;color:var(--primary)}
+.wt-more{display:block;width:100%;padding:12px 20px;border:0;border-top:1px solid var(--outline-v);background:none;font:inherit;font-size:12.5px;font-weight:600;text-align:center;color:var(--primary);cursor:pointer}
+.wt-more:hover{background:var(--bg-low)}
+
+/* Narrow: the details follow the name in one wrapping line. */
+@container (max-width:700px){
+  .wt-columns{display:none}
+  .wt-search{flex:1 1 100%}
+  .wt-item{position:relative;display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px;padding-inline-start:50px}
+  .wt-icon{position:absolute;inset-inline-start:20px;top:14px}
+  .wt-main{flex:1 1 100%;min-width:0}
+  .wt-due{display:flex;gap:6px}
+  .wt-label{display:inline}
+  .wt-urgency{margin-top:0}
+  .wt-progress{flex:0 1 120px}
+  .wt-progress:has(.wt-wide),.wt-status:has(.wt-wide){display:none}
+}

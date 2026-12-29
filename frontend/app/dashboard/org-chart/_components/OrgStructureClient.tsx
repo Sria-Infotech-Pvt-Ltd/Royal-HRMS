@@ -18,12 +18,13 @@ import { findAttention, rollupUnits } from "@/lib/orgStructureStats";
 import AddUnitModal from "./AddUnitModal";
 import AddPositionModal from "./AddPositionModal";
 import AssignHolderModal from "./AssignHolderModal";
+import ResizableSplit from "@/components/shared/ResizableSplit";
 import SearchableSelect from "@/components/SearchableSelect";
+import type { MasterSource } from "@/components/masterData/MasterDataHint";
 import EndPlacementModal from "./EndPlacementModal";
 import DeactivatePositionModal from "./DeactivatePositionModal";
 import PositionPermissionsModal from "./PositionPermissionsModal";
 import ManageJobTemplatesModal from "./ManageJobTemplatesModal";
-import BulkMoveOrgUnitModal from "@/components/orgMove/BulkMoveOrgUnitModal";
 import { confirmDialog } from "@/components/DialogProvider";
 
 export interface EmployeeOption {
@@ -55,11 +56,9 @@ export default function OrgStructureClient({ onBack, initialSelectedUnitId }: { 
   const t = useT();
   const canEdit = useAnyPermission("org_structure.create", "org_structure.edit", "org_structure.delete");
   const canDelete = usePermission("org_structure.delete");
+  const canCreate = usePermission("org_structure.create");
   const canManagePermissions = usePermission("settings.edit");
-  // Moving people between units changes their employee record, so it needs employees.edit (the same check the server makes).
-  const canMoveEmployees = usePermission("employees.edit");
   // null = closed; "" = open with no "Move from" preset; a unit id = opened from that unit.
-  const [moveFromUnitId, setMoveFromUnitId] = useState<string | null>(null);
 
   const [units,     setUnits]     = useState<OrgUnit[]>([]);
   const [positions, setPositions] = useState<Position[]>([]);
@@ -69,10 +68,12 @@ export default function OrgStructureClient({ onBack, initialSelectedUnitId }: { 
   // itself must not depend on them, so a viewer without access simply gets empty lists, as before.
   const canListEmployees = usePermission("employees.view");
   const canListBranches  = usePermission("branches.view");
-  const { data: employeesPage } = useFetch<{ results: EmployeeOption[] }>(canListEmployees ? `${API.employees.list}?page_size=200&status=active` : null);
-  const { data: branchesPage }  = useFetch<{ results: BranchOption[] }>(canListBranches ? `${API.branches.list}?page_size=200` : null);
-  const employees: EmployeeOption[] = employeesPage?.results ?? [];
-  const branches: BranchOption[]    = branchesPage?.results ?? [];
+  const employeeList = useFetch<{ results: EmployeeOption[] }>(canListEmployees ? `${API.employees.list}?page_size=200&status=active` : null);
+  const branchList   = useFetch<{ results: BranchOption[] }>(canListBranches ? `${API.branches.list}?page_size=200` : null);
+  // Only somebody without a position can be given one here; a held position changes through an approved request.
+  const holderIds = new Set(positions.map(position => position.holder).filter(Boolean));
+  const employeesWithoutPosition: EmployeeOption[] = (employeeList.data?.results ?? []).filter(employee => !holderIds.has(employee.uuid));
+  const branches: BranchOption[]    = branchList.data?.results ?? [];
   const [loading,    setLoading]    = useState(true);
   const [loadError,  setLoadError]  = useState<string | null>(null);
 
@@ -121,8 +122,9 @@ export default function OrgStructureClient({ onBack, initialSelectedUnitId }: { 
     setSaveStatus({ state: "error", message: (err as { message?: string })?.message ?? t("Failed to save — try again.") });
   }
 
-  async function load() {
-    setLoading(true);
+  // A quiet reload keeps the page (and any open pop-up with what was typed into it) on screen while it runs.
+  async function load({ isQuiet = false }: { isQuiet?: boolean } = {}) {
+    if (!isQuiet) setLoading(true);
     setLoadError(null);
     try {
       const [unitsRes, posRes, jobsRes] = await Promise.all([
@@ -141,6 +143,12 @@ export default function OrgStructureClient({ onBack, initialSelectedUnitId }: { 
   }
 
   useEffect(() => { load(); }, []);
+  const reloadQuietly = () => { void load({ isQuiet: true }); };
+  // Job templates are maintained in a pop-up on this same page, so "(+) Add" opens that instead of another tab.
+  const jobTemplateSource: MasterSource = {
+    kind: "jobTemplate", list: { refetch: reloadQuietly },
+    onAdd: canCreate ? () => setManageJobsOpen(true) : undefined,
+  };
 
   useEffect(() => {
     if (selected?.type !== "position") { setPlacementHistory([]); return; }
@@ -220,16 +228,11 @@ export default function OrgStructureClient({ onBack, initialSelectedUnitId }: { 
           <div className="page-title">{t("Organization Management")}</div>
           <div className="page-sub">{t("Org units, the positions inside them, and who holds each seat. Modeled on positions, so structure exists before anyone is hired.")}</div>
         </div>
-        {(canEdit || canMoveEmployees || onBack) && (
+        {(canEdit || onBack) && (
           <div className="page-actions">
             {canEdit && (
               <button className="btn btn-ghost" onClick={() => setManageJobsOpen(true)}>
                 <i className="ti ti-briefcase" /> {t("Manage job templates")}
-              </button>
-            )}
-            {canMoveEmployees && (
-              <button className="btn btn-ghost" onClick={() => setMoveFromUnitId("")}>
-                <i className="ti ti-arrows-exchange" /> {t("Move employees")}
               </button>
             )}
             {canEdit && (
@@ -300,7 +303,8 @@ export default function OrgStructureClient({ onBack, initialSelectedUnitId }: { 
         </div>
       </div>
 
-      <div style={{ display: "grid", gridTemplateColumns: view === "tree" ? "360px 1fr" : "minmax(0, 1fr)", gap: 16, alignItems: "start" }} className="org-split">
+      <ResizableSplit isSplit={view === "tree"} className="org-split" storageKey="aira_org_structure_width" defaultWidth={360} minWidth={300} minRightWidth={420}
+        handleLabel={t("Drag to resize. Double-click to expand or reset.")}>
         {view !== "tree" ? (
           <div className="card" style={{ overflow: "hidden" }}>
             <div className="card-header"><div>
@@ -435,9 +439,9 @@ export default function OrgStructureClient({ onBack, initialSelectedUnitId }: { 
             ) : (
             <OrgDetail
               selected={selected} units={units} positions={positions} jobs={jobs} branches={branches} canEdit={canEdit}
+              jobTemplateSource={jobTemplateSource} branchList={branchList}
               placementHistory={placementHistory} placementHistoryLoading={placementHistoryLoading}
               onSelect={setSelected}
-              onMoveEmployees={canMoveEmployees ? unitId => setMoveFromUnitId(unitId) : undefined}
               onAddSubUnit={unitId => setAddUnitParent(unitId)}
               onDeleteUnit={async unitId => {
                 beginFieldSave();
@@ -557,7 +561,7 @@ export default function OrgStructureClient({ onBack, initialSelectedUnitId }: { 
             )}
           </div>
         </div>
-      </div>
+      </ResizableSplit>
 
       {addUnitParent !== null && (
         <AddUnitModal
@@ -571,19 +575,19 @@ export default function OrgStructureClient({ onBack, initialSelectedUnitId }: { 
         <AddPositionModal
           unit={units.find(u => u.id === addPositionUnit) ?? null}
           jobs={jobs}
+          jobTemplateSource={jobTemplateSource}
           branches={branches}
+          branchList={branchList}
           hasChief={positions.some(p => p.org_unit === addPositionUnit && p.is_chief)}
           onClose={() => setAddPositionUnit(null)}
           onCreated={position => { setAddPositionUnit(null); setSelected({ type: "position", id: position.id }); load(); }}
         />
       )}
-      {moveFromUnitId !== null && (
-        <BulkMoveOrgUnitModal initialFromUnitId={moveFromUnitId} onClose={() => setMoveFromUnitId(null)} onDone={() => { load(); }} />
-      )}
       {assignPositionId !== null && (
         <AssignHolderModal
           position={positions.find(p => p.id === assignPositionId) ?? null}
-          employees={employees}
+          employees={employeesWithoutPosition}
+          employeeList={employeeList}
           onClose={() => setAssignPositionId(null)}
           onAssigned={() => { setAssignPositionId(null); load(); }}
         />
@@ -614,7 +618,7 @@ export default function OrgStructureClient({ onBack, initialSelectedUnitId }: { 
           jobs={jobs}
           canEdit={canEdit}
           onClose={() => setManageJobsOpen(false)}
-          onChanged={load}
+          onChanged={reloadQuietly}
         />
       )}
     </>

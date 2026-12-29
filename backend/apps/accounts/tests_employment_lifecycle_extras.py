@@ -13,7 +13,7 @@ from django.urls import reverse
 from django.utils import timezone
 from rest_framework.test import APIClient
 
-from apps.accounts.factories import make_role, make_user, TEST_BRANCH_NAME
+from apps.accounts.factories import make_role, make_user, move_to_position, TEST_BRANCH_NAME
 from apps.accounts.models import OrgUnit, Position, User
 from apps.accounts.models_actions import ActionType, EmploymentAction
 from apps.accounts.services_placement import assign_position
@@ -132,7 +132,7 @@ class AsOfAndTimelineViewTests(TestCase):
 
     def test_as_of_returns_position_effective_on_date(self):
         assign_position(self.employee, self.position_a, effective_from=date(2026, 1, 1))
-        assign_position(self.employee, self.position_b, effective_from=date(2026, 6, 1))
+        move_to_position(self.employee, self.position_b, effective_from=date(2026, 6, 1))
 
         resp = self.client.get(
             reverse('employee-as-of', args=[self.employee.employee_id]), {'date': '2026-03-01'},
@@ -152,7 +152,6 @@ class AsOfAndTimelineViewTests(TestCase):
         self.assertEqual(resp.status_code, 400)
 
     def test_timeline_includes_applied_action(self):
-        assign_position(self.employee, self.position_a, effective_from=timezone.localdate() - timedelta(days=30))
         action_type = ActionType.objects.get(code='PROMOTION')
         action = EmploymentAction.objects.create(
             employee=self.employee, action_type=action_type,

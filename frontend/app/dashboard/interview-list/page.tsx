@@ -2,7 +2,6 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { API } from "@/lib/api/endpoints";
-import clientApi from "@/lib/clientApi";
 import { useToast } from "@/components/ToastProvider";
 import { usePermission } from "@/hooks/usePermission";
 import { useCurrentUser } from "@/hooks/useCurrentUser";
@@ -19,6 +18,7 @@ import { AddCandidateModal }          from "./AddCandidateModal";
 import { MarkCandidateModal }         from "./MarkCandidateModal";
 import { LogsModal }                  from "./LogsModal";
 import { EditCandidateModal }         from "./EditCandidateModal";
+import { useMasterList } from "@/hooks/useMasterList";
 import { CandidateBulkImportModal }   from "./CandidateBulkImportModal";
 import CandidateTable from "./CandidateTable";
 import InterviewHeader from "./InterviewHeader";
@@ -48,7 +48,6 @@ export default function InterviewListPage() {
   const [search,        setSearch]        = useState("");
   const [statusFilter,  setStatusFilter]  = useState<"" | CandidateStatus>("");
   const [branchFilter,  setBranchFilter]  = useState<number | "">("");
-  const [branches,      setBranches]      = useState<Branch[]>([]);
 
   const [statusChoices, setStatusChoices] = useState<{ value: CandidateStatus; label: string }[]>([]);
   const [page,          setPage]          = useState(1);
@@ -73,18 +72,8 @@ export default function InterviewListPage() {
   const searchRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const initialFetchDone = useRef(false);
 
-  const [branchesLoaded, setBranchesLoaded] = useState(false);
-
-  // Fetch active branches once on mount
-  useEffect(() => {
-    clientApi
-      .get<{ data: { results: Branch[] } }>(API.branches.list, {
-        params: { status: "active", page_size: 100 },
-      })
-      .then(r => setBranches(r.data?.data?.results ?? []))
-      .catch(() => {})
-      .finally(() => setBranchesLoaded(true));
-  }, []);
+  const { rows: branches, list: branchList } = useMasterList<Branch>(`${API.branches.list}?status=active&page_size=100`);
+  const branchesLoaded = !branchList.loading;
 
   // Branch-restricted users (everyone except system_admin) only ever see
   // their own branch — the id that matches their branch name in the list.
@@ -309,6 +298,7 @@ export default function InterviewListPage() {
         <EditCandidateModal
           candidate={editTarget}
           branches={branches}
+          branchList={branchList}
           onClose={() => setEditTarget(null)}
           onSaved={updated => {
             const hadDate = !!editTarget.interview_date;

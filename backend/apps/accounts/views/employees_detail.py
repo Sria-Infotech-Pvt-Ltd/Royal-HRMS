@@ -126,6 +126,8 @@ from apps.accounts.services_contact_change import (
     notify_login_email_changed,
     require_login_email_confirmation,
 )
+from apps.accounts.audit_descriptions import person_change
+from apps.accounts.services_position_guard import direct_change_refusal, latest_placement
 from apps.accounts.services_placement import (
     active_position_for_assignment, assign_position, requested_vacant_seat_refusal, sync_from_position,
 )
@@ -289,6 +291,13 @@ class EmployeeDetailView(APIView):
             vacancy_refusal = requested_vacant_seat_refusal(employee, position_obj, data)
             if vacancy_refusal:
                 return error(vacancy_refusal, data={'position': vacancy_refusal})
+            # A position somebody already holds changes only through an approved position change request.
+            change_refusal = direct_change_refusal(employee, position_obj)
+            if change_refusal:
+                return error(change_refusal, data={'position': change_refusal}, http_status=status.HTTP_409_CONFLICT)
+            held = latest_placement(employee)
+            if held is not None and held.effective_to is None:
+                position_obj = None  # the form sent back the position the employee holds: nothing to assign
 
         # Mobile and personal email are HR-correctable after hire (a typo at hire had no other fix). The caller already
         # holds employees.edit; same validation as the hire wizard plus uniqueness, every change audit-logged below.
@@ -519,7 +528,7 @@ class EmployeeDetailView(APIView):
             serializer.save()
             profile_saved = True
 
-        if len(update_fields) == 1 and not profile_saved and position_obj is None:
+        if len(update_fields) == 1 and not profile_saved and not position_id:  # the held position sent back is a valid, empty edit
             # Check if hr_id, reporting_manager_id, or reporting_approver_id will be set before bailing
             if 'hr_id' not in data and 'reporting_manager_id' not in data and 'reporting_approver_id' not in data:
                 return error('No updatable fields provided.')
@@ -555,6 +564,7 @@ class EmployeeDetailView(APIView):
             if rm_sent and str(rm_sent) != str(employee.reporting_manager_id or ''):
                 return error('Managers do not have a reporting manager.')
         if 'reporting_manager_id' in data and not is_manager_record:
+            previous_manager = employee.reporting_manager
             rm_val = data.get('reporting_manager_id')
             if rm_val:
                 try:
@@ -567,6 +577,8 @@ class EmployeeDetailView(APIView):
             else:
                 employee.reporting_manager = None
             employee.reporting_manager_from_org_chart = False
+            if employee.reporting_manager != previous_manager:
+                changes['reporting_manager'] = person_change(previous_manager, employee.reporting_manager)
             if 'reporting_manager' not in update_fields:
                 update_fields.append('reporting_manager')
             if 'reporting_manager_from_org_chart' not in update_fields:
@@ -576,6 +588,7 @@ class EmployeeDetailView(APIView):
         # Manager/HR employee's own requests (e.g. separation) in place of a
         # reporting_manager, which isn't applicable to those roles.
         if 'reporting_approver_id' in data:
+            previous_approver = employee.reporting_approver
             ra_val = data.get('reporting_approver_id')
             if ra_val:
                 try:
@@ -587,10 +600,12 @@ class EmployeeDetailView(APIView):
                 employee.reporting_approver = ra_user
             else:
                 employee.reporting_approver = None
+            if employee.reporting_approver != previous_approver:
+                changes['reporting_approver'] = person_change(previous_approver, employee.reporting_approver)
             if 'reporting_approver' not in update_fields:
                 update_fields.append('reporting_approver')
 
-        if len(update_fields) == 1 and not profile_saved and position_obj is None:
+        if len(update_fields) == 1 and not profile_saved and not position_id:
             return error('No updatable fields provided.')
 
         # Promotion (Employee > Promotion screen) piggybacks on this same
@@ -617,13 +632,8 @@ class EmployeeDetailView(APIView):
             changes['reason'] = reason_raw
 
         if position_obj is not None:
-            # "Reassign Position" — a dated event like a promotion, not a
-            # plain field edit. assign_position() closes the employee's
-            # prior placement (if any) and this position's prior holder
-            # (if any), then syncs designation/department from the new
-            # position; folded into `changes` here so the existing
-            # PromotionRecord logic below picks up a resulting designation
-            # change exactly as it would for a manual designation edit.
+            # A FIRST position, for somebody who never held one (any later change goes through services_position_change).
+            # assign_position() also syncs designation/department from it; folded into `changes` for the audit entry below.
             old_designation, old_department = employee.designation, employee.department
             assign_position(employee, position_obj, effective_from=effective_date, created_by=request.user)
             # Only refresh the two fields assign_position's sync may have
@@ -638,6 +648,7 @@ class EmployeeDetailView(APIView):
                 changes['designation'] = {'from': old_designation, 'to': employee.designation}
             if employee.department != old_department:
                 changes['department'] = {'from': old_department, 'to': employee.department}
+            changes['position'] = {'from': '', 'to': f'{position_obj.title} ({position_obj.org_unit.name})'}
             update_fields = [f for f in update_fields if f not in ('designation', 'department')]
 
         promotion_changed = 'designation' in changes

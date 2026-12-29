@@ -42,6 +42,10 @@ from rest_framework.permissions import AllowAny, BasePermission, IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 from apps.accounts.services_access_guards import placement_refusal
+from apps.accounts.services_position_guard import (
+    HELD_POSITION_MESSAGE, KEPT_PLACEMENT_MESSAGE, direct_change_refusal, displacement_refusal, held_dates_refusal, is_leaving_before,
+    placement_is_kept, seat_deactivation_refusal, seat_edit_refusal, seat_in_use,
+)
 from apps.accounts.services_sessions import current_holder_ids, force_relogin
 from core.file_validation import validate_file_content as _validate_file_content
 from core.pagination import paginate, paginated_data
@@ -130,6 +134,15 @@ from apps.accounts.views.shared import *  # noqa: F401,F403
 # driving real approval routing exactly as before; Position.holder and the
 # derived "reports_to" here are a separate, purely structural view.
 
+
+def _edits(instance, data: dict) -> dict:
+    """{field: {'from', 'to'}} of what an edit changes, for the audit trail. Read BEFORE saving: the serializer updates in place."""
+    return {
+        name: {'from': str(getattr(instance, name) or ''), 'to': str(value or '')}
+        for name, value in data.items() if getattr(instance, name) != value
+    }
+
+
 class JobTemplateListCreateView(APIView):
     """Seeded once via migration 0101, now also manageable from the UI
     (Org Chart → "Manage job templates") like OrgUnit/Position. Returns both
@@ -176,10 +189,11 @@ class JobTemplateDetailView(APIView):
         serializer = JobTemplateSerializer(template, data=request.data, partial=True)
         if not serializer.is_valid():
             return error(first_error(serializer.errors), data=serializer.errors)
+        edits = _edits(template, serializer.validated_data)
         instance = serializer.save()
         AuditLog.objects.create(
             user=request.user, action='update', module='org_structure',
-            object_id=str(instance.pk), changes={'name': instance.name},
+            object_id=str(instance.pk), changes={'name': instance.name, 'edits': edits},
             ip_address=get_client_ip(request),
         )
         return success('Job template updated.', data=JobTemplateSerializer(instance).data)
@@ -300,10 +314,11 @@ class OrgUnitDetailView(APIView):
         serializer = OrgUnitSerializer(unit, data=request.data, partial=True)
         if not serializer.is_valid():
             return error(first_error(serializer.errors), data=serializer.errors)
+        edits = _edits(unit, serializer.validated_data)
         instance = serializer.save()
         AuditLog.objects.create(
             user=request.user, action='update', module='org_structure',
-            object_id=str(instance.pk), changes={'name': instance.name},
+            object_id=str(instance.pk), changes={'name': instance.name, 'edits': edits},
             ip_address=get_client_ip(request),
         )
         return success('Org unit updated.', data=OrgUnitSerializer(instance).data)
@@ -581,15 +596,22 @@ class PositionDetailView(APIView):
             return error('Position not found.', http_status=status.HTTP_404_NOT_FOUND)
         return success('Position retrieved.', data=PositionSerializer(position, context={'as_of': as_of, 'request': request}).data)
 
+    @transaction.atomic
     def put(self, request, pk):
         if not _has_perm(request.user, 'org_structure.edit'):
             return error('You do not have permission to edit positions.', http_status=status.HTTP_403_FORBIDDEN)
+        # Locked like assign_position() does, so nobody can be given the seat between the check and the save.
+        Position.objects.select_for_update().filter(pk=pk).first()
         position = self._get(pk)
         if not position:
             return error('Position not found.', http_status=status.HTTP_404_NOT_FOUND)
         serializer = PositionSerializer(position, data=request.data, partial=True)
         if not serializer.is_valid():
             return error(first_error(serializer.errors), data=serializer.errors)
+        refusal = seat_edit_refusal(request.user, position, serializer.validated_data)
+        if refusal:
+            return error(refusal, http_status=status.HTTP_409_CONFLICT)
+        entry = {'edits': _edits(position, serializer.validated_data), 'seat': seat_in_use(position) or 'vacant'}
         instance = serializer.save()
         # Title/org_unit/job_template can change the position's effective
         # title (and org_unit change can change its linked department) —
@@ -598,7 +620,7 @@ class PositionDetailView(APIView):
         sync_from_position(instance)
         AuditLog.objects.create(
             user=request.user, action='update', module='org_structure',
-            object_id=str(instance.pk), changes={'title': instance.title},
+            object_id=str(instance.pk), changes={'title': instance.title, **entry},
             ip_address=get_client_ip(request),
         )
         return success('Position updated.', data=PositionSerializer(instance).data)
@@ -633,13 +655,17 @@ class PositionDeactivateView(APIView):
     see PositionDetailView.delete()'s 409 for the same rationale."""
     permission_classes = [IsAuthenticated]
 
+    @transaction.atomic
     def post(self, request, pk):
         if not _has_perm(request.user, 'org_structure.edit'):
             return error('You do not have permission to edit positions.', http_status=status.HTTP_403_FORBIDDEN)
         try:
-            position = Position.objects.get(pk=pk)
+            position = Position.objects.select_for_update().get(pk=pk)
         except Position.DoesNotExist:
             return error('Position not found.', http_status=status.HTTP_404_NOT_FOUND)
+        refusal = seat_deactivation_refusal(position)
+        if refusal:
+            return error(refusal, http_status=status.HTTP_409_CONFLICT)
         position.is_active = False
         position.save(update_fields=['is_active', 'updated_at'])
         AuditLog.objects.create(
@@ -689,6 +715,7 @@ class PositionPlacementListCreateView(APIView):
         qs = position.placements.select_related('employee', 'created_by').all()
         return success('Placement history retrieved.', data=PlacementSerializer(qs, many=True).data)
 
+    @transaction.atomic
     def post(self, request, pk):
         if not _has_perm(request.user, 'org_structure.edit'):
             return error('You do not have permission to assign position holders.', http_status=status.HTTP_403_FORBIDDEN)
@@ -724,6 +751,12 @@ class PositionPlacementListCreateView(APIView):
         refusal = placement_refusal(request.user, employee, position)
         if refusal:
             return error(refusal, http_status=status.HTTP_403_FORBIDDEN)
+        change_refusal = (
+            direct_change_refusal(employee, position, effective_to) or held_dates_refusal(employee, position, effective_from)
+            or displacement_refusal(employee, position, effective_from)
+        )
+        if change_refusal:
+            return error(change_refusal, http_status=status.HTTP_409_CONFLICT)
         displaced_holder_ids = set(current_holder_ids(position))
         placement = assign_position(
             employee, position,
@@ -735,7 +768,10 @@ class PositionPlacementListCreateView(APIView):
         AuditLog.objects.create(
             user=request.user, action='update', module='org_structure',
             object_id=str(position.pk),
-            changes={'title': position.title, 'placement': str(placement.pk), 'employee': employee.full_name},
+            changes={
+                'title': position.title, 'placement': str(placement.pk), 'employee': employee.full_name, 'employee_id': employee.employee_id,
+                'effective_from': str(effective_from), 'effective_to': str(effective_to or ''),
+            },
             ip_address=get_client_ip(request),
         )
         position.refresh_from_db()
@@ -748,6 +784,7 @@ class PositionPlacementEndView(APIView):
     effective_to is the last day actually worked."""
     permission_classes = [IsAuthenticated]
 
+    @transaction.atomic
     def post(self, request, pk):
         if not _has_perm(request.user, 'org_structure.edit'):
             return error('You do not have permission to vacate positions.', http_status=status.HTTP_403_FORBIDDEN)
@@ -768,6 +805,8 @@ class PositionPlacementEndView(APIView):
                 return error('effective_to must be a valid YYYY-MM-DD date.')
         if effective_to < placement.effective_from:
             return error('effective_to cannot be before the placement started.')
+        if placement.employee.is_active and not is_leaving_before(placement.employee, effective_to + timedelta(days=1)):
+            return error(HELD_POSITION_MESSAGE, http_status=status.HTTP_409_CONFLICT)
 
         placement.effective_to = effective_to
         note = (request.data.get('note') or '').strip()
@@ -813,6 +852,8 @@ class PlacementDetailView(APIView):
                 'Only a scheduled (future) placement can be cancelled without the backdate permission.',
                 http_status=status.HTTP_403_FORBIDDEN,
             )
+        if placement_is_kept(placement, today):
+            return error(KEPT_PLACEMENT_MESSAGE, http_status=status.HTTP_409_CONFLICT)
         position = placement.position
         details = {
             'title': position.title, 'employee': placement.employee.full_name,

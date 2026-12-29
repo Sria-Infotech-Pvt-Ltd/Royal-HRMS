@@ -11,6 +11,8 @@ export function useApproverChoices(employeeId?: string) {
     managers: managers.options,
     l1: l1.options,
     l2: l2.options,
+    /** How each list is doing, for the "(+) Add" when nobody can be chosen yet. */
+    lists: { managers, l1, l2 },
     rule: l1.rule,
     loading: managers.loading || l1.loading || l2.loading,
     failed: Boolean(managers.error || l1.error || l2.error),

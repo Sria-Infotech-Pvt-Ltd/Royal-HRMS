@@ -17,7 +17,7 @@ from dataclasses import dataclass
 
 from django.db.models.functions import Lower, Trim
 
-from apps.accounts.models import Placement, Position, PositionPermission
+from apps.accounts.models import Placement, Position, PositionChangeRequest, PositionPermission
 from apps.accounts.services_access_guards import assignment_refusal
 
 FULL_ACCESS_CODENAME = 'settings.edit'
@@ -47,6 +47,11 @@ class SeatPool:
         self.placement_ends: dict = {}
         for position_id, effective_to in Placement.objects.values_list('position_id', 'effective_to'):
             self.placement_ends.setdefault(position_id, []).append(effective_to)
+        # A seat promised by an approved position change that has not taken effect yet is not vacant either.
+        for position_id in PositionChangeRequest.objects.filter(
+            status=PositionChangeRequest.STATUS_APPROVED, applied_at__isnull=True, employee__is_active=True,
+        ).values_list('new_position_id', flat=True):
+            self.placement_ends.setdefault(position_id, []).append(None)
         self.claimed: dict = {}  # seat id -> Excel row that was given it
 
     def has_org_unit(self, unit: str) -> bool:

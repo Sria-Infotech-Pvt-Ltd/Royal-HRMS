@@ -15,7 +15,7 @@ from django.utils import timezone
 from rest_framework.test import APIClient
 
 from apps.accounts.factories import make_role, make_user
-from apps.accounts.models import BaselinePermission, EmployeePermission, OrgUnit, Permission, Placement, Position, PositionPermission
+from apps.accounts.models import BaselinePermission, EmployeePermission, OrgUnit, Permission, Placement, Position, PositionPermission, User
 
 PLACER_KEYS = ['org_structure.edit', 'org_chart.view', 'employees.view', 'employees.edit', 'leave.approve']
 
@@ -146,16 +146,17 @@ class PlacementPrivilegeCeilingTests(TestCase):
 
     # ── existing placement flows ──────────────────────────────────────────────
 
-    def test_reassigning_an_allowed_seat_still_displaces_the_previous_holder(self):
+    def test_an_allowed_seat_is_never_taken_from_its_holder(self):
         seat = self._seat('Records Clerk', ['employees.view'])
         self.assertEqual(self._place(self.placer, self.people[0], seat, start=self.today - timedelta(days=5)), 200)
-        self.assertEqual(self._place(self.placer, self.people[1], seat), 200)
-        first = Placement.objects.get(employee=self.people[0], position=seat)
-        self.assertEqual(first.effective_to, self.today - timedelta(days=1))
+        self.assertEqual(self._place(self.placer, self.people[1], seat), 409)
+        self.assertIsNone(Placement.objects.get(employee=self.people[0], position=seat).effective_to)
+        self.assertFalse(self._placed(self.people[1], seat))
 
     def test_vacating_and_viewing_are_not_gated_only_granting_is(self):
         payroll = self._seat('Payroll Reader', ['payroll.view'])
         self.assertEqual(self._place(self.admin, self.people[0], payroll, start=self.today - timedelta(days=5)), 200)
+        User.objects.filter(pk=self.people[0].pk).update(is_active=False)   # only the seat of somebody who left can be vacated
         history = _api(self.placer).get(f'/api/org-structure/positions/{payroll.pk}/placements/')
         self.assertEqual(history.status_code, 200)
         ended = _api(self.placer).post(

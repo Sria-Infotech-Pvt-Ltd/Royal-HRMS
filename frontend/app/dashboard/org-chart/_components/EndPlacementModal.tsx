@@ -79,6 +79,10 @@ export default function EndPlacementModal({ position, onClose, onEnded }: Props)
         {dateError && <p className="field-error-msg">{dateError}</p>}
       </div>
 
+      <div style={{ marginBottom: 14, fontSize: 12, color: "var(--on-variant)" }}>
+        <i className="ti ti-info-circle" style={{ marginRight: 6 }} />
+        {t("Only for somebody who is leaving or has left.")} {t("A new position or department goes through Change position on the employee's record, with HR approval.")}
+      </div>
       <div style={{ fontSize: 11.5, color: "var(--outline)" }}>
         {t("{name} stays the holder through this date. The seat becomes vacant the day after.", { name: position.holder_name ?? "" })}
       </div>

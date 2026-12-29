@@ -7,6 +7,7 @@ import { API } from "@/lib/api/endpoints";
 import { useToast } from "@/components/ToastProvider";
 import type { Holiday, HolidayFormPayload, HolidayType } from "@/types/holidays";
 import SearchableSelect from "@/components/SearchableSelect";
+import type { MasterListState } from "@/components/masterData/MasterDataHint";
 import DateInput from "@/components/shared/DateInput";
 
 interface BranchOption { id: number; branch_name: string }
@@ -24,6 +25,7 @@ interface Props {
   mode:     "add" | "edit";
   editing:  Holiday | null;
   branches: BranchOption[];
+  branchList: MasterListState;
   onClose:  () => void;
   onSaved:  () => void;
 }
@@ -43,7 +45,7 @@ function toForm(h: Holiday): HolidayFormPayload {
 const INPUT     = "w-full border border-[var(--outline-v)] rounded-lg px-3 py-2 text-sm text-[var(--on-bg)] bg-[var(--surface)] outline-none transition focus:border-[var(--info)] focus:ring-2 focus:ring-[var(--info)]";
 const INPUT_ERR = "w-full border border-[var(--error)] rounded-lg px-3 py-2 text-sm bg-[var(--error-c)] outline-none";
 
-export default function HolidayFormModal({ mode, editing, branches, onClose, onSaved }: Props) {
+export default function HolidayFormModal({ mode, editing, branches, branchList, onClose, onSaved }: Props) {
   const { showToast } = useToast();
   const t = useT();
   const [form, setForm]       = useState<HolidayFormPayload>(editing ? toForm(editing) : BLANK);
@@ -131,6 +133,7 @@ export default function HolidayFormModal({ mode, editing, branches, onClose, onS
               onChange={v => setField("branch", v === "" ? null : Number(v))}
               placeholder={t("All Company Codes")}
               options={branches.map(b => ({ value: String(b.id), label: b.branch_name }))}
+              master={{ kind: "branch", list: branchList }}
             />
           </div>
           <div>

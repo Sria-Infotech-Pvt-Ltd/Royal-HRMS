@@ -79,12 +79,12 @@ export default function AssessmentsPage() {
   const [assignOk,       setAssignOk]       = useState("");
   const [assignTemplate, setAssignTemplate] = useState("assessment_assigned");
 
-  const { data: empData } = useFetch<{ results: AssignEmployee[] }>(
+  const employeeList = useFetch<{ results: AssignEmployee[] }>(
     assignFor ? `${API.employees.list}?page_size=500` : null
   );
-  const assignCandidates = empData?.results ?? [];
+  const assignCandidates = employeeList.data?.results ?? [];
 
-  const { data: emailTemplateOptions } = useFetch<EmailTemplateOption[]>(
+  const emailTemplateList = useFetch<EmailTemplateOption[]>(
     assignFor ? API.assessments.emailTemplateOptions : null
   );
   const filteredCandidates = assignCandidates.filter(e =>
@@ -281,7 +281,9 @@ export default function AssessmentsPage() {
           setAssignSearch={setAssignSearch}
           assignTemplate={assignTemplate}
           setAssignTemplate={setAssignTemplate}
-          emailTemplateOptions={emailTemplateOptions}
+          emailTemplateOptions={emailTemplateList.data}
+          emailTemplateList={emailTemplateList}
+          employeeList={employeeList}
           assignCandidates={assignCandidates}
           filteredCandidates={filteredCandidates}
           assigning={assigning}

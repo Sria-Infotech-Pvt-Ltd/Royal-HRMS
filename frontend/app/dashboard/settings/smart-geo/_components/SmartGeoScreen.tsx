@@ -64,9 +64,8 @@ export default function SmartGeoScreen() {
       <div className="card">
         <div className="card-header"><div className="card-title"><i className="ti ti-building" /> {t("People")}</div></div>
         <div className="card-body">
-          {branchList.error && <p role="alert" style={{ fontSize: 13, color: "var(--error)" }}>{t("Could not load the branches.")}</p>}
           <div style={{ display: "grid", gap: 16, gridTemplateColumns: "repeat(auto-fit, minmax(240px, 1fr))", alignItems: "start", marginBottom: 14 }}>
-            <BranchPicker branches={branchList.branches} branchId={branchId} onChange={chooseBranch} />
+            <BranchPicker branches={branchList.branches} branchList={branchList} branchId={branchId} onChange={chooseBranch} />
             <div>
               <label className="field-label" htmlFor="smart-geo-search">{t("Search")}</label>
               <input

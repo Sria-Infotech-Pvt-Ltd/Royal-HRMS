@@ -3,8 +3,10 @@
 import { useEffect, useState } from "react";
 import clientApi from "@/lib/clientApi";
 import { API } from "@/lib/api/endpoints";
+import { useMasterList } from "@/hooks/useMasterList";
 import { useOrgUnitsAndPositions } from "@/hooks/useOrgUnitsAndPositions";
 import SearchableSelect from "@/components/SearchableSelect";
+import MasterDataHint from "@/components/masterData/MasterDataHint";
 import DateInput from "@/components/shared/DateInput";
 import { useT } from "@/hooks/useI18n";
 
@@ -73,21 +75,12 @@ export default function BasicDetailsCard({ employeeId, details, editable, onSave
   const [saving,  setSaving]  = useState(false);
   const [error,   setError]   = useState<string | null>(null);
 
-  const [branches, setBranches] = useState<ApiBranch[]>([]);
+  const { rows: branches, list: branchList } = useMasterList<ApiBranch>(editing ? `${API.branches.list}?page_size=100` : null);
   const [orgUnitId, setOrgUnitId] = useState("");
   const [positionId, setPositionId] = useState("");
-  const { units, positionsForUnit } = useOrgUnitsAndPositions();
+  const { units, positionsForUnit, unitList, positionList } = useOrgUnitsAndPositions();
 
   useEffect(() => { setForm(details); }, [details]);
-
-  useEffect(() => {
-    if (!editing) return;
-    Promise.allSettled([
-      clientApi.get<{ data: { results: ApiBranch[] } }>(API.branches.list, { params: { page_size: 100 } }),
-    ]).then(([b]) => {
-      if (b.status === "fulfilled") setBranches(b.value.data.data.results);
-    });
-  }, [editing]);
 
   const selectedBranchId = branches.find(b => b.branch_name === form.branch)?.id ?? null;
   // vacantOnly=false — this is a *reassignment* (they may already hold a
@@ -217,6 +210,7 @@ export default function BasicDetailsCard({ employeeId, details, editable, onSave
                   ...branches.filter(b => b.branch_name !== form.branch).map(b => ({ value: b.branch_name, label: b.branch_name })),
                 ]}
               />
+              <MasterDataHint kind="branch" count={branches.length} list={branchList} />
             </div>
           </div>
 
@@ -229,6 +223,7 @@ export default function BasicDetailsCard({ employeeId, details, editable, onSave
                 onChange={v => { setOrgUnitId(v); setPositionId(""); }}
                 placeholder={t("— Keep current: {department} —", { department: form.department || t("none") })}
                 options={units.filter(u => u.is_active).map(u => ({ value: u.id, label: u.name }))}
+                master={{ kind: "orgUnit", list: unitList }}
               />
             </div>
             <div className="field-group">
@@ -240,6 +235,7 @@ export default function BasicDetailsCard({ employeeId, details, editable, onSave
                 disabled={!orgUnitId}
                 placeholder={orgUnitId ? t("— Select position —") : t("Pick an org unit first")}
                 options={positionOptions.map(p => ({ value: p.id, label: p.title }))}
+                master={orgUnitId ? { kind: "position", list: positionList } : undefined}
               />
             </div>
           </div>

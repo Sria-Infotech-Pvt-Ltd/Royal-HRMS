@@ -5,6 +5,7 @@
 
 import { useState } from "react";
 import { useAppraisalSetup } from "@/hooks/useAppraisalSetup";
+import MasterDataHint from "@/components/masterData/MasterDataHint";
 import { useT } from "@/hooks/useI18n";
 import type { RatingScale, ReviewTemplate } from "@/types/performanceHub";
 import RatingScaleEditor from "./RatingScaleEditor";
@@ -50,6 +51,8 @@ export default function SettingsTab() {
           <h3><i className="ti ti-template" /> {t("Appraisal templates")}</h3>
           <button type="button" className="btn btn-ghost btn-sm" onClick={() => open({ kind: "template", item: null })} disabled={setup.scales.length === 0}><i className="ti ti-plus" /> {t("New template")}</button>
         </header>
+        {/* A template needs a rating scale; it is added on this same page. */}
+        <MasterDataHint kind="ratingScale" count={setup.scales.length} list={setup.scaleList} onAdd={() => open({ kind: "scale", item: null })} />
         {setup.isLoading && setup.templates.length === 0 ? <p className="perf-muted">{t("Loading…")}</p> : (
           <ul className="perf-attention">
             {setup.templates.map(template => (

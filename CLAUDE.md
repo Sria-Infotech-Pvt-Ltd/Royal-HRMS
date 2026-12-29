@@ -4,6 +4,10 @@ This file is read by Claude Code before every session.
 Follow every rule here without exception.
 If a rule conflicts with a user request, flag it before proceeding.
 
+The security rules in AGENTS.md apply to every change and are loaded here:
+
+@AGENTS.md
+
 ---
 
 ## 0. Before Writing Any Code
@@ -387,6 +391,7 @@ Run this checklist before marking any PR as ready:
 □ No 127.0.0.1 in any frontend config — use localhost
 □ No secure=True without not settings.DEBUG guard on set_cookie calls
 □ All four auth cookies visible in DevTools after login before marking auth work done
+□ "Definition of done" in AGENTS.md checked, and the summary lists security checks done, not done and remaining risk
 ```
 
 ---

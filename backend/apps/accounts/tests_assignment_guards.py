@@ -82,14 +82,17 @@ class _GuardFixtures(TestCase):
 class EmployeeEditSensitiveSeatTests(_GuardFixtures):
     def setUp(self):
         super().setUp()
+        # Two people without a position: only a FIRST position is given on the record, a later one needs an approved request.
         self.person = make_user('guard_person@test.com', employee_id='GD010', branch=BRANCH)
+        self.newcomer = make_user('guard_newcomer@test.com', employee_id='GD011', branch=BRANCH)
 
-    def _edit(self, actor, position) -> int:
-        return _api(actor).put(f'/api/employees/{self.person.employee_id}/', {'position': str(position.pk)}, format='json').status_code
+    def _edit(self, actor, position, person=None) -> int:
+        person = person or self.person
+        return _api(actor).put(f'/api/employees/{person.employee_id}/', {'position': str(position.pk)}, format='json').status_code
 
     def test_everyday_seats_including_a_team_lead_seat_are_still_assignable(self):
         self.assertEqual(self._edit(self.hr, self.ordinary), 200)
-        self.assertEqual(self._edit(self.hr, self.lead), 200)
+        self.assertEqual(self._edit(self.hr, self.lead, self.newcomer), 200)
 
     def test_a_seat_with_sensitive_permissions_the_actor_lacks_is_refused_403(self):
         self.assertEqual(self._edit(self.hr, self.payroll_seat), 403)
@@ -108,7 +111,7 @@ class EmployeeEditSensitiveSeatTests(_GuardFixtures):
 
     def test_a_full_access_administrator_may_administer_sensitive_seats(self):
         self.assertEqual(self._edit(self.admin, self.payroll_seat), 200)
-        self.assertEqual(self._edit(self.admin, self.branch_seat), 200)
+        self.assertEqual(self._edit(self.admin, self.branch_seat, self.newcomer), 200)
 
 
 class HireDoorTests(wizard.HireWizardTestCase):

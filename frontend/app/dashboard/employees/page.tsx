@@ -6,18 +6,17 @@ import { usePermission } from "@/hooks/usePermission";
 import { useT } from "@/hooks/useI18n";
 import { useToast } from "@/components/ToastProvider";
 import { useEmployees } from "@/hooks/useEmployees";
-import Pagination from "@/components/shared/Pagination";
+import { useDirectoryLayout } from "@/hooks/useDirectoryLayout";
+import { useDirectoryViews } from "@/hooks/useDirectoryViews";
+import { toolbarFilters } from "@/lib/employeeDirectoryToolbar";
 import clientApi from "@/lib/clientApi";
 import { API } from "@/lib/api/endpoints";
-import type { Employee, EmployeeStatusFilter } from "./_data";
+import type { Employee } from "./_data";
 import { apiToEmployee, type ApiEmployee } from "./[id]/_apiMapping";
 import EmployeeDirectoryHeader from "./_components/EmployeeDirectoryHeader";
 import BulkAssignManagerModal from "./_components/BulkAssignManagerModal";
-import BulkMoveOrgUnitModal from "@/components/orgMove/BulkMoveOrgUnitModal";
 import EmployeeStatCards from "./_components/EmployeeStatCards";
-import EmployeeToolbar from "./_components/EmployeeToolbar";
-import JoiningDateAlert from "@/components/employees/JoiningDateAlert";
-import EmployeeTable from "./_components/EmployeeTable";
+import EmployeeDirectoryPanel from "./_components/EmployeeDirectoryPanel";
 import AiAssistPanel from "./_components/AiAssistPanel";
 import HireEmployeeModal from "./_components/HireEmployeeModal";
 import BulkImportModal from "./_components/EmployeeImportModal";
@@ -25,19 +24,6 @@ import EmployeeDrawer from "./_components/EmployeeDrawer";
 import ExportEmployeesModal from "./_components/ExportEmployeesModal";
 import AppraisalBanner from "./_components/AppraisalBanner";
 import InternshipBanner from "./_components/InternshipBanner";
-
-const STATUS_FILTERS: { value: "all" | EmployeeStatusFilter; label: string }[] = [
-  { value: "all",            label: "All Statuses"   },
-  { value: "active",         label: "Active"         },
-  { value: "onboarding",     label: "Onboarding"     },
-  { value: "onboarding_submitted", label: "Onboarding submitted or completed" },
-  { value: "probation",      label: "Probation"      },
-  { value: "notice_period",  label: "Notice Period"  },
-  { value: "inactive",       label: "Exited"         },
-  { value: "stage:pre_joining", label: "Pre-Joining" },
-  { value: "stage:unknown",     label: "Joining date missing" },
-  { value: "stage:terminated",  label: "Terminated" },
-];
 
 // useSearchParams (reads ?action=hire for the admin dashboard's "Hire an
 // employee" quick-action deep link) requires a Suspense boundary around it
@@ -60,14 +46,15 @@ function EmployeesPageInner() {
   const canExport = usePermission("employees.export");
   const { showToast } = useToast();
 
-  const emp = useEmployees();
+  const layout = useDirectoryLayout();
+  const emp = useEmployees(layout);
+  const views = useDirectoryViews({ layout, toolbar: emp.toolbar, onApplyToolbar: toolbar => emp.applyToolbar(toolbarFilters(toolbar)) });
 
   const [showModal, setShowModal] = useState(false);
   const [resumeDraftId, setResumeDraftId] = useState<string | null>(null);
   const [showImport, setShowImport] = useState(false);
   const [showExport, setShowExport] = useState(false);
   const [showAssignManagers, setShowAssignManagers] = useState(false);
-  const [showMoveOrgUnit, setShowMoveOrgUnit] = useState(false);
   const [showAiAssist, setShowAiAssist] = useState(false);
   const [drawerEmployee, setDrawerEmployee] = useState<Employee | null>(null);
 
@@ -113,7 +100,6 @@ function EmployeesPageInner() {
         onHireEmployee={() => setShowModal(true)}
         canAssignManagers={canEdit}
         onAssignManagers={() => setShowAssignManagers(true)}
-        onMoveOrgUnit={() => setShowMoveOrgUnit(true)}
       />
 
       {/* Section spacing comes from .emp-fit's gap (directory-theme.css) — the stats, banner and panel are
@@ -123,59 +109,17 @@ function EmployeesPageInner() {
       <AppraisalBanner />
       <InternshipBanner onChanged={emp.refetchAll} />
 
-      <section className="panel">
-        <div className="panel-h">
-          <h2>
-            {t("All")} <em className="hl">{t("employees")}</em>
-            <span className="cnt">
-              {emp.search.trim()
-                ? t("{count} matches for \"{query}\"", { count: emp.totalCount, query: emp.search.trim() })
-                : t("{count} of {total}", { count: emp.totalCount, total: emp.total })}
-            </span>
-          </h2>
-        </div>
-        <JoiningDateAlert
-          missingCount={emp.missingJoiningDates}
-          onShow={() => emp.setStatus("stage:unknown")}
-        />
-        <EmployeeToolbar
-          search={emp.search} onSearchChange={emp.setSearch} onSearchSubmit={emp.submitSearch} searching={emp.loading}
-          branch={emp.branch} branchOptions={emp.branchOptions} onBranchChange={emp.setBranch}
-          isAdmin={emp.isAdmin} userBranch={emp.userBranch}
-          dept={emp.dept} deptOptions={emp.deptOptions} onDeptChange={emp.setDept}
-          employmentType={emp.employmentType} onEmploymentTypeChange={emp.setEmploymentType}
-          accountAccess={emp.accountAccess} onAccountAccessChange={emp.setAccountAccess}
-          status={emp.status} statusFilters={STATUS_FILTERS} onStatusChange={emp.setStatus}
-          hasActiveFilters={emp.hasActiveFilters} onClearFilters={emp.clearFilters}
-          canImport={canCreate} onBulkImport={() => setShowImport(true)}
-        />
-
-        <EmployeeTable
-          employees={emp.employees}
-          loading={emp.loading}
-          fetchError={emp.fetchError}
-          canEditOnboarding={canEditOnboarding}
-          canEdit={canEdit}
-          togglingId={emp.toggling}
-          onOpen={open}
-          onToggleStatus={emp.toggleStatus}
-          onRetry={() => emp.fetchEmployees()}
-          onActionApplied={() => { emp.fetchEmployees(); emp.refreshStats(); }}
-          hasActiveFilters={emp.hasActiveFilters} onClearFilters={emp.clearFilters}
-        />
-
-        <Pagination
-          page={emp.page} totalPages={emp.totalPages} totalCount={emp.totalCount}
-          pageSize={20} itemLabel={t("employees")} onPageChange={emp.handlePageChange}
-        />
-      </section>
+      <EmployeeDirectoryPanel
+        list={emp} layout={layout} views={views} canImport={canCreate} canEdit={canEdit} canEditOnboarding={canEditOnboarding}
+        onBulkImport={() => setShowImport(true)} onOpen={open}
+      />
 
       {(showModal || resumeDraftId) && (
         <HireEmployeeModal
           initialHireActionId={resumeDraftId ?? undefined}
           onClose={() => { setShowModal(false); setResumeDraftId(null); }}
           onHired={() => {
-            emp.fetchEmployees(emp.search, 1);
+            emp.fetchEmployees();
             emp.refreshStats();
             // The wizard modal closes itself right after this fires (see
             // HireEmployeeModal's own onHired wrapper) — nothing told the
@@ -199,15 +143,16 @@ function EmployeesPageInner() {
         <BulkAssignManagerModal onClose={() => setShowAssignManagers(false)} onDone={emp.refetchAll} />
       )}
 
-      {showMoveOrgUnit && (
-        <BulkMoveOrgUnitModal onClose={() => setShowMoveOrgUnit(false)} onDone={emp.refetchAll} />
-      )}
-
       {showImport && (
-        <BulkImportModal onClose={() => setShowImport(false)} onSuccess={() => { emp.fetchEmployees(emp.search, 1); emp.refreshStats(); }} />
+        <BulkImportModal onClose={() => setShowImport(false)} onSuccess={() => { emp.fetchEmployees(); emp.refreshStats(); }} />
       )}
 
-      {showExport && <ExportEmployeesModal filters={emp.exportFilters} onClose={() => setShowExport(false)} />}
+      {showExport && (
+        <ExportEmployeesModal
+          columns={layout.columns} employeeCount={emp.totalCount}
+          request={{ toolbar: emp.toolbar, filters: layout.filters, sort: layout.sort }} onClose={() => setShowExport(false)}
+        />
+      )}
 
       {drawerEmployee && (
         <EmployeeDrawer employee={drawerEmployee} onClose={() => setDrawerEmployee(null)} onChanged={emp.refetchAll} />

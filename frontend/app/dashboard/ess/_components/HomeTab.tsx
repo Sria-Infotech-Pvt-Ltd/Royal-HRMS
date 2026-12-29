@@ -30,6 +30,7 @@ import HomeWorkedTodayCard from "./HomeWorkedTodayCard";
 import HomeRequestsList from "./HomeRequestsList";
 import HomePayslipsPanel from "./HomePayslipsPanel";
 import HomeProjectsPanel from "./HomeProjectsPanel";
+import HomeTasksPanel from "./HomeTasksPanel";
 import ReportingApprovalsCard from "@/components/approvals/ReportingApprovalsCard";
 import EssFaceIdCard from "./EssFaceIdCard";
 import RequirementsChecklist from "@/components/attendance/RequirementsChecklist";
@@ -190,6 +191,8 @@ export default function HomeTab({ onNavigate, status, isReadOnly = false }: Prop
       </div>
 
       <ReportingApprovalsCard />
+
+      <HomeTasksPanel onViewAll={() => onNavigate("employment")} />
 
       <HomeProjectsPanel onViewAll={() => onNavigate("employment")} />
 

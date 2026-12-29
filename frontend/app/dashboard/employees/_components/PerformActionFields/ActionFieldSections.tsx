@@ -1,6 +1,6 @@
 "use client";
 
-// The five per-action-type "fields this <action> may change" bodies for
+// The four per-action-type "fields this <action> may change" bodies for
 // PerformActionModal — split out purely to keep the orchestrator under the
 // file-length guideline; each one is a plain controlled form fragment with
 // no fetching or submit logic of its own.
@@ -9,6 +9,7 @@ import { useT } from "@/hooks/useI18n";
 import type { FieldOption } from "../../_data";
 import type { ReasonOption } from "./types";
 import SearchableSelect from "@/components/SearchableSelect";
+import MasterDataHint, { type MasterListState, type MasterSource } from "@/components/masterData/MasterDataHint";
 import DateInput from "@/components/shared/DateInput";
 
 interface SelectFieldProps {
@@ -18,9 +19,11 @@ interface SelectFieldProps {
   options: FieldOption[];
   placeholder: string;
   disabled?: boolean;
+  /** Set when the options are master records: an empty list then offers "(+) Add". */
+  master?: MasterSource;
 }
 
-function SelectField({ label, value, onChange, options, placeholder, disabled }: SelectFieldProps) {
+function SelectField({ label, value, onChange, options, placeholder, disabled, master }: SelectFieldProps) {
   const t = useT();
   return (
     <div className="f">
@@ -35,6 +38,7 @@ function SelectField({ label, value, onChange, options, placeholder, disabled }:
         <option value="">{t(placeholder)}</option>
         {options.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
       </select>
+      {master && <MasterDataHint {...master} count={options.length} />}
     </div>
   );
 }
@@ -55,59 +59,25 @@ export function ReasonSelect({ reason, setReason, options, actionChosen }: {
   );
 }
 
-export function PromotionFields({ positionId, setPositionId, positionOptions, annualCtc, setAnnualCtc }: {
-  positionId: string; setPositionId: (v: string) => void; positionOptions: FieldOption[];
-  annualCtc: string; setAnnualCtc: (v: string) => void;
-}) {
-  const t = useT();
-  return (
-    <div className="g2">
-      <SelectField label="Position" value={positionId} onChange={setPositionId} options={positionOptions} placeholder="Select a position" />
-      <div className="f">
-        <label>{t("Annual CTC (₹)")} <span className="text-muted" style={{ fontWeight: 400 }}>{t("(optional)")}</span></label>
-        <input type="number" min={0} step={1000} value={annualCtc} onChange={e => setAnnualCtc(e.target.value)} className="finput" placeholder={t("e.g. 900000")} />
-      </div>
-    </div>
-  );
-}
-
-export interface OrgMoveChoice {
-  unitId: string; setUnitId: (v: string) => void; unitOptions: (FieldOption & { vacant: number })[];
-  positionId: string; setPositionId: (v: string) => void; positionOptions: FieldOption[];
-}
-
-export function OrgAssignmentFields({ managerId, setManagerId, managerOptions, workLocation, setWorkLocation, move }: {
-  managerId: string; setManagerId: (v: string) => void; managerOptions: FieldOption[];
+export function OrgAssignmentFields({ managerId, setManagerId, managerOptions, managerList, workLocation, setWorkLocation }: {
+  managerId: string; setManagerId: (v: string) => void; managerOptions: FieldOption[]; managerList: MasterListState;
   workLocation: string; setWorkLocation: (v: string) => void;
-  /** Moving to another org unit: the unit follows the position, so pick the unit, then one of its vacant positions. */
-  move: OrgMoveChoice;
 }) {
   const t = useT();
   return (
-    <div className="g2">
-      <div className="f">
-        <label>{t("New org unit")} <span className="text-muted" style={{ fontWeight: 400 }}>{t("(optional)")}</span></label>
-        <SearchableSelect
-          value={move.unitId} onChange={value => { move.setUnitId(value); move.setPositionId(""); }} inputClassName="finput" placeholder={t("Keep current")}
-          options={move.unitOptions.map(option => ({ value: option.value, label: `${option.label} · ${t("{count} vacant", { count: option.vacant })}` }))}
-        />
+    <>
+      <div className="g2">
+        <div className="f">
+          <label>{t("Reporting manager")} <span className="text-muted" style={{ fontWeight: 400 }}>{t("(optional)")}</span></label>
+          <SearchableSelect value={managerId} onChange={setManagerId} inputClassName="finput" placeholder={t("Keep current")} options={managerOptions} master={{ kind: "employee", list: managerList }} />
+        </div>
+        <div className="f">
+          <label>{t("Work location")} <span className="text-muted" style={{ fontWeight: 400 }}>{t("(optional)")}</span></label>
+          <input type="text" value={workLocation} onChange={e => setWorkLocation(e.target.value)} className="finput" placeholder={t("e.g. Hyderabad HQ")} />
+        </div>
       </div>
-      <div className="f">
-        <label>{t("New position")} {move.unitId && <span className="req">*</span>}</label>
-        <select className="finput" value={move.positionId} onChange={event => move.setPositionId(event.target.value)} disabled={!move.unitId || move.positionOptions.length === 0}>
-          <option value="">{!move.unitId ? t("Choose the org unit first") : move.positionOptions.length === 0 ? t("No vacant positions here") : t("Select a vacant position")}</option>
-          {move.positionOptions.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}
-        </select>
-      </div>
-      <div className="f">
-        <label>{t("Reporting manager")} <span className="text-muted" style={{ fontWeight: 400 }}>{t("(optional)")}</span></label>
-        <SearchableSelect value={managerId} onChange={setManagerId} inputClassName="finput" placeholder={t("Keep current")} options={managerOptions} />
-      </div>
-      <div className="f">
-        <label>{t("Work location")} <span className="text-muted" style={{ fontWeight: 400 }}>{t("(optional)")}</span></label>
-        <input type="text" value={workLocation} onChange={e => setWorkLocation(e.target.value)} className="finput" placeholder={t("e.g. Hyderabad HQ")} />
-      </div>
-    </div>
+      <div className="hint">{t("A new position or department goes through Change position on the employee's record, with HR approval.")}</div>
+    </>
   );
 }
 

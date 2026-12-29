@@ -37,10 +37,13 @@ interface Props {
 
 export default function EligibilitySection({ rules, setField }: Props) {
   const t = useT();
-  const { data: branchData } = useFetch<BranchOption[] | { results: BranchOption[] }>(`${API.branches.list}?page_size=100`);
-  const { data: unitData }   = useFetch<OrgUnit[] | { results: OrgUnit[] }>(`${API.orgStructure.units.list}?page_size=200`);
-  const { data: jobData }    = useFetch<JobTemplate[] | { results: JobTemplate[] }>(API.orgStructure.jobTemplates.list);
+  const branchList = useFetch<BranchOption[] | { results: BranchOption[] }>(`${API.branches.list}?page_size=100`);
+  const unitList   = useFetch<OrgUnit[] | { results: OrgUnit[] }>(`${API.orgStructure.units.list}?page_size=200`);
+  const jobList    = useFetch<JobTemplate[] | { results: JobTemplate[] }>(API.orgStructure.jobTemplates.list);
 
+  const { data: branchData } = branchList;
+  const { data: unitData } = unitList;
+  const { data: jobData } = jobList;
   const branches     = Array.isArray(branchData) ? branchData : (branchData?.results ?? []);
   // "Departments" here means org units marked as representing a real
   // department (OrgUnit.is_department_level) — Department itself is
@@ -90,18 +93,21 @@ export default function EligibilitySection({ rules, setField }: Props) {
             options={branches.map(b => b.branch_name)}
             selected={rules.applicable_branches}
             onChange={v => setField("applicable_branches", v)}
+            master={{ kind: "branch", list: branchList }}
           />
           <MultiCheckRow
             label={t("Org Units")}
             options={departments.map(d => d.name)}
             selected={rules.applicable_departments}
             onChange={v => setField("applicable_departments", v)}
+            master={{ kind: "orgUnit", list: unitList }}
           />
           <MultiCheckRow
             label={t("Designations")}
             options={designations.map(d => d.name)}
             selected={rules.applicable_designations}
             onChange={v => setField("applicable_designations", v)}
+            master={{ kind: "jobTemplate", list: jobList }}
           />
           <MultiCheckRow
             label={t("Employment Types")}

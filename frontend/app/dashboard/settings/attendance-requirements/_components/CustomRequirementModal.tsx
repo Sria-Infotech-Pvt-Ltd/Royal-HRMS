@@ -4,6 +4,7 @@
 // (branches, org units, designations; leave all empty for everyone). A new requirement starts OFF.
 import { useState } from "react";
 import Modal from "@/components/Modal";
+import type { MasterListState } from "@/components/masterData/MasterDataHint";
 import { useDebouncedValue } from "@/hooks/useDebouncedValue";
 import { useFetch } from "@/hooks/useFetch";
 import { useT } from "@/hooks/useI18n";
@@ -18,12 +19,13 @@ type ScopeKey = keyof CustomRequirementScope;
 interface Props {
   existing: RequirementSetting | null;
   options: RequirementOptions | undefined;
+  optionsList: MasterListState;
   isSaving: boolean;
   onSave: (input: CustomRequirementInput) => void;
   onClose: () => void;
 }
 
-export default function CustomRequirementModal({ existing, options, isSaving, onSave, onClose }: Props) {
+export default function CustomRequirementModal({ existing, options, optionsList, isSaving, onSave, onClose }: Props) {
   const t = useT();
   const [label, setLabel] = useState(existing?.label ?? "");
   const [statement, setStatement] = useState(existing?.statement ?? "");
@@ -74,10 +76,11 @@ export default function CustomRequirementModal({ existing, options, isSaving, on
       </div>
       <div style={{ fontSize: 13, fontWeight: 700, marginBottom: 2 }}>{t("Who it applies to")}</div>
       <p style={{ margin: "0 0 8px", fontSize: 12, color: "var(--on-variant)" }}>{t("Leave all empty to apply to everyone. A person must match every group you fill in.")}</p>
-      <PickDropdown title={t("Branches")} entries={branchEntries} picked={named("branches", branchEntries)} onToggle={entry => toggle("branches", entry.id)} />
-      <PickDropdown title={t("Org units")} entries={unitEntries} picked={named("orgUnits", unitEntries)} onToggle={entry => toggle("orgUnits", entry.id)} />
-      <PickDropdown title={t("Designations")} entries={designationEntries} picked={named("designations", designationEntries)} onToggle={entry => toggle("designations", entry.id)} />
-      <PickDropdown title={t("Specific employees")} entries={personEntries} picked={pickedPeople} onToggle={togglePerson} onSearch={setSearch} />
+      <PickDropdown title={t("Branches")} entries={branchEntries} picked={named("branches", branchEntries)} onToggle={entry => toggle("branches", entry.id)} master={{ kind: "branch", list: optionsList }} />
+      <PickDropdown title={t("Org units")} entries={unitEntries} picked={named("orgUnits", unitEntries)} onToggle={entry => toggle("orgUnits", entry.id)} master={{ kind: "orgUnit", list: optionsList }} />
+      {/* These are the designations people hold today, so a new one comes with the employee who holds it. */}
+      <PickDropdown title={t("Designations")} entries={designationEntries} picked={named("designations", designationEntries)} onToggle={entry => toggle("designations", entry.id)} master={{ kind: "employee", list: optionsList }} />
+      <PickDropdown title={t("Specific employees")} entries={personEntries} picked={pickedPeople} onToggle={togglePerson} onSearch={setSearch} master={{ kind: "employee", list: found }} />
     </Modal>
   );
 }

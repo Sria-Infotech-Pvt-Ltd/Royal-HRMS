@@ -27,19 +27,19 @@ export default function ApprovalAssignmentFields({ value, onChange, employeeId, 
       <div className="fgrid" style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(240px, 1fr))", gap: 14 }}>
         <ApproverSelect
           label={t("Reporting manager")} value={value.reporting_manager_id} onChange={set("reporting_manager_id")}
-          options={choices.managers} placeholder={t("Follow the org chart")} disabled={disabled}
+          options={choices.managers} list={choices.lists.managers} placeholder={t("Follow the org chart")} disabled={disabled}
           hint={t("Leave empty to use the head of the employee's org unit.")} error={errors.reporting_manager_id}
           assigned={assigned?.reportingManager}
         />
         <ApproverSelect
           label={t("L1 approver (leave)")} value={value.l1_approver_id} onChange={set("l1_approver_id")}
-          options={choices.l1} placeholder={l1Placeholder(choices.rule)} disabled={disabled}
+          options={choices.l1} list={choices.lists.l1} placeholder={l1Placeholder(choices.rule)} disabled={disabled}
           hint={t("Choose someone only if L1 should differ from what the approval rule gives.")}
           error={errors.l1_approver_id} assigned={assigned?.l1}
         />
         <ApproverSelect
           label={t("L2 HR approver")} value={value.hr_id} onChange={set("hr_id")}
-          options={choices.l2} placeholder={t("Not assigned")} disabled={disabled}
+          options={choices.l2} list={choices.lists.l2} placeholder={t("Not assigned")} disabled={disabled}
           hint={t("The HR partner who gives the second approval.")} error={errors.hr_id} assigned={assigned?.hr}
         />
       </div>

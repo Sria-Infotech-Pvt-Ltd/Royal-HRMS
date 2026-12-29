@@ -5,6 +5,7 @@
 
 import { useState } from "react";
 import EmployeePickerField, { type PickedEmployee } from "@/app/dashboard/separation/_components/EmployeePickerField";
+import MasterDataHint, { type MasterListState } from "@/components/masterData/MasterDataHint";
 import { useT } from "@/hooks/useI18n";
 import { toggled, type CycleForm } from "@/lib/appraisalCycleForm";
 import { EMPLOYMENT_TYPES } from "@/lib/employmentType";
@@ -12,11 +13,12 @@ import { EMPLOYMENT_TYPES } from "@/lib/employmentType";
 interface Props {
   form: CycleForm;
   branches: { id: number; branch_name: string }[];
+  branchList: MasterListState;
   departmentSuggestions: string[];
   onChange: (patch: Partial<CycleForm>) => void;
 }
 
-export default function CycleEligibilityFields({ form, branches, departmentSuggestions, onChange }: Props) {
+export default function CycleEligibilityFields({ form, branches, branchList, departmentSuggestions, onChange }: Props) {
   const t = useT();
   const [picked, setPicked] = useState<PickedEmployee | null>(null);
   const addPerson = (person: PickedEmployee | null) => {
@@ -28,18 +30,17 @@ export default function CycleEligibilityFields({ form, branches, departmentSugge
   return (
     <fieldset className="perf-fieldset">
       <legend className="field-label">{t("Who is eligible (leave a group empty to include everyone)")}</legend>
-      {branches.length > 0 && (
-        <div className="field-group mb-16">
-          <span className="field-label">{t("Branches")}</span>
-          <div className="perf-checks">
-            {branches.map(branch => (
-              <label key={branch.id} className="perf-check-inline">
-                <input type="checkbox" checked={form.branches.includes(branch.id)} onChange={() => onChange({ branches: toggled(form.branches, branch.id) })} /> {branch.branch_name}
-              </label>
-            ))}
-          </div>
+      <div className="field-group mb-16">
+        <span className="field-label">{t("Branches")}</span>
+        <div className="perf-checks">
+          {branches.map(branch => (
+            <label key={branch.id} className="perf-check-inline">
+              <input type="checkbox" checked={form.branches.includes(branch.id)} onChange={() => onChange({ branches: toggled(form.branches, branch.id) })} /> {branch.branch_name}
+            </label>
+          ))}
         </div>
-      )}
+        <MasterDataHint kind="branch" count={branches.length} list={branchList} />
+      </div>
       <div className="field-group mb-16">
         <label className="field-label" htmlFor="cycleDepartments">{t("Departments (separate with commas)")}</label>
         <input id="cycleDepartments" className="field-input" list="cycleDepartmentList" value={form.departments} maxLength={1000} onChange={event => onChange({ departments: event.target.value })} />

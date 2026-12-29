@@ -6,6 +6,7 @@ import { API } from "@/lib/api/endpoints";
 import Modal from "@/components/Modal";
 import { useT } from "@/hooks/useI18n";
 import SearchableSelect from "@/components/SearchableSelect";
+import type { MasterListState } from "@/components/masterData/MasterDataHint";
 import type { Position } from "@/types/orgStructure";
 import type { EmployeeOption } from "./OrgStructureClient";
 import DateInput from "@/components/shared/DateInput";
@@ -13,6 +14,7 @@ import DateInput from "@/components/shared/DateInput";
 interface Props {
   position: Position | null;
   employees: EmployeeOption[];
+  employeeList: MasterListState;
   onClose: () => void;
   onAssigned: () => void;
 }
@@ -25,9 +27,9 @@ function today(): string {
   return new Date().toISOString().slice(0, 10);
 }
 
-export default function AssignHolderModal({ position, employees, onClose, onAssigned }: Props) {
+export default function AssignHolderModal({ position, employees, employeeList, onClose, onAssigned }: Props) {
   const t = useT();
-  const [employeeId, setEmployeeId] = useState(position?.holder ?? "");
+  const [employeeId, setEmployeeId] = useState("");
   const [effectiveFrom, setEffectiveFrom] = useState(today());
   const [effectiveTo, setEffectiveTo] = useState("");
   const [fieldError, setFieldError] = useState<string | null>(null);
@@ -58,14 +60,14 @@ export default function AssignHolderModal({ position, employees, onClose, onAssi
 
   return (
     <Modal
-      title={<><i className="ti ti-user-question" style={{ marginRight: 8 }} />{position.holder ? t("Reassign holder") : t("Assign holder")}</>}
+      title={<><i className="ti ti-user-question" style={{ marginRight: 8 }} />{t("Assign holder")}</>}
       onClose={onClose}
       maxWidth={440}
       footer={
         <>
           <button className="btn btn-ghost" onClick={onClose}>{t("Cancel")}</button>
           <button className="btn btn-filled" onClick={submit} disabled={isSubmitting}>
-            {isSubmitting ? <><Spin />&nbsp;{t("Saving…")}</> : position.holder ? t("Reassign") : t("Assign")}
+            {isSubmitting ? <><Spin />&nbsp;{t("Saving…")}</> : t("Assign")}
           </button>
         </>
       }
@@ -85,8 +87,12 @@ export default function AssignHolderModal({ position, employees, onClose, onAssi
           onChange={v => { setEmployeeId(v); setFieldError(null); }}
           placeholder={t("Select an employee…")}
           options={employees.map(e => ({ value: e.uuid, label: `${e.full_name} (${e.employee_id})` }))}
+          master={{ kind: "employee", list: employeeList }}
         />
         {fieldError && <p className="field-error-msg">{fieldError}</p>}
+        <p style={{ margin: "6px 0 0", fontSize: 11.5, color: "var(--on-variant)" }}>
+          {t("Only employees without a position are listed.")} {t("A new position or department goes through Change position on the employee's record, with HR approval.")}
+        </p>
       </div>
 
       <div className="form-row cols-2 mb-16">
@@ -100,13 +106,6 @@ export default function AssignHolderModal({ position, employees, onClose, onAssi
         </div>
       </div>
       {dateError && <p className="field-error-msg" style={{ marginTop: -10, marginBottom: 14 }}>{dateError}</p>}
-
-      {position.holder_name && (
-        <div style={{ marginBottom: 14, padding: "10px 14px", background: "var(--bg-low)", border: "1px solid var(--outline-v)", borderRadius: 8, fontSize: 12, color: "var(--on-variant)" }}>
-          <i className="ti ti-info-circle" style={{ marginRight: 6 }} />
-          {t("{name}'s placement will be closed the day before the new start date and kept in history.", { name: position.holder_name })}
-        </div>
-      )}
 
       <div style={{ fontSize: 11.5, color: "var(--outline)" }}>
         {t("Placing a person on a chief position makes them the unit's head automatically, as of the effective date above. A future-dated start schedules the change without affecting today's holder.")}

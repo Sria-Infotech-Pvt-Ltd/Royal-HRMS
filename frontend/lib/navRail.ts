@@ -25,7 +25,7 @@ export const RAIL_SECTIONS: readonly RailSection[] = [
   { id: "me", label: "Me", icon: "ti-user-circle", pageIds: ["ess", "my-attendance", "my-requests", "my-payslips", "my-assessments", "referrals", "my-interviews"] },
   { id: "inbox", label: "Inbox", icon: "ti-inbox", pageIds: ["approvals"] },
   { id: "team", label: "Team", icon: "ti-users-group", pageIds: ["team-dashboard", "performance"] },
-  { id: "org", label: "Org", icon: "ti-building", pageIds: ["employees", "org-chart", "password-management", "branches", "documents", "separation"] },
+  { id: "org", label: "Org", icon: "ti-building", pageIds: ["employees", "org-chart", "position-changes", "password-management", "branches", "documents", "separation"] },
   { id: "engage", label: "Engage", icon: "ti-speakerphone", pageIds: ["announcements"] },
   { id: "hire", label: "Hire", icon: "ti-briefcase", pageIds: ["interview-list", "candidate-review", "assessments"] },
   { id: "time", label: "Time", icon: "ti-clock", pageIds: ["attendance", "leave", "work-from-home", "face-id-registrations"] },

@@ -6,6 +6,8 @@
 // it disappears only when the account has no employee ID at all (404) or may not see Work Status (403).
 
 import { useWorkStatus } from "@/hooks/useWorkStatus";
+import AssignmentTasks from "@/components/work-status/AssignmentTasks";
+import WorkDescription from "@/components/work-status/WorkDescription";
 import { STATUS_BADGE, endLabel, fmtDate, statusLabel } from "@/components/work-status/workStatusFormat";
 import { tr } from "@/lib/i18n/tr";
 
@@ -53,7 +55,7 @@ export default function HomeProjectsPanel({ onViewAll }: Props) {
           <div
             key={assignment.assignment_id}
             onClick={onViewAll}
-            style={{ display: "flex", alignItems: "center", gap: 12, padding: "16px 20px", borderBottom: "1px solid var(--outline-v)", cursor: "pointer" }}
+            style={{ display: "flex", alignItems: assignment.tasks?.length ? "flex-start" : "center", gap: 12, padding: "16px 20px", borderBottom: "1px solid var(--outline-v)", cursor: "pointer" }}
           >
             <i className="ti ti-briefcase" style={{ fontSize: 16, color: "var(--primary)", flexShrink: 0 }} />
             <div style={{ flex: 1, minWidth: 0 }}>
@@ -64,6 +66,8 @@ export default function HomeProjectsPanel({ onViewAll }: Props) {
                 {assignment.allocation_percent && tr(" · {allocation_percent}% allocated", { allocation_percent: assignment.allocation_percent })}
                 {" · "}{fmtDate(assignment.start_date)} – {endLabel(assignment)}
               </div>
+              <WorkDescription text={assignment.project_description} isSummary />
+              <AssignmentTasks tasks={assignment.tasks ?? []} />
             </div>
             <span className={STATUS_BADGE[assignment.assignment_status] ?? "badge badge-neutral"} style={{ flexShrink: 0 }}>
               {statusLabel(assignment)}

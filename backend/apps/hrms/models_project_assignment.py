@@ -28,6 +28,7 @@ class ProjectAssignment(models.Model):
     # Project Budgeting doesn't send a separate project code today; blank until/unless it does.
     project_code = models.CharField(max_length=50, blank=True)
     project_name = models.CharField(max_length=255)
+    project_description = models.TextField(blank=True, default='')
     # Plain strings, not choices: Project Budgeting may add new status values without notice.
     project_status = models.CharField(max_length=50, blank=True)
     project_status_display = models.CharField(max_length=30, blank=True)
@@ -85,6 +86,35 @@ class ProjectAssignmentEvent(models.Model):
 
     def __str__(self):
         return f'{self.assignment_id}:{self.event_type}'
+
+
+class ProjectTask(models.Model):
+    """One task inside an assignment, as Project Budgeting sends it. Read-only here, like the assignment itself.
+
+    A task two people share arrives once under each person's assignment, so it is unique per assignment, not overall. A
+    task that is no longer sent is hidden (is_removed), never deleted."""
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    assignment = models.ForeignKey(ProjectAssignment, on_delete=models.CASCADE, related_name='tasks')
+    # Text, so it does not matter whether Project Budgeting numbers its tasks or gives them a code.
+    task_id = models.CharField(max_length=64, help_text="Project Budget tool's task id.")
+    task_name = models.CharField(max_length=255)
+    task_description = models.TextField(blank=True, default='')
+    # A plain string, not choices, for the same reason as assignment_status.
+    task_status = models.CharField(max_length=50, blank=True)
+    task_status_display = models.CharField(max_length=50, blank=True)
+    progress_percent = models.DecimalField(max_digits=5, decimal_places=2, null=True, blank=True)
+    due_date = models.DateField(null=True, blank=True)
+    is_removed = models.BooleanField(default=False)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        db_table = 'hrms_project_tasks'
+        ordering = ['due_date', 'task_id']
+        constraints = [models.UniqueConstraint(fields=['assignment', 'task_id'], name='uniq_project_task_per_assignment')]
+
+    def __str__(self):
+        return f'{self.task_name} ({self.task_status})'
 
 
 class ProjectSyncLog(models.Model):

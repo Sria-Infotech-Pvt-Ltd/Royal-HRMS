@@ -3332,3 +3332,11 @@ from .models_password_history import EmployeePasswordChange  # noqa: E402,F401
 
 # Saved email designs made from an uploaded image, PDF or Word file (additive) — see models_email_design_preset.py.
 from .models_email_design_preset import EmailDesignPreset  # noqa: E402,F401
+
+# Position change requests, their approval and their permanent history (additive) — see models_position_change.py.
+from .models_position_change import (  # noqa: E402,F401
+    PositionChangeApprover, PositionChangeDocument, PositionChangeHistory, PositionChangeRequest, PositionChangeSettings,
+)
+
+# Each person's own saved columns, filters and sort of the Employee Directory (additive) — see models_directory_view.py.
+from .models_directory_view import EmployeeDirectoryView  # noqa: E402,F401

@@ -35,6 +35,7 @@ from apps.accounts.services_employee_import_commit import ImportRejected, _creat
 from apps.accounts.services_employee_import_invites import batch_progress, create_invites, enqueue_ids
 from apps.accounts.services_employee_import_seats import lock_candidate_seats
 from apps.accounts.services_employee_import_template import build_error_report
+from apps.accounts.services_position_guard import PositionChangeRequired
 
 logger = logging.getLogger(__name__)
 
@@ -140,7 +141,7 @@ def _create_isolated(importer: User, result: RowResult) -> tuple[User | None, st
     except IntegrityError:
         taken = User.objects.filter(email__iexact=result.values.get('email', '')).exists()
         return None, EMAIL_TAKEN_MESSAGE if taken else CONFLICT_MESSAGE
-    except DjangoValidationError:                                # the database's one-holder-per-seat rule refused the placement
+    except (DjangoValidationError, PositionChangeRequired):      # the seat was filled or promised to somebody else in the meantime
         return None, SEAT_TAKEN_MESSAGE
 
 

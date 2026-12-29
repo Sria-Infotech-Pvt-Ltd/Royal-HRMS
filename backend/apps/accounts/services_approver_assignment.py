@@ -68,8 +68,9 @@ def _reports_up_to(candidate: User, employee: User) -> bool:
     return False
 
 
-def approver_refusal(candidate: User, employee: User | None, kind: str) -> str | None:
-    """Why `candidate` cannot be `employee`'s `kind`, or None. `employee` is None for a hire that does not exist yet."""
+def approver_refusal(candidate: User, employee: User | None, kind: str, *, will_manage_team: bool | None = None) -> str | None:
+    """Why `candidate` cannot be `employee`'s `kind`, or None. `employee` is None for a hire that does not exist yet.
+    `will_manage_team` answers for the position the employee is about to take instead of the one held today."""
     label, name = LABELS[kind], _name(candidate)
     if not candidate.is_active:
         return f'{name} is inactive and cannot be the {label}.'
@@ -80,7 +81,7 @@ def approver_refusal(candidate: User, employee: User | None, kind: str) -> str |
     if kind != KIND_REPORTING_MANAGER and not has_perm(candidate, APPROVER_PERMISSION):
         return f'{name} cannot approve leave requests (missing {APPROVER_PERMISSION}), so cannot be the {label}.'
     if kind == KIND_REPORTING_MANAGER and employee is not None:
-        if can_manage_team(employee):
+        if can_manage_team(employee) if will_manage_team is None else will_manage_team:
             return 'Managers do not have a reporting manager.'
         if _reports_up_to(candidate, employee):
             return f'{name} already reports up to {_name(employee)}; this would create a reporting cycle.'

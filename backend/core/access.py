@@ -163,6 +163,13 @@ def _employee_branches(employee) -> list[tuple]:
     ]
 
 
+def shares_branch(actor, employee) -> bool:
+    """True when both belong to the same branch, whatever the actor manages. For duties given by branch (deciding position
+    changes), where the "only your direct reports" rule of employee_in_scope() for team managers does not apply."""
+    actor_name = _branch_name(actor.branch)
+    return any(_same_branch(actor.branch_fk_id, actor_name, fk_id, name) for fk_id, name in _employee_branches(employee))
+
+
 def employee_in_scope(actor, employee) -> bool:
     """True if `actor` may act on `employee`. Rules, in order:
     1. unusable actor (missing / unsaved / inactive) or missing employee -> no

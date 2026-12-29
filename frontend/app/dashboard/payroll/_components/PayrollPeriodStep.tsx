@@ -4,6 +4,7 @@ import { useState } from "react";
 import clientApi from "@/lib/clientApi";
 import { API } from "@/lib/api/endpoints";
 import { useFetch } from "@/hooks/useFetch";
+import MasterDataHint from "@/components/masterData/MasterDataHint";
 import { useT } from "@/hooks/useI18n";
 import type { PayrollSettings, PayrollCycle } from "@/types/payroll";
 
@@ -89,10 +90,10 @@ export default function PayrollPeriodStep({
   const [submitting, setSubmitting] = useState(false);
   const [formError, setFormError]   = useState<string | null>(null);
 
-  const { data: branchesPage } = useFetch<PagedBranches>(
+  const branchList = useFetch<PagedBranches>(
     isAdmin ? `${API.branches.list}?page_size=100` : null,
   );
-  const branches = branchesPage?.results ?? [];
+  const branches = branchList.data?.results ?? [];
 
   const { cycle_start, cycle_end, pay_date } = computeDates(month, year, settings);
 
@@ -186,6 +187,7 @@ export default function PayrollPeriodStep({
                 <option key={b.id} value={b.id}>{b.branch_name}</option>
               ))}
             </select>
+            <MasterDataHint kind="branch" count={branches.length} list={branchList} />
           </div>
         ) : null}
 

@@ -75,7 +75,15 @@ export const API = {
     list: "/employees/",
     stats: "/employees/stats/",
     headcount: "/employees/headcount/",
-    /** Excel export of the directory: POST { fields } returns the .xlsx; both take the directory's filters as query parameters. */
+    /** The directory with chosen columns, filters on any permitted field, sorting, and each person's saved views. The list is a
+        POST because its filters can hold names, emails and dates of birth, which must not end up in URLs. */
+    directory: {
+      list: "/employees/directory/",
+      fields: "/employees/directory/fields/",
+      views: "/employees/directory/views/",
+      view: (id: string) => `/employees/directory/views/${id}/`,
+    },
+    /** Excel export of the directory: POST { fields, toolbar, filters, sort } returns the .xlsx. */
     export: "/employees/export/",
     exportFields: "/employees/export/fields/",
     hrList: "/employees/hrs/",
@@ -93,6 +101,11 @@ export const API = {
     actionHistory: (id: string) => `/employees/${id}/action-history/`,
     auditTrail: (id: string) => `/employees/${id}/audit-trail/`,
     actionRequests: (id: string) => `/employees/${id}/action-requests/`,
+    /** Position Change workflow for one employee. `id` is the employee code. */
+    positionChange: (id: string) => `/employees/${id}/position-change/`,
+    positionChangeForm: (id: string) => `/employees/${id}/position-change/form/`,
+    positionChangeOptions: (id: string) => `/employees/${id}/position-change/options/`,
+    positionHistory: (id: string) => `/employees/${id}/position-history/`,
     profile: (id: string) => `/employees/${id}/profile/`,
     reportingManager: (id: string) => `/employees/${id}/reporting-manager/`,
     hr: (id: string) => `/employees/${id}/hr/`,
@@ -354,6 +367,22 @@ export const API = {
     updateStatus: "/expenses/status/",
     detail: (id: string) => `/expenses/${id}/`,
     approve: (id: string) => `/expenses/${id}/approve/`,
+  },
+
+  /** Position Change requests: the only way to change a position somebody already holds. */
+  positionChanges: {
+    list:      "/position-changes/",
+    team:      "/position-changes/team/",
+    detail:    (id: string) => `/position-changes/${id}/`,
+    submit:    (id: string) => `/position-changes/${id}/submit/`,
+    approve:   (id: string) => `/position-changes/${id}/approve/`,
+    reject:    (id: string) => `/position-changes/${id}/reject/`,
+    cancel:    (id: string) => `/position-changes/${id}/cancel/`,
+    documents: (id: string) => `/position-changes/${id}/documents/`,
+    document:  (id: string, documentId: string) => `/position-changes/${id}/documents/${documentId}/`,
+    settings:  "/position-changes/settings/",
+    approvers: "/position-changes/settings/approvers/",
+    approver:  (id: string) => `/position-changes/settings/approvers/${id}/`,
   },
 
   actionRequests: {
@@ -652,6 +681,8 @@ export const API = {
   workStatus: {
     me:       "/work-status/me/",
     employee: (employeeId: string) => `/work-status/${employeeId}/`,
+    myTasks:       "/work-status/me/tasks/",
+    employeeTasks: (employeeId: string) => `/work-status/${employeeId}/tasks/`,
   },
   projectSync: {
     status: "/project-sync/status/",

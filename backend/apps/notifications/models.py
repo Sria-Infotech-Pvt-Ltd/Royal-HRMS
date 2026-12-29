@@ -37,6 +37,8 @@ NOTIFICATION_TYPE_CHOICES = [
     ('payslip_query_raised',     'Payslip Query Raised'),
     ('payslip_query_answered',   'Payslip Query Answered'),
     ('appraisal',                'Appraisal'),
+    ('position_change_request',  'Position Change Request'),
+    ('position_changed',         'Position Changed'),
 ]
 
 MODULE_CHOICES = [
@@ -58,6 +60,7 @@ MODULE_CHOICES = [
     ('facial_recognition', 'Facial Recognition'),
     ('timesheet',      'Timesheet'),
     ('performance',    'Performance'),
+    ('position_change', 'Position Change'),
 ]
 
 

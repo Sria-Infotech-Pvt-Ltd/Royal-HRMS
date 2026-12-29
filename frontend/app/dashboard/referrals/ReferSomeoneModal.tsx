@@ -3,6 +3,7 @@
 import Modal from "@/components/Modal";
 import SearchableSelect from "@/components/SearchableSelect";
 import type { Branch } from "@/app/dashboard/interview-list/_data";
+import type { MasterListState } from "@/components/masterData/MasterDataHint";
 import { RELATIONSHIP_OPTIONS, EMPTY_FORM } from "./_data";
 import { useT } from "@/hooks/useI18n";
 
@@ -14,12 +15,13 @@ interface ReferSomeoneModalProps {
   isAdmin: boolean;
   myBranch: string;
   branches: Branch[];
+  branchList: MasterListState;
   onSubmit: (e: { preventDefault(): void }) => void;
   onClose: () => void;
 }
 
 export default function ReferSomeoneModal({
-  form, setField, formError, saving, isAdmin, myBranch, branches, onSubmit, onClose,
+  form, setField, formError, saving, isAdmin, myBranch, branches, branchList, onSubmit, onClose,
 }: ReferSomeoneModalProps) {
   const t = useT();
   return (
@@ -73,6 +75,7 @@ export default function ReferSomeoneModal({
                     onChange={v => setField("branch", v)}
                     placeholder={t("Select Company Code…")}
                     options={branches.map(b => ({ value: String(b.id), label: b.branch_name }))}
+                    master={{ kind: "branch", list: branchList }}
                   />
                 ) : (
                   <div className="field-input" style={{ background: "var(--bg-mid)", color: "var(--on-variant)", display: "flex", alignItems: "center", gap: 8, cursor: "default" }}>

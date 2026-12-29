@@ -41,5 +41,5 @@ export function useCustomRequirements(onChanged: () => void, isOpen: boolean) {
   const archive = useCallback((id: string) =>
     run(() => clientApi.delete(API.attendance.requirements.customDetail(id)), t("Could not archive the requirement. Please try again.")), [run, t]);
 
-  return { options: options.data ?? undefined, create, update, archive, isSaving };
+  return { options: options.data ?? undefined, optionsList: options, create, update, archive, isSaving };
 }

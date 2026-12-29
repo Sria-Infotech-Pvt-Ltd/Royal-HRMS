@@ -1,5 +1,6 @@
 import { useMemo } from "react";
 import { useFetch } from "@/hooks/useFetch";
+import type { MasterListState } from "@/components/masterData/MasterDataHint";
 import { API } from "@/lib/api/endpoints";
 import type { OrgUnit, Position } from "@/types/orgStructure";
 
@@ -7,6 +8,9 @@ interface Result {
   units:              OrgUnit[];
   positions:          Position[];
   loading:            boolean;
+  /** How each list is doing, for the "(+) Add" under an empty picker. */
+  unitList:           MasterListState;
+  positionList:       MasterListState;
   // Active positions under `orgUnitId`, optionally hiding ones that
   // already have a current holder — pass vacantOnly for a hiring flow
   // (Create Employee, Onboarding Approval) so a new hire can't
@@ -37,11 +41,13 @@ const ORG_LIST_PAGE_SIZE = 1000;
 // Edit's "Reassign Position", Org assignment, Move employees) — the same
 // endpoints OrgStructureClient uses, asking for every row in one page.
 export function useOrgUnitsAndPositions(): Result {
-  const { data: unitData, loading: unitsLoading } =
+  const unitList =
     useFetch<OrgUnit[] | { results: OrgUnit[] }>(`${API.orgStructure.units.list}?page_size=${ORG_LIST_PAGE_SIZE}`);
-  const { data: posData, loading: positionsLoading } =
+  const positionList =
     useFetch<Position[] | { results: Position[] }>(`${API.orgStructure.positions.list}?page_size=${ORG_LIST_PAGE_SIZE}`);
 
+  const { data: unitData } = unitList;
+  const { data: posData } = positionList;
   const units     = useMemo(() => (Array.isArray(unitData) ? unitData : (unitData?.results ?? [])), [unitData]);
   const positions = useMemo(() => (Array.isArray(posData)  ? posData  : (posData?.results ?? [])), [posData]);
 
@@ -65,5 +71,5 @@ export function useOrgUnitsAndPositions(): Result {
     return null;
   }
 
-  return { units, positions, loading: unitsLoading || positionsLoading, positionsForUnit, resolveDepartmentName };
+  return { units, positions, unitList, positionList, loading: unitList.loading || positionList.loading, positionsForUnit, resolveDepartmentName };
 }

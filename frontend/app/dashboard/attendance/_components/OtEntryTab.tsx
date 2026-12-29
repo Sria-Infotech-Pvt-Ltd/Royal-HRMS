@@ -42,13 +42,13 @@ export default function OtEntryTab() {
   const branch = unrestricted ? branchInput : effectiveBranch;
 
   // Everyone, up to 500, so the picker's search covers the whole company rather than the first 200.
-  const { data: employeeData } = useFetch<{ results: PickerEmployee[] }>(`${API.employees.list}?page_size=500`);
+  const employeeList = useFetch<{ results: PickerEmployee[] }>(`${API.employees.list}?page_size=500`);
   // The approver is mandatory, so the list must not be empty just because an admin is viewing all branches: fall back to the chosen
   // employee's own branch. (The HR list endpoint needs a branch.)
-  const chosenBranch = employeeData?.results.find(employee => employee.employee_id === form.employee_id)?.branch ?? "";
+  const chosenBranch = employeeList.data?.results.find(employee => employee.employee_id === form.employee_id)?.branch ?? "";
   const approverBranch = branch || chosenBranch;
   const approverUrl = approverBranch ? `${API.employees.hrList}?branch=${encodeURIComponent(approverBranch)}` : null;
-  const { data: approvers } = useFetch<PickerEmployee[]>(approverUrl);
+  const approverList = useFetch<PickerEmployee[]>(approverUrl);
   const { data: branchData } = useFetch<BranchOption[] | { results: BranchOption[] }>(unrestricted ? `${API.branches.list}?page_size=100` : null);
   const branches = Array.isArray(branchData) ? branchData : (branchData?.results ?? []);
 
@@ -82,7 +82,8 @@ export default function OtEntryTab() {
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 18 }}>
       <OtEntryForm
-        form={form} onField={setField} employees={employeeData?.results ?? []} approvers={approvers ?? []} todayISO={todayISO}
+        form={form} onField={setField} employees={employeeList.data?.results ?? []} approvers={approverList.data ?? []} todayISO={todayISO}
+        employeeList={employeeList} approverList={approverUrl ? approverList : null}
         error={formError} canCreate={canCreate} submitting={submitting} onSubmit={handleSubmit}
         onReset={() => { setForm(emptyForm(todayISO)); setFormError(null); }}
       />
