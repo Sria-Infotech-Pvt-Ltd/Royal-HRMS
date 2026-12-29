@@ -65,6 +65,12 @@ class PayrollSettings(models.Model):
         default=False,
         help_text='Calculated payroll must be approved by the payroll committee before payslips are dispatched.',
     )
+    # Segregation of duties on the release of money (services_cycle_lock.separate_release_refusal). Off by default so a small team where
+    # one person does everything keeps working; a settings admin turns it on (same rule as the committee fields).
+    separate_payroll_release_required = models.BooleanField(
+        default=False,
+        help_text='The person who created or calculated a payroll cannot also confirm its salary transfer or mark it paid.',
+    )
     committee_l1_required_approvals = models.PositiveSmallIntegerField(
         default=1,
         help_text='How many committee members must approve a calculated payroll (L1).',

@@ -245,9 +245,11 @@ export default function PayrollConfigPage() {
               <CommitteeApprovalSettings
                 isEnabled={draft.committee_approval_enabled ?? false}
                 requiredApprovals={draft.committee_l1_required_approvals ?? 1}
+                isSeparateRelease={draft.separate_payroll_release_required ?? false}
                 canEdit={canEditCommittee}
                 onEnabledChange={isEnabled => set("committee_approval_enabled", isEnabled)}
                 onRequiredApprovalsChange={count => set("committee_l1_required_approvals", count)}
+                onSeparateReleaseChange={isRequired => set("separate_payroll_release_required", isRequired)}
               />
 
               {/* EPF / Statutory Rates */}

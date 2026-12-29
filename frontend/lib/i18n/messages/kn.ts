@@ -9869,4 +9869,6 @@ export const KANNADA: Readonly<Record<string, string>> = {
   "Turn off live mode": "ಲೈವ್ ಮೋಡ್ ಆಫ್ ಮಾಡಿ",
   "People already in live mode start getting real official punches from now on. This changes official attendance. You can stop it again at any time.": "ಈಗಾಗಲೇ ಲೈವ್ ಮೋಡ್‌ನಲ್ಲಿರುವವರಿಗೆ ಇನ್ನು ಮುಂದೆ ನಿಜವಾದ ಅಧಿಕೃತ ಪಂಚ್‌ಗಳು ಸಿಗುತ್ತವೆ. ಇದು ಅಧಿಕೃತ ಹಾಜರಾತಿಯನ್ನು ಬದಲಾಯಿಸುತ್ತದೆ. ನೀವು ಯಾವಾಗ ಬೇಕಾದರೂ ಮತ್ತೆ ನಿಲ್ಲಿಸಬಹುದು.",
   "No new official punches will be written. Punches already written stay.": "ಹೊಸ ಅಧಿಕೃತ ಪಂಚ್‌ಗಳನ್ನು ಬರೆಯಲಾಗುವುದಿಲ್ಲ. ಈಗಾಗಲೇ ಬರೆದ ಪಂಚ್‌ಗಳು ಉಳಿಯುತ್ತವೆ.",
+  "A different person releases the pay": "ವೇತನವನ್ನು ಬೇರೆ ವ್ಯಕ್ತಿ ಬಿಡುಗಡೆ ಮಾಡುತ್ತಾರೆ",
+  "Whoever created or calculated a payroll cannot also confirm its salary transfer or mark it paid.": "ಪೇರೋಲ್ ಅನ್ನು ರಚಿಸಿದ ಅಥವಾ ಲೆಕ್ಕಹಾಕಿದವರು ಅದರ ವೇತನ ವರ್ಗಾವಣೆಯನ್ನು ದೃಢೀಕರಿಸಲು ಅಥವಾ ಪಾವತಿಸಲಾಗಿದೆ ಎಂದು ಗುರುತಿಸಲು ಸಾಧ್ಯವಿಲ್ಲ.",
 };

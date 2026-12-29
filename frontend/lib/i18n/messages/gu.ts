@@ -9869,4 +9869,6 @@ export const GUJARATI: Readonly<Record<string, string>> = {
   "Turn off live mode": "લાઇવ મોડ બંધ કરો",
   "People already in live mode start getting real official punches from now on. This changes official attendance. You can stop it again at any time.": "લાઇવ મોડમાં રહેલા લોકોને હવેથી વાસ્તવિક સત્તાવાર પંચ મળશે. આ સત્તાવાર હાજરી બદલે છે. તમે ગમે ત્યારે ફરી બંધ કરી શકો છો.",
   "No new official punches will be written. Punches already written stay.": "નવી સત્તાવાર પંચ લખાશે નહીં. અગાઉ લખાયેલી પંચ રહેશે.",
+  "A different person releases the pay": "પગાર અન્ય વ્યક્તિ રિલીઝ કરે છે",
+  "Whoever created or calculated a payroll cannot also confirm its salary transfer or mark it paid.": "જેણે પેરોલ બનાવ્યો અથવા ગણતરી કરી હોય તે તેના પગારની ટ્રાન્સફરને પુષ્ટિ આપી શકતો નથી અથવા તેને ચૂકવેલ તરીકે ચિહ્નિત કરી શકતો નથી.",
 };

@@ -107,7 +107,7 @@ class AdminOpenEnrollmentView(AdminAPIView):
     def post(self, request, employee_id):
         employee = self.employee_in_scope_not_self(request, employee_id)
         data = validated(serializers.OpenEnrollmentSerializer, request.data)
-        result = device_lifecycle.open_enrollment(employee, request.user, window_hours=data.get('windowHours'), reason=data.get('reason', ''), ip_address=get_client_ip(request))
+        result = device_lifecycle.open_enrollment(employee, request.user, window_hours=data.get('windowHours'), reason=data['reason'], ip_address=get_client_ip(request))
         if data.get('sendEmail'):
             result['emailStatus'] = enrollment_email.send_enrollment_code_email(
                 employee, request.user, result['enrollmentCode'], result['enrollmentExpiresAt'],

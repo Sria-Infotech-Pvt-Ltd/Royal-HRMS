@@ -6,6 +6,7 @@ until HR next gives that employee a code (the later `auto_attendance_enrollment_
 """
 import logging
 
+from django.db import transaction
 from django.db.models import Q
 
 from apps.accounts.models import AuditLog, User
@@ -64,7 +65,7 @@ def notify_managers(employee) -> int:
         for manager in recipients:
             _notify(
                 manager, 'New phone code requested',
-                f'{employee.full_name or employee.email} asked for a new Smart Geo phone code. Open Settings > Smart Geo to give one.',
+                f'{employee.full_name or employee.employee_id or "An employee"} asked for a new Smart Geo phone code. Open Settings > Smart Geo to give one.',
                 NOTIFICATION_TYPE, 'attendance', reference, created_by=employee, category='attendance',
             )
         return len(recipients)
@@ -76,9 +77,11 @@ def notify_managers(employee) -> int:
 def request_code(employee, reason, ip_address=None) -> dict:
     if not is_currently_eligible(employee):
         raise AutoApiError('EMPLOYEE_NOT_ELIGIBLE', 'Smart Geo Attendance is not enabled for you. Please contact HR.', 403)
-    already = open_request_times([employee.pk]).get(str(employee.pk))
-    if already is not None:  # asking again must not flood HR; the first request (and its reason) is still waiting
-        return {'status': 'already_requested', 'requestedAt': already}
-    audit.record(employee, REQUESTED_ACTION, object_id=employee.pk, changes={'reason': reason}, ip_address=ip_address)
+    with transaction.atomic():
+        User.objects.select_for_update().get(pk=employee.pk)  # two requests at once must not both pass the check below
+        already = open_request_times([employee.pk]).get(str(employee.pk))
+        if already is not None:  # asking again must not flood HR; the first request (and its reason) is still waiting
+            return {'status': 'already_requested', 'requestedAt': already}
+        audit.record(employee, REQUESTED_ACTION, object_id=employee.pk, changes={'reason': reason}, ip_address=ip_address)
     notify_managers(employee)
     return {'status': 'requested', 'requestedAt': open_request_times([employee.pk])[str(employee.pk)]}

@@ -1267,4 +1267,11 @@ export const NEEDS_REVIEW: Record<string, { drafted: string; texts: string[] }> 
       "{done} of {total} tasks completed",
     ],
   },
+  "payroll-separate-release": {
+    drafted: "2026-12-29",
+    texts: [
+      "A different person releases the pay",
+      "Whoever created or calculated a payroll cannot also confirm its salary transfer or mark it paid.",
+    ],
+  },
 };

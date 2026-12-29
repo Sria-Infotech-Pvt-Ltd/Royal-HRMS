@@ -9869,4 +9869,6 @@ export const TELUGU: Readonly<Record<string, string>> = {
   "Turn off live mode": "లైవ్ మోడ్ ఆఫ్ చేయండి",
   "People already in live mode start getting real official punches from now on. This changes official attendance. You can stop it again at any time.": "ఇప్పటికే లైవ్ మోడ్‌లో ఉన్నవారికి ఇకపై నిజమైన అధికారిక పంచ్‌లు వస్తాయి. ఇది అధికారిక హాజరును మారుస్తుంది. మీరు ఎప్పుడైనా మళ్లీ ఆపవచ్చు.",
   "No new official punches will be written. Punches already written stay.": "కొత్త అధికారిక పంచ్‌లు వ్రాయబడవు. ఇప్పటికే వ్రాసిన పంచ్‌లు అలాగే ఉంటాయి.",
+  "A different person releases the pay": "జీతాన్ని మరొక వ్యక్తి విడుదల చేస్తారు",
+  "Whoever created or calculated a payroll cannot also confirm its salary transfer or mark it paid.": "పేరోల్‌ను సృష్టించిన లేదా లెక్కించిన వ్యక్తి దాని జీతం బదిలీని నిర్ధారించలేరు లేదా చెల్లించినట్లు గుర్తించలేరు.",
 };

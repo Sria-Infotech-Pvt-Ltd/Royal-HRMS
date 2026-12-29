@@ -9869,4 +9869,6 @@ export const BENGALI: Readonly<Record<string, string>> = {
   "Turn off live mode": "লাইভ মোড বন্ধ করুন",
   "People already in live mode start getting real official punches from now on. This changes official attendance. You can stop it again at any time.": "লাইভ মোডে থাকা ব্যক্তিরা এখন থেকে প্রকৃত অফিসিয়াল পাঞ্চ পাবেন। এতে অফিসিয়াল উপস্থিতি বদলে যায়। আপনি যেকোনো সময় আবার বন্ধ করতে পারেন।",
   "No new official punches will be written. Punches already written stay.": "নতুন অফিসিয়াল পাঞ্চ লেখা হবে না। আগে লেখা পাঞ্চ থেকে যাবে।",
+  "A different person releases the pay": "অন্য একজন ব্যক্তি বেতন প্রদান অনুমোদন করেন",
+  "Whoever created or calculated a payroll cannot also confirm its salary transfer or mark it paid.": "যিনি বেতন প্রক্রিয়া তৈরি বা হিসাব করেছেন, তিনি তার বেতন স্থানান্তর নিশ্চিত করতে বা পরিশোধিত হিসেবে চিহ্নিত করতে পারবেন না।",
 };

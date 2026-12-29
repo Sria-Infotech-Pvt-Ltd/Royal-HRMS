@@ -33,7 +33,7 @@ from core.responses import error, get_client_ip, success
 
 from apps.accounts.models import AuditLog
 from apps.payroll.models import EmployeePayslip, PayrollCycle, SalaryTransferBatch, SalaryTransferItem
-from apps.payroll.services_cycle_lock import locked_cycle
+from apps.payroll.services_cycle_lock import locked_cycle, separate_release_refusal
 from apps.payroll.services_salary_timeline import salary_starts_after
 from apps.payroll.views.shared import (
     _eligible_employees_qs,
@@ -186,6 +186,9 @@ class ConfirmSalaryTransferView(APIView):
         finished = _finished_cycle_refusal(cycle, 'confirmed')
         if finished:
             return error(finished)
+        same_person = separate_release_refusal(cycle, request.user, 'confirm the salary transfer for')
+        if same_person:
+            return error(same_person, http_status=403)
 
         ready, reason = _cycle_ready_for_transfer_confirmation(cycle)
         if not ready:
@@ -339,8 +342,8 @@ class SalaryTransferFileDownloadView(APIView):
         if denied:
             return denied
 
-        if cycle.status == PayrollCycle.STATUS_CANCELLED:
-            return error('This cycle was cancelled, so its transfer file cannot be downloaded.')
+        if cycle.status in (PayrollCycle.STATUS_CANCELLED, PayrollCycle.STATUS_PAID, PayrollCycle.STATUS_CLOSED):
+            return error(f'This cycle is {cycle.get_status_display().lower()}, so its transfer file can no longer be downloaded.')
 
         batch = SalaryTransferBatch.objects.filter(cycle=cycle).first()
         if not batch or batch.status != SalaryTransferBatch.STATUS_CONFIRMED:
@@ -365,8 +368,8 @@ class SalaryTransferFileDownloadView(APIView):
 
         with transaction.atomic():
             cycle = locked_cycle(cycle.pk)
-            if cycle.status == PayrollCycle.STATUS_CANCELLED:
-                return error('This cycle was cancelled, so its transfer file cannot be downloaded.')
+            if cycle.status in (PayrollCycle.STATUS_CANCELLED, PayrollCycle.STATUS_PAID, PayrollCycle.STATUS_CLOSED):
+                return error(f'This cycle is {cycle.get_status_display().lower()}, so its transfer file can no longer be downloaded.')
             batch.file_generated_at = timezone.now()
             batch.file_generated_by = request.user
             batch.save(update_fields=['file_generated_at', 'file_generated_by', 'updated_at'])

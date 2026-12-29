@@ -9869,4 +9869,6 @@ export const PUNJABI: Readonly<Record<string, string>> = {
   "Turn off live mode": "ਲਾਈਵ ਮੋਡ ਬੰਦ ਕਰੋ",
   "People already in live mode start getting real official punches from now on. This changes official attendance. You can stop it again at any time.": "ਲਾਈਵ ਮੋਡ ਵਿੱਚ ਪਹਿਲਾਂ ਤੋਂ ਮੌਜੂਦ ਲੋਕਾਂ ਨੂੰ ਹੁਣ ਤੋਂ ਅਸਲ ਸਰਕਾਰੀ ਪੰਚ ਮਿਲਣਗੇ। ਇਹ ਸਰਕਾਰੀ ਹਾਜ਼ਰੀ ਬਦਲਦਾ ਹੈ। ਤੁਸੀਂ ਇਸਨੂੰ ਕਦੇ ਵੀ ਦੁਬਾਰਾ ਰੋਕ ਸਕਦੇ ਹੋ।",
   "No new official punches will be written. Punches already written stay.": "ਨਵੇਂ ਸਰਕਾਰੀ ਪੰਚ ਨਹੀਂ ਲਿਖੇ ਜਾਣਗੇ। ਪਹਿਲਾਂ ਲਿਖੇ ਪੰਚ ਬਣੇ ਰਹਿਣਗੇ।",
+  "A different person releases the pay": "ਤਨਖਾਹ ਕੋਈ ਹੋਰ ਵਿਅਕਤੀ ਜਾਰੀ ਕਰਦਾ ਹੈ",
+  "Whoever created or calculated a payroll cannot also confirm its salary transfer or mark it paid.": "ਜਿਸ ਨੇ ਪੇਰੋਲ ਬਣਾਇਆ ਜਾਂ ਗਣਨਾ ਕੀਤੀ ਹੈ, ਉਹ ਉਸ ਦੀ ਤਨਖਾਹ ਟ੍ਰਾਂਸਫਰ ਦੀ ਪੁਸ਼ਟੀ ਨਹੀਂ ਕਰ ਸਕਦਾ ਅਤੇ ਨਾ ਹੀ ਉਸ ਨੂੰ ਅਦਾ ਕੀਤਾ ਵਜੋਂ ਚਿੰਨ੍ਹਿਤ ਕਰ ਸਕਦਾ ਹੈ।",
 };

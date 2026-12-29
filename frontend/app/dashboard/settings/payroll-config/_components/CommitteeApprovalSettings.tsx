@@ -10,12 +10,14 @@ const MAX_REQUIRED_APPROVALS = 10;
 interface Props {
   isEnabled: boolean;
   requiredApprovals: number;
+  isSeparateRelease: boolean;
   canEdit: boolean;
   onEnabledChange: (isEnabled: boolean) => void;
   onRequiredApprovalsChange: (count: number) => void;
+  onSeparateReleaseChange: (isRequired: boolean) => void;
 }
 
-export default function CommitteeApprovalSettings({ isEnabled, requiredApprovals, canEdit, onEnabledChange, onRequiredApprovalsChange }: Props) {
+export default function CommitteeApprovalSettings({ isEnabled, requiredApprovals, isSeparateRelease, canEdit, onEnabledChange, onRequiredApprovalsChange, onSeparateReleaseChange }: Props) {
   const t = useT();
   return (
     <div className="px-5 py-5 border-b border-[var(--outline-v)]">
@@ -57,6 +59,25 @@ export default function CommitteeApprovalSettings({ isEnabled, requiredApprovals
           />
         </div>
       )}
+      <div className="flex items-center justify-between py-3 px-4 rounded-xl mt-3" style={{ background: "var(--bg-low)" }}>
+        <div>
+          <div className="text-[13px] font-semibold" style={{ color: "var(--on-bg)" }}>{t("A different person releases the pay")}</div>
+          <div className="text-[11px] mt-0.5" style={{ color: "var(--outline)" }}>
+            {t("Whoever created or calculated a payroll cannot also confirm its salary transfer or mark it paid.")}
+          </div>
+        </div>
+        <button
+          type="button"
+          role="switch"
+          aria-checked={isSeparateRelease}
+          aria-label={t("A different person releases the pay")}
+          disabled={!canEdit}
+          onClick={() => onSeparateReleaseChange(!isSeparateRelease)}
+          className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors disabled:opacity-50 ${isSeparateRelease ? "bg-[color:var(--primary)]" : "bg-[color:var(--bg-high)] border border-[color:var(--outline)]"}`}
+        >
+          <span className={`inline-block h-4 w-4 rounded-full shadow transition-transform ${isSeparateRelease ? "translate-x-6" : "translate-x-1"}`} style={{ background: "var(--surface)" }} />
+        </button>
+      </div>
       {!canEdit && (
         <p className="text-[11px] mt-3" style={{ color: "var(--outline)" }}>{t("Only a settings administrator can change payroll committee approval.")}</p>
       )}

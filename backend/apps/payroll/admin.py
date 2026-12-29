@@ -34,18 +34,6 @@ class SalaryComponentAdmin(admin.ModelAdmin):
     list_select_related = ['structure']
 
 
-@admin.register(BranchPayrollConfig)
-class BranchPayrollConfigAdmin(admin.ModelAdmin):
-    list_display = ['branch', 'salary_structure', 'pf_applicable', 'pf_wage_ceiling']
-    list_select_related = ['branch', 'salary_structure']
-
-
-@admin.register(EmployeeSalaryConfig)
-class EmployeeSalaryConfigAdmin(admin.ModelAdmin):
-    list_display = ['employee', 'annual_ctc', 'effective_from', 'is_active']
-    list_select_related = ['employee', 'salary_structure']
-
-
 class ViewOnlyAdmin(admin.ModelAdmin):
     """Money records are changed only through the payroll screens, which enforce the dual-confirmation gate and write the audit
     trail. The admin site may look, but never add, edit or delete."""
@@ -58,6 +46,18 @@ class ViewOnlyAdmin(admin.ModelAdmin):
 
     def has_delete_permission(self, request, obj=None):
         return False
+
+
+@admin.register(BranchPayrollConfig)
+class BranchPayrollConfigAdmin(ViewOnlyAdmin):
+    list_display = ['branch', 'salary_structure', 'pf_applicable', 'pf_wage_ceiling']
+    list_select_related = ['branch', 'salary_structure']
+
+
+@admin.register(EmployeeSalaryConfig)
+class EmployeeSalaryConfigAdmin(ViewOnlyAdmin):
+    list_display = ['employee', 'annual_ctc', 'effective_from', 'is_active']
+    list_select_related = ['employee', 'salary_structure']
 
 
 @admin.register(PayrollCycle)
@@ -73,6 +73,6 @@ class EmployeePayslipAdmin(ViewOnlyAdmin):
 
 
 @admin.register(PayslipQuery)
-class PayslipQueryAdmin(admin.ModelAdmin):
+class PayslipQueryAdmin(ViewOnlyAdmin):
     list_display = ['payslip', 'raised_by', 'status', 'created_at']
     list_select_related = ['payslip', 'raised_by']

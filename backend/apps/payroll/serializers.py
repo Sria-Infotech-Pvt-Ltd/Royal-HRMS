@@ -46,6 +46,7 @@ class PayrollSettingsSerializer(serializers.ModelSerializer):
             # Only a settings admin may change these two (PayrollSettingsView.put).
             'committee_approval_enabled',
             'committee_l1_required_approvals',
+            'separate_payroll_release_required',
             'basic_pay_visible_lines',
             'eps_rate',
             'edli_rate',

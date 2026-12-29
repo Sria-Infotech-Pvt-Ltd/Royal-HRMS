@@ -9869,4 +9869,6 @@ export const ODIA: Readonly<Record<string, string>> = {
   "Turn off live mode": "ଲାଇଭ୍ ମୋଡ୍ ବନ୍ଦ କରନ୍ତୁ",
   "People already in live mode start getting real official punches from now on. This changes official attendance. You can stop it again at any time.": "ଲାଇଭ୍ ମୋଡ୍‌ରେ ଥିବା ଲୋକମାନେ ଏବେଠାରୁ ପ୍ରକୃତ ସରକାରୀ ପଞ୍ଚ ପାଇବେ। ଏହା ସରକାରୀ ଉପସ୍ଥିତି ବଦଳାଏ। ଆପଣ ଯେକୌଣସି ସମୟରେ ଏହାକୁ ପୁଣି ବନ୍ଦ କରିପାରିବେ।",
   "No new official punches will be written. Punches already written stay.": "ନୂଆ ସରକାରୀ ପଞ୍ଚ ଲେଖାଯିବ ନାହିଁ। ଆଗରୁ ଲେଖାଯାଇଥିବା ପଞ୍ଚ ରହିବ।",
+  "A different person releases the pay": "ଦରମା ଅନ୍ୟ ଜଣେ ବ୍ୟକ୍ତି ଜାରି କରନ୍ତି",
+  "Whoever created or calculated a payroll cannot also confirm its salary transfer or mark it paid.": "ଯିଏ ପେରୋଲ ପ୍ରସ୍ତୁତ କିମ୍ବା ଗଣନା କରିଛନ୍ତି, ସେ ଏହାର ଦରମା ଟ୍ରାନ୍ସଫର ନିଶ୍ଚିତ କରିପାରିବେ ନାହିଁ କିମ୍ବା ଏହାକୁ ପ୍ରଦାନ ହୋଇଥିବା ଭାବେ ଚିହ୍ନିତ କରିପାରିବେ ନାହିଁ।",
 };

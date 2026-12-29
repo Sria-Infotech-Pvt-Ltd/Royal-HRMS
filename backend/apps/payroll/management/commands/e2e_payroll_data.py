@@ -17,9 +17,10 @@ from decimal import Decimal
 
 from django.core.management import call_command
 from django.core.management.base import BaseCommand, CommandError
-from django.db import connection
+from django.db import connection, transaction
 from django.utils import timezone
 
+from apps.accounts.audit_immutability import allow_purge_in_this_transaction
 from apps.accounts.factories import make_role, make_user
 from apps.accounts.models import AuditLog, User
 from apps.attendance.models import AttendanceRecord
@@ -264,7 +265,9 @@ class Command(BaseCommand):
         PayrollEntry.objects.all().delete()                      # the rows go with it (cascade); slips below
         SalarySlip.objects.all().delete()
         AdditionalSalary.objects.all().delete()
-        AuditLog.objects.filter(module='payroll').delete()
+        with transaction.atomic():
+            allow_purge_in_this_transaction()  # the audit table is append-only; this throwaway e2e data is cleared on purpose
+            AuditLog.objects.filter(module='payroll').delete()
         self.stdout.write('payroll entries, slips and additional salary cleared')
 
     def query(self, what, *args):

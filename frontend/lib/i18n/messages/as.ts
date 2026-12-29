@@ -9869,4 +9869,6 @@ export const ASSAMESE: Readonly<Record<string, string>> = {
   "Turn off live mode": "লাইভ মোড বন্ধ কৰক",
   "People already in live mode start getting real official punches from now on. This changes official attendance. You can stop it again at any time.": "লাইভ মোডত থকা লোকে এতিয়াৰ পৰা প্ৰকৃত official পাঞ্চ পাব। ই official উপস্থিতি সলনি কৰে। আপুনি যিকোনো সময়তে ইয়াক পুনৰ বন্ধ কৰিব পাৰে।",
   "No new official punches will be written. Punches already written stay.": "নতুন official পাঞ্চ লিখা নহ'ব। আগতে লিখা পাঞ্চ থাকি যাব।",
+  "A different person releases the pay": "বেতন অন্য এজন ব্যক্তিয়ে মুকলি কৰে",
+  "Whoever created or calculated a payroll cannot also confirm its salary transfer or mark it paid.": "যিজনে পে’ৰ’ল সৃষ্টি বা গণনা কৰিছে, তেওঁ ইয়াৰ দৰমহা স্থানান্তৰ নিশ্চিত কৰিব নোৱাৰে বা ইয়াক পৰিশোধিত বুলি চিহ্নিত কৰিব নোৱাৰে।",
 };

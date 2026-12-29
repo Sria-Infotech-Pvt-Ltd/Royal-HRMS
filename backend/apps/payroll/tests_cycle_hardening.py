@@ -26,7 +26,7 @@ def _make_branch(code: str, name: str) -> Branch:
     )
 
 
-class CycleHardeningTests(TestCase):
+class _HardeningBase(TestCase):
     def setUp(self):
         cache.clear()
         PayrollSettings.objects.get_or_create(id='00000000-0000-0000-0000-000000000001')
@@ -59,6 +59,9 @@ class CycleHardeningTests(TestCase):
         client.force_authenticate(user)
         return client
 
+
+
+class CycleHardeningTests(_HardeningBase):
     # ---- cycle cancel versus the bank file -------------------------------------------------------------------------------
     def test_a_cycle_with_a_downloaded_bank_file_cannot_be_cancelled(self):
         SalaryTransferBatch.objects.create(
@@ -115,3 +118,22 @@ class CycleHardeningTests(TestCase):
         self.assertEqual(client.get(reverse('cycle-referral-bonus-summary', kwargs={'cycle_pk': self.cycle_b.pk})).status_code, 403)
         self.assertEqual(client.get(reverse('cycle-expense-summary', kwargs={'cycle_pk': self.cycle_a.pk})).status_code, 200)
         self.assertEqual(self._client(self.admin).get(reverse('cycle-expense-summary', kwargs={'cycle_pk': self.cycle_b.pk})).status_code, 200)
+
+
+class SeparateReleaseTests(_HardeningBase):
+    """With the company setting on, whoever prepared a payroll cannot confirm its salary transfer or mark it paid."""
+
+    def test_the_preparer_cannot_confirm_the_transfer_when_the_setting_is_on(self):
+        PayrollSettings.objects.update(separate_payroll_release_required=True)
+        response = self._client(self.admin).post(reverse('salary-transfer-confirm', kwargs={'cycle_pk': self.cycle_a.pk}))
+        self.assertEqual(response.status_code, 403, response.data)
+        self.assertIn('another person', response.data['message'])
+
+    def test_the_setting_is_off_by_default(self):
+        self.assertFalse(PayrollSettings.objects.first().separate_payroll_release_required)
+
+    def test_a_downloaded_file_cannot_be_downloaded_again_after_payment(self):
+        SalaryTransferBatch.objects.create(cycle=self.cycle_a, status=SalaryTransferBatch.STATUS_CONFIRMED, confirmed_at=timezone.now())
+        PayrollCycle.objects.filter(pk=self.cycle_a.pk).update(status=PayrollCycle.STATUS_PAID)
+        response = self._client(self.admin).get(reverse('salary-transfer-download', kwargs={'cycle_pk': self.cycle_a.pk}))
+        self.assertEqual(response.status_code, 400, response.data)

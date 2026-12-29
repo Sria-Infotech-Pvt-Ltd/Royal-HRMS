@@ -154,7 +154,14 @@ class UpdatePayslipReimbBonusDecimalTests(TestCase):
         cache.clear()  # avoid cross-test-class login-throttle pollution
         self.client = APIClient()
         hr_role = make_role('hr', permission_codenames=['payroll.view', 'payroll.edit'])
-        self.hr_user = make_user('hrpay@test.com', role=hr_role, password='TestPass123!')
+        # Payroll staff may only edit payslips of their own Company Code, so the HR user and the cycle share one.
+        state, _ = State.objects.get_or_create(code='KA', defaults={'name': 'Karnataka'})
+        city, _ = City.objects.get_or_create(name='Bengaluru', state=state)
+        branch = Branch.objects.create(
+            branch_code='REIMB', branch_name='Reimbursement Branch', address='Test Address', state=state, city=city,
+            latitude=Decimal('12.9'), longitude=Decimal('77.6'), allowed_radius_meters=150,
+        )
+        self.hr_user = make_user('hrpay@test.com', role=hr_role, password='TestPass123!', branch=branch.branch_name)
         employee_role = make_role('employee')
         self.employee = make_user('payee@test.com', role=employee_role, password='TestPass123!')
 
@@ -164,6 +171,7 @@ class UpdatePayslipReimbBonusDecimalTests(TestCase):
             enable_bonuses=True,
         )
         cycle = PayrollCycle.objects.create(
+            branch=branch,
             cycle_start=datetime.date(2026, 1, 1),
             cycle_end=datetime.date(2026, 1, 31),
             pay_date=datetime.date(2026, 2, 1),

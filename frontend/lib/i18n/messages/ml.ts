@@ -9869,4 +9869,6 @@ export const MALAYALAM: Readonly<Record<string, string>> = {
   "Turn off live mode": "ലൈവ് മോഡ് ഓഫാക്കുക",
   "People already in live mode start getting real official punches from now on. This changes official attendance. You can stop it again at any time.": "ലൈവ് മോഡിലുള്ളവർക്ക് ഇനി മുതൽ യഥാർത്ഥ ഔദ്യോഗിക പഞ്ചുകൾ ലഭിക്കും. ഇത് ഔദ്യോഗിക ഹാജർ മാറ്റുന്നു. നിങ്ങൾക്ക് എപ്പോൾ വേണമെങ്കിലും വീണ്ടും നിർത്താം.",
   "No new official punches will be written. Punches already written stay.": "പുതിയ ഔദ്യോഗിക പഞ്ചുകൾ എഴുതില്ല. നേരത്തെ എഴുതിയ പഞ്ചുകൾ നിലനിൽക്കും.",
+  "A different person releases the pay": "ശമ്പളം മറ്റൊരു വ്യക്തി റിലീസ് ചെയ്യുന്നു",
+  "Whoever created or calculated a payroll cannot also confirm its salary transfer or mark it paid.": "പേറോൾ സൃഷ്ടിച്ചതോ കണക്കാക്കിയതോ ആയ വ്യക്തിക്ക് അതിന്റെ ശമ്പള കൈമാറ്റം സ്ഥിരീകരിക്കാനോ നൽകിയതായി അടയാളപ്പെടുത്താനോ കഴിയില്ല.",
 };

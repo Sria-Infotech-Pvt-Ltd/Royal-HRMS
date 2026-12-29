@@ -9869,4 +9869,6 @@ export const URDU: Readonly<Record<string, string>> = {
   "Turn off live mode": "لائیو موڈ بند کریں",
   "People already in live mode start getting real official punches from now on. This changes official attendance. You can stop it again at any time.": "جو لوگ پہلے سے لائیو موڈ میں ہیں انہیں اب سے حقیقی سرکاری پنچ ملیں گے۔ اس سے سرکاری حاضری بدلتی ہے۔ آپ اسے کسی بھی وقت دوبارہ روک سکتے ہیں۔",
   "No new official punches will be written. Punches already written stay.": "نئے سرکاری پنچ نہیں لکھے جائیں گے۔ پہلے لکھے گئے پنچ برقرار رہیں گے۔",
+  "A different person releases the pay": "تنخواہ کوئی دوسرا شخص جاری کرتا ہے",
+  "Whoever created or calculated a payroll cannot also confirm its salary transfer or mark it paid.": "جس نے پے رول بنایا یا اس کا حساب کیا ہو، وہ اس کی تنخواہ کی منتقلی کی تصدیق نہیں کر سکتا اور نہ ہی اسے ادا شدہ کے طور پر نشان زد کر سکتا ہے۔",
 };

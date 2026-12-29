@@ -16,6 +16,8 @@ from unittest.mock import patch
 from django.test import TestCase
 from rest_framework.test import APIClient
 
+from apps.accounts.audit_immutability import allow_purge_in_this_transaction
+
 from apps.accounts.factories import make_user
 from apps.accounts.models import (
     ApprovalWorkflowRule, AuditLog, CustomFieldFileValue, EmployeeApprovalOverride, EmployeeDocument, EmployeeProfile, User,
@@ -226,6 +228,7 @@ class ByIdFileHttpDenialTests(ScopeTestCase):
 
 class AuditLogScopeTests(ScopeTestCase):
     def setUp(self):
+        allow_purge_in_this_transaction()  # the audit table is append-only; this test needs an empty one
         AuditLog.objects.all().delete()
         for branch in (self.w.hyd.branch_name, self.w.blr.branch_name):
             AuditLog.objects.create(user=self.w.root, action='update', module='employees', branch=branch)

@@ -9869,4 +9869,6 @@ export const TAMIL: Readonly<Record<string, string>> = {
   "Turn off live mode": "லைவ் பயன்முறையை அணை",
   "People already in live mode start getting real official punches from now on. This changes official attendance. You can stop it again at any time.": "ஏற்கனவே லைவ் பயன்முறையில் உள்ளவர்களுக்கு இனி உண்மையான அதிகாரப்பூர்வ பஞ்ச்கள் கிடைக்கும். இது அதிகாரப்பூர்வ வருகைப்பதிவை மாற்றும். நீங்கள் எப்போது வேண்டுமானாலும் மீண்டும் நிறுத்தலாம்.",
   "No new official punches will be written. Punches already written stay.": "புதிய அதிகாரப்பூர்வ பஞ்ச்கள் எழுதப்படாது. ஏற்கனவே எழுதிய பஞ்ச்கள் அப்படியே இருக்கும்.",
+  "A different person releases the pay": "சம்பளத்தை வேறொருவர் வழங்குகிறார்",
+  "Whoever created or calculated a payroll cannot also confirm its salary transfer or mark it paid.": "சம்பளப் பட்டியலை உருவாக்கியவர் அல்லது கணக்கிட்டவர், அதன் சம்பளப் பரிமாற்றத்தை உறுதிசெய்யவோ செலுத்தப்பட்டதாகக் குறிக்கவோ முடியாது.",
 };

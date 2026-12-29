@@ -4,6 +4,7 @@ from datetime import date
 from decimal import Decimal
 
 from django.db import transaction
+from django.db.models import Sum
 from django.utils import timezone
 from django.utils.dateparse import parse_date
 from django.shortcuts import get_object_or_404
@@ -34,7 +35,7 @@ from apps.payroll.serializers import (
 )
 from apps.payroll.services_income_tax import estimate_monthly_tds
 from apps.payroll.services_committee import on_payroll_calculated
-from apps.payroll.services_cycle_lock import locked_cycle
+from apps.payroll.services_cycle_lock import locked_cycle, separate_release_refusal
 from apps.payroll.services_payroll_readiness import split_by_ctc
 from apps.accounts.models import AuditLog, User
 from apps.branch.models import Branch
@@ -120,23 +121,25 @@ class ProcessPayrollView(APIView):
 
         # Records who calculated it (they may not approve it) and restarts any payroll committee review: an approval covered the
         # figures before this recalculation, not these.
-        on_payroll_calculated(cycle, request.user, get_client_ip(request))
+        # The record of who calculated it and the audit entry are saved together, so one cannot exist without the other.
+        with transaction.atomic():
+            on_payroll_calculated(cycle, request.user, get_client_ip(request))
+            AuditLog.objects.create(
+                user=request.user, action='payroll_cycle_processed', module='payroll',
+                object_id=str(cycle.id),
+                changes={
+                    'is_reprocess': is_reprocess, 'payslip_count': result['created_count'],
+                    'skipped_count': len(result['skipped']), 'payroll_method': cycle.payroll_method,
+                    'stale_payslips_removed': result['stale_payslips_removed'],
+                    'salary_starts_later_count': result['salary_starts_later_count'],
+                },
+                branch=cycle.branch.branch_name if cycle.branch else '',
+                ip_address=get_client_ip(request),
+            )
 
         logger.info(
             'Payroll processed for cycle %s: %d payslips created, %d skipped by %s',
             pk, result['created_count'], len(result['skipped']), request.user.email,
-        )
-        AuditLog.objects.create(
-            user=request.user, action='payroll_cycle_processed', module='payroll',
-            object_id=str(cycle.id),
-            changes={
-                'is_reprocess': is_reprocess, 'payslip_count': result['created_count'],
-                'skipped_count': len(result['skipped']), 'payroll_method': cycle.payroll_method,
-                'stale_payslips_removed': result['stale_payslips_removed'],
-                'salary_starts_later_count': result['salary_starts_later_count'],
-            },
-            branch=cycle.branch.branch_name if cycle.branch else '',
-            ip_address=get_client_ip(request),
         )
         return success(
             f"Payroll processed. {result['created_count']} payslips generated.",
@@ -219,7 +222,11 @@ class MarkCyclePaidView(APIView):
             refusal = _mark_paid_refusal(cycle)
             if refusal:
                 return error(refusal)
+            same_person = separate_release_refusal(cycle, request.user, 'mark')
+            if same_person:
+                return error(same_person.replace(' it.', ' it as paid.'), http_status=403)
 
+            previous_status = cycle.status
             now = timezone.now()
             cycle.status      = PayrollCycle.STATUS_PAID
             cycle.paid_at     = now
@@ -240,7 +247,12 @@ class MarkCyclePaidView(APIView):
             AuditLog.objects.create(
                 user=request.user, action='payroll_cycle_marked_paid', module='payroll',
                 object_id=str(cycle.id),
-                changes={'transfer_batch': str(transfer_batch.id), 'employee_count': transfer_batch.items.count()},
+                changes={
+                    'transfer_batch': str(transfer_batch.id), 'employee_count': transfer_batch.items.count(),
+                    'total_amount': str(transfer_batch.items.aggregate(total=Sum('amount'))['total'] or 0),
+                    'previous_status': previous_status, 'new_status': PayrollCycle.STATUS_PAID,
+                    'file_downloaded_at': transfer_batch.file_generated_at.isoformat() if transfer_batch.file_generated_at else None,
+                },
                 branch=cycle.branch.branch_name if cycle.branch else '',
                 ip_address=get_client_ip(request),
             )

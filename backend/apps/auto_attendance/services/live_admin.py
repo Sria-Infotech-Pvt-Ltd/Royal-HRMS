@@ -49,6 +49,7 @@ def update_settings(admin, values: dict, ip_address=None) -> dict:
     return settings_view()
 
 
+@transaction.atomic
 def set_live_mode(admin, employee, *, mode: str, reason: str, ip_address=None) -> EmployeeAutoEligibility:
     """Switch one already-enrolled employee between shadow and live. The employee's branch and enabled state are kept."""
     if not covers_employee(admin, employee):

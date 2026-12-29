@@ -9869,4 +9869,6 @@ export const MARATHI: Readonly<Record<string, string>> = {
   "Turn off live mode": "लाइव्ह मोड बंद करा",
   "People already in live mode start getting real official punches from now on. This changes official attendance. You can stop it again at any time.": "आधीच लाइव्ह मोडमध्ये असलेल्या लोकांना आतापासून खरे अधिकृत पंच मिळतील. यामुळे अधिकृत उपस्थिती बदलते. तुम्ही ते कधीही पुन्हा थांबवू शकता.",
   "No new official punches will be written. Punches already written stay.": "नवीन अधिकृत पंच लिहिले जाणार नाहीत. आधी लिहिलेले पंच कायम राहतील.",
+  "A different person releases the pay": "पगार दुसरी व्यक्ती जारी करते",
+  "Whoever created or calculated a payroll cannot also confirm its salary transfer or mark it paid.": "ज्याने पेरोल तयार केला किंवा त्याची गणना केली, तो त्याचे पगार हस्तांतरण निश्चित करू शकत नाही किंवा ते दिलेले म्हणून चिन्हांकित करू शकत नाही.",
 };
