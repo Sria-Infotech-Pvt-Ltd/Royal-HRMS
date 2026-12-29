@@ -9645,4 +9645,6 @@ export const MALAYALAM: Readonly<Record<string, string>> = {
   "This day is not over yet: the totals will still change.": "ഈ ദിവസം ഇനിയും കഴിഞ്ഞിട്ടില്ല: മൊത്തം സമയം ഇനിയും മാറും.",
   "Total office": "മൊത്തം ഓഫീസ് സമയം",
   "Smart Geo daily face check not done. Your official attendance is not affected.": "Smart Geo ദൈനംദിന മുഖ പരിശോധന നടത്തിയിട്ടില്ല. നിങ്ങളുടെ ഔദ്യോഗിക ഹാജരിനെ ഇത് ബാധിക്കില്ല.",
+  "In the office": "ഓഫീസിൽ",
+  "Breaks are included in your working hours.": "നിങ്ങളുടെ ജോലി സമയത്തിൽ ഇടവേളകൾ ഉൾപ്പെടുന്നു.",
 };

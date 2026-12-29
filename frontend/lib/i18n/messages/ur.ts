@@ -9645,4 +9645,6 @@ export const URDU: Readonly<Record<string, string>> = {
   "This day is not over yet: the totals will still change.": "یہ دن ابھی ختم نہیں ہوا: کل وقت ابھی بدلے گا۔",
   "Total office": "کل دفتری وقت",
   "Smart Geo daily face check not done. Your official attendance is not affected.": "Smart Geo کی روزانہ چہرے کی جانچ نہیں ہوئی۔ آپ کی سرکاری حاضری پر کوئی اثر نہیں پڑتا۔",
+  "In the office": "دفتر میں",
+  "Breaks are included in your working hours.": "آپ کے کام کے اوقات میں وقفے شامل ہیں۔",
 };

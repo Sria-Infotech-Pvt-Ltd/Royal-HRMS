@@ -8,7 +8,8 @@ Totals:  presence  = confirmed + observed + unverified + before-verification (+ 
                      still-open stay (up to the calculation time).
          breaks    = outside time between two stays of the same date (confirmed + unconfirmed), still-open break NOT included.
          duration  = presence + breaks  (= first arrival to last departure, or to now while still inside).
-         net       = duration - breaks  (= presence).
+         net       = duration  (breaks are INCLUDED in the working day, not deducted: owner decision 2026-12-29).
+                     `presence` (time actually inside the office) stays available on its own.
 Minutes are whole minutes, rounded down; the *Seconds fields are exact.
 """
 from datetime import datetime, timezone as dt_timezone
@@ -34,7 +35,7 @@ def totals(summary: dict) -> dict:
         + (open_presence['elapsed_seconds_in_date'] if open_presence else 0)
     )
     breaks = summary['confirmed_break_seconds'] + summary['unconfirmed_outside_seconds']
-    return {'presence': presence, 'breaks': breaks, 'duration': presence + breaks, 'net': presence}
+    return {'presence': presence, 'breaks': breaks, 'duration': presence + breaks, 'net': presence + breaks}
 
 
 def continues_to_next_day(summary: dict, sequence: list) -> bool:
@@ -56,12 +57,18 @@ def is_clean(summary: dict) -> bool:
     return bool(summary['day_closed']) and not any(summary.get(key, 0) for key in keys)
 
 
-def issues(summary: dict, continues: bool) -> list[str]:
+def issues(summary: dict, continues: bool, ends_with_departure: bool = False) -> list[str]:
+    """`MISSING_CHECK_OUT` = the day's last arrival has no departure. `ARRIVAL_WITHOUT_DEPARTURE` = an earlier arrival was followed by
+    another arrival with no departure between (the earlier one is not counted), while the day itself does end with a departure."""
     found = []
     if summary.get('unmatched_check_out_count', 0):
         found.append('MISSING_CHECK_IN')
-    if summary.get('unmatched_check_in_count', 0) or (summary['day_closed'] and summary.get('open_presence') is not None):
+    unmatched_arrival = bool(summary.get('unmatched_check_in_count', 0))
+    open_at_end = bool(summary['day_closed'] and summary.get('open_presence') is not None)
+    if open_at_end or (unmatched_arrival and not ends_with_departure):
         found.append('MISSING_CHECK_OUT')
+    elif unmatched_arrival:
+        found.append('ARRIVAL_WITHOUT_DEPARTURE')
     elif continues:
         found.append('CONTINUES_PAST_MIDNIGHT')
     if summary.get('repeated_check_in_count', 0) or summary.get('repeated_check_out_count', 0) or summary.get('duplicate_event_count', 0):
@@ -130,12 +137,13 @@ def summary_block(summary: dict, sequence: list, zone: ZoneInfo, break_count: in
         'totalDurationMinutes': sums['duration'] // 60, 'totalDurationSeconds': sums['duration'],
         'totalBreakMinutes': sums['breaks'] // 60, 'totalBreakSeconds': sums['breaks'],
         'netWorkingMinutes': sums['net'] // 60, 'netWorkingSeconds': sums['net'],
+        'presenceMinutes': sums['presence'] // 60, 'presenceSeconds': sums['presence'], 'breaksIncludedInNet': True,
         'breakCount': break_count, 'arrivalCount': sum(1 for kind, _ in sequence if kind == 'CHECK_IN'),
         'departureCount': sum(1 for kind, _ in sequence if kind == 'CHECK_OUT'), 'status': status, 'engineStatus': summary['status'],
         'verificationStatus': 'VERIFIED' if summary.get('first_verified_in_ms') is not None else 'UNVERIFIED',
         'reviewRequired': needs_review(summary), 'reviewReasons': other_review_reasons(summary),  # the engine's own list, never worked out again here
         'dailyVerificationMissing': NO_DAILY_VERIFICATION in (summary.get('review_reasons') or []),  # Smart Geo daily face check not done; official attendance is separate
         'currentState': (summary.get('presence') or {}).get('state', 'UNKNOWN'),
-        'carriedOverFromPreviousDay': carried, 'continuesToNextDay': continues, 'issues': issues(summary, continues),
+        'carriedOverFromPreviousDay': carried, 'continuesToNextDay': continues, 'issues': issues(summary, continues, bool(sequence) and sequence[-1][0] == 'CHECK_OUT'),
         'rejectedEventCount': rejected_count,
     }

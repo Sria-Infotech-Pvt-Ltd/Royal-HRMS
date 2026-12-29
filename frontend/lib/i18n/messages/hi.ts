@@ -9645,4 +9645,6 @@ export const HINDI: Readonly<Record<string, string>> = {
   "This day is not over yet: the totals will still change.": "यह दिन अभी खत्म नहीं हुआ है: कुल समय अभी बदलेगा।",
   "Total office": "कुल कार्यालय समय",
   "Smart Geo daily face check not done. Your official attendance is not affected.": "Smart Geo की दैनिक चेहरा जाँच नहीं हुई। आपकी आधिकारिक उपस्थिति पर कोई असर नहीं पड़ता।",
+  "In the office": "कार्यालय में",
+  "Breaks are included in your working hours.": "आपके कार्य घंटों में ब्रेक शामिल हैं।",
 };
