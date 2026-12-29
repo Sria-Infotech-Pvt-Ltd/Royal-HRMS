@@ -125,6 +125,10 @@ class AuditLogAdmin(admin.ModelAdmin):
     def has_change_permission(self, request, obj=None):
         return False
 
+    def has_delete_permission(self, request, obj=None):
+        # The audit trail is evidence: nobody removes a row from the admin site, whatever their role.
+        return False
+
 
 # ─── Email Log ────────────────────────────────────────────────────────────────
 

@@ -4,10 +4,19 @@ The request never creates or sends a code: it only leaves a note (with the emplo
 HR sees the request on the Smart Geo screen and gives the code the usual way. The note is an audit entry; a request counts as open
 until HR next gives that employee a code (the later `auto_attendance_enrollment_opened` entry closes it), so no extra table is needed.
 """
-from apps.accounts.models import AuditLog
+import logging
+
+from django.db.models import Q
+
+from apps.accounts.models import AuditLog, User
 from apps.auto_attendance.services import audit
 from apps.auto_attendance.services.eligibility import is_currently_eligible
 from apps.auto_attendance.services.errors import AutoApiError
+from apps.auto_attendance.services.scope import MANAGE, covers_employee
+
+logger = logging.getLogger(__name__)
+NOTIFICATION_TYPE = 'attendance'
+REFERENCE_PREFIX = 'autogeo-phone-code-request'
 
 REQUESTED_ACTION = 'auto_attendance_phone_code_requested'
 OPENED_ACTION = 'auto_attendance_enrollment_opened'
@@ -36,6 +45,34 @@ def open_request_times(employee_ids) -> dict:
     return {object_id: item['at'] for object_id, item in open_requests(employee_ids).items()}
 
 
+def _managers_for(employee) -> list[User]:
+    """The Smart Geo managers who can give this employee a code: active, holding the manage permission (or superuser), and in scope."""
+    from core.access import users_with_permission
+
+    managers = User.objects.filter(is_active=True).filter(users_with_permission(MANAGE) | Q(is_superuser=True))
+    return [manager for manager in managers if manager.pk != employee.pk and covers_employee(manager, employee)]
+
+
+def notify_managers(employee) -> int:
+    """Tell the managers a new-code request is waiting (web bell and phone push). The reason is the employee's own free text and is
+    left out of the notice: managers read it on the Smart Geo screen. Never raises into the request."""
+    try:
+        from apps.notifications.signals import _notify
+
+        reference = f'{REFERENCE_PREFIX}:{employee.pk}'
+        recipients = _managers_for(employee)
+        for manager in recipients:
+            _notify(
+                manager, 'New phone code requested',
+                f'{employee.full_name or employee.email} asked for a new Smart Geo phone code. Open Settings > Smart Geo to give one.',
+                NOTIFICATION_TYPE, 'attendance', reference, created_by=employee, category='attendance',
+            )
+        return len(recipients)
+    except Exception:  # noqa: BLE001 - an alert problem must never change the employee's answer
+        logger.exception('Could not notify managers of a phone code request')
+        return 0
+
+
 def request_code(employee, reason, ip_address=None) -> dict:
     if not is_currently_eligible(employee):
         raise AutoApiError('EMPLOYEE_NOT_ELIGIBLE', 'Smart Geo Attendance is not enabled for you. Please contact HR.', 403)
@@ -43,4 +80,5 @@ def request_code(employee, reason, ip_address=None) -> dict:
     if already is not None:  # asking again must not flood HR; the first request (and its reason) is still waiting
         return {'status': 'already_requested', 'requestedAt': already}
     audit.record(employee, REQUESTED_ACTION, object_id=employee.pk, changes={'reason': reason}, ip_address=ip_address)
+    notify_managers(employee)
     return {'status': 'requested', 'requestedAt': open_request_times([employee.pk])[str(employee.pk)]}

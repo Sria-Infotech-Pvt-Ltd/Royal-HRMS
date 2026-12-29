@@ -174,6 +174,27 @@ class CycleEligibleEmployeesView(APIView):
         })
 
 
+def _mark_paid_refusal(cycle) -> str:
+    """Why this cycle cannot be marked paid right now ('' when it can). Called on the locked row."""
+    if cycle.status not in (PayrollCycle.STATUS_QUERY_WINDOW_OPEN, PayrollCycle.STATUS_PAYSLIPS_GENERATED):
+        return 'Cycle must have payslips generated before marking as paid.'
+    # Dual-confirmation gate: money only moves once the employee side (every payslip acknowledged/resolved, or unqueried after its
+    # query window closed) AND the employer side (the explicit confirm step, which locks a bank-detail snapshot) have both signed
+    # off. See apps/payroll/views/salary_transfer.py.
+    transfer_batch = SalaryTransferBatch.objects.filter(cycle=cycle).first()
+    if not transfer_batch or transfer_batch.status != SalaryTransferBatch.STATUS_CONFIRMED:
+        return (
+            'Salary transfer must be confirmed (both employee and employer sign-off) '
+            'before this cycle can be marked as paid. '
+            'POST /payroll/cycles/<id>/salary-transfer/confirm/ first.'
+        )
+    # A query raised after the transfer was confirmed would leave a paid cycle with an unpaid payslip.
+    open_queries = cycle.payslips.filter(status=EmployeePayslip.STATUS_QUERIED).count()
+    if open_queries:
+        return f'{open_queries} payslip(s) have an open query. Resolve them before marking this cycle as paid.'
+    return ''
+
+
 class MarkCyclePaidView(APIView):
     """HR marks a cycle as paid after external bank transfer is done."""
 
@@ -190,48 +211,39 @@ class MarkCyclePaidView(APIView):
             if branch_obj is None or cycle.branch_id != branch_obj.pk:
                 return error('You can only update payroll for your own Company Code.', http_status=403)
 
-        if cycle.status not in [
-            PayrollCycle.STATUS_QUERY_WINDOW_OPEN,
-            PayrollCycle.STATUS_PAYSLIPS_GENERATED,
-        ]:
-            return error('Cycle must have payslips generated before marking as paid.')
+        # One transaction with the cycle row locked: two people (or a transfer cancel) cannot race, the status and the transfer
+        # gate are checked again on the locked row, and the cycle, its payslips and the audit entry are written together or not at all.
+        with transaction.atomic():
+            cycle = PayrollCycle.objects.select_for_update().get(pk=pk)
+            refusal = _mark_paid_refusal(cycle)
+            if refusal:
+                return error(refusal)
 
-        # Dual-confirmation gate: money only moves once the employee side
-        # (every payslip acknowledged/resolved, or unqueried after its query
-        # window closed) AND the employer side (this
-        # explicit confirm step, which locks a bank-detail snapshot) have
-        # both signed off — see apps/payroll/views/salary_transfer.py.
-        transfer_batch = SalaryTransferBatch.objects.filter(cycle=cycle).first()
-        if not transfer_batch or transfer_batch.status != SalaryTransferBatch.STATUS_CONFIRMED:
-            return error(
-                'Salary transfer must be confirmed (both employee and employer sign-off) '
-                'before this cycle can be marked as paid. '
-                'POST /payroll/cycles/<id>/salary-transfer/confirm/ first.'
+            now = timezone.now()
+            cycle.status      = PayrollCycle.STATUS_PAID
+            cycle.paid_at     = now
+            cycle.marked_paid_by = request.user
+            cycle.save(update_fields=['status', 'paid_at', 'marked_paid_by', 'updated_at'])
+
+            # Mark all draft/sent/acknowledged payslips as paid
+            cycle.payslips.filter(
+                status__in=[
+                    EmployeePayslip.STATUS_DRAFT,
+                    EmployeePayslip.STATUS_SENT,
+                    EmployeePayslip.STATUS_ACKNOWLEDGED,
+                    EmployeePayslip.STATUS_RESOLVED,
+                ],
+            ).update(status=EmployeePayslip.STATUS_PAID, paid_at=now)
+
+            transfer_batch = SalaryTransferBatch.objects.filter(cycle=cycle).first()
+            AuditLog.objects.create(
+                user=request.user, action='payroll_cycle_marked_paid', module='payroll',
+                object_id=str(cycle.id),
+                changes={'transfer_batch': str(transfer_batch.id), 'employee_count': transfer_batch.items.count()},
+                branch=cycle.branch.branch_name if cycle.branch else '',
+                ip_address=get_client_ip(request),
             )
-
-        now = timezone.now()
-        cycle.status      = PayrollCycle.STATUS_PAID
-        cycle.paid_at     = now
-        cycle.marked_paid_by = request.user
-        cycle.save(update_fields=['status', 'paid_at', 'marked_paid_by', 'updated_at'])
-
-        # Mark all draft/sent/acknowledged payslips as paid
-        cycle.payslips.filter(
-            status__in=[
-                EmployeePayslip.STATUS_DRAFT,
-                EmployeePayslip.STATUS_SENT,
-                EmployeePayslip.STATUS_ACKNOWLEDGED,
-                EmployeePayslip.STATUS_RESOLVED,
-            ],
-        ).update(status=EmployeePayslip.STATUS_PAID, paid_at=now)
-
         logger.info('Cycle %s marked as paid by %s', pk, request.user.email)
-        AuditLog.objects.create(
-            user=request.user, action='payroll_cycle_marked_paid', module='payroll',
-            object_id=str(cycle.id),
-            branch=cycle.branch.branch_name if cycle.branch else '',
-            ip_address=get_client_ip(request),
-        )
         return success('Cycle marked as paid.', PayrollCycleSerializer(cycle).data)
 
 

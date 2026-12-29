@@ -398,6 +398,10 @@ class DispatchPayslipsView(APIView):
             return error('Only HR admin can dispatch payslips.', http_status=403)
 
         cycle = get_object_or_404(PayrollCycle, pk=cycle_pk)
+        if not _is_admin(request.user):
+            branch_obj = _resolve_user_branch(request.user)
+            if branch_obj is None or cycle.branch_id != branch_obj.pk:
+                return error('You can only dispatch payslips for your own Company Code.', http_status=403)
         try:
             result = dispatch_payslips(cycle.pk, request.user, get_client_ip(request))
         except DispatchRefused as refused:
