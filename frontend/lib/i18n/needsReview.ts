@@ -1069,6 +1069,8 @@ export const NEEDS_REVIEW: Record<string, { drafted: string; texts: string[] }> 
       "Verified presence but no official record. HR decides with a normal correction.",
       "{name} goes back to recording only. Punches already written stay.",
       "{name} will get real official punches from verified arrivals and departures once live mode is on for the company.",
+    ],
+  },
   "master-data-add": {
     drafted: "2026-12-26",
     texts: [
