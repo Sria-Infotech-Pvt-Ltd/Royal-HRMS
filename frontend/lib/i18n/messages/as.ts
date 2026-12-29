@@ -9865,4 +9865,8 @@ export const ASSAMESE: Readonly<Record<string, string>> = {
   "No tasks match your search.": "আপোনাৰ সন্ধানৰ সৈতে কোনো কাম মিলা নাই।",
   "Could not load the tasks.": "কামবোৰ লোড কৰিব পৰা নগ’ল।",
   "{done} of {total} tasks completed": "{total}টাৰ ভিতৰত {done}টা কাম সম্পূৰ্ণ",
+  "Turn off live mode?": "লাইভ মোড বন্ধ কৰিবনে?",
+  "Turn off live mode": "লাইভ মোড বন্ধ কৰক",
+  "People already in live mode start getting real official punches from now on. This changes official attendance. You can stop it again at any time.": "লাইভ মোডত থকা লোকে এতিয়াৰ পৰা প্ৰকৃত official পাঞ্চ পাব। ই official উপস্থিতি সলনি কৰে। আপুনি যিকোনো সময়তে ইয়াক পুনৰ বন্ধ কৰিব পাৰে।",
+  "No new official punches will be written. Punches already written stay.": "নতুন official পাঞ্চ লিখা নহ'ব। আগতে লিখা পাঞ্চ থাকি যাব।",
 };

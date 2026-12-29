@@ -9865,4 +9865,8 @@ export const MARATHI: Readonly<Record<string, string>> = {
   "No tasks match your search.": "तुमच्या शोधाशी कोणतेही काम जुळत नाही.",
   "Could not load the tasks.": "कामे लोड करता आली नाहीत.",
   "{done} of {total} tasks completed": "{total} पैकी {done} कामे पूर्ण",
+  "Turn off live mode?": "लाइव्ह मोड बंद करायचा?",
+  "Turn off live mode": "लाइव्ह मोड बंद करा",
+  "People already in live mode start getting real official punches from now on. This changes official attendance. You can stop it again at any time.": "आधीच लाइव्ह मोडमध्ये असलेल्या लोकांना आतापासून खरे अधिकृत पंच मिळतील. यामुळे अधिकृत उपस्थिती बदलते. तुम्ही ते कधीही पुन्हा थांबवू शकता.",
+  "No new official punches will be written. Punches already written stay.": "नवीन अधिकृत पंच लिहिले जाणार नाहीत. आधी लिहिलेले पंच कायम राहतील.",
 };

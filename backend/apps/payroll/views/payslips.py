@@ -14,6 +14,7 @@ from core.permissions import HasCompletedOnboardingStatus
 from core.responses import success, error, get_client_ip
 from core.pagination import paginate, paginated_data
 from core.permissions import has_perm as _has_perm
+from apps.accounts.models import AuditLog
 from apps.branch.models import Branch
 from apps.payroll.models import (
     PayrollCycle,
@@ -21,6 +22,8 @@ from apps.payroll.models import (
     PayrollSettings,
 )
 from apps.payroll.serializers import EmployeePayslipSerializer
+from apps.payroll.services_committee import in_branch_scope, on_payslip_edited
+from apps.payroll.services_cycle_lock import FINISHED_STATUSES
 from apps.payroll.services_payslip_dispatch import DispatchRefused, dispatch_payslips
 from apps.payroll.services_payslip_email import NOT_DISPATCHED, cycle_email_report, payslip_emails_enabled
 from apps.payroll.views.shared import _is_admin
@@ -199,9 +202,12 @@ class UpdatePayslipReimbBonusView(APIView):
         if not _has_perm(request.user, 'payroll.edit'):
             return error('Only HR admin can update payslip reimbursements.', http_status=403)
 
-        payslip = get_object_or_404(EmployeePayslip, pk=pk)
-        if payslip.status != EmployeePayslip.STATUS_DRAFT:
+        payslip = get_object_or_404(EmployeePayslip.objects.select_related('cycle__branch'), pk=pk)
+        if not in_branch_scope(request.user, payslip.cycle):
+            return error('You can only edit payslips of your own Company Code.', http_status=403)
+        if payslip.status != EmployeePayslip.STATUS_DRAFT or payslip.cycle.status in FINISHED_STATUSES:
             return error('Only draft payslips can be updated.')
+        before = _pay_figures(payslip)
         if _sets_loss_of_pay(request.data):
             return error('Loss of pay is not applied in payroll. Record a deduction adjustment instead.')
 
@@ -277,8 +283,20 @@ class UpdatePayslipReimbBonusView(APIView):
         updated_fields.extend(recompute_totals(payslip))
 
         payslip.save(update_fields=list(set(updated_fields)))
+        client_ip = get_client_ip(request)
+        AuditLog.objects.create(
+            user=request.user, action='payroll_payslip_edited', module='payroll', object_id=str(payslip.id),
+            changes={'cycle': str(payslip.cycle_id), 'before': before, 'after': _pay_figures(payslip)},
+            branch=payslip.cycle.branch.branch_name if payslip.cycle.branch else '', ip_address=client_ip,
+        )
+        on_payslip_edited(payslip.cycle, request.user, client_ip)
         logger.info('Payslip %s reimb/bonus updated by %s', pk, request.user.email)
         return success('Payslip updated.', EmployeePayslipSerializer(payslip).data)
+
+
+def _pay_figures(payslip) -> dict:
+    """The figures an edit can change, as text, for the audit trail."""
+    return {name: f'{Decimal(str(getattr(payslip, name))):.2f}' for name in ('bonus', 'reimbursements', 'lop_days', 'gross_earnings', 'net_pay')}
 
 
 class ExpenseSummaryForCycleView(APIView):
@@ -291,6 +309,8 @@ class ExpenseSummaryForCycleView(APIView):
             return error('Only HR admin can view this.', http_status=403)
 
         cycle = get_object_or_404(PayrollCycle, pk=cycle_pk)
+        if not in_branch_scope(request.user, cycle):
+            return error('This payroll belongs to another Company Code.', http_status=403)
         payslips = list(cycle.payslips.select_related('employee').all())
         if not payslips:
             return success('No payslips in this cycle.', [])
@@ -348,6 +368,8 @@ class ReferralBonusSummaryForCycleView(APIView):
             return error('Only HR admin can view this.', http_status=403)
 
         cycle = get_object_or_404(PayrollCycle, pk=cycle_pk)
+        if not in_branch_scope(request.user, cycle):
+            return error('This payroll belongs to another Company Code.', http_status=403)
         payslips = list(cycle.payslips.select_related('employee').all())
         if not payslips:
             return success('No payslips in this cycle.', [])

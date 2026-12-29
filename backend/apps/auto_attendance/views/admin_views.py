@@ -27,6 +27,13 @@ class AdminAPIView(APIView):
             raise AutoApiError('NOT_FOUND', 'Employee not found.', 404)  # same answer for missing and out-of-scope
         return employee
 
+    def employee_in_scope_not_self(self, request, employee_id) -> User:
+        """As employee_in_scope, but a manager may not act on their own record (codes, phones): ask another manager."""
+        employee = self.employee_in_scope(request, employee_id)
+        if employee.pk == request.user.pk:
+            raise AutoApiError('SELF_CHANGE_NOT_ALLOWED', 'You cannot do this for yourself. Ask another manager.', 403)
+        return employee
+
     def require_manage(self, request):
         if not can_manage(request.user):
             raise AutoApiError('NOT_AUTHORIZED', 'You do not have permission for this.', 403)
@@ -98,7 +105,7 @@ class AdminDeviceView(AdminAPIView):
 class AdminOpenEnrollmentView(AdminAPIView):
     @mapped
     def post(self, request, employee_id):
-        employee = self.employee_in_scope(request, employee_id)
+        employee = self.employee_in_scope_not_self(request, employee_id)
         data = validated(serializers.OpenEnrollmentSerializer, request.data)
         result = device_lifecycle.open_enrollment(employee, request.user, window_hours=data.get('windowHours'), reason=data.get('reason', ''), ip_address=get_client_ip(request))
         if data.get('sendEmail'):
@@ -115,7 +122,7 @@ class AdminOpenEnrollmentView(AdminAPIView):
 class AdminRevokeView(AdminAPIView):
     @mapped
     def post(self, request, employee_id):
-        employee = self.employee_in_scope(request, employee_id)
+        employee = self.employee_in_scope_not_self(request, employee_id)
         data = validated(serializers.ReasonSerializer, request.data)
         return success('Device revoked.', device_lifecycle.revoke(employee, request.user, reason=data['reason'], ip_address=get_client_ip(request)))
 
@@ -153,6 +160,8 @@ class AdminEvidenceView(AdminAPIView):
         employee = self.employee_in_scope(request, employee_id)
         if not can_view_evidence(request.user):
             raise AutoApiError('NOT_AUTHORIZED', 'You do not have permission to view raw evidence.', 403)
+        if getattr(request.user, 'viewed_by', None) is not None:
+            raise AutoApiError('VIEW_AS_NOT_ALLOWED', 'Location evidence cannot be opened while viewing as an employee.', 403)
         day = _date_param(request)
         audit.record(request.user, 'auto_attendance_evidence_viewed', object_id=employee.pk,
                      changes={'working_date': day.isoformat()}, ip_address=get_client_ip(request))

@@ -48,7 +48,7 @@ class SettingsTests(LiveAdminBase):
         self.assertEqual(self.plain.put(BASE + 'settings/', {'liveEnabled': False}, format='json').status_code, 403)
 
     def test_switch_changes_are_audited_and_take_effect(self):
-        self.assertEqual(self.root.put(BASE + 'settings/', {'liveEnabled': False}, format='json').json()['data']['readyForLive'], False)
+        self.assertEqual(self.root.put(BASE + 'settings/', {'liveEnabled': False, 'reason': 'Pausing live mode'}, format='json').json()['data']['readyForLive'], False)
         self.assertFalse(AutoAttendanceSettings.load().live_enabled)
         self.assertTrue(AuditLog.objects.filter(action='auto_attendance_live_settings_changed').exists())
         self.assertEqual(live_bridge.write_in_punch(self.user, self.day).reason, 'LIVE_OFF')

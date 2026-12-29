@@ -9865,4 +9865,8 @@ export const GUJARATI: Readonly<Record<string, string>> = {
   "No tasks match your search.": "તમારી શોધ સાથે કોઈ કાર્ય મેળ ખાતું નથી.",
   "Could not load the tasks.": "કાર્યો લોડ થઈ શક્યા નહીં.",
   "{done} of {total} tasks completed": "{total} માંથી {done} કાર્યો પૂર્ણ",
+  "Turn off live mode?": "લાઇવ મોડ બંધ કરવો છે?",
+  "Turn off live mode": "લાઇવ મોડ બંધ કરો",
+  "People already in live mode start getting real official punches from now on. This changes official attendance. You can stop it again at any time.": "લાઇવ મોડમાં રહેલા લોકોને હવેથી વાસ્તવિક સત્તાવાર પંચ મળશે. આ સત્તાવાર હાજરી બદલે છે. તમે ગમે ત્યારે ફરી બંધ કરી શકો છો.",
+  "No new official punches will be written. Punches already written stay.": "નવી સત્તાવાર પંચ લખાશે નહીં. અગાઉ લખાયેલી પંચ રહેશે.",
 };

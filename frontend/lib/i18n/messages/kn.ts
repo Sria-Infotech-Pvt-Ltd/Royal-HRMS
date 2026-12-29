@@ -9865,4 +9865,8 @@ export const KANNADA: Readonly<Record<string, string>> = {
   "No tasks match your search.": "ನಿಮ್ಮ ಹುಡುಕಾಟಕ್ಕೆ ಯಾವುದೇ ಕಾರ್ಯ ಹೊಂದಿಕೆಯಾಗುವುದಿಲ್ಲ.",
   "Could not load the tasks.": "ಕಾರ್ಯಗಳನ್ನು ಲೋಡ್ ಮಾಡಲು ಸಾಧ್ಯವಾಗಲಿಲ್ಲ.",
   "{done} of {total} tasks completed": "{total} ಕಾರ್ಯಗಳಲ್ಲಿ {done} ಪೂರ್ಣಗೊಂಡಿವೆ",
+  "Turn off live mode?": "ಲೈವ್ ಮೋಡ್ ಆಫ್ ಮಾಡಬೇಕೇ?",
+  "Turn off live mode": "ಲೈವ್ ಮೋಡ್ ಆಫ್ ಮಾಡಿ",
+  "People already in live mode start getting real official punches from now on. This changes official attendance. You can stop it again at any time.": "ಈಗಾಗಲೇ ಲೈವ್ ಮೋಡ್‌ನಲ್ಲಿರುವವರಿಗೆ ಇನ್ನು ಮುಂದೆ ನಿಜವಾದ ಅಧಿಕೃತ ಪಂಚ್‌ಗಳು ಸಿಗುತ್ತವೆ. ಇದು ಅಧಿಕೃತ ಹಾಜರಾತಿಯನ್ನು ಬದಲಾಯಿಸುತ್ತದೆ. ನೀವು ಯಾವಾಗ ಬೇಕಾದರೂ ಮತ್ತೆ ನಿಲ್ಲಿಸಬಹುದು.",
+  "No new official punches will be written. Punches already written stay.": "ಹೊಸ ಅಧಿಕೃತ ಪಂಚ್‌ಗಳನ್ನು ಬರೆಯಲಾಗುವುದಿಲ್ಲ. ಈಗಾಗಲೇ ಬರೆದ ಪಂಚ್‌ಗಳು ಉಳಿಯುತ್ತವೆ.",
 };

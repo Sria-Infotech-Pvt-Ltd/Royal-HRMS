@@ -9865,4 +9865,8 @@ export const PUNJABI: Readonly<Record<string, string>> = {
   "No tasks match your search.": "ਤੁਹਾਡੀ ਖੋਜ ਨਾਲ ਕੋਈ ਕੰਮ ਮੇਲ ਨਹੀਂ ਖਾਂਦਾ।",
   "Could not load the tasks.": "ਕੰਮ ਲੋਡ ਨਹੀਂ ਹੋ ਸਕੇ।",
   "{done} of {total} tasks completed": "{total} ਵਿੱਚੋਂ {done} ਕੰਮ ਪੂਰੇ",
+  "Turn off live mode?": "ਲਾਈਵ ਮੋਡ ਬੰਦ ਕਰਨਾ ਹੈ?",
+  "Turn off live mode": "ਲਾਈਵ ਮੋਡ ਬੰਦ ਕਰੋ",
+  "People already in live mode start getting real official punches from now on. This changes official attendance. You can stop it again at any time.": "ਲਾਈਵ ਮੋਡ ਵਿੱਚ ਪਹਿਲਾਂ ਤੋਂ ਮੌਜੂਦ ਲੋਕਾਂ ਨੂੰ ਹੁਣ ਤੋਂ ਅਸਲ ਸਰਕਾਰੀ ਪੰਚ ਮਿਲਣਗੇ। ਇਹ ਸਰਕਾਰੀ ਹਾਜ਼ਰੀ ਬਦਲਦਾ ਹੈ। ਤੁਸੀਂ ਇਸਨੂੰ ਕਦੇ ਵੀ ਦੁਬਾਰਾ ਰੋਕ ਸਕਦੇ ਹੋ।",
+  "No new official punches will be written. Punches already written stay.": "ਨਵੇਂ ਸਰਕਾਰੀ ਪੰਚ ਨਹੀਂ ਲਿਖੇ ਜਾਣਗੇ। ਪਹਿਲਾਂ ਲਿਖੇ ਪੰਚ ਬਣੇ ਰਹਿਣਗੇ।",
 };

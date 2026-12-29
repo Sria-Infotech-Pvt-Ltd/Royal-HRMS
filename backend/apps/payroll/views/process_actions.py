@@ -34,6 +34,7 @@ from apps.payroll.serializers import (
 )
 from apps.payroll.services_income_tax import estimate_monthly_tds
 from apps.payroll.services_committee import on_payroll_calculated
+from apps.payroll.services_cycle_lock import locked_cycle
 from apps.payroll.services_payroll_readiness import split_by_ctc
 from apps.accounts.models import AuditLog, User
 from apps.branch.models import Branch
@@ -247,6 +248,21 @@ class MarkCyclePaidView(APIView):
         return success('Cycle marked as paid.', PayrollCycleSerializer(cycle).data)
 
 
+def _cancel_refusal(cycle) -> str:
+    """Why this cycle may not be cancelled, or '' when it may. Once the bank file exists the money may already be moving and a cancelled
+    cycle stops blocking a replacement for the same period, which could pay everyone twice."""
+    if cycle.status == PayrollCycle.STATUS_CANCELLED:
+        return 'This cycle is already cancelled.'
+    if cycle.status in (PayrollCycle.STATUS_PAID, PayrollCycle.STATUS_CLOSED):
+        return 'Paid or closed payroll cycles cannot be cancelled. Contact your finance team.'
+    batch = SalaryTransferBatch.objects.filter(cycle=cycle).first()
+    if batch and batch.file_generated_at:
+        return 'The bank transfer file for this cycle has already been downloaded, so the cycle cannot be cancelled. Cancel the transfer with your bank, then contact an administrator.'
+    if batch and batch.status == SalaryTransferBatch.STATUS_CONFIRMED:
+        return 'This cycle has a confirmed salary transfer. Cancel the salary transfer first, then cancel the cycle.'
+    return ''
+
+
 class CancelPayrollCycleView(APIView):
     """Cancel a payroll cycle that has not yet been paid.
 
@@ -268,17 +284,19 @@ class CancelPayrollCycleView(APIView):
             if branch_obj is None or cycle.branch_id != branch_obj.pk:
                 return error('You can only cancel payroll for your own Company Code.', http_status=403)
 
-        if cycle.status == PayrollCycle.STATUS_CANCELLED:
-            return error('This cycle is already cancelled.')
-
-        if cycle.status in [PayrollCycle.STATUS_PAID, PayrollCycle.STATUS_CLOSED]:
-            return error('Paid or closed payroll cycles cannot be cancelled. Contact your finance team.')
+        refusal = _cancel_refusal(cycle)
+        if refusal:
+            return error(refusal)
 
         reason = request.data.get('reason', '').strip()
         if not reason:
             return error('A cancellation reason is required.')
 
         with transaction.atomic():
+            cycle = locked_cycle(cycle.pk)  # a mark-paid or transfer action at the same moment must not slip past the checks
+            refusal = _cancel_refusal(cycle)
+            if refusal:
+                return error(refusal)
             payslip_ids = list(cycle.payslips.values_list('id', flat=True))
             if payslip_ids:
                 from apps.hrms.models import Expense
@@ -297,12 +315,12 @@ class CancelPayrollCycleView(APIView):
             cycle.save(update_fields=[
                 'status', 'cancelled_at', 'cancelled_by', 'cancellation_reason', 'updated_at',
             ])
+            AuditLog.objects.create(
+                user=request.user, action='payroll_cycle_cancelled', module='payroll',
+                object_id=str(cycle.id), changes={'reason': reason},
+                branch=cycle.branch.branch_name if cycle.branch else '',
+                ip_address=get_client_ip(request),
+            )
 
         logger.info('Cycle %s cancelled by %s. Reason: %s', pk, request.user.email, reason)
-        AuditLog.objects.create(
-            user=request.user, action='payroll_cycle_cancelled', module='payroll',
-            object_id=str(cycle.id), changes={'reason': reason},
-            branch=cycle.branch.branch_name if cycle.branch else '',
-            ip_address=get_client_ip(request),
-        )
         return success('Payroll cycle cancelled.', PayrollCycleSerializer(cycle).data)

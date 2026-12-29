@@ -9865,4 +9865,8 @@ export const MALAYALAM: Readonly<Record<string, string>> = {
   "No tasks match your search.": "നിങ്ങളുടെ തിരയലുമായി പൊരുത്തപ്പെടുന്ന ടാസ്കുകളില്ല.",
   "Could not load the tasks.": "ടാസ്കുകൾ ലോഡ് ചെയ്യാനായില്ല.",
   "{done} of {total} tasks completed": "{total} ടാസ്കുകളിൽ {done} എണ്ണം പൂർത്തിയായി",
+  "Turn off live mode?": "ലൈവ് മോഡ് ഓഫാക്കണോ?",
+  "Turn off live mode": "ലൈവ് മോഡ് ഓഫാക്കുക",
+  "People already in live mode start getting real official punches from now on. This changes official attendance. You can stop it again at any time.": "ലൈവ് മോഡിലുള്ളവർക്ക് ഇനി മുതൽ യഥാർത്ഥ ഔദ്യോഗിക പഞ്ചുകൾ ലഭിക്കും. ഇത് ഔദ്യോഗിക ഹാജർ മാറ്റുന്നു. നിങ്ങൾക്ക് എപ്പോൾ വേണമെങ്കിലും വീണ്ടും നിർത്താം.",
+  "No new official punches will be written. Punches already written stay.": "പുതിയ ഔദ്യോഗിക പഞ്ചുകൾ എഴുതില്ല. നേരത്തെ എഴുതിയ പഞ്ചുകൾ നിലനിൽക്കും.",
 };

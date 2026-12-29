@@ -9865,4 +9865,8 @@ export const TAMIL: Readonly<Record<string, string>> = {
   "No tasks match your search.": "உங்கள் தேடலுக்குப் பொருந்தும் பணிகள் இல்லை.",
   "Could not load the tasks.": "பணிகளை ஏற்ற முடியவில்லை.",
   "{done} of {total} tasks completed": "{total} பணிகளில் {done} முடிந்தன",
+  "Turn off live mode?": "லைவ் பயன்முறையை அணைக்கவா?",
+  "Turn off live mode": "லைவ் பயன்முறையை அணை",
+  "People already in live mode start getting real official punches from now on. This changes official attendance. You can stop it again at any time.": "ஏற்கனவே லைவ் பயன்முறையில் உள்ளவர்களுக்கு இனி உண்மையான அதிகாரப்பூர்வ பஞ்ச்கள் கிடைக்கும். இது அதிகாரப்பூர்வ வருகைப்பதிவை மாற்றும். நீங்கள் எப்போது வேண்டுமானாலும் மீண்டும் நிறுத்தலாம்.",
+  "No new official punches will be written. Punches already written stay.": "புதிய அதிகாரப்பூர்வ பஞ்ச்கள் எழுதப்படாது. ஏற்கனவே எழுதிய பஞ்ச்கள் அப்படியே இருக்கும்.",
 };

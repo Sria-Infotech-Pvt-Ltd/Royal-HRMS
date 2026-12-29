@@ -1069,6 +1069,10 @@ export const NEEDS_REVIEW: Record<string, { drafted: string; texts: string[] }> 
       "Verified presence but no official record. HR decides with a normal correction.",
       "{name} goes back to recording only. Punches already written stay.",
       "{name} will get real official punches from verified arrivals and departures once live mode is on for the company.",
+      "Turn off live mode?",
+      "Turn off live mode",
+      "People already in live mode start getting real official punches from now on. This changes official attendance. You can stop it again at any time.",
+      "No new official punches will be written. Punches already written stay.",
     ],
   },
   "master-data-add": {

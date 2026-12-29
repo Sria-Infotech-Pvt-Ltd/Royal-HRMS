@@ -9865,4 +9865,8 @@ export const BENGALI: Readonly<Record<string, string>> = {
   "No tasks match your search.": "আপনার অনুসন্ধানের সঙ্গে কোনো কাজ মেলেনি।",
   "Could not load the tasks.": "কাজগুলি লোড করা যায়নি।",
   "{done} of {total} tasks completed": "{total}টির মধ্যে {done}টি কাজ সম্পন্ন",
+  "Turn off live mode?": "লাইভ মোড বন্ধ করবেন?",
+  "Turn off live mode": "লাইভ মোড বন্ধ করুন",
+  "People already in live mode start getting real official punches from now on. This changes official attendance. You can stop it again at any time.": "লাইভ মোডে থাকা ব্যক্তিরা এখন থেকে প্রকৃত অফিসিয়াল পাঞ্চ পাবেন। এতে অফিসিয়াল উপস্থিতি বদলে যায়। আপনি যেকোনো সময় আবার বন্ধ করতে পারেন।",
+  "No new official punches will be written. Punches already written stay.": "নতুন অফিসিয়াল পাঞ্চ লেখা হবে না। আগে লেখা পাঞ্চ থেকে যাবে।",
 };

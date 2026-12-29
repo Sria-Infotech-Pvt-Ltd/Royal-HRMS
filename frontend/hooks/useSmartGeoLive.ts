@@ -41,7 +41,7 @@ export function useSmartGeoLive(onChanged: () => void) {
   }, [refetch, onChanged, showToast, t]);
 
   const setLiveEnabled = useCallback(
-    (liveEnabled: boolean) => run(() => clientApi.put(API.smartGeo.liveSettings, { liveEnabled }), liveEnabled ? t("Live mode is now on.") : t("Live mode is now off.")),
+    (liveEnabled: boolean, reason: string) => run(() => clientApi.put(API.smartGeo.liveSettings, { liveEnabled, reason }), liveEnabled ? t("Live mode is now on.") : t("Live mode is now off.")),
     [run, t],
   );
   const stopLive = useCallback(

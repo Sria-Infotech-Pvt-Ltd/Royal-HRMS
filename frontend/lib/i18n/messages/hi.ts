@@ -9865,4 +9865,8 @@ export const HINDI: Readonly<Record<string, string>> = {
   "No tasks match your search.": "आपकी खोज से कोई कार्य मेल नहीं खाता।",
   "Could not load the tasks.": "कार्य लोड नहीं हो सके।",
   "{done} of {total} tasks completed": "{total} में से {done} कार्य पूर्ण",
+  "Turn off live mode?": "लाइव मोड बंद करें?",
+  "Turn off live mode": "लाइव मोड बंद करें",
+  "People already in live mode start getting real official punches from now on. This changes official attendance. You can stop it again at any time.": "जो लोग पहले से लाइव मोड में हैं, उन्हें अब से असली आधिकारिक पंच मिलेंगे। इससे आधिकारिक उपस्थिति बदलती है। आप इसे कभी भी फिर से रोक सकते हैं।",
+  "No new official punches will be written. Punches already written stay.": "नए आधिकारिक पंच नहीं लिखे जाएँगे। पहले लिखे जा चुके पंच बने रहेंगे।",
 };

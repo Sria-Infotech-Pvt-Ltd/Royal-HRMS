@@ -154,6 +154,7 @@ class DirectCorrectionSerializer(StrictSerializer):
 
 class LiveSettingsSerializer(StrictSerializer):
     liveEnabled = serializers.BooleanField(required=False)
+    reason = serializers.CharField(required=False, allow_blank=True, max_length=300)
     faceCoversAuto = serializers.BooleanField(required=False)
     faceCoversAutoReason = serializers.CharField(required=False, min_length=3, max_length=300)
 

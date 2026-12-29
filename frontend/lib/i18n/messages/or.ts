@@ -9865,4 +9865,8 @@ export const ODIA: Readonly<Record<string, string>> = {
   "No tasks match your search.": "ଆପଣଙ୍କ ସନ୍ଧାନ ସହ କୌଣସି କାମ ମେଳ ଖାଉନାହିଁ।",
   "Could not load the tasks.": "କାମଗୁଡ଼ିକ ଲୋଡ୍ ହୋଇପାରିଲା ନାହିଁ।",
   "{done} of {total} tasks completed": "{total}ଟି ମଧ୍ୟରୁ {done}ଟି କାମ ସମ୍ପୂର୍ଣ୍ଣ",
+  "Turn off live mode?": "ଲାଇଭ୍ ମୋଡ୍ ବନ୍ଦ କରିବେ?",
+  "Turn off live mode": "ଲାଇଭ୍ ମୋଡ୍ ବନ୍ଦ କରନ୍ତୁ",
+  "People already in live mode start getting real official punches from now on. This changes official attendance. You can stop it again at any time.": "ଲାଇଭ୍ ମୋଡ୍‌ରେ ଥିବା ଲୋକମାନେ ଏବେଠାରୁ ପ୍ରକୃତ ସରକାରୀ ପଞ୍ଚ ପାଇବେ। ଏହା ସରକାରୀ ଉପସ୍ଥିତି ବଦଳାଏ। ଆପଣ ଯେକୌଣସି ସମୟରେ ଏହାକୁ ପୁଣି ବନ୍ଦ କରିପାରିବେ।",
+  "No new official punches will be written. Punches already written stay.": "ନୂଆ ସରକାରୀ ପଞ୍ଚ ଲେଖାଯିବ ନାହିଁ। ଆଗରୁ ଲେଖାଯାଇଥିବା ପଞ୍ଚ ରହିବ।",
 };

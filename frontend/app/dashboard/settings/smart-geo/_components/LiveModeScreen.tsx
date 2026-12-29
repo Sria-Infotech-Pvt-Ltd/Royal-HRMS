@@ -4,7 +4,6 @@
 // official punch. Everything starts off. The switch, the stop button and each person's mode are for an all-branches Smart Geo manager;
 // the server checks that on every call. Nothing here changes the face policy or consent.
 import { useState } from "react";
-import Modal from "@/components/Modal";
 import SwitchSettingRow from "@/components/SwitchSettingRow";
 import { useT } from "@/hooks/useI18n";
 import { useSmartGeoLive } from "@/hooks/useSmartGeoLive";
@@ -27,8 +26,7 @@ export default function LiveModeScreen() {
   const t = useT();
   const [refreshKey, setRefreshKey] = useState(0);
   const live = useSmartGeoLive(() => setRefreshKey(key => key + 1));
-  const [dialog, setDialog] = useState<"turnOn" | "stop" | null>(null);
-  const [hasAgreed, setHasAgreed] = useState(false);
+  const [dialog, setDialog] = useState<"turnOn" | "turnOff" | "stop" | null>(null);
   const { settings } = live;
 
   if (live.status === REFUSED) {
@@ -39,7 +37,7 @@ export default function LiveModeScreen() {
     ? t("Turn Smart Geo on for the company first.")
     : t("The daily face check must cover Smart Geo first. That is set in the face policy, not here.");
 
-  function closeDialog() { setDialog(null); setHasAgreed(false); }
+  function closeDialog() { setDialog(null); }
 
   return (
     <>
@@ -60,7 +58,7 @@ export default function LiveModeScreen() {
                 label={t("Live mode for the company")}
                 description={t("Only people moved to live mode below are affected. Everyone else stays in shadow mode.")}
                 checked={settings.liveEnabled} busy={live.isBusy} disabled={!settings.liveEnabled && !canTurnOn} note={whyNot}
-                onChange={next => (next ? setDialog("turnOn") : void live.setLiveEnabled(false))}
+                onChange={next => setDialog(next ? "turnOn" : "turnOff")}
               />
               <div style={{ marginTop: 12 }}>
                 <button className="btn btn-filled btn-danger" disabled={live.isBusy || !settings.liveEnabled} onClick={() => setDialog("stop")}>
@@ -74,22 +72,15 @@ export default function LiveModeScreen() {
       </div>
       <LivePilotCard refreshKey={refreshKey} isBusy={live.isBusy} onSetMode={live.setEmployeeMode} />
       <LiveReviewLists refreshKey={refreshKey} />
-      {dialog === "turnOn" && (
-        <Modal
-          title={t("Turn on live mode?")} onClose={closeDialog} maxWidth={440} closeDisabled={live.isBusy}
-          footer={
-            <>
-              <button className="btn btn-ghost" onClick={closeDialog} disabled={live.isBusy}>{t("Cancel")}</button>
-              <button className="btn btn-filled" disabled={!hasAgreed || live.isBusy} onClick={async () => { if (await live.setLiveEnabled(true)) closeDialog(); }}>{t("Turn on live mode")}</button>
-            </>
-          }
-        >
-          <p style={{ fontSize: 13 }}>{t("People already in live mode start getting real official punches from now on. You can stop it again at any time.")}</p>
-          <label style={{ display: "flex", gap: 8, fontSize: 13, alignItems: "flex-start" }}>
-            <input type="checkbox" checked={hasAgreed} onChange={event => setHasAgreed(event.target.checked)} />
-            <span>{t("I understand this changes official attendance.")}</span>
-          </label>
-        </Modal>
+      {(dialog === "turnOn" || dialog === "turnOff") && (
+        <ReasonModal
+          title={dialog === "turnOn" ? t("Turn on live mode?") : t("Turn off live mode?")}
+          confirmLabel={dialog === "turnOn" ? t("Turn on live mode") : t("Turn off live mode")} isBusy={live.isBusy} onClose={closeDialog}
+          intro={dialog === "turnOn"
+            ? t("People already in live mode start getting real official punches from now on. This changes official attendance. You can stop it again at any time.")
+            : t("No new official punches will be written. Punches already written stay.")}
+          onConfirm={async reason => { if (await live.setLiveEnabled(dialog === "turnOn", reason)) closeDialog(); }}
+        />
       )}
       {dialog === "stop" && (
         <ReasonModal

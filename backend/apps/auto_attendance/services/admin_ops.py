@@ -52,8 +52,18 @@ def set_employee(admin, employee, *, is_enabled: bool, branch, reason: str, ip_a
             raise AutoApiError('BRANCH_GEOFENCE_NOT_CONFIGURED', 'The branch has no geofence configured.', 409)
         if branch.status != 'active':
             raise AutoApiError('BRANCH_INACTIVE', 'The branch is not active.', 409)
-    row = eligibility.set_eligibility(employee, is_enabled=is_enabled, branch=branch, changed_by=admin, reason=reason)
-    audit.record(admin, 'auto_attendance_eligibility_set', object_id=employee.pk, changes={'enabled': is_enabled, 'branch_id': branch.pk, 'reason': reason}, ip_address=ip_address)
+    # A person who is live and stays switched on keeps their live mode: saving someone's branch or on/off state must never quietly
+    # take them out of live mode (only an all-branches manager may change the mode, through live_admin.set_live_mode).
+    previous = eligibility.current_row(employee.pk)
+    was_live = bool(previous and previous.is_enabled and previous.mode == EmployeeAutoEligibility.MODE_LIVE)
+    keeps_live = was_live and is_enabled
+    row = eligibility.set_eligibility(
+        employee, is_enabled=is_enabled, branch=branch, changed_by=admin, reason=reason,
+        mode=EmployeeAutoEligibility.MODE_LIVE if keeps_live else EmployeeAutoEligibility.MODE_SHADOW, keep_live=keeps_live,
+    )
+    audit.record(admin, 'auto_attendance_eligibility_set', object_id=employee.pk,
+                 changes={'enabled': is_enabled, 'branch_id': branch.pk, 'reason': reason, 'mode': row.mode, 'previous_mode': previous.mode if previous else None},
+                 ip_address=ip_address)
     return row
 
 

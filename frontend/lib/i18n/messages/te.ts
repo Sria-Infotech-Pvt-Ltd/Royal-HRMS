@@ -9865,4 +9865,8 @@ export const TELUGU: Readonly<Record<string, string>> = {
   "No tasks match your search.": "మీ శోధనకు సరిపోయే పనులు లేవు.",
   "Could not load the tasks.": "పనులను లోడ్ చేయలేకపోయాము.",
   "{done} of {total} tasks completed": "{total} పనులలో {done} పూర్తయ్యాయి",
+  "Turn off live mode?": "లైవ్ మోడ్ ఆఫ్ చేయాలా?",
+  "Turn off live mode": "లైవ్ మోడ్ ఆఫ్ చేయండి",
+  "People already in live mode start getting real official punches from now on. This changes official attendance. You can stop it again at any time.": "ఇప్పటికే లైవ్ మోడ్‌లో ఉన్నవారికి ఇకపై నిజమైన అధికారిక పంచ్‌లు వస్తాయి. ఇది అధికారిక హాజరును మారుస్తుంది. మీరు ఎప్పుడైనా మళ్లీ ఆపవచ్చు.",
+  "No new official punches will be written. Punches already written stay.": "కొత్త అధికారిక పంచ్‌లు వ్రాయబడవు. ఇప్పటికే వ్రాసిన పంచ్‌లు అలాగే ఉంటాయి.",
 };

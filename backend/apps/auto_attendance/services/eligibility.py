@@ -44,7 +44,7 @@ def evaluate_at(transitions: list[dict], at_ms: int, tolerance_ms: int | None = 
 
 @transaction.atomic
 def set_eligibility(
-    employee, *, is_enabled: bool, branch, changed_by, reason: str, mode: str = EmployeeAutoEligibility.MODE_SHADOW,
+    employee, *, is_enabled: bool, branch, changed_by, reason: str, mode: str = EmployeeAutoEligibility.MODE_SHADOW, keep_live: bool = False,
 ) -> EmployeeAutoEligibility:
     """Close the open row and append a new one. History is never rewritten.
 
@@ -53,7 +53,8 @@ def set_eligibility(
     """
     if mode not in dict(EmployeeAutoEligibility.MODE_CHOICES):
         raise AutoApiError('INVALID_MODE', 'Unknown eligibility mode.')
-    if mode == EmployeeAutoEligibility.MODE_LIVE and is_enabled:
+    # keep_live: the person is ALREADY live and only another detail (the branch) changes, so the switch checks are not repeated.
+    if mode == EmployeeAutoEligibility.MODE_LIVE and is_enabled and not keep_live:
         from apps.auto_attendance.services.live_guards import daily_verification_covers_auto
         if not AutoAttendanceSettings.load().live_enabled:
             raise AutoApiError('LIVE_NOT_ENABLED', 'The LIVE switch is off.', 409)

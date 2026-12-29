@@ -9865,4 +9865,8 @@ export const URDU: Readonly<Record<string, string>> = {
   "No tasks match your search.": "آپ کی تلاش سے کوئی کام مماثل نہیں۔",
   "Could not load the tasks.": "کام لوڈ نہیں ہو سکے۔",
   "{done} of {total} tasks completed": "{total} میں سے {done} کام مکمل",
+  "Turn off live mode?": "لائیو موڈ بند کریں؟",
+  "Turn off live mode": "لائیو موڈ بند کریں",
+  "People already in live mode start getting real official punches from now on. This changes official attendance. You can stop it again at any time.": "جو لوگ پہلے سے لائیو موڈ میں ہیں انہیں اب سے حقیقی سرکاری پنچ ملیں گے۔ اس سے سرکاری حاضری بدلتی ہے۔ آپ اسے کسی بھی وقت دوبارہ روک سکتے ہیں۔",
+  "No new official punches will be written. Punches already written stay.": "نئے سرکاری پنچ نہیں لکھے جائیں گے۔ پہلے لکھے گئے پنچ برقرار رہیں گے۔",
 };
