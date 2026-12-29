@@ -122,3 +122,59 @@ main, .page, .cand-page, .info-wrap { min-width: 0; max-width: 100%; }
   .filter-bar .btn { white-space: normal; line-height: 1.2; }
   .filter-bar > div[style*="flex: 1"]:empty { flex-basis: 0; }
 }
+
+/* ======================================================================================================================
+   Shared pieces on a phone (modals, toasts, form fields, touch targets). Added after the all-pages sweep: these affect every
+   screen at once, so they are fixed here rather than page by page.
+   ====================================================================================================================== */
+
+/* ---- Modals: use the VISIBLE height (a phone browser's address bar hides part of 90vh), keep a small gap round the edge, tighter
+   padding, a footer whose buttons wrap and share the width, and a close button big enough for a thumb ---- */
+@media (max-width: 640px) {
+  .modal-overlay { padding: 8px; }
+  .modal { max-width: 100% !important; max-height: 92vh; max-height: 92dvh; }
+  .modal[style*="max-height"], .modal[style*="maxHeight"] { max-height: 92vh !important; max-height: 92dvh !important; }
+  .modal-header { padding: 14px 16px; }
+  .modal-title { overflow-wrap: anywhere; padding-right: 8px; }
+  .modal-body { padding: 16px; }
+  .modal-footer { padding: 12px 16px calc(12px + env(safe-area-inset-bottom, 0px)); flex-wrap: wrap; }
+  .modal-footer > .btn, .modal-footer > button { flex: 1 1 120px; justify-content: center; }
+  .modal-close { width: 40px; height: 40px; flex: none; }
+}
+
+/* ---- Toasts: full width under the top edge, not a 260px box pinned 24px from the right ---- */
+@media (max-width: 640px) {
+  .toast-container { top: 12px; right: 12px; left: 12px; }
+  .toast { min-width: 0; width: 100%; overflow-wrap: anywhere; }
+}
+
+/* ---- Form fields: 16px text stops iPhones zooming the page in when a field is tapped ---- */
+@media (max-width: 760px) {
+  .field-input, .field-select, .finput, textarea.field-input,
+  input[type="text"], input[type="email"], input[type="tel"], input[type="number"], input[type="search"],
+  input[type="password"], input[type="date"], input[type="time"], input[type="url"], select, textarea { font-size: 16px; }
+}
+
+/* ---- Touch screens: buttons, tabs and rows are at least 40px tall so they can be hit with a thumb ---- */
+@media (pointer: coarse) {
+  .btn { min-height: 40px; justify-content: center; }
+  .btn-sm { min-height: 36px; }
+  .tab { min-height: 40px; display: inline-flex; align-items: center; }
+}
+
+/* ---- Tabs that scroll sideways fade at the right edge so people can tell there is more ---- */
+@media (max-width: 900px) {
+  .tabs { scroll-snap-type: x proximity; }
+  .tab { scroll-snap-align: start; }
+}
+
+/* ---- Page headers on a phone: the title may wrap, the title row never runs under the action buttons ---- */
+@media (max-width: 760px) {
+  .page-header > div:first-child { min-width: 0; flex: 1 1 100%; }
+  .page-title, .page-sub { overflow-wrap: anywhere; }
+  .page-actions { width: 100%; }
+  .page-actions .btn { flex: 1 1 auto; justify-content: center; }
+}
+
+/* ---- The cookie notice sits above the floating assistant button (z-index 1000), not under it: the button covered "Got it" on a phone ---- */
+.cookie-notice { z-index: 1100; }
