@@ -178,3 +178,9 @@ main, .page, .cand-page, .info-wrap { min-width: 0; max-width: 100%; }
 
 /* ---- The cookie notice sits above the floating assistant button (z-index 1000), not under it: the button covered "Got it" on a phone ---- */
 .cookie-notice { z-index: 1100; }
+
+/* ---- A row of three tiles becomes two across on a phone: the odd third tile takes the whole second row instead of leaving a blank cell ---- */
+@media (max-width: 640px) {
+  [style*="grid-template-columns"][style*="repeat(3, 1fr)"] > :last-child:nth-child(odd),
+  [style*="grid-template-columns"][style*="1fr 1fr 1fr"] > :last-child:nth-child(odd) { grid-column: 1 / -1; }
+}
