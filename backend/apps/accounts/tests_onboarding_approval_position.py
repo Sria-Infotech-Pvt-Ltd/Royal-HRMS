@@ -36,7 +36,6 @@ class OnboardingApprovalPositionTests(TestCase):
         self.unit = OrgUnit.objects.create(name='Engineering')
         self.position = Position.objects.create(org_unit=self.unit, title='Software Engineer', grade='L2')
 
-        self.employee_role = make_role('employee_approval_test')
 
     def _make_hired_employee(self, *, with_position: bool) -> User:
         """Mirrors what HireActionCompleteView produces: role + employee_id
@@ -44,7 +43,7 @@ class OnboardingApprovalPositionTests(TestCase):
         submitted — without going through the real multi-step hire wizard
         HTTP flow (slow, real file uploads) just to set up this test."""
         user = make_user(
-            'new-hire@test.com', role=self.employee_role if with_position else None,
+            'new-hire@test.com',
             password='TestPass123!', full_name='New Hire',
         )
         if with_position:
@@ -85,7 +84,7 @@ class OnboardingApprovalPositionTests(TestCase):
         self.assertEqual(resp.status_code, 400)
         self.assertIn('position', resp.data['message'].lower())
 
-    def test_explicit_position_override_still_works_when_already_assigned(self):
+    def test_onboarding_approval_cannot_change_the_position_already_assigned(self):
         user = self._make_hired_employee(with_position=True)
         other_position = Position.objects.create(org_unit=self.unit, title='Senior Engineer', grade='L3')
 
@@ -93,7 +92,9 @@ class OnboardingApprovalPositionTests(TestCase):
             reverse('onboarding-approve', args=[user.id]),
             {'decision': 'approve', 'position': str(other_position.id)}, format='json',
         )
-        self.assertEqual(resp.status_code, 200, resp.data)
+        self.assertEqual(resp.status_code, 409, resp.data)
 
         placement = Placement.objects.filter(employee=user, effective_to__isnull=True).first()
-        self.assertEqual(placement.position_id, other_position.id)
+        self.assertEqual(placement.position_id, self.position.id)
+        user.refresh_from_db()
+        self.assertEqual(user.onboarding_status, User.ONBOARDING_SUBMITTED)

@@ -38,6 +38,7 @@ export function useAppraisalSetup(isEnabled: boolean) {
 
   return {
     scales: scales.data?.results ?? [],
+    scaleList: scales,
     templates: templates.data?.results ?? [],
     isLoading: scales.loading || templates.loading,
     loadError: scales.error || templates.error || "",

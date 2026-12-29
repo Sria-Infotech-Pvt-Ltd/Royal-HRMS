@@ -4,6 +4,7 @@
 // Unit options show how many people / vacant positions each has, so the right target is obvious before picking it.
 
 import { useT } from "@/hooks/useI18n";
+import MasterDataHint from "@/components/masterData/MasterDataHint";
 import DateInput from "@/components/shared/DateInput";
 import type { BulkMove } from "@/hooks/useBulkMoveOrgUnit";
 import { MOVE_REASON_MAX_LENGTH } from "@/lib/orgMove";
@@ -15,6 +16,7 @@ interface MoveControlsBarProps { move: BulkMove }
 
 export default function MoveControlsBar({ move }: MoveControlsBarProps) {
   const t = useT();
+  const targets = move.unitSummaries.filter(({ unit }) => unit.id !== move.fromUnitId);
   return (
     <div className={styles.controls}>
       <div className="f">
@@ -31,10 +33,11 @@ export default function MoveControlsBar({ move }: MoveControlsBarProps) {
         <label htmlFor="move-to">{t("New org unit")} <span className="req">*</span></label>
         <select id="move-to" className="finput" value={move.toUnitId} onChange={event => move.chooseToUnit(event.target.value)}>
           <option value="">{t("Choose an org unit")}</option>
-          {move.unitSummaries.filter(({ unit }) => unit.id !== move.fromUnitId).map(({ unit, vacant }) => (
+          {targets.map(({ unit, vacant }) => (
             <option key={unit.id} value={unit.id}>{unit.name} · {t("{count} vacant", { count: vacant })}</option>
           ))}
         </select>
+        <MasterDataHint kind="orgUnit" count={targets.length} list={move.unitList} />
       </div>
       <div className="f">
         <label htmlFor="move-date">{t("Effective date")}</label>

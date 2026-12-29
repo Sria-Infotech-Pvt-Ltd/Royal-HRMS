@@ -10,7 +10,7 @@ const EMPTY_RULE: ApprovalRuleSummary = { l1: "", l2: "", l1_kind: "", l2_kind: 
 export function useApproverOptions(role: ApproverRole, employeeId?: string) {
   const params = new URLSearchParams({ kind: role, page_size: "100" });
   if (employeeId) params.set("employee_id", employeeId);
-  const { data, loading, error } = useFetch<ApproverOptionsPage>(`${API.employees.approverOptions}?${params.toString()}`);
+  const { data, loading, error, refetch, refetchQuietly } = useFetch<ApproverOptionsPage>(`${API.employees.approverOptions}?${params.toString()}`);
   const options: ApproverOption[] = data?.results ?? [];
-  return { options, rule: data?.rule ?? EMPTY_RULE, loading, error };
+  return { options, rule: data?.rule ?? EMPTY_RULE, loading, error, refetch, refetchQuietly };
 }

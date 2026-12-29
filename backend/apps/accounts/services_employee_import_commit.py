@@ -25,6 +25,7 @@ from apps.accounts.services_employee_import import (
 )
 from apps.accounts.services_employee_import_seats import lock_candidate_seats
 from apps.accounts.services_placement import assign_position
+from apps.accounts.services_position_guard import PositionChangeRequired
 from apps.accounts.services_employee_import_invites import batch_progress, create_invites, dispatch_invites
 
 logger = logging.getLogger(__name__)
@@ -166,8 +167,9 @@ def commit_import(importer: User, content: bytes, *, batch_id: str, expected_has
             )
     except EmployeeIdSeriesExhausted as exc:
         raise ImportRejected(f'{exc} No employees were created.')
-    except (IntegrityError, DjangoValidationError):
+    except (IntegrityError, DjangoValidationError, PositionChangeRequired):
         # IntegrityError: an email/employee id clashed. ValidationError: the database's one-holder-per-seat rule refused a placement.
+        # PositionChangeRequired: an approved position change has reserved the seat.
         # Either way the transaction is rolled back and nothing was created.
         logger.warning('Bulk import %s rolled back on a database constraint', batch_id)
         raise ImportRejected('Someone created one of these employees while you were importing. No employees were created. Preview the file again.')

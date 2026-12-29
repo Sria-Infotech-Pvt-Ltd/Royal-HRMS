@@ -118,6 +118,7 @@ from apps.accounts.serializers import (
 from apps.accounts.employment_types import (
     employment_type_filter_q, invalid_employment_type_filter_message, invalid_employment_type_message, normalize_employment_type,
 )
+from apps.accounts.services_directory_privacy import without_restricted_data
 from apps.accounts.services_headcount import get_headcount
 from apps.accounts.services_onboarding import fully_onboarded_q, onboarding_q
 from apps.accounts.services_placement import assign_position, sync_from_position
@@ -224,6 +225,16 @@ def _directory_prefetches() -> list:
     ]
 
 
+def _in_directory_scope(user, qs, *, ignore_team: bool = False):
+    """The employees `user` may see: everyone with settings.edit, a manager's own reports, otherwise their own branch.
+    Somebody with none of the three sees nobody (they used to see every employee of the company)."""
+    if _has_perm(user, 'settings.edit'):
+        return qs
+    if can_manage_team(user) and not ignore_team:
+        return qs.filter(reporting_manager=user)
+    return qs.filter(branch=user.branch) if user.branch else qs.none()
+
+
 def directory_queryset(request):
     """The employees `request.user` sees in the Employee Directory, narrowed by the request's query parameters, with everything
     _employee_dict() reads per row already prefetched. Returns the queryset, or an error string for a bad filter. Shared by the
@@ -268,12 +279,7 @@ def directory_queryset(request):
         id=own_sep_request_id, employee=request.user,
     ).exclude(status=SEP_REJECTED).exists()
 
-    if _has_perm(request.user, 'settings.edit'):
-        pass
-    elif can_manage_team(request.user) and not widen_for_own_separation:
-        qs = qs.filter(reporting_manager=request.user)
-    elif request.user.branch:
-        qs = qs.filter(branch=request.user.branch)
+    qs = _in_directory_scope(request.user, qs, ignore_team=widen_for_own_separation)
     if widen_for_own_separation:
         qs = qs.exclude(reporting_manager=request.user)
 
@@ -390,12 +396,13 @@ class EmployeeListCreateView(APIView):
         if page_size > LIST_MAX_PAGE_SIZE:
             _audit_export(request, page_obj, paginator.count)
 
+        rows = without_restricted_data(request.user, [_employee_dict(u, page_cache=page_cache) for u in page_obj.object_list])
         return success('Employees retrieved.', data={
             'count':       paginator.count,
             'page':        page_obj.number,
             'page_size':   page_size,
             'total_pages': paginator.num_pages,
-            'results':     _with_edit_draft_flag(request.user, [_employee_dict(u, page_cache=page_cache) for u in page_obj.object_list]),
+            'results':     _with_edit_draft_flag(request.user, rows),
         })
 
     def post(self, request):
@@ -703,13 +710,7 @@ class EmployeeStatsView(APIView):
 
         base_qs = User.objects.filter(is_active__in=[True, False]).exclude(employee_id='')
 
-        # Same settings.edit-first precedence as EmployeeListCreateView.get() above.
-        if _has_perm(request.user, 'settings.edit'):
-            pass
-        elif can_manage_team(request.user):
-            base_qs = base_qs.filter(reporting_manager=request.user)
-        elif request.user.branch:
-            base_qs = base_qs.filter(branch=request.user.branch)
+        base_qs = _in_directory_scope(request.user, base_qs)
 
         # branch_names/department_names always come from base_qs (ignores the
         # branch filter below) so the branch dropdown never shrinks to just

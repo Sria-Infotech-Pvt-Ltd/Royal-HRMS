@@ -7,6 +7,7 @@ import DocPreviewModal from "@/components/DocPreviewModal";
 import { formatDate } from "@/lib/formatDate";
 import Modal from "@/components/Modal";
 import SearchableSelect from "@/components/SearchableSelect";
+import { useMasterList } from "@/hooks/useMasterList";
 import { useOrgUnitsAndPositions } from "@/hooks/useOrgUnitsAndPositions";
 import { usePermission } from "@/hooks/usePermission";
 import { maritalStatusLabel } from "@/lib/maritalStatus";
@@ -89,7 +90,7 @@ export default function OnboardingDrawer({ user, remarks, acting, actionErr, onR
   const [showAssign, setShowAssign] = useState(false);
   const [orgUnitId,   setOrgUnitId]   = useState("");
   const [selPosition, setSelPosition] = useState("");
-  const { units, positionsForUnit, resolveDepartmentName, loading: positionsLoading } = useOrgUnitsAndPositions();
+  const { units, positionsForUnit, resolveDepartmentName, loading: positionsLoading, unitList, positionList } = useOrgUnitsAndPositions();
   const positionOptions  = positionsForUnit(orgUnitId, /* vacantOnly */ true);
   const selectedPosition = positionOptions.find(p => p.id === selPosition);
   const derivedDepartmentName = resolveDepartmentName(orgUnitId);
@@ -163,8 +164,8 @@ export default function OnboardingDrawer({ user, remarks, acting, actionErr, onR
     }
   }
   const [showAssessment, setShowAssessment] = useState(false);
-  const [assessments,    setAssessments]    = useState<AssessmentOption[]>([]);
-  const [loadAssess,     setLoadAssess]     = useState(false);
+  // Asked for only once the assessment step is shown.
+  const { rows: assessments, list: assessmentList } = useMasterList<AssessmentOption>(showAssessment ? `${API.assessments.list}?page_size=100` : null);
   const [selAssessment,  setSelAssessment]  = useState("");
   // Read-only pass-through at approval time now (no EPF edit UI here
   // anymore) — whatever the candidate already entered during their own
@@ -174,23 +175,6 @@ export default function OnboardingDrawer({ user, remarks, acting, actionErr, onR
   // The approval payload carries the PAN masked ("ABCDE••••F"); only a real PAN is sent, otherwise the stored one is kept.
   const rawPan     = user.profile?.pan_number ?? "";
   const panNumber  = usablePan(rawPan);
-
-  // Fetch assessments when assessment step becomes visible
-  useEffect(() => {
-    if (!showAssessment || assessments.length > 0) return;
-    setLoadAssess(true);
-    clientApi
-      .get<{ data: unknown }>(API.assessments.list, { params: { page_size: 100 } })
-      .then(r => {
-        const raw = r.data?.data;
-        const list: AssessmentOption[] = Array.isArray(raw)
-          ? (raw as AssessmentOption[])
-          : ((raw as { results?: AssessmentOption[] })?.results ?? []);
-        setAssessments(list);
-      })
-      .catch(() => setAssessments([]))
-      .finally(() => setLoadAssess(false));
-  }, [showAssessment, assessments.length]);
 
   function handleApproveClick() {
     setShowAssign(true);
@@ -295,7 +279,7 @@ export default function OnboardingDrawer({ user, remarks, acting, actionErr, onR
           </button>
 
           {showAssessment ? (
-            <button className="btn btn-filled" onClick={handleAssessmentConfirm} disabled={acting || loadAssess}>
+            <button className="btn btn-filled" onClick={handleAssessmentConfirm} disabled={acting || assessmentList.loading}>
               {acting
                 ? <><i className="ti ti-loader-2 spin" /> {t("Activating…")}</>
                 : <><i className="ti ti-check" /> {t("Confirm & Activate")}</>
@@ -563,6 +547,7 @@ export default function OnboardingDrawer({ user, remarks, acting, actionErr, onR
                   onChange={v => { setOrgUnitId(v); setSelPosition(""); setAssignErr(""); }}
                   placeholder={t("— Select an org unit —")}
                   options={units.filter(u => u.is_active).map(u => ({ value: u.id, label: u.name }))}
+                  master={{ kind: "orgUnit", list: unitList }}
                 />
               </div>
 
@@ -575,6 +560,7 @@ export default function OnboardingDrawer({ user, remarks, acting, actionErr, onR
                   onChange={v => { setSelPosition(v); setAssignErr(""); }}
                   placeholder={!orgUnitId ? t("Select an org unit first") : positionOptions.length === 0 ? t("No vacant positions in this unit") : t("— Select Position —")}
                   options={positionOptions.map(p => ({ value: p.id, label: p.title }))}
+                  master={orgUnitId ? { kind: "position", list: positionList } : undefined}
                 />
               </div>
 
@@ -610,7 +596,7 @@ export default function OnboardingDrawer({ user, remarks, acting, actionErr, onR
               </p>
               <div className="field-group">
                 <label className="field-label">{t("Assessment")} <span style={{ color: "var(--on-variant)", fontWeight: 400 }}>{t("(optional)")}</span></label>
-                {loadAssess ? (
+                {assessmentList.loading ? (
                   <div style={{ fontSize: ".85rem", color: "var(--on-variant)" }}><i className="ti ti-loader-2 spin" /> {t("Loading…")}</div>
                 ) : (
                   <SearchableSelect
@@ -619,6 +605,7 @@ export default function OnboardingDrawer({ user, remarks, acting, actionErr, onR
                     onChange={setSelAssessment}
                     placeholder={t("— No assessment —")}
                     options={assessments.map(a => ({ value: a.id, label: a.title }))}
+                    master={{ kind: "assessment", list: assessmentList }}
                   />
                 )}
               </div>

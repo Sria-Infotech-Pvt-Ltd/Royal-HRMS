@@ -3,6 +3,8 @@
 import { useEffect, useRef, useState } from "react";
 import clientApi from "@/lib/clientApi";
 import { API } from "@/lib/api/endpoints";
+import AddMasterLink from "@/components/masterData/AddMasterLink";
+import { useMasterDataRefresh } from "@/hooks/useMasterDataRefresh";
 import { useT } from "@/hooks/useI18n";
 
 export interface PickedEmployee {
@@ -71,6 +73,9 @@ export default function EmployeePickerField({ value, onChange, disabled, placeho
     }, 300);
   }
 
+  // Someone added in another tab shows up in the search that did not find them.
+  useMasterDataRefresh("employee", () => { if (query) search(query); });
+
   function pick(row: ApiEmployeeRow) {
     setOpen(false);
     onChange({
@@ -117,7 +122,7 @@ export default function EmployeePickerField({ value, onChange, disabled, placeho
               <i className="ti ti-loader-2 spin" /> {t("Searching…")}
             </div>
           ) : results.length === 0 ? (
-            <div style={{ padding: 12, fontSize: 13, color: "var(--on-variant)" }}>{t("No employees found.")}</div>
+            <div style={{ padding: 12, fontSize: 13, color: "var(--on-variant)" }}>{t("No employees found.")} <AddMasterLink kind="employee" /></div>
           ) : (
             results.map(r => (
               <button

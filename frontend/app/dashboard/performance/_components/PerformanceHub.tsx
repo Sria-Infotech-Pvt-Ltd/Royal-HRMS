@@ -6,6 +6,7 @@ import { confirmDialog } from "@/components/DialogProvider";
 import { useApprovalQueue } from "@/hooks/useApprovalQueue";
 import { useT } from "@/hooks/useI18n";
 import { usePerformanceHub } from "@/hooks/usePerformanceHub";
+import { useUrlTab } from "@/hooks/useUrlTab";
 import { statCardLabel } from "@/lib/performanceHub";
 import type { AppraisalStatus } from "@/types/appraisal";
 import type { ApiCycle, HubFilters, StatCardKey } from "@/types/performanceHub";
@@ -22,17 +23,20 @@ import AppraisalDetailModal from "./AppraisalDetailModal";
 
 type Dialog = { kind: "create" } | { kind: "preview"; cycle: ApiCycle } | { kind: "review"; id: string } | null;
 
+const APPROVER_TABS: HubTab[] = ["overview", "queue", "approvals", "cycles", "settings"];
+const HR_TABS: HubTab[] = ["overview", "queue", "cycles", "settings"];
+
 /** Performance, as HR runs it: real-count overview, the review queue, approvals (for approvers), cycles and settings. */
 export default function PerformanceHub({ canApprove }: { canApprove: boolean }) {
   const t = useT();
   const router = useRouter();
   const hub = usePerformanceHub();
   const approvals = useApprovalQueue(canApprove);
-  const [tab, setTab] = useState<HubTab>("overview");
   const [dialog, setDialog] = useState<Dialog>(null);
   const [today] = useState(() => new Date());
 
-  const tabs: HubTab[] = canApprove ? ["overview", "queue", "approvals", "cycles", "settings"] : ["overview", "queue", "cycles", "settings"];
+  const tabs = canApprove ? APPROVER_TABS : HR_TABS;
+  const [tab, setTab] = useUrlTab<HubTab>(tabs, "overview");
   const stats = hub.data?.stats ?? null;
   const timelineCycle = hub.cycles.find(cycle => cycle.id === hub.filters.cycle) ?? hub.cycles.find(cycle => cycle.status === "active") ?? null;
   const refreshAll = () => { hub.reload(); approvals.reload(); };
@@ -82,7 +86,7 @@ export default function PerformanceHub({ canApprove }: { canApprove: boolean }) 
       </div>
 
       {dialog?.kind === "create" && (
-        <CreateCycleModal branches={hub.branches} departmentSuggestions={hub.data?.filters.departments ?? []} onClose={() => setDialog(null)}
+        <CreateCycleModal branches={hub.branches} branchList={hub.branchList} departmentSuggestions={hub.data?.filters.departments ?? []} onClose={() => setDialog(null)}
           onCreated={cycle => { hub.reload(); setDialog({ kind: "preview", cycle }); }} />
       )}
       {dialog?.kind === "preview" && (

@@ -62,15 +62,6 @@ export default function DeactivatePositionModal({ position, onClose, onDeactivat
         <b>{position.title}</b> · {position.org_unit_name}
       </div>
 
-      {position.holder_name && (
-        <div className="alert alert-warn mb-16" style={{ alignItems: "flex-start" }}>
-          <i className="ti ti-alert-triangle" />
-          <div>
-            {t("This position currently has an active holder,")} <b>{position.holder_name}</b>{t(". Deactivating it does")} <b>{t("not")}</b> {t("end their placement or vacate the seat — the position will just show as")} <b>{t("Inactive")}</b>{t(". Vacate it first if that's what you actually want.")}
-          </div>
-        </div>
-      )}
-
       {position.is_chief && (
         <div className="alert alert-warn mb-16" style={{ alignItems: "flex-start" }}>
           <i className="ti ti-crown" />

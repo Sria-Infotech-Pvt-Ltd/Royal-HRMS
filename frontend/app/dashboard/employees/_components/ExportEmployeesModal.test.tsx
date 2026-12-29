@@ -2,7 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { API } from "@/lib/api/endpoints";
-import type { EmployeeExportCatalogue, EmployeeExportField } from "@/types/employeeExport";
+import type { EmployeeExportCatalogue, EmployeeExportField, EmployeeExportRequest } from "@/types/employeeExport";
 
 const post = vi.fn();
 const downloadBlob = vi.fn();
@@ -25,7 +25,10 @@ const CATALOGUE: EmployeeExportCatalogue = {
   ],
 };
 const onClose = vi.fn();
-const show = () => render(<ExportEmployeesModal filters={{ branch: "Pune", status: "active" }} onClose={onClose} />);
+const REQUEST: EmployeeExportRequest = {
+  toolbar: { branch: "Pune", status: "active" }, filters: [{ field: "work_email", op: "is_empty", value: null }], sort: { field: "gender", direction: "asc" },
+};
+const show = (employeeCount = 12, columns: string[] = []) => render(<ExportEmployeesModal columns={columns} employeeCount={employeeCount} request={REQUEST} onClose={onClose} />);
 const box = (name: string) => screen.getByRole("checkbox", { name }) as HTMLInputElement;
 const exportButton = () => screen.getByRole("button", { name: "Export Excel" }) as HTMLButtonElement;
 
@@ -33,15 +36,15 @@ beforeEach(() => { state = { data: CATALOGUE, loading: false, error: null }; fet
 afterEach(() => cleanup());
 
 describe("ExportEmployeesModal", () => {
-  it("opens with the standard fields and downloads the chosen ones with the directory's filters", async () => {
+  it("opens with the table's columns and downloads them, with everyone the table lists", async () => {
     post.mockResolvedValue({ data: new Blob(["x"]), headers: {} });
-    show();
-    expect(fetchedUrls[0]).toBe(`${API.employees.exportFields}?branch=Pune&status=active`);
-    expect(screen.getByText("1 of 3 fields selected")).toBeTruthy();
-    fireEvent.click(box("Gender"));
+    show(12, ["bank_name", "account_number", "gender"]);
+    expect(fetchedUrls[0]).toBe(API.employees.exportFields);       // no filter (it can hold a name) in the address
+    expect(screen.getByText("3 of 3 fields selected")).toBeTruthy();
+    expect(screen.getByText("All 12 employees in the table will be exported, with the columns ticked here.")).toBeTruthy();
     fireEvent.click(exportButton());
     await waitFor(() => expect(onClose).toHaveBeenCalled());
-    expect(post).toHaveBeenCalledWith(API.employees.export, { fields: ["full_name", "gender"] }, expect.objectContaining({ params: { branch: "Pune", status: "active" }, responseType: "blob" }));
+    expect(post).toHaveBeenCalledWith(API.employees.export, { fields: ["full_name", "bank_name", "gender"], ...REQUEST }, expect.objectContaining({ responseType: "blob" }));
     expect(downloadBlob).toHaveBeenCalledTimes(1);
   });
 
@@ -84,8 +87,8 @@ describe("ExportEmployeesModal", () => {
     show();
     expect(screen.getByRole("button", { name: "Try again" })).toBeTruthy();
     cleanup();
-    state = { data: { ...CATALOGUE, employee_count: 0 }, loading: false, error: null };
-    show();
+    state = { data: CATALOGUE, loading: false, error: null };
+    show(0);
     expect(exportButton().disabled).toBe(true);
   });
 });

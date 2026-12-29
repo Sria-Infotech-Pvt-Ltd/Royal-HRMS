@@ -1,16 +1,18 @@
 "use client";
 
 // Picks the branch to work on and says in one line whether it can be switched on: it needs an office location (geofence) and to be active.
+import MasterDataHint, { type MasterListState } from "@/components/masterData/MasterDataHint";
 import { useT } from "@/hooks/useI18n";
 import type { SmartGeoBranch } from "@/types/smartGeo";
 
 interface BranchPickerProps {
   branches: SmartGeoBranch[];
+  branchList: MasterListState;
   branchId: number | null;
   onChange: (branchId: number | null) => void;
 }
 
-export default function BranchPicker({ branches, branchId, onChange }: BranchPickerProps) {
+export default function BranchPicker({ branches, branchList, branchId, onChange }: BranchPickerProps) {
   const t = useT();
   const chosen = branches.find(branch => branch.branchId === branchId);
 
@@ -24,6 +26,7 @@ export default function BranchPicker({ branches, branchId, onChange }: BranchPic
         <option value="">{t("All branches")}</option>
         {branches.map(branch => <option key={branch.branchId} value={branch.branchId}>{branch.name}</option>)}
       </select>
+      <MasterDataHint kind="branch" count={branches.length} list={branchList} />
       {chosen && (
         <span style={{ fontSize: 12.5, color: "var(--on-variant)", display: "block", marginTop: 4 }}>
           {t("{enabled} of {total} people are switched on.", { enabled: chosen.enabledCount, total: chosen.employeeCount })}

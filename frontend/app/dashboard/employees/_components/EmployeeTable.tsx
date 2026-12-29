@@ -1,13 +1,17 @@
 "use client";
 
+import type { UIEvent } from "react";
+import type { DirectoryLayoutState } from "@/hooks/useDirectoryLayout";
 import { useT } from "@/hooks/useI18n";
+import { columnLabel, nextSort, tableStyle } from "@/lib/employeeDirectory";
 import type { Employee } from "../_data";
+import DirectoryColumnHeading from "./DirectoryColumnHeading";
 import EmployeeTableRow from "./EmployeeTableRow";
-
-const COLUMNS = ["Employee", "Position", "Department", "Employment Type", "Location", "Status", "Joined", "Reporting Manager", "Action"];
 
 interface Props {
   employees: Employee[];
+  /** The columns to show, the fields they come from, and the sort. The employee's name is always the first column. */
+  layout: DirectoryLayoutState;
   loading: boolean;
   fetchError: string;
   canEditOnboarding: boolean;
@@ -23,13 +27,20 @@ interface Props {
   onClearFilters: () => void;
 }
 
+/** Marks the table once it is scrolled sideways, so the fixed name column gets an edge (directory-theme.css). */
+function markScrolled(event: UIEvent<HTMLDivElement>) {
+  event.currentTarget.toggleAttribute("data-scrolled", event.currentTarget.scrollLeft > 0);
+}
+
 export default function EmployeeTable({
-  employees, loading, fetchError, canEditOnboarding, canEdit, togglingId, onOpen, onToggleStatus, onRetry, onActionApplied,
+  employees, layout, loading, fetchError, canEditOnboarding, canEdit, togglingId, onOpen, onToggleStatus, onRetry, onActionApplied,
   hasActiveFilters, onClearFilters,
 }: Props) {
   const t = useT();
+  const { columns, fields, sort, setSort } = layout;
+  const sortBy = (field: string) => setSort(nextSort(sort, field));
   return (
-    <div className="tbl-wrap">
+    <div className="tbl-wrap" onScroll={markScrolled}>
       {loading ? (
         <div className="flex items-center justify-center py-16 gap-2 text-[13px]" style={{ color: "var(--muted)" }}>
           <i className="ti ti-loader-2 animate-spin text-[20px]" style={{ color: "var(--brand)" }} />
@@ -48,9 +59,15 @@ export default function EmployeeTable({
         // No overflow wrapper here: .tbl-wrap is the single scroll container, so the sticky header row
         // stays pinned while the rows scroll beneath it (a nested overflow-x-auto would capture it).
         <div>
-          <div className="emp-table-min">
+          <div className="emp-table-min" style={tableStyle(columns, fields)}>
             <div className="tbl-h grid-cols-emp">
-              {COLUMNS.map(h => <div key={h}>{t(h)}</div>)}
+              <div className="emp-who"><DirectoryColumnHeading label={t("Employee")} sortField="full_name" sort={sort} onSort={sortBy} /></div>
+              {columns.map(key => (
+                <div key={key}>
+                  <DirectoryColumnHeading label={t(columnLabel(key, fields))} sortField={fields.get(key)?.is_sortable ? key : null} sort={sort} onSort={sortBy} />
+                </div>
+              ))}
+              <div className="emp-actions">{t("Action")}</div>
             </div>
             {employees.length === 0 ? (
               <div className="px-5 py-14 text-center" role="status">
@@ -68,6 +85,8 @@ export default function EmployeeTable({
                   <EmployeeTableRow
                     key={e.id}
                     employee={e}
+                    columns={columns}
+                    fields={fields}
                     canEditOnboarding={canEditOnboarding}
                     canEdit={canEdit}
                     toggling={togglingId === e.id}

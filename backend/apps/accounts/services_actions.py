@@ -35,6 +35,7 @@ class ActionConflictError(Exception):
 def _handle_set_placement(action: EmploymentAction, effect: dict) -> dict:
     from apps.accounts.models import Position
     from apps.accounts.services_access_guards import anonymous_assignment_refusal, assignment_refusal
+    from apps.accounts.services_position_guard import direct_change_refusal
     from apps.accounts.services_placement import assign_position
 
     position_id = effect.get('position_id') or action.payload.get('position_id')
@@ -49,6 +50,10 @@ def _handle_set_placement(action: EmploymentAction, effect: dict) -> dict:
         anonymous_refusal = anonymous_assignment_refusal(position)
         if anonymous_refusal:
             raise ActionConflictError(anonymous_refusal)
+
+    change_refusal = direct_change_refusal(action.employee, position)
+    if change_refusal:
+        raise ActionConflictError(change_refusal)
 
     prior = action.employee.placements.filter(effective_to__isnull=True).select_related('position').first()
     previous = {'position_id': str(prior.position_id), 'effective_from': prior.effective_from.isoformat()} if prior else None
@@ -161,6 +166,8 @@ def reverse_employment_action(action: EmploymentAction, *, reason: str, created_
             'A later employment action exists for this employee — reverse that one first.'
         )
 
+    _require_reversible_placement(action)
+
     correction_type, _ = _get_or_create_correction_action_type()
     correction = EmploymentAction.objects.create(
         employee=action.employee, action_type=correction_type, reason=reason,
@@ -192,6 +199,17 @@ def reverse_employment_action(action: EmploymentAction, *, reason: str, created_
         action.save(update_fields=['status', 'updated_at'])
 
     return correction
+
+
+def _require_reversible_placement(action: EmploymentAction) -> None:
+    """Going back to an earlier position is a position change like any other, so it needs an approved request."""
+    from apps.accounts.models import Position
+    from apps.accounts.services_position_guard import direct_change_refusal
+
+    previous = action.previous_values.get('set_placement')
+    refusal = direct_change_refusal(action.employee, Position.objects.filter(pk=previous['position_id']).first()) if previous else None
+    if refusal:
+        raise ActionConflictError(refusal)
 
 
 def _get_or_create_correction_action_type():

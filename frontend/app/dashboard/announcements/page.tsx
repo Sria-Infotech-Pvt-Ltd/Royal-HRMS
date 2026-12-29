@@ -61,9 +61,9 @@ function AnnouncementsPageInner() {
   const manage = useAnnouncementManage(canManage && view === "manage");
 
   // Dropdown data for the form. OrgUnit has no branch (one company-wide tree), so it is always the full set.
-  const { data: unitPage } = useFetch<{ results: OrgUnit[] }>(canPost ? `${API.orgStructure.units.list}?page_size=200` : null, { cache: true });
-  const { data: branchPage } = useFetch<{ results: Branch[] }>(canPost ? `${API.branches.list}?status=active&page_size=100` : null, { cache: true });
-  const branches = branchPage?.results ?? [];
+  const unitList = useFetch<{ results: OrgUnit[] }>(canPost ? `${API.orgStructure.units.list}?page_size=200` : null, { cache: true });
+  const branchList = useFetch<{ results: Branch[] }>(canPost ? `${API.branches.list}?status=active&page_size=100` : null, { cache: true });
+  const branches = branchList.data?.results ?? [];
   const myBranchId = branches.find(branch => branch.branch_name === currentUser?.branch)?.id ?? null;
 
   const form = useAnnouncementForm({
@@ -143,7 +143,7 @@ function AnnouncementsPageInner() {
         </>
       )}
 
-      <AnnouncementFormModal controller={form} orgUnits={unitPage?.results ?? []} branches={branches} isOrgWide={isOrgWide} canEmail={canPost} />
+      <AnnouncementFormModal controller={form} orgUnits={unitList.data?.results ?? []} branches={branches} orgUnitList={unitList} branchList={branchList} isOrgWide={isOrgWide} canEmail={canPost} />
 
       {shownTarget && (
         <AnnouncementDetailModal

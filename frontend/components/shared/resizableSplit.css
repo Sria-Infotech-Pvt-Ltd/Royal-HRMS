@@ -1,0 +1,10 @@
+/* Two panels with a draggable divider (ResizableSplit.tsx). The divider sits in the gap, so the panels stay where they were. */
+.split{position:relative;display:grid;align-items:start}
+.split-handle{position:absolute;top:0;bottom:0;z-index:2;display:flex;justify-content:center;align-items:flex-start;padding:24px 0;cursor:col-resize;touch-action:none;user-select:none;-webkit-user-select:none;outline:none}
+.split-handle::before{content:"";position:absolute;top:0;bottom:0;left:50%;width:2px;margin-left:-1px;border-radius:2px;background:var(--primary);opacity:0;transition:opacity .15s ease}
+.split-handle:hover::before,.split-handle:focus-visible::before,.split-handle:active::before{opacity:1}
+/* The small grip that shows the divider can be moved; it stays in view while the page scrolls. */
+.split-grip{position:sticky;top:45vh;width:4px;height:36px;border-radius:4px;background:var(--outline);opacity:.55}
+.split-handle:hover .split-grip,.split-handle:focus-visible .split-grip,.split-handle:active .split-grip{background:var(--primary);opacity:1}
+/* The panels stack at this width (see .org-split in globals.css). */
+@media (max-width:768px){.split-handle{display:none}}

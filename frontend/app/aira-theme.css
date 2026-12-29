@@ -943,7 +943,6 @@ main>div:has(>.wf-dashboard){padding:0}
 .hire-wiz .flex.gap-2 > div { flex: 1 1 0; min-width: 0; }
 .hire-wiz .flex.gap-2 > div > button.finput, .hire-wiz .flex.gap-2 > div > button.field-input { width: 100%; min-height: 40px; }
 .hw-section, .hire-wiz .sechead { display: flex; align-items: center; gap: 12px; margin: 4px 0 0; font-size: 11px; font-weight: 800; letter-spacing: .09em; text-transform: uppercase; color: var(--muted); }
-.hw-section::after, .hire-wiz .sechead::after { content: ""; flex: 1; height: 1px; background: var(--line-soft); }
 .hire-wiz .note, .hire-wiz .togline { border-radius: 12px; }
 .hire-wiz .rvcard { padding: 16px 18px; border-radius: 14px; }
 .hw-suggest { flex: none; display: inline-flex; align-items: center; justify-content: center; gap: 5px; height: 40px; padding: 0 12px; border: 1px solid color-mix(in srgb, var(--brand) 35%, transparent); border-radius: 10px; background: var(--brand-tint); color: var(--brand-ink); font: inherit; font-size: 12px; font-weight: 700; white-space: nowrap; cursor: pointer; transition: background .12s, color .12s; }
@@ -1000,6 +999,16 @@ main>div:has(>.wf-dashboard){padding:0}
 .pin-row.is-selected { background: var(--brand-tint); }
 .pin-row.use-typed { color: var(--brand-ink); font-weight: 700; border-bottom: 1px solid var(--line-soft); }
 .hire-wiz .sechead { margin: 10px 0 12px; }
+
+/* ---- Hire wizard and Edit record: one light line between subsections, 18px of space on each side ----
+   The line is <div className="divider" />. Fields around it keep their own size, order and row spacing. */
+.wiz-sections .divider { margin: 18px 0; background: var(--line); }
+.wiz-sections .mstep > .divider { margin: 7px 0; flex: none; }   /* 7px + the step's own 11px gap */
+.hire-wiz.wiz-sections .mstep > .divider { margin: 0; }          /* the hire wizard's gap is already 18px */
+/* !important: some of these blocks carry their own inline bottom margin, which would make the space above a line uneven. */
+.wiz-sections .mstep > :has(+ .divider), .wiz-sections .mstep > :has(+ .divider) > :last-child { margin-bottom: 0 !important; }
+.wiz-sections .mstep > div > .sechead, .wiz-sections .mstep > div > .hw-section { margin-bottom: 12px; }
+.wiz-sections .divider + *, .wiz-sections .divider + div > .sechead:first-child, .wiz-sections .divider + div > .hw-section:first-child { margin-top: 0; }
 
 /* A Suggest button whose field already holds what the PIN code says: a quiet green tick instead of a lit button. */
 .hw-suggest.is-done { background: var(--ok-bg); border-color: color-mix(in srgb, var(--ok) 35%, transparent); color: var(--ok); }

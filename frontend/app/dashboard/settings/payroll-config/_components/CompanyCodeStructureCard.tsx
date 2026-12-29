@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { useT } from "@/hooks/useI18n";
+import MasterDataHint, { type MasterListState } from "@/components/masterData/MasterDataHint";
 import clientApi from "@/lib/clientApi";
 import { API } from "@/lib/api/endpoints";
 import type { BranchPayrollConfig, SalaryStructureListItem } from "@/types/payroll";
@@ -10,15 +11,17 @@ interface Props {
   branchId: string;
   config: BranchPayrollConfig | null;
   structures: SalaryStructureListItem[];
+  structureList: MasterListState;
   onSaved: () => void;
 }
 
 /** Which salary structure the company code's employees use when their own CTC record names none. */
-export default function CompanyCodeStructureCard({ branchId, config, structures, onSaved }: Props) {
+export default function CompanyCodeStructureCard({ branchId, config, structures, structureList, onSaved }: Props) {
   const t = useT();
   const [structureId, setStructureId] = useState<string>(config?.salary_structure ?? "");
   const [saving, setSaving] = useState(false);
   const [msg, setMsg] = useState<{ text: string; isError: boolean } | null>(null);
+  const activeStructures = structures.filter(structure => structure.is_active);
   const changed = structureId !== (config?.salary_structure ?? "");
 
   async function save() {
@@ -46,7 +49,7 @@ export default function CompanyCodeStructureCard({ branchId, config, structures,
         <select id="company-code-structure" value={structureId} onChange={e => setStructureId(e.target.value)}
           className="field-select w-full max-w-xs" disabled={saving}>
           <option value="">{t("— Use company default —")}</option>
-          {structures.filter(s => s.is_active).map(s => (
+          {activeStructures.map(s => (
             <option key={s.id} value={s.id}>{s.name}{s.is_default ? ` ${t("(Default)")}` : ""}</option>
           ))}
         </select>
@@ -54,6 +57,7 @@ export default function CompanyCodeStructureCard({ branchId, config, structures,
           {saving ? t("Saving…") : t("Save")}
         </button>
       </div>
+      <MasterDataHint kind="salaryStructure" count={activeStructures.length} list={structureList} />
       <p className="text-[11px] text-[var(--outline)]">{t("Leave blank to use the company default structure")}</p>
       {msg && (
         <p role={msg.isError ? "alert" : "status"} className={`text-[12px] font-medium ${msg.isError ? "text-[var(--error)]" : "text-[var(--success)]"}`}>

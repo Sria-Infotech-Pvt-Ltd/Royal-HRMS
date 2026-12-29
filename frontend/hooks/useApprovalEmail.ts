@@ -6,6 +6,7 @@ import clientApi from "@/lib/clientApi";
 import { buildEmailPreview, escapeHtml, renderTemplateVars, type CompanyInfo } from "@/lib/emailPreview";
 import { useCurrentUser } from "@/hooks/useCurrentUser";
 import { useFetch } from "@/hooks/useFetch";
+import type { MasterListState } from "@/components/masterData/MasterDataHint";
 import type { EmailTemplate } from "@/app/dashboard/interview-list/_data";
 
 export type ApprovalAction = "approve" | "reject";
@@ -34,6 +35,8 @@ export interface ApprovalEmail {
   groups:          TemplateGroup[];
   loading:         boolean;
   failed:          boolean;
+  /** How the template list is doing, for the "(+) Add" when there is none. */
+  templateList:    MasterListState;
   /** null: "Don't notify the employee". */
   selected:        EmailTemplate | null;
   /** A template name, or "" for "Don't notify the employee". */
@@ -70,6 +73,7 @@ export function useApprovalEmail(o: Options): ApprovalEmail {
     groups,
     loading:         templates.loading,
     failed:          !!templates.error,
+    templateList:    templates,
     selected,
     choose:          name => { setChoice(name); setTyped(NONE); },
     manualVars,

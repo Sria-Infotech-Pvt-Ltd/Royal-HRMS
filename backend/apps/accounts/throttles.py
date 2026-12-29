@@ -56,6 +56,12 @@ class AccountAdministrationRateThrottle(UserRateThrottle):
     rate = '30/hour'
 
 
+class EmployeeExportRateThrottle(UserRateThrottle):
+    """Excel files of employee data, per person: far more than anyone needs in an hour, far fewer than a scripted scrape."""
+    scope = 'employee_export'
+    rate = '60/hour'
+
+
 class AdminPasswordResetRateThrottle(UserRateThrottle):
     """Resetting another person's password, per administrator: a burst of resets is a takeover pattern, not routine HR work."""
     scope = 'admin_password_reset'

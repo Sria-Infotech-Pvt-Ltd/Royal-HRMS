@@ -26,6 +26,7 @@ import EditJoiningDateControl from "./EditJoiningDateControl";
 import type { PersonnelActionRequest } from "@/types/personnelAction";
 import EmployeeDrawerAuditTrail, { type AuditTrailRow } from "./EmployeeDrawerAuditTrail";
 import WorkStatusPanel from "@/components/work-status/WorkStatusPanel";
+import PositionHistorySection from "@/components/positionChange/PositionHistorySection";
 
 /** Settings.edit-only inline control for correcting an employee's ID (see
  * backend EmployeeDetailView._update_fields — locked behind settings.edit,
@@ -422,6 +423,8 @@ export default function EmployeeFullRecordBody({ employee, mode = "admin", onCha
           </div>
         ))}
       </SectionCard>
+
+      {hasEmployeeId && <PositionHistorySection employeeCode={employee.id} />}
 
       {(isSelf || (isAdmin && canViewSensitive)) && (
         <SectionCard title={t("Sensitive Data Control")} list={false}>

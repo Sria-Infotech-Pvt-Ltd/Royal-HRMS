@@ -6,7 +6,7 @@ import { useT } from "@/hooks/useI18n";
 import type { PerformActionForm } from "@/hooks/usePerformActionForm";
 import type { usePerformActionData } from "@/hooks/usePerformActionData";
 import {
-  PromotionFields, OrgAssignmentFields, PayChangeFields, ConfirmationFields, SeparationFields,
+  OrgAssignmentFields, PayChangeFields, ConfirmationFields, SeparationFields,
 } from "./ActionFieldSections";
 
 interface ActionFieldsPanelProps {
@@ -19,22 +19,11 @@ export default function ActionFieldsPanel({ form, data, currentStatusLabel }: Ac
   const t = useT();
   const { values } = form;
   switch (values.actionType) {
-    case "promotion":
-      return (
-        <PromotionFields
-          positionId={values.positionId} setPositionId={form.setPositionId} positionOptions={data.positionOptions}
-          annualCtc={values.annualCtc} setAnnualCtc={form.setAnnualCtc}
-        />
-      );
     case "org_assignment":
       return (
         <OrgAssignmentFields
-          managerId={values.managerId} setManagerId={form.setManagerId} managerOptions={data.managerOptions}
+          managerId={values.managerId} setManagerId={form.setManagerId} managerOptions={data.managerOptions} managerList={data.managerList}
           workLocation={values.workLocation} setWorkLocation={form.setWorkLocation}
-          move={{
-            unitId: values.moveUnitId, setUnitId: form.setMoveUnitId, unitOptions: data.moveUnitOptions,
-            positionId: values.positionId, setPositionId: form.setPositionId, positionOptions: data.movePositionOptions,
-          }}
         />
       );
     case "pay_change":

@@ -7,6 +7,8 @@ import { API } from "@/lib/api/endpoints";
 import { formatDate } from "@/lib/formatDate";
 import Modal from "@/components/Modal";
 import SearchableSelect from "@/components/SearchableSelect";
+import MasterDataHint from "@/components/masterData/MasterDataHint";
+import { useMasterDataRefresh } from "@/hooks/useMasterDataRefresh";
 import { useOrgUnitsAndPositions } from "@/hooks/useOrgUnitsAndPositions";
 import { usePermission } from "@/hooks/usePermission";
 import type { Position } from "@/types/orgStructure";
@@ -35,7 +37,8 @@ export default function HireEmployeeModal({ onClose, onHired, initialHireActionI
   onClose: () => void; onHired?: () => void; initialHireActionId?: string;
 }) {
   const t = useT();
-  const { units, positionsForUnit, resolveDepartmentName, loading: positionsLoading } = useOrgUnitsAndPositions();
+  const { units, positionsForUnit, resolveDepartmentName, loading: positionsLoading, unitList, positionList } = useOrgUnitsAndPositions();
+  useMasterDataRefresh("position", positionList.refetchQuietly);
   const canCreatePosition = usePermission("org_structure.create");
 
   const todayStr = new Date().toISOString().slice(0, 10);
@@ -65,9 +68,11 @@ export default function HireEmployeeModal({ onClose, onHired, initialHireActionI
   const [creatingPosition, setCreatingPosition] = useState(false);
   const [createPosErr, setCreatePosErr] = useState("");
 
+  const vacantPositions = positionsForUnit(orgUnitId, /* vacantOnly */ true);
   const positionOptions = [
-    ...positionsForUnit(orgUnitId, /* vacantOnly */ true),
-    ...extraPositions.filter(p => p.org_unit === orgUnitId),
+    ...vacantPositions,
+    // Until the list itself has been loaded again with the new position in it.
+    ...extraPositions.filter(p => p.org_unit === orgUnitId && !vacantPositions.some(listed => listed.id === p.id)),
   ];
   const selectedPosition = positionOptions.find(p => p.id === positionId);
   const departmentName = resolveDepartmentName(orgUnitId);
@@ -200,6 +205,7 @@ export default function HireEmployeeModal({ onClose, onHired, initialHireActionI
               disabled={positionsLoading}
               placeholder={t("Select an org unit")}
               options={units.filter(u => u.is_active).map(u => ({ value: u.id, label: u.name }))}
+              master={{ kind: "orgUnit", list: unitList }}
             />
             <FieldError message={fieldErrors.orgUnit} />
           </div>
@@ -212,6 +218,8 @@ export default function HireEmployeeModal({ onClose, onHired, initialHireActionI
               placeholder={!orgUnitId ? t("Select an org unit first") : t("Select a position")}
               options={positionOptions.map(p => ({ value: p.id, label: p.title }))}
             />
+            {/* Whoever may add a position does it right here (below); anyone else is told whom to ask. */}
+            {orgUnitId && !canCreatePosition && <MasterDataHint kind="position" count={positionOptions.length} list={positionList} />}
             <FieldError message={fieldErrors.position} />
             {orgUnitId && !positionsLoading && canCreatePosition && !showCreatePosition && (
               <button

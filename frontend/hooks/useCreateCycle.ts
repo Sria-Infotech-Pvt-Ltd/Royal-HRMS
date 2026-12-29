@@ -33,6 +33,7 @@ export function useCreateCycle() {
 
   return {
     form, update, save, isSaving, error,
+    templateList: templates,
     templates: (templates.data?.results ?? []).filter(template => template.is_active),
   }
 }

@@ -43,6 +43,11 @@ describe("notificationRoute", () => {
     expect(notificationRoute({ module: "confirmation", reference_id: "abc" })).toBe("/dashboard/ess?tab=employment")
     expect(notificationRoute({ module: "promotion", reference_id: "abc" })).toBe("/dashboard/ess?tab=employment")
   })
+  it("opens the position change request itself for HR and the manager, and the Employment tab for the employee", () => {
+    const id = "7b0f5c3e-1111-4222-8333-444455556666"
+    expect(notificationRoute({ module: "position_change", notification_type: "position_change_request", reference_id: id })).toBe(`/dashboard/position-changes?request=${id}`)
+    expect(notificationRoute({ module: "position_change", notification_type: "position_changed", reference_id: id })).toBe("/dashboard/ess?tab=employment")
+  })
   it("opens the HR Help queue for a new HR Help ticket notice", () => {
     expect(notificationRoute({ module: "system", reference_id: "hr-help" })).toBe("/dashboard/approvals?section=hr_requests")
   })

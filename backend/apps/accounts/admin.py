@@ -41,7 +41,9 @@ class UserAdmin(BaseUserAdmin):
     list_filter    = ('is_active', 'must_change_password', 'is_staff')
     search_fields  = ('email', 'full_name', 'employee_id', 'department', 'branch')
     ordering       = ('email',)
-    readonly_fields = ('id', 'date_joined', 'updated_at', 'last_login_ip')
+    # department/designation follow the position, which changes only through an approved position change request, and the reporting
+    # manager is who may raise one: it is changed on the employee record, where the change is written to the audit log.
+    readonly_fields = ('id', 'date_joined', 'updated_at', 'last_login_ip', 'department', 'designation', 'reporting_manager')
 
     fieldsets = (
         (None, {'fields': ('id', 'email', 'password')}),

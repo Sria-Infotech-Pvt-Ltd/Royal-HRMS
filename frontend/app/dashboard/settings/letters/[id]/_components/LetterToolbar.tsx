@@ -1,5 +1,6 @@
 "use client"
 
+import MasterDataHint, { type MasterSource } from "@/components/masterData/MasterDataHint"
 import { useT } from "@/hooks/useI18n"
 import type { PageDesign } from "@/types/letter"
 
@@ -10,6 +11,8 @@ interface Props {
   isActive: boolean
   pageDesignId: string | null
   designs: PageDesign[]
+  /** Where the designs come from, for the "(+) Add" when there is none. */
+  designSource: MasterSource
   onBack: () => void
   onName: (name: string) => void
   onActive: (isActive: boolean) => void
@@ -33,6 +36,7 @@ export default function LetterToolbar(props: Props) {
           {props.designs.map(design => <option key={design.id} value={design.id}>{design.name}</option>)}
         </select>
       </label>
+      <MasterDataHint {...props.designSource} count={props.designs.length} />
       <label style={{ display: "inline-flex", alignItems: "center", gap: 6, fontSize: 13 }}>
         <input type="checkbox" checked={props.isActive} onChange={event => props.onActive(event.target.checked)} /> {t("In use")}
       </label>

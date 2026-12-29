@@ -51,7 +51,9 @@ from .views import (
     SeparationSettlementView,
     SeparationTypeListView,
     EmployeeWorkStatusView,
+    EmployeeWorkTasksView,
     MyWorkStatusView,
+    MyWorkTasksView,
     ProjectAssignmentsWebhookView,
     ProjectSyncStatusView,
     WorkFromHomeApprovalView,
@@ -69,6 +71,8 @@ urlpatterns = [
     # Work Status (project assignments managed in Project Budgeting; read-only here)
     path('work-status/me/',                MyWorkStatusView.as_view(),       name='my-work-status'),
     path('work-status/<str:employee_id>/', EmployeeWorkStatusView.as_view(), name='employee-work-status'),
+    path('work-status/me/tasks/',          MyWorkTasksView.as_view(),        name='my-work-tasks'),
+    path('work-status/<str:employee_id>/tasks/', EmployeeWorkTasksView.as_view(), name='employee-work-tasks'),
     path('project-sync/status/',           ProjectSyncStatusView.as_view(),  name='project-sync-status'),
 
     # Birthdays

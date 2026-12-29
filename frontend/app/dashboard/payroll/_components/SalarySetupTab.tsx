@@ -25,7 +25,7 @@ export default function SalarySetupTab() {
   const t = useT();
   const { list, summary, search, setSearch, status, changeStatus, branch, changeBranch, page, setPage, save, correctEffectiveFrom, setPayrollActive, refresh } = useSalarySetup();
   const canEdit = usePermission("payroll.edit");
-  const { data: structures } = useFetch<SalaryStructureListItem[]>(API.payroll.structures);
+  const structureList = useFetch<SalaryStructureListItem[]>(API.payroll.structures);
   const [editing, setEditing] = useState<SalarySetupRow | null>(null);
   const [opensHistory, setOpensHistory] = useState(false);
   const [message, setMessage] = useState<{ text: string; isError: boolean } | null>(null);
@@ -172,7 +172,7 @@ export default function SalarySetupTab() {
           onCancel={() => setStatusChange(null)}
         />
       )}
-      {editing && <SalaryAssignModal employee={editing} structures={structures ?? []} canChangePayrollStatus={canEdit} opensHistory={opensHistory} onClose={() => setEditing(null)} onSave={saveEdits} onHistoryDeleted={closeAfterDelete} />}
+      {editing && <SalaryAssignModal employee={editing} structures={structureList.data ?? []} structureList={structureList} canChangePayrollStatus={canEdit} opensHistory={opensHistory} onClose={() => setEditing(null)} onSave={saveEdits} onHistoryDeleted={closeAfterDelete} />}
     </div>
   );
 }

@@ -11,6 +11,8 @@ import {
   LEAVE_TYPE_CONFIG, LEAVE_TYPES_LIST, calcWorkingDays,
   type DurationKey,
 } from "../_data";
+import AddMasterLink from "@/components/masterData/AddMasterLink";
+import { useMasterDataRefresh } from "@/hooks/useMasterDataRefresh";
 import DateInput from "@/components/shared/DateInput";
 import { type LeaveForm, BLANK, Err } from "./applyLeaveFormHelpers";
 import LeaveSubmittedScreen from "./LeaveSubmittedScreen";
@@ -60,7 +62,8 @@ export default function ApplyLeaveForm({ onCancel }: { onCancel: () => void }) {
 
   const currentYear = getLeaveYear();
   const { data: balances } = useFetch<LeaveBalance[]>(API.leave.balance + `?year=${currentYear}`);
-  const { data: policies } = useFetch<LeavePolicy[]>(API.leave.policy);
+  const { data: policies, refetchQuietly: reloadPolicies } = useFetch<LeavePolicy[]>(API.leave.policy);
+  useMasterDataRefresh("leaveType", reloadPolicies);
 
   const balanceMap = Object.fromEntries((balances ?? []).map(b => [b.leave_type, b]));
   const policyMap  = useMemo(
@@ -217,7 +220,10 @@ export default function ApplyLeaveForm({ onCancel }: { onCancel: () => void }) {
           </select>
           <Err msg={errors.leave_type} />
           {policies && availableLeaveTypes.length === 0 && (
-            <p className="mt-1.5 text-xs text-[var(--on-variant)]">{tr("No active leave types are available for your profile. Contact HR.")}</p>
+            <div className="mt-1.5 text-xs text-[var(--on-variant)]">
+              <p>{tr("No active leave types are available for your profile. Contact HR.")}</p>
+              <AddMasterLink kind="leaveType" />
+            </div>
           )}
           {policy?.policy_note && (
             <p className="mt-1.5 flex items-start gap-1.5 text-xs text-[var(--on-variant)]">

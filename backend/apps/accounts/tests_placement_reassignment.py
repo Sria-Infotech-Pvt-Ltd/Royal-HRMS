@@ -14,7 +14,7 @@ from datetime import date
 
 from django.test import TestCase
 
-from apps.accounts.factories import make_user
+from apps.accounts.factories import make_user, move_to_position
 from apps.accounts.models import OrgUnit, Placement, Position
 from apps.accounts.services_placement import assign_position
 
@@ -28,7 +28,7 @@ class PlacementReassignmentTests(TestCase):
 
     def test_same_day_replacement_to_a_different_seat(self):
         assign_position(self.employee, self.position_a, effective_from=date(2026, 10, 1))
-        placement = assign_position(self.employee, self.position_b, effective_from=date(2026, 10, 1))
+        placement = move_to_position(self.employee, self.position_b, effective_from=date(2026, 10, 1))
 
         open_placements = Placement.objects.filter(employee=self.employee, effective_to__isnull=True)
         self.assertEqual(open_placements.count(), 1)
@@ -40,7 +40,7 @@ class PlacementReassignmentTests(TestCase):
 
     def test_future_dated_replacement_closes_the_prior_placement(self):
         assign_position(self.employee, self.position_a, effective_from=date(2026, 10, 1))
-        assign_position(self.employee, self.position_b, effective_from=date(2026, 11, 1))
+        move_to_position(self.employee, self.position_b, effective_from=date(2026, 11, 1))
 
         old = Placement.objects.get(employee=self.employee, position=self.position_a)
         self.assertEqual(old.effective_to, date(2026, 10, 31))
@@ -50,7 +50,7 @@ class PlacementReassignmentTests(TestCase):
 
     def test_back_dated_replacement_to_a_different_seat(self):
         assign_position(self.employee, self.position_a, effective_from=date(2026, 10, 1))
-        placement = assign_position(self.employee, self.position_b, effective_from=date(2026, 9, 1))
+        placement = move_to_position(self.employee, self.position_b, effective_from=date(2026, 9, 1))
 
         open_placements = Placement.objects.filter(employee=self.employee, effective_to__isnull=True)
         self.assertEqual(open_placements.count(), 1)

@@ -210,6 +210,7 @@ export function useBasicPayEditor(employee: EmployeeLike, onSaved: () => void) {
     loadError: history.error || detail.error || payrollSettings.error || structures.error || selectedStructure.error,
     detail: detail.data, location,
     structures: structures.data ?? [],
+    structureList: structures,
     selectedStructure: selectedStructure.data,
     hasStructure: !!structureComponents,
     form: {

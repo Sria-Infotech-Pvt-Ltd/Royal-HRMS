@@ -12,6 +12,7 @@ import clientApi from "@/lib/clientApi";
 import { API } from "@/lib/api/endpoints";
 import { useFetch } from "@/hooks/useFetch";
 import Modal from "@/components/Modal";
+import MasterDataHint from "@/components/masterData/MasterDataHint";
 import type { Position } from "@/types/orgStructure";
 import type { PermissionTemplate } from "./permissionTemplateTypes";
 
@@ -23,9 +24,10 @@ interface Props {
 
 export default function ApplyTemplateModal({ template, onClose, onApplied }: Props) {
   const t = useT();
-  const { data: positionsData, error: loadError } = useFetch<{ results: Position[] }>(
+  const positionList = useFetch<{ results: Position[] }>(
     `${API.orgStructure.positions.list}?page_size=1000`,
   );
+  const { data: positionsData, error: loadError } = positionList;
   const positions = positionsData?.results ?? null;
   const [search, setSearch] = useState("");
   const [selected, setSelected] = useState<Set<string>>(new Set());
@@ -181,6 +183,8 @@ export default function ApplyTemplateModal({ template, onClose, onApplied }: Pro
 
       {!positions && !loadError ? (
         <p className="py-10 text-center text-sm text-[var(--on-variant)]"><i className="ti ti-loader-2 mr-2 animate-spin text-[var(--primary)]" />{t("Loading positions…")}</p>
+      ) : positions?.length === 0 ? (
+        <MasterDataHint kind="position" count={0} list={positionList} />
       ) : filtered.length === 0 ? (
         <p className="py-10 text-center text-sm text-[var(--on-variant)]">{t("No positions match that search.")}</p>
       ) : (

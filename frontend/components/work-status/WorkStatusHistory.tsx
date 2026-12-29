@@ -2,6 +2,7 @@
 
 import type { WorkStatusHistoryPage } from "@/types/workStatus";
 import { useT } from "@/hooks/useI18n";
+import AssignmentDetails from "./AssignmentDetails";
 import { STATUS_BADGE, changeLabel, endLabel, fmtDate, statusLabel } from "./workStatusFormat";
 
 interface Props {
@@ -28,6 +29,8 @@ export default function WorkStatusHistory({ history, onPageChange }: Props) {
                   <div style={{ color: "var(--on-variant)" }}>
                     {assignment.project_code || t("ID {id}", { id: assignment.project_id })} · {assignment.milestone_name || t("Whole project")}
                   </div>
+                  {/* A current assignment shows these above, in the current section. */}
+                  {!assignment.is_current && <AssignmentDetails assignment={assignment} />}
                 </td>
                 <td>{assignment.role || "—"}</td>
                 <td>{assignment.allocation_percent ? `${assignment.allocation_percent}%` : "—"}</td>

@@ -91,11 +91,19 @@ class PersonnelActionPipelineTests(TestCase):
         self.assertEqual(as_payroll['before']['annual_ctc'], '500000.00')
 
     def test_promotion_with_ctc_adds_a_payroll_step(self):
+        """Only for somebody without a position: any other position is reached through a position change request."""
         from apps.accounts.models import OrgUnit, Position
+        from apps.accounts.services_placement import assign_position
         unit = OrgUnit.objects.create(name='U')
         position = Position.objects.create(org_unit=unit, title='Lead')
-        data = self._raise(action_type='promotion', reason='performance_based', position=str(position.id),
-                           annual_ctc='1200000').data['data']
+        assign_position(self.employee, Position.objects.create(org_unit=unit, title='Analyst'), effective_from=datetime.date(2024, 1, 1))
+        body = {'action_type': 'promotion', 'reason': 'performance_based', 'position': str(position.id), 'annual_ctc': '1200000'}
+        self.assertEqual(self._raise(**body).status_code, 409)
+        self.assertFalse(PAR.objects.exists())
+
+        newcomer = make_user('par_new@test.com', full_name='New', employee_id='PN1', branch=BRANCH, reporting_manager=self.manager)
+        self.url = f'/api/employees/{newcomer.employee_id}/action-requests/'
+        data = self._raise(**body).data['data']
         self.assertEqual([s['key'] for s in data['steps']], ['manager', 'hr', 'payroll'])
 
     def test_invalid_input_is_rejected_at_raise_time(self):

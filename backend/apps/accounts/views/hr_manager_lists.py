@@ -109,6 +109,7 @@ from apps.accounts.serializers import (
     SMTPTestSerializer,
     VerifyOTPSerializer,
 )
+from apps.accounts.audit_descriptions import person_change
 from apps.accounts.services_placement import assign_position, sync_from_position
 from apps.accounts.throttles import ForgotPasswordRateThrottle, LoginRateThrottle, OTPVerifyRateThrottle, ResetPasswordRateThrottle
 from apps.accounts.tokens import FreshClaimsTokenRefreshSerializer, RoleBasedRefreshToken
@@ -212,6 +213,7 @@ class EmployeeReportingManagerView(APIView):
         if 'reporting_manager_id' not in request.data:
             return error('Choose a reporting manager. To remove the current one and follow the org chart instead, send reporting_manager_id as null.')
         manager_id = request.data.get('reporting_manager_id')
+        previous_manager = employee.reporting_manager
 
         if manager_id is None:
             employee.reporting_manager = None
@@ -244,7 +246,17 @@ class EmployeeReportingManagerView(APIView):
             employee.reporting_manager = manager
 
         employee.reporting_manager_from_org_chart = False
-        employee.save(update_fields=['reporting_manager', 'reporting_manager_from_org_chart', 'updated_at'])
+        with transaction.atomic():
+            employee.save(update_fields=['reporting_manager', 'reporting_manager_from_org_chart', 'updated_at'])
+            if employee.reporting_manager != previous_manager:
+                AuditLog.objects.create(
+                    user=request.user, action='employee_updated', module='employees', object_id=str(employee.id),
+                    changes={
+                        'employee_id': employee.employee_id, 'full_name': employee.full_name,
+                        'reporting_manager': person_change(previous_manager, employee.reporting_manager),
+                    },
+                    branch=employee.branch, ip_address=get_client_ip(request),
+                )
         logger.info(
             'Reporting manager for %s set to %s by %s',
             employee.employee_id,

@@ -1,33 +1,37 @@
 "use client";
 
-// Employee Directory > Export Excel: choose the onboarding fields, then download one row per employee and one column per field.
+// Employee Directory > Export Excel: opens with the columns the table shows, then downloads one row per employee it lists
+// (every page) and one column per ticked field.
 
 import { useMemo, useState } from "react";
 import RefModal from "@/components/employees/RefModal";
 import { useToast } from "@/components/ToastProvider";
 import { useEmployeeExport } from "@/hooks/useEmployeeExport";
 import { useT } from "@/hooks/useI18n";
-import { matchingCategories, selectableFields, withKeys } from "@/lib/employeeExportSelection";
+import { columnsToExport, matchingCategories, selectableFields, withKeys } from "@/lib/employeeExportSelection";
+import type { EmployeeExportRequest } from "@/types/employeeExport";
 import ExportFieldCategory from "./ExportFieldCategory";
 
 interface Props {
-  /** The directory's current filters, as API query parameters. */
-  filters: Record<string, string>;
+  /** The table's columns, in order. */
+  columns: string[];
+  /** How many employees the table lists, on all pages. */
+  employeeCount: number;
+  request: EmployeeExportRequest;
   onClose: () => void;
 }
 
-export default function ExportEmployeesModal({ filters, onClose }: Props) {
+export default function ExportEmployeesModal({ columns, employeeCount, request, onClose }: Props) {
   const t = useT();
   const { showToast } = useToast();
-  const { catalogue, loading, loadError, refetch, download, isExporting, exportError } = useEmployeeExport(filters);
-  const [choice, setChoice] = useState<Set<string> | null>(null);   // null = not touched yet: the standard fields
+  const { catalogue, loading, loadError, refetch, download, isExporting, exportError } = useEmployeeExport(request);
+  const [choice, setChoice] = useState<Set<string> | null>(null);   // null = not touched yet: the table's columns
   const [query, setQuery] = useState("");
 
   const categories = useMemo(() => catalogue?.categories ?? [], [catalogue]);
   const available = useMemo(() => selectableFields(categories), [categories]);
-  const selected = useMemo(() => choice ?? new Set(available.filter(field => field.is_default).map(field => field.key)), [choice, available]);
+  const selected = useMemo(() => choice ?? columnsToExport(columns, available), [choice, columns, available]);
   const shown = matchingCategories(categories, query, t);
-  const employeeCount = catalogue?.employee_count ?? 0;
   const hasSensitive = available.some(field => field.is_sensitive && selected.has(field.key));
 
   async function handleDownload() {
@@ -40,7 +44,7 @@ export default function ExportEmployeesModal({ filters, onClose }: Props) {
   return (
     <RefModal
       title={t("Export")} accent={t("employees")} maxWidth={860} onClose={onClose} closeDisabled={isExporting}
-      subtitle={catalogue ? t("{count} employees with submitted or completed onboarding match the current directory filters.", { count: employeeCount }) : undefined}
+      subtitle={catalogue ? t("All {count} employees in the table will be exported, with the columns ticked here.", { count: employeeCount }) : undefined}
       note={catalogue && (selected.size === 0
         ? <span role="alert" style={{ color: "var(--crit)" }}>{t("Choose at least one field.")}</span>
         : <span aria-live="polite">{t("{count} of {total} fields selected", { count: selected.size, total: available.length })}</span>)}
@@ -66,7 +70,7 @@ export default function ExportEmployeesModal({ filters, onClose }: Props) {
               className="finput" type="search" value={query} placeholder={t("Search fields")} aria-label={t("Search fields")}
               style={{ flex: "1 1 220px", width: "auto" }} onChange={event => setQuery(event.target.value)}
             />
-            <button className="rvbtn" type="button" disabled={isExporting} onClick={() => setChoice(new Set(available.map(field => field.key)))}>{t("Select All")}</button>
+            <button className="rvbtn" type="button" disabled={isExporting} onClick={() => setChoice(withKeys(selected, available.map(field => field.key), true))}>{t("Select All")}</button>
             <button className="rvbtn" type="button" disabled={isExporting} onClick={() => setChoice(new Set())}>{t("Clear All")}</button>
           </div>
           {employeeCount === 0 && <div className="alert alert-info" role="status">{t("No employees to export. Change the directory filters and try again.")}</div>}

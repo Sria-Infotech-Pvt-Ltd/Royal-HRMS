@@ -18,6 +18,7 @@ from django.utils import timezone
 
 from apps.hrms.models import ProjectAssignment, ProjectAssignmentEvent
 from apps.hrms.models_project_assignment import END_DATE_SOURCE_AUTO_CLOSED, END_DATE_SOURCE_BUDGETING
+from apps.hrms.services_project_tasks import apply_tasks, own_tasks
 
 logger = logging.getLogger(__name__)
 
@@ -26,17 +27,21 @@ STATUS_COMPLETED = 'completed'
 OPEN_STATUSES = ('active', 'on_hold')
 
 _TRACKED_FIELDS = (
-    'project_id', 'project_code', 'project_name', 'project_status', 'project_status_display',
+    'project_id', 'project_code', 'project_name', 'project_description', 'project_status', 'project_status_display',
     'project_start_date', 'project_end_date', 'assignment_start_date', 'assignment_end_date',
     'assignment_status', 'assignment_status_display', 'milestone_name', 'role', 'allocation_percent',
 )
 # Project Budgeting may send null for these; we store blank.
-_BLANK_WHEN_NULL = ('project_code', 'milestone_name', 'role')
+_BLANK_WHEN_NULL = ('project_code', 'project_description', 'milestone_name', 'role')
+# The history keeps the start of a long text (a description), not two full copies of it for every edit.
+_HISTORY_TEXT_LENGTH = 200
 
 
 def _jsonable(value):
     if isinstance(value, (date, Decimal)):
         return value.isoformat() if isinstance(value, date) else str(value)
+    if isinstance(value, str) and len(value) > _HISTORY_TEXT_LENGTH:
+        return f'{value[:_HISTORY_TEXT_LENGTH]}…'
     return value
 
 
@@ -91,6 +96,7 @@ def _update_existing(assignment, row, values, employee_code, now, source, trigge
             diff[field] = [_jsonable(old), _jsonable(new)]
     if assignment.employee_code != employee_code:
         diff['employee_code'] = [assignment.employee_code, employee_code]
+    diff.update(apply_tasks(assignment, row.get('tasks')))
     if not diff:
         return False
     event_type = _event_type_for(assignment, diff)
@@ -158,8 +164,10 @@ def auto_close_previous(new: ProjectAssignment, created_now: set, source: str, t
 @transaction.atomic
 def apply_employee_snapshot(employee_code: str, rows: list[dict], *, source: str, triggered_by: str) -> dict:
     """Make our history for `employee_code` reflect `rows` (already validated), keeping everything we had.
-    Returns counts: saved (rows in the list), changed (rows created/updated), removed (rows closed because they vanished),
-    auto_closed."""
+    Returns counts: saved (rows in the list), tasks (this employee's tasks in those rows), tasks_skipped (tasks that name another
+    assignee), changed (rows created/updated, a changed task included), removed (rows closed because they vanished), auto_closed."""
+    checked = [own_tasks(row, employee_code) for row in rows]
+    rows, tasks_skipped = [row for row, _ in checked], sum(skipped for _, skipped in checked)
     now = timezone.now()
     today = timezone.localdate()
     incoming_ids = [row['assignment_id'] for row in rows]
@@ -180,8 +188,9 @@ def apply_employee_snapshot(employee_code: str, rows: list[dict], *, source: str
                 assignment_id=row['assignment_id'], employee_code=employee_code,
                 source_updated_at=row.get('updated_at'), last_synced_at=now, **values,
             )
-            _record(assignment, ProjectAssignmentEvent.EVENT_CREATED,
-                    {field: [None, _jsonable(value)] for field, value in values.items()}, source, triggered_by)
+            changes = {field: [None, _jsonable(value)] for field, value in values.items()}
+            changes.update(apply_tasks(assignment, row.get('tasks')))
+            _record(assignment, ProjectAssignmentEvent.EVENT_CREATED, changes, source, triggered_by)
             created_now.append(assignment)
             changed += 1
         else:
@@ -207,4 +216,5 @@ def apply_employee_snapshot(employee_code: str, rows: list[dict], *, source: str
         created_ids = {a.pk for a in created_now}
         for assignment in created_now:
             auto_closed += auto_close_previous(assignment, created_ids, source, triggered_by)
-    return {'saved': len(rows), 'changed': changed, 'removed': removed, 'auto_closed': auto_closed}
+    tasks = sum(len(row.get('tasks') or []) for row in rows)
+    return {'saved': len(rows), 'tasks': tasks, 'tasks_skipped': tasks_skipped, 'changed': changed, 'removed': removed, 'auto_closed': auto_closed}

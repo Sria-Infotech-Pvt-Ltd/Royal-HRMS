@@ -1,12 +1,14 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { useT } from "@/hooks/useI18n";
 import clientApi from "@/lib/clientApi";
 import { API } from "@/lib/api/endpoints";
 import { CompanyInfo, normalizeExtraContext, renderTemplateVars } from "@/lib/emailPreview";
 import { useEmailShellPreview } from "@/hooks/useEmailShellPreview";
 import Modal from "@/components/Modal";
+import AddMasterLink from "@/components/masterData/AddMasterLink";
+import { useMasterDataRefresh } from "@/hooks/useMasterDataRefresh";
 
 interface WishTemplate {
   name:         string;
@@ -49,7 +51,8 @@ export function SendWishModal({
   const [saving,           setSaving]           = useState(false);
   const [apiError,         setApiError]         = useState("");
 
-  useEffect(() => {
+  const loadTemplates = useCallback(() => {
+    setApiError("");
     Promise.all([
       clientApi.get<{ data: { results: Record<string, WishTemplate[]> } }>(API.settings.emailTemplates),
       clientApi.get<{ data: CompanyInfo }>(API.settings.company),
@@ -68,12 +71,15 @@ export function SendWishModal({
         const preferred = preferredKey
           ? (all.find(template => template.name.includes(preferredKey)) ?? all[0] ?? null)
           : (all[0] ?? null);
-        setSelectedTemplate(preferred);
+        // Loading again after a template was added in another tab keeps the one already chosen.
+        setSelectedTemplate(chosen => all.find(template => template.name === chosen?.name) ?? preferred);
         setCompany(coRes.data?.data ?? null);
       })
       .catch(() => setApiError(t("Could not load templates or company info.")))
       .finally(() => setLoadingTemplates(false));
   }, [preferredKey, t]);
+  useEffect(() => { loadTemplates(); }, [loadTemplates]);
+  useMasterDataRefresh("emailTemplate", loadTemplates);
 
   function employeeVars(): Record<string, string> {
     const parts       = employeeName.trim().split(/\s+/);
@@ -206,6 +212,7 @@ export function SendWishModal({
                 ))}
               </select>
             )}
+            {!loadingTemplates && !apiError && templateGroups.length === 0 && <AddMasterLink kind="emailTemplate" />}
           </div>
 
           {/* Email preview */}

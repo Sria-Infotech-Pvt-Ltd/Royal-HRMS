@@ -6,6 +6,7 @@ import DateInput from "@/components/shared/DateInput";
 import { useT } from "@/hooks/useI18n";
 import { useFetch } from "@/hooks/useFetch";
 import { usePermission } from "@/hooks/usePermission";
+import MasterDataHint from "@/components/masterData/MasterDataHint";
 import clientApi from "@/lib/clientApi";
 import { API } from "@/lib/api/endpoints";
 import Modal from "@/components/Modal";
@@ -66,8 +67,8 @@ export default function SalaryStructuresTab() {
   // List endpoint returns items WITHOUT components — only detail has components
   const { data: structures, loading: listLoading, refetch: refetchList } =
     useFetch<SalaryStructureListItem[]>(API.payroll.structures);
-  const { data: allowances, refetch: refetchAllowances } =
-    useFetch<CompanyAllowance[]>(API.payroll.allowances);
+  const allowanceList = useFetch<CompanyAllowance[]>(API.payroll.allowances);
+  const { data: allowances, refetch: refetchAllowances } = allowanceList;
   const { data: payrollSettings } = useFetch<PayrollSettings>(API.payroll.settings);
   const canDelete = usePermission("payroll.delete");
   const canEdit = usePermission("payroll.edit");
@@ -620,6 +621,7 @@ export default function SalaryStructuresTab() {
                     {t("Add or activate allowance options in Payroll Settings → Allowances first.")}
                   </p>
                 )}
+                <MasterDataHint kind="allowance" count={activeAllowances.length} list={allowanceList} />
               </Field>
             ) : (
               <Field label={t("Component Name")} required>

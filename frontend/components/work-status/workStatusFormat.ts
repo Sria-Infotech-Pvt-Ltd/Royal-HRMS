@@ -1,4 +1,4 @@
-import type { WorkStatusAssignment, WorkStatusChange } from "@/types/workStatus";
+import type { WorkStatusAssignment, WorkStatusChange, WorkStatusTask } from "@/types/workStatus";
 import { formatDate, formatDateTime } from "@/lib/formatDate";
 
 export const STATUS_BADGE: Record<string, string> = {
@@ -6,6 +6,19 @@ export const STATUS_BADGE: Record<string, string> = {
   completed: "badge badge-neutral",
   on_hold:   "badge badge-warn",
   removed:   "badge badge-error",
+};
+
+export const TASK_BADGE: Record<string, string> = {
+  in_progress: "badge badge-info",
+  completed:   "badge badge-success",
+  on_hold:     "badge badge-warn",
+};
+
+export const TASK_ICON: Record<string, string> = {
+  planned:     "ti-circle-dashed",
+  in_progress: "ti-progress",
+  completed:   "ti-circle-check",
+  on_hold:     "ti-player-pause",
 };
 
 const SOURCE_LABEL: Record<string, string> = {
@@ -33,12 +46,23 @@ export function fmtDateTime(iso: string | null): string {
   return formatDateTime(iso);
 }
 
+/** `iso` is a plain date ("2026-12-30"), compared with the viewer's own calendar day. */
+export function isDueToday(iso: string | null, now: Date = new Date()): boolean {
+  return iso !== null && formatDate(iso) === formatDate(now);
+}
+
 export function endLabel(assignment: WorkStatusAssignment): string {
   return assignment.end_date ? fmtDate(assignment.end_date) : assignment.is_ongoing ? "Ongoing" : "—";
 }
 
 export function statusLabel(assignment: WorkStatusAssignment): string {
   return assignment.assignment_status_display || assignment.assignment_status || "—";
+}
+
+/** Project Budgeting's own label, else its raw value made readable ("in_progress" reads "In progress"). */
+export function taskStatusLabel(task: WorkStatusTask): string {
+  const text = task.task_status_display || task.task_status.replace(/_/g, " ");
+  return text.charAt(0).toUpperCase() + text.slice(1);
 }
 
 export function changeLabel(change: WorkStatusChange | null): string {

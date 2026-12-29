@@ -53,6 +53,7 @@ export function usePerformanceHub() {
     data: queue.data,
     cycles: cycles.data?.results ?? [],
     branches: Array.isArray(branchRows) ? branchRows : (branchRows?.results ?? []),
+    branchList: branches,
     filters,
     updateFilters,
     clearFilters: () => setFilters(EMPTY_FILTERS),

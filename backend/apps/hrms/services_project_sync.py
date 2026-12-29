@@ -95,7 +95,7 @@ def sync_employee_snapshot(employee_code: str, rows: list[dict], *, source: str,
         source=source, triggered_by=triggered_by, employee_code=employee_code,
         status=ProjectSyncLog.STATUS_SUCCESS if is_matched else ProjectSyncLog.STATUS_UNMATCHED,
         saved=result['saved'], changed=result['changed'], removed=result['removed'],
-        message='' if is_matched else 'No employee in AIRA HRMS has this employee ID.',
+        message=MSG_OTHER_ASSIGNEE if is_matched and result['tasks_skipped'] else '' if is_matched else 'No employee in AIRA HRMS has this employee ID.',
     )
     return {**result, 'is_matched': is_matched}
 
@@ -116,6 +116,7 @@ MSG_NOT_SET_UP = 'The connection to Project Budgeting has not been set up yet.'
 MSG_STOPPED_TOO_LONG = 'Checking Project Budgeting took too long and was stopped. It will be tried again.'
 MSG_TOO_MUCH_DATA = 'Project Budgeting sent more information than AIRA can read in one check.'
 MSG_BAD_DETAILS = 'Project Budgeting sent project details that were incomplete or not valid, so nothing was changed.'
+MSG_OTHER_ASSIGNEE = 'Some tasks were left out because they are assigned to another employee.'
 MSG_NOT_SAVED = 'AIRA could not save this update. Please ask Project Budgeting to send it again.'
 
 

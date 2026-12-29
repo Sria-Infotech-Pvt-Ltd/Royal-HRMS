@@ -104,3 +104,27 @@ def verify_required_documents(user) -> None:
                 defaults={'file': f'tests/{config.type_key}.pdf', 'file_name': f'{config.type_key}.pdf', 'file_size': 1,
                           'verification_status': EmployeeDocument.VERIFICATION_VERIFIED},
             )
+
+
+def move_to_position(employee: User, position: Position, *, effective_from: date) -> Placement:
+    """Move somebody who already holds a position the only way the product allows: with an approved position change request.
+    For tests about what happens AFTER a move; the workflow itself is tested in tests_position_change*.py."""
+    from uuid import uuid4
+
+    from django.utils import timezone
+
+    from apps.accounts.models import PositionChangeRequest
+    from apps.accounts.services_placement import assign_position
+
+    reference = uuid4().hex[:8]
+    approver = make_user(f'approver-{reference}@test.com')
+    change = PositionChangeRequest.objects.create(
+        request_number=f'PCR-TEST-{reference}', employee=employee, new_position=position, new_position_title=position.title,
+        change_type=PositionChangeRequest.TYPE_INTERNAL_TRANSFER, effective_date=effective_from, reason='Test move',
+        status=PositionChangeRequest.STATUS_APPROVED, requested_by=approver, submitted_at=timezone.now(),
+        decided_by=approver, decided_at=timezone.now(),
+    )
+    placement = assign_position(employee, position, effective_from=effective_from, position_change=change)
+    change.applied_at = timezone.now()
+    change.save(update_fields=['applied_at', 'updated_at'])
+    return placement

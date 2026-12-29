@@ -21,6 +21,8 @@ vi.mock("@/hooks/useFetch", () => ({
 vi.mock("@/hooks/useOrgUnitsAndPositions", () => ({
   useOrgUnitsAndPositions: () => ({
     loading: false,
+    unitList: { refetch: vi.fn() },
+    positionList: { refetch: vi.fn() },
     units: [
       { id: "u-old", name: "Old Unit", parent: null, is_active: true },
       { id: "u-new", name: "New Unit", parent: null, is_active: true },

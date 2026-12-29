@@ -626,6 +626,65 @@ textarea.field-input {
   margin-top: 3px;
 }
 
+/* "(+) Add" under a field whose list is empty, and the bar on the page it opens (components/masterData) */
+.master-hint {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 10px;
+  margin-top: 4px;
+  font-size: 12px;
+  color: var(--on-variant);
+}
+.master-hint.is-error { color: var(--error); }
+.master-add {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 28px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--primary);
+  cursor: pointer;
+  text-align: left;
+}
+.master-add:hover { text-decoration: underline; }
+.master-add:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; border-radius: 4px; }
+.master-return {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  margin-bottom: 14px;
+  padding: 10px 14px;
+  border: 1px solid var(--outline-v);
+  border-radius: var(--radius);
+  background: var(--info-c);
+  color: var(--info);
+  font-size: 13px;
+}
+.master-return.is-saved { background: var(--success-c); color: var(--success); }
+.master-return.is-floating {
+  position: fixed;
+  top: 12px;
+  left: 50%;
+  z-index: 1300;
+  width: min(640px, calc(100vw - 24px));
+  margin: 0;
+  transform: translateX(-50%);
+  box-shadow: var(--shadow-md);
+}
+.master-return > i { font-size: 17px; flex-shrink: 0; }
+.master-return-text { flex: 1 1 220px; min-width: 0; }
+.master-return-actions { display: inline-flex; flex-wrap: wrap; gap: 8px; }
+@media (pointer: coarse) {
+  .master-add { min-height: 40px; }
+}
+
 .icon-tooltip {
   position: relative;
   display: inline-flex;

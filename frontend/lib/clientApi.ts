@@ -3,6 +3,7 @@ import axios from "axios";
 import type { AxiosError, InternalAxiosRequestConfig } from "axios";
 import { API_BASE } from "./config";
 import { clearAuth } from "./auth";
+import { watchMasterDataWrites } from "./masterDataWrites";
 import { viewAsHeaderFor } from "./viewAs";
 
 // Endpoints that must never trigger a silent refresh on 401
@@ -211,6 +212,9 @@ function dispatchSessionExpired() {
 
 // ── Response: silent refresh on 401, session-expired on refresh failure ────────
 type RetryConfig = InternalAxiosRequestConfig & { _retry?: boolean };
+
+// Announces every new master record (a Company Code, a position ...) to the forms waiting for it. Registered first on purpose.
+watchMasterDataWrites(clientApi);
 
 clientApi.interceptors.response.use(
   (res) => res,

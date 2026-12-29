@@ -4,8 +4,8 @@
 // both EmployeeRowActionsMenu's old inline "Deactivate" toggle and the
 // Employee Detail page's ActionMenu dropdown (which deep-linked to the
 // Promotion/Salary tabs and had its own small Confirmation modal). Every
-// action funnels through this one flow instead: Promotion, Org assignment,
-// Pay change, Confirmation and Separation, each against the same real
+// action funnels through this one flow instead: Org assignment (reporting
+// manager and work location), Pay change, Confirmation and Separation, each against the same real
 // backend endpoint that action already had (no parallel endpoints added —
 // see submitPerformAction() in lib/performAction.ts for exactly which one).
 // The form values live in usePerformActionForm, the data in usePerformActionData,
@@ -25,7 +25,7 @@ import { buildDiffRows, buildNotChangedRows } from "@/lib/performActionRows";
 import { fullName, type Employee } from "../_data";
 import {
   ACTION_LABELS, approvalRouteFor, reversibilityNote,
-  CONFIRMATION_REASONS, ORG_ASSIGNMENT_REASONS, PAY_CHANGE_REASONS, PROMOTION_REASONS,
+  CONFIRMATION_REASONS, ORG_ASSIGNMENT_REASONS, PAY_CHANGE_REASONS,
   type ActionType, type ReasonOption,
 } from "./PerformActionFields/types";
 import { ReasonSelect } from "./PerformActionFields/ActionFieldSections";
@@ -33,7 +33,7 @@ import ActionFieldsPanel from "./PerformActionFields/ActionFieldsPanel";
 import ActionSummarySections, { EmployeeDetailsCard } from "./PerformActionFields/ActionSummarySections";
 
 const REASONS_FOR: Partial<Record<ActionType, ReasonOption[]>> = {
-  promotion: PROMOTION_REASONS, org_assignment: ORG_ASSIGNMENT_REASONS, pay_change: PAY_CHANGE_REASONS, confirmation: CONFIRMATION_REASONS,
+  org_assignment: ORG_ASSIGNMENT_REASONS, pay_change: PAY_CHANGE_REASONS, confirmation: CONFIRMATION_REASONS,
 };
 
 interface PerformActionModalProps {
@@ -62,7 +62,7 @@ export default function PerformActionModal({ employee, onClose, onApplied, initi
   const { showToast } = useToast();
   const raisesRequest = !canEdit && canRaise && actionType !== "separation";
 
-  const data = usePerformActionData(employee, actionType, values.moveUnitId);
+  const data = usePerformActionData(employee, actionType);
   const { detail, currentRecord } = data;
   const currentUser = getStoredUser();
   const currentStatusLabel = detail?.employment_status === "confirmed" ? "Confirmed" : "Probation";
@@ -136,7 +136,6 @@ export default function PerformActionModal({ employee, onClose, onApplied, initi
             <label>{t("Action type")} <span className="req">*</span></label>
             <select value={actionType} onChange={e => chooseActionType(e.target.value as ActionType)} className="finput" style={{ cursor: "pointer" }}>
               <option value="">{t("Select an action type")}</option>
-              <option value="promotion">{t("Promotion")}</option>
               <option value="org_assignment">{t("Org assignment")}</option>
               <option value="pay_change">{t("Pay change")}</option>
               <option value="confirmation">{t("Confirmation")}</option>
@@ -180,10 +179,6 @@ export default function PerformActionModal({ employee, onClose, onApplied, initi
         )}
 
         {!actionType && <EmployeeDetailsCard employee={employee} rows={notChangedRows} />}
-
-        {!data.hasUnits && actionType === "promotion" && (
-          <p className="hint">{t("Loading org structure…")}</p>
-        )}
     </RefModal>
   );
 }

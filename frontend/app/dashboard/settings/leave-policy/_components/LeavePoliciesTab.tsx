@@ -7,6 +7,7 @@ import { API } from "@/lib/api/endpoints";
 import clientApi from "@/lib/clientApi";
 import { useToast } from "@/components/ToastProvider";
 import ToggleSwitch from "@/components/ToggleSwitch";
+import MasterDataHint, { type MasterSource } from "@/components/masterData/MasterDataHint";
 import type { CarryForwardType, CarryForwardMode, LeavePolicyCarryForwardSettings } from "@/types/leave";
 import EligibilitySection from "./EligibilitySection";
 import CarryForwardSettingsSection from "./CarryForwardSettingsSection";
@@ -197,26 +198,36 @@ export function NumberRow({ label, value, onChange, suffix, step = 1 }: { label:
   );
 }
 
-export function MultiCheckRow({ label, options, selected, onChange }: { label: string; options: string[]; selected: string[]; onChange: (v: string[]) => void }) {
+interface MultiCheckRowProps {
+  label: string; options: string[]; selected: string[]; onChange: (v: string[]) => void;
+  /** Set when the options are master records: an empty list then offers "(+) Add". */
+  master?: MasterSource;
+}
+
+export function MultiCheckRow({ label, options, selected, onChange, master }: MultiCheckRowProps) {
   const t = useT();
   function toggle(opt: string) {
     onChange(selected.includes(opt) ? selected.filter(o => o !== opt) : [...selected, opt]);
   }
+  const isEmpty = options.length === 0;
   return (
     <div className="field-group mb-16" style={{ gridColumn: "1 / -1" }}>
       <label className="field-label">
         {label} <span style={{ fontWeight: 400, color: "var(--on-variant)" }}>({selected.length === 0 ? t("All") : t("{count} selected", { count: selected.length })})</span>
       </label>
-      <div style={{ display: "flex", flexWrap: "wrap", gap: 14, padding: "10px 12px", border: "1px solid var(--outline-v)", borderRadius: "var(--radius)", maxHeight: 140, overflowY: "auto" }}>
-        {options.length === 0 ? (
-          <span style={{ fontSize: 12, color: "var(--on-variant)" }}>{t("No options available.")}</span>
-        ) : options.map(opt => (
-          <label key={opt} className="module-check">
-            <input type="checkbox" checked={selected.includes(opt)} onChange={() => toggle(opt)} />
-            <span>{opt}</span>
-          </label>
-        ))}
-      </div>
+      {!(isEmpty && master && !master.list.loading) && (
+        <div style={{ display: "flex", flexWrap: "wrap", gap: 14, padding: "10px 12px", border: "1px solid var(--outline-v)", borderRadius: "var(--radius)", maxHeight: 140, overflowY: "auto" }}>
+          {isEmpty ? (
+            <span style={{ fontSize: 12, color: "var(--on-variant)" }}>{master ? t("Loading…") : t("No options available.")}</span>
+          ) : options.map(opt => (
+            <label key={opt} className="module-check">
+              <input type="checkbox" checked={selected.includes(opt)} onChange={() => toggle(opt)} />
+              <span>{opt}</span>
+            </label>
+          ))}
+        </div>
+      )}
+      {master && <MasterDataHint {...master} count={options.length} />}
     </div>
   );
 }
@@ -239,7 +250,8 @@ function Section({ icon, title, children }: { icon: string; title: string; child
 export default function LeavePoliciesTab() {
   const t = useT();
   const { showToast } = useToast();
-  const { data: policies, loading: loadingList, refetch } = useFetch<LeavePolicy[]>(API.leave.policy);
+  const policyList = useFetch<LeavePolicy[]>(API.leave.policy);
+  const { data: policies, loading: loadingList, refetch } = policyList;
   const [selectedType, setSelectedType] = useState("");
   const [rules,  setRules]  = useState<PolicyRuleFields | null>(null);
   const [saving, setSaving] = useState(false);
@@ -361,10 +373,12 @@ export default function LeavePoliciesTab() {
               <option key={item.leave_type} value={item.leave_type}>{item.leave_type_display}</option>
             ))}
           </select>
+          {/* Only while there is no leave type at all: loading the list again would undo unsaved changes to the rules below. */}
+          {list.length === 0 && <MasterDataHint kind="leaveType" count={0} list={policyList} />}
         </div>
       </div>
 
-      {loadingList || !rules ? (
+      {!loadingList && list.length === 0 ? null : loadingList || !rules ? (
         <div style={{ padding: "60px 24px", textAlign: "center", color: "var(--on-variant)" }}>
           <i className="ti ti-loader-2" style={{ fontSize: 22, animation: "spin 1s linear infinite" }} /> &nbsp;{t("Loading policy…")}
         </div>

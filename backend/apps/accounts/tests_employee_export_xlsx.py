@@ -34,7 +34,7 @@ def _api(user) -> APIClient:
 class EmployeeExportTests(TestCase):
     def setUp(self):
         cache.clear()
-        self.hr = self._person('xp_hr', 'XP-HR', permissions=BASE)
+        self.hr = self._person('xp_hr', 'XP-HR', permissions=[*BASE, 'onboarding.edit'])
         self.full = self._person('xp_full', 'XP-FULL', permissions=[*BASE, 'employees.view_sensitive', 'payroll.view', 'onboarding.edit'])
         self.asha = self._person('xp_asha', 'XP-1', phone='+919000000001')
         self.submitted = self._person('xp_sub', 'XP-2', onboarding=User.ONBOARDING_SUBMITTED)
@@ -61,10 +61,10 @@ class EmployeeExportTests(TestCase):
         people = [dict(zip(labels, row)) for row in rows]
         return labels, {person['Employee ID'].value: person for person in people}
 
-    def test_one_row_per_onboarded_employee_in_scope_and_one_column_per_field(self):
+    def test_one_row_per_listed_employee_in_scope_and_the_columns_in_the_order_asked(self):
         header, rows = self._sheet(['date_of_birth', 'employee_id', 'gender', 'onboarding_status'])
-        self.assertEqual(header, ['Date of Birth', 'Gender', 'Employee ID', 'Onboarding Status'])
-        self.assertEqual(set(rows), {'XP-HR', 'XP-FULL', 'XP-1', 'XP-2'})
+        self.assertEqual(header, ['Date of Birth', 'Employee ID', 'Gender', 'Onboarding Status'])
+        self.assertEqual(set(rows), {'XP-HR', 'XP-FULL', 'XP-1', 'XP-2', 'XP-3'})      # everyone the directory lists, onboarded or not
         self.assertEqual(rows['XP-1']['Date of Birth'].value.date(), datetime.date(1994, 7, 13))
         self.assertEqual(rows['XP-1']['Gender'].value, 'Female')
         self.assertEqual(rows['XP-2']['Onboarding Status'].value, ONBOARDING_STAGE_LABELS['awaiting_review'])
@@ -78,8 +78,8 @@ class EmployeeExportTests(TestCase):
 
     def test_the_catalogue_locks_what_the_viewer_may_not_export_and_counts_employees(self):
         data = _api(self.hr).get(FIELDS_URL).data['data']
-        self.assertEqual(data['employee_count'], 4)
-        self.assertEqual(len(data['categories']), 10)
+        self.assertEqual(data['employee_count'], 5)
+        self.assertEqual(len(data['categories']), 11)
         locked = {item['key'] for category in data['categories'] for item in category['fields'] if item['is_locked']}
         self.assertLessEqual({'pan_number', 'aadhaar_number', 'account_number', 'annual_ctc'}, locked)
         self.assertNotIn('full_name', locked)
@@ -97,11 +97,11 @@ class EmployeeExportTests(TestCase):
         self.assertEqual(
             [cell.value for cell in rows['XP-1'].values()], ['XP-1', 'ABCDE1234F', '001234567890', 480000, 40000])
 
-    def test_family_and_record_lists_need_the_permission_that_opens_them(self):
+    def test_personal_and_record_fields_need_the_permission_that_opens_them(self):
         payroll = self._person('xp_pay', 'XP-PAY', permissions=[*BASE, 'employees.view_sensitive', 'payroll.view'])
-        for key in ('family_members', 'family_dates_of_birth', 'nominees', 'all_institutions', 'all_employers'):
+        for key in ('family_members', 'family_dates_of_birth', 'nominees', 'all_institutions', 'all_employers', 'highest_qualification', 'date_of_birth'):
             self.assertEqual(_api(payroll).post(URL, {'fields': ['employee_id', key]}, format='json').status_code, 403, key)
-        self._sheet(['employee_id', 'highest_qualification'], user=payroll)
+        self._sheet(['employee_id', 'work_email', 'pan_number', 'annual_ctc'], user=payroll)
 
     def test_text_typed_by_an_employee_is_never_a_formula(self):
         _, rows = self._sheet(['father_name', 'phone', 'employee_id'])
@@ -136,7 +136,7 @@ class EmployeeExportTests(TestCase):
     def test_a_download_is_audited_with_its_fields(self):
         self._sheet(['employee_id', 'gender'], query='?search=XP-1')
         entry = AuditLog.objects.filter(action='employees_exported', user=self.hr).get()
-        self.assertEqual((entry.changes['rows'], entry.changes['fields'], entry.changes['filters']), (1, ['gender', 'employee_id'], {'search': '<given>'}))
+        self.assertEqual((entry.changes['rows'], entry.changes['fields'], entry.changes['filters']), (1, ['employee_id', 'gender'], {'search': '<given>'}))
         self.assertEqual(entry.changes['employee_ids'], [str(self.asha.pk)])
         self._sheet(['employee_id', 'pan_number'], user=self.full, query='?search=XP-1')
         entry = AuditLog.objects.get(action='employees_exported', user=self.full)

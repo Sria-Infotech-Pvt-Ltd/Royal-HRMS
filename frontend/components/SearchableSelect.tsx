@@ -2,6 +2,8 @@
 
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
+import AddMasterLink from "@/components/masterData/AddMasterLink";
+import MasterDataHint, { type MasterSource } from "@/components/masterData/MasterDataHint";
 import { useT } from "@/hooks/useI18n";
 
 export interface SearchableSelectOption {
@@ -17,6 +19,8 @@ interface Props {
   inputClassName?: string;
   disabled?: boolean;
   searchPlaceholder?: string;
+  /** Set when the options are master records: an empty list then says so and offers "(+) Add" (see MasterDataHint). */
+  master?: MasterSource;
 }
 
 /** Generic searchable single-select dropdown — the same pattern already
@@ -29,7 +33,7 @@ interface Props {
  * positioning without hand-rolling the open/search/click-outside logic
  * again at each call site. */
 export default function SearchableSelect({
-  value, onChange, options, placeholder, inputClassName = "finput", disabled, searchPlaceholder,
+  value, onChange, options, placeholder, inputClassName = "finput", disabled, searchPlaceholder, master,
 }: Props) {
   const t = useT();
   const [open, setOpen] = useState(false);
@@ -78,6 +82,9 @@ export default function SearchableSelect({
 
   const filtered = options.filter(o => o.label.toLowerCase().includes(search.trim().toLowerCase()));
   const selected = options.find(o => o.value === value);
+  // An option without a value is a choice like "None", not a record.
+  const recordCount = options.filter(option => option.value !== "").length;
+  const emptyText = master?.list.loading ? t("Loading…") : master && recordCount === 0 ? t("No data available") : t("No matches.");
 
   function select(option: SearchableSelectOption) {
     onChange(option.value);
@@ -86,6 +93,7 @@ export default function SearchableSelect({
   }
 
   return (
+    <>
     <div ref={rootRef} style={{ position: "relative" }}>
       <button
         type="button"
@@ -123,7 +131,10 @@ export default function SearchableSelect({
           />
           <div style={{ overflowY: "auto" }}>
             {filtered.length === 0 && (
-              <div style={{ padding: "8px 12px", fontSize: 12, color: "var(--on-variant)" }}>{t("No matches.")}</div>
+              <div style={{ padding: "8px 12px", fontSize: 12, color: "var(--on-variant)" }}>
+                <div>{emptyText}</div>
+                {master && recordCount > 0 && <AddMasterLink kind={master.kind} onAdd={master.onAdd} />}
+              </div>
             )}
             {filtered.map(o => (
               <div
@@ -142,5 +153,7 @@ export default function SearchableSelect({
         document.body,
       )}
     </div>
+    {master && <MasterDataHint {...master} count={recordCount} />}
+    </>
   );
 }

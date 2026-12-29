@@ -158,7 +158,7 @@ def decide_promotion(review, actor, data) -> str | None:
     if decision == DECISION_APPROVED:
         notify_holders(PERM_HR, review, 'Approved promotion to record',
                        f"A promotion to {review.approved_designation} is approved for {review.employee.full_name}. "
-                       "Update the employee's designation from their employee record.", actor)
+                       "The reporting manager can now raise it with Change Position on the employee's record.", actor)
     _tell_hr_if_ready(review, actor)
     return None
 

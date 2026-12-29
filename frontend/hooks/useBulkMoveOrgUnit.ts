@@ -24,7 +24,7 @@ function matchesSearch(person: ApiEmployee, query: string): boolean {
 
 export function useBulkMoveOrgUnit(initialFromUnitId = "") {
   const { employees, isLoading: isLoadingEmployees, reload } = useAllActiveEmployees();
-  const { units, positions, loading: isLoadingUnits } = useOrgUnitsAndPositions();
+  const { units, positions, loading: isLoadingUnits, unitList, positionList } = useOrgUnitsAndPositions();
   const [fromUnitId, setFromUnitId] = useState(initialFromUnitId);
   const [toUnitId, setToUnitId] = useState("");
   const [search, setSearch] = useState("");
@@ -118,7 +118,7 @@ export function useBulkMoveOrgUnit(initialFromUnitId = "") {
     isLoading: isLoadingEmployees || isLoadingUnits, unitSummaries, unitName, people, chosenPeople, vacantSeats, selected, seatFor,
     matchedCount, fromUnitId, toUnitId, search, effectiveDate, reason, isPastDate: effectiveDate < todayIsoDate(),
     setFromUnitId, chooseToUnit, setSearch, toggle, selectShown, clearSelection, chooseSeat, resetMatches, setEffectiveDate, setReason, submit,
-    placeOnSeat, removePerson, swapUnits,
+    placeOnSeat, removePerson, swapUnits, unitList, positionList,
   };
 }
 

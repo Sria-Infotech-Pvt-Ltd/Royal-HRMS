@@ -36,7 +36,13 @@ vi.mock("@/hooks/useFetch", () => ({
 vi.mock("./AttendanceDetailDrawer", () => ({ default: ({ recordId }: { recordId: string }) => <div data-testid="detail">{recordId}</div> }));
 vi.mock("./AttendanceEditForm", () => ({ AttendanceCreateForm: ({ date }: { date: string }) => <div data-testid="mark-form">{date}</div> }));
 vi.mock("@/components/EmptyState", () => ({ default: ({ title, description }: { title: string; description?: string }) => <div><h3>{title}</h3>{description && <p>{description}</p>}</div> }));
-vi.mock("@/lib/api/endpoints", () => ({ API: { employees: { list: "/employees/", detail: (id: string) => `/employees/${id}/` }, attendance: { employeeCalendar: (id: string, month: string) => `/attendance/calendar/${id}/${month}` } } }));
+vi.mock("@/lib/api/endpoints", async importOriginal => {
+  const { API } = await importOriginal<typeof import("@/lib/api/endpoints")>();
+  return { API: {
+    ...API, employees: { ...API.employees, list: "/employees/", detail: (id: string) => `/employees/${id}/` },
+    attendance: { ...API.attendance, employeeCalendar: (id: string, month: string) => `/attendance/calendar/${id}/${month}` },
+  } };
+});
 
 const refetchSpy = vi.fn();
 const mock = vi.hoisted(() => ({ mayMark: true, loadingMonth: false, loadingEmployees: false }));

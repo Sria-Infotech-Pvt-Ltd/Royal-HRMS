@@ -2,11 +2,13 @@
 
 import FieldError from "@/components/shared/FieldError";
 import { EMPLOYMENT_TYPES } from "@/lib/employmentType";
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, type ReactNode } from "react";
 import clientApi from "@/lib/clientApi";
 import { API } from "@/lib/api/endpoints";
 import { rowsOf } from "@/lib/listResponse";
 import SearchableSelect from "@/components/SearchableSelect";
+import MasterDataHint from "@/components/masterData/MasterDataHint";
+import { createLookupSource, useLookupSet } from "@/hooks/useLookupSet";
 import SkillsExpertiseSection from "@/components/employees/SkillsExpertiseSection";
 import { useT } from "@/hooks/useI18n";
 
@@ -44,18 +46,6 @@ export const EMPTY_EMPLOYMENT: EmploymentDraft = {
   pay_group: "monthly", attendance_scheme: "standard", primary_skills: [], secondary_skills: [],
 };
 
-// In-memory cache for this step's 7 lookup calls (roles, branches, people,
-// weekly-off/shift/salary-structure/leave policies) — previously these
-// reloaded from scratch every single time the Employment step was
-// opened/reopened within the same Hire wizard session, with no caching at
-// all (QA #67). Module-level so it survives this component unmounting when
-// the wizard moves to another step and remounting when the user comes back,
-// but not a page reload — matches "within the wizard session", not a
-// permanent cross-session cache. Mirrors the same short-TTL, session-scoped
-// cache added to the shared useFetch hook for the same reason.
-const EMPLOYMENT_LOOKUPS_CACHE_TTL_MS = 5 * 60 * 1000;
-let employmentLookupsCache: { data: EmploymentLookups; expiresAt: number } | null = null;
-
 interface SalaryStructureOption { id: string; name: string; is_default?: boolean; is_active?: boolean }
 
 interface EmploymentLookups {
@@ -65,6 +55,24 @@ interface EmploymentLookups {
   shiftPolicies: { id: string; name: string }[];
   structures: SalaryStructureOption[];
 }
+
+type Paged<T> = { data: { results?: T[] } };
+const pagedRows = <T,>(url: string, pageSize: number): Promise<T[]> =>
+  clientApi.get<Paged<T>>(url, { params: { page_size: pageSize } }).then(response => response.data.data.results ?? []);
+
+// Kept for the wizard session: reopening this step must not load the same lists again (QA #67).
+const EMPLOYMENT_LOOKUPS = createLookupSource<EmploymentLookups>(
+  { branches: [], people: [], weeklyPolicies: [], shiftPolicies: [], structures: [] },
+  {
+    branches: () => pagedRows(API.employees.branches, 100),
+    people: () => pagedRows(API.employees.list, 200),
+    weeklyPolicies: () => pagedRows(API.attendance.weeklyDayPolicies, 100),
+    shiftPolicies: () => pagedRows(API.attendance.workingHoursPolicies, 100),
+    // /payroll/structures/ answers with a plain list (same source as Salary Setup); only active structures are offered
+    structures: () => clientApi.get<{ data: unknown }>(API.payroll.structures)
+      .then(response => rowsOf<SalaryStructureOption>(response.data.data).filter(structure => structure.is_active !== false)),
+  },
+);
 
 const EMP_TYPES = EMPLOYMENT_TYPES;
 const WORK_MODES = [["office", "Office"], ["remote", "Remote"], ["hybrid", "Hybrid"]];
@@ -92,57 +100,8 @@ export default function EmploymentStep({
   const t = useT();
   /** Marks a field's wrapper so the wizard can find it, and so it shows red while it has a message. */
   const mark = (field: string) => ({ className: "f hw-field", "data-hw-field": field, "data-hw-invalid": errors[field] ? ("true" as const) : undefined });
-  const [branches, setBranches] = useState<{ id: number; branch_name: string }[]>([]);
-  const [people, setPeople] = useState<{ id: string; full_name: string; employee_id: string }[]>([]);
-  const [weeklyPolicies, setWeeklyPolicies] = useState<{ id: string; name: string }[]>([]);
-  const [shiftPolicies, setShiftPolicies] = useState<{ id: string; name: string }[]>([]);
-  const [structures, setStructures] = useState<SalaryStructureOption[]>([]);
-
-  useEffect(() => {
-    if (employmentLookupsCache && employmentLookupsCache.expiresAt > Date.now()) {
-      const c = employmentLookupsCache.data;
-      setBranches(c.branches);
-      setPeople(c.people);
-      setWeeklyPolicies(c.weeklyPolicies);
-      setShiftPolicies(c.shiftPolicies);
-      setStructures(c.structures);
-      return;
-    }
-
-    Promise.allSettled([
-      clientApi.get<{ data: { results: typeof branches } }>(API.employees.branches, { params: { page_size: 100 } }),
-      clientApi.get<{ data: { results: typeof people } }>(API.employees.list, { params: { page_size: 200 } }),
-      clientApi.get<{ data: { results: typeof weeklyPolicies } }>(API.attendance.weeklyDayPolicies, { params: { page_size: 100 } }),
-      clientApi.get<{ data: { results: typeof shiftPolicies } }>(API.attendance.workingHoursPolicies, { params: { page_size: 100 } }),
-      clientApi.get<{ data: unknown }>(API.payroll.structures),
-    ]).then(([b, p, w, s, st]) => {
-      const resolved: EmploymentLookups = {
-        branches:       b.status === "fulfilled" ? (b.value.data.data.results ?? []) : [],
-        people:         p.status === "fulfilled" ? (p.value.data.data.results ?? []) : [],
-        weeklyPolicies: w.status === "fulfilled" ? (w.value.data.data.results ?? []) : [],
-        shiftPolicies:  s.status === "fulfilled" ? (s.value.data.data.results ?? []) : [],
-        // /payroll/structures/ answers with a plain list (same source as Salary Setup); only active structures are offered
-        structures:     st.status === "fulfilled" ? rowsOf<SalaryStructureOption>(st.value.data.data).filter(s => s.is_active !== false) : [],
-      };
-      setBranches(resolved.branches);
-      setPeople(resolved.people);
-      setWeeklyPolicies(resolved.weeklyPolicies);
-      setShiftPolicies(resolved.shiftPolicies);
-      setStructures(resolved.structures);
-
-      // Only cache when every lookup actually succeeded — caching a
-      // partial/failed result would keep serving empty dropdowns for the
-      // next 5 minutes even after a transient failure (e.g. QA #66's
-      // intermittent 503) has cleared up.
-      const allFulfilled = [b, p, w, s, st].every(x => x.status === "fulfilled");
-      if (allFulfilled) {
-        employmentLookupsCache = {
-          data: resolved,
-          expiresAt: Date.now() + EMPLOYMENT_LOOKUPS_CACHE_TTL_MS,
-        };
-      }
-    });
-  }, []);
+  const { lists, stateOf } = useLookupSet(EMPLOYMENT_LOOKUPS);
+  const { branches, people, weeklyPolicies, shiftPolicies, structures } = lists;
 
   // Pre-select the default structure until HR picks another one.
   useEffect(() => {
@@ -220,12 +179,14 @@ export default function EmploymentStep({
           <div className="f">
             <label>{t("Reporting manager")}</label>
             <SearchableSelect value={value.reporting_manager_id} onChange={v => set("reporting_manager_id", v)}
+              master={{ kind: "employee", list: stateOf("people") }}
               placeholder={t("Auto-assign")} options={people.map(p => ({ value: p.id, label: p.full_name }))} />
           </div>
         )}
         <div className="f">
           <label>{t("Dotted-line manager")}</label>
           <SearchableSelect value={value.dotted_line_manager_id} onChange={v => set("dotted_line_manager_id", v)}
+            master={{ kind: "employee", list: stateOf("people") }}
             placeholder={t("None")} options={people.map(p => ({ value: p.id, label: p.full_name }))} />
         </div>
         <div className="f">
@@ -247,7 +208,7 @@ export default function EmploymentStep({
       <div className="g3">
         <div {...mark("branch")}>
           <label>{t("Company code")} <span className="req">*</span></label>
-          <SearchableSelect value={value.branch} onChange={v => set("branch", v)}
+          <SearchableSelect value={value.branch} onChange={v => set("branch", v)} master={{ kind: "branch", list: stateOf("branches") }}
             placeholder={t("Select")} options={branches.map(b => ({ value: b.branch_name, label: b.branch_name }))} />
           <FieldError message={errors.branch} />
           <div className="hint">{t("The work location is taken from the Company Code's address.")}</div>
@@ -265,6 +226,7 @@ export default function EmploymentStep({
             <option value="">{t("Company default")}</option>
             {weeklyPolicies.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
           </select>
+          <MasterDataHint kind="weeklyOffPattern" count={weeklyPolicies.length} list={stateOf("weeklyPolicies")} />
         </div>
         <div className="f">
           <label>{t("Shift")}</label>
@@ -272,6 +234,7 @@ export default function EmploymentStep({
             <option value="">{t("Company default")}</option>
             {shiftPolicies.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
           </select>
+          <MasterDataHint kind="workingHours" count={shiftPolicies.length} list={stateOf("shiftPolicies")} />
         </div>
         <div className="f">
           <label>{t("Pay group")}</label>
@@ -298,6 +261,7 @@ export default function EmploymentStep({
         <div className="f">
           <label>{t("Salary structure")}</label>
           <SearchableSelect value={value.salary_structure} onChange={v => set("salary_structure", v)}
+            master={{ kind: "salaryStructure", list: stateOf("structures") }}
             placeholder={t("None yet")} options={structures.map(s => ({ value: s.id, label: s.name }))} />
         </div>
         <div {...mark("annual_ctc")}>

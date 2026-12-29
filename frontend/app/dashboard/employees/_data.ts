@@ -10,6 +10,7 @@ import { STATES } from "@/app/dashboard/settings/company/_data";
 import type { OnboardedFilterValue, StageFilterValue } from "@/lib/employeeLifecycle";
 import type { AccountStatus, EmployeeLifecycle, EmploymentStage, OnboardingStage } from "@/types/employeeLifecycle";
 import type { AccountAccess } from "@/types/accountAccess";
+import type { DirectoryCellValue } from "@/types/employeeDirectory";
 
 export type EmployeeStatus = "active" | "onboarding" | "inactive";
 
@@ -97,6 +98,8 @@ export interface Employee {
   photoUrl?: string | null;
   /** The signed-in user has an unpublished Edit Record draft for this employee (drafts are private to their creator). */
   hasEditDraft?: boolean;
+  /** The directory table's chosen columns, by field key: only what this person may see, ID and account numbers masked. */
+  columnValues?: Record<string, DirectoryCellValue>;
   /** all the long-tail profile fields, keyed by FieldDef.key */
   details: DetailValues;
   /** repeatable sections, keyed by TableSection.id */
@@ -566,6 +569,8 @@ export interface ApiEmployee extends EmployeeLifecycle {
   needs_onboarding_data?: boolean;
   /** Hire/approval complete, but the person has not yet set their password. */
   awaiting_activation?: boolean;
+  /** The directory list only: the chosen columns. */
+  values?: Record<string, DirectoryCellValue>;
 }
 
 export function apiToEmployee(u: ApiEmployee): Employee {
@@ -605,6 +610,7 @@ export function apiToEmployee(u: ApiEmployee): Employee {
     orgUnitParentName: u.org_unit_parent_name ?? null,
     photoUrl: u.profile_photo_url ?? null,
     hasEditDraft: u.has_edit_draft === true,
+    columnValues: u.values,
     details: {
       code:          u.employee_id,
       firstName:     u.first_name,

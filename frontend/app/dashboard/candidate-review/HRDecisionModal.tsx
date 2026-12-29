@@ -1,9 +1,11 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { API } from "@/lib/api/endpoints";
 import { CompanyInfo, renderTemplateVars } from "@/lib/emailPreview";
 import { useEmailShellPreview } from "@/hooks/useEmailShellPreview";
+import { useMasterDataRefresh } from "@/hooks/useMasterDataRefresh";
+import AddMasterLink from "@/components/masterData/AddMasterLink";
 import { Candidate, EmailTemplate, RECRUITMENT_API } from "../interview-list/_data";
 import clientApi from "@/lib/clientApi";
 import Modal from "@/components/Modal";
@@ -32,8 +34,8 @@ export function HRDecisionModal({ candidate, decision, onClose, onDone }: Props)
   const [serverContext,    setServerContext]    = useState<Record<string, string>>({});
 
   // Load templates + company info for both approve and reject
-  useEffect(() => {
-    setLoadingTemplates(true);
+  const loadTemplates = useCallback(() => {
+    setApiError("");
     Promise.all([
       RECRUITMENT_API.emailTemplates(),
       clientApi.get<{ data: CompanyInfo }>(API.settings.company),
@@ -58,12 +60,15 @@ export function HRDecisionModal({ candidate, decision, onClose, onDone }: Props)
           : (all.find(t => t.name === "onboarding_rejected")   ??
              all.find(t => t.name === "revision_request")      ??
              all[0] ?? null);
-        setSelectedTemplate(preferred);
+        // Loading again after a template was added in another tab keeps the one already chosen.
+        setSelectedTemplate(chosen => all.find(template => template.name === chosen?.name) ?? preferred);
         setCompany(coRes.data?.data ?? null);
       })
       .catch(() => setApiError(tr("Could not load email templates.")))
       .finally(() => setLoadingTemplates(false));
   }, [isApprove]);
+  useEffect(() => { loadTemplates(); }, [loadTemplates]);
+  useMasterDataRefresh("emailTemplate", loadTemplates);
 
   // Resolve every real variable the backend knows for this candidate — the
   // source of truth, so any template variable matching a real field
@@ -217,6 +222,7 @@ export function HRDecisionModal({ candidate, decision, onClose, onDone }: Props)
                 ))}
               </select>
             )}
+            {!loadingTemplates && !apiError && templateGroups.length === 0 && <AddMasterLink kind="emailTemplate" />}
           </div>
 
           {/* Manual inputs for non-auto variables */}

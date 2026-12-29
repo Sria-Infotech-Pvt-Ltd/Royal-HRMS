@@ -13,6 +13,7 @@ import { useAnnouncementForm } from "@/hooks/useAnnouncementForm"
 import AnnouncementFormModal from "./AnnouncementFormModal"
 
 const onSaved = vi.fn()
+const EMPTY_LIST = { refetch: vi.fn() }
 
 function Harness({ edit }: { edit?: Announcement }) {
   const controller = useAnnouncementForm({ isOrgWide: true, myBranchId: null, onSaved })
@@ -24,7 +25,7 @@ function Harness({ edit }: { edit?: Announcement }) {
     if (edit) openEdit(edit)
     else openCreate()
   }, [edit, openCreate, openEdit])
-  return <AnnouncementFormModal controller={controller} orgUnits={[]} branches={[]} isOrgWide canEmail />
+  return <AnnouncementFormModal controller={controller} orgUnits={[]} branches={[]} orgUnitList={EMPTY_LIST} branchList={EMPTY_LIST} isOrgWide canEmail />
 }
 
 function fillRequired() {

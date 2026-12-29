@@ -28,7 +28,7 @@ export default function AssignPunchModal({ punch, onClose, onAssigned }: Props) 
   const hrListUrl = punch.branch && punch.branch !== "—"
     ? `${API.employees.hrList}?branch=${encodeURIComponent(punch.branch)}`
     : null;
-  const { data: hrUsers } = useFetch<HrUser[]>(hrListUrl);
+  const hrUserList = useFetch<HrUser[]>(hrListUrl);
   const [assignedTo, setAssignedTo] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [error, setError]           = useState<string | null>(null);
@@ -84,7 +84,8 @@ export default function AssignPunchModal({ punch, onClose, onAssigned }: Props) 
               value={assignedTo}
               onChange={setAssignedTo}
               placeholder={t("Select HR user…")}
-              options={(hrUsers ?? []).map(u => ({ value: u.id, label: `${u.full_name} (${u.employee_id})` }))}
+              options={(hrUserList.data ?? []).map(u => ({ value: u.id, label: `${u.full_name} (${u.employee_id})` }))}
+              master={hrListUrl ? { kind: "employee", list: hrUserList } : undefined}
             />
           </div>
     </Modal>

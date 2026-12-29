@@ -5,6 +5,7 @@ import type { JobTemplate, OrgUnit, Placement, Position } from "@/types/orgStruc
 import type { BranchOption, Selected } from "./OrgStructureClient";
 import ToggleSwitch from "@/components/ToggleSwitch";
 import SearchableSelect from "@/components/SearchableSelect";
+import type { MasterListState, MasterSource } from "@/components/masterData/MasterDataHint";
 import { confirmDialog } from "@/components/DialogProvider";
 import { useT } from "@/hooks/useI18n";
 import HolderAvatar from "./HolderAvatar";
@@ -15,6 +16,9 @@ interface Props {
   positions: Position[];
   jobs: JobTemplate[];
   branches: BranchOption[];
+  /** How the two lists above are doing, and where a missing one is added. */
+  jobTemplateSource: MasterSource;
+  branchList: MasterListState;
   canEdit: boolean;
   placementHistory: Placement[];
   placementHistoryLoading: boolean;
@@ -36,8 +40,6 @@ interface Props {
   onUnitField: (unitId: string, field: string, value: string | boolean | null) => void;
   onPositionField: (positionId: string, field: string, value: string | boolean | null) => void;
   onToggleChief: (position: Position) => void;
-  /** Opens "Move employees" with this unit as "Move from"; absent when the viewer cannot edit employees. */
-  onMoveEmployees?: (unitId: string) => void;
 }
 
 const STATUS_BADGE: Record<Placement["status"], { label: string; color: string; bg: string }> = {
@@ -112,19 +114,17 @@ function PositionRow({ p, onSelect, onAssign }: { p: Position; onSelect: () => v
       ) : (
         <span style={{ fontSize: 12, color: "var(--warn)", fontStyle: "italic" }}>{t("Vacant")}</span>
       )}
-      <button
-        className="btn btn-ghost btn-sm"
-        onClick={e => { e.stopPropagation(); onAssign(); }}
-      >
-        {p.holder_name ? t("Reassign") : t("Assign")}
-      </button>
+      {/* A held seat changes hands only through an approved position change request. */}
+      {!p.holder_name && (
+        <button className="btn btn-ghost btn-sm" onClick={e => { e.stopPropagation(); onAssign(); }}>{t("Assign")}</button>
+      )}
     </div>
   );
 }
 
 export default function OrgDetail({
-  selected, units, positions, jobs, branches, canEdit, placementHistory, placementHistoryLoading, onSelect,
-  onAddSubUnit, onDeleteUnit, onDeactivateUnit, onReactivateUnit, onAddPosition, onAssign, onVacate, onDeactivate, canManagePermissions, onPermissions, onReactivate, canDelete, onDelete, onCancelScheduled, onUnitField, onPositionField, onToggleChief, onMoveEmployees,
+  selected, units, positions, jobs, branches, jobTemplateSource, branchList, canEdit, placementHistory, placementHistoryLoading, onSelect,
+  onAddSubUnit, onDeleteUnit, onDeactivateUnit, onReactivateUnit, onAddPosition, onAssign, onVacate, onDeactivate, canManagePermissions, onPermissions, onReactivate, canDelete, onDelete, onCancelScheduled, onUnitField, onPositionField, onToggleChief,
 }: Props) {
   const t = useT();
   if (!selected) {
@@ -252,11 +252,6 @@ export default function OrgDetail({
         <SectionTitle>
           {t("Positions in this unit")}
           {canEdit && <button className="linkbtn" onClick={() => onAddPosition(unit.id)} style={{ background: "var(--primary-c, color-mix(in srgb, var(--brand) 10%, transparent))", color: "var(--primary)", border: "1px solid color-mix(in srgb, var(--brand) 20%, transparent)", borderRadius: 7, padding: "5px 10px", fontSize: 11.5, fontWeight: 600, cursor: "pointer", whiteSpace: "nowrap" }}><i className="ti ti-plus" style={{ fontSize: 11 }} /> {t("Add position")}</button>}
-          {onMoveEmployees && poss.some(position => position.holder) && (
-            <button className="linkbtn" onClick={() => onMoveEmployees(unit.id)} style={{ background: "transparent", color: "var(--primary)", border: "1px solid color-mix(in srgb, var(--brand) 20%, transparent)", borderRadius: 7, padding: "5px 10px", fontSize: 11.5, fontWeight: 600, cursor: "pointer", whiteSpace: "nowrap", marginLeft: 6 }}>
-              <i className="ti ti-arrows-exchange" style={{ fontSize: 11 }} /> {t("Move employees")}
-            </button>
-          )}
         </SectionTitle>
         {poss.length === 0 && <div style={{ fontSize: 12.5, color: "var(--on-variant)", padding: "6px 0" }}>{t("No positions yet in this unit.")}</div>}
         {poss.map(p => <PositionRow key={p.id} p={p} onSelect={() => onSelect({ type: "position", id: p.id })} onAssign={() => onAssign(p.id)} />)}
@@ -272,6 +267,8 @@ export default function OrgDetail({
   if (selected.type === "position") {
     const p = positions.find(x => x.id === selected.id);
     if (!p) return null;
+    // Changing these on a taken seat would change somebody's position without an approved request; the server refuses it too.
+    const isFilled = Boolean(p.holder || p.scheduled);
 
     return (
       <div key={p.id}>
@@ -294,7 +291,7 @@ export default function OrgDetail({
             )}
             {canEdit && (
               p.is_active ? (
-                <button className="btn btn-ghost btn-sm" onClick={() => onDeactivate(p.id)}>
+                <button className="btn btn-ghost btn-sm" disabled={isFilled} title={isFilled ? t("This position is filled: its title, org unit and job template are locked, and it cannot be deactivated.") : undefined} onClick={() => onDeactivate(p.id)}>
                   <i className="ti ti-eye-off" /> {t("Deactivate")}
                 </button>
               ) : (
@@ -327,10 +324,7 @@ export default function OrgDetail({
             role={p.holder_since ? t("Current holder · since {date}", { date: p.holder_since }) : t("Current holder")}
             name={p.holder_name} vacant={false}
             action={canEdit && (
-              <div style={{ display: "flex", gap: 8 }}>
-                <button className="btn btn-ghost btn-sm" onClick={() => onAssign(p.id)}>{t("Reassign")}</button>
-                <button className="btn btn-ghost btn-sm" onClick={() => onVacate(p.id)}>{t("Vacate")}</button>
-              </div>
+              <button className="btn btn-ghost btn-sm" onClick={() => onVacate(p.id)}>{t("Vacate")}</button>
             )}
           />
         ) : (
@@ -365,10 +359,17 @@ export default function OrgDetail({
         </div>
 
         <SectionTitle>{t("Details")}</SectionTitle>
+        {canEdit && isFilled && (
+          <div style={{ marginBottom: 12, fontSize: 12, color: "var(--on-variant)" }}>
+            <i className="ti ti-lock" style={{ marginRight: 6 }} aria-hidden="true" />
+            {t("This position is filled: its title, org unit and job template are locked, and it cannot be deactivated.")}{" "}
+            {t("A new position or department goes through Change position on the employee's record, with HR approval.")}
+          </div>
+        )}
         <div className="form-row cols-2">
           <div className="field-group">
             <label className="field-label">{t("Position title")}</label>
-            <input className="field-input" defaultValue={p.title} disabled={!canEdit} onBlur={e => e.target.value !== p.title && onPositionField(p.id, "title", e.target.value)} />
+            <input className="field-input" defaultValue={p.title} disabled={!canEdit || isFilled} onBlur={e => e.target.value !== p.title && onPositionField(p.id, "title", e.target.value)} />
           </div>
           <div className="field-group">
             <label className="field-label">{t("Grade / band")}</label>
@@ -377,7 +378,7 @@ export default function OrgDetail({
           <div className="field-group">
             <label className="field-label">{t("Org unit")}</label>
             <SearchableSelect
-              value={p.org_unit} disabled={!canEdit}
+              value={p.org_unit} disabled={!canEdit || isFilled}
               onChange={v => onPositionField(p.id, "org_unit", v)}
               options={units.map(u => ({ value: u.id, label: u.name }))}
               inputClassName="field-input"
@@ -386,11 +387,11 @@ export default function OrgDetail({
           <div className="field-group">
             <label className="field-label">{t("Job template")}</label>
             <SearchableSelect
-              value={p.job_template ?? ""} disabled={!canEdit}
+              value={p.job_template ?? ""} disabled={!canEdit || isFilled}
               onChange={v => onPositionField(p.id, "job_template", v || null)}
               placeholder={t("None")}
               options={jobs.map(j => ({ value: j.id, label: `${j.name}${j.band ? ` · ${j.band}` : ""}` }))}
-              inputClassName="field-input"
+              inputClassName="field-input" master={canEdit && !isFilled ? jobTemplateSource : undefined}
             />
           </div>
           <div className="field-group">
@@ -400,7 +401,7 @@ export default function OrgDetail({
               onChange={v => onPositionField(p.id, "branch", v || null)}
               placeholder={t("Company-wide")}
               options={branches.map(b => ({ value: String(b.id), label: b.branch_name }))}
-              inputClassName="field-input"
+              inputClassName="field-input" master={canEdit ? { kind: "branch", list: branchList } : undefined}
             />
           </div>
         </div>

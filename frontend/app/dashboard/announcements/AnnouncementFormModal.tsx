@@ -5,6 +5,7 @@
 
 import RefModal from "@/components/employees/RefModal";
 import { useT } from "@/hooks/useI18n";
+import type { MasterListState } from "@/components/masterData/MasterDataHint";
 import type { AnnouncementFormController } from "@/hooks/useAnnouncementForm";
 import type { Branch } from "@/types/announcement";
 import type { OrgUnit } from "@/types/orgStructure";
@@ -14,13 +15,15 @@ interface Props {
   controller: AnnouncementFormController;
   orgUnits:   OrgUnit[];
   branches:   Branch[];
+  orgUnitList: MasterListState;
+  branchList:  MasterListState;
   isOrgWide:  boolean;
   canEmail:   boolean;
 }
 
 const SPINNER = <i className="ti ti-loader-2" style={{ animation: "spin 1s linear infinite" }} aria-hidden="true" />;
 
-export default function AnnouncementFormModal({ controller, orgUnits, branches, isOrgWide, canEmail }: Props) {
+export default function AnnouncementFormModal({ controller, orgUnits, branches, orgUnitList, branchList, isOrgWide, canEmail }: Props) {
   const t = useT();
   const { submitting, hasPublished, willSchedule, editTarget } = controller;
   const isBusy = submitting !== null;
@@ -61,7 +64,7 @@ export default function AnnouncementFormModal({ controller, orgUnits, branches, 
       note={willSchedule ? <span><i className="ti ti-calendar-time" aria-hidden="true" /> {t("Will be published automatically at the chosen time.")}</span> : null}
       actions={actions}
     >
-      <AnnouncementFormFields controller={controller} orgUnits={orgUnits} branches={branches} isOrgWide={isOrgWide} canEmail={canEmail} />
+      <AnnouncementFormFields controller={controller} orgUnits={orgUnits} branches={branches} orgUnitList={orgUnitList} branchList={branchList} isOrgWide={isOrgWide} canEmail={canEmail} />
     </RefModal>
   );
 }

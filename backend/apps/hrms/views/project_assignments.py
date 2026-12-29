@@ -43,7 +43,9 @@ class ProjectAssignmentsWebhookView(APIView):
         payload = serializer.validated_data
 
         if payload['event'] != WEBHOOK_EVENT_PROJECTS_CHANGED:
-            return success('Event ignored.')
+            # Answered with 200 (the sender retries anything else), but said plainly: nothing was stored.
+            logger.warning('Ignored an unknown event %r sent by %s.', payload['event'][:60], client_name)
+            return success(f'Event ignored. Only "{WEBHOOK_EVENT_PROJECTS_CHANGED}" is handled.')
 
         employee_code = payload['employee_id']
         result = sync_employee_snapshot(employee_code, payload['rows'], source=SOURCE_WEBHOOK, triggered_by=client_name)
@@ -53,10 +55,10 @@ class ProjectAssignmentsWebhookView(APIView):
             action='external_project_assignments_push',
             module='external_api',
             changes={'client': client_name, 'employee_id': employee_code, 'saved': result['saved'],
-                     'changed': result['changed'], 'removed': result['removed']},
+                     'tasks': result['tasks'], 'tasks_skipped': result['tasks_skipped'], 'changed': result['changed'], 'removed': result['removed']},
             ip_address=get_client_ip(request),
         )
         return success('Project assignments updated.', {
-            'employee_id': employee_code, 'saved': result['saved'], 'changed': result['changed'],
-            'removed': result['removed'], 'is_matched': result['is_matched'],
+            'employee_id': employee_code, 'saved': result['saved'], 'tasks': result['tasks'], 'tasks_skipped': result['tasks_skipped'],
+            'changed': result['changed'], 'removed': result['removed'], 'is_matched': result['is_matched'],
         })

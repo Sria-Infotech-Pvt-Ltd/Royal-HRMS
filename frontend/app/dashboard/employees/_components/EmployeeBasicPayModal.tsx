@@ -11,6 +11,7 @@ import { usePermission } from "@/hooks/usePermission";
 import { PAY_REASONS, useBasicPayEditor } from "@/hooks/useBasicPayEditor";
 import { formatDateSlash } from "@/lib/formatDate";
 import { fullName, type Employee } from "../_data";
+import MasterDataHint from "@/components/masterData/MasterDataHint";
 import SalaryHistoryList from "@/components/payroll/SalaryHistoryList";
 import PayBreakupTables from "./PayBreakupTables";
 import DateInput from "@/components/shared/DateInput";
@@ -108,6 +109,7 @@ export default function EmployeeBasicPayModal({ employee, onClose }: { employee:
               </option>
             ))}
           </select>
+          <MasterDataHint kind="salaryStructure" count={editor.structures.length} list={editor.structureList} />
         </div>
       </div>
       <div className="g3">

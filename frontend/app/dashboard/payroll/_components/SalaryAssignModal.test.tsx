@@ -44,7 +44,7 @@ afterEach(() => cleanup());
 
 function open() {
   const onSave = vi.fn<(changes: SalaryEditChanges) => Promise<void>>().mockResolvedValue(undefined);
-  render(<SalaryAssignModal employee={EMPLOYEE} structures={[]} canChangePayrollStatus onClose={() => undefined} onSave={onSave} />);
+  render(<SalaryAssignModal employee={EMPLOYEE} structures={[]} structureList={{ refetch: vi.fn() }} canChangePayrollStatus onClose={() => undefined} onSave={onSave} />);
   const dateFields = screen.getAllByPlaceholderText("DD/MM/YYYY") as HTMLInputElement[];
   return { onSave, dateFields, effective: dateFields[0] };
 }

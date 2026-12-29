@@ -29,12 +29,30 @@ UPDATED_FIELD_LABELS = {
     'work_mode': 'work mode',
 }
 
+POSITION_CHANGE_EVENTS = {
+    'position_change_submitted': 'requested a position change',
+    'position_change_approved': 'approved a position change',
+    'position_change_rejected': 'rejected a position change',
+    'position_change_cancelled': 'cancelled a position change',
+    'position_change_applied': 'put a position change into effect',
+    'position_change_not_applied': 'could not put a position change into effect',
+    'position_change_admin_override': 'raised a position change as an administrator',
+    'position_change_settings_updated': 'updated the position change settings',
+    'position_change_approver_added': 'named a position change approver',
+    'position_change_approver_removed': 'removed a position change approver',
+}
+
 # Keys of AuditLog.changes for employee_updated that describe the employee or the edit, not a changed field.
 _CONTEXT_KEYS = {'employee_id', 'reason'}
 
 
 def _humanise(key: str) -> str:
     return key.replace('_', ' ')
+
+
+def person_change(before, after) -> dict:
+    """{'from', 'to'} of a field that names a person (reporting manager, approver), by employee ID; blank for nobody."""
+    return {'from': (before.employee_id or '') if before else '', 'to': (after.employee_id or '') if after else ''}
 
 
 def describe_audit_event(actor_name: str, action: str, changes: dict | None) -> str:
@@ -51,6 +69,9 @@ def describe_audit_event(actor_name: str, action: str, changes: dict | None) -> 
     if action in ('document_uploaded', 'document_replaced'):
         verb = 'replaced' if action == 'document_replaced' else 'uploaded'
         return f'{actor_name} {verb} {_humanise(changes.get("document_type", "a document"))}'
+    if action in POSITION_CHANGE_EVENTS:
+        number = changes.get('request_number')
+        return f'{actor_name} {POSITION_CHANGE_EVENTS[action]}' + (f' ({number})' if number else '')
     if action == 'profile_viewed_self':
         return f'{actor_name} viewed their own record'
     return ''

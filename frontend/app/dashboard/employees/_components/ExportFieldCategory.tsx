@@ -1,14 +1,14 @@
 "use client";
 
-// One category of the Excel export dialog: a heading that switches the whole category, then its fields as checkboxes.
+// One category of fields in the Excel export dialog and the column chooser: a heading that switches the whole category, then its fields as checkboxes.
 
 import TriStateCheckbox from "@/components/TriStateCheckbox";
 import { useT } from "@/hooks/useI18n";
 import { checkState } from "@/lib/employeeExportSelection";
-import type { EmployeeExportCategory } from "@/types/employeeExport";
+import type { FieldChoiceCategory } from "@/types/employeeExport";
 
 interface Props {
-  category: EmployeeExportCategory;
+  category: FieldChoiceCategory;
   selected: ReadonlySet<string>;
   isDisabled: boolean;
   onToggle: (keys: string[], isOn: boolean) => void;

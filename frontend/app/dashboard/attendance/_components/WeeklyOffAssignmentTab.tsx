@@ -4,6 +4,7 @@ import "./attendanceTable.css";
 import { useState } from "react";
 import { useT } from "@/hooks/useI18n";
 import { useFetch } from "@/hooks/useFetch";
+import MasterDataHint from "@/components/masterData/MasterDataHint";
 import { useCurrentUser } from "@/hooks/useCurrentUser";
 import { usePermission } from "@/hooks/usePermission";
 import { useDepartmentOptions } from "@/hooks/useDepartmentOptions";
@@ -97,8 +98,8 @@ export default function WeeklyOffAssignmentTab() {
   const branches    = Array.isArray(branchData) ? branchData : (branchData?.results ?? []);
   const departments = useDepartmentOptions(unrestricted, effectiveBranch);
 
-  const { data: patternData } = useFetch<PatternPage>(`${API.attendance.weeklyDayPolicies}?page_size=50&is_active=true`);
-  const patterns = patternData?.results ?? [];
+  const patternList = useFetch<PatternPage>(`${API.attendance.weeklyDayPolicies}?page_size=50&is_active=true`);
+  const patterns = patternList.data?.results ?? [];
 
   const listUrl = user
     ? `${API.attendance.weeklyOffAssignments}${toQuery({ branch, department, pattern, status, page, page_size: 20 })}`
@@ -245,6 +246,7 @@ export default function WeeklyOffAssignmentTab() {
               <option value="">{t("Select pattern…")}</option>
               {patterns.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
             </select>
+            <MasterDataHint kind="weeklyOffPattern" count={patterns.length} list={patternList} />
           </div>
           <div className="field-group">
             <label className="field-label">{t("Effective From")}</label>
@@ -306,6 +308,7 @@ export default function WeeklyOffAssignmentTab() {
               <option value="">{t("Select pattern…")}</option>
               {patterns.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
             </select>
+            <MasterDataHint kind="weeklyOffPattern" count={patterns.length} list={patternList} />
           </div>
           <div className="field-group">
             <label className="field-label">{t("Effective From")}</label>

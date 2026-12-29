@@ -2,6 +2,7 @@
 
 // Location section of the Company Code form: state, city (or a new city), and the state's GST registration.
 
+import AddMasterLink from "@/components/masterData/AddMasterLink";
 import { useT } from "@/hooks/useI18n";
 import type { GSTRegistration } from "@/types/company";
 import { OTHER_CITY, type BranchForm, type CityObj, type StateObj } from "./_data";
@@ -82,7 +83,7 @@ export default function BranchLocationSection({ form, onChange, clearErrors, err
           <i className="ti ti-alert-triangle" />
           <div>
             {t("There is no GST registration for")} <strong>{gst.stateName}</strong> {t("yet. This office will need one.")}{" "}
-            <a href="/dashboard/settings/company" target="_blank" rel="noopener noreferrer" style={{ fontWeight: 600 }}>{t("Add one in Company Profile")}</a>
+            <AddMasterLink kind="gstRegistration" />
           </div>
         </div>
       )}

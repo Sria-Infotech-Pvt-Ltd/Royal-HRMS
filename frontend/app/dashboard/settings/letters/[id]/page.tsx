@@ -40,7 +40,8 @@ export default function LetterEditorPage() {
     <div className="builder-page" style={{ padding: 16 }}>
       <style>{`.letter-grid{display:grid;grid-template-columns:minmax(260px,300px) minmax(0,1fr) minmax(260px,320px);gap:14px;align-items:start}@media(max-width:1100px){.letter-grid{grid-template-columns:minmax(240px,300px) minmax(0,1fr)}.letter-grid>aside{grid-column:1 / -1;max-height:none!important}}@media(max-width:720px){.letter-grid{grid-template-columns:minmax(0,1fr)}.builder-page{padding:10px!important}.letter-grid input,.letter-grid select,.letter-grid textarea,.builder-page .builder-bar input,.builder-page .builder-bar select{font-size:16px}.builder-page .btn{min-height:40px}.builder-page .builder-bar>*{max-width:100%}.builder-page .builder-name{flex:1 1 100%!important;max-width:none!important}}`}</style>
       <LetterToolbar name={editor.name} isDirty={editor.isDirty} isBusy={editor.isBusy} isActive={editor.isActive} pageDesignId={editor.pageDesignId}
-        designs={designs.data ?? []} onBack={() => router.push(isCertificate ? "/dashboard/settings/certificates" : "/dashboard/settings/letters")} onName={editor.setName}
+        designs={designs.data ?? []} designSource={{ kind: isCertificate ? "certificateDesign" : "pageDesign", list: designs }}
+        onBack={() => router.push(isCertificate ? "/dashboard/settings/certificates" : "/dashboard/settings/letters")} onName={editor.setName}
         onActive={editor.setActive} onDesign={editor.setPageDesignId} onSave={save} onHistory={() => setHistoryOpen(true)} />
       <div className="letter-grid">
         <LetterBlockList blocks={editor.data.blocks} selectedId={editor.selectedId} onSelect={editor.setSelectedId} onAdd={type => editor.addBlock(type)}

@@ -4,6 +4,7 @@
 // appraisals. Nothing reaches employees until the cycle is launched.
 
 import Modal from "@/components/Modal";
+import type { MasterListState } from "@/components/masterData/MasterDataHint";
 import { useCreateCycle } from "@/hooks/useCreateCycle";
 import { useT } from "@/hooks/useI18n";
 import { isCycleFormReady } from "@/lib/appraisalCycleForm";
@@ -13,12 +14,13 @@ import CycleFormFields from "./CycleFormFields";
 
 interface Props {
   branches: { id: number; branch_name: string }[];
+  branchList: MasterListState;
   departmentSuggestions: string[];
   onClose: () => void;
   onCreated: (cycle: ApiCycle) => void;
 }
 
-export default function CreateCycleModal({ branches, departmentSuggestions, onClose, onCreated }: Props) {
+export default function CreateCycleModal({ branches, branchList, departmentSuggestions, onClose, onCreated }: Props) {
   const t = useT();
   const cycle = useCreateCycle();
   const create = async () => {
@@ -40,8 +42,8 @@ export default function CreateCycleModal({ branches, departmentSuggestions, onCl
       }
     >
       {cycle.error && <div className="alert alert-error mb-16" role="alert">{cycle.error}</div>}
-      <CycleFormFields form={cycle.form} templates={cycle.templates} onChange={cycle.update} />
-      <CycleEligibilityFields form={cycle.form} branches={branches} departmentSuggestions={departmentSuggestions} onChange={cycle.update} />
+      <CycleFormFields form={cycle.form} templates={cycle.templates} templateList={cycle.templateList} onChange={cycle.update} />
+      <CycleEligibilityFields form={cycle.form} branches={branches} branchList={branchList} departmentSuggestions={departmentSuggestions} onChange={cycle.update} />
     </Modal>
   );
 }

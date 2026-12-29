@@ -5,7 +5,7 @@ import { tr } from "@/lib/i18n/tr";
 // the orchestrator all agree on the same shapes).
 
 export type ActionType =
-  | "promotion" | "org_assignment" | "pay_change" | "confirmation" | "separation";
+  | "org_assignment" | "pay_change" | "confirmation" | "separation";
 
 export interface ReasonOption {
   value: string;
@@ -45,16 +45,8 @@ export interface FieldDiffRow {
 
 // ── Reason option lists — new categorisation choices added for this modal,
 // not previously defined anywhere in the codebase (mirrored 1:1 against the
-// backend's PromotionRecord.REASON_CHOICES / accounts.views.CONFIRMATION_REASON_CHOICES
+// backend's accounts.views.CONFIRMATION_REASON_CHOICES
 // so the value sent always matches what the API accepts). ──
-export const PROMOTION_REASONS: ReasonOption[] = [
-  { value: "performance_based", label: "Performance based" },
-  { value: "role_change",       label: "Role change" },
-  { value: "market_correction", label: "Market correction" },
-  { value: "restructuring",     label: "Restructuring" },
-  { value: "other",             label: "Other" },
-];
-
 export const ORG_ASSIGNMENT_REASONS: ReasonOption[] = [
   { value: "team_restructuring", label: "Team restructuring" },
   { value: "manager_change",     label: "Manager change" },
@@ -79,7 +71,6 @@ export const CONFIRMATION_REASONS: ReasonOption[] = [
 ];
 
 export const ACTION_LABELS: Record<ActionType, string> = {
-  promotion:       "Promotion",
   org_assignment:  "Org assignment",
   pay_change:      "Pay change",
   confirmation:    "Confirmation",
@@ -88,7 +79,7 @@ export const ACTION_LABELS: Record<ActionType, string> = {
 
 // Real approval gate each action already requires today, mirrored from the
 // permission/workflow this codebase actually enforces server-side (see each
-// action's endpoint): Promotion/Org assignment/Confirmation are gated by a
+// action's endpoint): Org assignment/Confirmation are gated by a
 // single permission check with no queued approval step; Pay change likewise;
 // Separation alone has a genuine multi-stage SeparationApprovalStage chain.
 export function approvalRouteFor(
@@ -100,7 +91,6 @@ export function approvalRouteFor(
   // step is satisfied by raising it.
   if (requiresApproval) {
     switch (action) {
-      case "promotion":      return tr("Reporting manager (raises) → HR Business Partner, then Payroll Admin if a new CTC is included.");
       case "org_assignment": return tr("Reporting manager (raises) → HR Business Partner.");
       case "pay_change":     return tr("HR Business Partner → Payroll Admin.");
       case "confirmation":   return tr("Reporting manager (raises) → HR Business Partner.");
@@ -108,8 +98,6 @@ export function approvalRouteFor(
     }
   }
   switch (action) {
-    case "promotion":
-      return tr("Requires employees.edit — applied directly by whoever has that permission (typically the reporting manager or HR); no queued approval step exists for this action yet.");
     case "org_assignment":
       return reportingManagerName
         ? tr("Requires employees.edit — currently held by {name} or HR; no queued approval step exists for this action yet.", { name: reportingManagerName })
@@ -130,8 +118,6 @@ export function approvalRouteFor(
 
 export function reversibilityNote(action: ActionType): { text: string; tone: "purple" | "amber" } {
   switch (action) {
-    case "promotion":
-      return { tone: "purple", text: tr("Reversible. A correction action delimits this record and restores the previous position; the history keeps both.") };
     case "org_assignment":
       return { tone: "purple", text: tr("Reversible. Record a further org assignment to move the employee back.") };
     case "pay_change":

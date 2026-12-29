@@ -10,9 +10,6 @@ import type {
 import type { PerformActionValues } from "@/hooks/usePerformActionForm";
 
 export interface PerformActionOptionLists {
-  positionOptions: FieldOption[];
-  moveUnitOptions: FieldOption[];
-  movePositionOptions: FieldOption[];
   managerOptions: FieldOption[];
 }
 
@@ -30,8 +27,7 @@ const rupees = (amount: string) => `₹${Number(amount).toLocaleString("en-IN")}
 /** The fields the chosen action may change; the "not changed" list leaves these out. */
 export function changedFieldKeys(values: PerformActionValues): string[] {
   switch (values.actionType) {
-    case "promotion": return ["position"];
-    case "org_assignment": return ["reporting_manager", "work_location", ...(values.moveUnitId ? ["org_unit", "position"] : [])];
+    case "org_assignment": return ["reporting_manager", "work_location"];
     case "pay_change": return ["annual_ctc"];
     case "confirmation": return ["employment_status"];
     case "separation": return ["employment_status", "last_working_day"];
@@ -41,25 +37,16 @@ export function changedFieldKeys(values: PerformActionValues): string[] {
 
 function orgAssignmentRows(values: PerformActionValues, options: PerformActionOptionLists, context: PerformActionContext): FieldDiffRow[] {
   const { employee, detail, currentManagerName } = context;
-  const rows: FieldDiffRow[] = [];
-  if (values.moveUnitId) {
-    rows.push({ key: "org_unit", label: tr("Org unit"), before: employee.orgUnitName || employee.department || "—", after: labelOf(options.moveUnitOptions, values.moveUnitId) });
-    rows.push({ key: "position", label: tr("Position"), before: employee.designation || "—", after: labelOf(options.movePositionOptions, values.positionId) });
-  }
-  rows.push({ key: "reporting_manager", label: tr("Reporting manager"), before: reportingManagerDisplay(currentManagerName, employee.noManagerByDesign), after: labelOf(options.managerOptions, values.managerId) });
-  rows.push({ key: "work_location", label: tr("Work location"), before: detail?.work_location || "—", after: values.workLocation || null });
-  return rows;
+  return [
+    { key: "reporting_manager", label: tr("Reporting manager"), before: reportingManagerDisplay(currentManagerName, employee.noManagerByDesign), after: labelOf(options.managerOptions, values.managerId) },
+    { key: "work_location", label: tr("Work location"), before: detail?.work_location || "—", after: values.workLocation || null },
+  ];
 }
 
 /** BEFORE → AFTER rows for the chosen action; `after` is null while the field is still unchosen. */
 export function buildDiffRows(values: PerformActionValues, options: PerformActionOptionLists, context: PerformActionContext): FieldDiffRow[] {
   const { annualCtc, effectiveFrom, lastWorkingDay } = values;
   switch (values.actionType) {
-    case "promotion": {
-      const rows: FieldDiffRow[] = [{ key: "position", label: tr("Position"), before: context.employee.designation || "—", after: labelOf(options.positionOptions, values.positionId) }];
-      if (annualCtc) rows.push({ key: "annual_ctc", label: tr("Annual CTC"), before: "—", after: rupees(annualCtc) });
-      return rows;
-    }
     case "org_assignment": return orgAssignmentRows(values, options, context);
     case "pay_change": return [{ key: "annual_ctc", label: tr("Annual CTC"), before: "—", after: annualCtc ? rupees(annualCtc) : null }];
     case "confirmation": return [{ key: "employment_status", label: tr("Employee status"), before: tr(context.currentStatusLabel), after: tr("Confirmed") }];
@@ -88,6 +75,6 @@ export function buildNotChangedRows(values: PerformActionValues, context: Perfor
     { key: "record_range", label: tr("Current record"), value: currentRecord ? `${formatRecordDate(currentRecord.effective_from)} → ${formatRecordDate(currentRecord.effective_to)}` : "—" },
   ];
   return rows
-    .filter(row => row.key === "record_range" || (row.key === "position" && values.actionType !== "org_assignment") || !changed.includes(row.key))
+    .filter(row => row.key === "record_range" || !changed.includes(row.key))
     .map(row => ({ label: row.label, value: row.value }));
 }

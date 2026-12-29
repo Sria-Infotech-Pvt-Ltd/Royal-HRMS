@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { useT } from "@/hooks/useI18n";
 import { useFetch } from "@/hooks/useFetch";
+import MasterDataHint from "@/components/masterData/MasterDataHint";
 import { API } from "@/lib/api/endpoints";
 import type { BranchPayrollConfig, SalaryStructureListItem } from "@/types/payroll";
 import CompanyCodePfCard from "./CompanyCodePfCard";
@@ -23,12 +24,12 @@ function isCustom(config: BranchPayrollConfig | undefined): boolean {
 export default function BranchConfigTab() {
   const t = useT();
   const { data: configs, loading: configLoading, refetch } = useFetch<BranchPayrollConfig[]>(API.payroll.branchConfig);
-  const { data: structures } = useFetch<SalaryStructureListItem[]>(API.payroll.structures);
-  const { data: branchPage, loading: branchLoading } = useFetch<PagedResponse<BranchOption>>(API.branches.list);
+  const structureList = useFetch<SalaryStructureListItem[]>(API.payroll.structures);
+  const branchList = useFetch<PagedResponse<BranchOption>>(API.branches.list);
   const [selectedBranchId, setSelectedBranchId] = useState<string | null>(null);
 
-  const branches = branchPage?.results ?? [];
-  const loading = configLoading || branchLoading;
+  const branches = branchList.data?.results ?? [];
+  const loading = configLoading || branchList.loading;
   const configByBranch = new Map((configs ?? []).map(c => [c.branch, c]));
   const selectedBranch = branches.find(b => b.id === selectedBranchId) ?? null;
   const selectedConfig = selectedBranchId ? (configByBranch.get(selectedBranchId) ?? null) : null;
@@ -71,6 +72,7 @@ export default function BranchConfigTab() {
             </ul>
           )}
         </div>
+        <MasterDataHint kind="branch" count={branches.length} list={branchList} />
       </nav>
 
       <div className="flex-1 min-w-0">
@@ -88,7 +90,7 @@ export default function BranchConfigTab() {
             </div>
             <div className="px-5 py-5 space-y-6">
               <CompanyCodeStructureCard key={`structure-${selectedBranch.id}-${selectedConfig?.updated_at ?? ""}`}
-                branchId={selectedBranch.id} config={selectedConfig} structures={structures ?? []} onSaved={refetch} />
+                branchId={selectedBranch.id} config={selectedConfig} structures={structureList.data ?? []} structureList={structureList} onSaved={refetch} />
               <CompanyCodePfCard key={`pf-${selectedBranch.id}`} branchId={selectedBranch.id}
                 branchName={selectedBranch.branch_name} onSaved={refetch} />
             </div>

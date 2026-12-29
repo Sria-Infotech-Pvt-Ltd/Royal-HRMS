@@ -196,12 +196,24 @@ from apps.accounts.views.employee_import import (
 from apps.accounts.views.employee_import_job import (
     EmployeeImportJobCancelView, EmployeeImportJobDetailView, EmployeeImportJobErrorsView, EmployeeImportJobListCreateView,
 )
+from apps.accounts.views_position_change import (
+    EmployeePositionChangeView, EmployeePositionHistoryView, PositionChangeApproveView, PositionChangeCancelView, PositionChangeDetailView,
+    PositionChangeFormView, PositionChangeListCreateView, PositionChangeOptionsView, PositionChangeRejectView, PositionChangeSubmitView,
+    PositionChangeTeamView,
+)
+from apps.accounts.views_position_change_documents import PositionChangeDocumentDetailView, PositionChangeDocumentListView
+from apps.accounts.views_position_change_settings import (
+    PositionChangeApproverDetailView, PositionChangeApproverListView, PositionChangeSettingsView,
+)
 from apps.accounts.views_lifecycle import EmployeeAsOfView, EmployeeLifecycleTimelineView
 from apps.accounts.views_profile_photo import ProfilePhotoView
 from apps.accounts.views_theme import MyThemeView
 from apps.accounts.views_my_access import MyAccessView
 from apps.accounts.views_language import MyLanguageView
 from apps.accounts.views_skills import MySkillCertificateView, MySkillDetailView, MySkillListCreateView
+from apps.accounts.views_employee_directory import (
+    EmployeeDirectoryFieldsView, EmployeeDirectoryListView, EmployeeDirectoryViewDetailView, EmployeeDirectoryViewsView,
+)
 from apps.accounts.views_employee_export import EmployeeExportFieldsView, EmployeeExportView
 from apps.accounts.views_employee_skills import EmployeeSkillsView, SkillSuggestionsView
 from apps.accounts.views_employee_photo import EmployeePhotoView
@@ -230,6 +242,10 @@ urlpatterns = [
     path('employees/',                                           EmployeeListCreateView.as_view(),       name='employee-list-create'),
     path('employees/stats/',                                     EmployeeStatsView.as_view(),             name='employee-stats'),
     path('employees/headcount/',                                 EmployeeHeadcountView.as_view(),         name='employee-headcount'),
+    path('employees/directory/',                                 EmployeeDirectoryListView.as_view(),     name='employee-directory'),
+    path('employees/directory/fields/',                          EmployeeDirectoryFieldsView.as_view(),   name='employee-directory-fields'),
+    path('employees/directory/views/',                           EmployeeDirectoryViewsView.as_view(),    name='employee-directory-views'),
+    path('employees/directory/views/<uuid:pk>/',                 EmployeeDirectoryViewDetailView.as_view(), name='employee-directory-view'),
     path('employees/export/',                                    EmployeeExportView.as_view(),            name='employee-export'),
     path('employees/export/fields/',                             EmployeeExportFieldsView.as_view(),      name='employee-export-fields'),
     path('employees/bulk-assign-manager/',                       EmployeeBulkAssignManagerView.as_view(), name='employee-bulk-assign-manager'),
@@ -267,6 +283,22 @@ urlpatterns = [
     path('employees/<str:employee_id>/letters/<slug:code>/preview/', EmployeeLetterPreviewView.as_view(),     name='employee-letter-preview'),
     path('employees/<str:employee_id>/letters/<slug:code>/issue/', EmployeeLetterIssueView.as_view(),         name='employee-letter-issue'),
     path('employees/<str:employee_id>/promotions/',               EmployeePromotionHistoryView.as_view(), name='employee-promotion-history'),
+    path('employees/<str:employee_id>/position-change/',          EmployeePositionChangeView.as_view(),   name='employee-position-change'),
+    path('employees/<str:employee_id>/position-change/form/',     PositionChangeFormView.as_view(),       name='position-change-form'),
+    path('employees/<str:employee_id>/position-change/options/',  PositionChangeOptionsView.as_view(),    name='position-change-options'),
+    path('employees/<str:employee_id>/position-history/',         EmployeePositionHistoryView.as_view(),  name='employee-position-history'),
+    path('position-changes/',                                     PositionChangeListCreateView.as_view(), name='position-change-list'),
+    path('position-changes/team/',                                PositionChangeTeamView.as_view(),       name='position-change-team'),
+    path('position-changes/settings/',                            PositionChangeSettingsView.as_view(),   name='position-change-settings'),
+    path('position-changes/settings/approvers/',                  PositionChangeApproverListView.as_view(), name='position-change-approvers'),
+    path('position-changes/settings/approvers/<uuid:pk>/',        PositionChangeApproverDetailView.as_view(), name='position-change-approver'),
+    path('position-changes/<uuid:pk>/',                           PositionChangeDetailView.as_view(),     name='position-change-detail'),
+    path('position-changes/<uuid:pk>/submit/',                    PositionChangeSubmitView.as_view(),     name='position-change-submit'),
+    path('position-changes/<uuid:pk>/approve/',                   PositionChangeApproveView.as_view(),    name='position-change-approve'),
+    path('position-changes/<uuid:pk>/reject/',                    PositionChangeRejectView.as_view(),     name='position-change-reject'),
+    path('position-changes/<uuid:pk>/cancel/',                    PositionChangeCancelView.as_view(),     name='position-change-cancel'),
+    path('position-changes/<uuid:pk>/documents/',                 PositionChangeDocumentListView.as_view(), name='position-change-documents'),
+    path('position-changes/<uuid:pk>/documents/<uuid:document_id>/', PositionChangeDocumentDetailView.as_view(), name='position-change-document'),
     path('employees/<str:employee_id>/action-requests/',          EmployeeActionRequestsView.as_view(), name='employee-action-requests'),
     path('action-requests/',                                      ActionRequestListView.as_view(),      name='action-request-list'),
     path('action-requests/<uuid:pk>/approve/',                    ActionRequestApproveView.as_view(),   name='action-request-approve'),

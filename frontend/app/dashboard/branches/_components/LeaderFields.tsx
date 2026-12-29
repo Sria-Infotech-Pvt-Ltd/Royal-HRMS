@@ -1,6 +1,7 @@
 "use client";
 
 import SearchableSelect from "@/components/SearchableSelect";
+import AddMasterLink from "@/components/masterData/AddMasterLink";
 import { useT } from "@/hooks/useI18n";
 import type { ApiEmployeeOption, BranchAdminSeat, CurrentBranchAdmin, LeaderForm } from "./_data";
 
@@ -117,6 +118,7 @@ export default function LeaderFields({
           <div style={{ fontSize: "11px", color: "var(--on-variant)", marginTop: "4px" }}>
             <i className="ti ti-info-circle" style={{ marginRight: "4px" }} />
             {t("No vacant position with branch-wide access. In Org Chart, add a position (or pick a vacant one), open its Permissions and turn on “Branch-wide access”, then come back — or leave this section blank and save.")}
+            <div><AddMasterLink kind="branchAdminPosition" /></div>
           </div>
         )}
         {errors[`${prefix}Position`] && <p className="field-error-msg">{errors[`${prefix}Position`]}</p>}

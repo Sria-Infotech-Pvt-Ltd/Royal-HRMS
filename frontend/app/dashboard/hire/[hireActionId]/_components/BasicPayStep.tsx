@@ -102,6 +102,7 @@ export default function BasicPayStep({ annualCtc, salaryStructureId, branchName,
             </tbody>
           </table>
 
+          <div className="divider" />
           <div className="hw-section">{t("Employer contributions")}</div>
           <table className="w-full text-[13px] mb-5" style={{ borderCollapse: "collapse" }}>
             <tbody>
@@ -112,6 +113,7 @@ export default function BasicPayStep({ annualCtc, salaryStructureId, branchName,
             </tbody>
           </table>
 
+          <div className="divider" />
           <div className="hw-section">{t("Statutory deductions")}</div>
           <table className="w-full text-[13px] mb-5" style={{ borderCollapse: "collapse" }}>
             <tbody>
@@ -134,6 +136,7 @@ export default function BasicPayStep({ annualCtc, salaryStructureId, branchName,
             <SummaryRow label="Statutory deductions" formatted={INR_DEDUCTION(breakdown.total_deductions)} />
             <SummaryRow label="Net take-home before income tax" value={breakdown.net_pay} bold />
           </div>
+          <div className="divider" />
         </>
       )}
 

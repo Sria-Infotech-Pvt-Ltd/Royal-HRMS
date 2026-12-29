@@ -30,6 +30,7 @@ import { PROFILE_PHOTO_UPDATED_EVENT } from "@/hooks/useProfilePhotoUpload";
 import FaceModelPreloader from "@/components/FaceModelPreloader";
 import FaceRegistrationBanner from "@/components/FaceRegistrationBanner";
 import PageBackButton from "@/components/dashboard/PageBackButton";
+import MasterDataReturnBar from "@/components/masterData/MasterDataReturnBar";
 
 export default function DashboardShell({
   session,
@@ -188,6 +189,7 @@ export default function DashboardShell({
           <FaceModelPreloader />
           <FaceRegistrationBanner />
           <PageBackButton />
+          <MasterDataReturnBar />
           {children}
         </div>
       </main>

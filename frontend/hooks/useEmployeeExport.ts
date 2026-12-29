@@ -1,7 +1,7 @@
 "use client";
 
-// Employee Directory > Export Excel: the fields to choose from, and the download. Both take the directory's current filters, so
-// the file holds the people the table shows (with submitted or completed onboarding). The server builds the file.
+// Employee Directory > Export Excel: the fields to choose from, and the download. The file holds every employee the table lists
+// with its current filters, on all pages, in the same order. The server builds it and checks the fields and filters again.
 
 import { useState } from "react";
 import { useFetch } from "@/hooks/useFetch";
@@ -10,13 +10,11 @@ import clientApi from "@/lib/clientApi";
 import { API } from "@/lib/api/endpoints";
 import { parseApiError } from "@/lib/apiError";
 import { downloadBlob, filenameFromDisposition } from "@/lib/downloadBlob";
-import type { EmployeeExportCatalogue } from "@/types/employeeExport";
+import type { EmployeeExportCatalogue, EmployeeExportRequest } from "@/types/employeeExport";
 
-export function useEmployeeExport(filters: Record<string, string>) {
+export function useEmployeeExport(request: EmployeeExportRequest) {
   const t = useT();
-  const query = new URLSearchParams(filters).toString();
-  const { data: catalogue, loading, error: loadError, refetch } =
-    useFetch<EmployeeExportCatalogue>(`${API.employees.exportFields}${query ? `?${query}` : ""}`);
+  const { data: catalogue, loading, error: loadError, refetch } = useFetch<EmployeeExportCatalogue>(API.employees.exportFields);
   const [isExporting, setIsExporting] = useState(false);
   const [exportError, setExportError] = useState<string | null>(null);
 
@@ -25,7 +23,7 @@ export function useEmployeeExport(filters: Record<string, string>) {
     setIsExporting(true);
     setExportError(null);
     try {
-      const response = await clientApi.post<Blob>(API.employees.export, { fields }, { params: filters, responseType: "blob", timeout: 120_000 });
+      const response = await clientApi.post<Blob>(API.employees.export, { fields, ...request }, { responseType: "blob", timeout: 120_000 });
       const header = response.headers["content-disposition"] as string | undefined;   // axios types header values loosely
       downloadBlob(response.data, filenameFromDisposition(header, `employee-directory-${new Date().toISOString().slice(0, 10)}.xlsx`));
       return true;
