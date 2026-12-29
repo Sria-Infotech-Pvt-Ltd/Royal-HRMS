@@ -9645,6 +9645,8 @@ export const GUJARATI: Readonly<Record<string, string>> = {
   "This day is not over yet: the totals will still change.": "આ દિવસ હજી પૂરો થયો નથી: કુલ સમય હજી બદલાશે.",
   "Total office": "કુલ ઓફિસ સમય",
   "Smart Geo daily face check not done. Your official attendance is not affected.": "Smart Geo ની દૈનિક ચહેરા ચકાસણી થઈ નથી. તમારી સત્તાવાર હાજરી પર અસર થતી નથી.",
+  "In the office": "ઓફિસમાં",
+  "Breaks are included in your working hours.": "તમારા કામના કલાકોમાં વિરામ સામેલ છે.",
   "Add {name}": "{name} ઉમેરો",
   "Opens in a new tab. What you have filled in here is kept.": "નવા ટૅબમાં ખૂલે છે. તમે અહીં ભરેલી વિગતો જળવાઈ રહેશે.",
   "Could not load this list.": "આ યાદી લોડ થઈ શકી નથી.",

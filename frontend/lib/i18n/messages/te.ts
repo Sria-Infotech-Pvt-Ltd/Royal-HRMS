@@ -9645,6 +9645,8 @@ export const TELUGU: Readonly<Record<string, string>> = {
   "This day is not over yet: the totals will still change.": "ఈ రోజు ఇంకా ముగియలేదు: మొత్తం సమయం ఇంకా మారుతుంది.",
   "Total office": "మొత్తం కార్యాలయ సమయం",
   "Smart Geo daily face check not done. Your official attendance is not affected.": "Smart Geo రోజువారీ ముఖ ధృవీకరణ చేయలేదు. మీ అధికారిక హాజరుపై ప్రభావం ఉండదు.",
+  "In the office": "కార్యాలయంలో",
+  "Breaks are included in your working hours.": "మీ పని గంటల్లో విరామాలు కలిసి ఉంటాయి.",
   "Add {name}": "{name} జోడించండి",
   "Opens in a new tab. What you have filled in here is kept.": "కొత్త ట్యాబ్‌లో తెరుచుకుంటుంది. మీరు ఇక్కడ నింపినవి అలాగే ఉంటాయి.",
   "Could not load this list.": "ఈ జాబితా లోడ్ కాలేదు.",

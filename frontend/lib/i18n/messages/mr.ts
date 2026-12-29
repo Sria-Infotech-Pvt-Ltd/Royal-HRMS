@@ -9645,6 +9645,8 @@ export const MARATHI: Readonly<Record<string, string>> = {
   "This day is not over yet: the totals will still change.": "हा दिवस अजून संपलेला नाही: एकूण वेळ अजून बदलेल.",
   "Total office": "एकूण कार्यालयीन वेळ",
   "Smart Geo daily face check not done. Your official attendance is not affected.": "Smart Geo ची दैनंदिन चेहरा तपासणी झालेली नाही. तुमच्या अधिकृत उपस्थितीवर परिणाम होत नाही.",
+  "In the office": "कार्यालयात",
+  "Breaks are included in your working hours.": "तुमच्या कामाच्या तासांमध्ये विश्रांती समाविष्ट आहे.",
   "Add {name}": "{name} जोडा",
   "Opens in a new tab. What you have filled in here is kept.": "नवीन टॅबमध्ये उघडते. तुम्ही येथे भरलेली माहिती तशीच राहील.",
   "Could not load this list.": "ही यादी लोड करता आली नाही.",

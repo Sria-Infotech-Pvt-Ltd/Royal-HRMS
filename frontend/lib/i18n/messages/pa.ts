@@ -9645,6 +9645,8 @@ export const PUNJABI: Readonly<Record<string, string>> = {
   "This day is not over yet: the totals will still change.": "ਇਹ ਦਿਨ ਅਜੇ ਖਤਮ ਨਹੀਂ ਹੋਇਆ: ਕੁੱਲ ਸਮਾਂ ਅਜੇ ਬਦਲੇਗਾ।",
   "Total office": "ਕੁੱਲ ਦਫ਼ਤਰ ਸਮਾਂ",
   "Smart Geo daily face check not done. Your official attendance is not affected.": "Smart Geo ਦੀ ਰੋਜ਼ਾਨਾ ਚਿਹਰਾ ਜਾਂਚ ਨਹੀਂ ਹੋਈ। ਤੁਹਾਡੀ ਅਧਿਕਾਰਤ ਹਾਜ਼ਰੀ 'ਤੇ ਕੋਈ ਅਸਰ ਨਹੀਂ ਪੈਂਦਾ।",
+  "In the office": "ਦਫ਼ਤਰ ਵਿੱਚ",
+  "Breaks are included in your working hours.": "ਤੁਹਾਡੇ ਕੰਮ ਦੇ ਘੰਟਿਆਂ ਵਿੱਚ ਬ੍ਰੇਕ ਸ਼ਾਮਲ ਹਨ।",
   "Add {name}": "{name} ਜੋੜੋ",
   "Opens in a new tab. What you have filled in here is kept.": "ਨਵੀਂ ਟੈਬ ਵਿੱਚ ਖੁੱਲ੍ਹਦਾ ਹੈ। ਤੁਸੀਂ ਇੱਥੇ ਜੋ ਭਰਿਆ ਹੈ, ਉਹ ਬਣਿਆ ਰਹੇਗਾ।",
   "Could not load this list.": "ਇਹ ਸੂਚੀ ਲੋਡ ਨਹੀਂ ਹੋ ਸਕੀ।",

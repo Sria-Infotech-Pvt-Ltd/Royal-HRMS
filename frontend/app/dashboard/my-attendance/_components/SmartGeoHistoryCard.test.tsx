@@ -18,15 +18,15 @@ const MONTH: SmartGeoHistoryMonth = {
   year: 2026, month: 12, timezone: "Asia/Kolkata",
   days: [{
     date: "2026-12-22", firstCheckIn: "2026-12-22T09:00:00+05:30", lastCheckOut: "2026-12-22T18:00:00+05:30", totalDurationMinutes: 540,
-    totalBreakMinutes: 60, totalBreakSeconds: 3600, netWorkingMinutes: 480, netWorkingSeconds: 28800, breakCount: 2, arrivalCount: 3, departureCount: 3, status: "COMPLETED",
+    totalBreakMinutes: 60, totalBreakSeconds: 3600, netWorkingMinutes: 540, netWorkingSeconds: 32400, presenceMinutes: 480, breakCount: 2, arrivalCount: 3, departureCount: 3, status: "COMPLETED",
     verificationStatus: "VERIFIED", isProvisional: false, issues: [], reviewReasons: [], dailyVerificationMissing: false,
   }],
-  totals: { daysWithData: 1, totalNetWorkingMinutes: 480, totalBreakMinutes: 60, totalNetWorkingSeconds: 28800, totalBreakSeconds: 3600 },
+  totals: { daysWithData: 1, totalNetWorkingMinutes: 540, totalBreakMinutes: 60, totalNetWorkingSeconds: 32400, totalBreakSeconds: 3600 },
 };
 
 const DAY: SmartGeoHistoryDay = {
   date: "2026-12-22", hasData: true, isProvisional: false,
-  summary: { firstCheckIn: "2026-12-22T09:00:00+05:30", lastCheckOut: "2026-12-22T18:00:00+05:30", totalDurationMinutes: 540, totalBreakMinutes: 60, netWorkingMinutes: 480, breakCount: 2, arrivalCount: 3, departureCount: 3, status: "COMPLETED", reviewRequired: false, reviewReasons: [], dailyVerificationMissing: false, issues: [], rejectedEventCount: 0 },
+  summary: { firstCheckIn: "2026-12-22T09:00:00+05:30", lastCheckOut: "2026-12-22T18:00:00+05:30", totalDurationMinutes: 540, totalBreakMinutes: 60, netWorkingMinutes: 540, presenceMinutes: 480, breakCount: 2, arrivalCount: 3, departureCount: 3, status: "COMPLETED", reviewRequired: false, reviewReasons: [], dailyVerificationMissing: false, issues: [], rejectedEventCount: 0 },
   breaks: [{ breakNumber: 1, breakStart: "2026-12-22T12:00:00+05:30", breakEnd: "2026-12-22T12:45:00+05:30", durationMinutes: 45, durationSeconds: 2700, status: "COMPLETED" }],
   events: [
     { id: "a", eventType: "CHECK_IN", eventTimestamp: "2026-12-22T09:00:00+05:30", eventSource: "GEOFENCE_TRANSITION", eventStatus: "FLAGGED", verificationStatus: "UNVERIFIED", branch: { id: "1", name: "Kondapur" }, receivedAt: "2026-12-22T09:00:02+05:30", countsInCalculation: true },
@@ -50,7 +50,8 @@ describe("SmartGeoHistoryCard", () => {
 
   it("shows one row per day with the number of breaks and the net time", () => {
     render(<SmartGeoHistoryCard />);
-    expect(screen.getByText("8h 00m", { selector: "td" })).toBeTruthy();
+    expect(screen.getByText("9h 00m", { selector: "td" })).toBeTruthy();   // breaks are inside the net time
+    expect(screen.getByText("Breaks are included in your working hours.")).toBeTruthy();
     expect(screen.getByText("2", { selector: "td" })).toBeTruthy();
     expect(screen.getAllByText("3", { selector: "td" })).toHaveLength(2); // arrivals and departures of the day
     expect(screen.getAllByText("Completed").length).toBeGreaterThan(0);

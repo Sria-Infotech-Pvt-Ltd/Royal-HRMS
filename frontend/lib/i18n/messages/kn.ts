@@ -9645,6 +9645,8 @@ export const KANNADA: Readonly<Record<string, string>> = {
   "This day is not over yet: the totals will still change.": "ಈ ದಿನ ಇನ್ನೂ ಮುಗಿದಿಲ್ಲ: ಒಟ್ಟು ಸಮಯ ಇನ್ನೂ ಬದಲಾಗುತ್ತದೆ.",
   "Total office": "ಒಟ್ಟು ಕಚೇರಿ ಸಮಯ",
   "Smart Geo daily face check not done. Your official attendance is not affected.": "Smart Geo ದೈನಂದಿನ ಮುಖ ಪರಿಶೀಲನೆ ಮಾಡಿಲ್ಲ. ನಿಮ್ಮ ಅಧಿಕೃತ ಹಾಜರಾತಿಗೆ ಪರಿಣಾಮವಿಲ್ಲ.",
+  "In the office": "ಕಚೇರಿಯಲ್ಲಿ",
+  "Breaks are included in your working hours.": "ನಿಮ್ಮ ಕೆಲಸದ ಗಂಟೆಗಳಲ್ಲಿ ವಿರಾಮಗಳು ಸೇರಿವೆ.",
   "Add {name}": "{name} ಸೇರಿಸಿ",
   "Opens in a new tab. What you have filled in here is kept.": "ಹೊಸ ಟ್ಯಾಬ್‌ನಲ್ಲಿ ತೆರೆಯುತ್ತದೆ. ನೀವು ಇಲ್ಲಿ ತುಂಬಿದ ವಿವರಗಳು ಹಾಗೆಯೇ ಇರುತ್ತವೆ.",
   "Could not load this list.": "ಈ ಪಟ್ಟಿಯನ್ನು ಲೋಡ್ ಮಾಡಲು ಸಾಧ್ಯವಾಗಲಿಲ್ಲ.",

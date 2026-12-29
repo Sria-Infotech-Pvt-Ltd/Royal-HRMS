@@ -9645,6 +9645,8 @@ export const ODIA: Readonly<Record<string, string>> = {
   "This day is not over yet: the totals will still change.": "ଏହି ଦିନ ଏପର୍ଯ୍ୟନ୍ତ ଶେଷ ହୋଇନାହିଁ: ମୋଟ ସମୟ ଆହୁରି ବଦଳିବ।",
   "Total office": "ମୋଟ ଅଫିସ୍ ସମୟ",
   "Smart Geo daily face check not done. Your official attendance is not affected.": "Smart Geo ର ଦୈନିକ ମୁହଁ ଯାଞ୍ଚ ହୋଇନାହିଁ। ଆପଣଙ୍କ ସରକାରୀ ଉପସ୍ଥିତି ଉପରେ କୌଣସି ପ୍ରଭାବ ପଡ଼ିବ ନାହିଁ।",
+  "In the office": "ଅଫିସରେ",
+  "Breaks are included in your working hours.": "ଆପଣଙ୍କ କାମ ଘଣ୍ଟାରେ ବିରତି ସାମିଲ।",
   "Add {name}": "{name} ଯୋଡ଼ନ୍ତୁ",
   "Opens in a new tab. What you have filled in here is kept.": "ନୂଆ ଟାବ୍‌ରେ ଖୋଲେ। ଆପଣ ଏଠାରେ ଭରିଥିବା ତଥ୍ୟ ରହିବ।",
   "Could not load this list.": "ଏହି ତାଲିକା ଲୋଡ୍ ହୋଇପାରିଲା ନାହିଁ।",

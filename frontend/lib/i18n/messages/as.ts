@@ -9645,6 +9645,8 @@ export const ASSAMESE: Readonly<Record<string, string>> = {
   "This day is not over yet: the totals will still change.": "এই দিনটো এতিয়াও শেষ হোৱা নাই: মুঠ সময় এতিয়াও সলনি হ'ব।",
   "Total office": "মুঠ কাৰ্যালয়ৰ সময়",
   "Smart Geo daily face check not done. Your official attendance is not affected.": "Smart Geo ৰ দৈনিক মুখ পৰীক্ষা কৰা হোৱা নাই। আপোনাৰ চৰকাৰী উপস্থিতিত কোনো প্ৰভাৱ নপৰে।",
+  "In the office": "কাৰ্যালয়ত",
+  "Breaks are included in your working hours.": "আপোনাৰ কামৰ ঘণ্টাত বিৰতি অন্তৰ্ভুক্ত।",
   "Add {name}": "{name} যোগ কৰক",
   "Opens in a new tab. What you have filled in here is kept.": "নতুন টেবত খোল খায়। আপুনি ইয়াত ভৰোৱা তথ্য ৰৈ যাব।",
   "Could not load this list.": "এই তালিকাখন লোড কৰিব পৰা নগ’ল।",

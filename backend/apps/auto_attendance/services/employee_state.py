@@ -4,7 +4,7 @@ from django.utils import timezone
 from apps.auto_attendance.models import AutoAttendanceEvent, AutoAttendanceSettings, AutoDailyAuthorization, AutoDailySummary
 from apps.auto_attendance.services.daily_activation import authorization_view, working_date_now
 from apps.auto_attendance.services.device_lifecycle import get_registry, status_view
-from apps.auto_attendance.services import consent, geofence, rules
+from apps.auto_attendance.services import consent, geofence, rules, setup_checks
 from apps.auto_attendance.services.eligibility import current_row
 from apps.auto_attendance.services.reminders import official_face_punch_at
 from apps.auto_attendance.services.work_day import not_applicable_reason
@@ -68,6 +68,7 @@ def today_view(employee) -> dict:
         'dailyAuthorization': authorization_view(auth) if auth else None, 'monitoring': monitoring_view(employee.pk, working_date),
         'summary': _summary_brief(summary), 'serverTime': timezone.now(),
         'officialAttendanceNotice': official_notice(eligibility.mode), 'consent': consent.view(employee),
+        'setup': setup_checks.summary(setup_checks.build(employee, eligibility, registry, auth)),
     }
 
 

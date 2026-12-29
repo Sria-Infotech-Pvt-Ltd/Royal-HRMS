@@ -97,7 +97,16 @@ class HistoryDayTests(HistoryBase):
         self.verify(8, 55)
         data = self.get_day()
         self.assertEqual([(b['breakNumber'], b['durationMinutes'], b['status']) for b in data['breaks']], [(1, 30, 'COMPLETED')])
-        self.assertEqual((data['summary']['totalDurationMinutes'], data['summary']['netWorkingMinutes']), (480, 450))
+        self.assertEqual((data['summary']['totalDurationMinutes'], data['summary']['netWorkingMinutes']), (480, 480))  # the 30 minute break is inside the day, not deducted
+
+    def test_an_eight_hour_day_includes_its_breaks(self):
+        """9:00 to 17:00 with a 1 hour lunch outside is an 8 hour day, not 7: the break is part of the 8 hours."""
+        self.sequence([('CHECK_IN', 9, 0), ('CHECK_OUT', 12, 30), ('CHECK_IN', 13, 30), ('CHECK_OUT', 17, 0)])
+        self.verify(8, 55)
+        summary = self.get_day()['summary']
+        self.assertEqual((summary['netWorkingMinutes'], summary['totalBreakMinutes'], summary['presenceMinutes']), (480, 60, 420))
+        self.assertTrue(summary['breaksIncludedInNet'])
+        self.assertEqual(summary['netWorkingMinutes'], summary['totalDurationMinutes'])
 
     def test_the_owners_worked_example_with_multiple_breaks(self):
         self.worked_example()
@@ -105,8 +114,9 @@ class HistoryDayTests(HistoryBase):
         summary = data['summary']
         self.assertEqual(summary['firstCheckIn'], f'{self.day}T09:00:00+05:30')
         self.assertEqual(summary['lastCheckOut'], f'{self.day}T18:00:00+05:30')
-        self.assertEqual((summary['totalDurationMinutes'], summary['totalBreakMinutes'], summary['netWorkingMinutes'], summary['breakCount']), (540, 60, 480, 2))
-        self.assertEqual((summary['totalDurationSeconds'], summary['netWorkingSeconds']), (32400, 28800))
+        self.assertEqual((summary['totalDurationMinutes'], summary['totalBreakMinutes'], summary['netWorkingMinutes'], summary['breakCount']), (540, 60, 540, 2))   # breaks are INCLUDED in net
+        self.assertEqual((summary['totalDurationSeconds'], summary['netWorkingSeconds']), (32400, 32400))
+        self.assertEqual((summary['presenceMinutes'], summary['presenceSeconds'], summary['breaksIncludedInNet']), (480, 28800, True))
         self.assertEqual((summary['arrivalCount'], summary['departureCount']), (3, 3))
         self.assertEqual([(b['durationMinutes'], b['breakStart'][11:16], b['breakEnd'][11:16]) for b in data['breaks']], [(45, '13:00', '13:45'), (15, '15:30', '15:45')])
         self.assertEqual(summary['status'], 'COMPLETED')
@@ -144,7 +154,7 @@ class HistoryDayTests(HistoryBase):
             data = self.get_day(today)
         summary = data['summary']
         self.assertEqual((summary['status'], data['isProvisional'], summary['lastCheckOut']), ('IN_PROGRESS', True, None))
-        self.assertEqual((summary['totalDurationMinutes'], summary['totalBreakMinutes'], summary['netWorkingMinutes'], summary['breakCount']), (360, 60, 300, 1))
+        self.assertEqual((summary['totalDurationMinutes'], summary['totalBreakMinutes'], summary['netWorkingMinutes'], summary['breakCount']), (360, 60, 360, 1))
 
     def test_a_finished_day_that_ends_inside_is_incomplete_and_has_no_departure(self):
         self.sequence([('CHECK_IN', 9, 0), ('CHECK_OUT', 12, 0), ('CHECK_IN', 13, 0)])
@@ -190,7 +200,7 @@ class HistoryDayTests(HistoryBase):
             self.put(kind, hour, minute)
         self.verify(8, 55)
         data = self.get_day()
-        self.assertEqual((data['summary']['totalDurationMinutes'], data['summary']['totalBreakMinutes'], data['summary']['netWorkingMinutes']), (540, 60, 480))
+        self.assertEqual((data['summary']['totalDurationMinutes'], data['summary']['totalBreakMinutes'], data['summary']['netWorkingMinutes']), (540, 60, 540))
         self.assertEqual([e['eventTimestamp'][11:16] for e in data['events']], ['09:00', '13:00', '13:45', '15:30', '15:45', '18:00'])
 
     def test_overnight_stay_is_split_at_local_midnight(self):
@@ -313,7 +323,7 @@ class HistoryAdminTests(HistoryBase):
         with patch:
             inside = self.manager(self.branch, 'inside@example.com')
             outside = self.manager(make_branch('GEO02'), 'outside@example.com')
-            self.assertEqual(inside.get(self.path()).json()['data']['summary']['netWorkingMinutes'], 480)
+            self.assertEqual(inside.get(self.path()).json()['data']['summary']['netWorkingMinutes'], 540)
             self.assertEqual(len(inside.get(self.path('month')).json()['data']['days']), 1)
             self.assertEqual(outside.get(self.path()).status_code, 404)
             self.assertEqual(outside.get(self.path('month')).status_code, 404)
@@ -352,10 +362,10 @@ class HistoryMonthTests(HistoryBase):
             summary = self.get_day(date.fromisoformat(item['date']))['summary']
             for key in ('firstCheckIn', 'lastCheckOut', 'totalDurationMinutes', 'totalBreakMinutes', 'netWorkingMinutes', 'breakCount', 'arrivalCount', 'departureCount', 'status', 'verificationStatus'):
                 self.assertEqual(item[key], summary[key], key)
-            self.assertEqual((item['netWorkingMinutes'], item['totalBreakMinutes'], item['breakCount'], item['isProvisional']), (480, 60, 2, False))
+            self.assertEqual((item['netWorkingMinutes'], item['totalBreakMinutes'], item['breakCount'], item['isProvisional']), (540, 60, 2, False))
             self.assertEqual((item['arrivalCount'], item['departureCount']), (3, 3))
-        self.assertEqual(data['totals'], {'daysWithData': 3, 'totalNetWorkingMinutes': 1440, 'totalBreakMinutes': 180,
-                                          'totalNetWorkingSeconds': 86400, 'totalBreakSeconds': 10800})
+        self.assertEqual(data['totals'], {'daysWithData': 3, 'totalNetWorkingMinutes': 1620, 'totalBreakMinutes': 180,
+                                          'totalNetWorkingSeconds': 97200, 'totalBreakSeconds': 10800})
 
     def test_empty_month(self):
         data = self.month()
@@ -420,6 +430,25 @@ class ReviewReasonsTests(HistoryBase):
         self.assertTrue(summary['reviewRequired'])
         self.assertIn('FLAGGED_EVENTS', summary['reviewReasons'])
         self.assertTrue(summary['dailyVerificationMissing'])
+
+    def test_two_arrivals_then_one_departure_does_not_claim_the_day_has_no_departure(self):
+        """The 28 Dec production case: 09:17 in, 13:48 in, 17:12 out. The 09:17 arrival is not counted and has no departure; the day does end with one."""
+        self.sequence([('CHECK_IN', 9, 17), ('CHECK_IN', 13, 48), ('CHECK_OUT', 17, 12)])
+        summary = self.get_day()['summary']
+        self.assertEqual(summary['netWorkingMinutes'], 204)          # 13:48 to 17:12 only
+        self.assertEqual((summary['firstCheckIn'][11:16], summary['lastCheckOut'][11:16]), ('09:17', '17:12'))
+        self.assertEqual((summary['arrivalCount'], summary['departureCount']), (2, 1))
+        self.assertIn('ARRIVAL_WITHOUT_DEPARTURE', summary['issues'])
+        self.assertNotIn('MISSING_CHECK_OUT', summary['issues'])
+        self.assertIn('DUPLICATE_OR_REPEATED_EVENTS', summary['issues'])
+        counted = {event['eventTimestamp'][11:16]: event['countsInCalculation'] for event in self.own.get(BASE + f'history/events/?date={self.day.isoformat()}').json()['data']['events']}
+        self.assertEqual(counted, {'09:17': False, '13:48': True, '17:12': True})
+
+    def test_a_day_whose_last_arrival_has_no_departure_still_says_so(self):
+        self.sequence([('CHECK_IN', 9, 17), ('CHECK_IN', 13, 48)])
+        issues = self.get_day()['summary']['issues']
+        self.assertIn('MISSING_CHECK_OUT', issues)
+        self.assertNotIn('ARRIVAL_WITHOUT_DEPARTURE', issues)
 
     def test_a_finished_day_with_a_missing_departure_is_incomplete_not_pending(self):
         self.sequence([('CHECK_IN', 9, 0)])

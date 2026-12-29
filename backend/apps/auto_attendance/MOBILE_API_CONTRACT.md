@@ -207,7 +207,9 @@ Errors: 400 `INVALID_DATE` for a missing/malformed date, a date in the future, a
     "firstCheckIn": "2026-12-22T09:00:00+05:30" | null,  "lastCheckOut": "2026-12-22T18:00:00+05:30" | null,
     "totalDurationMinutes": 540, "totalDurationSeconds": 32400,
     "totalBreakMinutes": 60,     "totalBreakSeconds": 3600,
-    "netWorkingMinutes": 480,    "netWorkingSeconds": 28800,
+    "netWorkingMinutes": 540,    "netWorkingSeconds": 32400,   // breaks are INCLUDED (see below)
+    "presenceMinutes": 480,      "presenceSeconds": 28800,     // time actually inside the office
+    "breaksIncludedInNet": true,
     "breakCount": 2, "arrivalCount": 3, "departureCount": 3,
     "status": "IN_PROGRESS|ON_BREAK|COMPLETED|INCOMPLETE|PENDING_VERIFICATION|REJECTED|NO_RECORDED_EVENTS",
     "engineStatus": "<raw engine status: NO_RECORDED_EVENTS|REVIEW_REQUIRED|INCOMPLETE|PROVISIONAL|COMPLETED_OBSERVED>",
@@ -215,7 +217,7 @@ Errors: 400 `INVALID_DATE` for a missing/malformed date, a date in the future, a
     "reviewReasons": ["FLAGGED_EVENTS|ELIGIBILITY_UNVERIFIED|KNOWN_INELIGIBLE_EVENTS|AMBIGUOUS_TIMESTAMPS|REPEATED_TRANSITIONS|CONFLICTING_EVENT_CONTENT|FUTURE_EVENTS|ELIGIBILITY_GAP|UNVERIFIED_PRESENCE|INELIGIBLE_PRESENCE_TIME|UNCONFIRMED_OUTSIDE_TIME"], "dailyVerificationMissing": false,
     "currentState": "INSIDE|OUTSIDE|UNKNOWN",
     "carriedOverFromPreviousDay": false, "continuesToNextDay": false,
-    "issues": ["MISSING_CHECK_IN|MISSING_CHECK_OUT|CONTINUES_PAST_MIDNIGHT|DUPLICATE_OR_REPEATED_EVENTS|AMBIGUOUS_TIMESTAMPS"],
+    "issues": ["MISSING_CHECK_IN|MISSING_CHECK_OUT|ARRIVAL_WITHOUT_DEPARTURE|CONTINUES_PAST_MIDNIGHT|DUPLICATE_OR_REPEATED_EVENTS|AMBIGUOUS_TIMESTAMPS"],
     "rejectedEventCount": 0 },
   "breaks": [ { "breakNumber": 1, "breakStart": "<ISO>", "breakEnd": "<ISO>" | null, "durationMinutes": 45, "durationSeconds": 2700,
                 "status": "COMPLETED|ONGOING" } ],
@@ -237,9 +239,10 @@ A day row has the same numbers as `history/day/` for the same day. Cost: one que
 
 **Calculation rules**
 - Arrival = the first accepted/flagged CHECK_IN of the date; departure = the last CHECK_OUT, but only when it is the date's last event. A date that ends with a CHECK_IN (still inside) has `lastCheckOut: null`: an unmatched check-in never creates a departure.
-- A break = an OUT followed by the next IN on the same date, between two stays. Breaks are measured one by one and summed. Total duration = presence + breaks; net = duration - breaks. While the person is on an open (unmatched) CHECK_OUT, that break is listed with `status: ONGOING`, `breakEnd: null`, `durationMinutes` up to now; it is NOT added to `totalBreakMinutes` or `breakCount` (net time is the same either way) and `lastCheckOut` is that provisional departure.
+- A break = an OUT followed by the next IN on the same date, between two stays. Breaks are measured one by one and summed. Total duration = presence + breaks. **Net working time = total duration: breaks are INCLUDED in the working day and are NOT deducted (owner decision, 29 Dec 2026)**; the 8-hour day therefore includes its breaks. `presenceMinutes`/`presenceSeconds` give the time actually inside the office (net minus breaks), and `breaksIncludedInNet` is always `true` so the app can word the screen. Earlier builds returned net = presence; do not subtract `totalBreakMinutes` from `netWorkingMinutes` any more. While the person is on an open (unmatched) CHECK_OUT, that break is listed with `status: ONGOING`, `breakEnd: null`, `durationMinutes` up to now; it is NOT added to `totalBreakMinutes` or `breakCount`, and net time does not grow while the person is outside until they return and `lastCheckOut` is that provisional departure.
 - Minutes are whole minutes, rounded down, per field; the `*Seconds` fields are exact. Never negative.
 - `reviewReasons` = the engine's own list of why the day needs review (sorted, de-duplicated; empty when `reviewRequired` is false). It is exposed as-is: it is not recalculated and it never marks a day verified. Unknown codes may appear later: show a generic line for any code you do not know. `NO_DAILY_VERIFICATION` is no longer in this list: it is reported on its own as `dailyVerificationMissing` (below).
+- `issues` codes: `MISSING_CHECK_OUT` = the day's LAST arrival has no departure (the only case where you may say "no departure was recorded"). `ARRIVAL_WITHOUT_DEPARTURE` = an earlier arrival was followed by another arrival with no departure between, and the day itself does end with a departure; the earlier arrival is not counted. Word it as "an arrival has no matching departure", never as "no departure recorded for this day". `MISSING_CHECK_IN` = a departure with no arrival before it.
 - `dailyVerificationMissing` = `true` when the day has Smart Geo events but the Smart Geo daily face check was not done. It is information only: it does NOT make the day `PENDING_VERIFICATION`, does not set `reviewRequired`, and does not affect official attendance (a website punch never counts as this check). Show it as a separate, calm note (for example "Smart Geo daily face check not done"), never as an error. The day's `status` is worked out from the events alone (`IN_PROGRESS`, `ON_BREAK`, `INCOMPLETE`, `COMPLETED`); `PENDING_VERIFICATION` now means a real data problem (flagged, repeated, conflicting or ineligible events).
 - `arrivalCount` / `departureCount` = how many arrivals / departures are STORED for the date (the same events `events` lists, in the branch of the day), including a repeated one (it has `countsInCalculation: false` and the issue `DUPLICATE_OR_REPEATED_EVENTS`). Refused events are not included. They are counts for display; the totals do not use them.
 - Rejected events never count. Same-instant duplicates count once (`countsInCalculation: false` on the extra) and add `DUPLICATE_OR_REPEATED_EVENTS`. Same-instant IN and OUT cannot be ordered: neither counts (`AMBIGUOUS_TIMESTAMPS`). Events arriving late are sorted by the time the phone detected them, not by receipt, so the day is the same whatever the arrival order.
@@ -268,7 +271,7 @@ Check `currentState` and `verificationStatus` when `PENDING_VERIFICATION` hides 
   "date": "2026-12-22", "timezone": "Asia/Kolkata", "branch": { "id": "<branch id>", "name": "Main Office" }, "hasData": true, "isProvisional": false,
   "summary": { "firstCheckIn": "2026-12-22T09:00:00+05:30", "lastCheckOut": "2026-12-22T18:00:00+05:30",
     "totalDurationMinutes": 540, "totalDurationSeconds": 32400, "totalBreakMinutes": 60, "totalBreakSeconds": 3600,
-    "netWorkingMinutes": 480, "netWorkingSeconds": 28800, "breakCount": 2, "status": "COMPLETED", "engineStatus": "COMPLETED_OBSERVED",
+    "netWorkingMinutes": 540, "netWorkingSeconds": 32400, "presenceMinutes": 480, "breaksIncludedInNet": true, "breakCount": 2, "status": "COMPLETED", "engineStatus": "COMPLETED_OBSERVED",
     "verificationStatus": "VERIFIED", "reviewRequired": false, "currentState": "OUTSIDE", "carriedOverFromPreviousDay": false,
     "continuesToNextDay": false, "issues": [], "rejectedEventCount": 0 },
   "breaks": [ { "breakNumber": 1, "breakStart": "2026-12-22T13:00:00+05:30", "breakEnd": "2026-12-22T13:45:00+05:30", "durationMinutes": 45, "durationSeconds": 2700, "status": "COMPLETED" },

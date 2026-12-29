@@ -34,7 +34,7 @@ export default function SmartGeoHistoryDayDetail({ date }: SmartGeoHistoryDayDet
         </div>
         <div className="sgh-tile"><div className="sgh-tile-label">{t("First in")}</div><div className="sgh-tile-value">{formatClock(day.summary.firstCheckIn)}</div></div>
         <div className="sgh-tile"><div className="sgh-tile-label">{t("Last out")}</div><div className="sgh-tile-value">{day.summary.lastCheckOut ? formatClock(day.summary.lastCheckOut) : "—"}</div></div>
-        <div className="sgh-tile"><div className="sgh-tile-label">{t("Total office")}</div><div className="sgh-tile-value">{formatMinutes(day.summary.totalDurationMinutes)}</div></div>
+        <div className="sgh-tile"><div className="sgh-tile-label">{t("In the office")}</div><div className="sgh-tile-value">{formatMinutes(day.summary.presenceMinutes)}</div></div>
         <div className="sgh-tile"><div className="sgh-tile-label">{t("Time outside")}</div><div className="sgh-tile-value">{formatMinutes(day.summary.totalBreakMinutes)}</div></div>
         <div className="sgh-tile"><div className="sgh-tile-label">{t("Status")}</div><div className="sgh-tile-value"><SmartGeoStatusPill status={day.summary.status} /></div></div>
       </div>

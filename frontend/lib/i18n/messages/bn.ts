@@ -9645,6 +9645,8 @@ export const BENGALI: Readonly<Record<string, string>> = {
   "This day is not over yet: the totals will still change.": "এই দিন এখনও শেষ হয়নি: মোট সময় আরও বদলাবে।",
   "Total office": "মোট অফিস সময়",
   "Smart Geo daily face check not done. Your official attendance is not affected.": "Smart Geo-র দৈনিক মুখ যাচাই করা হয়নি। আপনার সরকারি উপস্থিতিতে কোনো প্রভাব পড়বে না।",
+  "In the office": "অফিসে",
+  "Breaks are included in your working hours.": "আপনার কাজের ঘণ্টায় বিরতি অন্তর্ভুক্ত।",
   "Add {name}": "{name} যোগ করুন",
   "Opens in a new tab. What you have filled in here is kept.": "নতুন ট্যাবে খোলে। এখানে যা পূরণ করেছেন তা থেকে যাবে।",
   "Could not load this list.": "এই তালিকাটি লোড করা যায়নি।",

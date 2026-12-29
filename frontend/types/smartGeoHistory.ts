@@ -12,6 +12,7 @@ export interface SmartGeoHistoryMonthDay {
   totalBreakSeconds: number;
   netWorkingMinutes: number;
   netWorkingSeconds: number;
+  presenceMinutes: number;
   breakCount: number;
   arrivalCount: number;
   departureCount: number;
@@ -68,6 +69,7 @@ export interface SmartGeoHistoryDay {
     totalDurationMinutes: number;
     totalBreakMinutes: number;
     netWorkingMinutes: number;
+    presenceMinutes: number;
     breakCount: number;
     arrivalCount: number;
     departureCount: number;

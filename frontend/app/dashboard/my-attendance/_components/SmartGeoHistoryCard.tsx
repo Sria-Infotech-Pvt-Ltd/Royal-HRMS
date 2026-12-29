@@ -62,6 +62,7 @@ export default function SmartGeoHistoryCard() {
               <Tile label={t("Time outside")} value={formatMinutes(month.totals.totalBreakMinutes)} />
               <Tile label={t("Net working")} value={formatMinutes(month.totals.totalNetWorkingMinutes)} />
             </div>
+            <p className="sgh-muted" style={{ margin: "0 0 10px" }}>{t("Breaks are included in your working hours.")}</p>
             <div className="table-wrap" style={{ overflowX: "auto" }}>
               <table className="sgh-table">
                 <thead>
