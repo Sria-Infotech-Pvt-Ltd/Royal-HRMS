@@ -16,7 +16,7 @@ from apps.attendance.models import AttendanceAuditLog, AttendanceCorrection, Att
 from apps.auto_attendance.models import (
     AutoAttendanceSettings, AutoDailyAuthorization, AutoDailySummary, AutoOfficialLink, EmployeeAutoEligibility,
 )
-from apps.auto_attendance.services import live_guards, rules
+from apps.auto_attendance.services import attendance_notices, live_guards, rules
 from apps.auto_attendance.services.eligibility import current_row
 from apps.auto_attendance.services.work_day import not_applicable_reason
 
@@ -116,6 +116,7 @@ def write_in_punch(employee, working_date: date) -> BridgeResult:
                 summary_hash=summary.result_hash, bridge_version=BRIDGE_VERSION,
             )
             _process_and_audit(employee, working_date, punch)
+            transaction.on_commit(lambda punch_id=punch.pk: attendance_notices.notice_for_punch(punch_id, is_check_in=True))
     except IntegrityError:
         link = AutoOfficialLink.objects.filter(employee=employee, working_date=working_date, punch_type=AttendancePunch.PUNCH_IN).first()
         if link:

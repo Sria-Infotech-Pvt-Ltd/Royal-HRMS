@@ -267,8 +267,7 @@ export default function BankTransferStep({ cycleId, onNext, onBack }: Props) {
               <button
                 className="btn btn-success"
                 onClick={() => setShowConfirm(true)}
-                // TEMPORARY-MARK-PAID-UNLOCK: restore the commented part before pushing (and the gate in MarkCyclePaidView).
-                disabled={marking || payslipCount === 0 /* || !transferConfirmed */}
+                disabled={marking || payslipCount === 0 || !transferConfirmed}
               >
                 {marking
                   ? <><i className="ti ti-loader-2 animate-spin" /> {t("Marking Paid…")}</>

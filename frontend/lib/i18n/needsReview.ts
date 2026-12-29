@@ -984,6 +984,37 @@ export const NEEDS_REVIEW: Record<string, { drafted: string; texts: string[] }> 
       "Delete this past salary? This employee will then have no salary for its dates. This cannot be undone.",
     ],
   },
+  "smart-geo-history": {
+    drafted: "2026-12-28",
+    texts: [
+      "Arrivals",
+      "Departures",
+      "My Smart Geo history",
+      "Could not load this month.",
+      "Nothing was recorded for this month. That is not an absence.",
+      "Days recorded",
+      "Breaks",
+      "Net working",
+      "Every arrival and departure",
+      "Office arrival",
+      "Office departure",
+      "Repeated, not counted",
+      "Break {number}",
+      "On a break",
+      "Pending verification",
+      "No recorded events",
+      "No breaks recorded for this date.",
+    ],
+  },
+  "smart-geo-day-summary": {
+    drafted: "2026-12-28",
+    texts: [
+      "This day needs verification. Official net working hours are not final.",
+      "This day is not over yet: the totals will still change.",
+      "Total office",
+      "Smart Geo daily face check not done. Your official attendance is not affected.",
+    ],
+  },
   "payroll-salary-starts-later": {
     drafted: "2026-12-24",
     texts: [

@@ -3,7 +3,7 @@
 import { useState } from "react";
 import AttendanceTab from "./_components/AttendanceTab";
 import AttendanceCorrectionsTab from "./_components/AttendanceCorrectionsTab";
-import SmartGeoDayCard from "./_components/SmartGeoDayCard";
+import SmartGeoHistoryCard from "./_components/SmartGeoHistoryCard";
 import RequirementsChecklist from "@/components/attendance/RequirementsChecklist";
 import WeeklyTimesheetCard from "../ess/_components/WeeklyTimesheetCard";
 import { tr } from "@/lib/i18n/tr";
@@ -42,7 +42,7 @@ export default function MyAttendanceClient({ autoOpenNew = false }: Props) {
 
       <RequirementsChecklist />
       <AttendanceTab />
-      <SmartGeoDayCard />
+      <SmartGeoHistoryCard />
 
       <div className="mb-16" />
       <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 16, alignItems: "stretch" }}>

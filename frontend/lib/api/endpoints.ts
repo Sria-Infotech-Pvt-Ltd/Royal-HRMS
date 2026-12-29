@@ -523,6 +523,9 @@ export const API = {
     /** The signed-in employee's own Smart Geo state, and their own day. */
     myConfig:        "/attendance/auto/config/",
     myDay:           (date: string) => `/attendance/auto/day/?date=${date}`,
+    /** The signed-in employee's own Smart Geo history: one row per day of a month, and one day with every arrival, departure and break. */
+    myHistoryMonth:  (year: number, month: number) => `/attendance/auto/history/month/?year=${year}&month=${month}`,
+    myHistoryDay:    (date: string) => `/attendance/auto/history/day/?date=${date}`,
     /** Settings -> Smart Geo Rules: every rule with its value and default (GET), and changes (PUT {rules: {name: value | null}}; null = back to default). */
     rules:           "/attendance/auto/admin/rules/",
     /** Is push configured and on, and how many people can be reached (read only). */

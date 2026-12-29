@@ -139,6 +139,8 @@ def _notify_recipients(announcement: Announcement, now) -> list:
     ]
     # Notification.id is a client-side uuid4, so every object already has its real primary key for the live push.
     Notification.objects.bulk_create(notifications, batch_size=_BATCH_SIZE)
+    from apps.notifications.signals import queue_phone_pushes
+    queue_phone_pushes(notifications)   # bulk_create sends no post_save, so the phone push is queued here
     pending.update(notified_at=now)
     return notifications
 

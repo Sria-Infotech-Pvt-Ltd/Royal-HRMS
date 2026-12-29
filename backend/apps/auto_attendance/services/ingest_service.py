@@ -12,6 +12,7 @@ from django.db import DatabaseError, IntegrityError, transaction
 from django.utils import timezone
 
 from apps.auto_attendance.models import AutoAttendanceEvent, BranchGeofenceVersion, EmployeeAutoEligibility
+from apps.auto_attendance.services import attendance_notices
 from apps.auto_attendance.services.aggregation_work import mark_dirty
 from apps.auto_attendance.services.challenges import hit_rate_limit
 from apps.auto_attendance.services.config import runtime_identity
@@ -237,6 +238,7 @@ class _BatchContext:
                     validation_status=status, validation_flags=flags, location_check=location, content_hash=digest,
                 )
                 mark_dirty(self.employee.pk, working_date)
+                transaction.on_commit(lambda event_id=event.pk: attendance_notices.notice_for_event(event_id))  # only a NEWLY stored event; a rollback drops it
         except IntegrityError:  # a concurrent request stored the same id first: answer from that record
             return self._existing(index, parsed, digest) or _result(index, parsed.id, 'retryable', 'BACKEND_UNAVAILABLE')
         code = 'ACCEPTED' if status == 'ACCEPTED' else 'ACCEPTED_FLAGGED'

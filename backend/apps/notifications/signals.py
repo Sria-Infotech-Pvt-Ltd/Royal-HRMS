@@ -94,24 +94,44 @@ def _notify(user, title: str, message: str, notification_type: str,
             # A notice in the 'approval' category, or one sent on purpose to someone who must act on it, opens the approvals screen.
             is_for_approver=for_approver or category == 'approval',
         )
-        _push_live(notification)
-        _queue_phone_push(notification)
+        _push_live(notification)   # the phone push is queued by the post_save receiver below, so every creator gets it
     except Exception:
         logger.exception('Failed to create notification for user %s', getattr(user, 'id', None))
 
 
-def _queue_phone_push(notification) -> None:
-    """Queue a phone push for this notice once the surrounding transaction commits. Best effort: a down broker only means the
-    phone shows the notice in its in-app list instead of as a banner."""
+def queue_phone_pushes(notifications) -> None:
+    """Queue a phone push for each notice once the surrounding transaction commits. Best effort: a down broker only means the
+    phone shows the notice in its in-app list instead of as a banner.
+
+    Single saves reach this through the post_save receiver below. Code that creates notices in bulk (`bulk_create` sends no
+    post_save) must call it itself after the insert. Notification ids are client-side uuids, so they are known before the insert;
+    a row that was not stored (ignore_conflicts) simply finds nothing to send."""
     from apps.notifications.tasks import send_phone_push_task
 
-    def _dispatch(notification_id=str(notification.pk)):
-        try:
-            send_phone_push_task.apply_async(args=[notification_id], retry=False, ignore_result=True)
-        except Exception as exc:
-            logger.warning('Could not queue the phone push for a notification: %s', exc)
+    notification_ids = [str(notification.pk) for notification in notifications]
+    if not notification_ids:
+        return
+
+    def _dispatch():
+        for notification_id in notification_ids:
+            try:
+                send_phone_push_task.apply_async(args=[notification_id], retry=False, ignore_result=True)
+            except Exception as exc:
+                logger.warning('Could not queue the phone push for a notification: %s', type(exc).__name__)
+                return   # the broker is down: do not try every remaining recipient
 
     transaction.on_commit(_dispatch)
+
+
+def _queue_phone_push(notification) -> None:
+    queue_phone_pushes([notification])
+
+
+@receiver(post_save, sender='notifications.Notification')
+def _push_new_notification_to_phone(sender, instance, created, raw=False, **kwargs):
+    """Every notice created one at a time reaches the phone, whichever feature created it (not only `_notify`)."""
+    if created and not raw:
+        _queue_phone_push(instance)
 
 
 def _push_live(notification) -> None:
@@ -722,6 +742,7 @@ def _on_document_save(sender, instance, created, **kwargs):
         for uid in user_ids
     ]
     Notification.objects.bulk_create(notifications, ignore_conflicts=True)
+    queue_phone_pushes(notifications)
     for notification in notifications:
         _push_live(notification)
 

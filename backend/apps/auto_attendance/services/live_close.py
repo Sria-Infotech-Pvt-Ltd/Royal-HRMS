@@ -10,7 +10,7 @@ from django.utils import timezone
 
 from apps.attendance.models import AttendanceAuditLog, AttendancePunch
 from apps.auto_attendance.models import AutoAttendanceSettings, AutoDailyAuthorization, AutoDailySummary, AutoOfficialLink, EmployeeAutoEligibility
-from apps.auto_attendance.services import live_bridge, live_breaks
+from apps.auto_attendance.services import attendance_notices, live_bridge, live_breaks
 from apps.auto_attendance.services.live_bridge import ALREADY_WRITTEN, BRIDGE_VERSION, WRITTEN, BridgeResult, _skip
 
 logger = logging.getLogger(__name__)
@@ -116,6 +116,7 @@ def _write_out(employee, working_date, summary, at, in_link, breaks=(), note: st
                     summary_hash=summary.result_hash, bridge_version=BRIDGE_VERSION,
                 )
             _process_and_audit(employee, working_date, punch)
+            transaction.on_commit(lambda punch_id=punch.pk: attendance_notices.notice_for_punch(punch_id, is_check_in=False))   # the closing OUT only
     except IntegrityError:
         link = _link(employee, working_date, OUT, last=True)
         if link:
