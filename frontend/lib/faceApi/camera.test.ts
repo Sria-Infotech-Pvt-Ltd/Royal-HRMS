@@ -51,20 +51,17 @@ describe("prepareCameraBoost", () => {
 });
 
 describe("liveDetectorInput", () => {
-  it("keeps the normal size on WebGL at a healthy frame rate", () => {
-    expect(liveDetectorInput(DETECTOR_INPUT, "webgl", null)).toBe(DETECTOR_INPUT);
-    expect(liveDetectorInput(DETECTOR_INPUT, "webgl", 20)).toBe(DETECTOR_INPUT);
+  it("keeps the normal size on WebGL, always: a second size would recompile the detector mid-capture", () => {
+    expect(liveDetectorInput(DETECTOR_INPUT, "webgl")).toBe(DETECTOR_INPUT);
   });
 
-  it("drops to the cheaper size without WebGL or below the frame-rate floor", () => {
-    expect(liveDetectorInput(DETECTOR_INPUT, "cpu", null)).toBe(FAST_DETECTOR_INPUT);
-    expect(liveDetectorInput(DETECTOR_INPUT, "wasm", null)).toBe(FAST_DETECTOR_INPUT);
-    expect(liveDetectorInput(DETECTOR_INPUT, "webgl", 5)).toBe(FAST_DETECTOR_INPUT);
+  it("uses the cheaper size without WebGL", () => {
+    expect(liveDetectorInput(DETECTOR_INPUT, "cpu")).toBe(FAST_DETECTOR_INPUT);
+    expect(liveDetectorInput(DETECTOR_INPUT, "wasm")).toBe(FAST_DETECTOR_INPUT);
   });
 
-  it("ignores an unknown backend or a meaningless fps reading, and never goes back up", () => {
-    expect(liveDetectorInput(DETECTOR_INPUT, "", Number.NaN)).toBe(DETECTOR_INPUT);
-    expect(liveDetectorInput(DETECTOR_INPUT, "webgl", 0)).toBe(DETECTOR_INPUT);
-    expect(liveDetectorInput(FAST_DETECTOR_INPUT, "webgl", 30)).toBe(FAST_DETECTOR_INPUT);
+  it("ignores an unknown backend, and never goes back up", () => {
+    expect(liveDetectorInput(DETECTOR_INPUT, "")).toBe(DETECTOR_INPUT);
+    expect(liveDetectorInput(FAST_DETECTOR_INPUT, "webgl")).toBe(FAST_DETECTOR_INPUT);
   });
 });

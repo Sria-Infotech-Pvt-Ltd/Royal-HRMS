@@ -5892,7 +5892,7 @@ export const KANNADA: Readonly<Record<string, string>> = {
   "Blink ✓ — now turn your head slightly": "ಕಣ್ಣು ಮಿಟುಕಿಸಿದ್ದು ✓ — ಈಗ ನಿಮ್ಮ ತಲೆಯನ್ನು ಸ್ವಲ್ಪ ತಿರುಗಿಸಿ",
   "Head turn ✓ — now blink naturally": "ತಲೆ ತಿರುಗಿಸಿದ್ದು ✓ — ಈಗ ಸಹಜವಾಗಿ ಕಣ್ಣು ಮಿಟುಕಿಸಿ",
   "Make sure you place your face inside the frame": "ನಿಮ್ಮ ಮುಖವನ್ನು ಚೌಕಟ್ಟಿನ ಒಳಗೆ ಇರಿಸಿದ್ದೀರಿ ಎಂದು ಖಚಿತಪಡಿಸಿಕೊಳ್ಳಿ",
-  "Slowly turn your head slightly to one side, then back": "ನಿಧಾನವಾಗಿ ತಲೆಯನ್ನು ಒಂದು ಬದಿಗೆ ಸ್ವಲ್ಪ ತಿರುಗಿಸಿ, ನಂತರ ಹಿಂದಕ್ಕೆ ತನ್ನಿ",
+  "Slowly turn your head to one side, then back": "ನಿಧಾನವಾಗಿ ತಲೆಯನ್ನು ಒಂದು ಬದಿಗೆ ತಿರುಗಿಸಿ, ನಂತರ ಹಿಂದಕ್ಕೆ ತನ್ನಿ",
   "Biometric data consent": "ಬಯೋಮೆಟ್ರಿಕ್ ಡೇಟಾ ಸಮ್ಮತಿ",
   "I Agree & Continue": "ನಾನು ಒಪ್ಪುತ್ತೇನೆ ಮತ್ತು ಮುಂದುವರಿಸುತ್ತೇನೆ",
   "I have read and agree to the above.": "ನಾನು ಮೇಲಿನದನ್ನು ಓದಿದ್ದೇನೆ ಮತ್ತು ಒಪ್ಪುತ್ತೇನೆ.",

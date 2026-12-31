@@ -1,8 +1,9 @@
 // Loads ONNX Runtime Web only when an extra face model is actually configured (dynamic import - nothing is downloaded
-// otherwise), then one InferenceSession per model: WebGPU where the browser has it, WebAssembly everywhere else.
+// otherwise), then one InferenceSession per model on WebAssembly: about 0.1 s a face, no
+// shader compile on first use, half the runtime download of the WebGPU build, and the same numbers on every device.
 // The runtime's own .wasm files are served from our origin (NEXT_PUBLIC_FACE_ORT_WASM_PATH, default /ort/ - copied
 // there by scripts/copy-ort-wasm.mjs before every build), never from a third-party CDN.
-import type * as OrtNamespace from "onnxruntime-web";
+import type * as OrtNamespace from "onnxruntime-web/wasm";
 import { modelFileUrl, parseManifest, type OnnxModelManifest } from "@/lib/faceApi/onnx/manifest";
 
 type Ort = typeof OrtNamespace;
@@ -18,8 +19,10 @@ const models = new Map<string, Promise<LoadedModel>>();
 
 function loadOrt(): Promise<Ort> {
   if (!ortPromise) {
-    ortPromise = import("onnxruntime-web").then(ort => {
+    ortPromise = import("onnxruntime-web/wasm").then(ort => {
       ort.env.wasm.wasmPaths = WASM_PATH;
+      ort.env.logLevel = "error"; // the model file triggers hundreds of harmless warnings
+      ort.env.wasm.proxy = true; // in a worker: starting a large model on the page itself froze the camera for 2-3 s
       ort.env.wasm.numThreads = 1; // cross-origin isolation is not set up; single-threaded WASM needs none
       return ort;
     });
@@ -28,12 +31,8 @@ function loadOrt(): Promise<Ort> {
   return ortPromise;
 }
 
-async function createSession(ort: Ort, url: string): Promise<OrtNamespace.InferenceSession> {
-  try {
-    return await ort.InferenceSession.create(url, { executionProviders: ["webgpu", "wasm"] });
-  } catch {
-    return ort.InferenceSession.create(url, { executionProviders: ["wasm"] });
-  }
+function createSession(ort: Ort, url: string): Promise<OrtNamespace.InferenceSession> {
+  return ort.InferenceSession.create(url, { executionProviders: ["wasm"] });
 }
 
 async function loadModel(manifestUrl: string): Promise<LoadedModel> {

@@ -28,7 +28,7 @@ class HrPunchSyncTests(TestCase):
         self.addCleanup(clock.stop)
         cache.clear()
         self.hr = make_user('sync-hr@test.com', role=make_role('sync_hr', permission_codenames=['attendance.create', 'attendance.edit', 'attendance.view']), branch='Mulugu')
-        self.employee = make_user('sync-emp@test.com', employee_id='EMPSY001', role=make_role('sync_emp'), branch='Mulugu',
+        self.employee = make_user('sync-emp@test.com', employee_id='EMPSY001', role=make_role('sync_emp', permission_codenames=['attendance.punch_field']), branch='Mulugu',
                                   date_of_joining=TODAY - datetime.timedelta(days=90))
         User.objects.filter(pk=self.employee.pk).update(onboarding_status=User.ONBOARDING_COMPLETE, account_activated_at=timezone.now())
 

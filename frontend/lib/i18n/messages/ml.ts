@@ -5892,7 +5892,7 @@ export const MALAYALAM: Readonly<Record<string, string>> = {
   "Blink ✓ — now turn your head slightly": "കണ്ണടച്ചു ✓ — ഇനി തല ചെറുതായി തിരിക്കുക",
   "Head turn ✓ — now blink naturally": "തല തിരിച്ചു ✓ — ഇനി സ്വാഭാവികമായി കണ്ണടയ്ക്കുക",
   "Make sure you place your face inside the frame": "നിങ്ങളുടെ മുഖം ഫ്രെയിമിനുള്ളിൽ വരുന്നുണ്ടെന്ന് ഉറപ്പാക്കുക",
-  "Slowly turn your head slightly to one side, then back": "പതുക്കെ തല ചെറുതായി ഒരു വശത്തേക്ക് തിരിക്കുക, പിന്നെ തിരികെ",
+  "Slowly turn your head to one side, then back": "പതുക്കെ തല ഒരു വശത്തേക്ക് തിരിക്കുക, പിന്നെ തിരികെ",
   "Biometric data consent": "ബയോമെട്രിക് ഡാറ്റ സമ്മതം",
   "I Agree & Continue": "ഞാൻ സമ്മതിക്കുന്നു, തുടരുക",
   "I have read and agree to the above.": "മുകളിൽ പറഞ്ഞവ ഞാൻ വായിച്ചു, സമ്മതിക്കുന്നു.",

@@ -24,7 +24,7 @@ import { FAR_MODE_OFF, nextFarMode, type FarModeState } from "@/lib/faceApi/farM
 import { isSameZoom, NO_ZOOM, stepZoom, targetZoom, zoomTransform, type ZoomState } from "@/lib/faceApi/autoZoom";
 import {
   FAR_DETECTOR_OPTIONS, FLOW, FPS_WINDOW_FRAMES, LIVENESS_EXTENDED_TIMEOUT_MS, LIVENESS_TIMEOUT_MS, LOW_LIGHT_FRAMES_TO_LATCH,
-  LUMINANCE_SAMPLE_EVERY_N_FRAMES, STABLE_FRAMES_TO_START_LIVENESS, CAPTURE_MAX_FRAME_WIDTH, type CaptureContext,
+  LUMINANCE_SAMPLE_EVERY_N_FRAMES, STABLE_FRAMES_TO_START_LIVENESS, VERIFY_STABLE_FRAMES, CAPTURE_MAX_FRAME_WIDTH, type CaptureContext,
   type DetectionWithLandmarks,
 } from "@/lib/faceApi/livenessCaptureConfig";
 
@@ -70,6 +70,8 @@ type Progress = { blink: boolean; turn: boolean };
 /** Per-session preview state, owned by useFaceLivenessCapture (start/retry/stop reset it). */
 export interface PreviewRefs {
   stableFrameCountRef: RefObject<number>;
+  /** Landmarks of the current run of well-framed frames: the "looking straight" baseline of the head-turn check. */
+  steadyFramesRef: RefObject<faceapi.FaceLandmarks68[]>;
   livenessStartRef: RefObject<number>;
   livenessFramesRef: RefObject<{ total: number; withFace: number }>;
   livenessScoreRef: RefObject<number>;
@@ -89,7 +91,6 @@ interface PreviewDeps {
   showHint: (code: string | null, text: string | null) => void;
   resetProgress: () => void;
   maybeBoostCamera: (faceLuminance: number) => void;
-  applyLiveDetectorInput: (backend: string, fps: number | null) => void;
   ensureTurnChallenge: () => void;
   turnDirectionRef: RefObject<TurnDirection | null>;
   setLowLight: (isLow: boolean) => void;
@@ -99,7 +100,7 @@ interface PreviewDeps {
 
 export function useLivenessPreview(context: CaptureContext, refs: PreviewRefs, deps: PreviewDeps) {
   const { videoRef, canvasRef, rafRef, telemetryRef, phaseRef, livenessTrackerRef, setPhase } = context;
-  const { captureAndFinish, showHint, resetProgress, maybeBoostCamera, applyLiveDetectorInput, ensureTurnChallenge } = deps;
+  const { captureAndFinish, showHint, resetProgress, maybeBoostCamera, ensureTurnChallenge } = deps;
   const { turnDirectionRef, setLowLight, setLivenessProgress, purpose } = deps;
   const zoomRef = useRef<ZoomState>(NO_ZOOM);
   const farModeRef = useRef<FarModeState>(FAR_MODE_OFF);
@@ -147,9 +148,17 @@ export function useLivenessPreview(context: CaptureContext, refs: PreviewRefs, d
       ready = readiness.ready;
     }
     drawDetectionBox(canvas, box, nativeSize, ready ? OVERLAY_COLOR.detecting : OVERLAY_COLOR.checking);
+    if (!ready || refs.stableFrameCountRef.current === 0) refs.steadyFramesRef.current = [];
     refs.stableFrameCountRef.current = ready ? refs.stableFrameCountRef.current + 1 : 0;
-    if (refs.stableFrameCountRef.current >= STABLE_FRAMES_TO_START_LIVENESS) {
+    if (ready) refs.steadyFramesRef.current.push(result.landmarks);
+    const framesNeeded = FACE_FLOW_V2 && purpose === "verify" ? VERIFY_STABLE_FRAMES : STABLE_FRAMES_TO_START_LIVENESS;
+    if (refs.stableFrameCountRef.current >= framesNeeded) {
       livenessTrackerRef.current.reset();
+      // These frames were just checked to be frontal and steady, so they ARE the "looking straight" baseline. It used to
+      // be taken from the first frames after the "turn your head" prompt: on a slow device people had already started
+      // turning, the baseline was off-centre, and the check ran out of time (9-15 s) before asking them to try again.
+      refs.steadyFramesRef.current.forEach(landmarks => livenessTrackerRef.current.addSample(landmarks));
+      refs.steadyFramesRef.current = [];
       ensureTurnChallenge();
       resetProgress();
       refs.livenessStartRef.current = Date.now();
@@ -176,7 +185,8 @@ export function useLivenessPreview(context: CaptureContext, refs: PreviewRefs, d
     }
 
     if (liveness.passed) {
-      if (!FLOW.poseSettle) {
+      // A punch does not wait for a straight face first: the capture skips the pictures that are not frontal by itself.
+      if (!FLOW.poseSettle || purpose === "verify") {
         void captureAndFinish(liveness.score);
         return false; // capture takes over - stop the detection loop
       }
@@ -203,7 +213,7 @@ export function useLivenessPreview(context: CaptureContext, refs: PreviewRefs, d
       return false;
     }
     return true;
-  }, [refs, turnDirectionRef, showHint, setLivenessProgress, captureAndFinish, continueAfterSettle, setPhase, telemetryRef, livenessTrackerRef]);
+  }, [refs, turnDirectionRef, showHint, setLivenessProgress, captureAndFinish, continueAfterSettle, setPhase, telemetryRef, livenessTrackerRef, purpose]);
 
   const handleFrame = useCallback((result: DetectionWithLandmarks | undefined, canvas: HTMLCanvasElement, video: HTMLVideoElement): boolean => {
     syncCanvasSize(canvas, video);
@@ -244,7 +254,7 @@ export function useLivenessPreview(context: CaptureContext, refs: PreviewRefs, d
 
   // Far mode (farMode.ts): with the Full-detail switch on, a face not found for a second makes the preview look at a
   // bigger copy of the frame until the face is big enough again. Switch off = never on. Returns whether it changed.
-  // The far-mode frames stay out of the fps sampling, so they never push the normal preview down to the 160 input.
+  // The far-mode frames stay out of the fps sampling, so the reported rate is the normal preview's.
   const updateFarMode = useCallback((result: DetectionWithLandmarks | undefined, video: HTMLVideoElement, wasFar: boolean): boolean => {
     const faceWidthRatio = result && video.videoWidth > 0 ? result.detection.box.width / video.videoWidth : null;
     const next = nextFarMode(farModeRef.current, {
@@ -269,14 +279,12 @@ export function useLivenessPreview(context: CaptureContext, refs: PreviewRefs, d
       .then(result => {
         if (updateFarMode(result, video, isFar)) refs.fpsTimesRef.current = []; // a mode change restarts the fps window
         if (FACE_FLOW_V2 && !isFar) {
-          // Detection rate over a sliding window: reported for diagnostics, and used to drop the PREVIEW loop to the
-          // cheaper detector input on a slow device (capture-time detection is unaffected).
+          // Detection rate over a sliding window, for diagnostics only.
           const times = refs.fpsTimesRef.current;
           times.push(performance.now());
           if (times.length >= FPS_WINDOW_FRAMES) {
             const fps = ((times.length - 1) * 1000) / (times[times.length - 1] - times[0]);
             telemetryRef.current.recordFps(fps);
-            applyLiveDetectorInput("", fps);
             refs.fpsTimesRef.current = [];
           }
         }
@@ -285,7 +293,7 @@ export function useLivenessPreview(context: CaptureContext, refs: PreviewRefs, d
         return undefined;
       })
       .catch(() => { rafRef.current = requestAnimationFrame(runDetectionLoop); });
-  }, [handleFrame, updateFarMode, applyLiveDetectorInput, refs, videoRef, canvasRef, rafRef, telemetryRef]);
+  }, [handleFrame, updateFarMode, refs, videoRef, canvasRef, rafRef, telemetryRef]);
 
   return runDetectionLoop;
 }

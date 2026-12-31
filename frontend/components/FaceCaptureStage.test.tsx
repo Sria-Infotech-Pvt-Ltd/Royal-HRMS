@@ -46,7 +46,7 @@ describe("FaceCaptureStage with flow V2 ON", () => {
 
   it("asks only for a head turn for Punch In / Punch Out (turn_only) and never mentions blinking", async () => {
     const html = await render(true, { phase: "liveness_checking", livenessMode: "turn_only" });
-    expect(html).toContain("turn your head slightly to one side");
+    expect(html).toContain("turn your head to one side");
     expect(html.toLowerCase()).not.toContain("blink");
   });
 

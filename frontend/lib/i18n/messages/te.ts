@@ -5892,7 +5892,7 @@ export const TELUGU: Readonly<Record<string, string>> = {
   "Blink ✓ — now turn your head slightly": "కన్ను మూయడం ✓ — ఇప్పుడు మీ తలను కొద్దిగా తిప్పండి",
   "Head turn ✓ — now blink naturally": "తల తిప్పడం ✓ — ఇప్పుడు సహజంగా కన్ను మూయండి",
   "Make sure you place your face inside the frame": "మీ ముఖం ఫ్రేమ్ లోపల ఉండేలా చూసుకోండి",
-  "Slowly turn your head slightly to one side, then back": "మీ తలను నెమ్మదిగా కొద్దిగా ఒక వైపు తిప్పి, తిరిగి మధ్యకు తీసుకురండి",
+  "Slowly turn your head to one side, then back": "మీ తలను నెమ్మదిగా ఒక వైపు తిప్పి, తిరిగి మధ్యకు తీసుకురండి",
   "Biometric data consent": "బయోమెట్రిక్ డేటా సమ్మతి",
   "I Agree & Continue": "నేను అంగీకరిస్తున్నాను & కొనసాగించు",
   "I have read and agree to the above.": "నేను పై వాటిని చదివి అంగీకరిస్తున్నాను.",

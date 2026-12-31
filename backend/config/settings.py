@@ -604,8 +604,11 @@ EMPLOYEE_IMPORT_INVITE_STALE_SECONDS = 600       # a "processing" invitation old
 EMPLOYEE_IMPORT_INVITE_RATE_LIMIT    = '20/m'    # per worker; keep below the sending limit of the mail account
 
 # ── Face ID upgrade switches (Dec 2026 plan, see TEAM_CONTEXT.md) ──────────────
-# Every switch is OFF by default, so deploying the code changes nothing until an operator turns a stage on in .env.
+# Every switch below is OFF by default (except FACE_COLLEAGUE_CHECK), so deploying the code changes nothing until an operator turns a stage on in .env.
 # Identity rules that never move with these switches: the 0.60 limit and the 0.55-0.60 reject band (services_face_matching).
+# A face within the limit is refused when it fits another employee's Face ID as well or better (services_face_colleagues).
+# ON by default: it stops a colleague punching for someone. False is an emergency switch only.
+FACE_COLLEAGUE_CHECK          = env.bool('FACE_COLLEAGUE_CHECK', default=True)
 # Phase 1b - extra face references per person, learned only from very confident punches (services_face_templates).
 FACE_AUTO_TEMPLATE_LEARNING   = env.bool('FACE_AUTO_TEMPLATE_LEARNING', default=False)   # store new references
 FACE_MULTI_TEMPLATE_MATCHING  = env.bool('FACE_MULTI_TEMPLATE_MATCHING', default=False)  # match against them too
@@ -617,6 +620,12 @@ FACE_PASSIVE_LIVENESS_MIN_SCORE = env.float('FACE_PASSIVE_LIVENESS_MIN_SCORE', d
 FACE_SHADOW_MODEL_VERSION     = env('FACE_SHADOW_MODEL_VERSION', default='')    # '' = no shadow model accepted
 FACE_SHADOW_PRIMARY           = env.bool('FACE_SHADOW_PRIMARY', default=False)    # new model decides once enrolled
 FACE_SHADOW_MATCH_MAX_DISTANCE = env.float('FACE_SHADOW_MATCH_MAX_DISTANCE', default=0.0)  # 0 = never decides
+# Strict mode: a punch must ALSO be within this distance of the new-model reference, whatever face-api.js says. 0 = off.
+# 1.05 suits SFace. Keep FACE_SHADOW_PRIMARY off with it. An enrolled employee's punch without a new-model result is refused.
+FACE_SHADOW_AGREE_DISTANCE    = env.float('FACE_SHADOW_AGREE_DISTANCE', default=0.0)
+# Transition mode, only while mobile app versions that cannot send a new-model result are still in use: a punch without one is
+# decided by face-api.js and the colleague check. A result that IS sent must still agree. face_shadow_status shows when to end it.
+FACE_SHADOW_ALLOW_MISSING     = env.bool('FACE_SHADOW_ALLOW_MISSING', default=False)
 # Reject band just under the new model's limit (same idea as face-api.js's 0.55-0.60 band), and how tightly a person's
 # silent-enrolment samples must agree (unit-length descriptors: distances run 0-2). Set both from the calibration report.
 FACE_SHADOW_REJECT_BAND       = env.float('FACE_SHADOW_REJECT_BAND', default=0.05)

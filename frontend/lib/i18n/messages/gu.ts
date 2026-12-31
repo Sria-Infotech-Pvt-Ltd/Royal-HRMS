@@ -5892,7 +5892,7 @@ export const GUJARATI: Readonly<Record<string, string>> = {
   "Blink ✓ — now turn your head slightly": "પલકારો ✓ — હવે તમારું માથું થોડું ફેરવો",
   "Head turn ✓ — now blink naturally": "માથું ફેરવ્યું ✓ — હવે સ્વાભાવિક રીતે પલકારો",
   "Make sure you place your face inside the frame": "ખાતરી કરો કે તમારો ચહેરો ફ્રેમની અંદર છે",
-  "Slowly turn your head slightly to one side, then back": "ધીમે ધીમે માથું થોડું એક બાજુ ફેરવો, પછી પાછું લાવો",
+  "Slowly turn your head to one side, then back": "ધીમે ધીમે માથું એક બાજુ ફેરવો, પછી પાછું લાવો",
   "Biometric data consent": "બાયોમેટ્રિક ડેટા સંમતિ",
   "I Agree & Continue": "હું સંમત છું અને આગળ વધું છું",
   "I have read and agree to the above.": "મેં ઉપરનું વાંચ્યું છે અને સંમત છું.",

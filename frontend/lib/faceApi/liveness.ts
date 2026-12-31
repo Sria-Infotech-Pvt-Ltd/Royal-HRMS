@@ -5,16 +5,15 @@
 //
 // Two independent signals are tracked:
 //   1. Blink  - Eye Aspect Ratio (Soukupova & Cech) dipping and recovering.
-//   2. Head turn - the nose tip shifting laterally relative to the eyes.
+//   2. Head turn - the nose tip shifting sideways RELATIVE TO THE EYES. A nose stands out from the face, so it only
+//      does that when a real head turns; a flat photo that is slid, tilted, bent or brought closer keeps it in place.
+//      A flat photo held at a steep angle also gets narrow, which a head at the same reading does not: see readPose.
 // Both are normalized against the detected face's own size, so thresholds
 // don't depend on how close the camera is.
 //
 // Which of them must be seen depends on the mode:
 //   - "blink_and_turn" (the hook default; no screen uses it since Dec 2026): BOTH are required. A
-//     single successful action never passes. A static photo held up to the
-//     camera and tilted reproduces a head turn's landmark delta just as well
-//     as a real head does, with no genuine 3D motion; a held photo cannot
-//     blink, so requiring both closes that bypass.
+//     single successful action never passes. A held photo cannot blink.
 //   - "turn_only" (PUNCH IN / PUNCH OUT, and REGISTRATION since the Dec 2026 product decision): a head turn alone
 //     passes. Registration accepted the weaker check knowingly (see TEAM_CONTEXT, 2026-12-08).
 //     This is the quick daily check; the face is also matched against the
@@ -26,7 +25,12 @@ type Landmarks68 = FaceLandmarks68;
 
 const EAR_BLINK_RATIO   = 0.78; // EAR must dip below 78% of the observed "open" baseline to count as closing
 const EAR_RECOVER_RATIO = 0.92; // ...then rise back above 92% of that baseline to count as re-opening
-const HEAD_TURN_RATIO   = 0.12; // nose-vs-eye-center lateral shift, normalized by inter-eye width
+// Measured Dec 2026 with this detector on people photographed at known angles and on flat photos that were slid, tilted,
+// bent, blurred, scaled and angled (numbers in TEAM_CONTEXT, 2026-12-29). Do not raise HEAD_TURN_RATIO lightly: some faces
+// are no longer detected at 30 degrees, so the turn has to be recognised on the way there.
+const HEAD_TURN_RATIO   = 0.10; // sideways nose shift relative to the eye centre, in eye-to-eye widths
+const HEAD_TURN_FRAMES  = 2;    // in a row, so one noisy frame of a waved photo does not count (~0.07 s for a real turn)
+const MIN_KEPT_WIDTH    = 0.75; // the face must keep this share of its baseline width-to-height; a photo at 45+ degrees does not
 const BASELINE_SAMPLES  = 5;    // frames averaged before the "eyes open" / "centered" baseline is trusted
 const EAR_HISTORY_SIZE  = 40;   // rolling window the "eyes open" baseline is read from
 const EAR_BASELINE_PCT  = 0.9;  // baseline = 90th percentile of that window, not its single maximum
@@ -40,6 +44,39 @@ function percentile(samples: number[], p: number): number {
 
 function median(samples: number[]): number {
   return percentile(samples, 0.5);
+}
+
+function centre(points: Point[]): Point {
+  const sum = points.reduce((acc, p) => ({ x: acc.x + p.x, y: acc.y + p.y }), { x: 0, y: 0 });
+  return { x: sum.x / points.length, y: sum.y / points.length };
+}
+
+interface Pose {
+  /** Nose tip's sideways offset from the eye centre, in eye-to-eye widths. + = towards the frame's right. */
+  noseOffset: number;
+  /** Eye-to-eye width over the eye-to-mouth height. */
+  widthToHeight: number;
+}
+
+/** Head pose from the landmarks alone, measured along the line through the eyes: where the face is in the frame, how big it
+ *  is and how it is tilted make no difference. Null when the landmarks are degenerate. */
+function readPose(landmarks: Landmarks68): Pose | null {
+  const leftEye = landmarks.getLeftEye();
+  const rightEye = landmarks.getRightEye();
+  const left = centre(leftEye);
+  const right = centre(rightEye);
+  const span = distance(left, right);
+  if (span === 0) return null;
+  const axis = { x: (right.x - left.x) / span, y: (right.y - left.y) / span };
+  const eyes = [...leftEye, ...rightEye];
+  const middle = centre(eyes);
+  const along = (p: Point) => (p.x - middle.x) * axis.x + (p.y - middle.y) * axis.y;
+  const across = (p: Point) => (p.y - middle.y) * axis.x - (p.x - middle.x) * axis.y;
+  const positions = eyes.map(along);
+  const width = Math.max(...positions) - Math.min(...positions);
+  const height = Math.abs(across(centre(landmarks.getMouth())));
+  if (width === 0 || height === 0) return null;
+  return { noseOffset: along(landmarks.getNose()[3]) / width, widthToHeight: width / height }; // nose[3] = dlib point 30, the tip
 }
 
 function distance(a: Point, b: Point): number {
@@ -88,16 +125,18 @@ export class LivenessTracker {
   private blinkDetected = false;
   private minEarDuringBlink = 1;
 
-  private noseBaselineX: number | null = null;
-  private noseBaselineSamples: number[] = [];
+  private poseBaseline: Pose | null = null;
+  private poseBaselineSamples: Pose[] = [];
   private maxHeadTurnRatio = 0;
   private headTurnDetected = false;
+  private turnedFrames = 0; // current run of frames beyond HEAD_TURN_RATIO
   private wrongWayTurnSeen = false;
   // Set by a directed-turn challenge (punch only, see services_face_challenge on the server): only a turn in this
   // direction counts. null = either direction counts (registration, or the challenge switched off).
   private requiredDirection: TurnDirection | null = null;
 
-  constructor(private mode: LivenessMode = "blink_and_turn") {}
+  /** `poseBaselineFrames`: frames that make up the "looking straight" baseline (punch in/out uses fewer, see VERIFY_STABLE_FRAMES). */
+  constructor(private mode: LivenessMode = "blink_and_turn", private readonly poseBaselineFrames: number = BASELINE_SAMPLES) {}
 
   setMode(mode: LivenessMode): void {
     this.mode = mode;
@@ -109,6 +148,7 @@ export class LivenessTracker {
     this.requiredDirection = direction;
     this.maxHeadTurnRatio = 0;
     this.headTurnDetected = false;
+    this.turnedFrames = 0;
     this.wrongWayTurnSeen = false;
   }
 
@@ -152,28 +192,31 @@ export class LivenessTracker {
   }
 
   private trackHeadTurn(landmarks: Landmarks68): void {
-    const leftEye  = landmarks.getLeftEye();
-    const rightEye = landmarks.getRightEye();
-    const nose     = landmarks.getNose();
-    const noseTip  = nose[3]; // dlib point 30 - tip of the nose bridge, stable across expressions
+    const pose = readPose(landmarks);
+    if (!pose) return;
 
-    const eyeXs = [...leftEye, ...rightEye].map(p => p.x);
-    const interEyeWidth = Math.max(...eyeXs) - Math.min(...eyeXs);
-    if (interEyeWidth === 0) return;
-
-    if (this.noseBaselineX === null) {
+    if (this.poseBaseline === null) {
       // Median of the first few frames, not frame 1 alone - a single frame
       // caught mid-motion would otherwise mis-centre every later comparison.
-      this.noseBaselineSamples.push(noseTip.x);
-      if (this.noseBaselineSamples.length >= BASELINE_SAMPLES) {
-        this.noseBaselineX = median(this.noseBaselineSamples);
+      this.poseBaselineSamples.push(pose);
+      if (this.poseBaselineSamples.length >= this.poseBaselineFrames) {
+        this.poseBaseline = {
+          noseOffset:    median(this.poseBaselineSamples.map(sample => sample.noseOffset)),
+          widthToHeight: median(this.poseBaselineSamples.map(sample => sample.widthToHeight)),
+        };
       }
       return;
     }
 
-    const ratio = (noseTip.x - this.noseBaselineX) / interEyeWidth;
-    this.maxHeadTurnRatio = Math.max(this.maxHeadTurnRatio, shiftTowards(this.requiredDirection, ratio));
-    if (this.maxHeadTurnRatio > HEAD_TURN_RATIO) {
+    if (pose.widthToHeight < this.poseBaseline.widthToHeight * MIN_KEPT_WIDTH) { // narrowed like an angled photo
+      this.turnedFrames = 0;
+      return;
+    }
+    const ratio = pose.noseOffset - this.poseBaseline.noseOffset;
+    const shift = shiftTowards(this.requiredDirection, ratio);
+    this.maxHeadTurnRatio = Math.max(this.maxHeadTurnRatio, shift);
+    this.turnedFrames = shift > HEAD_TURN_RATIO ? this.turnedFrames + 1 : 0;
+    if (this.turnedFrames >= HEAD_TURN_FRAMES) {
       this.headTurnDetected = true;
     }
     if (this.requiredDirection && -shiftTowards(this.requiredDirection, ratio) > HEAD_TURN_RATIO) {
@@ -213,10 +256,11 @@ export class LivenessTracker {
     this.eyeClosed = false;
     this.blinkDetected = false;
     this.minEarDuringBlink = 1;
-    this.noseBaselineX = null;
-    this.noseBaselineSamples = [];
+    this.poseBaseline = null;
+    this.poseBaselineSamples = [];
     this.maxHeadTurnRatio = 0;
     this.headTurnDetected = false;
+    this.turnedFrames = 0;
     this.wrongWayTurnSeen = false;
   }
 }

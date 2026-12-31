@@ -5892,7 +5892,7 @@ export const ASSAMESE: Readonly<Record<string, string>> = {
   "Blink ✓ — now turn your head slightly": "চকু মেলা ✓ — এতিয়া আপোনাৰ মূৰটো অলপ ঘুৰাওক",
   "Head turn ✓ — now blink naturally": "মূৰ ঘূৰোৱা ✓ — এতিয়া স্বাভাৱিকভাৱে চকু মেলক",
   "Make sure you place your face inside the frame": "আপোনাৰ মুখখন ফ্ৰেমৰ ভিতৰত ৰখাটো নিশ্চিত কৰক",
-  "Slowly turn your head slightly to one side, then back": "লাহে লাহে মূৰটো অলপ এফালে ঘুৰাওক, তাৰ পিছত উভতাই আনক",
+  "Slowly turn your head to one side, then back": "লাহে লাহে মূৰটো এফালে ঘুৰাওক, তাৰ পিছত উভতাই আনক",
   "Biometric data consent": "বায়’মেট্ৰিক তথ্যৰ সন্মতি",
   "I Agree & Continue": "মই সন্মত আৰু আগবাঢ়িম",
   "I have read and agree to the above.": "মই ওপৰত থকাখিনি পঢ়িছো আৰু সন্মত হৈছো।",

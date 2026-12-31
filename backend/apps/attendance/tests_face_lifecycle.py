@@ -110,8 +110,8 @@ class EmployeeDeactivationTriggersPurgeTests(TestCase):
         cache.clear()
         self.client  = APIClient()
         self.admin_role = make_role('system_admin_lifecycle', permission_codenames=['employees.edit', 'employees.delete'])
-        self.admin   = make_user('lifecycle-admin@test.com', role=self.admin_role)
-        self.target  = make_user('lifecycle-target@test.com', employee_id='LC-001')
+        self.admin   = make_user('lifecycle-admin@test.com', role=self.admin_role, branch='Mulugu')   # HR acts within their own branch
+        self.target  = make_user('lifecycle-target@test.com', employee_id='LC-001', branch='Mulugu')
         _make_registration(self.target)
         _make_attempt(self.target)
         _login(self.client, 'lifecycle-admin@test.com')

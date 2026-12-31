@@ -5892,7 +5892,7 @@ export const PUNJABI: Readonly<Record<string, string>> = {
   "Blink ✓ — now turn your head slightly": "ਪਲਕ ਝਪਕੀ ✓ — ਹੁਣ ਆਪਣਾ ਸਿਰ ਥੋੜ੍ਹਾ ਮੋੜੋ",
   "Head turn ✓ — now blink naturally": "ਸਿਰ ਮੁੜਿਆ ✓ — ਹੁਣ ਕੁਦਰਤੀ ਤੌਰ ਤੇ ਪਲਕ ਝਪਕੋ",
   "Make sure you place your face inside the frame": "ਯਕੀਨੀ ਬਣਾਓ ਕਿ ਤੁਹਾਡਾ ਚਿਹਰਾ ਫਰੇਮ ਦੇ ਅੰਦਰ ਹੈ",
-  "Slowly turn your head slightly to one side, then back": "ਹੌਲੀ-ਹੌਲੀ ਸਿਰ ਥੋੜ੍ਹਾ ਇੱਕ ਪਾਸੇ ਮੋੜੋ, ਫਿਰ ਵਾਪਸ ਲਿਆਓ",
+  "Slowly turn your head to one side, then back": "ਹੌਲੀ-ਹੌਲੀ ਸਿਰ ਇੱਕ ਪਾਸੇ ਮੋੜੋ, ਫਿਰ ਵਾਪਸ ਲਿਆਓ",
   "Biometric data consent": "ਬਾਇਓਮੈਟ੍ਰਿਕ ਡੇਟਾ ਲਈ ਸਹਿਮਤੀ",
   "I Agree & Continue": "ਮੈਂ ਸਹਿਮਤ ਹਾਂ ਅਤੇ ਜਾਰੀ ਰੱਖੋ",
   "I have read and agree to the above.": "ਮੈਂ ਉੱਪਰ ਲਿਖਿਆ ਪੜ੍ਹ ਲਿਆ ਹੈ ਅਤੇ ਸਹਿਮਤ ਹਾਂ।",

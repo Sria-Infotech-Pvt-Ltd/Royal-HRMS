@@ -5892,7 +5892,7 @@ export const BENGALI: Readonly<Record<string, string>> = {
   "Blink ✓ — now turn your head slightly": "চোখের পলক ✓ — এবার মাথা সামান্য ঘোরান",
   "Head turn ✓ — now blink naturally": "মাথা ঘোরানো ✓ — এবার স্বাভাবিকভাবে চোখ পিটপিট করুন",
   "Make sure you place your face inside the frame": "আপনার মুখ ফ্রেমের ভেতরে রাখুন",
-  "Slowly turn your head slightly to one side, then back": "ধীরে ধীরে মাথা সামান্য একপাশে ঘোরান, তারপর আবার সামনে আনুন",
+  "Slowly turn your head to one side, then back": "ধীরে ধীরে মাথা একপাশে ঘোরান, তারপর আবার সামনে আনুন",
   "Biometric data consent": "বায়োমেট্রিক তথ্যের সম্মতি",
   "I Agree & Continue": "আমি সম্মত, এগিয়ে যান",
   "I have read and agree to the above.": "আমি উপরের বিষয়গুলো পড়েছি এবং সম্মত।",

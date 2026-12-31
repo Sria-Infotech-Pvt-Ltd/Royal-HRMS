@@ -24,6 +24,8 @@ export interface BestFrameFace {
 }
 
 export const EXTRA_MODEL_TIMEOUT_MS = 2500;
+/** The longest a capture waits for the extra models' first download (once per browser; cached afterwards). */
+export const EXTRA_MODEL_LOAD_WAIT_MS = 20_000;
 const MIN_EMBEDDING_LENGTH = 64;
 const MAX_EMBEDDING_LENGTH = 1024;
 
@@ -37,6 +39,17 @@ export function passiveLivenessManifestUrl(): string {
 
 export function hasExtraModels(): boolean {
   return Boolean(shadowManifestUrl() || passiveLivenessManifestUrl());
+}
+
+/**
+ * Starts loading the configured extra models ahead of the capture and resolves once they are in (or failed, or the
+ * wait is over). Shared with the capture itself, so nothing is loaded twice. Never rejects; a no-op when none is set.
+ */
+export async function prepareExtraModels(maxWaitMs: number = EXTRA_MODEL_LOAD_WAIT_MS): Promise<void> {
+  const urls = [shadowManifestUrl(), passiveLivenessManifestUrl()].filter(Boolean);
+  if (!urls.length) return;
+  await withTimeout(Promise.all(urls.map(url => getModel(url).then(() => undefined, () => undefined))), maxWaitMs)
+    .catch(() => undefined);
 }
 
 function withTimeout<T>(work: Promise<T>, ms: number): Promise<T> {

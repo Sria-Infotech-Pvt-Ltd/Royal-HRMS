@@ -1274,4 +1274,8 @@ export const NEEDS_REVIEW: Record<string, { drafted: string; texts: string[] }> 
       "Whoever created or calculated a payroll cannot also confirm its salary transfer or mark it paid.",
     ],
   },
+  "face-head-turn": {
+    drafted: "2026-12-29",
+    texts: ["Slowly turn your head to one side, then back"],
+  },
 };

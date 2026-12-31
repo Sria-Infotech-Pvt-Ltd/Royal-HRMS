@@ -5892,7 +5892,7 @@ export const ODIA: Readonly<Record<string, string>> = {
   "Blink ✓ — now turn your head slightly": "ଆଖି ପିଛୁଳା ✓ — ଏବେ ମୁଣ୍ଡକୁ ଟିକିଏ ଘୁରାନ୍ତୁ",
   "Head turn ✓ — now blink naturally": "ମୁଣ୍ଡ ଘୁରାଇବା ✓ — ଏବେ ସ୍ୱାଭାବିକ ଭାବେ ଆଖି ପିଛୁଳାନ୍ତୁ",
   "Make sure you place your face inside the frame": "ଆପଣଙ୍କ ମୁହଁ ଫ୍ରେମ୍ ଭିତରେ ରଖିଛନ୍ତି ନିଶ୍ଚିତ କରନ୍ତୁ",
-  "Slowly turn your head slightly to one side, then back": "ଧୀରେ ଧୀରେ ମୁଣ୍ଡକୁ ଟିକିଏ ଗୋଟିଏ ପାଖକୁ ଘୁରାନ୍ତୁ, ତା'ପରେ ଫେରାନ୍ତୁ",
+  "Slowly turn your head to one side, then back": "ଧୀରେ ଧୀରେ ମୁଣ୍ଡକୁ ଗୋଟିଏ ପାଖକୁ ଘୁରାନ୍ତୁ, ତା'ପରେ ଫେରାନ୍ତୁ",
   "Biometric data consent": "ବାୟୋମେଟ୍ରିକ୍ ତଥ୍ୟ ସମ୍ମତି",
   "I Agree & Continue": "ମୁଁ ସହମତ ଓ ଜାରି ରଖନ୍ତୁ",
   "I have read and agree to the above.": "ମୁଁ ଉପରୋକ୍ତ ପଢ଼ିଛି ଏବଂ ସହମତ।",

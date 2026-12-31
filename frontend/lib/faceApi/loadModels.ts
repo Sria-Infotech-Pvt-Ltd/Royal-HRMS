@@ -22,6 +22,8 @@ import * as faceapi from "face-api.js";
 import { isValidDescriptor } from "./descriptor";
 import { isFaceLoaderV2 } from "./flowConfig";
 import { MODEL_URL, prefetchModelFiles } from "./modelFetch";
+import { COLD_WARMUP_MS, areShadersLikelyCached, clearShaderMarker, markShadersCached } from "./shaderCacheMarker";
+import { DETECTOR_JOB, LANDMARKS_JOB, RECOGNITION_JOB, precompileShaders, type PrecompileJob } from "./shaderPrecompile";
 import {
   ModelLoadError, beginModelLoadAttempt, markModelLoadFailed, markModelLoadReady, setModelLoadInfo,
   __resetModelLoadStateForTests,
@@ -100,15 +102,23 @@ function makeWarmupCanvas(size: number): HTMLCanvasElement {
   return canvas;
 }
 
+/** First visit with an empty shader cache: compile this stage's shaders in parallel before its warm-up needs them. */
+async function precompileIfCold(jobs: PrecompileJob[]): Promise<void> {
+  if (isFaceLoaderV2() && !areShadersLikelyCached()) await precompileShaders(jobs, makeWarmupCanvas);
+}
+
 /**
  * Runs each detection network once on a tiny dummy input. The first inference after load compiles the WebGL shaders
  * (typically 1-3 seconds), which would otherwise be spent while the employee is already in front of the camera.
  * Never throws - a failed warm-up only means that cost is paid on first real use.
  */
 async function warmUpDetection(): Promise<void> {
+  const startedAt = performance.now();
   try {
     await faceapi.tinyFaceDetector(makeWarmupCanvas(224), new faceapi.TinyFaceDetectorOptions({ inputSize: 224, scoreThreshold: 0.5 }));
     await faceapi.nets.faceLandmark68Net.detectLandmarks(makeWarmupCanvas(112));
+    // Slow although the marker said "cached": the browser dropped its cache, so do precompile the recognition model.
+    if (performance.now() - startedAt > COLD_WARMUP_MS) clearShaderMarker();
   } catch {
     // Warm-up is an optimisation only.
   }
@@ -154,6 +164,7 @@ export function loadDetectionModels(): Promise<void> {
         faceapi.nets.tinyFaceDetector.loadFromUri(MODEL_URL),
         faceapi.nets.faceLandmark68Net.loadFromUri(MODEL_URL),
       ]))
+      .then(() => precompileIfCold([DETECTOR_JOB, LANDMARKS_JOB]))
       .then(() => warmUpDetection())
       .then(() => { detectionReady = true; setProgress(1); refreshReadyState(); })
       .catch((err: unknown) => {
@@ -182,8 +193,9 @@ export function loadRecognitionModel(): Promise<void> {
       : detection.then(() => prefetchModelFiles(RECOGNITION_FILES, () => undefined, false));
     recognitionPromise = Promise.all([detection, recognitionDownload])
       .then(() => faceapi.nets.faceRecognitionNet.loadFromUri(MODEL_URL))
+      .then(() => precompileIfCold([RECOGNITION_JOB]))
       .then(() => warmUpRecognition())
-      .then(() => { recognitionReady = true; refreshReadyState(); })
+      .then(() => { recognitionReady = true; markShadersCached(); refreshReadyState(); })
       .catch((err: unknown) => {
         recognitionPromise = null;
         markModelLoadFailed(err);

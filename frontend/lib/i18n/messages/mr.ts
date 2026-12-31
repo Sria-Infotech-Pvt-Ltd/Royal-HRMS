@@ -5892,7 +5892,7 @@ export const MARATHI: Readonly<Record<string, string>> = {
   "Blink ✓ — now turn your head slightly": "डोळे मिचकावले ✓ — आता डोके थोडे वळवा",
   "Head turn ✓ — now blink naturally": "डोके वळवले ✓ — आता सहजपणे डोळे मिचकवा",
   "Make sure you place your face inside the frame": "तुमचा चेहरा चौकटीच्या आत असल्याची खात्री करा",
-  "Slowly turn your head slightly to one side, then back": "हळूहळू डोके थोडे एका बाजूला वळवा, मग परत",
+  "Slowly turn your head to one side, then back": "हळूहळू डोके एका बाजूला वळवा, मग परत",
   "Biometric data consent": "बायोमेट्रिक डेटा संमती",
   "I Agree & Continue": "मी सहमत आहे आणि पुढे जा",
   "I have read and agree to the above.": "मी वरील वाचले आहे आणि मला मान्य आहे.",

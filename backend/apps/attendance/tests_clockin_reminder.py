@@ -70,7 +70,7 @@ class ClockInReminderTests(TestCase):
         call = send.call_args.kwargs
         self.assertEqual(call['template_name'], 'attendance_missing_clockin')
         self.assertEqual(call['module'], 'attendance')
-        self.assertEqual(call['context']['employee_name'], 'Person REM001')
+        self.assertEqual(call['context']['employee_name'], 'Person Rem001')   # names are saved in name case (core.person_names)
         self.assertIn('Tuesday', call['context']['date_display'])
 
     def test_nothing_before_the_reminder_time(self, send, *_):

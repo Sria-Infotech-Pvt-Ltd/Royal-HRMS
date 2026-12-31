@@ -35,15 +35,16 @@ export function isFaceLoaderV2(): boolean {
 // than identity needs. It only asks "is this clearly a face"; who the face belongs to is still decided on the server
 // (0.60 limit, 0.55-0.60 rejection band, liveness, anti-replay, lockout - none of which this touches).
 //
-// Default 0.8 = unchanged behaviour. After a week of `capture gate scores` in face_clockin_report, set
-// NEXT_PUBLIC_FACE_VERIFY_MIN_DETECTION (e.g. 0.7) at build time. Clamped to [0.6, 0.8]; anything else -> 0.8.
+// 0.7 since 2026-12-30: real webcams often score 0.70-0.80, so at 0.8 more than half of the pictures were thrown away
+// (up to 16 s to collect them). NEXT_PUBLIC_FACE_VERIFY_MIN_DETECTION overrides it at build time, within [0.6, 0.8].
 export const VERIFY_MIN_DETECTION_FLOOR = 0.6;
-export const VERIFY_MIN_DETECTION_DEFAULT = 0.8;
+export const VERIFY_MIN_DETECTION_CEILING = 0.8;
+export const VERIFY_MIN_DETECTION_DEFAULT = 0.7;
 
 export function verifyMinDetectionScore(raw: string | undefined = process.env.NEXT_PUBLIC_FACE_VERIFY_MIN_DETECTION): number {
   const value = Number.parseFloat(raw ?? "");
   if (!Number.isFinite(value)) return VERIFY_MIN_DETECTION_DEFAULT;
-  if (value < VERIFY_MIN_DETECTION_FLOOR || value > VERIFY_MIN_DETECTION_DEFAULT) return VERIFY_MIN_DETECTION_DEFAULT;
+  if (value < VERIFY_MIN_DETECTION_FLOOR || value > VERIFY_MIN_DETECTION_CEILING) return VERIFY_MIN_DETECTION_DEFAULT;
   return value;
 }
 

@@ -5892,7 +5892,7 @@ export const URDU: Readonly<Record<string, string>> = {
   "Blink ✓ — now turn your head slightly": "پلک جھپکی ✓ — اب اپنا سر تھوڑا موڑیں",
   "Head turn ✓ — now blink naturally": "سر موڑا ✓ — اب قدرتی طور پر پلک جھپکیں",
   "Make sure you place your face inside the frame": "یقینی بنائیں کہ آپ کا چہرہ فریم کے اندر ہے",
-  "Slowly turn your head slightly to one side, then back": "آہستہ سے اپنا سر ایک طرف تھوڑا موڑیں، پھر واپس لائیں",
+  "Slowly turn your head to one side, then back": "آہستہ سے اپنا سر ایک طرف موڑیں، پھر واپس لائیں",
   "Biometric data consent": "بایومیٹرک ڈیٹا کی رضامندی",
   "I Agree & Continue": "میں متفق ہوں اور جاری رکھیں",
   "I have read and agree to the above.": "میں نے مذکورہ بالا پڑھ لیا ہے اور اس سے متفق ہوں۔",

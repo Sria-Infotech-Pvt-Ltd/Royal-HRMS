@@ -15,6 +15,13 @@ Flow, all behind switches in config/settings.py (OFF by default):
      employee who HAS a new-model reference and whose punch carries a new-model descriptor is decided by the new model
      (same shape of rules: a limit plus a hard-reject band under it). Everyone else stays on face-api.js. Turning the
      switch off rolls everyone back instantly.
+  6. Agreement (the strict mode, instead of 5): with FACE_SHADOW_AGREE_DISTANCE > 0, a punch face-api.js accepts must ALSO
+     be within that distance of the employee's new-model reference. face-api.js rates some different people as close as
+     0.48, so its own limit cannot refuse them without refusing genuine employees too; the two models rarely make the
+     same mistake. Once an employee has a reference, a punch WITHOUT a new-model descriptor is refused as well -
+     otherwise leaving it out would skip the check. It can only refuse, never accept what face-api.js refused.
+     Transition: FACE_SHADOW_ALLOW_MISSING lets a punch without a descriptor through to face-api.js and the colleague
+     check, for mobile app versions that cannot send one yet. It leaves the gap above open, so it must be temporary.
 """
 from __future__ import annotations
 
@@ -28,7 +35,7 @@ from django.conf import settings
 from django.db import transaction
 from django.utils import timezone
 
-from apps.attendance.models import FaceRegistrationRequest, FaceShadowSample, FaceTemplate
+from apps.attendance.models import FaceRegistrationRequest, FaceShadowSample, FaceTemplate, FaceVerificationAttempt
 from apps.attendance.services_face_templates import euclidean_distance
 
 logger = logging.getLogger(__name__)
@@ -47,6 +54,10 @@ def _primary_threshold() -> float:
     if not getattr(settings, 'FACE_SHADOW_PRIMARY', False):
         return 0.0
     return float(getattr(settings, 'FACE_SHADOW_MATCH_MAX_DISTANCE', 0.0) or 0.0)
+
+
+def agree_distance() -> float:
+    return float(getattr(settings, 'FACE_SHADOW_AGREE_DISTANCE', 0.0) or 0.0)
 
 
 @dataclass(frozen=True)
@@ -88,6 +99,20 @@ def evaluate(registration: FaceRegistrationRequest, signals: dict) -> Optional[S
             logger.warning('New-model reference %s has a different length than the punch descriptor.', reference.pk)
     band = float(getattr(settings, 'FACE_SHADOW_REJECT_BAND', 0.05) or 0.0)
     return ShadowResult(version=version, distance=distance, threshold=_primary_threshold(), band=band)
+
+
+def agreement_refusal(registration: FaceRegistrationRequest, shadow: Optional[ShadowResult]) -> str:
+    """Why the new model refuses this punch (a FaceVerificationAttempt reason), or '' when it does not - see 6 above."""
+    limit = agree_distance()
+    if limit <= 0 or not configured_version():
+        return ''
+    if shadow is not None and shadow.distance is not None:
+        return '' if shadow.distance <= limit else FaceVerificationAttempt.REJECTION_SECOND_MODEL
+    if shadow_reference(registration, configured_version()) is None:
+        return ''   # not enrolled yet: face-api.js and the colleague check decide, as before
+    if shadow is None and getattr(settings, 'FACE_SHADOW_ALLOW_MISSING', False):
+        return ''   # transition mode; a descriptor that came but cannot be compared is still refused
+    return FaceVerificationAttempt.REJECTION_SECOND_MODEL_MISSING
 
 
 def _unit_mean(vectors: list[list[float]]) -> list[float]:

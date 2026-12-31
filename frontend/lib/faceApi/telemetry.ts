@@ -45,6 +45,7 @@ export class CaptureTelemetry {
   private blinkSeen = 0;
   private turnSeen = 0;
   private flags: Record<string, unknown> = {};
+  private steps: Record<string, number> = {};
   private gateScores = new GateScoreSamples();
   private distance = new DistanceSamples();
 
@@ -68,6 +69,7 @@ export class CaptureTelemetry {
     this.blinkSeen = 0;
     this.turnSeen = 0;
     this.flags = {};
+    this.steps = {};
   }
 
   setTfBackend(backend: string): void { this.tfBackend = backend; }
@@ -82,6 +84,10 @@ export class CaptureTelemetry {
     if (turnSeen) this.turnSeen += 1;
   }
   recordManualRetry(): void { this.manualRetries += 1; }
+  /** When this session first reached a step, in ms since it began - shows where a slow capture spent its time. */
+  recordStep(step: string, now: number = Date.now()): void {
+    if (this.hasBegun && !this.finished && !(step in this.steps)) this.steps[step] = Math.max(0, now - this.startedAt);
+  }
   recordFlag(key: string, value: unknown): void { this.flags[key] = value; }
   /** Adds one to a numeric flag (capped), e.g. how often the full-resolution crop was used. */
   countFlag(key: string): void {
@@ -138,6 +144,7 @@ export class CaptureTelemetry {
         ...(gateScores ? { gate_scores: gateScores } : {}),
         ...(distance ? { distance } : {}),
         distance_switches: distanceSwitches(),
+        steps_ms: this.steps,
         ...this.flags,
       },
     };

@@ -15,10 +15,9 @@ export const HD_VIDEO: MediaTrackConstraints = {
   facingMode: "user", width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 30 },
 };
 
-/** Live-preview detector input: 224 normally; 160 (cheaper) without WebGL or when detection runs below LOW_FPS. */
+/** Live-preview detector input: 224 normally; 160 (cheaper) without WebGL. */
 export const DETECTOR_INPUT = 224;
 export const FAST_DETECTOR_INPUT = 160;
-export const LOW_FPS_THRESHOLD = 8;
 
 export interface CameraBoostState {
   track: MediaStreamTrack;
@@ -79,12 +78,12 @@ export async function prepareCameraBoost(stream: MediaStream): Promise<CameraBoo
 /**
  * Detector input size for the LIVE PREVIEW loop only (framing hints + liveness). Capture-time detection - the frames
  * that become the descriptor - always uses DETECTOR_INPUT, so descriptors stay comparable with existing registrations.
- * Drops to the cheaper size when the tf backend is not WebGL (every detection runs on the CPU) or the measured
- * detection rate is too low; never goes back up within one camera session (no flip-flopping).
+ * The cheaper size is only for a tf backend that is not WebGL (every detection runs on the CPU). On WebGL a new input
+ * size means compiling every detector shader again - measured at 5-8 s with the preview frozen, in the middle of the
+ * capture - so a slow-looking frame rate (often just the recognition model warming up) never switches it any more.
  */
-export function liveDetectorInput(current: number, backend: string, fps: number | null): number {
+export function liveDetectorInput(current: number, backend: string): number {
   if (current === FAST_DETECTOR_INPUT) return current;
   if (backend && backend !== "webgl") return FAST_DETECTOR_INPUT;
-  if (fps !== null && Number.isFinite(fps) && fps > 0 && fps < LOW_FPS_THRESHOLD) return FAST_DETECTOR_INPUT;
   return current;
 }

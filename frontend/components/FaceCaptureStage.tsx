@@ -46,12 +46,13 @@ function instructionFor(
   // Hints during liveness: "look straight" after the turn passed, or "other way" during a directed turn.
   if (phase === "liveness_checking" && hint) return tr(hint);
   if (phase === "liveness_checking" && turnOnly && turnDirection) return tr(turnInstruction(turnDirection));
-  if (phase === "liveness_checking" && turnOnly) return tr("Slowly turn your head slightly to one side, then back");
+  if (phase === "liveness_checking" && turnOnly) return tr("Slowly turn your head to one side, then back");
   if (phase === "liveness_checking" && progress) {
     if (progress.blink && !progress.turn) return tr("Blink ✓ — now turn your head slightly");
     if (progress.turn && !progress.blink) return tr("Head turn ✓ — now blink naturally");
   }
-  if ((phase === "detecting" || phase === "capturing_multi") && hint) return hint;
+  if (phase === "capturing_multi" && hint) return tr(hint);
+  if (phase === "detecting" && hint) return hint;
   // The constant keeps the English; it is translated here, where it is shown.
   const text = INSTRUCTION[phase];
   return text ? tr(text) : undefined;

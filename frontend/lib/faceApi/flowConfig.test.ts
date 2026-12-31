@@ -85,10 +85,10 @@ describe("isFaceLoaderV2 (model-loading reliability layer)", () => {
 });
 
 describe("verifyMinDetectionScore (punch-time detection bar)", () => {
-  it("defaults to 0.8, i.e. unchanged behaviour", async () => {
+  it("defaults to 0.7", async () => {
     const { verifyMinDetectionScore } = await import("./flowConfig");
-    expect(verifyMinDetectionScore(undefined)).toBe(0.8);
-    expect(verifyMinDetectionScore("")).toBe(0.8);
+    expect(verifyMinDetectionScore(undefined)).toBe(0.7);
+    expect(verifyMinDetectionScore("")).toBe(0.7);
   });
 
   it("accepts a value between 0.6 and 0.8", async () => {
@@ -98,10 +98,10 @@ describe("verifyMinDetectionScore (punch-time detection bar)", () => {
     expect(verifyMinDetectionScore("0.8")).toBe(0.8);
   });
 
-  it("anything outside the safe range or unreadable falls back to 0.8 - it can never be switched off", async () => {
+  it("anything outside the safe range or unreadable falls back to 0.7 - it can never be switched off", async () => {
     const { verifyMinDetectionScore } = await import("./flowConfig");
     for (const value of ["0", "0.3", "0.59", "0.81", "1", "-1", "abc", "NaN"]) {
-      expect(verifyMinDetectionScore(value), value).toBe(0.8);
+      expect(verifyMinDetectionScore(value), value).toBe(0.7);
     }
   });
 
