@@ -13,7 +13,7 @@ from reportlab.platypus import (
 from apps.accounts.letter_certificate import PAGE as CERTIFICATE_PAGE, CertificateFrame, SignatureRule, heading_flowable
 from apps.accounts.letter_page import PageFrame, read_image
 from apps.accounts.letter_rich import rich_to_paragraphs
-from apps.accounts.letter_text import fill_rich, fill_text
+from apps.accounts.letter_text import fill_rich, fill_text, is_unanswered
 
 ALIGN = {'left': TA_LEFT, 'center': TA_CENTER, 'right': TA_RIGHT, 'justify': TA_JUSTIFY}
 HEADING_POINTS = {'sm': 11, 'md': 13, 'lg': 15, 'xl': 18}
@@ -62,7 +62,8 @@ def _cell(text: str, styles: _Styles, context: dict, is_bold: bool = False) -> P
 
 
 def _details(props: dict, styles: _Styles, context: dict, width: float) -> list:
-    rows = [[_cell(row['label'], styles, context, True), _cell(row['value'], styles, context)] for row in props['rows']]
+    rows = [[_cell(row['label'], styles, context, True), _cell(row['value'], styles, context)]
+            for row in props['rows'] if not is_unanswered(row['value'], context)]
     if not rows:
         return []
     first = width * props['label_width'] / 100

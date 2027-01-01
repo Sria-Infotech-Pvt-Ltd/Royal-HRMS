@@ -5,12 +5,14 @@
 // slide-in drawer (Admin Employee Directory) — same data-fetching, same
 // fields, just without the drawer's own overlay/header/footer chrome.
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useT } from "@/hooks/useI18n";
 import clientApi from "@/lib/clientApi";
 import { API } from "@/lib/api/endpoints";
 import { useFetch } from "@/hooks/useFetch";
+import { useSkillNeeds } from "@/hooks/useSkillNeeds";
 import { usePermission } from "@/hooks/usePermission";
+import { noticeSummaryLabel, probationLabel, type NoticeSummary } from "@/lib/employmentTerms";
 import { formatDate, formatDateSlash } from "@/lib/formatDate";
 import { directoryStatusLabel, fullName, reportingManagerDisplay, statusBadgeLabel, type Employee } from "../_data";
 import type { EmployeeSalaryConfig } from "@/types/payroll";
@@ -19,89 +21,24 @@ import EmployeeDrawerLeaveCard from "./EmployeeDrawerLeaveCard";
 import EmployeeDrawerActions from "./EmployeeDrawerActions";
 import AccountStatusValue from "./AccountStatusValue";
 import EmployeeSkillsSection from "./EmployeeSkillsSection";
+import ActionHistorySection, { type ActionHistoryRow } from "./ActionHistorySection";
+import ConfirmationSection from "./ConfirmationSection";
+import CorrectNameButton from "./CorrectNameButton";
 import type { SkillsEditor } from "@/hooks/useSkillsEditor";
 import type { AccountAccessDetails } from "@/types/accountAccess";
 import ApprovalAssignmentsSection from "./ApprovalAssignmentsSection";
+import EditEmployeeIdControl from "./EditEmployeeIdControl";
 import EditJoiningDateControl from "./EditJoiningDateControl";
 import type { PersonnelActionRequest } from "@/types/personnelAction";
 import EmployeeDrawerAuditTrail, { type AuditTrailRow } from "./EmployeeDrawerAuditTrail";
 import WorkStatusPanel from "@/components/work-status/WorkStatusPanel";
+import TimeManagementSection from "./TimeManagementSection";
 import PositionHistorySection from "@/components/positionChange/PositionHistorySection";
-
-/** Settings.edit-only inline control for correcting an employee's ID (see
- * backend EmployeeDetailView._update_fields — locked behind settings.edit,
- * validated as unique and numeric: Permanent IDs must sit in the 7-digit
- * 90-series range; other types are 8 digits, warned-but-not-blocked if the
- * new ID falls outside that worker type's configured range). On success, hard-
- * navigates to the employee's new URL — every hook on this page keys off
- * employee.id, so a soft refetch would leave half the page still querying
- * the now-stale old ID. */
-function EditEmployeeIdControl({ employeeId }: { employeeId: string }) {
-  const t = useT();
-  const canEditId = usePermission("settings.edit");
-  const [editing, setEditing] = useState(false);
-  const [value, setValue] = useState(employeeId);
-  const [saving, setSaving] = useState(false);
-  const [fieldError, setFieldError] = useState<string | null>(null);
-
-  if (!canEditId || !employeeId) return <>{employeeId || "—"}</>;
-
-  if (!editing) {
-    return (
-      <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
-        {employeeId || "—"}
-        <button
-          type="button"
-          className="btn btn-ghost btn-sm"
-          style={{ padding: "2px 6px" }}
-          title={t("Correct this employee's ID")}
-          onClick={() => { setValue(employeeId); setFieldError(null); setEditing(true); }}
-        >
-          <i className="ti ti-edit" />
-        </button>
-      </span>
-    );
-  }
-
-  async function onSave() {
-    setSaving(true);
-    setFieldError(null);
-    try {
-      const { data } = await clientApi.patch<{ message: string }>(API.employees.detail(employeeId), { employee_id: value.trim() });
-      if (data.message && data.message.toLowerCase().includes("outside")) {
-        window.alert(data.message);
-      }
-      window.location.href = `/dashboard/employees/${value.trim()}`;
-    } catch (err: unknown) {
-      const apiErr = err as { response?: { data?: { data?: { employee_id?: string }; message?: string } } };
-      setFieldError(apiErr?.response?.data?.data?.employee_id ?? apiErr?.response?.data?.message ?? t("Could not save this ID."));
-      setSaving(false);
-    }
-  }
-
-  return (
-    <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
-      <input
-        className="field-input"
-        value={value}
-        onChange={e => setValue(e.target.value)}
-        maxLength={8}
-        style={{ width: 110, fontFamily: "Menlo, Consolas, monospace" }}
-        autoFocus
-      />
-      <button className="btn btn-filled btn-sm" type="button" onClick={onSave} disabled={saving}>
-        {saving ? t("Saving…") : t("Save")}
-      </button>
-      <button className="btn btn-ghost btn-sm" type="button" onClick={() => setEditing(false)} disabled={saving}>
-        {t("Cancel")}
-      </button>
-      {fieldError && <span className="field-error-msg">{fieldError}</span>}
-    </span>
-  );
-}
 
 interface RevealedFields {
   pan_number?:         string;
+  aadhaar_number?:     string;
+  passport_number?:    string;
   account_number?:     string;
   ifsc_code?:          string;
   name_as_per_aadhar?: string;
@@ -109,6 +46,20 @@ interface RevealedFields {
 }
 
 interface EmployeeDetailSensitive {
+  employee_id?: string;
+  employee_type?: string;
+  /** The name in its three parts, as the edit form and the hire wizard show it. */
+  first_name?: string;
+  middle_name?: string;
+  last_name?: string;
+  email?: string;
+  phone?: string;
+  designation?: string;
+  date_of_joining?: string;
+  onboarding_status?: string;
+  probation_period_months?: number | null;
+  notice?: NoticeSummary;
+  work_email?: string;
   work_location?: string;
   org_unit_name?: string | null;
   org_unit_parent_name?: string | null;
@@ -129,6 +80,7 @@ interface EmployeeDetailSensitive {
     emergency_email?:        string;
     pan_masked?:            string;
     aadhaar_masked?:        string;
+    passport_masked?:       string;
     account_number_masked?: string;
     ifsc_code_masked?:      string;
     account_type?:          string;
@@ -150,28 +102,19 @@ interface EmployeeDetailSensitive {
   account_access_details?: AccountAccessDetails;
 }
 
-interface ActionHistoryRow {
-  action_type: string;
-  reason_display: string;
-  position_title: string;
-  org_unit_name: string;
-  status_display: string;
-  effective_from: string;
-  effective_to: string;
-  is_current: boolean;
-}
-
 interface Props {
   employee: Employee;
   /** "self" hides admin-only reveal-sensitive controls and shows the Leave card. */
   mode?: "admin" | "self";
   /** Called after an inline correction here (the date of joining) saves, so the list behind refreshes. */
   onChanged?: () => void;
+  /** The server knows this employee under another ID than the one the panel was opened with: they were confirmed in the meantime. */
+  onRenumbered?: (now: Pick<Employee, "id" | "code" | "employeeType">) => void;
   /** Editing of the skills section; the panel holds it because its footer has Cancel and Save Changes. */
   skillsEditor: SkillsEditor;
 }
 
-export default function EmployeeFullRecordBody({ employee, mode = "admin", onChanged, skillsEditor }: Props) {
+export default function EmployeeFullRecordBody({ employee, mode = "admin", onChanged, onRenumbered, skillsEditor }: Props) {
   const t = useT();
   const isAdmin = mode === "admin";
   const isSelf  = mode === "self";
@@ -189,7 +132,8 @@ export default function EmployeeFullRecordBody({ employee, mode = "admin", onCha
   const currentSalary = (salaryHistory ?? []).find(s => s.is_active) ?? null;
 
   const { data: detail, loading: detailLoading, refetch: refetchDetail } = useFetch<EmployeeDetailSensitive>(hasEmployeeId ? API.employees.detail(employee.id) : null);
-  const { data: actionHistory } = useFetch<ActionHistoryRow[]>(hasEmployeeId ? API.employees.actionHistory(employee.id) : null);
+  const skillNeeds = useSkillNeeds(detail?.uuid ?? "");
+  const { data: actionHistory, refetch: refetchHistory } = useFetch<ActionHistoryRow[]>(hasEmployeeId ? API.employees.actionHistory(employee.id) : null);
   // Requests raised for this employee that have not (yet) taken effect — shown in
   // Action history with their approval state, as the reference does.
   const { data: requestsPage, refetch: refetchRequests } = useFetch<{ results: PersonnelActionRequest[] }>(
@@ -197,14 +141,23 @@ export default function EmployeeFullRecordBody({ employee, mode = "admin", onCha
   );
   const openRequests = (requestsPage?.results ?? []).filter(r => r.status === "pending" || r.status === "failed" || r.status === "rejected").slice(0, 5);
   const { data: auditTrail, status: auditStatus, loading: auditLoading, refetch: refetchAuditTrail } = useFetch<AuditTrailRow[]>(hasEmployeeId ? API.employees.auditTrail(employee.id) : null);
+  const currentId = detail?.employee_id;
+  useEffect(() => {
+    if (isAdmin && currentId && currentId !== employee.code) onRenumbered?.({ id: currentId, code: currentId, employeeType: detail?.employee_type ?? employee.employeeType });
+  }, [isAdmin, currentId, detail?.employee_type, employee.code, employee.employeeType, onRenumbered]);
   const p = detail?.profile;
+  // The record itself, not the directory row this panel was opened from, so a change shows as soon as it is saved.
+  const position = detail?.designation || employee.designation;
+  const joined = detail?.date_of_joining || employee.dateOfJoining;
+  const isOnboarded = detail?.onboarding_status === undefined || detail.onboarding_status === "complete";   // fixed until known
   const directoryStatus = directoryStatusLabel(employee);
-  const statusBadge = statusBadgeLabel(employee);   // "Disabled" while sign-in is off; employment is unchanged
+  const statusBadge = statusBadgeLabel(employee);   // "Disabled" while the account is disabled; employment is unchanged
 
   const [revealed, setRevealed]   = useState<RevealedFields | null>(null);
   const [revealing, setRevealing] = useState(false);
   const [revealErr, setRevealErr] = useState<string | null>(null);
   const [bankDeciding, setBankDeciding] = useState(false);
+  const [changes, setChanges] = useState(0);   // counts saved actions, so the confirmation card is read again
   const [bankDecideErr, setBankDecideErr] = useState<string | null>(null);
 
   async function decideBankChange(decision: "approve" | "reject") {
@@ -226,7 +179,7 @@ export default function EmployeeFullRecordBody({ employee, mode = "admin", onCha
     try {
       const { data } = await clientApi.post<{ data: RevealedFields }>(
         API.employees.revealSensitive(employee.id),
-        { fields: ["pan_number", "account_number", "ifsc_code", "name_as_per_aadhar", "uan_number"] },
+        { fields: ["pan_number", "aadhaar_number", "passport_number", "account_number", "ifsc_code", "name_as_per_aadhar", "uan_number"] },
       );
       setRevealed(data.data ?? {});
       // The server logs a sensitive_reveal AuditLog row on every successful
@@ -266,7 +219,15 @@ export default function EmployeeFullRecordBody({ employee, mode = "admin", onCha
 
       <div className="emp-record-grid">
         <SectionCard title={t("Personal Details")}>
-          <Row label={t("Full legal name")} value={fullName(employee)} />
+          <Row label={t("Full legal name")} valueNode={
+            <>
+              {[detail?.first_name, detail?.middle_name, detail?.last_name].filter(Boolean).join(" ") || fullName(employee)}
+              {isAdmin && isOnboarded && detail && (
+                <> <CorrectNameButton employeeCode={employee.code} onCorrected={() => { refetchDetail(); refetchAuditTrail(); onChanged?.(); }}
+                  name={{ first_name: detail.first_name ?? "", middle_name: detail.middle_name ?? "", last_name: detail.last_name ?? "" }} /></>
+              )}
+            </>
+          } />
           <Row label={t("Date of birth")} value={dobValue} />
           <Row label={t("Gender")} value={titleCase(p?.gender)} />
           <Row label={t("Blood group")} value={p?.blood_group} />
@@ -277,9 +238,9 @@ export default function EmployeeFullRecordBody({ employee, mode = "admin", onCha
         <SectionCard title={t("Employment & Assignment")}>
           <Row
             label={t("Employee number")}
-            valueNode={isAdmin ? <EditEmployeeIdControl employeeId={employee.code} /> : (employee.code || "—")}
+            valueNode={isAdmin ? <EditEmployeeIdControl employeeId={employee.code} isLocked={isOnboarded} /> : (employee.code || "—")}
           />
-          <Row label={t("Position")} value={employee.designation} />
+          <Row label={t("Position")} value={position} />
           <Row label={t("Department")} value={departmentValue} />
           <Row label={t("Work location")} value={detail?.work_location || employee.location} />
           <Row
@@ -287,13 +248,15 @@ export default function EmployeeFullRecordBody({ employee, mode = "admin", onCha
             valueNode={isAdmin ? (
               <EditJoiningDateControl
                 employeeCode={employee.code}
-                dateOfJoining={employee.dateOfJoining ?? ""}
-                isLocked={employee.onboardingStage === "completed"}
-                onSaved={() => { refetchAuditTrail(); onChanged?.(); }}
+                dateOfJoining={joined ?? ""}
+                isLocked={isOnboarded}
+                onSaved={() => { refetchDetail(); refetchAuditTrail(); onChanged?.(); }}
               />
-            ) : formatDateSlash(employee.dateOfJoining)}
+            ) : formatDateSlash(joined)}
           />
-          <Row label={t("Reporting manager")} value={reportingManagerDisplay(employee.reportingManagerName || detail?.reporting_manager?.name, employee.noManagerByDesign)} />
+          <Row label={t("Probation period")} value={probationLabel(detail?.probation_period_months)} />
+          <Row label={t("Notice period")} value={noticeSummaryLabel(detail?.notice)} />
+          <Row label={t("Reporting manager")} value={reportingManagerDisplay(detail?.reporting_manager?.name || employee.reportingManagerName, employee.noManagerByDesign)} />
           <Row
             label={t("Status")}
             valueNode={<><span className={`chip ${STATUS_CHIP[statusBadge] ?? ""}`}>{t(statusBadge)}</span>{directoryStatus === "Active" && employee.employmentStatus === "probation" && <span style={{ marginLeft: 8, fontSize: 11, fontWeight: 500, color: "var(--muted)" }}>{t("On probation")}</span>}</>}
@@ -302,17 +265,32 @@ export default function EmployeeFullRecordBody({ employee, mode = "admin", onCha
         </SectionCard>
 
         <EmployeeSkillsSection
-          employeeUuid={detail?.uuid ?? ""} isLoading={!detail && detailLoading} canEdit={isSelf} editor={skillsEditor}
+          employeeUuid={detail?.uuid ?? ""} isLoading={!detail && detailLoading} canEdit={skillNeeds.canEdit} editor={skillsEditor}
           skills={{ primary_skills: detail?.primary_skills ?? [], secondary_skills: detail?.secondary_skills ?? [] }}
-          onSaved={() => { refetchDetail(); refetchAuditTrail(); onChanged?.(); }}
+          onSaved={() => { refetchDetail(); refetchAuditTrail(); skillNeeds.refresh(); onChanged?.(); }} needs={skillNeeds.needs}
         />
 
-        {canViewApprovers && employee.code && <ApprovalAssignmentsSection employeeCode={employee.code} />}
+        {hasEmployeeId && !isSelf && (
+          <ConfirmationSection
+            key={`${employee.code}-${changes}`} employeeCode={employee.code}
+            onConfirmed={() => { refetchDetail(); refetchSalary(); refetchAuditTrail(); onChanged?.(); }}
+          />
+        )}
+
+        {canViewApprovers && employee.code && (
+          <ApprovalAssignmentsSection employeeCode={employee.code} position={position} department={departmentValue ?? ""}
+            onSaved={() => { refetchDetail(); refetchRequests(); refetchAuditTrail(); onChanged?.(); }} />
+        )}
+
+        {isAdmin && hasEmployeeId && !isSelf && (
+          <TimeManagementSection key={employee.code} employeeCode={employee.code} onChanged={() => { setChanges(count => count + 1); refetchAuditTrail(); }} />
+        )}
 
         <SectionCard title={t("Contact & Address")}>
-          <Row label={t("Work email")} value={employee.email} />
+          <Row label={t("Login ID")} value={detail?.email || employee.email} />
           <Row label={t("Personal email")} value={p?.personal_email} />
-          <Row label={t("Mobile number")} value={employee.phone} />
+          <Row label={t("Work email")} value={detail?.work_email} />
+          <Row label={t("Mobile number")} value={detail?.phone || employee.phone} />
           <Row label={t("Current address")} value={currentAddress} />
         </SectionCard>
 
@@ -348,7 +326,8 @@ export default function EmployeeFullRecordBody({ employee, mode = "admin", onCha
           ) : (
             <>
               <Row mono label={t("PAN")} value={revealed?.pan_number || p?.pan_masked} />
-              <Row mono label={t("Aadhaar")} value={p?.aadhaar_masked} />
+              <Row mono label={t("Aadhaar")} value={revealed?.aadhaar_number || p?.aadhaar_masked} />
+              <Row mono label={t("Passport")} value={revealed?.passport_number || p?.passport_masked} />
               <Row label={t("Name as per Aadhaar")} value={revealed?.name_as_per_aadhar || p?.name_as_per_aadhar} />
               <Row mono label={t("Bank account")} value={accountValue} />
               <Row mono label={t("IFSC")} value={ifscValue} />
@@ -380,49 +359,8 @@ export default function EmployeeFullRecordBody({ employee, mode = "admin", onCha
         </SectionCard>
       </div>
 
-      <SectionCard title={t("Action History")} list={false}>
-        {!actionHistory || actionHistory.length === 0 ? (
-          <p className="hint">{t("No lifecycle events on record yet.")}</p>
-        ) : (
-          actionHistory.map((row, i) => (
-            <div key={i} className={`actrow${row.is_current ? " live" : ""}`}>
-              <span className="bar" />
-              <div className="meta">
-                <div className="t1">
-                  {row.action_type}
-                  {row.is_current && <span className="chip ok">{t("Current")}</span>}
-                </div>
-                <div className="t2">
-                  {[row.reason_display, row.position_title, row.org_unit_name, row.status_display].filter(Boolean).join(" · ")}
-                </div>
-              </div>
-              <div className="dates" style={{ textAlign: "right" }}>
-                {formatDateSlash(row.effective_from)}
-                <div className="actdel">{t("to {date}", { date: formatDateSlash(row.effective_to) })}</div>
-              </div>
-            </div>
-          ))
-        )}
-        {openRequests.map(r => (
-          <div key={r.id} className="actrow future">
-            <span className="bar" />
-            <div className="meta">
-              <div className="t1">
-                {r.action_label}
-                <span className={`chip ${r.status === "pending" ? "warn" : "crit"}`}>{r.status_display}</span>
-              </div>
-              <div className="t2">
-                {t("Raised by {name}", { name: r.raised_by_name })} · {t("Approver:")} {r.status === "pending" ? r.current_step_label : r.route}
-                {r.status === "rejected" && r.decision_note ? ` · ${r.decision_note}` : ""}
-                {r.status === "failed" && r.apply_error ? ` · ${r.apply_error}` : ""}
-              </div>
-            </div>
-            <div className="dates" style={{ textAlign: "right" }}>
-              <div className="actdel">{t("effective {date}", { date: formatDateSlash(r.effective_from) })}</div>
-            </div>
-          </div>
-        ))}
-      </SectionCard>
+      <ActionHistorySection employeeCode={employee.code} rows={actionHistory} openRequests={openRequests}
+        onCancelled={() => { refetchHistory(); refetchAuditTrail(); }} />
 
       {hasEmployeeId && <PositionHistorySection employeeCode={employee.id} />}
 
@@ -452,7 +390,7 @@ export default function EmployeeFullRecordBody({ employee, mode = "admin", onCha
       {isAdmin && hasEmployeeId && <WorkStatusPanel employeeId={employee.id} />}
 
       {isSelf && <EmployeeDrawerLeaveCard />}
-      {isAdmin && hasEmployeeId && canViewLeave && <EmployeeDrawerLeaveCard employeeCode={employee.id} />}
+      {isAdmin && hasEmployeeId && canViewLeave && <EmployeeDrawerLeaveCard key={`leave-${changes}`} employeeCode={employee.id} />}
 
       {isAdmin && hasEmployeeId && (
         <EmployeeDrawerActions
@@ -460,7 +398,7 @@ export default function EmployeeFullRecordBody({ employee, mode = "admin", onCha
           isExited={!employee.id || employee.status === "inactive"}
           canManageAccount={detail?.can_manage_account === true}
           isLoginDisabled={detail?.account_access_details?.login_disabled ?? employee.loginDisabled === true}
-          onChanged={() => { refetchRequests(); refetchDetail(); refetchSalary(); refetchAuditTrail(); onChanged?.(); }}
+          onChanged={() => { setChanges(count => count + 1); refetchRequests(); refetchHistory(); refetchDetail(); refetchSalary(); refetchAuditTrail(); onChanged?.(); }}
         />
       )}
     </div>

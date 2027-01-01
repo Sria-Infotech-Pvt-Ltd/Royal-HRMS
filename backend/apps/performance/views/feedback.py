@@ -15,6 +15,8 @@ from core.permissions import HasCompletedOnboardingStatus
 from rest_framework.views import APIView
 
 from apps.accounts.models import User
+from apps.accounts.services_manager_line import managers_to_inform
+from core.access import direct_reports
 from core.pagination import paginate, paginated_data
 from core.responses import error, success
 
@@ -30,14 +32,14 @@ RESPONSE_MAX = 4000
 def _colleagues(user: User):
     """(user, relation) pairs the requester may ask, de-duplicated."""
     found = {}
-    manager = user.reporting_manager
-    if manager and manager.is_active:
-        found[manager.id] = (manager, 'Reporting manager')
-        for peer in manager.direct_reports.filter(is_active=True).exclude(pk=user.pk).exclude(employee_id=''):
+    team = User.objects.filter(is_active=True, login_disabled=False).exclude(pk=user.pk).exclude(employee_id='')
+    for manager in managers_to_inform(user):   # reporting manager and dotted-line manager
+        found[manager.id] = (manager, 'Reporting manager' if manager.id == user.reporting_manager_id else 'Dotted-line manager')
+        for peer in team.filter(direct_reports(manager)):
             found.setdefault(peer.id, (peer, 'Peer'))
-    for report in user.direct_reports.filter(is_active=True).exclude(employee_id=''):
+    for report in team.filter(direct_reports(user)):
         found.setdefault(report.id, (report, 'Direct report'))
-    return sorted(found.values(), key=lambda pair: (pair[1] != 'Reporting manager', pair[0].full_name))
+    return sorted(found.values(), key=lambda pair: (pair[1] not in ('Reporting manager', 'Dotted-line manager'), pair[0].full_name))
 
 
 def _dict(item: FeedbackRequest, viewer: User) -> dict:

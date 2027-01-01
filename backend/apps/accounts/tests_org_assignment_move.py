@@ -9,7 +9,7 @@ from django.test import TestCase
 from rest_framework.test import APIClient
 
 from apps.accounts.factories import make_role, make_user
-from apps.accounts.models import OrgUnit, Position
+from apps.accounts.models import EmploymentAction, OrgUnit, Position
 from apps.accounts.models_personnel_action import PersonnelActionRequest as PAR
 from apps.accounts.services_placement import assign_position, current_placement
 from apps.accounts.services_position_guard import DIRECT_CHANGE_MESSAGE
@@ -76,6 +76,20 @@ class OrgAssignmentMoveTests(TestCase):
         self.assertEqual(_api(self.hr).post(f'/api/action-requests/{request_id}/approve/', {}, format='json').status_code, 200)
         self.assertEqual(PAR.objects.get(pk=request_id).status, PAR.STATUS_APPLIED)
         self.assertEqual(current_placement(self.new_seat, TODAY).employee_id, self.newcomer.pk)
+
+    def test_a_work_location_is_changed_with_any_reason_a_request_may_have(self):
+        for reason, stored, note in (('restructuring', 'other', 'Restructuring'), ('location_transfer', 'location_transfer', '')):
+            raised = _api(self.manager).post(f'/api/employees/{self.employee.employee_id}/action-requests/', {
+                'action_type': 'org_assignment', 'reason': reason, 'effective_from': TODAY.isoformat(), 'work_location': f'Site {reason}',
+            }, format='json')
+            self.assertEqual(raised.status_code, 201, raised.content)
+            request_id = raised.json()['data']['id']
+            self.assertEqual(_api(self.hr).post(f'/api/action-requests/{request_id}/approve/', {}, format='json').status_code, 200)
+            self.assertEqual(PAR.objects.get(pk=request_id).status, PAR.STATUS_APPLIED)
+            self.employee.refresh_from_db()
+            self.assertEqual(self.employee.work_location, f'Site {reason}')
+            change = EmploymentAction.objects.filter(employee=self.employee, action_type__code='ORG_ASSIGNMENT_CHANGE').latest('created_at')
+            self.assertEqual((change.reason, change.payload['note']), (stored, note))
 
     def test_a_move_raised_before_the_rule_can_only_be_rejected(self):
         request_id = self._raise(self.newcomer, self.new_seat).json()['data']['id']

@@ -13,18 +13,36 @@ describe("railGroups", () => {
     expect(pages.filter(item => !listed.has(item.id)).map(item => item.id)).toEqual([]);
   });
 
+  it("has the sections and pages of the menu itself, in the same order", () => {
+    const menu = new Map<string, string[]>();
+    let section = "";
+    for (const entry of ALL_NAV) {
+      if (isSection(entry)) { section = entry.placement === "profile" ? "Home" : entry.section; if (!menu.has(section)) menu.set(section, []); }
+      else menu.get(section)?.push(entry.id);
+    }
+    expect(RAIL_SECTIONS.map(entry => entry.label)).toEqual([...menu.keys()]);
+    const roleHomes = new Set(["hr-dashboard", "team-dashboard"]);   // added by role, not by permission
+    for (const entry of RAIL_SECTIONS) {
+      expect(entry.pageIds.filter(id => !roleHomes.has(id)).sort(), entry.label).toEqual([...menu.get(entry.label) ?? []].sort());
+    }
+  });
+
   it("shows an ordinary employee only the sections of the pages they may open", () => {
-    expect(railGroups(pagesOf([])).map(group => group.id)).toEqual(["home", "me", "org"]);
-    expect(railGroups(pagesOf([]), { canDecideExits: false }).find(group => group.id === "me")?.items.map(item => item.id)).toContain("separation");
-    expect(railGroups(workspaceRailItems(pagesOf([]))).map(group => group.id)).toEqual(["home", "me"]);
+    expect(railGroups(pagesOf([])).map(group => group.id)).toEqual(["home", "assignment"]);
+    expect(railGroups(pagesOf([]), { canDecideExits: false }).find(group => group.id === "home")?.items.map(item => item.id)).toContain("separation");
+    expect(railGroups(workspaceRailItems(pagesOf([]))).map(group => group.id)).toEqual(["home"]);
   });
 
   it("follows the rail order for someone with every module, and keeps each section's pages in navigation order", () => {
     const everything = [...new Set(ALL_NAV.flatMap(entry => (isSection(entry) ? [] : [entry.permission ?? []].flat())))];
     const groups = railGroups(pagesOf(everything));
-    expect(groups.map(group => group.id)).toEqual(["home", "me", "inbox", "team", "org", "engage", "hire", "time", "pay", "admin"]);
+    expect(groups.map(group => group.id)).toEqual(["home", "inbox", "assignment", "hiring", "org", "time", "engage", "payroll", "teams", "admin"]);
+    expect(groups.map(group => group.label)).toEqual([
+      "Home", "Inbox", "Organization Assignment", "Hiring", "Organization Management", "Time Management", "Engage", "Payroll", "Teams", "Admin",
+    ]);
     expect(groups.find(group => group.id === "time")?.items.map(item => item.id)).toEqual(["attendance", "leave", "work-from-home", "face-id-registrations"]);
-    expect(groups.find(group => group.id === "pay")?.items.map(item => item.id)).toEqual(["payroll", "expenses"]);
+    expect(groups.find(group => group.id === "engage")?.items.map(item => item.id)).toEqual(["announcements"]);
+    expect(groups.find(group => group.id === "payroll")?.items.map(item => item.id)).toEqual(["payroll", "expenses"]);
   });
 
   it("files an unknown page under Admin, drops 'coming soon' pages and duplicates", () => {
@@ -32,20 +50,22 @@ describe("railGroups", () => {
     expect(groups.map(group => [group.id, group.items.map(item => item.id)])).toEqual([["home", ["dashboard"]], ["admin", ["brand-new"]]]);
   });
 
-  it("puts Separation under Me for someone who cannot decide exits, under Org for someone who can", () => {
+  it("puts Separation under Home for someone who cannot decide exits, under Organization Assignment for someone who can", () => {
     const items = [page("ess"), page("separation"), page("employees")];
     const sectionOfSeparation = (canDecideExits: boolean) => railGroups(items, { canDecideExits }).find(group => group.items.some(item => item.id === "separation"))?.id;
-    expect([sectionOfSeparation(false), sectionOfSeparation(true)]).toEqual(["me", "org"]);
+    expect([sectionOfSeparation(false), sectionOfSeparation(true)]).toEqual(["home", "assignment"]);
   });
 
   it("on the workspace leaves out what the workspace tabs already offer, keeping Home and extra modules", () => {
-    const items = ["dashboard", "ess", "my-attendance", "my-payslips", "referrals", "leave", "documents", "employees", "approvals"].map(id => page(id));
+    const items = ["dashboard", "ess", "my-attendance", "my-payslips", "referrals", "leave", "expenses", "employees", "approvals"].map(id => page(id));
     expect(workspaceRailItems(items).map(item => item.id)).toEqual(["dashboard", "ess", "referrals", "employees", "approvals"]);
   });
 
   it("finds the section of the current page", () => {
     const groups = railGroups([page("dashboard"), page("payroll")]);
-    expect(activeRailGroupId(groups, "payroll")).toBe("pay");
+    expect(activeRailGroupId(groups, "payroll")).toBe("payroll");
+    expect(activeRailGroupId(groups, "my-payslips")).toBe("home");        // a tab of My Workspace, not an entry of its own
+    expect(activeRailGroupId(groups, "position-changes")).toBeUndefined();   // no Inbox in this rail
     expect(activeRailGroupId(groups, undefined)).toBeUndefined();
     expect(activeRailGroupId(groups, "unknown")).toBeUndefined();
   });
@@ -59,7 +79,7 @@ describe("isOrdinaryEmployee", () => {
   it("is true for a plain employee: the rail is the short workspace rail on every page", () => {
     expect(isOrdinaryEmployee(EMPLOYEE, none)).toBe(true);
     const groups = railGroups(workspaceRailItems(buildNav(EMPLOYEE).filter((entry): entry is NavItem => !isSection(entry))), { canDecideExits: false });
-    expect(groups.map(group => group.id)).toEqual(["home", "me"]);
+    expect(groups.map(group => group.id)).toEqual(["home"]);
   });
 
   it("is false for anyone with a role beyond self-service: team manager, HR dashboard, superuser, or approval and management permissions", () => {
@@ -80,34 +100,30 @@ describe("rail labels", () => {
 });
 
 describe("railItemsWithRoleHomes", () => {
-  const NOT_SUPERUSER = { isSuperuser: false };
-  const homeOf = (items: NavItem[]) => railGroups(items).find(group => group.id === "home")?.items.map(item => item.id);
-  const groupIds = (items: NavItem[]) => railGroups(items).map(group => group.id);
+  const EMPLOYEE = { isSuperuser: false, hasHrDashboard: false, isTeamManager: false };
+  const HR = { ...EMPLOYEE, hasHrDashboard: true };
+  const MANAGER = { ...EMPLOYEE, isTeamManager: true };
+  const pagesIn = (items: NavItem[], groupId: string) => railGroups(items).find(group => group.id === groupId)?.items.map(item => item.id);
 
-  it("gives HR no Home section (the logo opens the HR Dashboard) and keeps My Workspace under Me", () => {
-    const items = railItemsWithRoleHomes(pagesOf(["employees.view"]), NOT_SUPERUSER);
-    expect(groupIds(items)).not.toContain("home");
-    expect(items.map(item => item.id)).not.toContain("hr-dashboard");
-    expect(groupIds(railItemsWithRoleHomes(workspaceRailItems(pagesOf(["employees.view"])), NOT_SUPERUSER))).not.toContain("home");
-    expect(railGroups(items).find(group => group.id === "me")?.items.map(item => item.id)).toContain("ess");
+  it("starts HR's Home with the HR Dashboard and leaves out the generic Dashboard, which only leads to My Workspace", () => {
+    const home = pagesIn(railItemsWithRoleHomes(pagesOf(["employees.view"]), HR), "home");
+    expect(home?.slice(0, 2)).toEqual(["hr-dashboard", "ess"]);
+    expect(home).not.toContain("dashboard");
   });
 
-  it("gives a team manager no Home section and no Manager Dashboard entry: the logo and the profile menu open it", () => {
-    const items = railItemsWithRoleHomes(pagesOf(["employees.view"]), NOT_SUPERUSER);
-    expect(groupIds(items)).not.toContain("home");
-    expect(items.map(item => item.id)).not.toContain("team-dashboard");
-    // Team keeps the manager's other pages (Performance opens directly when it is the only one).
-    const teamWithReviews = railItemsWithRoleHomes(pagesOf(["employees.view", "performance.review_team"]), NOT_SUPERUSER);
-    expect(railGroups(teamWithReviews).find(group => group.id === "team")?.items.map(item => item.id)).toEqual(["performance"]);
+  it("gives a team manager Teams, with their own dashboard first and Performance after it", () => {
+    expect(pagesIn(railItemsWithRoleHomes(pagesOf(["employees.view"]), MANAGER), "teams")).toEqual(["team-dashboard"]);
+    expect(pagesIn(railItemsWithRoleHomes(pagesOf(["employees.view", "performance.review_team"]), MANAGER), "teams")).toEqual(["team-dashboard", "performance"]);
   });
 
-  it("gives an ordinary employee only Me on the workspace: Home would open the same page", () => {
-    expect(groupIds(railItemsWithRoleHomes(workspaceRailItems(pagesOf([])), NOT_SUPERUSER))).toEqual(["me"]);
+  it("gives an ordinary employee only Home, and does not repeat the tabs of My Workspace in it", () => {
+    const items = railItemsWithRoleHomes(workspaceRailItems(pagesOf([])), EMPLOYEE);
+    expect(railGroups(items).map(group => group.id)).toEqual(["home"]);
+    expect(pagesIn(items, "home")).toEqual(["ess", "my-assessments", "referrals", "my-interviews"]);
   });
 
-  it("keeps a superuser's Dashboard (the Workforce dashboard)", () => {
-    expect(homeOf(railItemsWithRoleHomes(pagesOf(["employees.view"]), { isSuperuser: true })))
-      .toEqual(["dashboard"]);
+  it("keeps a superuser's Dashboard (the Workforce dashboard) and does not add the HR one next to it", () => {
+    expect(pagesIn(railItemsWithRoleHomes(pagesOf(["employees.view"]), { ...HR, isSuperuser: true }), "home")?.slice(0, 2)).toEqual(["dashboard", "ess"]);
   });
 });
 

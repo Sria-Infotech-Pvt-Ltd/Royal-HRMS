@@ -23,7 +23,13 @@ const ICONS: Record<string, (paint: Paint) => ReactNode> = {
       <path d="M17.5 9.5a3.6 3.6 0 0 1 0 5M19.8 7.3a6.8 6.8 0 0 1 0 9.4" stroke={accent} />
     </>
   ),
-  recruitment: ({ line, accent }) => (
+  inbox: ({ line, accent }) => (
+    <>
+      <path d="M5.5 5h13L21 13v5a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 18v-5z" stroke={line} />
+      <path d="M3 13h5l1.5 2.5h5L16 13h5" stroke={accent} />
+    </>
+  ),
+  hiring: ({ line, accent }) => (
     <>
       <circle cx="9" cy="8" r="3.2" stroke={line} />
       <path d="M3 20c0-3.3 2.7-5.5 6-5.5 1.4 0 2.6.4 3.6 1" stroke={line} />
@@ -31,7 +37,7 @@ const ICONS: Record<string, (paint: Paint) => ReactNode> = {
       <path d="m19.2 17.7 2.3 2.3" stroke={accent} />
     </>
   ),
-  workforce: ({ line, accent }) => (
+  "organization-assignment": ({ line, accent }) => (
     <>
       <circle cx="12" cy="8" r="3.1" stroke={line} />
       <path d="M6.5 20c0-3.1 2.5-5.2 5.5-5.2s5.5 2.1 5.5 5.2" stroke={line} />
@@ -40,7 +46,7 @@ const ICONS: Record<string, (paint: Paint) => ReactNode> = {
       <path d="M2.5 18.5c0-2 1.2-3.4 3-3.8M21.5 18.5c0-2-1.2-3.4-3-3.8" stroke={accent} />
     </>
   ),
-  "time-pay": ({ line, accent }) => (
+  "time-management": ({ line, accent }) => (
     <>
       <rect x="3" y="5" width="14.5" height="14" rx="2" stroke={line} />
       <path d="M7 3v4M13.5 3v4M3 10h14.5" stroke={line} />
@@ -48,7 +54,22 @@ const ICONS: Record<string, (paint: Paint) => ReactNode> = {
       <path d="M18 15v2.1l1.4.9" stroke="#fff" strokeWidth={1.5} />
     </>
   ),
-  "hr-ops": ({ line, accent }) => (
+  payroll: ({ line, accent }) => (
+    <>
+      <rect x="3" y="6" width="18" height="12" rx="2" stroke={line} />
+      <path d="M6.5 9.5v5M17.5 9.5v5" stroke={line} />
+      <circle cx="12" cy="12" r="2.6" stroke={accent} />
+    </>
+  ),
+  teams: ({ line, accent }) => (
+    <>
+      <circle cx="8.5" cy="8.5" r="3" stroke={line} />
+      <path d="M3 19.5c0-3 2.4-5 5.5-5s5.5 2 5.5 5" stroke={line} />
+      <circle cx="17" cy="9.5" r="2.3" stroke={accent} />
+      <path d="M16.5 14.6c2.6 0 4.5 1.7 4.5 4.4" stroke={accent} />
+    </>
+  ),
+  admin: ({ line, accent }) => (
     <>
       <path
         d="M10.3 4.3c.4-1.8 3-1.8 3.4 0a1.7 1.7 0 0 0 2.6 1.1c1.5-.9 3.3.8 2.4 2.4a1.7 1.7 0 0 0 1 2.5c1.8.4 1.8 3 0 3.4a1.7 1.7 0 0 0-1 2.6c.9 1.5-.9 3.3-2.4 2.4a1.7 1.7 0 0 0-2.6 1c-.4 1.8-3 1.8-3.4 0a1.7 1.7 0 0 0-2.5-1c-1.6.9-3.3-.9-2.4-2.4a1.7 1.7 0 0 0-1.1-2.6c-1.8-.4-1.8-3 0-3.4a1.7 1.7 0 0 0 1.1-2.5c-.9-1.6.8-3.3 2.4-2.4a1.7 1.7 0 0 0 2.5-1.1z"
@@ -57,7 +78,7 @@ const ICONS: Record<string, (paint: Paint) => ReactNode> = {
       <circle cx="12" cy="12" r="3" fill={accent} stroke="none" />
     </>
   ),
-  system: ({ line, accent }) => (
+  "organization-management": ({ line, accent }) => (
     <>
       <path d="M12 3.5 3 8l9 4.5L21 8z" stroke={line} />
       <path d="m3 12 9 4.5 9-4.5" stroke={line} />
@@ -70,7 +91,7 @@ const ICONS: Record<string, (paint: Paint) => ReactNode> = {
 const ALIASES: Record<string, string> = { "hr-dashboard": "dashboard", "team-dashboard": "dashboard" };
 
 interface TopNavIconProps {
-  /** The bar entry's id: a section ("workforce", "time-pay", ...) or a page shown as a direct link ("dashboard", "employees", ...). */
+  /** The bar entry's id: a section ("hiring", "time-management", ...) or a page shown as a direct link ("dashboard", "employees", ...). */
   name: string;
   size?: number;
 }

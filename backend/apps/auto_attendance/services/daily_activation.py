@@ -118,7 +118,7 @@ def activate(employee, *, challenge_id: str, fingerprint: str, signature: str, c
     except FeatureUnavailable as exc:
         raise translate_feature_error(exc)
     eligibility = current_row(employee.pk)
-    if not employee.is_active or eligibility is None or not eligibility.is_enabled:
+    if not employee.is_available or eligibility is None or not eligibility.is_enabled:
         raise AutoApiError('EMPLOYEE_NOT_ELIGIBLE', 'Smart Geo Attendance is not enabled for this employee.', 403)
     working_date = working_date_now()
     existing = AutoDailyAuthorization.objects.filter(employee=employee, working_date=working_date).first()

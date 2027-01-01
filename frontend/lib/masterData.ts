@@ -2,13 +2,13 @@
 // maintained, who may add one, and which API call creates it. One table, so every "(+) Add" next to an empty list opens the
 // same page, and one successful save there refreshes every form that is waiting for it.
 //
-// Fixed lists (employment types, work modes, separation reasons ...) are not here: nobody can add to them in the app.
+// Fixed lists (employment types, grades and their job templates, separation reasons ...) are not here: nobody can add to them in the app.
 
 import { API } from "@/lib/api/endpoints";
 import { canOpenRoute, holdsRoutePermission, type RoutePermission } from "@/lib/routeAccess";
 
 export type MasterKind =
-  | "branch" | "orgUnit" | "position" | "branchAdminPosition" | "jobTemplate" | "employee"
+  | "branch" | "orgUnit" | "position" | "branchAdminPosition" | "employee"
   | "weeklyOffPattern" | "workingHours"
   | "salaryStructure" | "allowance" | "leaveType" | "gstRegistration"
   | "emailTemplate" | "appraisalTemplate" | "ratingScale" | "assessment" | "pageDesign" | "certificateDesign";
@@ -47,7 +47,6 @@ export const MASTER_DATA: Record<MasterKind, MasterDefinition> = {
     ...ORG_CHART, label: "Position", createPermission: { all: ["org_structure.create", "settings.edit"] },
     createPaths: [API.orgStructure.positions.permissions(":id")], createMethod: "put",
   },
-  jobTemplate: { ...ORG_CHART, label: "Job template", createPaths: [API.orgStructure.jobTemplates.list] },
   employee: {
     label: "Employee", href: "/dashboard/employees?action=hire", createPermission: "employees.create",
     // The hire wizard creates the employee on its last step; the quick form posts to the list.

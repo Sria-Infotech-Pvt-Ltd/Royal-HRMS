@@ -1,7 +1,7 @@
 
 from __future__ import annotations
 
-from core.access import can_manage_team, employee_in_scope, team_managers, users_with_permission
+from core.access import employee_in_scope, team_managers, users_with_permission
 import csv
 import io
 import logging
@@ -32,7 +32,7 @@ from django.conf import settings
 from django.core import signing
 from django.core.exceptions import ValidationError
 from django.core.paginator import Paginator
-from django.db import IntegrityError, transaction
+from django.db import IntegrityError
 from django.http import HttpResponse, StreamingHttpResponse
 from django.db.models.deletion import ProtectedError
 from django.db.models import Count, Exists, F, Max, OuterRef, Q
@@ -45,7 +45,7 @@ from rest_framework.views import APIView
 from core.file_validation import validate_file_content as _validate_file_content
 from core.pagination import paginate, paginated_data
 from core.permissions import HasSettingsPermission, has_perm as _has_perm
-from core.responses import error, first_error, get_client_ip, success
+from core.responses import error, first_error, success
 from core.template_context import (
     candidate_context as _candidate_template_context,
     expense_context as _expense_template_context,
@@ -59,7 +59,6 @@ from rest_framework_simplejwt.authentication import JWTAuthentication
 
 from apps.accounts.models import (
     ApprovalWorkflowRule,
-    AuditLog,
     Company,
     CompanyDirector,
     CompanyGSTRegistration,
@@ -109,7 +108,8 @@ from apps.accounts.serializers import (
     SMTPTestSerializer,
     VerifyOTPSerializer,
 )
-from apps.accounts.audit_descriptions import person_change
+from apps.accounts.services_approver_assignment import REPORTING_MANAGER_FIELD, AssignmentError, refuse_automatic_fields
+from apps.accounts.services_org_chart_managers import sync_employees
 from apps.accounts.services_placement import assign_position, sync_from_position
 from apps.accounts.throttles import ForgotPasswordRateThrottle, LoginRateThrottle, OTPVerifyRateThrottle, ResetPasswordRateThrottle
 from apps.accounts.tokens import FreshClaimsTokenRefreshSerializer, RoleBasedRefreshToken
@@ -141,7 +141,7 @@ class HRListView(APIView):
         # excludes any future role granted settings.edit, not just this name.
         hrs = (
             User.objects
-            .filter(users_with_permission('onboarding.approve'), is_active=True)
+            .filter(users_with_permission('onboarding.approve'), is_active=True, login_disabled=False)
             .exclude(users_with_permission('settings.edit'))
             .filter(Q(branch__iexact=branch) | Q(managed_branches__branch_name__iexact=branch))
             
@@ -173,7 +173,7 @@ class ManagerListView(APIView):
             return error('department or branch query parameter is required.')
         managers = (
             User.objects
-            .filter(team_managers(), is_active=True)
+            .filter(team_managers(), is_active=True, login_disabled=False)
             
         )
         if department:
@@ -196,7 +196,8 @@ class ManagerListView(APIView):
 # ─── Reporting Manager ────────────────────────────────────────────────────────
 
 class EmployeeReportingManagerView(APIView):
-    """PATCH to assign or clear a reporting manager for a specific employee."""
+    """PATCH /employees/<id>/reporting-manager/. The reporting manager follows the organisation chart and is never set by hand: an
+    empty value brings the record in line with the chart now, a person is refused with the reason."""
     permission_classes = [IsAuthenticated]
 
     def patch(self, request, employee_id: str):
@@ -206,63 +207,10 @@ class EmployeeReportingManagerView(APIView):
         employee = _get_employee(employee_id)
         if employee is None or not employee_in_scope(request.user, employee):
             return error('Employee not found.', http_status=status.HTTP_404_NOT_FOUND)
-
-        if can_manage_team(employee):
-            return error('Managers do not have a reporting manager.')
-
-        if 'reporting_manager_id' not in request.data:
-            return error('Choose a reporting manager. To remove the current one and follow the org chart instead, send reporting_manager_id as null.')
-        manager_id = request.data.get('reporting_manager_id')
-        previous_manager = employee.reporting_manager
-
-        if manager_id is None:
-            employee.reporting_manager = None
-        else:
-            try:
-                manager = User.objects.get(id=manager_id, is_active=True)
-            except (User.DoesNotExist, Exception):
-                return error('Reporting manager not found or is inactive.')
-
-            if manager.id == employee.id:
-                return error('An employee cannot be their own reporting manager.')
-
-            # Walk the proposed manager's own chain upward — if it ever
-            # reaches `employee`, assigning this manager would create a
-            # reporting cycle (e.g. A -> B -> C -> A), which breaks anything
-            # that walks reporting_manager upward (approval routing, the org
-            # chart). Bounded by a generous depth rather than an unbounded
-            # loop, in case a cycle already exists further up somehow.
-            cursor = manager.reporting_manager
-            depth = 0
-            while cursor is not None and depth < 100:
-                if cursor.id == employee.id:
-                    return error(
-                        f'Cannot assign {manager.full_name} as reporting manager — this would '
-                        f'create a reporting cycle ({manager.full_name} reports up to {employee.full_name}).'
-                    )
-                cursor = cursor.reporting_manager
-                depth += 1
-
-            employee.reporting_manager = manager
-
-        employee.reporting_manager_from_org_chart = False
-        with transaction.atomic():
-            employee.save(update_fields=['reporting_manager', 'reporting_manager_from_org_chart', 'updated_at'])
-            if employee.reporting_manager != previous_manager:
-                AuditLog.objects.create(
-                    user=request.user, action='employee_updated', module='employees', object_id=str(employee.id),
-                    changes={
-                        'employee_id': employee.employee_id, 'full_name': employee.full_name,
-                        'reporting_manager': person_change(previous_manager, employee.reporting_manager),
-                    },
-                    branch=employee.branch, ip_address=get_client_ip(request),
-                )
-        logger.info(
-            'Reporting manager for %s set to %s by %s',
-            employee.employee_id,
-            employee.reporting_manager.full_name if employee.reporting_manager else 'None',
-            request.user.email,
-        )
-        return success('Reporting manager updated.', data=_employee_dict(employee))
-
-
+        try:
+            refuse_automatic_fields(employee, {REPORTING_MANAGER_FIELD: request.data.get(REPORTING_MANAGER_FIELD)})
+        except AssignmentError as exc:
+            return error(exc.message, data={exc.field: exc.message})
+        sync_employees([employee])
+        employee.refresh_from_db()
+        return success('The reporting manager follows the organisation chart.', data=_employee_dict(employee))

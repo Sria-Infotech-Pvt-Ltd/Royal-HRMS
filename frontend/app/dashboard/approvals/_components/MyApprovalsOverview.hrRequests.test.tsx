@@ -5,6 +5,7 @@ import { API } from "@/lib/api/endpoints";
 import MyApprovalsOverview from "./MyApprovalsOverview";
 
 const urls: (string | null)[] = [];
+vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn() }), usePathname: () => "/dashboard/approvals" }));
 vi.mock("@/hooks/useFetch", () => ({
   useFetch: (url: string | null) => {
     urls.push(url);

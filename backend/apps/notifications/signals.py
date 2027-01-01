@@ -5,6 +5,8 @@ from django.db.models.signals import post_save, pre_save
 from django.dispatch import receiver
 
 from core.date_utils import format_date_display
+from apps.notifications.leave_wording import decided_by, forwarded_to
+from apps.notifications.manager_notices import deciders, inform_managers
 
 logger = logging.getLogger(__name__)
 
@@ -80,7 +82,7 @@ def _notify(user, title: str, message: str, notification_type: str,
             category: str | None = None, for_approver: bool = False) -> None:
     """Create a single Notification row. Swallows all exceptions so a notification
     failure never breaks the business transaction that triggered it."""
-    if not user:
+    if not user or user.login_disabled:   # a disabled account gets nothing: there is nobody to read or act on it
         return
     category = category or _MODULE_DEFAULT_CATEGORY.get(module)
     if not _category_enabled(user, category):
@@ -176,7 +178,7 @@ def _send_leave_email(user, template_name: str, context: dict) -> None:
     than sent inline — a failed/slow email must never break the leave save
     transaction. Queuing failure is logged, not raised, for the same reason.
     """
-    if not user or not getattr(user, 'email', ''):
+    if not user or user.login_disabled or not getattr(user, 'email', ''):
         return
     from apps.notifications.tasks import send_lifecycle_email_task
 
@@ -237,11 +239,8 @@ def _on_leave_save(sender, instance, created, **kwargs):
             'total_days':    str(instance.total_days),
             'reason':        instance.reason,
         })
-        # L1 approver if assigned, or L2 when manager submits (goes straight to l2_pending)
-        approver = instance.l1_approver or (
-            instance.l2_approver if instance.status == 'l2_pending' else None
-        )
-        if approver:
+        approvers = deciders(instance)
+        for approver in approvers:
             _notify(approver, 'New Leave Request',
                     f'{employee.full_name} has submitted a {label} request from {start} to {end}.',
                     'leave_applied', 'leave', ref_id, employee, category='approval')
@@ -254,6 +253,10 @@ def _on_leave_save(sender, instance, created, **kwargs):
                 'total_days':    str(instance.total_days),
                 'reason':        instance.reason,
             })
+        inform_managers(
+            employee, 'Leave Applied in Your Team', f'{employee.full_name} applied for {label} from {start} to {end}.',
+            'leave_applied', 'leave', told=tuple(approvers),
+        )
         return
 
     old_status = getattr(instance, '_old_status', None)
@@ -262,22 +265,32 @@ def _on_leave_save(sender, instance, created, **kwargs):
     _dispatch_leave_status(instance, employee, label, ref_id, old_status, instance.status)
 
 
+def _inform_leave_decision(instance, employee, label: str, outcome: str, decider) -> None:
+    """The employee's managers hear how the request ended; whoever decided it knows already."""
+    dates = f"{instance.start_date.strftime('%d %b')} to {instance.end_date.strftime('%d %b')}"
+    inform_managers(
+        employee, f'Leave {outcome.title()} in Your Team', f"{employee.full_name}'s {label} from {dates} was {outcome}.",
+        'leave_applied', 'leave', told=(decider,),
+    )
+
+
 def _dispatch_leave_status(instance, employee, label, ref_id, old_st, new_st):
     start = instance.start_date.strftime('%d %b')
     end   = instance.end_date.strftime('%d %b')
 
     if old_st == 'pending' and new_st == 'l2_pending':
-        approver_name = instance.l1_approver.full_name if instance.l1_approver else 'Manager'
-        _notify(employee, 'Leave Forwarded to HR',
-                f'Your {label} request has been forwarded to HR for approval.',
+        next_approver = forwarded_to(employee, instance.l2_approver)
+        _notify(employee, 'Leave Forwarded',
+                f'Your {label} request has been forwarded to {next_approver} for approval.',
                 'leave_manager_approved', 'leave', ref_id)
-        _send_leave_email(employee, 'leave_forwarded_to_hr', {
-            'employee_name': employee.full_name or employee.email,
-            'approver_name': approver_name,
-            'leave_type':    label,
-            'start_date':    start,
-            'end_date':      end,
-        })
+        if next_approver == 'HR':   # this e-mail's wording says "forwarded to HR"
+            _send_leave_email(employee, 'leave_forwarded_to_hr', {
+                'employee_name': employee.full_name or employee.email,
+                'approver_name': decided_by(employee, instance.l1_approver)[0],
+                'leave_type':    label,
+                'start_date':    start,
+                'end_date':      end,
+            })
         if instance.l2_approver:
             _notify(instance.l2_approver, 'Leave Awaiting Approval',
                     f'Leave request of {employee.full_name} is awaiting your approval.',
@@ -293,9 +306,10 @@ def _dispatch_leave_status(instance, employee, label, ref_id, old_st, new_st):
             })
 
     elif old_st == 'pending' and new_st == 'approved':
-        name = instance.l1_approver.full_name if instance.l1_approver else 'Manager'
+        _inform_leave_decision(instance, employee, label, 'approved', instance.l1_approver)
+        name, role = decided_by(employee, instance.l1_approver)
         _notify(employee, 'Leave Approved',
-                f'Your {label} request has been approved by {name}.',
+                f'Your {label} request has been approved by {name} ({role}).',
                 'leave_manager_approved', 'leave', ref_id)
         _send_leave_email(employee, 'leave_approved', {
             'employee_name': employee.full_name or employee.email,
@@ -304,13 +318,14 @@ def _dispatch_leave_status(instance, employee, label, ref_id, old_st, new_st):
             'end_date':      end,
             'total_days':    str(instance.total_days),
             'approver_name': name,
-            'approver_role': 'Manager',
+            'approver_role': role,
         })
 
     elif old_st == 'pending' and new_st == 'rejected':
-        name = instance.l1_approver.full_name if instance.l1_approver else 'Manager'
+        _inform_leave_decision(instance, employee, label, 'rejected', instance.l1_approver)
+        name, role = decided_by(employee, instance.l1_approver)
         _notify(employee, 'Leave Rejected',
-                f'Your {label} request has been rejected by {name} (Reporting Manager).',
+                f'Your {label} request has been rejected by {name} ({role}).',
                 'leave_manager_rejected', 'leave', ref_id)
         _send_leave_email(employee, 'leave_rejected', {
             'employee_name': employee.full_name or employee.email,
@@ -318,14 +333,15 @@ def _dispatch_leave_status(instance, employee, label, ref_id, old_st, new_st):
             'start_date':    start,
             'end_date':      end,
             'approver_name': name,
-            'approver_role': 'Manager',
+            'approver_role': role,
             'remarks':       instance.l1_remarks or '—',
         })
 
     elif old_st == 'l2_pending' and new_st == 'approved':
-        name = instance.l2_approver.full_name if instance.l2_approver else 'HR'
+        _inform_leave_decision(instance, employee, label, 'approved', instance.l2_approver)
+        name, role = decided_by(employee, instance.l2_approver)
         _notify(employee, 'Leave Approved',
-                f'Your {label} request has been approved by {name} (HR).',
+                f'Your {label} request has been approved by {name} ({role}).',
                 'leave_hr_approved', 'leave', ref_id)
         _send_leave_email(employee, 'leave_approved', {
             'employee_name': employee.full_name or employee.email,
@@ -334,13 +350,14 @@ def _dispatch_leave_status(instance, employee, label, ref_id, old_st, new_st):
             'end_date':      end,
             'total_days':    str(instance.total_days),
             'approver_name': name,
-            'approver_role': 'HR',
+            'approver_role': role,
         })
 
     elif old_st == 'l2_pending' and new_st == 'rejected':
-        name = instance.l2_approver.full_name if instance.l2_approver else 'HR'
+        _inform_leave_decision(instance, employee, label, 'rejected', instance.l2_approver)
+        name, role = decided_by(employee, instance.l2_approver)
         _notify(employee, 'Leave Rejected',
-                f'Your {label} request has been rejected by {name} (HR).',
+                f'Your {label} request has been rejected by {name} ({role}).',
                 'leave_hr_rejected', 'leave', ref_id)
         _send_leave_email(employee, 'leave_rejected', {
             'employee_name': employee.full_name or employee.email,
@@ -348,11 +365,12 @@ def _dispatch_leave_status(instance, employee, label, ref_id, old_st, new_st):
             'start_date':    start,
             'end_date':      end,
             'approver_name': name,
-            'approver_role': 'HR',
+            'approver_role': role,
             'remarks':       instance.l2_remarks or '—',
         })
 
     elif new_st == 'cancelled':
+        _inform_leave_decision(instance, employee, label, 'cancelled', None)
         _notify(employee, 'Leave Cancelled',
                 f'Your {label} request has been cancelled.',
                 'leave_cancelled', 'leave', ref_id)
@@ -387,18 +405,27 @@ def _on_correction_save(sender, instance, created, **kwargs):
         _notify(employee, 'Regularization Submitted',
                 'Your attendance regularization request has been submitted.',
                 'regularization', 'attendance', ref_id, employee)
-        hr = getattr(employee, 'hr', None)
-        if hr:
-            _notify(hr, 'Regularization Request Pending',
+        approvers = deciders(instance)
+        for approver in approvers:
+            _notify(approver, 'Regularization Request Pending',
                     f'Attendance regularization request from {employee.full_name} is pending approval.',
                     'regularization', 'attendance', ref_id, category='approval')
+        inform_managers(
+            employee, 'Regularization Requested in Your Team', f'{employee.full_name} asked for an attendance regularization.',
+            'regularization', 'attendance', told=tuple(approvers), is_emailed=False,
+        )
         return
 
     old_status = getattr(instance, '_old_status', None)
     if old_status == instance.status:
         return
 
-    if instance.status == 'approved':
+    if instance.status == 'l2_pending':
+        for approver in deciders(instance):
+            _notify(approver, 'Regularization Request Pending',
+                    f'Attendance regularization request from {employee.full_name} is pending approval.',
+                    'regularization', 'attendance', ref_id, category='approval')
+    elif instance.status == 'approved':
         _notify(employee, 'Regularization Approved',
                 'Your attendance regularization request has been approved.',
                 'regularization', 'attendance', ref_id)
@@ -447,6 +474,10 @@ def _on_promotion_record_created(sender, instance, created, **kwargs):
                 employee, 'Congratulations on Your Promotion!', message,
                 'promotion', 'promotion', reference_id, promoted_by,
             )
+            inform_managers(
+                employee, 'Promotion in Your Team', f'{employee.full_name} is promoted to {instance.new_designation}, effective {effective}.',
+                'promotion', 'promotion', told=(promoted_by,),
+            )
         except Exception:
             logger.exception('Failed to send promotion notification for employee %s', employee.id)
 
@@ -458,14 +489,15 @@ def _on_promotion_record_created(sender, instance, created, **kwargs):
 def _resolve_expense_approver(employee):
     """One specific person to ping about a new expense, mirroring the priority
     apps.hrms.views.expenses._can_access_expense already uses to decide who
-    may act on it: the reporting manager first, then assigned HR — but only
+    may act on it: the dotted-line manager, the reporting manager, then assigned HR — but only
     if that specific person actually holds expenses.approve, since
     can_manage_team/HR-assignment alone don't imply approval rights (see that
     view's own ExpenseListCreateView.get scoping). Returns None rather than
     guessing when neither resolves, same as leave's l1_approver-less case."""
+    from apps.accounts.services_manager_line import first_approver
     from core.permissions import has_perm
-    manager = employee.reporting_manager
-    if manager and has_perm(manager, 'expenses.approve'):
+    manager = first_approver(employee, 'expense')
+    if manager is not None:
         return manager
     hr = employee.hr
     if hr and has_perm(hr, 'expenses.approve'):
@@ -606,6 +638,11 @@ def _notify_separation_created(sep_request_id) -> None:
             'last_working_day':  format_date_display(sep_request.proposed_last_working_day),
             'stage_name':        first_stage.get_stage_display(),
         })
+    inform_managers(
+        employee, 'Separation Requested in Your Team',
+        f'{employee.full_name} asked to leave. Proposed last working day: {format_date_display(sep_request.proposed_last_working_day)}.',
+        'separation_submitted', 'separation', told=(first_stage.approver if first_stage else None,),
+    )
 
 
 def _dispatch_separation_status(instance, employee, ref_id, new_status) -> None:
@@ -655,6 +692,11 @@ def _dispatch_separation_status(instance, employee, ref_id, new_status) -> None:
             'separation_type':  instance.get_separation_type_display(),
             'last_working_day': format_date_display(instance.proposed_last_working_day),
         })
+        inform_managers(
+            employee, 'Separation Approved in Your Team',
+            f"{employee.full_name}'s separation is approved. Last working day: {format_date_display(instance.proposed_last_working_day)}.",
+            'separation_status', 'separation', told=(last_stage.approver if last_stage else None,),
+        )
     elif new_status == SEP_REJECTED:
         _notify(employee, 'Separation Request Rejected',
                 'Your separation request has been rejected.',
@@ -690,6 +732,11 @@ def _on_employee_confirmed(sender, instance, created, update_fields, **kwargs):
         else 'Your employment has been confirmed.',
         'employee_confirmed', 'confirmation', str(instance.id),
     )
+    inform_managers(
+        instance, 'Employment Confirmed in Your Team',
+        f"{instance.full_name}'s employment is confirmed{f', effective {effective}' if effective else ''}.",
+        'employee_confirmed', 'confirmation',
+    )
 
 
 # ─── Salary / Pay Change ────────────────────────────────────────────────────────
@@ -724,7 +771,7 @@ def _on_document_save(sender, instance, created, **kwargs):
     from apps.accounts.models import User
     from .models import Notification
 
-    users = User.objects.filter(is_active=True)
+    users = User.objects.filter(is_active=True, login_disabled=False)
     if instance.branch_id:
         users = users.filter(branch=instance.branch.branch_name)
     user_ids = _category_enabled_user_ids(list(users.values_list('id', flat=True)), 'document')
@@ -769,7 +816,7 @@ def _notify_hr_help_request(ticket_id) -> None:
     try:
         ticket = HRHelpRequest.objects.select_related('submitted_by').get(pk=ticket_id)
         recipients = (
-            User.objects.filter(is_active=True)
+            User.objects.filter(is_active=True, login_disabled=False)
             .filter(users_with_permission('hr_help.respond') | users_with_permission('settings.edit') | Q(is_superuser=True))
             .exclude(pk=ticket.submitted_by_id)
             .distinct()

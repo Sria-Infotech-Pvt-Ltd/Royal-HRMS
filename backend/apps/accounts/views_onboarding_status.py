@@ -18,7 +18,7 @@ from rest_framework.views import APIView
 from core.responses import error, get_client_ip, success
 
 from apps.accounts import services_onboarding as onboarding
-from apps.accounts.models import AuditLog, OnboardingEvent, User
+from apps.accounts.models import AuditLog, EmployeeProfile, OnboardingEvent, User
 from apps.accounts.views import _employee_out_of_branch_scope
 from apps.accounts.views_reset_password import _can_manage_accounts, _invite_status_dict
 
@@ -118,6 +118,8 @@ class ResendInviteView(APIView):
         old_email = target.email
         target.email = new_email
         target.save(update_fields=['email', 'updated_at'])
+        # The same wrong address was entered as the personal email; one that is different stays.
+        EmployeeProfile.objects.filter(user=target, personal_email__iexact=old_email).update(personal_email=new_email)
         onboarding.record_event(
             target, OnboardingEvent.EMAIL_CORRECTED, actor=request.user, detail=f'Changed from {old_email} to {new_email}.',
         )

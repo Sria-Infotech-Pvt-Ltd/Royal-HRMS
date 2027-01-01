@@ -17,6 +17,10 @@ export interface NavItem {
   topNavLabel?: string;
   /** Renders as a direct link on the top bar instead of inside its section's dropdown. */
   pinned?: boolean;
+  /** Left out for somebody who has this other page in their menu, because that page already contains it. */
+  coveredBy?: string;
+  /** Another word people type in the search for this page. */
+  searchWord?: string;
 }
 export type NavEntry = NavSection | NavItem;
 
@@ -24,50 +28,64 @@ export function isSection(e: NavEntry): e is NavSection {
   return "section" in e;
 }
 
+// The order of the menu, in the left rail (lib/navRail.ts) and in the phone's menu: Home, Inbox, Organization Assignment, Hiring,
+// Organization Management, Time Management, Engage, Payroll, Teams, Admin (user decision, 31 Dec 2026). Each page appears once.
 export const ALL_NAV: NavEntry[] = [
-  { section: "Main" },
+  { section: "Home" },
   { id: "dashboard", icon: "ti-layout-dashboard", label: "Dashboard", path: "/dashboard", permission: null, pinned: true },
-  { id: "announcements", icon: "ti-speakerphone", label: "Announcements", path: "/dashboard/announcements", permission: "announcements.view", pinned: true },
 
-  { section: "Recruitment" },
-  { id: "interview-list", icon: "ti-users", label: "Interview List", path: "/dashboard/interview-list", permission: "recruitment.view" },
-  { id: "candidate-review", icon: "ti-user-check", label: "Review & Onboarding", path: "/dashboard/candidate-review", permission: "recruitment.view" },
-  { id: "assessments", icon: "ti-clipboard-check", label: "Assessments", path: "/dashboard/assessments", permission: "assessments.view" },
-  { id: "face-id-registrations", icon: "ti-face-id", label: "Face ID Registrations", path: "/dashboard/face-id-registrations", permission: "facial_recognition.approve" },
+  // Every approval: leave, expenses, attendance, position changes, personnel actions, salary, resignations, Face ID ...
+  { section: "Inbox" },
+  { id: "approvals", icon: "ti-inbox", label: "Inbox", path: "/dashboard/approvals", permission: ["leave.approve", "expenses.approve", "payroll.edit", "employees.approve", "employees.raise_action", "facial_recognition.approve", "timesheet.approve", "payroll.committee_approve", "payroll.attendance_signoff", "payroll.query_respond"], searchWord: "Approvals" },
+  // Requests for a new position are a section of the Inbox. Somebody who may only follow the requests they raised has no other
+  // approvals, so for them this page is the Inbox entry.
+  { id: "position-changes", icon: "ti-replace", label: "Position Change Approvals", path: "/dashboard/position-changes", permission: ["employees.view", "employees.approve", "settings.edit"], topNavLabel: "Position Changes", coveredBy: "approvals" },
 
-  { section: "Workforce" },
+  { section: "Organization Assignment" },
   { id: "employees", icon: "ti-id-badge", label: "Employees", path: "/dashboard/employees", permission: "employees.view" },
-  { id: "org-chart", icon: "ti-sitemap", label: "Organization Management", path: "/dashboard/org-chart", permission: "org_chart.view", topNavLabel: "Organization" },
-  // Requests for a new position: managers see the ones they raised, HR approves, HR Admin also has the settings.
-  { id: "position-changes", icon: "ti-replace", label: "Position Change Approvals", path: "/dashboard/position-changes", permission: ["employees.view", "employees.approve", "settings.edit"], topNavLabel: "Position Changes" },
-  // Account administrators only: the same two permissions as Change Password (apps/accounts/views_password_management.py).
-  { id: "password-management", icon: "ti-password", label: "Changed Passwords", path: "/dashboard/password-management", permission: "employees.reset_password", alsoRequires: ["employees.edit"], topNavLabel: "Passwords" },
-  // Performance nav item removed for now (admin-side review-cycle management
-  // page) — the ESS "Growth"/"Appraisals" self-service tabs still use the
-  // same apps.performance backend and are unaffected; only this top-level
-  // admin entry point is hidden.
-  // Reporting Managers only (performance.review_team): the appraisal review workspace.
-  // HR's cycle-management view stays reachable by URL but is deliberately not in the nav.
-  // HR runs appraisals (performance.manage_cycles: cycles, calibration, publishing) and managers review their team
-  // (performance.review_team); both open the page. Approver-only users (employees.approve, payroll.*) reach their approval
-  // inbox there by link, as before. The route guard (lib/routeAccess.ts) accepts all of these.
-  { id: "performance", icon: "ti-star", label: "Performance", path: "/dashboard/performance", permission: ["performance.manage_cycles", "performance.review_team"] },
-  { id: "branches", icon: "ti-building-skyscraper", label: "Company Codes", path: "/dashboard/branches", permission: "branches.view" },
-
-  { section: "Time & Pay" },
-  { id: "attendance", icon: "ti-clock", label: "Attendance", path: "/dashboard/attendance", permission: "attendance.create" },
-  { id: "payroll", icon: "ti-report-money", label: "Payroll", path: "/dashboard/payroll", permission: "payroll.view" },
-  { id: "leave", icon: "ti-beach", label: "Leave Management", path: "/dashboard/leave", permission: "leave.view", topNavLabel: "Leave" },
-  { id: "work-from-home", icon: "ti-home-2", label: "Work From Home", path: "/dashboard/work-from-home", permission: "wfh.view" },
-  { id: "expenses", icon: "ti-wallet", label: "Expenses", path: "/dashboard/expenses", permission: "expenses.view" },
-
-  { section: "HR Ops" },
-  { id: "approvals", icon: "ti-checks", label: "Approvals", path: "/dashboard/approvals", permission: ["leave.approve", "expenses.approve", "payroll.edit", "employees.approve", "employees.raise_action", "facial_recognition.approve", "timesheet.approve", "payroll.committee_approve", "payroll.attendance_signoff", "payroll.query_respond"] },
   // permission: null — every employee can create/view their own request here,
   // not just Manager/HR; the page itself scopes what each viewer sees.
   { id: "separation", icon: "ti-logout", label: "Separation & Exit", path: "/dashboard/separation", permission: null },
-  { id: "documents", icon: "ti-folder", label: "Document Center", path: "/dashboard/documents", permission: "documents.view" },
 
+  { section: "Hiring" },
+  { id: "interview-list", icon: "ti-users", label: "Interview List", path: "/dashboard/interview-list", permission: "recruitment.view" },
+  { id: "candidate-review", icon: "ti-user-check", label: "Review & Onboarding", path: "/dashboard/candidate-review", permission: "recruitment.view" },
+  { id: "assessments", icon: "ti-clipboard-check", label: "Assessments", path: "/dashboard/assessments", permission: "assessments.view" },
+
+  { section: "Organization Management" },
+  { id: "org-chart", icon: "ti-sitemap", label: "Organization Management", path: "/dashboard/org-chart", permission: "org_chart.view", topNavLabel: "Organization" },
+
+  { section: "Time Management" },
+  { id: "attendance", icon: "ti-clock", label: "Attendance", path: "/dashboard/attendance", permission: "attendance.create" },
+  { id: "leave", icon: "ti-beach", label: "Leave Management", path: "/dashboard/leave", permission: "leave.view", topNavLabel: "Leave" },
+  { id: "work-from-home", icon: "ti-home-2", label: "Work From Home", path: "/dashboard/work-from-home", permission: "wfh.view" },
+  { id: "face-id-registrations", icon: "ti-face-id", label: "Face ID Registrations", path: "/dashboard/face-id-registrations", permission: "facial_recognition.approve" },
+
+  { section: "Engage" },
+  { id: "announcements", icon: "ti-speakerphone", label: "Announcements", path: "/dashboard/announcements", permission: "announcements.view", pinned: true },
+
+  { section: "Payroll" },
+  { id: "payroll", icon: "ti-report-money", label: "Payroll", path: "/dashboard/payroll", permission: "payroll.view" },
+  { id: "expenses", icon: "ti-wallet", label: "Expenses", path: "/dashboard/expenses", permission: "expenses.view" },
+
+  { section: "Teams" },
+  // HR runs appraisals (performance.manage_cycles: cycles, calibration, publishing) and managers review their team
+  // (performance.review_team); both open the page. Approver-only users (employees.approve, payroll.*) have the appraisals that wait
+  // for them in the Inbox. The route guard (lib/routeAccess.ts) accepts all of these.
+  { id: "performance", icon: "ti-star", label: "Performance", path: "/dashboard/performance", permission: ["performance.manage_cycles", "performance.review_team"] },
+
+  { section: "Admin" },
+  { id: "branches", icon: "ti-building-skyscraper", label: "Company Codes", path: "/dashboard/branches", permission: "branches.view" },
+  // The administration of the company's documents. Everybody else reads them, and finds their own, in My Workspace.
+  { id: "documents", icon: "ti-folder", label: "Document Center", path: "/dashboard/documents", permission: ["documents.create", "documents.delete"], alsoRequires: ["documents.view"] },
+  { id: "reports", icon: "ti-chart-bar", label: "Reports", path: "/dashboard/reports", permission: ["reports.view", "employees.export", "attendance.view", "leave.approve", "wfh.approve", "separation.approve", "facial_recognition.approve", "recruitment.view", "timesheet.report"] },
+  { id: "audit", icon: "ti-shield-check", label: "Audit Log", path: "/dashboard/settings/audit", permission: "audit.view" },
+  { id: "email-logs", icon: "ti-mail", label: "Email Logs", path: "/dashboard/email-logs", permission: "email_logs.view" },
+  // Account administrators only: the same two permissions as Change Password (apps/accounts/views_password_management.py).
+  { id: "password-management", icon: "ti-password", label: "Changed Passwords", path: "/dashboard/password-management", permission: "employees.reset_password", alsoRequires: ["employees.edit"], topNavLabel: "Passwords" },
+  { id: "settings", icon: "ti-settings", label: "Settings", path: "/dashboard/settings", permission: "settings.view" },
+
+  // Each person's own pages: under Home in the rail, and in the profile menu on a phone.
   { section: "My", placement: "profile" },
   // My Workspace is the single navigation entry for self-service modules
   // that also have legacy standalone routes. Those routes remain available
@@ -77,27 +95,24 @@ export const ALL_NAV: NavEntry[] = [
   { id: "my-attendance", icon: "ti-clock", label: "My Attendance", path: "/dashboard/my-attendance", permission: null },
   { id: "my-requests", icon: "ti-checklist", label: "My Requests", path: "/dashboard/my-requests", permission: null },
   { id: "my-payslips", icon: "ti-receipt-2", label: "My Payslips", path: "/dashboard/my-payslip", permission: null },
-  // My Assessments is the employee entry point to the shared assessments page;
-  // it is not a tab in My Workspace.
-  // Same path as the admin "Assessments" entry above (Recruitment section) —
-  // the page itself picks admin management vs. EmployeeMyAssessments based on
-  // permission (see app/dashboard/assessments/page.tsx's isAdminView check),
-  // but without this separate entry an employee with no assessments.* grant
-  // (i.e. everyone assigned an onboarding assessment) had no sidebar link.
-  { id: "my-assessments", icon: "ti-clipboard-check", label: "My Assessments", path: "/dashboard/assessments", permission: null },
+  // My Assessments is the employee entry point to the shared assessments page; it is not a tab in My Workspace.
+  // Same path as the admin "Assessments" entry above (the page itself picks admin management or the employee's own list by
+  // permission, see app/dashboard/assessments/page.tsx), so somebody who has that entry does not get this second link to it.
+  { id: "my-assessments", icon: "ti-clipboard-check", label: "My Assessments", path: "/dashboard/assessments", permission: null, coveredBy: "assessments" },
   { id: "referrals", icon: "ti-user-plus", label: "My Referrals", path: "/dashboard/referrals", permission: null },
   // Interviewers see only the interviews assigned to them; the page is empty for everyone else.
   { id: "my-interviews", icon: "ti-message-2-star", label: "My Interviews", path: "/dashboard/my-interviews", permission: null },
-
-  { section: "System" },
-  { id: "reports", icon: "ti-chart-bar", label: "Reports", path: "/dashboard/reports", permission: ["reports.view", "employees.export", "attendance.view", "leave.approve", "wfh.approve", "separation.approve", "facial_recognition.approve", "recruitment.view", "timesheet.report"] },
-  { id: "audit", icon: "ti-shield-check", label: "Audit Log", path: "/dashboard/settings/audit", permission: "audit.view" },
-  { id: "email-logs", icon: "ti-mail", label: "Email Logs", path: "/dashboard/email-logs", permission: "email_logs.view" },
-  { id: "settings", icon: "ti-settings", label: "Settings", path: "/dashboard/settings", permission: "settings.view" },
 ];
+
+function holdsPage(item: NavItem, permSet: ReadonlySet<string>): boolean {
+  const { permission } = item;
+  const isGranted = permission === null || (Array.isArray(permission) ? permission.some(name => permSet.has(name)) : permSet.has(permission));
+  return isGranted && (item.alsoRequires ?? []).every(name => permSet.has(name));
+}
 
 export function buildNav(permissions: string[]): NavEntry[] {
   const permSet = new Set(permissions);
+  const held = new Set(ALL_NAV.flatMap(entry => (!isSection(entry) && holdsPage(entry, permSet) ? [entry.id] : [])));
   const result: NavEntry[] = [];
   let pendingSection: NavEntry | null = null;
   let sectionHasItem = false;
@@ -107,13 +122,8 @@ export function buildNav(permissions: string[]): NavEntry[] {
       pendingSection = entry;
       sectionHasItem = false;
     } else {
-      const item = entry as NavItem;
-      const permVisible = (item.permission === null
-        || (Array.isArray(item.permission)
-          ? item.permission.some(p => permSet.has(p))
-          : permSet.has(item.permission)))
-        && (item.alsoRequires ?? []).every(p => permSet.has(p));
-      if (permVisible) {
+      const item = entry;
+      if (held.has(item.id) && !(item.coveredBy && held.has(item.coveredBy))) {
         if (pendingSection && !sectionHasItem) result.push(pendingSection);
         result.push(item);
         sectionHasItem = true;
@@ -130,7 +140,7 @@ export type BarEntry =
 
 const sectionIdOf = (section: NavSection) => section.section.toLowerCase().replace(/\W+/g, "-");
 
-/** The id of the top-bar section a page belongs to ("workforce", "time-pay", ...), or undefined for a page outside ALL_NAV. */
+/** The id of the menu section a page belongs to ("hiring", "time-management", ...), or undefined for a page outside ALL_NAV. */
 export function navSectionOf(itemId: string): string | undefined {
   let current: NavSection | undefined;
   for (const entry of ALL_NAV) {
@@ -172,12 +182,12 @@ export function groupNav(entries: NavEntry[]): NavGroups {
 }
 
 /**
- * Pages open to every employee (no permission needed, or a baseline one): Leave, Expenses, Documents, Reports, ... The workspace
+ * Pages open to every employee (no permission needed, or a baseline one): Leave, Expenses, Work From Home, ... The workspace
  * (/dashboard/ess) has its own tab bar, so these never appear in the top bar there; only the modules a person's
  * extra permissions add do.
  */
 export const SELF_SERVICE_NAV_IDS: ReadonlySet<string> = new Set([
-  "dashboard", "leave", "work-from-home", "expenses", "documents", "org-chart", "separation",
+  "dashboard", "leave", "work-from-home", "expenses", "org-chart", "separation",
 ]);
 
 /**

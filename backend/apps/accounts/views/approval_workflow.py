@@ -221,14 +221,6 @@ class EmployeeApprovalMatrixView(APIView):
 
     # ── helpers ──────────────────────────────────────────────────────────────
 
-    def _resolve_user(self, uid):
-        if uid is None:
-            return None, None
-        try:
-            return User.objects.get(id=uid, is_active=True), None
-        except (User.DoesNotExist, Exception):
-            return None, f'User {uid} not found or inactive.'
-
     def _validate_workflow(self, workflow_type):
         if workflow_type not in self._valid_types:
             return f'workflow_type must be one of: {", ".join(self._valid_types)}.'
@@ -289,39 +281,26 @@ class EmployeeApprovalMatrixView(APIView):
         if err:
             return error(err)
 
-        l1_user, l1_err = self._resolve_user(request.data.get('l1_override_id'))
-        if l1_err:
-            return error(l1_err)
-        l2_user, l2_err = self._resolve_user(request.data.get('l2_override_id'))
-        if l2_err:
-            return error(l2_err)
-
-        # Same rules as the Approval Assignments screens: an approver must be active, an employee, and able to approve leave.
-        from apps.accounts.services_approver_assignment import KIND_L1, KIND_L2_HR, approver_refusal
-        for chosen, kind, field in ((l1_user, KIND_L1, 'l1_override_id'), (l2_user, KIND_L2_HR, 'l2_override_id')):
-            refusal = approver_refusal(chosen, employee, kind) if chosen is not None else None
-            if refusal:
-                return error(refusal, data={field: refusal})
-        override, _ = EmployeeApprovalOverride.objects.get_or_create(
-            employee=employee, workflow_type=workflow_type,
-        )
-        before = (override.l1_override_id, override.l2_override_id)
-        override.l1_override = l1_user
-        override.l2_override = l2_user
-        override.updated_by  = request.user
-        override.save(update_fields=['l1_override', 'l2_override', 'updated_by', 'updated_at'])
-        if before != (override.l1_override_id, override.l2_override_id):
+        # L1 and L2 follow the organisation chart or the company's approval rule. Nobody is named for one employee any more; an
+        # empty value still removes a name saved in the past.
+        from apps.accounts.services_approver_assignment import APPROVERS_ARE_AUTOMATIC
+        for field in ('l1_override_id', 'l2_override_id'):
+            if request.data.get(field):
+                return error(APPROVERS_ARE_AUTOMATIC, data={field: APPROVERS_ARE_AUTOMATIC})
+        override = EmployeeApprovalOverride.objects.filter(employee=employee, workflow_type=workflow_type).select_related('l1_override', 'l2_override').first()
+        if override is not None:
+            removed = {'l1_override': override.l1_override, 'l2_override': override.l2_override}
             AuditLog.objects.create(
                 user=request.user, action='approver_assignment_changed', module='accounts', object_id=str(employee.pk),
                 changes={'employee': employee.employee_id, 'workflow': workflow_type,
-                         'l1_override': l1_user.full_name if l1_user else None, 'l2_override': l2_user.full_name if l2_user else None},
+                         **{level: {'from': person.full_name if person else None, 'to': None} for level, person in removed.items()}},
                 branch=employee.branch or '', ip_address=get_client_ip(request),
             )
+            override.delete()
 
         _ensure_default_rules()
         rule = ApprovalWorkflowRule.objects.get(workflow_type=workflow_type)
-        override.refresh_from_db()
-        return success('Approval matrix updated.', data=_build_matrix_row(rule, override, employee))
+        return success('Approval matrix updated.', data=_build_matrix_row(rule, None, employee))
 
     def post(self, request, employee_id: str):
         return self._upsert(request, employee_id)

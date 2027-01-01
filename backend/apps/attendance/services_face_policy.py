@@ -69,21 +69,23 @@ EXEMPT_MESSAGE = 'Face ID is not required for your account.'
 
 
 def is_exempt(employee) -> bool:
-    """True for the people the organisation never asks for a Face ID: a superuser, and a System Admin (anyone who holds
-    settings.edit). Both can already switch Face ID off for everyone in Attendance Settings, so asking them to enrol
+    """True for the people the organisation never asks for a Face ID: somebody excluded from Time Management, a superuser, and a System
+    Admin (anyone who holds settings.edit). The last two can already switch Face ID off for everyone in Attendance Settings, so asking them to enrol
     protects nothing, and the approval rule ("nobody reviews their own request") would leave a lone admin's
     registration waiting forever. Everyone else, HR and managers included, is covered as before."""
+    from apps.accounts.services_time_exclusion import is_time_excluded
     from core.access import is_full_access
     from core.permissions import has_perm
 
-    return bool(is_full_access(employee) or has_perm(employee, 'settings.edit', full_access_bypass=False))
+    return bool(is_full_access(employee) or has_perm(employee, 'settings.edit', full_access_bypass=False) or is_time_excluded(employee))
 
 
 def exempt_q():
     """The same people as is_exempt, as a Q over User, for list and count queries."""
+    from apps.accounts.services_time_exclusion import time_excluded_q
     from core.access import users_with_permission
 
-    return Q(is_superuser=True) | users_with_permission('settings.edit')
+    return Q(is_superuser=True) | users_with_permission('settings.edit') | time_excluded_q()
 
 
 def _rules() -> Optional[Rules]:

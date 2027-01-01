@@ -18,6 +18,6 @@ def resolve_approver(employee):
     The resolvers already skip an inactive person and the employee themselves; the check here is a last guard."""
     level_one, level_two = resolve_approval_chain(employee, ApprovalWorkflowRule.WORKFLOW_TIMESHEET)
     approver = level_one or level_two or resolve_approver_route(employee).user
-    if approver is None or not approver.is_active or approver.pk == employee.pk:
+    if approver is None or not approver.is_available or approver.pk == employee.pk:
         raise TimesheetError(NO_APPROVER_MESSAGE)
     return approver

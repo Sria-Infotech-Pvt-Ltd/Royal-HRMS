@@ -1,15 +1,14 @@
 "use client";
 
-// The four per-action-type "fields this <action> may change" bodies for
-// PerformActionModal — split out purely to keep the orchestrator under the
+// The "fields this <action> may change" bodies for pay change, confirmation and separation in
+// PerformActionModal (the others are in EmploymentChangeFields.tsx) — split out purely to keep the orchestrator under the
 // file-length guideline; each one is a plain controlled form fragment with
 // no fetching or submit logic of its own.
 
 import { useT } from "@/hooks/useI18n";
 import type { FieldOption } from "../../_data";
 import type { ReasonOption } from "./types";
-import SearchableSelect from "@/components/SearchableSelect";
-import MasterDataHint, { type MasterListState, type MasterSource } from "@/components/masterData/MasterDataHint";
+import MasterDataHint, { type MasterSource } from "@/components/masterData/MasterDataHint";
 import DateInput from "@/components/shared/DateInput";
 
 interface SelectFieldProps {
@@ -59,28 +58,6 @@ export function ReasonSelect({ reason, setReason, options, actionChosen }: {
   );
 }
 
-export function OrgAssignmentFields({ managerId, setManagerId, managerOptions, managerList, workLocation, setWorkLocation }: {
-  managerId: string; setManagerId: (v: string) => void; managerOptions: FieldOption[]; managerList: MasterListState;
-  workLocation: string; setWorkLocation: (v: string) => void;
-}) {
-  const t = useT();
-  return (
-    <>
-      <div className="g2">
-        <div className="f">
-          <label>{t("Reporting manager")} <span className="text-muted" style={{ fontWeight: 400 }}>{t("(optional)")}</span></label>
-          <SearchableSelect value={managerId} onChange={setManagerId} inputClassName="finput" placeholder={t("Keep current")} options={managerOptions} master={{ kind: "employee", list: managerList }} />
-        </div>
-        <div className="f">
-          <label>{t("Work location")} <span className="text-muted" style={{ fontWeight: 400 }}>{t("(optional)")}</span></label>
-          <input type="text" value={workLocation} onChange={e => setWorkLocation(e.target.value)} className="finput" placeholder={t("e.g. Hyderabad HQ")} />
-        </div>
-      </div>
-      <div className="hint">{t("A new position or department goes through Change position on the employee's record, with HR approval.")}</div>
-    </>
-  );
-}
-
 export function PayChangeFields({ annualCtc, setAnnualCtc }: { annualCtc: string; setAnnualCtc: (v: string) => void }) {
   const t = useT();
   return (
@@ -93,13 +70,15 @@ export function PayChangeFields({ annualCtc, setAnnualCtc }: { annualCtc: string
   );
 }
 
-export function ConfirmationFields({ currentStatusLabel }: { currentStatusLabel: string }) {
+export function ConfirmationFields({ currentStatusLabel, isExtended }: { currentStatusLabel: string; isExtended: boolean }) {
   const t = useT();
   return (
     <div className="g2">
       <div className="f">
         <label>{t("Employee status")}</label>
-        <div className="finput" style={{ cursor: "not-allowed", display: "flex", alignItems: "center" }}>{t("{status} → Confirmed", { status: t(currentStatusLabel) })}</div>
+        <div className="finput" style={{ cursor: "not-allowed", display: "flex", alignItems: "center" }}>
+          {isExtended ? t("Stays on probation") : t("{status} → Confirmed", { status: t(currentStatusLabel) })}
+        </div>
       </div>
     </div>
   );

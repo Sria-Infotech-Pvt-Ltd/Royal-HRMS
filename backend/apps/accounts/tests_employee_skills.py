@@ -147,8 +147,8 @@ class PermissionTests(SkillsBase):
         response = _api(self.hr).get('/api/skills/suggestions/', {'q': 'py'})
         self.assertEqual(response.status_code, 200)
         self.assertEqual(set(response.data['data']['results']), {'PyTorch', 'Python', 'PySpark'})
-        own = _api(self.employee).get('/api/skills/suggestions/', {'q': 'py'})
-        self.assertEqual((own.status_code, own.data['data']['results']), (200, ['PyTorch']))
+        own = _api(self.employee).get('/api/skills/suggestions/', {'q': 'py'})   # the skill master and the built-in list only
+        self.assertEqual((own.status_code, own.data['data']['results']), (200, ['PyTorch', 'Python']))
 
 
 class SelfServiceTests(SkillsBase):

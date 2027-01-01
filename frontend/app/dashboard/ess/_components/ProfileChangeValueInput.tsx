@@ -4,6 +4,7 @@
 // the employee's correction form and by HR when they type the value for an older request.
 
 import { tr } from "@/lib/i18n/tr";
+import IfscInput from "@/components/bank/IfscInput";
 import DateInput from "@/components/shared/DateInput";
 import type { ProfileChangeField } from "@/types/hrHelp";
 
@@ -32,14 +33,7 @@ export default function ProfileChangeValueInput({ spec, value, onChange }: Profi
       />
     );
   }
-  if (spec.kind === "ifsc") {
-    return (
-      <input
-        className="field-input" value={value} maxLength={spec.max_length} autoCapitalize="characters" autoComplete="off"
-        onChange={event => onChange(event.target.value.toUpperCase().replace(/[^A-Z0-9]/g, ""))} placeholder={tr("e.g. SBIN0001234")}
-      />
-    );
-  }
+  if (spec.kind === "ifsc") return <IfscInput value={value} onChange={onChange} maxLength={spec.max_length} />;
   return (
     <input
       className="field-input" value={value} maxLength={spec.max_length} onChange={event => onChange(event.target.value)}

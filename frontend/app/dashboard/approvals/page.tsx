@@ -14,6 +14,8 @@ import FaceRegistrationApprovalsTab from "./_components/FaceRegistrationApproval
 import PersonnelActionsTab from "./_components/PersonnelActionsTab";
 import TimesheetApprovalsTab from "./_components/TimesheetApprovalsTab";
 import MyApprovalsOverview from "./_components/MyApprovalsOverview";
+import PositionChangeWorkspace from "@/app/dashboard/position-changes/_components/PositionChangeWorkspace";
+import ApproverWorkspace from "@/app/dashboard/performance/_components/ApproverWorkspace";
 import { isUnrestrictedUser } from "@/lib/auth";
 import { APPROVAL_SECTION_KEYS, approvalSectionsFor, sectionFromLink, type ApprovalSectionKey } from "@/lib/approvalSections";
 import { useUrlTab } from "@/hooks/useUrlTab";
@@ -42,6 +44,9 @@ export default function ApprovalsPage() {
   // a manager following the requests they raised. The server decides who may act on what.
   const canSeePersonnel = useAnyPermission("employees.approve", "payroll.edit", "employees.raise_action");
   const hasPayrollEdit  = usePermission("payroll.edit");
+  // The same people the pages of these two workflows admit (lib/routeAccess.ts); the server lists only what is theirs.
+  const canSeePositionChanges = useAnyPermission("employees.view", "employees.approve", "settings.edit");
+  const canApproveAppraisals = useAnyPermission("employees.approve", "payroll.committee_approve", "payroll.edit");
   // Employees' payslip queries: branch HR / branch admins answer their own branch's (payroll.query_respond), payroll admins all
   // in their scope. The server lists only the queries this person may answer.
   const holdsQueryRespond = usePermission("payroll.query_respond");
@@ -73,10 +78,10 @@ export default function ApprovalsPage() {
   const sections = useMemo(
     () => approvalSectionsFor({
       canApprove, canApproveAttendance, canApproveTimesheets, canSeePersonnel, canApproveFace, canRespondHrHelp, canReviewPayroll,
-      canAnswerPayslipQueries,
+      canAnswerPayslipQueries, canSeePositionChanges, canApproveAppraisals,
     }),
     [canApprove, canApproveAttendance, canApproveTimesheets, canApproveFace, canSeePersonnel, canRespondHrHelp, canReviewPayroll,
-      canAnswerPayslipQueries],
+      canAnswerPayslipQueries, canSeePositionChanges, canApproveAppraisals],
   );
 
   useEffect(() => {
@@ -119,6 +124,7 @@ export default function ApprovalsPage() {
         <MyApprovalsOverview
           canApprove={canApprove} canApproveAttendance={canApproveAttendance} canApproveTimesheets={canApproveTimesheets}
           canSeePersonnel={canSeePersonnel} canApproveFace={canApproveFace} canRespondHrHelp={canRespondHrHelp}
+          canSeePositionChanges={canSeePositionChanges} canApproveAppraisals={canApproveAppraisals}
           openHrRequestsInitially={opensHrRequests} onOpen={openSection}
         />
       )}
@@ -128,6 +134,8 @@ export default function ApprovalsPage() {
       {section === "payroll_committee" && canReviewPayroll     && <div className="settings-card"><PayrollCommitteeTab /></div>}
       {section === "payslip_queries"   && canAnswerPayslipQueries && <PayslipQueriesTab />}
       {section === "personnel"         && canSeePersonnel      && <PersonnelActionsTab />}
+      {section === "position_changes"  && canSeePositionChanges && <PositionChangeWorkspace />}
+      {section === "appraisals"        && canApproveAppraisals && <ApproverWorkspace />}
       {section === "face_registration" && canApproveFace        && <div className="settings-card"><FaceRegistrationApprovalsTab /></div>}
     </div>
   );

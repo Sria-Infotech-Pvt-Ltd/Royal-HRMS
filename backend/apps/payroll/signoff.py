@@ -68,7 +68,7 @@ def pending_signoffs():
     return ManagerAttendanceApproval.objects.filter(
         approved_at__isnull=True,
         cycle__status=PayrollCycle.STATUS_ATTENDANCE_PENDING,
-        manager__is_active=True,
+        manager__is_active=True, manager__login_disabled=False,
     )
 
 

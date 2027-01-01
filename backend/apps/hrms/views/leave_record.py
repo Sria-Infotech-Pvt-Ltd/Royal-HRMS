@@ -58,7 +58,7 @@ class LeaveRecordSerializer(serializers.Serializer):
 def _find_target(request, employee_code):
     from apps.accounts.models import User
     from apps.accounts.views.shared import _employee_out_of_branch_scope
-    target = User.objects.filter(employee_id=employee_code, is_active=True).first()
+    target = User.objects.filter(employee_id=employee_code, is_active=True, login_disabled=False).first()
     if target is None or _employee_out_of_branch_scope(request.user, target):
         return None
     return target
@@ -119,6 +119,9 @@ class LeaveRecordView(APIView):
             return error('Employee not found.', http_status=status.HTTP_404_NOT_FOUND)
         if target.pk == request.user.pk:
             return error('You cannot record leave for yourself.', http_status=status.HTTP_403_FORBIDDEN)
+        from apps.accounts.services_time_exclusion import EXCLUDED_EMPLOYEE_MESSAGE, excluded_periods
+        if excluded_periods([target.pk], data['start_date'], data['end_date']):
+            return error(EXCLUDED_EMPLOYEE_MESSAGE)
 
         from core.cache_service import LeavePolicyCacheService
         policy = LeavePolicyCacheService.get(data['leave_type'])

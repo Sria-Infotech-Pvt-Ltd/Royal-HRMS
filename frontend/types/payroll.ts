@@ -208,12 +208,14 @@ export interface EligibleEmployee {
 
 /** GET payroll/cycles/<id>/eligible-employees/: `results` are the employees with a CTC in force by the cycle end, the
  *  only people a run can pay. The rest are left out: `salary_starts_later` have no salary for this month yet (nothing to
- *  do; absent on an older server), `without_ctc` have no salary at all (HR must set one). */
+ *  do), `without_ctc` have no salary at all (HR must set one), `account_disabled` have their account switched off in the
+ *  Employee Directory (HR enables it to pay them). The first and the last are absent on an older server. */
 export interface EligibleEmployeesResponse {
   results: EligibleEmployee[];
   count: number;
   salary_starts_later?: EligibleEmployee[];
   without_ctc: EligibleEmployee[];
+  account_disabled?: EligibleEmployee[];
 }
 
 /** The Run Payroll wizard's employee choice: the employee codes to calculate, out of `total` with a CTC. */

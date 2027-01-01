@@ -72,7 +72,7 @@ def notify(user, title: str, message: str, review, actor=None, *, for_approver: 
 def _holders(codename: str, review, exclude: set) -> list:
     from apps.accounts.models import User
 
-    people = User.objects.filter(users_with_permission(codename), is_active=True).exclude(pk__in=exclude).distinct()
+    people = User.objects.filter(users_with_permission(codename), is_active=True, login_disabled=False).exclude(pk__in=exclude).distinct()
     return [person for person in people if is_full_access(person) or employee_in_scope(person, review.employee)]
 
 
@@ -84,4 +84,5 @@ def notify_holders(codename: str, review, title: str, message: str, actor=None) 
 
 
 def reviewer_of(review):
-    return review.manager or review.employee.reporting_manager
+    from apps.accounts.services_reporting_line import resolve_manager
+    return review.manager or resolve_manager(review.employee)

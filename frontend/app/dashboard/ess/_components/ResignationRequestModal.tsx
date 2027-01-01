@@ -25,10 +25,9 @@ import clientApi from "@/lib/clientApi";
 import { API } from "@/lib/api/endpoints";
 import DateInput from "@/components/shared/DateInput";
 
-const NOTICE_PERIOD_OPTIONS = [15, 30, 45, 60, 90];
-
 interface Props {
-  defaultNoticePeriodDays: number | null;
+  /** The notice the employee has to give, from their terms; undefined until it is known. The server sets it in any case. */
+  noticePeriodDays: number | undefined;
   onClose: () => void;
   onSubmitted: () => void;
 }
@@ -37,9 +36,8 @@ function todayIso(): string {
   return new Date().toISOString().slice(0, 10);
 }
 
-export default function ResignationRequestModal({ defaultNoticePeriodDays, onClose, onSubmitted }: Props) {
+export default function ResignationRequestModal({ noticePeriodDays, onClose, onSubmitted }: Props) {
   const [lastDay, setLastDay] = useState("");
-  const [noticePeriodDays, setNoticePeriodDays] = useState(defaultNoticePeriodDays || 30);
   const [reason, setReason] = useState("");
   const [handoverNotes, setHandoverNotes] = useState("");
   const [submitting, setSubmitting] = useState(false);
@@ -68,7 +66,6 @@ export default function ResignationRequestModal({ defaultNoticePeriodDays, onClo
         reason_note: reason.trim(),
         request_date: todayIso(),
         proposed_last_working_day: lastDay,
-        notice_period_days: noticePeriodDays,
         comments: handoverNotes.trim(),
       });
       onSubmitted();
@@ -96,15 +93,8 @@ export default function ResignationRequestModal({ defaultNoticePeriodDays, onClo
         </div>
         <div className="field-group">
           <label className="field-label">{tr("Notice period")}</label>
-          <select
-            className="field-input field-select"
-            value={noticePeriodDays}
-            onChange={e => setNoticePeriodDays(Number(e.target.value))}
-          >
-            {NOTICE_PERIOD_OPTIONS.map(days => (
-              <option key={days} value={days}>{tr("{days} days", { days })}</option>
-            ))}
-          </select>
+          <input className="field-input" readOnly aria-label={tr("Notice period")} value={noticePeriodDays === undefined ? "" : tr("{days} days", { days: noticePeriodDays })} />
+          <p style={{ fontSize: 11, color: "var(--on-variant)", marginTop: 3 }}>{tr("From your employment terms. HR can agree to another period.")}</p>
         </div>
       </div>
       <div className="field-group mb-16">
@@ -132,7 +122,9 @@ export default function ResignationRequestModal({ defaultNoticePeriodDays, onClo
     {showConfirm && (
       <ConfirmModal
         title={tr("Submit this resignation request?")}
-        body={tr("This submits a formal resignation with a proposed last day of {lastDay} ({noticePeriodDays}-day notice) for HR approval.", { lastDay, noticePeriodDays })}
+        body={noticePeriodDays === undefined
+          ? tr("This submits a formal resignation with a proposed last day of {lastDay} for HR approval.", { lastDay })
+          : tr("This submits a formal resignation with a proposed last day of {lastDay} ({noticePeriodDays}-day notice) for HR approval.", { lastDay, noticePeriodDays })}
         confirmLabel={tr("Submit Resignation")}
         danger
         saving={submitting}

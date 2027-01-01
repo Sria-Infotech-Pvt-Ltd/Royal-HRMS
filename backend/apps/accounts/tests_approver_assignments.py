@@ -1,12 +1,12 @@
 """
-Employee approver assignments: who may be an employee's reporting manager, L1 approver and L2 HR approver, how an HR user
-assigns them, what the employee sees (read-only), and how the leave request uses them.
+Employee approver assignments: who may be an employee's dotted-line manager and HR approver, how an HR user assigns them, what the
+employee sees (read-only), and how the leave request uses them.
 
 Rules under test:
-  - an approver must be active, an employee, not the employee themselves, and (for L1 / L2) able to approve leave;
+  - the reporting manager, L1 and L2 follow the organisation chart: naming one by hand is refused everywhere;
+  - a dotted-line manager and an HR approver must be active, an employee, not the employee themselves, and able to approve leave;
   - only HR with employees.edit, inside their own scope, assigns; nobody changes their own approvers;
-  - L1 and L2 are resolved one at a time (an override for one level must not blank the other);
-  - an inactive approver counts as nobody, and a request is never submitted into a chain that cannot finish.
+  - an inactive approver, or one who cannot approve, counts as nobody; a request is never submitted into a chain that cannot finish.
 """
 from __future__ import annotations
 
@@ -65,71 +65,64 @@ class _ApproverFixtures(TestCase):
 
 
 class ApproverOptionsTests(_ApproverFixtures):
-    def test_l1_and_l2_options_are_only_active_people_who_can_approve_leave_inside_the_callers_scope(self):
-        response, ids = self._options(self.hr, 'l1', employee_id=self.employee.employee_id)
+    def test_options_are_only_active_people_who_can_approve_leave_inside_the_callers_scope(self):
+        response, ids = self._options(self.hr, 'dotted_line', employee_id=self.employee.employee_id)
         self.assertEqual(response.status_code, 200, response.json())
         self.assertEqual(set(ids), {'AA001', 'AA002', 'AA003'})  # not the employee, inactive, no permission, or another branch
         self.assertEqual(set(self._options(self.hr, 'l2', employee_id=self.employee.employee_id)[1]), {'AA001', 'AA002', 'AA003'})
 
-    def test_reporting_manager_options_skip_the_employee_themselves_and_inactive_people(self):
-        _response, ids = self._options(self.hr, 'reporting_manager', employee_id=self.employee.employee_id)
-        self.assertNotIn('AA010', ids)
-        self.assertNotIn('AA005', ids)
-        self.assertIn('AA004', ids)  # a reporting manager needs no approval permission
+    def test_a_reporting_manager_and_an_l1_are_not_offered_for_choosing(self):
+        for kind in ('reporting_manager', 'l1'):
+            self.assertEqual(self._options(self.hr, kind)[0].status_code, 400, kind)
 
     def test_each_option_shows_name_role_branch_and_department(self):
-        response, _ids = self._options(self.hr, 'l1', q='AA003')
+        response, _ids = self._options(self.hr, 'dotted_line', q='AA003')
         row = response.json()['data']['results'][0]
         self.assertEqual((row['role'], row['branch']), ('Delivery Manager', BRANCH))
         self.assertIn('department', row)
         self.assertIn('full_name', row)
 
     def test_search_filters_by_name_or_employee_id(self):
-        self.assertEqual(self._options(self.hr, 'l1', q='AA003')[1], ['AA003'])
+        self.assertEqual(self._options(self.hr, 'dotted_line', q='AA003')[1], ['AA003'])
 
     def test_an_employee_without_hr_permissions_cannot_list_options(self):
-        self.assertEqual(self._options(self.employee, 'l1')[0].status_code, 403)
+        self.assertEqual(self._options(self.employee, 'dotted_line')[0].status_code, 403)
 
     def test_an_unknown_kind_is_refused(self):
         self.assertEqual(self._options(self.hr, 'ceo')[0].status_code, 400)
 
 
 class AssignmentSaveTests(_ApproverFixtures):
-    def test_hr_assigns_reporting_manager_l1_and_l2_and_the_change_is_audited(self):
-        response = self._assign(self.hr, self.employee, {
-            'reporting_manager_id': str(self.manager.pk), 'l1_approver_id': str(self.other_manager.pk), 'hr_id': str(self.hr.pk),
-        })
+    def test_hr_assigns_a_dotted_line_manager_and_the_change_is_audited(self):
+        response = self._assign(self.hr, self.employee, {'dotted_line_manager_id': str(self.other_manager.pk), 'hr_id': str(self.hr.pk)})
         self.assertEqual(response.status_code, 200, response.json())
         data = response.json()['data']
-        self.assertEqual(data['l1_approver']['assigned']['full_name'], self.other_manager.full_name)
-        self.assertEqual(data['l2_hr_approver']['assigned']['full_name'], self.hr.full_name)
-        self.assertEqual(data['reporting_manager']['assigned']['full_name'], self.manager.full_name)
-
+        self.assertEqual(data['dotted_line_manager']['assigned']['full_name'], self.other_manager.full_name)
+        self.assertEqual(data['hr_approver']['assigned']['full_name'], self.hr.full_name)
         self.employee.refresh_from_db()
-        self.assertEqual((self.employee.reporting_manager_id, self.employee.hr_id), (self.manager.pk, self.hr.pk))
-        override = EmployeeApprovalOverride.objects.get(employee=self.employee, workflow_type=LEAVE)
-        self.assertEqual((override.l1_override_id, override.l2_override_id), (self.other_manager.pk, None))
+        self.assertEqual((self.employee.dotted_line_manager_id, self.employee.hr_id), (self.other_manager.pk, self.hr.pk))
+        self.assertIsNone(self.employee.reporting_manager_id)  # hand-picked before: from now on it follows the organisation chart
+        self.assertFalse(EmployeeApprovalOverride.objects.filter(employee=self.employee).exists())
 
-    def test_the_audit_log_records_who_changed_what(self):
-        self._assign(self.hr, self.employee, {'l1_approver_id': str(self.other_manager.pk)})
         entry = AuditLog.objects.get(action='approver_assignment_changed', object_id=str(self.employee.pk))
         self.assertEqual(entry.user_id, self.hr.pk)
-        self.assertEqual(entry.changes['l1_approver_id'], {'from': None, 'to': self.other_manager.full_name})
+        self.assertEqual(entry.changes['dotted_line_manager_id'], {'from': self.manager.full_name, 'to': self.other_manager.full_name})
 
     def test_an_unchanged_save_writes_no_audit_entry(self):
-        self._assign(self.hr, self.employee, {'hr_id': str(self.hr.pk)})
+        self._assign(self.hr, self.employee, {'hr_id': str(self.hr.pk), 'dotted_line_manager_id': str(self.manager.pk)})
         self.assertFalse(AuditLog.objects.filter(action='approver_assignment_changed').exists())
 
     def test_only_the_keys_sent_are_changed(self):
-        self._assign(self.hr, self.employee, {'l1_approver_id': str(self.other_manager.pk)})
+        self._assign(self.hr, self.employee, {'hr_id': str(self.other_manager.pk)})
         self.employee.refresh_from_db()
-        self.assertEqual((self.employee.reporting_manager_id, self.employee.hr_id), (self.manager.pk, self.hr.pk))
+        self.assertEqual((self.employee.reporting_manager_id, self.employee.hr_id), (self.manager.pk, self.other_manager.pk))
 
-    def test_clearing_l1_returns_to_the_approval_rule_and_removes_the_override(self):
-        self._assign(self.hr, self.employee, {'l1_approver_id': str(self.other_manager.pk)})
-        self._assign(self.hr, self.employee, {'l1_approver_id': None})
-        self.assertFalse(EmployeeApprovalOverride.objects.filter(employee=self.employee).exists())
-        self.assertEqual(resolve_approval_chain(self.employee, LEAVE)[0], self.manager)  # the rule: reporting manager
+    def test_clearing_the_dotted_line_manager_leaves_nobody_behind(self):
+        self._assign(self.hr, self.employee, {'dotted_line_manager_id': str(self.other_manager.pk)})
+        self.assertEqual(self._assign(self.hr, self.employee, {'dotted_line_manager_id': None}).status_code, 200)
+        self.employee.refresh_from_db()
+        self.assertEqual((self.employee.dotted_line_manager_id, self.employee.reporting_manager_id), (None, None))
+        self.assertIsNone(resolve_approval_chain(self.employee, LEAVE)[0])
 
 
 class AssignmentValidationTests(_ApproverFixtures):
@@ -140,43 +133,41 @@ class AssignmentValidationTests(_ApproverFixtures):
         self.employee.refresh_from_db()
 
     def test_an_inactive_person_cannot_be_assigned(self):
-        for field in ('reporting_manager_id', 'l1_approver_id', 'hr_id'):
+        for field in ('dotted_line_manager_id', 'hr_id'):
             self._refused(field, self.inactive_manager, 'inactive')
 
     def test_nobody_can_be_their_own_approver(self):
-        self._refused('reporting_manager_id', self.employee, 'their own')
+        self._refused('dotted_line_manager_id', self.employee, 'their own')
 
-    def test_l1_and_l2_need_the_leave_approval_permission(self):
-        self._refused('l1_approver_id', self.manager_without_permission, 'cannot approve leave requests')
+    def test_approvers_need_the_leave_approval_permission(self):
+        self._refused('dotted_line_manager_id', self.manager_without_permission, 'cannot approve leave requests')
         self._refused('hr_id', self.manager_without_permission, 'cannot approve leave requests')
 
     def test_an_unknown_person_is_refused(self):
-        response = self._assign(self.hr, self.employee, {'l1_approver_id': '00000000-0000-0000-0000-000000000000'})
-        self.assertEqual(response.status_code, 400)
-        self.assertEqual(self._assign(self.hr, self.employee, {'l1_approver_id': 'not-a-uuid'}).status_code, 400)
+        for unknown in ('00000000-0000-0000-0000-000000000000', 'not-a-uuid'):
+            self.assertEqual(self._assign(self.hr, self.employee, {'dotted_line_manager_id': unknown}).status_code, 400)
 
-    def test_a_reporting_cycle_is_refused(self):
-        User.objects.filter(pk=self.manager.pk).update(reporting_manager=self.employee)
-        self._refused('reporting_manager_id', User.objects.get(pk=self.manager.pk), 'reporting cycle')
-
-    def test_a_manager_has_no_reporting_manager(self):
-        response = self._assign(self.hr, self.manager, {'reporting_manager_id': str(self.other_manager.pk)})
-        self.assertEqual(response.status_code, 400)
-        self.assertIn('do not have a reporting manager', response.json()['message'])
+    def test_the_reporting_manager_l1_and_l2_are_never_chosen_by_hand(self):
+        for field in ('reporting_manager_id', 'l1_approver_id', 'l2_approver_id'):
+            self._refused(field, self.other_manager, 'organisation chart')
+        self.assertEqual(self.employee.reporting_manager_id, self.manager.pk)
+        self.assertFalse(EmployeeApprovalOverride.objects.exists())
 
     def test_a_rejected_choice_saves_nothing_from_the_same_request(self):
-        response = self._assign(self.hr, self.employee, {'hr_id': str(self.other_manager.pk), 'l1_approver_id': str(self.inactive_manager.pk)})
+        response = self._assign(self.hr, self.employee, {'hr_id': str(self.other_manager.pk), 'dotted_line_manager_id': str(self.inactive_manager.pk)})
         self.assertEqual(response.status_code, 400)
         self.employee.refresh_from_db()
-        self.assertEqual(self.employee.hr_id, self.hr.pk)
-        self.assertFalse(EmployeeApprovalOverride.objects.filter(employee=self.employee).exists())
+        self.assertEqual((self.employee.hr_id, self.employee.dotted_line_manager_id), (self.hr.pk, None))
 
-    def test_the_approval_matrix_api_applies_the_same_rules(self):
+    def test_the_approval_matrix_api_names_nobody_but_still_clears_an_old_name(self):
+        EmployeeApprovalOverride.objects.create(employee=self.employee, workflow_type=LEAVE, l1_override=self.other_manager)
         url = reverse('employee-approval-matrix', args=[self.employee.employee_id])
-        refused = _client(self.hr).put(url, {'workflow_type': LEAVE, 'l1_override_id': str(self.manager_without_permission.pk)}, format='json')
+        refused = _client(self.hr).put(url, {'workflow_type': LEAVE, 'l1_override_id': str(self.manager.pk)}, format='json')
         self.assertEqual(refused.status_code, 400)
-        saved = _client(self.hr).put(url, {'workflow_type': LEAVE, 'l1_override_id': str(self.other_manager.pk)}, format='json')
-        self.assertEqual(saved.status_code, 200, saved.json())
+        self.assertTrue(EmployeeApprovalOverride.objects.filter(employee=self.employee).exists())
+        cleared = _client(self.hr).put(url, {'workflow_type': LEAVE, 'l1_override_id': None, 'l2_override_id': None}, format='json')
+        self.assertEqual(cleared.status_code, 200, cleared.json())
+        self.assertFalse(EmployeeApprovalOverride.objects.filter(employee=self.employee).exists())
         self.assertTrue(AuditLog.objects.filter(action='approver_assignment_changed', object_id=str(self.employee.pk)).exists())
 
 
@@ -208,7 +199,7 @@ class AssignmentPermissionTests(_ApproverFixtures):
         data = response.json()['data']
         self.assertTrue(data['can_edit'])
         self.assertEqual(data['rule']['l1_kind'], 'reporting_manager')
-        self.assertEqual(data['l1_approver']['effective']['full_name'], self.manager.full_name)
+        self.assertEqual(data['chain']['stages'][0]['user']['full_name'], self.manager.full_name)
 
     def test_the_employee_view_is_read_only(self):
         response = _client(self.employee).get(reverse('my-approvals'))
@@ -241,7 +232,8 @@ class ChainResolutionTests(_ApproverFixtures):
         self.assertEqual(chain['warnings'], [])
         self.assertEqual([stage['status'] for stage in chain['stages']], ['assigned', 'assigned'])
         self.assertEqual(chain['stages'][0]['user']['full_name'], self.manager.full_name)
-        self.assertEqual(chain['reporting_manager']['full_name'], self.manager.full_name)
+        self.assertEqual(chain['dotted_line_manager']['full_name'], self.manager.full_name)  # picked by hand, so not the org chart's
+        self.assertIsNone(chain['reporting_manager'])
 
     def test_the_employee_form_has_names_and_roles_but_no_ids(self):
         stage = describe_chain(self.employee, LEAVE, detail=False)['stages'][0]['user']
@@ -272,12 +264,12 @@ class ChainResolutionTests(_ApproverFixtures):
         self.assertFalse(chain['can_submit'])
         self.assertTrue(any('Nobody is available' in text for text in chain['blocking']))
 
-    def test_a_named_approver_who_cannot_approve_leave_blocks_submission(self):
+    def test_a_manager_who_cannot_approve_leave_is_passed_over(self):
         User.objects.filter(pk=self.employee.pk).update(reporting_manager=self.manager_without_permission)
         self.employee.refresh_from_db()
         chain = describe_chain(self.employee, LEAVE)
-        self.assertFalse(chain['can_submit'])
-        self.assertTrue(any('cannot approve leave requests' in text for text in chain['blocking']))
+        self.assertTrue(chain['can_submit'])
+        self.assertEqual([stage['status'] for stage in chain['stages']], ['missing', 'assigned'])  # HR decides
 
 
 class LeaveRequestApprovalChainTests(_ApproverFixtures):
@@ -319,11 +311,11 @@ class LeaveRequestApprovalChainTests(_ApproverFixtures):
         self.assertEqual(self._decide(self.hr, request_id).status_code, 200)
         self.assertEqual(LeaveRequest.objects.get(pk=request_id).status, REQ_APPROVED)
 
-    def test_an_assigned_l1_who_is_not_the_reporting_manager_is_the_one_who_decides(self):
-        self._assign(self.hr, self.employee, {'l1_approver_id': str(self.other_manager.pk)})
-        request_id = self._apply(self.employee).json()['data']['id']
+    def test_the_dotted_line_manager_is_the_one_who_decides_first(self):
+        self._assign(self.hr, self.employee, {'dotted_line_manager_id': str(self.other_manager.pk)})
+        request_id = self._apply(User.objects.get(pk=self.employee.pk)).json()['data']['id']
         self.assertEqual(LeaveRequest.objects.get(pk=request_id).l1_approver_id, self.other_manager.pk)
-        self.assertEqual(self._decide(self.manager, request_id).status_code, 403)  # still the reporting manager, no longer L1
+        self.assertEqual(self._decide(self.manager, request_id).status_code, 403)  # was the manager before, no longer decides
         self.assertEqual(self._decide(self.other_manager, request_id).status_code, 200)
 
     def test_submission_is_refused_when_nobody_can_decide_it(self):
@@ -334,12 +326,12 @@ class LeaveRequestApprovalChainTests(_ApproverFixtures):
         self.assertIn('Nobody is available', response.json()['message'])
         self.assertFalse(LeaveRequest.objects.filter(employee=orphan).exists())
 
-    def test_submission_is_refused_when_the_l1_cannot_approve_leave(self):
+    def test_a_request_never_waits_for_a_manager_who_cannot_approve_leave(self):
         User.objects.filter(pk=self.employee.pk).update(reporting_manager=self.manager_without_permission)
-        response = self._apply(User.objects.get(pk=self.employee.pk))
-        self.assertEqual(response.status_code, 400)
-        self.assertIn('cannot approve leave requests', response.json()['message'])
-        self.assertFalse(LeaveRequest.objects.filter(employee=self.employee).exists())
+        created = self._apply(User.objects.get(pk=self.employee.pk))
+        self.assertEqual(created.status_code, 201, created.json())
+        leave = LeaveRequest.objects.get(pk=created.json()['data']['id'])
+        self.assertEqual((leave.status, leave.l1_approver_id, leave.l2_approver_id), (REQ_L2_PENDING, None, self.hr.pk))
 
     def test_with_an_inactive_l1_the_request_is_routed_to_the_fallback_not_the_inactive_person(self):
         EmployeeApprovalOverride.objects.create(employee=self.employee, workflow_type=LEAVE, l1_override=self.inactive_manager)

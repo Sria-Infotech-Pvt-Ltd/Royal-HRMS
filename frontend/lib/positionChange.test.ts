@@ -53,14 +53,11 @@ describe("the form's values", () => {
     expect(withEdit(chosen, "new_org_unit", "unit-1", SEATS).new_position).toBe("seat-1");
   });
 
-  it("clears the reporting manager when the new position manages a team", () => {
-    expect(withEdit({ ...EMPTY, new_reporting_manager: "person-1" }, "new_position", "seat-2", SEATS).new_reporting_manager).toBe("");
-    expect(withEdit({ ...EMPTY, new_reporting_manager: "person-1" }, "new_position", "seat-1", SEATS).new_reporting_manager).toBe("person-1");
-  });
-
   it("sends nothing chosen as null and trims what was typed", () => {
-    expect(draftPayload("10000001", { ...EMPTY, reason: "  Ready  " })).toMatchObject({
-      employee: "10000001", new_position: null, new_org_unit: null, new_reporting_manager: null, effective_date: null, change_type: "", reason: "Ready",
+    const payload = draftPayload("10000001", { ...EMPTY, reason: "  Ready  " });
+    expect(payload).not.toHaveProperty("new_reporting_manager");   // the organisation chart decides it; the server refuses a name
+    expect(payload).toMatchObject({
+      employee: "10000001", new_position: null, new_org_unit: null, effective_date: null, change_type: "", reason: "Ready",
     });
   });
 

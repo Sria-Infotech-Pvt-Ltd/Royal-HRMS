@@ -75,7 +75,7 @@ class DisableTests(AccountAccessBase):
         self._disable()
         after = User.objects.values('is_active', 'employment_status', 'date_of_joining', 'onboarding_status').get(pk=self.target.pk)
         self.assertEqual(before, after)
-        self.assertTrue(after['is_active'], 'Disabling sign-in must not end employment (payroll and attendance read is_active).')
+        self.assertTrue(after['is_active'], 'Disabling an account must not end employment: is_active means "still employed".')
 
     def test_a_reason_is_required(self):
         response = self._disable(reason='   ')

@@ -72,9 +72,16 @@ def _handle_set_employment_status(action: EmploymentAction, effect: dict) -> dic
     return {'set_employment_status': previous_status}
 
 
+def _handle_set_employment_details(action: EmploymentAction, effect: dict) -> dict:
+    from apps.accounts.services_employment_change import put_into_effect
+
+    return put_into_effect(action)
+
+
 EFFECT_HANDLERS = {
     'set_placement': _handle_set_placement,
     'set_employment_status': _handle_set_employment_status,
+    'set_employment_details': _handle_set_employment_details,
 }
 
 
@@ -157,6 +164,8 @@ def reverse_employment_action(action: EmploymentAction, *, reason: str, created_
     date" since this pass only tracks two effect kinds."""
     if action.status != EmploymentAction.STATUS_APPLIED:
         raise ActionConflictError('Only an applied action can be reversed.')
+    if 'set_employment_details' in action.previous_values:
+        raise ActionConflictError('Record a new change with the earlier value instead.')   # services_employment_change
 
     later_action_exists = EmploymentAction.objects.filter(
         employee=action.employee, effective_date__gte=action.effective_date, status=EmploymentAction.STATUS_APPLIED,

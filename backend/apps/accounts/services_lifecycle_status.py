@@ -22,6 +22,7 @@ from django.utils import timezone
 
 from apps.accounts.models import User
 from apps.accounts.services_account_access import account_access
+from apps.accounts.services_time_exclusion import EXCLUDED_EMPLOYEE_MESSAGE, EXCLUDED_MESSAGE, is_time_excluded, time_tracked_q
 
 STAGE_PRE_JOINING = 'pre_joining'
 STAGE_ACTIVE = 'active'
@@ -64,6 +65,9 @@ _BLOCKED_STAGES = {
     ACTION_EXPENSE: (STAGE_PRE_JOINING,),
     ACTION_PAYSLIP: (STAGE_PRE_JOINING,),
 }
+# Not an employment stage: the answer of blocked_stage for somebody who is excluded from Time Management.
+TIME_EXCLUDED = 'time_excluded'
+_TIME_ACTIONS = (ACTION_PUNCH, ACTION_WFH, ACTION_LEAVE)
 _ACTION_NAMES = {
     ACTION_PUNCH: 'mark attendance', ACTION_WFH: 'request work from home', ACTION_LEAVE: 'request leave',
     ACTION_EXPENSE: 'submit expenses', ACTION_PAYSLIP: 'view payslips',
@@ -120,13 +124,14 @@ def joined_q(as_of: datetime.date | None = None) -> Q:
 
 
 def attendance_eligible_q(as_of: datetime.date | None = None) -> Q:
-    """Expected to attend on `as_of`: account active, joined by then, and not past an approved last working day."""
+    """Expected to attend on `as_of`: account active and not disabled, joined by then, not past an approved last working day, and not
+    excluded from Time Management."""
     day = as_of or today()
-    return Q(is_active=True) & joined_q(day) & ~ended_separation_q(day)
+    return Q(is_active=True, login_disabled=False) & joined_q(day) & ~ended_separation_q(day) & time_tracked_q(day)
 
 
 def account_status_q(status: str) -> Q:
-    # Disabled: the person has left, or an administrator switched their sign-in off (login_disabled, employment unchanged).
+    # Disabled: the person has left, or an administrator disabled their account (login_disabled).
     if status == ACCOUNT_DISABLED:
         return Q(is_active=False) | Q(login_disabled=True)
     pending = Q(activation_pending=True) | Q(account_activated_at__isnull=True)
@@ -210,6 +215,7 @@ ATTENDANCE_DATE_PROBLEMS = {
     'no_joining_date': 'This employee has no joining date. Correct the joining date first.',
     'before_joining': 'The employee had not joined by that date.',
     'after_last_working_day': 'The employee\'s employment had ended by that date.',
+    'time_excluded': EXCLUDED_EMPLOYEE_MESSAGE,
 }
 
 
@@ -229,6 +235,8 @@ def attendance_date_problem_code(date_of_joining: datetime.date | None, last_day
 def attendance_date_problem(user: User, on_date: datetime.date) -> str | None:
     """The plain-language reason attendance cannot be recorded for `user` on `on_date`, or None."""
     code = attendance_date_problem_code(user.date_of_joining, approved_last_working_days(user), on_date)
+    if code is None and is_time_excluded(user, on_date):
+        code = 'time_excluded'
     return ATTENDANCE_DATE_PROBLEMS[code] if code else None
 
 
@@ -300,9 +308,11 @@ def lifecycle_summary(user: User, *, ended: bool | None = None) -> dict:
 # ── Guards for the employee's own actions ──────────────────────────────────────
 
 def blocked_stage(user: User, action: str) -> str | None:
-    """The employment stage that stops `user` performing `action` right now, or None when it is allowed."""
+    """What stops `user` performing `action` right now: their employment stage, or TIME_EXCLUDED. None when it is allowed."""
     stage = employment_stage(user)
-    return stage if stage in _BLOCKED_STAGES[action] else None
+    if stage in _BLOCKED_STAGES[action]:
+        return stage
+    return TIME_EXCLUDED if action in _TIME_ACTIONS and is_time_excluded(user) else None
 
 
 def block_message(user: User, action: str) -> str | None:
@@ -310,6 +320,8 @@ def block_message(user: User, action: str) -> str | None:
     stage = blocked_stage(user, action)
     if stage is None:
         return None
+    if stage == TIME_EXCLUDED:
+        return EXCLUDED_MESSAGE
     verb = _ACTION_NAMES[action]
     if stage == STAGE_PRE_JOINING:
         return f'You can {verb} from your joining date, {user.date_of_joining:%d %b %Y}.'

@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import MyApprovalsOverview from "./MyApprovalsOverview";
 
+vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn() }), usePathname: () => "/dashboard/approvals" }));
 vi.mock("@/hooks/useFetch", () => ({
   useFetch: () => ({ data: null, loading: false, error: null, refetch: vi.fn() }),
 }));

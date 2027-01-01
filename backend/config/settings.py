@@ -346,6 +346,12 @@ SEPARATION_ALLOW_REQUESTER_APPROVAL = env.bool('SEPARATION_ALLOW_REQUESTER_APPRO
 # Hire-wizard drafts untouched for this many days are discarded by the daily expire-stale-hire-drafts task.
 HIRE_DRAFT_EXPIRY_DAYS = env.int('HIRE_DRAFT_EXPIRY_DAYS', default=30)
 
+# Starting values for every new hire, changeable per employee (services_employment_defaults). One month is shown as "30 days".
+DEFAULT_PROBATION_PERIOD_MONTHS = env.int('DEFAULT_PROBATION_PERIOD_MONTHS', default=1)
+DEFAULT_NOTICE_PERIOD_DAYS = env.int('DEFAULT_NOTICE_PERIOD_DAYS', default=60)
+# Notice while on probation. Both numbers are only the start: Settings holds the company's own (services_notice_period).
+PROBATION_NOTICE_PERIOD_DAYS = env.int('PROBATION_NOTICE_PERIOD_DAYS', default=30)
+
 # Work-from-home clock-in radius, in metres, around the approved request's saved point. A point captured on the device (gps) is
 # precise; one looked up from a typed address is approximate, so it gets the larger radius.
 WFH_GPS_RADIUS_M = env.int('WFH_GPS_RADIUS_M', default=200)
@@ -509,6 +515,12 @@ CELERY_BEAT_SCHEDULE = {
     'apply-due-position-changes': {
         'task':     'apps.accounts.tasks_position_change.apply_due_position_changes',
         'schedule': crontab(minute=5),
+    },
+    # Every hour at :10 (first at 00:10 IST) — confirms employees whose scheduled confirmation date has come, and tries the
+    # confirmation letters again that could not be e-mailed (up to five times). Safe to re-run: nobody is confirmed or mailed twice.
+    'process-confirmations': {
+        'task':     'apps.accounts.tasks_confirmation.process_confirmations',
+        'schedule': crontab(minute=10),
     },
     # Runs daily at 06:00 IST — tells the employee, their manager and in-scope HR that a joining date has arrived. Only a
     # notification: the employee's Employment Stage is derived and does not depend on this running.

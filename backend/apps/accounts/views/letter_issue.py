@@ -27,6 +27,11 @@ def _pdf(file_name: str, content: bytes, disposition: str) -> HttpResponse:
     return response
 
 
+def _kept_letters(employee):
+    """Letters whose PDF is kept. A confirmation only notes that its documents were sent: they are drawn from the templates every time."""
+    return IssuedLetter.objects.filter(employee=employee, confirmation__isnull=True)
+
+
 class _EmployeeLetterView(APIView):
     permission_classes = [IsAuthenticated]
 
@@ -55,9 +60,10 @@ class EmployeeLettersView(_EmployeeLetterView):
             return problem
         can_see_salary = has_perm(request.user, SALARY_PERMISSION)
         available = [{'code': t.code, 'name': t.name, 'letter_type': t.letter_type} for t in available_letters() if can_see_salary or not needs_salary(t)]
-        page, paginator = paginate(IssuedLetter.objects.filter(employee=employee).defer('pdf').select_related('issued_by'), request)
+        page, paginator = paginate(_kept_letters(employee).defer('pdf').select_related('issued_by'), request)
         issued = [{'id': str(i.pk), 'name': i.letter_name, 'version': i.template_version, 'issued_at': i.created_at,
-                   'issued_by': i.issued_by.full_name if i.issued_by else '', 'emailed_to': i.emailed_to} for i in page.object_list]
+                   'issued_by': i.issued_by.full_name if i.issued_by else '', 'emailed_to': i.emailed_to,
+                   'can_open': can_see_salary or not i.has_salary} for i in page.object_list]
         return success('Letters retrieved.', data={'available': available, **paginated_data(paginator, page, issued)})
 
 
@@ -106,9 +112,11 @@ class EmployeeIssuedLetterView(_EmployeeLetterView):
         employee, problem = self._employee(request, employee_id)
         if problem:
             return problem
-        record = IssuedLetter.objects.filter(pk=issued_id, employee=employee).first()
+        record = _kept_letters(employee).filter(pk=issued_id).first()
         if record is None:
             return error('Letter not found.', http_status=status.HTTP_404_NOT_FOUND)
+        if record.has_salary and not has_perm(request.user, SALARY_PERMISSION):
+            return error('This letter includes salary details, which you are not allowed to see.', http_status=status.HTTP_403_FORBIDDEN)
         AuditLog.objects.create(user=request.user, action='letter_downloaded', module='employees', object_id=str(employee.id),
                                 changes={'employee_id': employee.employee_id, 'letter': record.letter_name}, ip_address=get_client_ip(request))
         return _pdf(record.file_name, bytes(record.pdf), 'attachment')

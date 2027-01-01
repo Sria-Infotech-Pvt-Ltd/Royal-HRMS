@@ -1,8 +1,9 @@
 
 from __future__ import annotations
 
-from core.access import can_manage_team, employee_in_scope, users_with_permission
+from core.access import employee_in_scope, users_with_permission
 from apps.accounts.services_access_guards import assignment_refusal
+from apps.accounts.services_employee_id_history import was_given_up_on_confirmation
 from core.permissions import has_perm
 import csv
 import io
@@ -127,6 +128,13 @@ from apps.accounts.services_contact_change import (
     require_login_email_confirmation,
 )
 from apps.accounts.audit_descriptions import person_change
+from apps.accounts.services_document_corrections import changed_readings, missing_reasons, record_corrections
+from apps.accounts.services_document_reading import Subject
+from apps.accounts.services_employee_edit import (
+    apply_dotted_line_manager, apply_employment_terms, apply_weekly_off, changed_fields, locked_field_refusal, snapshot, statutory_values, work_setup,
+)
+from apps.accounts.services_employee_emails import apply_separate_emails, work_email
+from apps.accounts.services_notice_period import notice_summary
 from apps.accounts.services_position_guard import direct_change_refusal, latest_placement
 from apps.accounts.services_placement import (
     active_position_for_assignment, assign_position, requested_vacant_seat_refusal, sync_from_position,
@@ -148,16 +156,15 @@ from apps.accounts.views.shared import *  # noqa: F401,F403
 
 # Personal/Education/Bank/Emergency EmployeeProfile fields editable via
 # EmployeeDetailView.put() — see _employee_dict()'s profile_data above for
-# the matching read-side list (date_of_birth/current_address excluded here,
-# see the comment at the call site).
+# the matching read-side list (date_of_birth is saved by its own block).
 _PROFILE_FIELD_KEYS = frozenset({
     'salutation', 'display_name', 'nationality', 'place_of_birth',
-    'gender', 'marital_status', 'father_name', 'mother_name', 'languages_known', 'blood_group', 'permanent_address',
-    # current_* address sub-fields are excluded for the same reason
-    # current_address itself already is (see the comment above _PROFILE_FIELD_KEYS'
-    # call site) — permanent_* sub-fields follow permanent_address into this
-    # page's editable set.
-    'permanent_address_line2',
+    'gender', 'marital_status', 'father_name', 'mother_name', 'languages_known', 'blood_group',
+    # The edit form has always shown and sent the current address too; it used to be missing here, so every change to it was
+    # silently dropped while the screen said "saved".
+    'current_address', 'current_address_line2',
+    'current_village', 'current_district', 'current_state', 'current_pin_code',
+    'permanent_address', 'permanent_address_line2',
     'permanent_village', 'permanent_district', 'permanent_state', 'permanent_pin_code',
     'permanent_same_as_current',
     'highest_qualification', 'institution', 'year_of_passing', 'specialization',
@@ -165,7 +172,6 @@ _PROFILE_FIELD_KEYS = frozenset({
     'account_holder_name', 'account_type', 'account_number', 'ifsc_code',
     'bank_name', 'bank_branch_name',
     'emergency_name', 'emergency_relationship', 'emergency_phone', 'emergency_email',
-    'personal_email',
     # uan_number/name_as_per_aadhar/esi_number were already declared on
     # EmployeeProfileSerializer and (for the first two) already rendered as
     # editable fields on this page's EPF/Statutory tab — but missing from
@@ -178,7 +184,8 @@ _PROFILE_FIELD_KEYS = frozenset({
     # EmployeeProfileSerializer fields (used by the Hire Wizard's pre-employee
     # draft) but had no post-hire write path at all until now.
     'pan_number', 'aadhaar_number', 'pf_covered', 'pf_number', 'esi_covered',
-    'passport_number', 'passport_expiry',
+    'passport_number', 'passport_expiry', 'passport_issue_date', 'passport_place_of_issue', 'passport_country_of_issue',
+    'is_disabled', 'is_international_worker',
     'core_skills', 'certifications',
     'custom_field_values',
 })
@@ -215,6 +222,10 @@ class EmployeeDetailView(APIView):
         # Skills & Expertise (here, not in _employee_dict: the directory list must not grow a query per row).
         from apps.accounts.services_employee_skills import skill_lists
         data.update(skill_lists(employee))
+        data.update(work_setup(request.user, employee))
+        data['profile'].update(statutory_values(employee))
+        data['work_email'] = work_email(employee)
+        data['notice'] = notice_summary(employee)
         # Sign-in access record and whether this viewer may disable/enable/reset it, for account administrators only.
         from apps.accounts.services_account_access import access_details, account_action_refusal, can_manage_accounts
         if not is_self and can_manage_accounts(request.user):
@@ -228,7 +239,16 @@ class EmployeeDetailView(APIView):
         employee = _get_employee(employee_id)
         if employee is None or _employee_out_of_branch_scope(request.user, employee):
             return error('Employee not found.', http_status=status.HTTP_404_NOT_FOUND)
-        return self._update_fields(request, employee, employee_id)
+        return self._save_all_or_nothing(request, employee, employee_id)
+
+    def _save_all_or_nothing(self, request, employee, employee_id: str):
+        """One edit is one transaction. The checks and the saves alternate below (the profile is saved before the reporting manager is
+        checked), so without this a refused edit left half of itself in the database."""
+        with transaction.atomic():
+            response = self._update_fields(request, employee, employee_id)
+            if response.status_code >= 400:
+                transaction.set_rollback(True)
+        return response
 
     def _update_fields(self, request, employee, employee_id: str):
         """
@@ -247,14 +267,13 @@ class EmployeeDetailView(APIView):
         update_fields = ['updated_at']
         changes       = {}
         joining_date_audit = None   # set when the joining date changes on someone with separations on record
-        # full_name/phone/date_of_joining are shown as read-only on the
-        # employee detail page once onboarding is complete ("set by system,
-        # not editable" — see PROFILE_SECTIONS in the frontend's _data.ts).
-        # That was previously a front-end-only convention with no matching
-        # check here, so any direct API call could silently overwrite them
-        # even after the UI stopped offering a way to. Enforced here now so
-        # the lock is real, not just an absent button.
+        # The name, joining date, Employee ID, employment type, Company Code and work location are fixed once onboarding is complete,
+        # for everybody including a superuser: they change only through their own action. Enforced here, not only by the screens
+        # showing them read-only, so a direct API call cannot change them either.
         locked = employee.onboarding_status == User.ONBOARDING_COMPLETE
+        fixed = locked_field_refusal(employee, data)
+        if fixed:
+            return error(fixed[1], data={fixed[0]: fixed[1]}, http_status=status.HTTP_409_CONFLICT)
 
         # department/designation are Position-derived only — set exclusively
         # via assign_position() below (position_obj), never by direct edit.
@@ -299,7 +318,7 @@ class EmployeeDetailView(APIView):
             if held is not None and held.effective_to is None:
                 position_obj = None  # the form sent back the position the employee holds: nothing to assign
 
-        # Mobile and personal email are HR-correctable after hire (a typo at hire had no other fix). The caller already
+        # Mobile and Login ID are HR-correctable after hire (a typo at hire had no other fix). The caller already
         # holds employees.edit; same validation as the hire wizard plus uniqueness, every change audit-logged below.
         # (UAT-030 was independently solved on the incoming branch too, with a simpler confirm_contact_change flag —
         # this richer services_contact_change.py version was already live on New-AI and is kept: it validates
@@ -315,7 +334,7 @@ class EmployeeDetailView(APIView):
                 employee.phone = phone
                 update_fields.append('phone')
 
-            # The personal email captured at hire is the login email, so this is never applied silently.
+            # `email` is the Login ID, so this is never applied silently. The personal and the work email are saved further down.
             if 'email' in data and (data.get('email') or '').strip().lower() != old_login_email.lower():
                 new_email = normalise_email(data.get('email'))
                 check_email_unique(employee, new_email)
@@ -326,25 +345,16 @@ class EmployeeDetailView(APIView):
         except ContactChangeError as exc:
             return error(exc.message, data={exc.field: exc.message})
 
-        # Manual employee_id correction — locked behind settings.edit (not
-        # the plain employees.edit this whole view otherwise requires),
-        # since a bad value here risks a duplicate ID or breaking the
-        # per-worker-type numeric ranges this system otherwise guarantees.
-        # Deliberately does not block on the new ID falling outside the
-        # employee's own worker type's configured range — the leading digit
-        # is a readability convention (see EmployeeCodeSeries), not a hard
-        # constraint, so a legitimate manual correction (e.g. restoring a
-        # pre-migration legacy numbering, or fixing a typo) is only ever
-        # warned about, never refused for that reason alone. The exception is
-        # a strict series (Permanent's 90-series): its format is fixed, so an
-        # ID outside its range is refused, and a number above its counter
-        # moves the counter on (see EmployeeCodeSeries.advance_past_manual_id).
+        # While onboarding is still open an administrator (settings.edit, not the plain employees.edit this view otherwise
+        # requires) may correct a wrongly given ID; once it is complete the ID is permanent (locked_field_refusal above). An ID
+        # outside the employment type's range is only warned about, except for a strict series (Permanent's 90-series), where it
+        # is refused and a number above the counter moves the counter on (EmployeeCodeSeries.advance_past_manual_id).
         id_range_warning = None
         if 'employee_id' in data:
-            if not _has_perm(request.user, 'settings.edit'):
-                return error('You do not have permission to edit an employee ID.', http_status=status.HTTP_403_FORBIDDEN)
-            new_employee_id = (data.get('employee_id') or '').strip()
+            new_employee_id = str(data.get('employee_id') or '').strip()
             if new_employee_id != employee.employee_id:
+                if not _has_perm(request.user, 'settings.edit'):
+                    return error('You do not have permission to edit an employee ID.', http_status=status.HTTP_403_FORBIDDEN)
                 series = EmployeeCodeSeries.objects.filter(employment_type=employee.employee_type).first()
                 if series and employee.employee_type in STRICT_EMPLOYEE_ID_SERIES_TYPES:
                     if not series.contains(new_employee_id):
@@ -356,7 +366,7 @@ class EmployeeDetailView(APIView):
                         return error(message, data={'employee_id': message})
                 elif not re.fullmatch(r'\d{8}', new_employee_id):
                     return error('Employee ID must be exactly 8 digits.', data={'employee_id': 'Must be exactly 8 digits.'})
-                if User.objects.exclude(pk=employee.pk).filter(employee_id=new_employee_id).exists():
+                if User.objects.exclude(pk=employee.pk).filter(employee_id=new_employee_id).exists() or was_given_up_on_confirmation(new_employee_id, employee):
                     return error('That employee ID is already in use.', data={'employee_id': 'Already in use by another employee.'})
                 if HireAction.objects.filter(status=HireAction.STATUS_DRAFT, reserved_employee_id=new_employee_id).exists():
                     return error(
@@ -373,20 +383,15 @@ class EmployeeDetailView(APIView):
                     )
 
         if 'work_location' in data:
-            # "Org assignment" action (Perform an action modal) — a plain
-            # descriptive field with no locking/onboarding rule attached,
-            # unlike phone/employee_type/full_name above.
             work_location = (data.get('work_location') or '').strip()
             if employee.work_location != work_location:
                 changes['work_location'] = {'from': employee.work_location, 'to': work_location}
             employee.work_location = work_location
             update_fields.append('work_location')
 
-        # work_mode/probation_period_months/notice_period_days/
-        # dotted_line_manager_id — same "Edit full record" modal fix as
-        # work_location above. These are real User columns (added for the
-        # Hire Wizard's Employment step) with no post-hire write path
-        # through this view until now.
+        # work_mode — same "Edit full record" modal fix as
+        # work_location above. A real User column (added for the
+        # Hire Wizard's Employment step).
         if 'work_mode' in data:
             work_mode = (data.get('work_mode') or '').strip()
             if employee.work_mode != work_mode:
@@ -394,34 +399,13 @@ class EmployeeDetailView(APIView):
             employee.work_mode = work_mode
             update_fields.append('work_mode')
 
-        if 'probation_period_months' in data:
-            probation = data.get('probation_period_months') or None
-            if employee.probation_period_months != probation:
-                changes['probation_period_months'] = {'from': employee.probation_period_months, 'to': probation}
-            employee.probation_period_months = probation
-            update_fields.append('probation_period_months')
+        refused = apply_employment_terms(employee, data, changes, update_fields)
+        if refused:
+            return error(refused[1], data={refused[0]: refused[1]})
 
-        if 'notice_period_days' in data:
-            notice = data.get('notice_period_days') or None
-            if employee.notice_period_days != notice:
-                changes['notice_period_days'] = {'from': employee.notice_period_days, 'to': notice}
-            employee.notice_period_days = notice
-            update_fields.append('notice_period_days')
-
-        if 'dotted_line_manager_id' in data:
-            dotted_val = data.get('dotted_line_manager_id')
-            if dotted_val:
-                try:
-                    dotted_user = User.objects.get(pk=dotted_val, is_active=True)
-                except (User.DoesNotExist, Exception):
-                    return error('Dotted-line manager not found or is inactive.')
-                if dotted_user.pk == employee.pk:
-                    return error('An employee cannot be their own dotted-line manager.')
-                employee.dotted_line_manager = dotted_user
-            else:
-                employee.dotted_line_manager = None
-            if 'dotted_line_manager' not in update_fields:
-                update_fields.append('dotted_line_manager')
+        refused = apply_dotted_line_manager(employee, data, changes, update_fields)
+        if refused:
+            return error(refused[1], data={refused[0]: refused[1]})
 
         if 'employee_type' in data:
             employee_type = (data.get('employee_type') or '').strip()
@@ -434,12 +418,7 @@ class EmployeeDetailView(APIView):
                     return error(message, data={'employee_type': message})
             else:
                 employee_type = employee.employee_type  # blank = not chosen; never wipe the stored type
-            # Unlike the other `locked` fields above, HR/admin can change
-            # this after onboarding too -- a permanent employee can
-            # genuinely move to contract (or vice versa) later in their
-            # tenure, so this isn't a "set once at hire" fact the way
-            # full_name etc. are. Still audit-logged below like any other
-            # change, so it's traceable even though it's not blocked.
+            # Only while onboarding is open: after it the type changes through an employment action (locked_field_refusal above).
             if employee.employee_type != employee_type:
                 changes['employee_type'] = {'from': employee.employee_type, 'to': employee_type}
             employee.employee_type = employee_type
@@ -451,8 +430,8 @@ class EmployeeDetailView(APIView):
         if full_name:
             if locked and full_name != format_person_name(employee.full_name):
                 return error(
-                    'Full name is locked once onboarding is complete and can no longer be changed here.',
-                    http_status=status.HTTP_409_CONFLICT,
+                    'The name is locked once onboarding is complete. Use Correct name on the employee\'s record and give the reason.',
+                    data={'full_name': 'Use Correct name on the employee\'s record.'}, http_status=status.HTTP_409_CONFLICT,
                 )
             if employee.full_name != full_name:
                 changes['full_name'] = {'from': employee.full_name, 'to': full_name}
@@ -465,14 +444,6 @@ class EmployeeDetailView(APIView):
                 datetime.strptime(doj, '%Y-%m-%d')
             except ValueError:
                 return error('date_of_joining must be in YYYY-MM-DD format.')
-            # Once onboarding is complete only a full-access user (settings.edit / superuser) may correct the joining date,
-            # e.g. an employee who entered the wrong year. Same gate as the manual employee_id correction below; the change is
-            # audit-logged and still refused if it overlaps a previous employment.
-            if locked and doj != str(employee.date_of_joining) and not _has_perm(request.user, 'settings.edit'):
-                return error(
-                    'Date of joining is locked once onboarding is complete. Only a System Admin can correct it.',
-                    http_status=status.HTTP_409_CONFLICT,
-                )
             if str(employee.date_of_joining) != doj:
                 from apps.accounts.services_lifecycle_status import joining_date_change_audit, validate_joining_date_change
 
@@ -504,9 +475,7 @@ class EmployeeDetailView(APIView):
         # write path existed for any of them). Reuses EmployeeProfileSerializer
         # (already handles validation, encryption, and the bank-details-changed
         # audit alert via _changed_by) rather than 23 more manual field blocks.
-        # date_of_birth/current_address are deliberately excluded — the former
-        # already has its own block above, the latter isn't part of this page's
-        # editable set today.
+        # date_of_birth is excluded: it has its own block above.
         profile_saved = False
         if _PROFILE_FIELD_KEYS & set(data.keys()):
             from apps.accounts.models import EmployeeProfile
@@ -521,14 +490,36 @@ class EmployeeDetailView(APIView):
                     if k not in file_keys
                 })
                 profile_update['custom_field_values'] = merged
+            # A detail that was read from a document changes only with a reason.
+            corrected = changed_readings(Subject(employee=employee), profile_update)
+            refused = missing_reasons(corrected, data.get('correction_reasons'))
+            if refused:
+                return error(next(iter(refused.values())), data=refused)
             serializer = EmployeeProfileSerializer(profile, data=profile_update, partial=True)
             if not serializer.is_valid():
                 return error(first_error(serializer.errors), data=serializer.errors)
             profile._changed_by = request.user
+            before = snapshot(profile, profile_update)
             serializer.save()
+            record_corrections(Subject(employee=employee), corrected, data.get('correction_reasons'), request.user, get_client_ip(request))
+            edited = changed_fields(before, profile)
+            if edited:
+                changes['profile_fields'] = edited   # names only: the values are personal data
             profile_saved = True
 
-        if len(update_fields) == 1 and not profile_saved and not position_id:  # the held position sent back is a valid, empty edit
+        try:
+            has_separate_email = apply_separate_emails(employee, data, changes)
+        except ContactChangeError as exc:
+            return error(exc.message, data={exc.field: exc.message})
+
+        # Shown on the edit form and never saved before: a change made there was silently lost.
+        refused = apply_weekly_off(request.user, employee, data, changes)
+        if refused:
+            return error(refused[1], data={refused[0]: refused[1]})
+
+        # The held position or weekly-off pattern sent back is a valid, empty edit; a new pattern is stored by apply_weekly_off.
+        has_separate_edit = profile_saved or has_separate_email or bool(position_id) or 'weekly_off_policy' in data or 'dotted_line_manager_id' in data
+        if len(update_fields) == 1 and not has_separate_edit:
             # Check if hr_id, reporting_manager_id, or reporting_approver_id will be set before bailing
             if 'hr_id' not in data and 'reporting_manager_id' not in data and 'reporting_approver_id' not in data:
                 return error('No updatable fields provided.')
@@ -541,48 +532,24 @@ class EmployeeDetailView(APIView):
 
         # Manual HR assignment (overrides auto-assign)
         if 'hr_id' in data:
+            previous_hr = employee.hr
             hr_val = data.get('hr_id')
             if hr_val:
                 try:
                     hr_user = User.objects.get(pk=hr_val, is_active=True)
                 except (User.DoesNotExist, Exception):
                     return error('HR user not found or is inactive.')
+                if hr_user.login_disabled and hr_user != previous_hr:   # the one already set may stay: the form sends it back unchanged
+                    return error('HR user not found or is inactive.')
                 if hr_user.pk == employee.pk:
                     return error('An employee cannot be their own HR.')
                 employee.hr = hr_user
             else:
                 employee.hr = None
+            if employee.hr != previous_hr:
+                changes['hr'] = person_change(previous_hr, employee.hr)
             if 'hr' not in update_fields:
                 update_fields.append('hr')
-
-        # Manual reporting manager assignment (overrides auto-assign; blocked for managers)
-        # The edit form sends the whole record, so a manager's save carries reporting_manager_id as blank (or unchanged): that is not an
-        # attempt to give a manager a reporting manager, so only a NEW non-blank choice is refused (same rule as the hire wizard).
-        is_manager_record = can_manage_team(employee)
-        if 'reporting_manager_id' in data and is_manager_record:
-            rm_sent = data.get('reporting_manager_id')
-            if rm_sent and str(rm_sent) != str(employee.reporting_manager_id or ''):
-                return error('Managers do not have a reporting manager.')
-        if 'reporting_manager_id' in data and not is_manager_record:
-            previous_manager = employee.reporting_manager
-            rm_val = data.get('reporting_manager_id')
-            if rm_val:
-                try:
-                    rm_user = User.objects.get(pk=rm_val, is_active=True)
-                except (User.DoesNotExist, Exception):
-                    return error('Reporting manager not found or is inactive.')
-                if rm_user.pk == employee.pk:
-                    return error('An employee cannot be their own reporting manager.')
-                employee.reporting_manager = rm_user
-            else:
-                employee.reporting_manager = None
-            employee.reporting_manager_from_org_chart = False
-            if employee.reporting_manager != previous_manager:
-                changes['reporting_manager'] = person_change(previous_manager, employee.reporting_manager)
-            if 'reporting_manager' not in update_fields:
-                update_fields.append('reporting_manager')
-            if 'reporting_manager_from_org_chart' not in update_fields:
-                update_fields.append('reporting_manager_from_org_chart')
 
         # Manual reporting approver assignment — the designated approver for a
         # Manager/HR employee's own requests (e.g. separation) in place of a
@@ -595,6 +562,8 @@ class EmployeeDetailView(APIView):
                     ra_user = User.objects.get(pk=ra_val, is_active=True)
                 except (User.DoesNotExist, Exception):
                     return error('Reporting approver not found or is inactive.')
+                if ra_user.login_disabled and ra_user != previous_approver:
+                    return error('Reporting approver not found or is inactive.')
                 if ra_user.pk == employee.pk:
                     return error('An employee cannot be their own reporting approver.')
                 employee.reporting_approver = ra_user
@@ -605,7 +574,7 @@ class EmployeeDetailView(APIView):
             if 'reporting_approver' not in update_fields:
                 update_fields.append('reporting_approver')
 
-        if len(update_fields) == 1 and not profile_saved and not position_id:
+        if len(update_fields) == 1 and not has_separate_edit:
             return error('No updatable fields provided.')
 
         # Promotion (Employee > Promotion screen) piggybacks on this same
@@ -696,7 +665,7 @@ class EmployeeDetailView(APIView):
                     reason                = reason_raw,
                 )
 
-        message = 'Employee updated successfully.'
+        message = 'Employee details updated successfully.'
         if id_range_warning:
             message += id_range_warning
         if 'email' in changes:
@@ -713,7 +682,7 @@ class EmployeeDetailView(APIView):
         # request just changed employee_id, the old value in the URL/closure
         # no longer resolves to this (or any) employee.
         employee = User.objects.select_related('profile', 'reporting_manager', 'hr').get(pk=employee.pk)
-        return success(message, data=_employee_dict(employee))
+        return success(message, data={**_employee_dict(employee), 'work_email': work_email(employee), 'notice': notice_summary(employee)})
 
     def patch(self, request, employee_id: str):
         if not _has_perm(request.user, 'employees.edit'):
@@ -727,7 +696,7 @@ class EmployeeDetailView(APIView):
             # update of the employee's other fields (email/address/DOB/etc).
             # Reuses the exact same field-by-field validation PUT already
             # has (_update_fields) instead of duplicating it, per QA #68.
-            return self._update_fields(request, employee, employee_id)
+            return self._save_all_or_nothing(request, employee, employee_id)
 
         raw = request.data.get('is_active')
         if isinstance(raw, bool):

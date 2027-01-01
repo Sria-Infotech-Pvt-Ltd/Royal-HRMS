@@ -32,7 +32,8 @@ class RecoveryContractTests(LiveAdminBase):
         self.assertEqual(response.status_code, 201, response.content)
         data = response.json()['data']
         self.assertEqual(set(data), VIEW_KEYS)
-        self.assertEqual((data['kind'], data['status'], data['workingDate']), ('ADD_EVENT', 'pending', self.day.isoformat()))
+        # Nobody is placed above this person and their branch has no approver: a company admin decides, as the second level.
+        self.assertEqual((data['kind'], data['status'], data['workingDate']), ('ADD_EVENT', 'l2_pending', self.day.isoformat()))
         self.assertEqual(data['payload'], {'type': 'CHECK_OUT', 'detectedAtMs': self.midnight_ms + 12 * 3600 * 1000})
         self.assertEqual(len(data['basisRevision']), 32)
 

@@ -110,9 +110,9 @@ class TimesheetWorkflowSetupTests(TestCase):
         self.assertIn('timesheet', dict(ApprovalWorkflowRule.WORKFLOW_CHOICES))
         self.assertIn('timesheet', dict(EmployeeApprovalOverride._meta.get_field('workflow_type').choices))
 
-    def test_the_default_rule_is_reporting_manager_then_hr(self):
+    def test_the_default_rule_follows_the_organisation_chart(self):
         rule = ApprovalWorkflowRule.objects.get(workflow_type='timesheet')
-        self.assertEqual((rule.l1_approver_kind, rule.l2_approver_kind), ('reporting_manager', 'hr'))
+        self.assertEqual((rule.l1_approver_kind, rule.l2_approver_kind), ('reporting_manager', 'next_manager'))
 
     def test_the_new_permissions_are_defined_in_code_and_synced(self):
         codenames = set(Permission.objects.filter(codename__startswith='timesheet.').values_list('codename', flat=True))

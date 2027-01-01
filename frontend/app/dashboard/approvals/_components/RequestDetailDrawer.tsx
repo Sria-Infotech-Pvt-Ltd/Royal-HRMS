@@ -210,9 +210,9 @@ export default function RequestDetailDrawer({ item, onClose, onApprove, onReject
 
                 {isLeave(item) && (
                   <>
-                    <TimelineRow label={t("Manager Approval")} status={item.raw.l1_status as StageStatus} sub={item.raw.l1_approver_name || undefined} />
+                    <TimelineRow label={t("First approval")} status={item.raw.l1_status as StageStatus} sub={item.raw.l1_approver_name || undefined} />
                     {item.raw.l2_approver_name && (
-                      <TimelineRow label={t("HR Approval")} status={item.raw.l2_status as StageStatus} sub={item.raw.l2_approver_name || undefined} />
+                      <TimelineRow label={t("Final approval")} status={item.raw.l2_status as StageStatus} sub={item.raw.l2_approver_name || undefined} />
                     )}
                   </>
                 )}

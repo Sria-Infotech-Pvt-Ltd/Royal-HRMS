@@ -7,6 +7,7 @@ from django.contrib.auth import get_user_model
 from django.utils import timezone
 
 from apps.accounts.models import AuditLog
+from apps.accounts.services_time_exclusion import time_tracked_q
 from apps.auto_attendance.models import AutoDeviceRegistry, EmployeeAutoEligibility
 from apps.auto_attendance.services import audit, enrollment_email
 
@@ -29,7 +30,7 @@ def is_code_waiting(registry) -> bool:
 
 def enrollment_summary(branches: list, branch_id=None) -> dict:
     """Counts for the given branches (the ones the admin may manage, or the one chosen). `branch_id` is only echoed back."""
-    people = list(get_user_model().objects.filter(is_active=True, branch_fk__in=branches).only('pk', 'email'))
+    people = list(get_user_model().objects.filter(time_tracked_q(), is_active=True, login_disabled=False, branch_fk__in=branches).only('pk', 'email'))
     ids = [person.pk for person in people]
     switched_on = set(EmployeeAutoEligibility.objects.filter(employee_id__in=ids, effective_to__isnull=True, is_enabled=True).values_list('employee_id', flat=True))
     registries = {registry.employee_id: registry for registry in AutoDeviceRegistry.objects.filter(employee_id__in=switched_on)}

@@ -2,8 +2,7 @@
 
 // Inline correction of an employee's date of joining in the Employee directory panel, next to the date (as the Employee
 // number has). Saved on the employee record, which refuses a date that overlaps an earlier employment and audits the change.
-// Once onboarding is complete only a System Admin (settings.edit) may correct it; the server enforces that as well, the pencil
-// is only hidden here. Payroll does not change this date: Salary Setup changes only a salary's Effective From.
+// Once onboarding is complete it is fixed for everyone, administrators included; the server refuses a change as well. Payroll does not change this date: Salary Setup changes only a salary's Effective From.
 
 import { useState } from "react";
 import DateInput from "@/components/shared/DateInput";
@@ -17,7 +16,7 @@ interface Props {
   employeeCode: string;
   /** ISO "YYYY-MM-DD", or "" when none is recorded. */
   dateOfJoining: string;
-  /** Onboarding is complete: only a System Admin may correct the date. */
+  /** Onboarding is complete: the date can no longer be changed. */
   isLocked: boolean;
   /** After a successful save: refresh what shows the date (the directory list, the audit trail). */
   onSaved?: () => void;
@@ -26,7 +25,6 @@ interface Props {
 export default function EditJoiningDateControl({ employeeCode, dateOfJoining, isLocked, onSaved }: Props) {
   const t = useT();
   const canEditEmployees = usePermission("employees.edit");
-  const isSystemAdmin = usePermission("settings.edit");
   const [savedDate, setSavedDate] = useState<string | null>(null);   // shown until the panel is reopened with fresh data
   const [value, setValue] = useState("");
   const [isEditing, setIsEditing] = useState(false);
@@ -34,7 +32,7 @@ export default function EditJoiningDateControl({ employeeCode, dateOfJoining, is
   const [error, setError] = useState<string | null>(null);
 
   const shownDate = savedDate ?? dateOfJoining;
-  const canCorrect = !!employeeCode && canEditEmployees && (!isLocked || isSystemAdmin);
+  const canCorrect = !!employeeCode && canEditEmployees && !isLocked;
   if (!canCorrect) return <>{(formatDateSlash(shownDate) || "—")}</>;
 
   if (!isEditing) {

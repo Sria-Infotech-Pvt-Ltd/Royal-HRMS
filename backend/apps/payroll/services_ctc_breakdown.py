@@ -193,6 +193,11 @@ def _resolve(inputs: EngineInputs, pool: Decimal):
     )
 
 
+def unrounded_earnings(inputs: EngineInputs) -> dict[str, Decimal]:
+    """A full month's earnings by component name, before rounding to paise: for annual figures (services_ctc_preview)."""
+    return {line.name: line.amount for line in _resolve(inputs, inputs.monthly_fixed_ctc).earnings}
+
+
 def _round_lines(resolved) -> None:
     for line in resolved.earnings + resolved.deductions:
         line.amount = to_paise(line.amount)

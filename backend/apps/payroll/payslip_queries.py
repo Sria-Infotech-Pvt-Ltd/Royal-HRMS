@@ -60,7 +60,7 @@ def query_answerers(query):
     cycle = query.payslip.cycle
     candidates = User.objects.filter(
         Q(is_superuser=True) | users_with_permission('payroll.edit') | users_with_permission(QUERY_PERMISSION),
-        is_active=True,
+        is_active=True, login_disabled=False,
     ).exclude(pk=query.raised_by_id).distinct()
     if cycle.branch_id is None:
         return [user for user in candidates if answers_all_branches(user)]

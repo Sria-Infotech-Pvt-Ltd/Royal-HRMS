@@ -10,22 +10,21 @@ from __future__ import annotations
 
 from django.db.models.functions import ExtractDay, ExtractMonth
 
+from core.access import in_charge_reports
+
 
 def get_peers(user):
-    """Active users who share `user`'s reporting manager, excluding `user`.
+    """Active users with the same manager as `user` (reporting manager, or the dotted-line manager while there is none), excluding `user`.
 
-    Empty queryset if `user` has no reporting manager — there is no "team"
-    to compare against in that case.
+    Empty queryset if `user` has no manager — there is no "team" to compare against in that case.
     """
     from apps.accounts.models import User
+    from apps.accounts.services_reporting_line import resolve_manager
 
-    if not user.reporting_manager_id:
+    manager = resolve_manager(user)
+    if manager is None:
         return User.objects.none()
-    return (
-        User.objects
-        .filter(reporting_manager_id=user.reporting_manager_id, is_active=True)
-        .exclude(id=user.id)
-    )
+    return User.objects.filter(in_charge_reports(manager), is_active=True, login_disabled=False).exclude(id=user.id)
 
 
 def serialize_birthday_person(user, profile=None) -> dict:
@@ -63,13 +62,16 @@ def get_team_birthdays_today(user, today) -> list[dict]:
 def get_manager_birthday_today(user, today) -> dict | None:
     from apps.accounts.models import EmployeeProfile
 
-    if not user.reporting_manager_id:
+    from apps.accounts.services_reporting_line import resolve_manager
+
+    manager = resolve_manager(user)
+    if manager is None:
         return None
 
     profile = (
         EmployeeProfile.objects
         .select_related('user')
-        .filter(user_id=user.reporting_manager_id, date_of_birth__isnull=False)
+        .filter(user=manager, date_of_birth__isnull=False)
         .annotate(birth_month=ExtractMonth('date_of_birth'), birth_day=ExtractDay('date_of_birth'))
         .filter(birth_month=today.month, birth_day=today.day)
         .first()

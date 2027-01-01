@@ -7,6 +7,7 @@ from __future__ import annotations
 import logging
 
 from apps.accounts.models import PositionChangeRequest, User
+from apps.notifications.manager_notices import inform_managers
 from apps.notifications.signals import _notify
 from core.date_utils import format_date_display
 
@@ -26,7 +27,8 @@ def _name(user: User) -> str:
 
 
 def _tell_requester(change: PositionChangeRequest, title: str, message: str) -> None:
-    if change.requested_by.is_active:
+    is_own_act = change.requested_by_id == change.decided_by_id   # a superuser's direct change: they know
+    if change.requested_by.is_available and not is_own_act:
         _notify(change.requested_by, title, message, TYPE_REQUEST, MODULE, str(change.pk), change.decided_by)
 
 
@@ -70,10 +72,15 @@ def tell_approved(change_id) -> None:
         change, 'Position Change Approved',
         f'{change.request_number} is approved: {_name(change.employee)} moves to {change.new_position_title}, effective {effective}.',
     )
-    if change.employee.is_active and not is_celebrated(change):
+    if change.employee.is_available and not is_celebrated(change):
         _notify(
             change.employee, 'Your Position Change Is Approved', f'Your new position is {change.new_position_title}, effective {effective}.',
             TYPE_EMPLOYEE, MODULE, str(change.pk), change.decided_by,
+        )
+    if not is_celebrated(change):   # a promotion in effect tells the managers itself
+        inform_managers(
+            change.employee, 'Position Change in Your Team', f'{_name(change.employee)} moves to {change.new_position_title}, effective {effective}.',
+            'promotion', 'promotion', told=(change.requested_by, change.decided_by),
         )
 
 
@@ -93,7 +100,7 @@ def tell_cancelled(change_id, was_approved: bool) -> None:
     if change is None or not was_approved:
         return
     _tell_requester(change, 'Position Change Cancelled', f'{change.request_number} for {_name(change.employee)} was cancelled. Reason: {change.decision_note}')
-    if change.employee.is_active:
+    if change.employee.is_available:
         _notify(
             change.employee, 'Your Position Change Is Cancelled',
             f'Your move to {change.new_position_title} will not take place. Your position stays the same.',
@@ -103,7 +110,7 @@ def tell_cancelled(change_id, was_approved: bool) -> None:
 
 def tell_in_effect(change_id) -> None:
     change = _load(change_id)
-    if change is not None and change.employee.is_active and not is_celebrated(change):
+    if change is not None and change.employee.is_available and not is_celebrated(change):
         _notify(
             change.employee, 'Your New Position Starts Today', f'Your position is now {change.new_position_title}.',
             TYPE_EMPLOYEE, MODULE, str(change.pk), change.decided_by,

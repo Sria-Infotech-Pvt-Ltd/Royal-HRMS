@@ -1,86 +1,97 @@
-// Deterministic natural-language-style query parser for the Employee
-// Directory's "AI Assist" panel. Matches plain keywords against the real
-// filter dimensions the table already supports (status/department/branch) —
-// no external AI/LLM call, nothing fabricated. Anything left over after
-// matching becomes a plain name/ID/email search, reusing the same search
-// the toolbar's search box already does.
+// AI Assist of the Employee Directory: turns a question in plain English into the directory's own filters. Rules only: no AI service
+// is called and nothing leaves the app. Words that name no filter are left in `text` and looked for among names and positions.
 
-export type ParsedEmployeeStatus = "active" | "onboarding" | "probation" | "notice_period" | "inactive";
+import { NO_TOOLBAR_FILTERS, type ToolbarFilters } from "@/lib/employeeDirectoryToolbar";
+import { joiningPeriod } from "@/lib/employeeQueryDates";
+import {
+  ACCESS_WORDS, FILLER_WORDS, GENDER_WORDS, JOINED_PHRASES, NO_MANAGER_PHRASES, STATUS_WORDS, TYPE_WORDS, wordsOf, type Meaning, type Word,
+} from "@/lib/employeeQueryWords";
+import type { FieldsByKey } from "@/lib/employeeDirectory";
+import type { DirectoryFilter, DirectoryOperator } from "@/types/employeeDirectory";
 
 export interface EmployeeQueryOptions {
   departments: string[];
   branches: string[];
+  /** The fields this person may filter by. */
+  fields: FieldsByKey;
+  today: Date;
 }
 
-export interface ParsedEmployeeQuery {
-  status: ParsedEmployeeStatus | null;
-  department: string | null;
-  branch: string | null;
-  search: string;
-  matched: string[]; // human-readable summary of what was detected
+export interface EmployeeQuery {
+  toolbar: ToolbarFilters;
+  filters: DirectoryFilter[];
+  text: string;
 }
 
-const STATUS_KEYWORDS: { status: ParsedEmployeeStatus; words: string[] }[] = [
-  { status: "notice_period", words: ["notice period", "serving notice", "resigning", "exiting"] },
-  { status: "probation", words: ["probation", "on probation"] },
-  { status: "onboarding", words: ["onboarding", "new joiner", "new joiners"] },
-  { status: "inactive", words: ["inactive", "deactivated", "former", "exited"] },
-  { status: "active", words: ["active", "current employees", "currently employed"] },
-];
-
-function stripMatched(text: string, phrase: string): string {
-  const re = new RegExp(phrase.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "ig");
-  return text.replace(re, " ");
+/** `words` without the first place where `phrase` stands in them, or null when it does not. */
+function without(words: Word[], phrase: string): Word[] | null {
+  const wanted = wordsOf(phrase).map(word => word.key);
+  const at = wanted.length === 0 ? -1 : words.findIndex((_, place) => wanted.every((key, offset) => words[place + offset]?.key === key));
+  return at < 0 ? null : [...words.slice(0, at), ...words.slice(at + wanted.length)];
 }
 
-export function parseEmployeeQuery(rawQuery: string, options: EmployeeQueryOptions): ParsedEmployeeQuery {
-  let remaining = rawQuery.trim();
-  const lower = remaining.toLowerCase();
-  const matched: string[] = [];
+/** The meaning with the longest phrase in the question, so "not active" wins over "active". */
+function meaningOf<Value>(words: Word[], meanings: Meaning<Value>[]): { value: Value | null; rest: Word[] } {
+  const longestFirst = meanings.flatMap(({ value, phrases }) => phrases.map(phrase => ({ value, phrase })))
+    .sort((first, second) => second.phrase.length - first.phrase.length);
+  for (const { value, phrase } of longestFirst) {
+    const rest = without(words, phrase);
+    if (rest) return { value, rest };
+  }
+  return { value: null, rest: words };
+}
 
-  let status: ParsedEmployeeStatus | null = null;
-  for (const { status: candidate, words } of STATUS_KEYWORDS) {
-    const hit = words.find(w => lower.includes(w));
-    if (hit) {
-      status = candidate;
-      matched.push(`Status: ${candidate}`);
-      remaining = stripMatched(remaining, hit);
-      break;
-    }
+const asMeanings = (names: string[]): Meaning<string>[] => names.filter(Boolean).map(name => ({ value: name, phrases: [name] }));
+
+/** Part of a name is enough when only one name has it: "devops" for "Cloud & DevOps". */
+function partlyNamed(words: Word[], names: string[]): { value: string | null; rest: Word[] } {
+  const asked = new Set(words.map(word => word.key).filter(key => key.length > 1 && !FILLER_WORDS.has(key)));
+  const scored = names.map(name => ({ name, shared: wordsOf(name).map(word => word.key).filter(key => asked.has(key)) }));
+  const most = Math.max(0, ...scored.map(({ shared }) => shared.length));
+  const best = most === 0 ? [] : scored.filter(({ shared }) => shared.length === most);
+  if (best.length !== 1) return { value: null, rest: words };
+  return { value: best[0].name, rest: words.filter(word => !best[0].shared.includes(word.key)) };
+}
+
+export function parseEmployeeQuery(question: string, { departments, branches, fields, today }: EmployeeQueryOptions): EmployeeQuery {
+  const filters: DirectoryFilter[] = [];
+  let words = wordsOf(question);
+  const mayFilter = (field: string, op: DirectoryOperator) => fields.get(field)?.operators.includes(op) === true;
+
+  function take<Value>({ value, rest }: { value: Value | null; rest: Word[] }): Value | null {
+    words = rest;
+    return value;
   }
 
-  // Longest match first, so "AI & ML" wins over a shorter unrelated substring.
-  let department: string | null = null;
-  for (const dept of [...options.departments].sort((a, b) => b.length - a.length)) {
-    if (dept && remaining.toLowerCase().includes(dept.toLowerCase())) {
-      department = dept;
-      matched.push(`Org unit: ${dept}`);
-      remaining = stripMatched(remaining, dept);
-      break;
-    }
+  // Full names first, so a department called "Contract Management" is not read as an employment type.
+  let department = take(meaningOf(words, asMeanings(departments)));
+  let branch = take(meaningOf(words, asMeanings(branches)));
+
+  const joined = mayFilter("date_of_joining", "between") ? meaningOf(words, [{ value: true, phrases: JOINED_PHRASES }]) : null;
+  const period = joined?.value ? joiningPeriod(joined.rest, today) : null;
+  if (period) {
+    words = period.rest;
+    filters.push({ field: "date_of_joining", op: "between", value: [period.from, period.to] });
   }
 
-  let branch: string | null = null;
-  for (const b of [...options.branches].sort((a, b2) => b2.length - a.length)) {
-    if (b && remaining.toLowerCase().includes(b.toLowerCase())) {
-      branch = b;
-      matched.push(`Location: ${b}`);
-      remaining = stripMatched(remaining, b);
-      break;
-    }
+  const status = take(meaningOf(words, STATUS_WORDS));
+  const accountAccess = take(meaningOf(words, ACCESS_WORDS));
+  const employmentType = take(meaningOf(words, TYPE_WORDS));
+  const gender = mayFilter("gender", "is") ? take(meaningOf(words, GENDER_WORDS)) : null;
+  if (gender) filters.push({ field: "gender", op: "is", value: [gender] });
+  if (mayFilter("reporting_manager", "is_empty") && take(meaningOf(words, [{ value: true, phrases: NO_MANAGER_PHRASES }]))) {
+    filters.push({ field: "reporting_manager", op: "is_empty", value: null });
   }
 
-  // Drop connector words left behind once status/department/branch are
-  // stripped out, so leftover text used as a name/ID/email search doesn't
-  // start with "employees in at".
-  const STOPWORDS = new Set(["employees", "employee", "in", "at", "for", "with", "and", "the", "who", "are", "of"]);
-  const search = remaining
-    .split(/\s+/)
-    .filter(w => w && !STOPWORDS.has(w.toLowerCase()))
-    .join(" ")
-    .trim();
+  department ??= take(partlyNamed(words, departments));
+  branch ??= take(partlyNamed(words, branches));
 
-  if (search) matched.push(`Search: "${search}"`);
-
-  return { status, department, branch, search, matched };
+  return {
+    toolbar: {
+      ...NO_TOOLBAR_FILTERS, ...(department && { dept: department }), ...(branch && { branch }), ...(status && { status }),
+      ...(accountAccess && { accountAccess }), ...(employmentType && { employmentType }),
+    },
+    filters,
+    text: words.filter(word => !FILLER_WORDS.has(word.key)).map(word => word.raw).join(" "),
+  };
 }

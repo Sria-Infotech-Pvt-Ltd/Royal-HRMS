@@ -10,9 +10,12 @@ import type { EmploymentDraft } from "./EmploymentStep";
 import type { BasicPayDraft } from "./BasicPayStep";
 import type { StatutoryDraft } from "./StatutoryAccountsStep";
 import { REQUIRED_DOC_LABELS } from "./DocumentsChecklistStep";
+import { sharesProblem } from "@/app/onboarding/_components/nominationRules";
+import { noticeLabel, probationLabel } from "@/lib/employmentTerms";
 import { maritalStatusLabel } from "@/lib/maritalStatus";
 import { formatDate, formatDateSlash } from "@/lib/formatDate";
 import { useT } from "@/hooks/useI18n";
+import { shownHidden } from "@/lib/documentReading";
 
 interface Props {
   reservedEmployeeId: string;
@@ -21,6 +24,7 @@ interface Props {
   grade: string;
   effectiveFrom: string;
   firstName: string;
+  middleName: string;
   lastName: string;
   form: ProfileForm;
   employment: EmploymentDraft;
@@ -54,7 +58,7 @@ function Row({ label, value, warn }: { label: string; value: string; warn?: bool
 export default function ReviewStep(props: Props) {
   const t = useT();
   const {
-    reservedEmployeeId, positionTitle, orgUnitName, grade, effectiveFrom, firstName, lastName,
+    reservedEmployeeId, positionTitle, orgUnitName, grade, effectiveFrom, firstName, middleName, lastName,
     form, employment, basicPay, statutory, emergencyContactCount, panNumber, aadhaarNumber, familyEntries, nomineeEntries,
     educationEntries, experienceEntries, assetEntries, uploadedDocTypes, requiredDocTypes,
     onHire, hiring, hireError,
@@ -73,12 +77,7 @@ export default function ReviewStep(props: Props) {
   // A blank row left in the list is not a qualification / employer: only completed rows are counted.
   const completedEducation = educationEntries.filter(entry => entry.institution?.trim()).length;
   const completedExperience = experienceEntries.filter(entry => entry.employer_name?.trim()).length;
-  const nomineeTotals: Record<string, number> = {};
-  for (const n of nomineeEntries) {
-    const scheme = n.scheme || "epf_eps";
-    nomineeTotals[scheme] = (nomineeTotals[scheme] ?? 0) + (Number(n.share_percentage) || 0);
-  }
-  const overSharedScheme = Object.entries(nomineeTotals).find(([, total]) => total > 100);
+  const nominationProblem = sharesProblem(nomineeEntries);
 
   // Mirrors HireActionCompleteView's own server-side check (the real gate —
   // this is just so the button reflects it immediately instead of only
@@ -103,7 +102,7 @@ export default function ReviewStep(props: Props) {
   // Enforcing it here at Review matches what that text already promises.
   if (!educationEntries.some(e => e.institution?.trim())) blockingReasons.push(t("At least one education entry"));
   if (missingRequiredDocs.length) blockingReasons.push(t("{count} required document(s)", { count: missingRequiredDocs.length }));
-  if (overSharedScheme) blockingReasons.push(t("nominee shares for {scheme} exceed 100%", { scheme: overSharedScheme[0] }));
+  if (nominationProblem) blockingReasons.push(nominationProblem.replace(/[.।]$/, ""));   // the list adds its own full stop
 
   const notPayrollReasons: string[] = [];
   if (!form.father_name?.trim()) notPayrollReasons.push(t("father/mother's name is missing (EPF Form 2)"));
@@ -176,7 +175,7 @@ export default function ReviewStep(props: Props) {
         <div className="rvcard">
           <h4>{t("PERSONAL")}</h4>
           <div className="kvlist">
-            <Row label="Legal name" value={`${firstName} ${lastName}`.trim()} />
+            <Row label="Legal name" value={[firstName, middleName, lastName].map(part => part.trim()).filter(Boolean).join(" ")} />
             <Row label="Date of birth" value={formatDate(form.date_of_birth)} />
             <Row label="Gender" value={form.gender ? t(form.gender[0].toUpperCase() + form.gender.slice(1)) : ""} />
             <Row label="Marital status" value={t(maritalStatusLabel(form.marital_status))} />
@@ -198,6 +197,8 @@ export default function ReviewStep(props: Props) {
             <Row label="Grade / band" value={grade} />
             <Row label="Employment type" value={employment.employment_type} />
             <Row label="Date of joining" value={formatDateSlash(effectiveFrom)} />
+            <Row label="Probation period" value={probationLabel(employment.probation_period_months) || t("None")} />
+            <Row label="Notice period after confirmation" value={noticeLabel(employment.notice_period_days) || t("None")} />
             <Row label="Work location" value={employment.work_location || t("From the Company Code address")} />
             <Row label="Annual CTC" value={employment.annual_ctc ? `₹${Number(employment.annual_ctc).toLocaleString("en-IN")}` : ""} />
             <Row label="Primary skills" value={(employment.primary_skills ?? []).join(", ")} />
@@ -210,9 +211,9 @@ export default function ReviewStep(props: Props) {
         <h4>{t("STATUTORY & ACCOUNTS")}</h4>
         <div className="g2">
           <div className="kvlist">
-            <Row label="PAN" value={panNumber ? `${panNumber.slice(0, 3)}••••${panNumber.slice(-1)}` : ""} warn={!panNumber} />
-            <Row label="Aadhaar" value={aadhaarNumber ? `XXXX XXXX ${aadhaarNumber.slice(-4)}` : ""} warn={!aadhaarNumber} />
-            <Row label="Bank account" value={statutory.account_number ? `••••${statutory.account_number.slice(-4)}` : ""} />
+            <Row label="PAN" value={shownHidden(panNumber)} warn={!panNumber} />
+            <Row label="Aadhaar" value={shownHidden(aadhaarNumber, "XXXX XXXX ")} warn={!aadhaarNumber} />
+            <Row label="Bank account" value={shownHidden(statutory.account_number)} />
             <Row label="IFSC / bank" value={statutory.bank_name ? `${"•".repeat(statutory.ifsc_code.length)} · ${statutory.bank_name}` : "•".repeat(statutory.ifsc_code.length)} />
           </div>
           <div className="kvlist">

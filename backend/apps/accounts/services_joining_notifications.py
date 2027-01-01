@@ -25,15 +25,14 @@ HR_PERMISSION = 'onboarding.approve'
 
 
 def _recipients(employee: User) -> list[tuple[User, str]]:
-    """(recipient, role) pairs, each person once: the employee, the resolved reporting manager, and in-scope HR."""
-    from apps.accounts.services_reporting_line import resolve_manager
+    """(recipient, role) pairs, each person once: the employee, the reporting and dotted-line managers, and in-scope HR."""
+    from apps.accounts.services_manager_line import managers_to_inform
     from core.access import employee_in_scope, users_with_permission
 
     found: dict = {employee.pk: (employee, 'employee')}
-    manager = resolve_manager(employee)
-    if manager is not None and manager.pk not in found:
+    for manager in managers_to_inform(employee):
         found[manager.pk] = (manager, 'manager')
-    candidates = User.objects.filter(users_with_permission(HR_PERMISSION), is_active=True).exclude(pk=employee.pk).distinct()
+    candidates = User.objects.filter(users_with_permission(HR_PERMISSION), is_active=True, login_disabled=False).exclude(pk=employee.pk).distinct()
     for hr_user in candidates:
         if hr_user.pk not in found and employee_in_scope(hr_user, employee):
             found[hr_user.pk] = (hr_user, 'hr')
@@ -102,7 +101,7 @@ def notify_joiners(as_of: datetime.date | None = None) -> dict:
 
     day = as_of or timezone.localdate()
     joiners = (
-        User.objects.filter(is_active=True, date_of_joining__gte=day - datetime.timedelta(days=CATCH_UP_DAYS), date_of_joining__lte=day)
+        User.objects.filter(is_active=True, login_disabled=False, date_of_joining__range=(day - datetime.timedelta(days=CATCH_UP_DAYS), day))
         .exclude(employee_id='').filter(stage_q(STAGE_ACTIVE, day))
     )
     sent, skipped, failed = 0, 0, 0

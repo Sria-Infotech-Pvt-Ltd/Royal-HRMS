@@ -10,6 +10,7 @@ const remove = vi.fn();
 const refetch = vi.fn();
 let skills: EmployeeSkill[];
 let isConfirmed: boolean;
+let suggestions: string[] = [];
 
 vi.mock("@/hooks/useFetch", () => ({
   useFetch: () => ({ data: { results: skills, count: skills.length }, loading: false, error: null, refetch }),
@@ -18,6 +19,8 @@ vi.mock("@/lib/clientApi", () => ({
   default: { post: (...args: unknown[]) => post(...args), delete: (...args: unknown[]) => remove(...args) },
 }));
 vi.mock("@/components/DialogProvider", () => ({ confirmDialog: async () => isConfirmed }));
+
+vi.mock("@/hooks/useSkillSuggestions", () => ({ useSkillSuggestions: () => suggestions }));
 
 import ProfileSkillsCard from "./ProfileSkillsCard";
 
@@ -34,6 +37,7 @@ beforeEach(() => {
   refetch.mockReset();
   skills = [];
   isConfirmed = true;
+  suggestions = [];
 });
 afterEach(() => cleanup());
 
@@ -62,6 +66,20 @@ describe("ProfileSkillsCard", () => {
     await waitFor(() => expect(post).toHaveBeenCalledTimes(1));
     const body = post.mock.calls[0][1] as FormData;
     expect(body.get("certificate")).toBeNull();
+  });
+
+  it("fills the name from the list of skills for the job, without the ones already added", async () => {
+    suggestions = ["Python", "Selenium", "Java"];
+    skills = [skill({})];
+    render(<ProfileSkillsCard jobTitle="Automation Associate" />);
+    const name = screen.getByLabelText("Skill name") as HTMLInputElement;
+    fireEvent.focus(name);
+    expect(screen.getAllByRole("option").map(option => option.textContent)).toEqual(["Selenium", "Java"]);
+    fireEvent.mouseDown(screen.getByRole("option", { name: "Selenium" }));
+    expect(name.value).toBe("Selenium");
+    expect(screen.queryByRole("listbox")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: /Add/ }));
+    await waitFor(() => expect((post.mock.calls[0][1] as FormData).get("skill_name")).toBe("Selenium"));
   });
 
   it("cannot add without a name, and shows the server's reason when it refuses", async () => {

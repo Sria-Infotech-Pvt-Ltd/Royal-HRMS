@@ -3,7 +3,7 @@
 // Keyboard behaviour every dialog needs: focus moves into it when it opens, Tab stays inside it, Esc closes it, and focus goes
 // back to whatever opened it when it closes.
 
-import { useEffect, type RefObject } from "react";
+import { useEffect, useRef, type RefObject } from "react";
 
 const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
@@ -11,6 +11,11 @@ const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]):not([t
 const openDialogs: HTMLElement[] = [];
 
 export function useDialogFocus(dialogRef: RefObject<HTMLElement | null>, onEscape: (() => void) | null): void {
+  // The listener below is added once, but what Esc does may change while the dialog is open ("ask first" once something was typed,
+  // nothing while saving), so the newest version is looked up at the key press.
+  const latestOnEscape = useRef(onEscape);
+  useEffect(() => { latestOnEscape.current = onEscape; });
+
   useEffect(() => {
     const dialog = dialogRef.current;
     if (!dialog) return;
@@ -25,9 +30,11 @@ export function useDialogFocus(dialogRef: RefObject<HTMLElement | null>, onEscap
 
     function onKeyDown(event: KeyboardEvent) {
       if (openDialogs[openDialogs.length - 1] !== dialog) return;
-      if (event.key === "Escape" && onEscape) {
-        event.stopPropagation();
-        onEscape();
+      if (event.key === "Escape") {
+        if (!latestOnEscape.current) return;
+        // Not the document's other listeners either: a dialog underneath must not close with this one.
+        event.stopImmediatePropagation();
+        latestOnEscape.current();
         return;
       }
       if (event.key !== "Tab" || !dialog) return;
@@ -47,6 +54,5 @@ export function useDialogFocus(dialogRef: RefObject<HTMLElement | null>, onEscap
       if (opener && document.contains(opener)) opener.focus({ preventScroll: true });
     };
     // Runs once per open: the dialog element and the opener are fixed for its lifetime.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [dialogRef]);
 }

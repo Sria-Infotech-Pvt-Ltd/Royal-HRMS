@@ -41,18 +41,20 @@ interface Props extends DetailsProps {
   setSeparationConfirmed: (value: boolean) => void;
   /** True when submitting raises a request that waits for approval instead of applying instantly. */
   requiresApproval?: boolean;
+  /** Said instead of "Applied immediately" by an action with its own last step. */
+  statusNote?: string;
 }
 
 export default function ActionSummarySections({
   employee, rows, actionType, diffRows, route, effectiveFromLabel, raisedByName, raisedByRole,
-  reversibility, separationConfirmed, setSeparationConfirmed, requiresApproval = false,
+  reversibility, separationConfirmed, setSeparationConfirmed, requiresApproval = false, statusNote,
 }: Props) {
   const t = useT();
   const status = actionType === "separation"
     ? t("Pending approval — a real multi-stage approval chain runs on this request.")
     : requiresApproval
       ? t("Pending approval — nothing changes until every approver on the route has approved.")
-      : t("Applied immediately — no pending-approval queue exists for this action yet.");
+      : statusNote ?? t("Applied immediately — no pending-approval queue exists for this action yet.");
 
   return (
     <>

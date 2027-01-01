@@ -35,7 +35,7 @@ def record_admin_password_change(*, employee: User, actor: User, audit_log: Audi
 def manageable_employees(user: User) -> QuerySet:
     """Every employee `user` may act on here (the caller has already checked they may manage accounts at all). Portal
     candidates (no employee ID yet) are not employees."""
-    from core.access import can_manage_team
+    from core.access import can_manage_team, direct_reports
     from core.permissions import has_perm
 
     employees = User.objects.exclude(employee_id='')
@@ -44,7 +44,7 @@ def manageable_employees(user: User) -> QuerySet:
     if has_perm(user, 'settings.edit'):
         return employees
     if can_manage_team(user):
-        return employees.filter(reporting_manager_id=user.pk)
+        return employees.filter(direct_reports(user))
     if user.branch:
         return employees.filter(_in_branch(user.branch))
     return employees

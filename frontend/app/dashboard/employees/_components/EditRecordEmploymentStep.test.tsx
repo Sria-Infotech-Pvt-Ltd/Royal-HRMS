@@ -50,14 +50,11 @@ function mount(initial: EmploymentDraft) {
   const emitted: EmploymentDraft[] = [];
   function Harness() {
     const [draft, setDraft] = useState(initial);
-    return <EditRecordEmploymentStep value={draft} onChange={next => { emitted.push(next); setDraft(next); }} positionTitle="Engineer" orgUnitName="Tech" />;
+    return <EditRecordEmploymentStep employeeCode="10000001" onPositionChanged={() => {}} value={draft} onChange={next => { emitted.push(next); setDraft(next); }} positionTitle="Engineer" orgUnitName="Tech" />;
   }
   render(<Harness />);
   return emitted;
 }
-
-const branchSelect = () => screen.getByText("Company Code").closest(".f")!.querySelector("select") as HTMLSelectElement;
-const optionLabels = () => Array.from(branchSelect().options).map(option => option.textContent);
 
 describe("EditRecordEmploymentStep > Position", () => {
   it("shows the position without any way to edit it, and says how it changes", () => {
@@ -66,73 +63,65 @@ describe("EditRecordEmploymentStep > Position", () => {
     const position = screen.getByLabelText<HTMLInputElement>("Position");
     expect(position.value).toBe("Engineer");
     expect(position.readOnly).toBe(true);
-    expect(screen.getByText(/goes through Change position on the employee's record, with HR approval/)).toBeTruthy();
+    expect(screen.getByText(/Changed by an administrator/)).toBeTruthy();
   });
 });
 
-describe("EditRecordEmploymentStep > Company Code", () => {
-  it("lists the active branches with their codes, asking the API for active ones only", async () => {
+describe("EditRecordEmploymentStep > Reporting manager", () => {
+  const step = (over: { reportingManagerName?: string; dotted?: string }) => render(
+    <EditRecordEmploymentStep employeeCode="10000001" onPositionChanged={() => {}} value={draftOf({ dotted_line_manager_id: over.dotted ?? "" })} onChange={() => {}}
+      positionTitle="Engineer" orgUnitName="Tech" reportingManagerName={over.reportingManagerName} currentDottedLineManager={{ uuid: "m-1", name: "Vikram Rao" }} />);
+
+  it("comes from the organisation chart and cannot be edited", async () => {
+    mockNetwork("ok");
+    step({ reportingManagerName: "Leela Head" });
+    const box = screen.getByLabelText<HTMLInputElement>("Reporting manager");
+    expect(box.value).toContain("Leela Head");
+    expect(box.readOnly).toBe(true);
+    await waitFor(() => expect(get).toHaveBeenCalled());
+  });
+
+  it("says so when nobody is placed above the position", async () => {
+    mockNetwork("ok");
+    step({});
+    expect(screen.getByRole("status").textContent).toContain("No manager is placed above this position");
+    await waitFor(() => expect(get).toHaveBeenCalled());
+  });
+
+  it("names the dotted-line manager on record even when the list does not hold them", async () => {
+    mockNetwork("ok");
+    step({ dotted: "m-1" });
+    await waitFor(() => expect(screen.getByRole("button", { name: /Vikram Rao/ })).toBeTruthy());
+  });
+});
+
+describe("EditRecordEmploymentStep > details with their own action", () => {
+  it("shows the employment type and the Company Code read-only and says where they change", async () => {
     mockNetwork("ok");
     mount(draftOf());
-    await waitFor(() => expect(optionLabels()).toContain("Mulugu (MLG01)"));
-    expect(optionLabels()).toEqual(["Kondapur (KDP01)", "Mulugu (MLG01)"]);
-    const branchCall = get.mock.calls.find(([url]) => url === API.employees.branches);
-    expect(branchCall?.[1]).toEqual({ params: { page_size: 50, status: "active" } });
+    for (const [label, value] of [["Employment type", "Full-time"], ["Company Code", "Kondapur"]]) {
+      const box = screen.getByLabelText<HTMLInputElement>(label);
+      expect([box.value, box.readOnly]).toEqual([value, true]);
+    }
+    expect(screen.getAllByText(/Changes with Perform an action/)).toHaveLength(2);
+    await waitFor(() => expect(get).toHaveBeenCalled());
   });
 
-  it("selects the employee's current branch by default", async () => {
-    mockNetwork("ok");
-    mount(draftOf({ branch: "Mulugu" }));
-    await waitFor(() => expect(optionLabels()).toContain("Mulugu (MLG01)"));
-    expect(branchSelect().value).toBe("Mulugu");
-  });
-
-  it("emits the new branch and leaves every other field of the draft untouched", async () => {
-    mockNetwork("ok");
-    const emitted = mount(draftOf());
-    await waitFor(() => expect(optionLabels()).toContain("Mulugu (MLG01)"));
-    fireEvent.change(branchSelect(), { target: { value: "Mulugu" } });
-    expect(branchSelect().value).toBe("Mulugu");
-    expect(emitted).toHaveLength(1);
-    expect(emitted[0]).toEqual({ ...draftOf(), branch: "Mulugu" });
-  });
-
-  it("keeps working with an empty branch list: the current branch stays selectable", async () => {
-    mockNetwork("empty");
-    mount(draftOf());
-    await waitFor(() => expect(get).toHaveBeenCalledWith(API.employees.branches, expect.anything()));
-    expect(optionLabels()).toEqual(["Kondapur"]);
-    expect(branchSelect().value).toBe("Kondapur");
-  });
-
-  it("keeps working when the branch lookup fails (e.g. no permission): current branch kept, rest of the step intact", async () => {
+  it("keeps the rest of the step usable when a lookup fails", async () => {
     mockNetwork("fail");
     const emitted = mount(draftOf());
-    await waitFor(() => expect(get).toHaveBeenCalledWith(API.employees.branches, expect.anything()));
-    expect(optionLabels()).toEqual(["Kondapur"]);
-    expect(branchSelect().value).toBe("Kondapur");
+    await waitFor(() => expect(get).toHaveBeenCalled());
     fireEvent.change(screen.getByText("Work mode").closest(".f")!.querySelector("select")!, { target: { value: "remote" } });
-    expect(emitted.at(-1)?.work_mode).toBe("remote");
+    expect(emitted.at(-1)).toEqual({ ...draftOf(), work_mode: "remote" });
   });
+});
 
-  it("keeps an employee's current branch visible even if it is no longer in the active list", async () => {
+describe("EditRecordEmploymentStep > Notice period", () => {
+  it("says which notice applies during probation, and what the company rule gives when none is agreed", async () => {
     mockNetwork("ok");
-    mount(draftOf({ branch: "Old Closed Branch" }));
-    await waitFor(() => expect(optionLabels()).toContain("Mulugu (MLG01)"));
-    expect(optionLabels()).toEqual(["Old Closed Branch", "Kondapur (KDP01)", "Mulugu (MLG01)"]);
-    expect(branchSelect().value).toBe("Old Closed Branch");
-  });
-
-  it("offers no blank choice once a branch is set (a blank save would clear the Company Code), but does when none is", async () => {
-    mockNetwork("ok");
-    mount(draftOf());
-    await waitFor(() => expect(optionLabels()).toContain("Mulugu (MLG01)"));
-    expect(optionLabels()).not.toContain("Select");
-    cleanup();
-
-    mockNetwork("ok");
-    mount(draftOf({ branch: "" }));
-    await waitFor(() => expect(optionLabels()).toContain("Mulugu (MLG01)"));
-    expect(optionLabels()[0]).toBe("Select");
+    render(<EditRecordEmploymentStep employeeCode="10000001" onPositionChanged={() => {}} value={draftOf({ notice_period_days: "" })} onChange={() => {}} positionTitle="Engineer" orgUnitName="Tech" noticeDuringProbation={30} companyNotice={60} />);
+    expect(screen.getByText("During probation it is always 30 days.")).toBeTruthy();
+    expect(screen.getByRole("option", { name: "Company rule (60 days)" })).toBeTruthy();
+    await waitFor(() => expect(get).toHaveBeenCalled());
   });
 });

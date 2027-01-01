@@ -40,15 +40,15 @@ describe("Change position button", () => {
   const openRequest = { id: "request-9", request_number: "PCR-2026-0009", status: "pending_hr" as const, status_display: "Pending HR Approval", is_scheduled: false, effective_date: "2026-12-28", new_position: "Lead" };
 
   it("is shown only to somebody the server allows to raise a request, and opens the form", () => {
-    const { container, rerender } = render(<ChangePositionButton employeeCode="10000001" state={{ can_raise: false, is_admin_override: false, open_request: null }} onSaved={vi.fn()} />);
+    const { container, rerender } = render(<ChangePositionButton employeeCode="10000001" state={{ can_raise: false, is_admin_override: false, is_direct: false, open_request: null }} onSaved={vi.fn()} />);
     expect(container.innerHTML).toBe("");
-    rerender(<ChangePositionButton employeeCode="10000001" state={{ can_raise: true, is_admin_override: false, open_request: null }} onSaved={vi.fn()} />);
+    rerender(<ChangePositionButton employeeCode="10000001" state={{ can_raise: true, is_admin_override: false, is_direct: false, open_request: null }} onSaved={vi.fn()} />);
     fireEvent.click(screen.getByRole("button", { name: "Change position" }));
     expect(screen.getByRole("dialog")).toBeTruthy();
   });
 
   it("waits while a request is open and names it", () => {
-    render(<ChangePositionButton employeeCode="10000001" state={{ can_raise: true, is_admin_override: false, open_request: openRequest }} onSaved={vi.fn()} />);
+    render(<ChangePositionButton employeeCode="10000001" state={{ can_raise: true, is_admin_override: false, is_direct: false, open_request: openRequest }} onSaved={vi.fn()} />);
     expect(screen.getByRole<HTMLButtonElement>("button", { name: "Change position" }).disabled).toBe(true);
     expect(screen.getByText("PCR-2026-0009")).toBeTruthy();
   });

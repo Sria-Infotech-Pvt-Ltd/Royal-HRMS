@@ -9,6 +9,7 @@ import { useEmployees } from "@/hooks/useEmployees";
 import { useDirectoryLayout } from "@/hooks/useDirectoryLayout";
 import { useDirectoryViews } from "@/hooks/useDirectoryViews";
 import { toolbarFilters } from "@/lib/employeeDirectoryToolbar";
+import type { AssistReading } from "@/lib/employeeAssist";
 import clientApi from "@/lib/clientApi";
 import { API } from "@/lib/api/endpoints";
 import type { Employee } from "./_data";
@@ -58,6 +59,12 @@ function EmployeesPageInner() {
   const [showAiAssist, setShowAiAssist] = useState(false);
   const [drawerEmployee, setDrawerEmployee] = useState<Employee | null>(null);
 
+  /** AI Assist's answer replaces every filter; the columns and the order stay. */
+  function applyAssist({ toolbar, search, filters }: AssistReading) {
+    layout.apply({ columns: layout.columns, filters, sort: layout.sort });
+    emp.applyToolbar(toolbar, search);
+  }
+
   function open(id: string) {
     const found = emp.employees.find(e => e.id === id);
     if (found) { setDrawerEmployee(found); return; }
@@ -97,6 +104,7 @@ function EmployeesPageInner() {
         onResumeDraft={id => setResumeDraftId(id)}
         onOpenAiAssist={() => setShowAiAssist(true)}
         onExport={() => setShowExport(true)}
+        onBulkImport={() => setShowImport(true)}
         onHireEmployee={() => setShowModal(true)}
         canAssignManagers={canEdit}
         onAssignManagers={() => setShowAssignManagers(true)}
@@ -110,8 +118,7 @@ function EmployeesPageInner() {
       <InternshipBanner onChanged={emp.refetchAll} />
 
       <EmployeeDirectoryPanel
-        list={emp} layout={layout} views={views} canImport={canCreate} canEdit={canEdit} canEditOnboarding={canEditOnboarding}
-        onBulkImport={() => setShowImport(true)} onOpen={open}
+        list={emp} layout={layout} views={views} canEdit={canEdit} canEditOnboarding={canEditOnboarding} onOpen={open}
       />
 
       {(showModal || resumeDraftId) && (
@@ -134,8 +141,9 @@ function EmployeesPageInner() {
         <AiAssistPanel
           departments={emp.deptOptions}
           branches={emp.branchOptions}
+          fields={layout.fields}
           onClose={() => setShowAiAssist(false)}
-          onApply={result => emp.applyFilters({ status: result.status, branch: result.branch, dept: result.department, search: result.search })}
+          onApply={applyAssist}
         />
       )}
 
@@ -155,7 +163,7 @@ function EmployeesPageInner() {
       )}
 
       {drawerEmployee && (
-        <EmployeeDrawer employee={drawerEmployee} onClose={() => setDrawerEmployee(null)} onChanged={emp.refetchAll} />
+        <EmployeeDrawer key={drawerEmployee.id} employee={drawerEmployee} onClose={() => setDrawerEmployee(null)} onChanged={emp.refetchAll} />
       )}
     </div>
   );

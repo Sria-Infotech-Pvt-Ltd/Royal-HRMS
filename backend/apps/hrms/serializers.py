@@ -981,7 +981,7 @@ class SeparationRequestSerializer(serializers.ModelSerializer):
         return obj.employee.designation if obj.employee_id else ''
 
     def get_reporting_manager(self, obj):
-        mgr = obj.employee.reporting_manager if obj.employee_id else None
+        mgr = (obj.employee.reporting_manager or obj.employee.dotted_line_manager) if obj.employee_id else None
         if not mgr:
             return None
         return {'id': mgr.employee_id, 'name': mgr.full_name}

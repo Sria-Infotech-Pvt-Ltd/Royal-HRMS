@@ -1,7 +1,6 @@
 
 from __future__ import annotations
 
-from core.access import can_manage_team
 import os
 import re
 
@@ -14,6 +13,7 @@ from datetime import date
 from django.utils import timezone
 from rest_framework import serializers
 
+from core.masking import mask_aadhaar, mask_last_four
 from core.permissions import has_perm as _has_perm
 from core.file_validation import validate_file_content as _validate_file_content
 
@@ -53,7 +53,6 @@ from apps.accounts.models import (
     EmployeeDocument,
     EmployeeProfile,
     HireActionDocument,
-    JobTemplate,
     OnboardingFieldConfig,
     OnboardingSection,
     OrgUnit,
@@ -64,7 +63,9 @@ from apps.accounts.models import (
     SMTPSettings,
     User,
 )
+from apps.accounts.serializers_job_grades import JobTemplateSerializer, PositionGradeMixin  # noqa: F401
 from apps.accounts.services_smtp_errors import gmail_username_problem
+from apps.accounts.services_statutory_rules import number_problem, passport_dates_problem
 
 # Pre-compiled regex for reuse
 _NAME_RE = re.compile(r'^[a-z][a-z0-9_]*$')
@@ -390,13 +391,6 @@ class EmailTemplatePreviewSerializer(serializers.Serializer):
 # Replaced Department/Designation entirely (Stage 6) — a real hierarchy with
 # its own Position/Placement model.
 
-class JobTemplateSerializer(serializers.ModelSerializer):
-    class Meta:
-        model  = JobTemplate
-        fields = ('id', 'name', 'band', 'is_active')
-        read_only_fields = ('id',)
-
-
 class OrgUnitSerializer(serializers.ModelSerializer):
     position_count  = serializers.SerializerMethodField()
     child_count     = serializers.SerializerMethodField()
@@ -445,7 +439,7 @@ class OrgUnitSerializer(serializers.ModelSerializer):
         return value
 
 
-class PositionSerializer(serializers.ModelSerializer):
+class PositionSerializer(PositionGradeMixin, serializers.ModelSerializer):
     """`holder`/`holder_name`/`holder_employee_id` are read-only, computed
     from whichever Placement on this position covers `context['as_of']`
     (default today) — not a stored field. Assigning/reassigning/ending a
@@ -1610,6 +1604,7 @@ class EmployeeProfileSerializer(serializers.ModelSerializer):
             'aadhaar_number', 'pf_covered', 'pf_number', 'esi_covered',
             'is_disabled', 'disability_type', 'disability_percentage', 'disability_certificate_number',
             'is_international_worker', 'international_worker_country', 'passport_number', 'passport_expiry',
+            'passport_issue_date', 'passport_place_of_issue', 'passport_country_of_issue',
             'core_skills', 'certifications',
             'custom_field_values',
             'updated_at',
@@ -1642,11 +1637,32 @@ class EmployeeProfileSerializer(serializers.ModelSerializer):
             raise serializers.ValidationError('Year of passing must be between 1950 and 2099.')
         return value
 
+    @staticmethod
+    def _checked_number(field: str, value: str) -> str:
+        problem = number_problem(field, value)
+        if problem:
+            raise serializers.ValidationError(problem)
+        return (value or '').strip()
+
     def validate_uan_number(self, value: str) -> str:
-        value = (value or '').strip()
-        if value and (len(value) != 12 or not value.isdigit()):
-            raise serializers.ValidationError('UAN must be 12 digits')
-        return value
+        return self._checked_number('uan_number', value)
+
+    def validate_aadhaar_number(self, value: str) -> str:
+        return self._checked_number('aadhaar_number', value)
+
+    def validate_esi_number(self, value: str) -> str:
+        return self._checked_number('esi_number', value)
+
+    def validate_passport_number(self, value: str) -> str:
+        return self._checked_number('passport_number', value).upper()
+
+    def validate(self, attrs: dict) -> dict:
+        if 'passport_expiry' in attrs or 'passport_issue_date' in attrs:
+            issued, expires = (attrs.get(field, getattr(self.instance, field, None)) for field in ('passport_issue_date', 'passport_expiry'))
+            problem = passport_dates_problem(issued, expires)
+            if problem:
+                raise serializers.ValidationError({'passport_expiry': problem})
+        return attrs
 
     def validate_ifsc_code(self, value: str) -> str:
         if not value:
@@ -2249,8 +2265,6 @@ class OnboardingApprovalSerializer(serializers.ModelSerializer):
             'profile', 'documents', 'family_members', 'nominees',
         ]
 
-    _SENSITIVE_PROFILE_FIELDS = ('pan_number', 'aadhaar_number', 'name_as_per_aadhar', 'pf_number', 'passport_number', 'account_number', 'ifsc_code')
-
     def get_profile(self, obj):
         # Always masked here, regardless of employees.view_sensitive — the
         # real values only ever come from EmployeeRevealSensitiveView (which
@@ -2259,18 +2273,11 @@ class OnboardingApprovalSerializer(serializers.ModelSerializer):
         # values straight from this endpoint with no AuditLog entry at all.
         data = EmployeeProfileSerializer(obj.profile).data if obj.profile else {}
         data = dict(data)
-        pan = data.get('pan_number') or ''
-        aadhaar = data.get('aadhaar_number') or ''
-        pf = data.get('pf_number') or ''
-        acct = data.get('account_number') or ''
-        ifsc = data.get('ifsc_code') or ''
-        data['pan_number'] = f'{pan[:5]}••••{pan[-1]}' if len(pan) >= 6 else ''
-        data['aadhaar_number'] = f'XXXX XXXX {aadhaar[-4:]}' if len(aadhaar) >= 4 else ''
-        data['pf_number'] = f'••••{pf[-4:]}' if len(pf) >= 4 else ''
-        data['account_number'] = f'••••{acct[-4:]}' if len(acct) >= 4 else ('••••' if acct else '')
-        data['ifsc_code'] = '•' * len(ifsc) if ifsc else ''
+        data['aadhaar_number'] = mask_aadhaar(data.get('aadhaar_number'))
+        for field in ('pan_number', 'pf_number', 'account_number', 'uan_number', 'passport_number'):
+            data[field] = mask_last_four(data.get(field))
+        data['ifsc_code'] = '•' * len(data.get('ifsc_code') or '')
         data['name_as_per_aadhar'] = ''
-        data['passport_number'] = ''
         return data
 
     def get_family_members(self, obj):
@@ -2309,6 +2316,7 @@ class MyProfileSerializer(serializers.ModelSerializer):
     awaiting_activation = serializers.SerializerMethodField()
     assessment_status  = serializers.SerializerMethodField()
     reporting_manager  = serializers.SerializerMethodField()
+    dotted_line_manager = serializers.SerializerMethodField()
     reporting_approver = serializers.SerializerMethodField()
     hr                 = serializers.SerializerMethodField()
     profile_photo_url  = serializers.SerializerMethodField()
@@ -2325,17 +2333,20 @@ class MyProfileSerializer(serializers.ModelSerializer):
     # was "asking again" for something never actually filled.
     org_unit_name  = serializers.SerializerMethodField()
     position_title = serializers.SerializerMethodField()
+    work_email     = serializers.SerializerMethodField()
+    notice         = serializers.SerializerMethodField()   # the notice they have to give today (services_notice_period)
+    is_time_excluded = serializers.SerializerMethodField()   # no attendance, leave or work from home for them (services_time_exclusion)
 
     class Meta:
         model  = User
         fields = [
-            'id', 'full_name', 'email', 'phone', 'employee_id',
+            'id', 'full_name', 'email', 'work_email', 'phone', 'employee_id',
             'department', 'designation', 'branch', 'employee_type',
             'org_unit_name', 'position_title',
             'date_of_joining', 'date_joined',
             'work_location', 'onboarding_status', 'onboarding_rejection_remarks', 'assessment_status', 'awaiting_activation',
-            'employment_status', 'employment_status_display', 'notice_period_days',
-            'reporting_manager', 'reporting_approver', 'hr',
+            'employment_status', 'employment_status_display', 'notice_period_days', 'notice', 'is_time_excluded',
+            'reporting_manager', 'dotted_line_manager', 'reporting_approver', 'hr',
             'profile', 'profile_photo_url',
         ]
 
@@ -2357,6 +2368,21 @@ class MyProfileSerializer(serializers.ModelSerializer):
         obj._cached_current_placement = placement
         return placement
 
+    def get_work_email(self, obj: User) -> str:
+        from apps.accounts.services_employee_emails import work_email
+
+        return work_email(obj)
+
+    def get_notice(self, obj: User) -> dict:
+        from apps.accounts.services_notice_period import notice_summary
+
+        return notice_summary(obj)
+
+    def get_is_time_excluded(self, obj: User) -> bool:
+        from apps.accounts.services_time_exclusion import is_time_excluded
+
+        return is_time_excluded(obj)
+
     def get_org_unit_name(self, obj: User) -> str | None:
         placement = self._current_placement(obj)
         return placement.position.org_unit.name if placement else None
@@ -2372,13 +2398,16 @@ class MyProfileSerializer(serializers.ModelSerializer):
         return request.build_absolute_uri(obj.profile_photo.url) if request else obj.profile_photo.url
 
     def get_reporting_manager(self, obj):
-        # Managers are the reporting manager for others — they have none of their own to show.
-        if can_manage_team(obj):
-            return None
-        mgr = obj.reporting_manager
-        if not mgr:
-            return None
-        return {'id': mgr.employee_id, 'name': mgr.full_name}
+        from apps.accounts.services_reporting_line import resolve_manager_with_source
+
+        manager = resolve_manager_with_source(obj).reporting_manager
+        return {'id': manager.employee_id, 'name': manager.full_name} if manager else None
+
+    def get_dotted_line_manager(self, obj):
+        from apps.accounts.services_manager_line import dotted_line_manager
+
+        manager = dotted_line_manager(obj)
+        return {'id': manager.employee_id, 'name': manager.full_name} if manager else None
 
     def get_reporting_approver(self, obj):
         approver = obj.reporting_approver
@@ -2429,14 +2458,11 @@ class MyProfileSerializer(serializers.ModelSerializer):
         data = super().to_representation(instance)
         profile = data.get('profile')
         if profile:
-            acct = profile.pop('account_number', '') or ''
-            ifsc = profile.pop('ifsc_code', '') or ''
-            pan = profile.pop('pan_number', '') or ''
-            aadhaar = profile.pop('aadhaar_number', '') or ''
-            profile['account_number_masked'] = f'••••{acct[-4:]}' if len(acct) >= 4 else ''
-            profile['ifsc_code_masked']      = '•' * len(ifsc) if ifsc else ''
-            profile['pan_masked']            = f'{pan[:3]}••••{pan[-1]}' if len(pan) >= 6 else ''
-            profile['aadhaar_masked']        = f'XXXX XXXX {aadhaar[-4:]}' if len(aadhaar) >= 4 else ''
+            profile['ifsc_code_masked'] = '•' * len(profile.pop('ifsc_code', '') or '')
+            profile['aadhaar_masked'] = mask_aadhaar(profile.pop('aadhaar_number', ''))
+            for field, shown in (('account_number', 'account_number_masked'), ('pan_number', 'pan_masked'), ('uan_number', 'uan_masked'),
+                                 ('pf_number', 'pf_masked'), ('passport_number', 'passport_masked')):
+                profile[shown] = mask_last_four(profile.pop(field, ''))
         return data
 
 

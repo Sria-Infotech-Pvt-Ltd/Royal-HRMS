@@ -20,7 +20,7 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.views import APIView
 
 from core.employee_order import employee_id_order
-from core.access import can_manage_team
+from core.access import can_manage_team, in_charge_reports
 from core.pagination import paginate, paginated_data
 from core.permissions import has_perm as _has_perm
 from core.responses import error, first_error, get_client_ip, success
@@ -46,7 +46,7 @@ def scoped_payroll_employees(user):
     if _is_admin(user):
         return employees, None
     if can_manage_team(user):
-        return employees.filter(reporting_manager=user), None
+        return employees.filter(in_charge_reports(user)), None
     if user.branch:
         return employees.filter(branch=user.branch), None
     return None, error('Your account is not assigned to a branch. Contact an administrator.', http_status=400)

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { SKILL_MAX_LENGTH, SKILL_MAX_TOTAL, addSkill, availableSuggestions, normalizeSkill, removeSkill } from "./skillTags";
+import { SKILL_MAX_LENGTH, SKILL_MAX_TOTAL, addSkill, availableSuggestions, normalizeSkill, removeSkill, skillsFromText } from "./skillTags";
 
 describe("normalizeSkill", () => {
   it("trims and collapses whitespace", () => {
@@ -35,5 +35,12 @@ describe("removeSkill and availableSuggestions", () => {
   it("removes one skill and hides suggestions already chosen in either list", () => {
     expect(removeSkill(["Python", "Java"], "Python")).toEqual(["Java"]);
     expect(availableSuggestions(["Python", "PySpark", "Pygame"], ["python"], ["PYGAME"])).toEqual(["PySpark"]);
+  });
+});
+
+describe("skillsFromText", () => {
+  it("splits the old free text and leaves out blanks, repeats and what is held already", () => {
+    expect(skillsFromText("Python,  Django ; SQL\npython, , Git", ["GIT"])).toEqual(["Python", "Django", "SQL"]);
+    expect(skillsFromText("", [])).toEqual([]);
   });
 });

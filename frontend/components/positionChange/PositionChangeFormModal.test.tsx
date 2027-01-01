@@ -128,4 +128,25 @@ describe("Position change form", () => {
     await waitFor(() => expect(server.confirm).toHaveBeenCalled());
     expect(onClose).not.toHaveBeenCalled();
   });
+
+  it("lets a superuser change the position directly: one button, no draft, no HR", async () => {
+    const { onSaved, onClose } = mount({ is_direct: true });
+    server.post.mockImplementation((url: string) => Promise.resolve({ data: { data: sampleRequest(url === API.positionChanges.list ? { status: "draft" } : { status: "approved" }) } }));
+    expect(screen.queryByRole("button", { name: "Save as Draft" })).toBeNull();
+    expect(screen.getByText("The position changes on the effective date, without an approval.")).toBeTruthy();
+    fillIn();
+    press("Change position");
+    await waitFor(() => expect(server.showToast).toHaveBeenCalledWith("The position was changed.", "success"));
+    expect(server.post.mock.calls.map(([url]) => url)).toEqual([API.positionChanges.list, API.positionChanges.submit("request-1")]);
+    expect(onSaved).toHaveBeenCalledTimes(1);
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it("says that a superuser's change for a later date is scheduled", async () => {
+    mount({ is_direct: true });
+    server.post.mockResolvedValue({ data: { data: sampleRequest({ status: "approved", is_scheduled: true }) } });
+    fillIn();
+    press("Change position");
+    await waitFor(() => expect(server.showToast).toHaveBeenCalledWith("The position change is scheduled.", "success"));
+  });
 });

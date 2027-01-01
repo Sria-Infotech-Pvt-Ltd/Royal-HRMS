@@ -1,0 +1,12 @@
+/* Organisation chart > a position: the skills it needs, and the window that edits them. */
+.role-skills{margin-top:20px}
+.role-skills-head{display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:32px;margin-bottom:8px}
+.role-skills-head h4{margin:0;font-size:11px;font-weight:650;letter-spacing:.05em;text-transform:uppercase;color:var(--outline)}
+.role-skills p,.role-skills-form p{margin:0;font-size:12.5px;line-height:1.5;color:var(--on-variant)}
+.role-skills ul{margin:0;padding:0;list-style:none}
+.role-skills li{display:flex;align-items:center;flex-wrap:wrap;gap:8px;padding:7px 0;border-bottom:1px solid var(--outline-v);font-size:13px}
+.role-skills-for{color:var(--on-variant);overflow-wrap:anywhere}
+.role-skills-form{display:flex;flex-direction:column;gap:12px;min-height:260px}
+.role-skills-row{display:grid;grid-template-columns:minmax(110px,1fr) 130px minmax(0,1.6fr) auto;gap:10px;align-items:center;font-size:13px}
+.role-skills-row b{overflow-wrap:anywhere}
+@media (max-width:640px){.role-skills-row{grid-template-columns:1fr auto}.role-skills-row input{grid-column:1/-1}}

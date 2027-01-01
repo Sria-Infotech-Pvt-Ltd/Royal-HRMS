@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import clientApi from "@/lib/clientApi";
 import { API } from "@/lib/api/endpoints";
 import { usePermission } from "@/hooks/usePermission";
+import { useFamilyNominationSave } from "@/hooks/useFamilyNominationSave";
 import { useT } from "@/hooks/useI18n";
 import { tr } from "@/lib/i18n/tr";
 import { useFaceVerificationStatus } from "@/hooks/useFaceVerificationStatus";
@@ -155,18 +156,15 @@ export default function HREmployeeOnboardingPage({ params }: { params: Promise<{
   const tempExperienceIdRef = useRef(0);
   const deletedExperienceIdsRef = useRef<Set<string>>(new Set());
 
-  // Family/Nominee/Asset — same bulk-reconciliation convention as
-  // Education/Experience above. Family is always saved before Nominees in
-  // saveFamilyNominationEntries() so a nominee referencing a not-yet-created
-  // (`temp-`) family member gets translated to the real id via idMap before
-  // it's sent — see that function's own comment.
+  // Family and nominees are saved together in one request
+  // (hooks/useFamilyNominationSave.ts); assets follow the same
+  // bulk-reconciliation convention as Education/Experience above.
   const [familyEntries, setFamilyEntries] = useState<FamilyEntry[]>([]);
   const [nomineeEntries, setNomineeEntries] = useState<NomineeEntry[]>([]);
   const [familyNominationErr, setFamilyNominationErr] = useState<string | null>(null);
   const tempFamilyIdRef = useRef(0);
   const tempNomineeIdRef = useRef(0);
-  const deletedFamilyIdsRef = useRef<Set<string>>(new Set());
-  const deletedNomineeIdsRef = useRef<Set<string>>(new Set());
+  const saveFamilyNomination = useFamilyNominationSave(API.onboarding.employees.familyNomination(employeeUuid));
 
   const [assetEntries, setAssetEntries] = useState<AssetEntry[]>([]);
   const [assetErr, setAssetErr] = useState<string | null>(null);
@@ -376,7 +374,6 @@ export default function HREmployeeOnboardingPage({ params }: { params: Promise<{
   }
 
   function handleRemoveFamily(id: string) {
-    if (!id.startsWith("temp-")) deletedFamilyIdsRef.current.add(id);
     setFamilyEntries(prev => prev.filter(e => e.id !== id));
     // A nominee pointing at the removed family member no longer has anyone
     // to reference — drop it locally too, same as the self-service wizard.
@@ -396,79 +393,17 @@ export default function HREmployeeOnboardingPage({ params }: { params: Promise<{
   }
 
   function handleRemoveNominee(id: string) {
-    if (!id.startsWith("temp-")) deletedNomineeIdsRef.current.add(id);
     setNomineeEntries(prev => prev.filter(e => e.id !== id));
   }
 
-  // Reconciles Family, then Nominees, in one go — family MUST be saved
-  // first since a nominee references a family member by id, and a
-  // not-yet-created family entry only has a temp- id until this save
-  // returns. idMap translates temp- family ids to the real ids the family
-  // save just returned before nominee payloads are sent.
   const saveFamilyNominationEntries = useCallback(async (): Promise<boolean> => {
-    if (!familyEntries.every(e => e.name.trim())) {
-      setFamilyNominationErr(tr("Name is required for every family member entry."));
-      return false;
-    }
-    if (!nomineeEntries.every(e => e.family_member)) {
-      setFamilyNominationErr(tr("Select a family member for every nominee entry."));
-      return false;
-    }
-    setFamilyNominationErr(null);
-    try {
-      for (const id of deletedFamilyIdsRef.current) {
-        await clientApi.delete(API.onboarding.employees.familyDetail(employeeUuid, id));
-      }
-      deletedFamilyIdsRef.current.clear();
-
-      const idMap = new Map<string, string>();
-      const savedFamily: FamilyEntry[] = [];
-      for (const entry of familyEntries) {
-        const payload = {
-          name: entry.name.trim(),
-          relationship: entry.relationship,
-          date_of_birth: entry.date_of_birth || null,
-          gender: entry.gender,
-          blood_group: entry.blood_group,
-          is_dependent: entry.is_dependent,
-        };
-        const isNew = entry.id.startsWith("temp-");
-        const res = isNew
-          ? await clientApi.post<{ data: FamilyEntry }>(API.onboarding.employees.family(employeeUuid), payload)
-          : await clientApi.patch<{ data: FamilyEntry }>(API.onboarding.employees.familyDetail(employeeUuid, entry.id), payload);
-        const saved = res.data?.data ?? entry;
-        if (isNew) idMap.set(entry.id, saved.id);
-        savedFamily.push(saved);
-      }
-      setFamilyEntries(savedFamily);
-
-      for (const id of deletedNomineeIdsRef.current) {
-        await clientApi.delete(API.onboarding.employees.nomineeDetail(employeeUuid, id));
-      }
-      deletedNomineeIdsRef.current.clear();
-
-      const savedNominees: NomineeEntry[] = [];
-      for (const entry of nomineeEntries) {
-        const realFamilyId = idMap.get(entry.family_member) ?? entry.family_member;
-        const payload = {
-          family_member: realFamilyId,
-          scheme: entry.scheme,
-          share_percentage: entry.share_percentage || "0",
-        };
-        const isNew = entry.id.startsWith("temp-");
-        const res = isNew
-          ? await clientApi.post<{ data: NomineeEntry }>(API.onboarding.employees.nominees(employeeUuid), payload)
-          : await clientApi.patch<{ data: NomineeEntry }>(API.onboarding.employees.nomineeDetail(employeeUuid, entry.id), payload);
-        savedNominees.push(res.data?.data ?? { ...entry, family_member: realFamilyId });
-      }
-      setNomineeEntries(savedNominees);
-      return true;
-    } catch (err: unknown) {
-      const msg = (err as { response?: { data?: { message?: string } } })?.response?.data?.message;
-      setFamilyNominationErr(msg ?? tr("Failed to save. Please try again."));
-      return false;
-    }
-  }, [familyEntries, nomineeEntries, employeeUuid]);
+    const { saved, problem } = await saveFamilyNomination(familyEntries, nomineeEntries);
+    setFamilyNominationErr(problem);
+    if (!saved) return false;
+    setFamilyEntries(saved.family);
+    setNomineeEntries(saved.nominees);
+    return true;
+  }, [familyEntries, nomineeEntries, saveFamilyNomination]);
 
   function handleAddAsset() {
     tempAssetIdRef.current += 1;
@@ -819,7 +754,7 @@ export default function HREmployeeOnboardingPage({ params }: { params: Promise<{
           />
         )}
         {steps[tab].kind === "family-nomination" && (
-          <FamilyNominationStep
+          <FamilyNominationStep employeeGender={form.gender}
             familyEntries={familyEntries}
             nomineeEntries={nomineeEntries}
             onAddFamily={handleAddFamily}

@@ -15,6 +15,9 @@ vi.mock("@/lib/clientApi", () => {
   return {
     default: {
       get: vi.fn(async (url: string) => {
+        if (url.includes("document-reading")) {
+          return { data: { data: { is_ready: true, waiting_message: "", can_read_pictures: true, has_consent: false, consent_text_version: "1", consent_history: [], readings: [] } } };
+        }
         if (url.includes("hire-actions") && !url.includes("documents")) return { data: { data: action() } };
         if (url.includes("documents")) return { data: { data: [] } };
         if (url.includes("field-config")) return { data: { data: url.includes("education") ? { education: [], experience: [] } : {} } };

@@ -52,9 +52,11 @@ interface Props {
   onPunchSuccess: () => void;
   /** Someone else is looking at this workspace: no Punch in / out. */
   isReadOnly?: boolean;
+  /** Excluded from Time Management: no shift and no Punch in / out. */
+  isTimeExcluded?: boolean;
 }
 
-export default function HomeBanner({ status, onPunchSuccess, isReadOnly = false }: Props) {
+export default function HomeBanner({ status, onPunchSuccess, isReadOnly = false, isTimeExcluded = false }: Props) {
   const { data: profile, refetch: refetchProfile } = useFetch<HomeProfile>(API.employees.me);
   const { data: shift } = useFetch<Shift | null>(API.attendance.myShift);
   const { showToast } = useToast();
@@ -121,7 +123,7 @@ export default function HomeBanner({ status, onPunchSuccess, isReadOnly = false 
       <div className="ess-clock">
         <div>
           <b>{now ? `${now.toLocaleDateString(LANGUAGE_LOCALES[getActiveLanguage()], { weekday: "long" })}, ${formatDate(now)}` : " "}</b>
-          <span>{shiftLabel}</span>
+          {!isTimeExcluded && <span>{shiftLabel}</span>}
         </div>
         {isComplete && status ? (
           <HomeDayComplete
@@ -129,7 +131,7 @@ export default function HomeBanner({ status, onPunchSuccess, isReadOnly = false 
             celebrate={isCelebrating}
           />
         ) : (
-          !isReadOnly && <ClockInButton variant="ess" onPunchSuccess={onPunchSuccess} />
+          !isReadOnly && !isTimeExcluded && <ClockInButton variant="ess" onPunchSuccess={onPunchSuccess} />
         )}
       </div>
     </section>

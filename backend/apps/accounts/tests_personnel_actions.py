@@ -158,10 +158,28 @@ class PersonnelActionPipelineTests(TestCase):
         self.assertTrue(EmployeeSalaryConfig.objects.filter(employee=self.employee, annual_ctc=900000, is_active=True).exists())
 
     def test_confirmation_is_applied_by_the_hr_approver(self):
-        rid = self._raise(action_type='confirmation', reason='probation_completed').data['data']['id']
+        rid = self._raise(action_type='confirmation', reason='other').data['data']['id']
         _api(self.hr).post(f'/api/action-requests/{rid}/approve/', {}, format='json')
         self.employee.refresh_from_db()
         self.assertEqual(self.employee.employment_status, User.EMPLOYMENT_STATUS_CONFIRMED)
+
+    def test_a_completed_probation_cannot_be_approved_without_a_salary(self):
+        """It is done from the employee's record (services_confirmation), which also completes this request; it can still be rejected."""
+        rid = self._raise(action_type='confirmation', reason='probation_completed').data['data']['id']
+        refused = _api(self.hr).post(f'/api/action-requests/{rid}/approve/', {}, format='json')
+        self.assertEqual(refused.status_code, 409)
+        self.assertIn('enter the CTC', refused.data['message'])
+        self.employee.refresh_from_db()
+        self.assertEqual(self.employee.employment_status, User.EMPLOYMENT_STATUS_PROBATION)
+        self.assertEqual(PAR.objects.get(pk=rid).status, PAR.STATUS_PENDING)
+        rejected = _api(self.hr).post(f'/api/action-requests/{rid}/reject/', {'note': 'Not yet'}, format='json')
+        self.assertEqual(rejected.data['data']['status'], 'rejected')
+
+    def test_approving_an_extended_probation_keeps_the_employee_on_probation(self):
+        rid = self._raise(action_type='confirmation', reason='extended_probation').data['data']['id']
+        _api(self.hr).post(f'/api/action-requests/{rid}/approve/', {}, format='json')
+        self.employee.refresh_from_db()
+        self.assertEqual(self.employee.employment_status, User.EMPLOYMENT_STATUS_PROBATION)
 
     # ── inbox / cancel ───────────────────────────────────────────────────
     def test_inbox_only_shows_requests_the_user_may_decide_now(self):

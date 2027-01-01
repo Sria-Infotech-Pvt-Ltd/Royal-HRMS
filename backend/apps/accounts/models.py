@@ -381,10 +381,10 @@ class User(AbstractBaseUser, PermissionsMixin):
     failed_login_attempts   = models.PositiveSmallIntegerField(default=0)
     locked_until            = models.DateTimeField(null=True, blank=True)
     last_login_ip           = models.GenericIPAddressField(null=True, blank=True)
-    # Sign-in access, kept apart from employment: is_active means the person has left (payroll, attendance and headcount read
-    # it), so it cannot double as a login switch. An administrator turns sign-in off here for a current employee without
-    # touching employment, pay or any record; login, every request, token refresh and live sockets refuse the account while
-    # it is set (services_account_access).
+    # Account disabled by an administrator, kept apart from employment: is_active=False means the person has left. While this is
+    # set the person cannot sign in (services_account_access) and is left out of everything that runs: payroll, attendance,
+    # leave credit, notices, pickers, headcount and the Project Budgeting employee list. Their records stay as they are, and
+    # enabling the account brings them back. See is_available.
     login_disabled          = models.BooleanField(default=False, db_index=True)
     login_disabled_reason   = models.TextField(blank=True, default='')
     login_disabled_at       = models.DateTimeField(null=True, blank=True)
@@ -443,6 +443,12 @@ class User(AbstractBaseUser, PermissionsMixin):
         deliberately kept separate fields; only this combination matters for
         display/eligibility purposes."""
         return self.onboarding_status == self.ONBOARDING_COMPLETE and self.account_activated_at is not None
+
+    @property
+    def is_available(self) -> bool:
+        """Works here and is not disabled: may be picked, paid, notified, asked to approve, counted. The same rule in a query is
+        `is_active=True, login_disabled=False`. Use is_active alone only for "has this person left?"."""
+        return self.is_active and not self.login_disabled
 
     @classmethod
     def onboarded_q(cls) -> models.Q:
@@ -1984,7 +1990,9 @@ class EmployeeCodeSeries(models.Model):
                     raise EmployeeIdSeriesExhausted(employment_type)
                 candidate = str(series.next_sequence)
                 series.next_sequence += 1
-                if not User.objects.filter(employee_id=candidate).exists():
+                if not User.objects.filter(employee_id=candidate).exists() and not EmployeeIdChange.objects.filter(
+                    models.Q(old_employee_id=candidate) | models.Q(new_employee_id=candidate),
+                ).exists():
                     emp_id = candidate
                     break
             series.save(update_fields=['next_sequence', 'updated_at'])
@@ -2008,7 +2016,9 @@ class EmployeeCodeSeries(models.Model):
         reserved = _highest_number_in(
             HireAction.objects.filter(status=HireAction.STATUS_DRAFT), 'reserved_employee_id', low, high,
         )
-        return max((number for number in (held, reserved) if number is not None), default=None)
+        # A number somebody held before an ID change is used too, although nobody holds it today.
+        earlier = [_highest_number_in(EmployeeIdChange.objects.all(), field, low, high) for field in ('old_employee_id', 'new_employee_id')]
+        return max((number for number in (held, reserved, *earlier) if number is not None), default=None)
 
     @classmethod
     def advance_past_manual_id(cls, employee_id: str) -> None:
@@ -2487,7 +2497,7 @@ class EmployeeProfile(models.Model):
             from apps.notifications.models import Notification
             from apps.notifications.signals import _push_live
             from core.access import users_with_permission
-            hr_users = User.objects.filter(users_with_permission('employees.edit'), is_active=True).distinct()
+            hr_users = User.objects.filter(users_with_permission('employees.edit'), is_active=True, login_disabled=False).distinct()
             for hr_user in hr_users:
                 notification = Notification.objects.create(
                     user=hr_user,
@@ -3175,10 +3185,14 @@ class ApprovalWorkflowRule(models.Model):
     # their reporting manager, or their assigned HR partner. Blank = no approver at that level.
     APPROVER_REPORTING_MANAGER = 'reporting_manager'
     APPROVER_HR                = 'hr'
+    APPROVER_NEXT_MANAGER      = 'next_manager'      # the next filled level above the reporting manager (services_manager_line)
+    APPROVER_DEPARTMENT_HEAD   = 'department_head'   # the head of their department (services_department_head)
     APPROVER_PERSON            = 'person'   # one named person (see l1_approver_user / l2_approver_user)
     APPROVER_CHOICES = [
         (APPROVER_REPORTING_MANAGER, 'Reporting manager'),
+        (APPROVER_NEXT_MANAGER,      'Next manager above'),
         (APPROVER_HR,                'HR partner'),
+        (APPROVER_DEPARTMENT_HEAD,   'Department head'),
         (APPROVER_PERSON,            'A specific person'),
     ]
     l1_approver_kind = models.CharField(max_length=20, choices=APPROVER_CHOICES, blank=True, default='')
@@ -3327,11 +3341,21 @@ from .models_email_layout import EmailLayout, EmailLayoutVersion  # noqa: E402,F
 # PDF letters: page designs, letter templates and their versions (additive) — see models_letter.py.
 from .models_letter import IssuedLetter, LetterPageDesign, LetterTemplate, LetterTemplateVersion  # noqa: E402,F401
 
+# Confirmation after probation, and the IDs a person held before (additive) — see models_confirmation.py.
+from .models_confirmation import EmployeeConfirmation, EmployeeIdChange  # noqa: E402,F401
+
 # Administrator password changes, for Organization > Admin Changed Employee Passwords (additive) — see models_password_history.py.
 from .models_password_history import EmployeePasswordChange  # noqa: E402,F401
 
 # Saved email designs made from an uploaded image, PDF or Word file (additive) — see models_email_design_preset.py.
 from .models_email_design_preset import EmailDesignPreset  # noqa: E402,F401
+
+# Who may change positions directly, by an administrator's choice (additive) — see models_position_editor.py.
+from .models_position_editor import PositionDirectEditor  # noqa: E402,F401
+from .models_position_skills import PositionSkill  # noqa: E402,F401
+
+# Consent to read documents, and the fields filled in from one (additive) — see models_document_reading.py.
+from .models_document_reading import DocumentConsent, DocumentReading  # noqa: E402,F401
 
 # Position change requests, their approval and their permanent history (additive) — see models_position_change.py.
 from .models_position_change import (  # noqa: E402,F401
@@ -3340,3 +3364,7 @@ from .models_position_change import (  # noqa: E402,F401
 
 # Each person's own saved columns, filters and sort of the Employee Directory (additive) — see models_directory_view.py.
 from .models_directory_view import EmployeeDirectoryView  # noqa: E402,F401
+
+# The company's notice period rule, and employees left out of Time Management (optional tables).
+from .models_employment_terms import EmploymentTermsSettings  # noqa: E402,F401
+from .models_time_exclusion import TimeManagementExclusion  # noqa: E402,F401

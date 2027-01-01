@@ -3,11 +3,12 @@ import datetime
 
 from django.db import transaction
 
+from apps.accounts.services_reporting_line import resolve_manager
 from apps.hrms.models import ChecklistInstance, ChecklistTaskInstance, ChecklistTaskTemplate, ChecklistTemplate
 
 _ASSIGNEE_RESOLVERS = {
     ChecklistTaskTemplate.ASSIGNEE_EMPLOYEE: lambda employee: employee,
-    ChecklistTaskTemplate.ASSIGNEE_MANAGER: lambda employee: getattr(employee, 'reporting_manager', None),
+    ChecklistTaskTemplate.ASSIGNEE_MANAGER: resolve_manager,
     ChecklistTaskTemplate.ASSIGNEE_HR: lambda employee: getattr(employee, 'hr', None),
     ChecklistTaskTemplate.ASSIGNEE_BUDDY: lambda employee: None,  # BUDDY relationship type not built this pass — see module docstring
 }

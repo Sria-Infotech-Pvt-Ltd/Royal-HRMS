@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { l1Placeholder, optionLabel, personLine } from "./approverLabels";
+import { optionLabel, personLine, stageLabels } from "./approverLabels";
 
 describe("approver labels", () => {
   it("shows name, role, branch and department, leaving out what is blank", () => {
@@ -12,10 +12,10 @@ describe("approver labels", () => {
     expect(personLine({ full_name: "Asha Rao", role: "HR Business Partner" })).toBe("Asha Rao — HR Business Partner");
   });
 
-  it("says L1 follows the reporting manager only when the approval rule says so", () => {
-    expect(l1Placeholder({ l1: "Reporting manager", l2: "HR partner", l1_kind: "reporting_manager", l2_kind: "hr" }))
-      .toBe("Same as the reporting manager (approval rule)");
-    expect(l1Placeholder({ l1: "HR partner", l2: "", l1_kind: "hr", l2_kind: "" })).toBe("Per the approval rule: HR partner");
-    expect(l1Placeholder({ l1: "", l2: "", l1_kind: "", l2_kind: "" })).toBe("Per the approval rule");
+  it("calls L1 and L2 what the approval rule makes of them", () => {
+    const rule = (l1_kind: string, l2_kind: string) => ({ l1: "", l2: "", l1_kind, l2_kind });
+    expect(stageLabels(rule("reporting_manager", "next_manager"))).toEqual({ l1: "L1 approver", l2: "L2 approver" });
+    expect(stageLabels(rule("hr", "department_head"))).toEqual({ l1: "L1 HR approver", l2: "L2 approver (department head)" });
+    expect(stageLabels(rule("reporting_manager", "hr")).l2).toBe("L2 HR approver");
   });
 });

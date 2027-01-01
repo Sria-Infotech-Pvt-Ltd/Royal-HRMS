@@ -1,5 +1,5 @@
 from core.employee_order import employee_id_order
-from core.access import can_manage_team
+from core.access import can_manage_team, daily_reports, is_direct_report
 import logging
 
 from django.db.models import Count, Exists, OuterRef, Sum, Q
@@ -146,7 +146,7 @@ class CycleAttendanceSummaryView(APIView):
 
         records = AttendanceRecord.objects.filter(
             date__range=[cycle.cycle_start, cycle.cycle_end],
-            employee__is_active=True,
+            employee__is_active=True, employee__login_disabled=False,
         ).select_related('employee')
 
         if as_branch_hr:
@@ -155,7 +155,7 @@ class CycleAttendanceSummaryView(APIView):
         elif not _is_hr(request.user):
             # Always scope to direct reportees — a manager with no reportees
             # configured must see an empty table, never every employee.
-            records = records.filter(employee__reporting_manager=request.user)
+            records = records.filter(daily_reports(request.user, 'employee__'))
 
         summary = (
             records
@@ -269,7 +269,7 @@ class CycleEmployeeDailyView(APIView):
             if (employee.branch or '').strip() != cycle.branch.branch_name:
                 return error('Access denied.', http_status=403)
         elif not _is_hr(request.user):
-            if employee.reporting_manager_id != request.user.pk:
+            if not is_direct_report(request.user, employee):
                 return error('Access denied.', http_status=403)
 
         from apps.attendance.models import AttendanceRecord

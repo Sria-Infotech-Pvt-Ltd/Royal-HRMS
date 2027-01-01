@@ -1,8 +1,8 @@
 "use client";
 
 // One nomination scheme (EPF + EPS, Gratuity, Both): a bar showing how much of the 100% is assigned, one row per nominee picked from
-// the family list, and quick actions (add, split equally, fill the rest). The bar is guidance only; a scheme over 100% is what the
-// Review step refuses, and a scheme under 100% is allowed.
+// the family list, and quick actions (add, split equally, fill the rest). The line on the right says what is still to give, or how
+// far over it is, while the shares are typed; a scheme with nominees can only be saved at exactly 100%.
 
 import { useT } from "@/hooks/useI18n";
 import { tr } from "@/lib/i18n/tr";

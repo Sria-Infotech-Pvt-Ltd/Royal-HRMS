@@ -8,6 +8,7 @@ import MyApprovalsOverview from "./MyApprovalsOverview";
 
 const urls: (string | null)[] = [];
 let signoffCycles: unknown = null;
+vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn() }), usePathname: () => "/dashboard/approvals" }));
 vi.mock("@/hooks/useFetch", () => ({
   useFetch: (url: string | null) => {
     urls.push(url);

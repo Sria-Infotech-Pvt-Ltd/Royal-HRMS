@@ -56,6 +56,17 @@ def clean_person_name(name: str) -> str:
     return ' '.join(_one_word(word, index == 0) for index, word in enumerate(words))
 
 
-def clean_full_name(first_name: str, last_name: str) -> str:
-    """first + last name joined and cleaned (an empty last name leaves no stray space)."""
-    return clean_person_name(f'{first_name or ""} {last_name or ""}')
+def clean_full_name(first_name: str, last_name: str, middle_name: str = '') -> str:
+    """first + middle + last name joined and cleaned (an empty part leaves no stray space)."""
+    return clean_person_name(f'{first_name or ""} {middle_name or ""} {last_name or ""}')
+
+
+def split_stored_name(full_name: str, middle_name: str = '') -> tuple[str, str, str]:
+    """(first, middle, last) of a stored full name. The middle name is kept on its own, so the full name is split around it; when
+    it is not part of the full name (people saved before it was included), first is the first word and last is the rest."""
+    full, middle = ' '.join((full_name or '').split()), ' '.join((middle_name or '').split())
+    first, separator, last = full.lower().partition(f' {middle.lower()} ') if middle else ('', '', '')
+    if separator:
+        return full[:len(first)], middle, full[len(full) - len(last):]
+    first, _, last = full.partition(' ')
+    return first, middle, last

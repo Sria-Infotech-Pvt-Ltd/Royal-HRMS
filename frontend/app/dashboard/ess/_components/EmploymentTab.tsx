@@ -21,6 +21,7 @@ import { API } from "@/lib/api/endpoints";
 import { API_BASE } from "@/lib/config";
 import { fmtDate, statusBadgeClass } from "@/app/dashboard/separation/_workflow";
 import type { PaginatedResponse, SeparationRequest } from "@/types/separation";
+import { noticeSummaryLabel, type NoticeSummary } from "@/lib/employmentTerms";
 import ResignationRequestModal from "./ResignationRequestModal";
 import WorkStatusPanel from "@/components/work-status/WorkStatusPanel";
 import { useT } from "@/hooks/useI18n";
@@ -32,7 +33,7 @@ interface EmploymentProfileData {
   branch:                      string;
   employment_status:            string | null;
   employment_status_display:    string;
-  notice_period_days:           number | null;
+  notice?:                      NoticeSummary;
   reporting_manager?:           { name: string | null } | null;
 }
 
@@ -73,7 +74,7 @@ export default function EmploymentTab({ onNavigateToDocuments }: Props) {
 
       {showResign && (
         <ResignationRequestModal
-          defaultNoticePeriodDays={profile?.notice_period_days ?? null}
+          noticePeriodDays={profile?.notice?.current_days}
           onClose={() => setShowResign(false)}
           onSubmitted={() => { setShowResign(false); refetchSep(); }}
         />
@@ -104,7 +105,7 @@ function CurrentAssignmentCard({ profile }: { profile: EmploymentProfileData | n
         <Tile label={t("POSITION")} value={profile?.designation || "—"} />
         <Tile label={t("REPORTING MANAGER")} value={profile?.reporting_manager?.name || t("Not assigned")} />
         <Tile label={t("LOCATION")} value={profile?.work_location || profile?.branch || "—"} />
-        <Tile label={t("NOTICE PERIOD")} value={profile?.notice_period_days != null ? t("{count} days", { count: profile.notice_period_days }) : "—"} />
+        <Tile label={t("NOTICE PERIOD")} value={noticeSummaryLabel(profile?.notice) || "—"} />
       </div>
     </div>
   );

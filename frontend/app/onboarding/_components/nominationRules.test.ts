@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import type { FamilyEntry, NomineeEntry } from "./familyNominationTypes";
 import {
-  ageInYears, duplicateRoleIds, equalShares, initialsOf, isMinor, namedMembers, presetFor, remainingFor, schemeState, schemeTotal, sharesIn,
+  ageInYears, duplicateRoleIds, equalShares, familyNominationProblem, genderAfterChange, initialsOf, isMinor, namedMembers, presetFor, remainingFor, schemeState, schemeTotal,
+  sharesIn, sharesProblem,
 } from "./nominationRules";
 
 const TODAY = new Date(2026, 10, 17);                       // 17 Nov 2026
@@ -48,6 +49,35 @@ describe("scheme totals", () => {
   );
 });
 
+describe("sharesProblem: every scheme with a nominee adds up to exactly 100%", () => {
+  const shares = (...values: string[]) => values.map(share_percentage => ({ scheme: "epf_eps", share_percentage }));
+  it("accepts 40 + 30 + 30, one nominee with everything, and nobody nominated", () => {
+    expect(sharesProblem(shares("40", "30", "30"))).toBeNull();
+    expect(sharesProblem(shares("100"))).toBeNull();
+    expect(sharesProblem([])).toBeNull();
+  });
+  it("says how much is still to be given, or how much is too much", () => {
+    expect(sharesProblem(shares("40", "30"))).toContain("30% is still to be given");
+    expect(sharesProblem(shares("60", "50"))).toContain("reduce them by 10%");
+  });
+  it("checks each scheme on its own, so 50 in one and 50 in another is not 100", () => {
+    expect(sharesProblem([...shares("50"), { scheme: "gratuity", share_percentage: "50" }])).toContain("exactly 100%");
+  });
+  it("counts a share that is not a number as nothing", () => {
+    expect(sharesProblem(shares("100", "abc"))).toBeNull();
+    expect(sharesProblem(shares("abc"))).toContain("100% is still to be given");
+  });
+});
+
+describe("familyNominationProblem", () => {
+  it("asks for a name and a chosen person before it looks at the shares", () => {
+    expect(familyNominationProblem([person({ name: " " })], [])).toContain("Name is required");
+    expect(familyNominationProblem([person()], [nominee({ family_member: "" })])).toContain("Select a family member");
+    expect(familyNominationProblem([person()], [nominee({ share_percentage: "80" })])).toContain("20% is still to be given");
+    expect(familyNominationProblem([person()], [nominee({ share_percentage: "100" })])).toBeNull();
+  });
+});
+
 describe("equalShares", () => {
   it.each([[1, [100]], [2, [50, 50]], [3, [34, 33, 33]], [4, [25, 25, 25, 25]], [7, [15, 15, 14, 14, 14, 14, 14]], [0, []]] as const)(
     "%i nominee(s)", (count, expected) => expect(equalShares(count)).toEqual(expected),
@@ -72,6 +102,17 @@ describe("family list hints", () => {
     expect(presetFor("mother")).toEqual({ relationship: "mother", gender: "female" });
     expect(presetFor("child")).toEqual({ relationship: "child" });
     expect(presetFor("spouse")).toEqual({ relationship: "spouse" });
+    expect(presetFor("spouse", "male")).toEqual({ relationship: "spouse", gender: "female" });
+    expect(presetFor("spouse", "Female")).toEqual({ relationship: "spouse", gender: "male" });
+    expect(presetFor("spouse", "other")).toEqual({ relationship: "spouse" });
+  });
+
+  it("lets the gender follow a changed relationship, unless it was chosen by hand", () => {
+    expect(genderAfterChange({ relationship: "child", gender: "" }, "mother")).toBe("female");
+    expect(genderAfterChange({ relationship: "father", gender: "male" }, "mother")).toBe("female");
+    expect(genderAfterChange({ relationship: "father", gender: "male" }, "child")).toBe("");
+    expect(genderAfterChange({ relationship: "child", gender: "female" }, "sibling")).toBe("female");
+    expect(genderAfterChange({ relationship: "child", gender: "" }, "spouse", "female")).toBe("male");
   });
   it("flags the second and later father or mother, but never children, siblings or a spouse", () => {
     const list = [person({ id: "1", relationship: "father" }), person({ id: "2", relationship: "father" }), person({ id: "3", relationship: "mother" }),

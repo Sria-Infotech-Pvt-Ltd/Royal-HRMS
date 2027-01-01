@@ -7,6 +7,8 @@ import type { SessionPayload } from "@/lib/session";
 let query = "";
 vi.mock("next/navigation", () => ({ useSearchParams: () => new URLSearchParams(query) }));
 vi.mock("@/hooks/useEmployeeDashboard", () => ({ useAttendanceStatus: () => ({ data: null, refetch: vi.fn() }) }));
+const timeManagement = vi.hoisted(() => ({ isExcluded: false }));
+vi.mock("@/hooks/useIsTimeExcluded", () => ({ useIsTimeExcluded: () => timeManagement.isExcluded }));
 vi.mock("./_components/ViewAsStrip", () => ({ default: () => <div>view-as-strip</div> }));
 vi.mock("./_components/HomeBanner", () => ({ default: () => <div>banner</div> }));
 vi.mock("./_components/HomeTab", () => ({ default: () => <div>home-content</div> }));
@@ -47,8 +49,23 @@ beforeEach(() => {
   vi.useFakeTimers({ toFake: ["Date"] });
   vi.setSystemTime(new Date(2026, 10, 14, 10, 0));          // Saturday 14 Nov 2026: this week's Monday is 9 Nov
   query = "";
+  timeManagement.isExcluded = false;
 });
 afterEach(() => { vi.useRealTimers(); cleanup(); });
+
+describe("My Workspace of somebody excluded from Time Management", () => {
+  it("has no Attendance and no Leave tab, and a link to them opens Home", () => {
+    timeManagement.isExcluded = true;
+    query = "tab=leave";
+    mount();
+    expect(screen.queryByRole("button", { name: "Attendance" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Leave" })).toBeNull();
+    expect(screen.queryByText("leave-content")).toBeNull();
+    expect(screen.getByText("home-content")).toBeTruthy();
+    fireEvent.click(tab("Payslips"));
+    expect(screen.getByText("payslips-content")).toBeTruthy();
+  });
+});
 
 describe("My Workspace shell: the timesheet view", () => {
   it("opens on Home by default, with no tab of its own for the timesheet", () => {

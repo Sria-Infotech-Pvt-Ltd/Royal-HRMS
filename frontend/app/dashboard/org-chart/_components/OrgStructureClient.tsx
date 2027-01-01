@@ -5,6 +5,7 @@ import { useUrlTab } from "@/hooks/useUrlTab";
 import clientApi from "@/lib/clientApi";
 import { API } from "@/lib/api/endpoints";
 import { useAnyPermission, usePermission } from "@/hooks/usePermission";
+import { useCurrentUser } from "@/hooks/useCurrentUser";
 import { useFetch } from "@/hooks/useFetch";
 import { useT } from "@/hooks/useI18n";
 import type { JobTemplate, OrgUnit, Placement, Position } from "@/types/orgStructure";
@@ -20,7 +21,6 @@ import AddPositionModal from "./AddPositionModal";
 import AssignHolderModal from "./AssignHolderModal";
 import ResizableSplit from "@/components/shared/ResizableSplit";
 import SearchableSelect from "@/components/SearchableSelect";
-import type { MasterSource } from "@/components/masterData/MasterDataHint";
 import EndPlacementModal from "./EndPlacementModal";
 import DeactivatePositionModal from "./DeactivatePositionModal";
 import PositionPermissionsModal from "./PositionPermissionsModal";
@@ -56,8 +56,8 @@ export default function OrgStructureClient({ onBack, initialSelectedUnitId }: { 
   const t = useT();
   const canEdit = useAnyPermission("org_structure.create", "org_structure.edit", "org_structure.delete");
   const canDelete = usePermission("org_structure.delete");
-  const canCreate = usePermission("org_structure.create");
   const canManagePermissions = usePermission("settings.edit");
+  const isSuperuser = useCurrentUser()?.is_superuser === true;
   // null = closed; "" = open with no "Move from" preset; a unit id = opened from that unit.
 
   const [units,     setUnits]     = useState<OrgUnit[]>([]);
@@ -144,11 +144,6 @@ export default function OrgStructureClient({ onBack, initialSelectedUnitId }: { 
 
   useEffect(() => { load(); }, []);
   const reloadQuietly = () => { void load({ isQuiet: true }); };
-  // Job templates are maintained in a pop-up on this same page, so "(+) Add" opens that instead of another tab.
-  const jobTemplateSource: MasterSource = {
-    kind: "jobTemplate", list: { refetch: reloadQuietly },
-    onAdd: canCreate ? () => setManageJobsOpen(true) : undefined,
-  };
 
   useEffect(() => {
     if (selected?.type !== "position") { setPlacementHistory([]); return; }
@@ -438,8 +433,8 @@ export default function OrgStructureClient({ onBack, initialSelectedUnitId }: { 
               <OrgOverview attention={attention} onSelectUnit={unitId => setSelected({ type: "unit", id: unitId })} />
             ) : (
             <OrgDetail
-              selected={selected} units={units} positions={positions} jobs={jobs} branches={branches} canEdit={canEdit}
-              jobTemplateSource={jobTemplateSource} branchList={branchList}
+              selected={selected} units={units} positions={positions} jobs={jobs} branches={branches} canEdit={canEdit} isSuperuser={isSuperuser}
+              branchList={branchList}
               placementHistory={placementHistory} placementHistoryLoading={placementHistoryLoading}
               onSelect={setSelected}
               onAddSubUnit={unitId => setAddUnitParent(unitId)}
@@ -543,8 +538,10 @@ export default function OrgStructureClient({ onBack, initialSelectedUnitId }: { 
                   await clientApi.put(API.orgStructure.positions.detail(positionId), { [field]: value });
                   await load();
                   fieldSaveSucceeded();
+                  return true;
                 } catch (err) {
                   fieldSaveFailed(err);
+                  return false;
                 }
               }}
               onToggleChief={async position => {
@@ -575,7 +572,6 @@ export default function OrgStructureClient({ onBack, initialSelectedUnitId }: { 
         <AddPositionModal
           unit={units.find(u => u.id === addPositionUnit) ?? null}
           jobs={jobs}
-          jobTemplateSource={jobTemplateSource}
           branches={branches}
           branchList={branchList}
           hasChief={positions.some(p => p.org_unit === addPositionUnit && p.is_chief)}

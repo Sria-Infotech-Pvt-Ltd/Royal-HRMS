@@ -13,11 +13,30 @@ from django.db.models import Q
 from django.utils import timezone
 
 if TYPE_CHECKING:
-    from apps.accounts.models import OrgUnit, User
+    from apps.accounts.models import ApprovalWorkflowRule, OrgUnit, User
+
+
+def workflow_rule(workflow_type: str) -> 'ApprovalWorkflowRule':
+    """The approval rule of a workflow. One that has no rule of its own follows the organisation chart (new_default_rule)."""
+    from core.cache_service import ApprovalWorkflowCacheService
+
+    return ApprovalWorkflowCacheService.get_rule(workflow_type) or new_default_rule(workflow_type)
+
+
+def new_default_rule(workflow_type: str) -> 'ApprovalWorkflowRule':
+    """L1 the dotted-line or reporting manager, L2 the next manager above (services_manager_line). Not saved."""
+    from apps.accounts.models import ApprovalWorkflowRule as Rule
+
+    return Rule(workflow_type=workflow_type, l1_approver_kind=Rule.APPROVER_REPORTING_MANAGER, l2_approver_kind=Rule.APPROVER_NEXT_MANAGER)
+
+
+def follows_org_chart(rule: 'ApprovalWorkflowRule') -> bool:
+    """Both levels come from the organisation chart, so nobody is named by hand for a single employee."""
+    return (rule.l1_approver_kind, rule.l2_approver_kind) == (rule.APPROVER_REPORTING_MANAGER, rule.APPROVER_NEXT_MANAGER)
 
 
 def resolve_approver(kind: str, employee: 'User') -> 'User | None':
-    """Resolve an approver kind ('reporting_manager' | 'hr' | '') to the actual User for an employee."""
+    """Resolve an approver kind ('reporting_manager' | 'hr' | 'department_head' | '') to the actual User for an employee."""
     if kind == 'reporting_manager':
         from apps.accounts.services_reporting_line import resolve_manager
         return resolve_manager(employee)
@@ -25,12 +44,15 @@ def resolve_approver(kind: str, employee: 'User') -> 'User | None':
         hr = getattr(employee, 'hr', None)
         # An inactive HR partner is the same as no HR partner: the HR stage then falls back (see resolve_approval_chain)
         # instead of waiting on someone who can no longer act.
-        return hr if hr is not None and hr.is_active and hr.pk != employee.pk else None
+        return hr if hr is not None and hr.is_available and hr.pk != employee.pk else None
+    if kind == 'department_head':
+        from apps.accounts.services_department_head import department_head
+        return department_head(employee).user
     return None
 
 
 def _usable_override(approver: 'User | None', employee: 'User') -> 'User | None':
-    return approver if approver is not None and approver.is_active and approver.pk != employee.pk else None
+    return approver if approver is not None and approver.is_available and approver.pk != employee.pk else None
 
 
 def _named_person(rule, level: str) -> 'User | None':
@@ -48,12 +70,16 @@ def _named_person(rule, level: str) -> 'User | None':
 def resolve_rule_approver(rule, level: str, employee: 'User') -> 'User | None':
     """Who one level ('l1' | 'l2') of a global rule resolves to for `employee`.
 
-    'reporting_manager' and 'hr' resolve by relationship (resolve_approver). 'person' is the one named user: active, and
+    'reporting_manager' at L1 is the dotted-line manager when there is one (services_manager_line.first_approver): these are daily
+    requests. 'hr' resolves by relationship (resolve_approver). 'person' is the one named user: active, and
     never the requester themself. If the named L1 IS the requester, that level falls back to their reporting manager (they
     cannot approve their own request); any other unusable named person gives None, and the caller's existing fallback runs
     (for L2 that is resolve_approver_route), so a request is never left waiting on nobody.
     """
     kind = rule.l1_approver_kind if level == 'l1' else rule.l2_approver_kind
+    if kind == rule.APPROVER_REPORTING_MANAGER and level == 'l1':
+        from apps.accounts.services_manager_line import first_approver
+        return first_approver(employee, rule.workflow_type)
     if kind != 'person':
         return resolve_approver(kind, employee)
     person = _named_person(rule, level)
@@ -77,9 +103,18 @@ def resolve_approval_chain(employee: 'User', workflow_type: str) -> tuple:
 
     Each level is decided on its own: a per-employee EmployeeApprovalOverride for that level wins, otherwise the global
     ApprovalWorkflowRule applies (as the override model documents: "if l1_override or l2_override is null, the global rule
-    applies"). An override pointing at someone inactive counts as no override.
+    applies"). An override pointing at someone inactive counts as no override. A rule that follows the organisation chart has no
+    overrides: L1 and L2 are never chosen by hand there.
     """
-    from apps.accounts.models import EmployeeApprovalOverride
+    from apps.accounts.models import ApprovalWorkflowRule, EmployeeApprovalOverride
+    from apps.accounts.services_manager_line import first_approver, last_resort_approver, managers_above, next_level_approver
+
+    rule = workflow_rule(workflow_type)
+    if follows_org_chart(rule):
+        line = managers_above(employee)
+        first = first_approver(employee, workflow_type, line=line)
+        second = next_level_approver(employee, workflow_type, first, line=line)
+        return first, second or (last_resort_approver(employee, workflow_type) if first is None else None)
 
     override = EmployeeApprovalOverride.objects.filter(
         employee=employee, workflow_type=workflow_type,
@@ -87,12 +122,12 @@ def resolve_approval_chain(employee: 'User', workflow_type: str) -> tuple:
     l1 = _usable_override(override.l1_override if override else None, employee)
     l2 = _usable_override(override.l2_override if override else None, employee)
 
-    from core.cache_service import ApprovalWorkflowCacheService
-    rule = ApprovalWorkflowCacheService.get_rule(workflow_type)
-    if not rule:
-        return l1, l2
-
     l1 = l1 or resolve_rule_approver(rule, 'l1', employee)
+    if l2 is None and rule.l2_approver_kind == ApprovalWorkflowRule.APPROVER_NEXT_MANAGER:
+        return l1, next_level_approver(employee, workflow_type, l1)
+    if l2 is None and rule.l2_approver_kind == ApprovalWorkflowRule.APPROVER_DEPARTMENT_HEAD:
+        from apps.accounts.services_department_head import department_head_approver
+        return l1, department_head_approver(employee, workflow_type, l1)
     l2 = l2 or resolve_rule_approver(rule, 'l2', employee)
     if l2 is None:
         # The HR stage must never be left with nobody: fall back along the configured chain (reporting approver, branch HR,
@@ -152,8 +187,8 @@ def resolve_employee_org_unit_chief(employee: 'User', *, chain: 'list | None' = 
         else:
             chief_placement = (
                 Placement.objects.filter(
-                    position__org_unit_id=unit_id, position__is_chief=True,
-                    effective_from__lte=today,
+                    position__org_unit_id=unit_id, position__is_chief=True, position__is_active=True,
+                    employee__is_active=True, employee__login_disabled=False, effective_from__lte=today,
                 )
                 .filter(Q(effective_to__isnull=True) | Q(effective_to__gte=today))
                 .select_related('employee')

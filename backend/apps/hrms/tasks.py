@@ -6,7 +6,6 @@ Registered in CELERY_BEAT_SCHEDULE (config/settings.py) for periodic execution.
 from __future__ import annotations
 
 import logging
-from datetime import timedelta
 
 from celery import shared_task
 from django.db.models.functions import ExtractDay, ExtractMonth
@@ -29,94 +28,29 @@ def reset_annual_leave_balances(self):
     """
     from decimal import Decimal
     from apps.accounts.models import User
-    from apps.hrms.models import ACCRUAL_MONTHLY, CARRY_FORWARD_MANUAL, CARRY_FORWARD_UNLIMITED, LeaveBalance, LeavePolicy
+    from apps.accounts.services_time_exclusion import time_tracked_q
+    from apps.hrms.services_annual_leave import annual_policies, credit_annual_leave
 
     try:
         today    = timezone.localdate()
         new_year = today.year
         prev_year = new_year - 1
 
+        # Disabled accounts and people excluded from Time Management are left out; restore_annual_leave() gives them this credit when
+        # they are enabled or included again.
         active_employees = list(
-            User.objects.filter(is_active=True, employee_id__isnull=False).exclude(employee_id='')
+            User.objects.filter(time_tracked_q(today), is_active=True, login_disabled=False, employee_id__isnull=False).exclude(employee_id='')
         )
-        # Automatic task only runs policies set to automatic carry-forward mode.
-        # Monthly-frequency policies are excluded too — they get their annual_days
-        # credited in twelve monthly installments by accrue_monthly_leave_balances
-        # below instead of one Jan-1 lump sum; crediting both would double-credit.
-        policies = list(
-            LeavePolicy.objects.filter(is_active=True)
-            .exclude(carry_forward_mode=CARRY_FORWARD_MANUAL)
-            .exclude(accrual_frequency=ACCRUAL_MONTHLY)
-            .exclude(grant_mode='on_request')   # maternity / paternity are granted per case, not credited each year
-        )
+        policies = annual_policies()
 
         created_total = 0
         skipped_total = 0
         carried_total = Decimal('0')
-
-        from apps.accounts.services_approval import resolve_employee_department_name
-        from apps.hrms.services_leave_ledger import employee_matches_policy_gender
-
         for employee in active_employees:
-            doj           = getattr(employee, 'date_of_joining', None)
-            months_served = 0
-            if doj:
-                months_served = (today.year - doj.year) * 12 + (today.month - doj.month)
-            emp_dept_name = resolve_employee_department_name(employee)
-
-            for policy in policies:
-                if not employee_matches_policy_gender(employee, policy):
-                    continue
-                if policy.minimum_service_period > 0 and months_served < policy.minimum_service_period:
-                    continue
-
-                if policy.applicable_branches and (
-                    not employee.branch or employee.branch not in policy.applicable_branches
-                ):
-                    continue
-
-                if policy.applicable_departments and (
-                    not emp_dept_name or emp_dept_name not in policy.applicable_departments
-                ):
-                    continue
-
-                if policy.applicable_designations and (
-                    not employee.designation or employee.designation not in policy.applicable_designations
-                ):
-                    continue
-
-                carry_forward = Decimal('0')
-                expiry_date   = None
-                if policy.can_carry_forward:
-                    prev = LeaveBalance.objects.filter(
-                        employee=employee, leave_type=policy.leave_type, year=prev_year,
-                    ).first()
-                    if prev:
-                        unused = prev.total_days - prev.used_days
-                        if unused > 0:
-                            if policy.carry_forward_type == CARRY_FORWARD_UNLIMITED:
-                                carry_forward = unused
-                            elif policy.max_carry_forward_days > 0:
-                                carry_forward = min(unused, Decimal(str(policy.max_carry_forward_days)))
-
-                            if carry_forward > 0 and policy.carry_forward_expiry_days > 0:
-                                expiry_date = today + timedelta(days=policy.carry_forward_expiry_days)
-
-                _, created = LeaveBalance.objects.get_or_create(
-                    employee=employee,
-                    leave_type=policy.leave_type,
-                    year=new_year,
-                    defaults={
-                        'total_days':               policy.annual_days + carry_forward,
-                        'carried_forward':          carry_forward,
-                        'carry_forward_expiry_date': expiry_date,
-                    },
-                )
-                if created:
-                    created_total += 1
-                    carried_total += carry_forward
-                else:
-                    skipped_total += 1
+            credit = credit_annual_leave(employee, policies, today)
+            created_total += credit.created
+            skipped_total += credit.skipped
+            carried_total += credit.carried
 
         # One row for the year transition (closing year -> new year). A re-run never double-credits (get_or_create above) and
         # never writes a second log row for the same transition.
@@ -168,6 +102,7 @@ def accrue_monthly_leave_balances(self):
     from django.db.models import F
 
     from apps.accounts.models import User
+    from apps.accounts.services_time_exclusion import time_tracked_q
     from apps.hrms.models import ACCRUAL_MONTHLY, LeaveBalance, LeavePolicy
 
     try:
@@ -175,7 +110,7 @@ def accrue_monthly_leave_balances(self):
         year  = today.year
 
         active_employees = list(
-            User.objects.filter(is_active=True, employee_id__isnull=False).exclude(employee_id='')
+            User.objects.filter(time_tracked_q(today), is_active=True, login_disabled=False, employee_id__isnull=False).exclude(employee_id='')
         )
         policies = list(LeavePolicy.objects.filter(is_active=True, accrual_frequency=ACCRUAL_MONTHLY).exclude(grant_mode='on_request'))
 
@@ -361,6 +296,7 @@ def send_birthday_wishes(self):
     same guard also prevents duplicate notifications/audit rows on retry.
     """
     from apps.accounts.models import BirthdaySettings, Company, EmployeeProfile
+    from apps.accounts.services_manager_line import managers_to_inform
     from apps.accounts.utils import send_template_email
     from apps.accounts.models import User
     from apps.notifications.signals import _notify
@@ -380,7 +316,7 @@ def send_birthday_wishes(self):
             .select_related('user')
             .filter(
                 date_of_birth__isnull=False,
-                user__is_active=True,
+                user__is_active=True, user__login_disabled=False,
             )
             .annotate(
                 birth_month=ExtractMonth('date_of_birth'),
@@ -435,9 +371,9 @@ def send_birthday_wishes(self):
             prompt_reference = f'birthday:{employee.employee_id}' if employee.employee_id else str(employee.id)
 
             # Every active colleague gets the wish prompt, not only teammates under the same manager.
-            colleagues = User.objects.filter(is_active=True).exclude(id=employee.id)
-            if employee.reporting_manager_id:
-                colleagues = colleagues.exclude(id=employee.reporting_manager_id)   # the manager has their own message below
+            colleagues = User.objects.filter(is_active=True, login_disabled=False).exclude(id=employee.id)
+            managers = managers_to_inform(employee)
+            colleagues = colleagues.exclude(id__in=[manager.pk for manager in managers])   # they have their own message below
             for peer in colleagues:
                 _notify(
                     peer, '🎂 Birthday Today',
@@ -445,9 +381,9 @@ def send_birthday_wishes(self):
                     'birthday', 'birthday', prompt_reference,
                 )
 
-            if employee.reporting_manager_id:
+            for manager in managers:
                 _notify(
-                    employee.reporting_manager, '🎂 Team Birthday Today',
+                    manager, '🎂 Team Birthday Today',
                     birthday_settings.manager_notification_template.format(employee_name=name),
                     'birthday', 'birthday', prompt_reference,
                 )

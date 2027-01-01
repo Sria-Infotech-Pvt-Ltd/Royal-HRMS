@@ -12,8 +12,11 @@ export interface PerformActionValues {
   reason: string;
   effectiveFrom: string;
   annualCtc: string;
-  managerId: string;
+  dottedLineManagerId: string;
   workLocation: string;
+  branch: string;
+  employmentType: string;
+  reasonNote: string;
   separationType: string;
   lastWorkingDay: string;
   separationConfirmed: boolean;
@@ -23,7 +26,7 @@ type FieldSetters = { [K in keyof PerformActionValues as `set${Capitalize<string
 
 function blankFor(actionType: ActionType | "", effectiveFrom: string): PerformActionValues {
   return {
-    actionType, effectiveFrom, reason: "", annualCtc: "", managerId: "", workLocation: "",
+    actionType, effectiveFrom, reason: "", annualCtc: "", dottedLineManagerId: "", workLocation: "", branch: "", employmentType: "", reasonNote: "",
     separationType: "", lastWorkingDay: "", separationConfirmed: false,
   };
 }
@@ -43,8 +46,11 @@ export function usePerformActionForm(initialActionType?: ActionType) {
     setReason: value => update("reason", value),
     setEffectiveFrom: value => update("effectiveFrom", value),
     setAnnualCtc: value => update("annualCtc", value),
-    setManagerId: value => update("managerId", value),
+    setDottedLineManagerId: value => update("dottedLineManagerId", value),
     setWorkLocation: value => update("workLocation", value),
+    setBranch: value => update("branch", value),
+    setEmploymentType: value => update("employmentType", value),
+    setReasonNote: value => update("reasonNote", value),
     setSeparationType: value => update("separationType", value),
     setLastWorkingDay: value => update("lastWorkingDay", value),
     setSeparationConfirmed: value => update("separationConfirmed", value),

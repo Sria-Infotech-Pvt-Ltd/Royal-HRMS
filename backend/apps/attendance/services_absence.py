@@ -100,10 +100,11 @@ def _get_approved_leave_dates(employee, start: date, today: date) -> set:
 
 
 def _count_consecutive_absent_days(
-    employee, today: date, threshold: int
+    employee, today: date, threshold: int, expected_from: date | None = None,
 ) -> int:
     """
     Walk backwards from yesterday counting consecutive absent working days.
+    Days before the joining date, or before `expected_from`, are not absences.
     Stops as soon as a non-absent, non-skip day is found or threshold is reached.
     """
     from apps.attendance.models import AttendanceRecord
@@ -122,11 +123,11 @@ def _count_consecutive_absent_days(
 
     consecutive = 0
     current = today - timedelta(days=1)
-    joined_on = getattr(employee, 'date_of_joining', None)
+    first_day = max(filter(None, (getattr(employee, 'date_of_joining', None), expected_from)), default=None)
 
     while current >= start:
-        if joined_on is not None and current < joined_on:
-            break  # days before the joining date are not absences
+        if first_day is not None and current < first_day:
+            break
         if current.strftime('%A').lower() in off_days_by_date[current]:
             current -= timedelta(days=1)
             continue
@@ -170,12 +171,11 @@ def _fire_alert(employee, consecutive_days: int, notify_whom: str) -> None:
     )
     recipients = []
     if notify_whom in ('manager_only', 'manager_and_hr'):
-        manager = getattr(employee, 'reporting_manager', None)
-        if manager:
-            recipients.append(manager)
+        from apps.accounts.services_manager_line import managers_to_inform
+        recipients.extend(managers_to_inform(employee))   # reporting manager and dotted-line manager
     if notify_whom in ('hr_only', 'manager_and_hr'):
         hr = getattr(employee, 'hr', None)
-        if hr:
+        if hr and hr.is_available and hr not in recipients:
             recipients.append(hr)
 
     for recipient in recipients:
@@ -213,15 +213,16 @@ def detect_absence_alerts() -> dict:
     today       = timezone.localdate()
 
     from apps.accounts.models import User
+    from apps.accounts.services_account_access import last_enabled_on
     from apps.accounts.services_lifecycle_status import attendance_eligible_q
 
-    # Expected to attend today: account active, joining date arrived, not past an approved last working day. Pre-Joining,
+    # Expected to attend today: account active, not disabled, joining date arrived, not past an approved last working day. Pre-Joining,
     # Unknown (no joining date) and Terminated employees never raise an absence alert.
     employees = (
         User.objects
         .filter(attendance_eligible_q(as_of=today))
         .exclude(employee_id='')
-        .select_related('reporting_manager', 'hr')
+        .select_related('reporting_manager', 'dotted_line_manager', 'hr')
     )
 
     checked     = 0
@@ -231,6 +232,9 @@ def detect_absence_alerts() -> dict:
         checked += 1
         consecutive = _count_consecutive_absent_days(employee, today, threshold)
         if consecutive < threshold:
+            continue
+        enabled_on = last_enabled_on(employee)   # the days an account was disabled have no attendance and are no absence
+        if enabled_on is not None and _count_consecutive_absent_days(employee, today, threshold, enabled_on) < threshold:
             continue
         if _alert_sent_today(employee, today):
             continue

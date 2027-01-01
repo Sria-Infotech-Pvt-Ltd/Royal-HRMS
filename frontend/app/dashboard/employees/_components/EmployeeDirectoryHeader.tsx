@@ -14,6 +14,8 @@ interface Props {
   onOpenAiAssist: () => void;
   /** Opens the Excel export dialog. */
   onExport: () => void;
+  /** Opens the spreadsheet import; for the same people as Hire employee (employees.create). */
+  onBulkImport: () => void;
   onHireEmployee: () => void;
   /** employees.edit: opens the bulk "Assign managers" action. */
   canAssignManagers?: boolean;
@@ -21,7 +23,7 @@ interface Props {
 }
 
 export default function EmployeeDirectoryHeader({
-  totalHeadcount, canCreate, canUseAiAssist, canExport, onResumeDraft, onOpenAiAssist, onExport, onHireEmployee, canAssignManagers, onAssignManagers,
+  totalHeadcount, canCreate, canUseAiAssist, canExport, onResumeDraft, onOpenAiAssist, onExport, onBulkImport, onHireEmployee, canAssignManagers, onAssignManagers,
 }: Props) {
   const t = useT();
   return (
@@ -53,6 +55,14 @@ export default function EmployeeDirectoryHeader({
           {canAssignManagers && onAssignManagers && (
             <button className="btn btn-ghost" style={{ display: "flex", alignItems: "center", gap: 6 }} onClick={onAssignManagers} suppressHydrationWarning>
               <i className="ti ti-users-group" style={{ fontSize: 15 }} /> {t("Assign managers")}
+            </button>
+          )}
+          {canCreate && (
+            <button
+              type="button" className="btn btn-ghost" style={{ display: "flex", alignItems: "center", gap: 6 }}
+              onClick={onBulkImport} title={t("Bulk import employees from a spreadsheet")} suppressHydrationWarning
+            >
+              <i className="ti ti-file-upload" style={{ fontSize: 15 }} /> {t("Bulk Import")}
             </button>
           )}
           {canCreate && (

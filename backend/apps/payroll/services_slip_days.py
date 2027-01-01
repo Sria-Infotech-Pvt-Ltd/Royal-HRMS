@@ -26,6 +26,7 @@ from django.db.models import Q
 from django.utils import timezone
 
 from apps.accounts.services_lifecycle_status import approved_last_working_days, latest_last_working_day
+from apps.accounts.services_time_exclusion import excluded_periods, is_within
 from apps.attendance.models import AttendanceRecord
 from apps.hrms.models import DURATION_FULL, REQ_APPROVED, Holiday, LeaveRequest
 
@@ -116,8 +117,11 @@ def _absence_shares(employee, days: list, settings) -> dict:
     records = dict(AttendanceRecord.objects.filter(employee=employee, date__in=days).values_list('date', 'status'))
     half_unpaid = ONE - Decimal(settings.daily_wages_fraction_for_half_day)
     today = timezone.localdate()
+    left_out = excluded_periods([employee.pk], days[0], days[-1]).get(employee.pk, []) if days else []
     shares = {}
     for day in days:
+        if is_within(left_out, day):
+            continue   # excluded from Time Management: no attendance is expected, so the day is paid
         status = records.get(day)
         if status == AttendanceRecord.STATUS_ABSENT:
             shares[day] = ONE

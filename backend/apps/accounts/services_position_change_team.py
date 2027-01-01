@@ -3,13 +3,14 @@
 Who is in it is decided by raise_access(), the rule behind the Change Position button, so the list and the button always agree."""
 from __future__ import annotations
 
-from django.db.models import F, Q, QuerySet
+from django.db.models import Q, QuerySet
 from django.utils import timezone
 
 from apps.accounts.models import Placement, PositionChangeRequest, User
 from apps.accounts.services_placement import org_unit_names_for
 from apps.accounts.services_position_change_access import raise_access
 from apps.accounts.services_position_change_view_data import open_requests, person_ref
+from apps.accounts.services_position_editors import directly_changeable
 from core.employee_order import employee_id_order
 
 
@@ -21,14 +22,20 @@ def _seats_today(people: list[User]) -> dict:
 
 
 def raisable_people(actor: User, search: str = '') -> QuerySet:
-    """Everybody `actor` may raise a change for. A stored, active reporting manager settles it in the query; only the people without
-    one (their manager comes from the org chart, their reporting approver or the HR Admin exception) are looked at one by one."""
-    others = User.objects.filter(is_active=True).exclude(pk=actor.pk)
-    has_no_stored_manager = Q(reporting_manager__isnull=True) | Q(reporting_manager__is_active=False) | Q(reporting_manager=F('pk'))
-    unmapped = list(others.filter(has_no_stored_manager).select_related('reporting_manager', 'reporting_approver'))
+    """Everybody `actor` may raise a change for. An active reporting manager from the org chart settles it in the query; only the people
+    without one (a dotted-line manager, their reporting approver or the HR Admin exception) are looked at one by one."""
+    others = User.objects.filter(is_active=True, login_disabled=False).exclude(pk=actor.pk)
+    is_direct = directly_changeable(actor)   # an empty condition: everybody
+    if not is_direct:
+        return _matching(others, search)
+    is_settled = Q(reporting_manager__is_active=True, reporting_manager__login_disabled=False, reporting_manager_from_org_chart=True)
+    unmapped = list(others.exclude(is_settled).exclude(is_direct).select_related('reporting_manager', 'dotted_line_manager', 'reporting_approver'))
     seats, page_cache = _seats_today(unmapped), {}
     found = [person.pk for person in unmapped if raise_access(actor, person, placements=seats.get(person.pk, []), page_cache=page_cache).is_allowed]
-    people = others.filter(Q(reporting_manager=actor) | Q(pk__in=found))
+    return _matching(others.filter((is_settled & Q(reporting_manager=actor)) | is_direct | Q(pk__in=found)), search)
+
+
+def _matching(people: QuerySet, search: str) -> QuerySet:
     search = search.strip()
     if search:
         people = people.filter(Q(full_name__icontains=search) | Q(employee_id__icontains=search))

@@ -4,6 +4,7 @@ from rest_framework import serializers
 
 from apps.performance.models import PerformanceReview
 from apps.performance.services_appraisal_dashboard import is_overdue
+from apps.performance.services_appraisal_events import reviewer_of
 from apps.performance.services_appraisal_outcome import pending_decisions
 from core.person_photos import photo_url_of
 
@@ -43,7 +44,7 @@ class AppraisalRowSerializer(serializers.ModelSerializer):
         return getattr(branch, 'branch_name', '') if branch is not None else (obj.employee.branch or '')
 
     def get_manager_name(self, obj) -> str:
-        reviewer = obj.manager or obj.employee.reporting_manager
+        reviewer = reviewer_of(obj)
         return reviewer.full_name if reviewer is not None else ''
 
     def get_is_overdue(self, obj) -> bool:

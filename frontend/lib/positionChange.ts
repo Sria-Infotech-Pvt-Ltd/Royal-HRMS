@@ -80,14 +80,14 @@ export function effectiveDateLimits(form: PositionChangeFormData, today: string)
 }
 
 const EMPTY_VALUES: PositionChangeValues = {
-  new_position: "", new_org_unit: "", new_reporting_manager: "", change_type: "", effective_date: "", reason: "", comments: "", override_reason: "",
+  new_position: "", new_org_unit: "", change_type: "", effective_date: "", reason: "", comments: "", override_reason: "",
 };
 
 /** The form as it opens: the saved draft, or empty fields. */
 export function valuesFromDraft(draft: PositionChangeDetail | null): PositionChangeValues {
   if (!draft) return EMPTY_VALUES;
   return {
-    new_position: draft.new_position_id ?? "", new_org_unit: draft.new_org_unit_id ?? "", new_reporting_manager: draft.new_reporting_manager?.id ?? "",
+    new_position: draft.new_position_id ?? "", new_org_unit: draft.new_org_unit_id ?? "",
     change_type: draft.change_type, effective_date: draft.effective_date ?? "", reason: draft.reason, comments: draft.comments,
     override_reason: draft.override_reason,
   };
@@ -99,7 +99,6 @@ export function draftPayload(employeeCode: string, values: PositionChangeValues)
     employee: employeeCode,
     new_position: values.new_position || null,
     new_org_unit: values.new_org_unit || null,
-    new_reporting_manager: values.new_reporting_manager || null,
     effective_date: values.effective_date || null,
     change_type: values.change_type,
     reason: values.reason.trim(),
@@ -119,15 +118,13 @@ export function missingFields(values: PositionChangeValues, isAdminOverride: boo
   return missing;
 }
 
-/** Applies one edit. A position belongs to one department, so choosing either keeps the other in step; a position that manages a
- *  team has no reporting manager, so a chosen one is cleared. */
+/** Applies one edit. A position belongs to one department, so choosing either keeps the other in step. */
 export function withEdit(values: PositionChangeValues, field: keyof PositionChangeValues, value: string, seats: PositionChangeSeat[]): PositionChangeValues {
   const next = { ...values, [field]: value };
   if (field === "new_org_unit" && value && seats.find(seat => seat.id === values.new_position)?.org_unit_id !== value) next.new_position = "";
   if (field === "new_position") {
     const seat = seats.find(candidate => candidate.id === value);
     if (seat) next.new_org_unit = seat.org_unit_id;
-    if (seat?.can_manage_team) next.new_reporting_manager = "";
   }
   return next;
 }

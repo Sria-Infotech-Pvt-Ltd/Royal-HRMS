@@ -5,7 +5,7 @@ filter operators, the dropdown choices, the sort and the export all follow from 
 document types are added from their configuration, so a new one appears without a code change.
 
 Who may use a field is its `permission`, on top of employees.view; it is enforced for display, filtering, sorting and export:
-  * none                      basic, job and status fields, the official email and the mobile number;
+  * none                      basic, job and status fields, the Login ID, the work email and the mobile number;
   * onboarding.edit           personal, contact, education, documents: the permission that opens another person's records;
   * employees.view_sensitive  government and bank numbers, passport, disability (as EmployeeRevealSensitiveView does);
   * payroll.view              pay.
@@ -20,7 +20,7 @@ from typing import Any
 from django.db.models import CharField, DateField, DecimalField, Q
 
 from apps.accounts import services_directory_expressions as computed
-from apps.accounts.models import User
+from apps.accounts.models import ContactMethod, User
 from apps.accounts.services_directory_base import (
     BANK, BASIC, CATEGORIES, CONTACT, DEFAULT_KEYS, EDUCATION, EXPERIENCE, JOB, PAYROLL, PERSONAL, RECORDS, SALARY, SENSITIVE, STATUS,
     STATUTORY, DirectoryField, fields_of,
@@ -66,6 +66,14 @@ def _salary(column: str, output_field=None, kind: str = TEXT) -> Source:
 
 def _money() -> DecimalField:
     return DecimalField(max_digits=16, decimal_places=2)
+
+
+def _work_email() -> Source:
+    work = ContactMethod.TYPE_WORK_EMAIL
+    return Source(
+        lambda row: next((method.value for method in row.user.contact_methods.all() if method.type == work), ''),
+        ('contact_methods__value',), where=Q(contact_methods__type=work), prefetch=('contact_methods',),
+    )
 
 
 def _monthly_ctc(row: DirectoryRow):
@@ -115,7 +123,8 @@ def _basic_and_job() -> list[DirectoryField]:
         ('reporting_manager', 'Reporting Manager', _manager('name', computed.reporting_manager)),
         ('reporting_manager_id', 'Reporting Manager ID', _manager('id', computed.reporting_manager_id)),
         ('hr_partner', 'HR Partner', from_person('hr', 'hr')),
-        ('dotted_line_manager', 'Dotted-line Manager', from_person('dotted_line_manager', 'dotted_line_manager')),
+        ('dotted_line_manager', 'Dotted-line Manager', _computed(
+            lambda row: (row.data.get('dotted_line_manager') or {}).get('name'), computed.dotted_line_manager)),
         ('attendance_scheme', 'Attendance Scheme', from_user_choice('attendance_scheme')),
         ('leave_plan', 'Leave Plan', Source(
             lambda row: computed.leave_plan_of(row.user), expression=computed.leave_plan, kind=CHOICE, has_dynamic_choices=True)),
@@ -169,7 +178,11 @@ def _contact_and_personal() -> list[DirectoryField]:
             prefetch='epf_nominees__family_member')),
     ]
     return (
-        fields_of(CONTACT, None, [('work_email', 'Official Email', from_user('email')), ('phone', 'Mobile Number', from_user('phone'))])
+        # The key of the Login ID stays `work_email`: people's saved views and exports hold it. The Work Email has a key of its own.
+        fields_of(CONTACT, None, [
+            ('work_email', 'Login ID', from_user('email')), ('work_email_address', 'Work Email', _work_email()),
+            ('phone', 'Mobile Number', from_user('phone')),
+        ])
         + fields_of(CONTACT, RECORDS, contact) + fields_of(PERSONAL, RECORDS, personal)
     )
 

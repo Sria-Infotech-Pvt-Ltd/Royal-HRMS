@@ -9,26 +9,13 @@ import type { DirectoryLayoutState } from "@/hooks/useDirectoryLayout";
 import type { DirectoryViewsState } from "@/hooks/useDirectoryViews";
 import type { useEmployees } from "@/hooks/useEmployees";
 import { useT } from "@/hooks/useI18n";
-import type { EmployeeStatusFilter } from "../_data";
+import { STATUS_FILTERS } from "@/lib/employeeDirectoryToolbar";
 import ColumnChooserModal from "./ColumnChooserModal";
 import DirectoryFilterChips from "./DirectoryFilterChips";
 import DirectoryFilterModal from "./DirectoryFilterModal";
 import EmployeeTable from "./EmployeeTable";
 import EmployeeToolbar from "./EmployeeToolbar";
 import SavedViewsMenu from "./SavedViewsMenu";
-
-const STATUS_FILTERS: { value: "all" | EmployeeStatusFilter; label: string }[] = [
-  { value: "all",            label: "All Statuses"   },
-  { value: "active",         label: "Active"         },
-  { value: "onboarding",     label: "Onboarding"     },
-  { value: "onboarding_submitted", label: "Onboarding submitted or completed" },
-  { value: "probation",      label: "Probation"      },
-  { value: "notice_period",  label: "Notice Period"  },
-  { value: "inactive",       label: "Exited"         },
-  { value: "stage:pre_joining", label: "Pre-Joining" },
-  { value: "stage:unknown",     label: "Joining date missing" },
-  { value: "stage:terminated",  label: "Terminated" },
-];
 
 const PAGE_SIZE = 20;
 
@@ -39,14 +26,12 @@ interface Props {
   list: ReturnType<typeof useEmployees>;
   layout: DirectoryLayoutState;
   views: DirectoryViewsState;
-  canImport: boolean;
   canEdit: boolean;
   canEditOnboarding: boolean;
-  onBulkImport: () => void;
   onOpen: (id: string) => void;
 }
 
-export default function EmployeeDirectoryPanel({ list, layout, views, canImport, canEdit, canEditOnboarding, onBulkImport, onOpen }: Props) {
+export default function EmployeeDirectoryPanel({ list, layout, views, canEdit, canEditOnboarding, onOpen }: Props) {
   const t = useT();
   const [dialog, setDialog] = useState<OpenDialog>(null);
 
@@ -63,7 +48,7 @@ export default function EmployeeDirectoryPanel({ list, layout, views, canImport,
           <span className="cnt">
             {list.search.trim()
               ? t("{count} matches for \"{query}\"", { count: list.totalCount, query: list.search.trim() })
-              : t("{count} of {total}", { count: list.totalCount, total: list.total })}
+              : t("{count} of {total}", { count: list.totalCount, total: list.directoryTotal })}
           </span>
         </h2>
         <div className="dir-controls">
@@ -86,7 +71,6 @@ export default function EmployeeDirectoryPanel({ list, layout, views, canImport,
         accountAccess={list.accountAccess} onAccountAccessChange={list.setAccountAccess}
         status={list.status} statusFilters={STATUS_FILTERS} onStatusChange={list.setStatus}
         hasActiveFilters={list.hasActiveFilters} onClearFilters={clearAll}
-        canImport={canImport} onBulkImport={onBulkImport}
       />
       <DirectoryFilterChips
         filters={layout.filters} fields={layout.fields} onEdit={index => setDialog({ kind: "filter", index })}

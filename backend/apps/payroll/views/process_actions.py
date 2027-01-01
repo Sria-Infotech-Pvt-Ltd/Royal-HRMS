@@ -34,6 +34,7 @@ from apps.payroll.serializers import (
 )
 from apps.payroll.services_income_tax import estimate_monthly_tds
 from apps.payroll.services_committee import on_payroll_calculated
+from apps.payroll.engine.legacy import account_disabled_employees_qs
 from apps.payroll.services_payroll_readiness import split_by_ctc
 from apps.accounts.models import AuditLog, User
 from apps.branch.models import Branch
@@ -143,11 +144,19 @@ class ProcessPayrollView(APIView):
         )
 
 
+def _listed_employees(people) -> list[dict]:
+    """The columns the Run Payroll employee list shows, in employee ID order."""
+    return list(
+        people.order_by(*employee_id_order()).values('id', 'employee_id', 'full_name', 'department', 'designation', 'branch')
+    )
+
+
 class CycleEligibleEmployeesView(APIView):
     """GET /payroll/cycles/<pk>/eligible-employees/ — who the Run Payroll employee list offers for this cycle. Starts
     from the same _eligible_employees_qs() processing uses; `results` holds only those with a CTC in force by the cycle
     end (nobody else can be paid). The rest are split by why they are left out: `salary_starts_later` (no salary for this
-    month yet, nothing to do) and `without_ctc` (no salary at all, HR must set one). Read-only."""
+    month yet, nothing to do), `without_ctc` (no salary at all, HR must set one) and `account_disabled` (an administrator disabled
+    the account; enabling it includes them again). Read-only."""
 
     permission_classes = [IsAuthenticated]
 
@@ -162,15 +171,12 @@ class CycleEligibleEmployeesView(APIView):
             if branch_obj is None or cycle.branch_id != branch_obj.pk:
                 return error('You can only view payroll for your own Company Code.', http_status=403)
 
-        employees = list(
-            _eligible_employees_qs(cycle)
-            .order_by(*employee_id_order())
-            .values('id', 'employee_id', 'full_name', 'department', 'designation', 'branch')
-        )
+        employees = _listed_employees(_eligible_employees_qs(cycle))
         split = split_by_ctc(employees, cycle.cycle_end)
         return success('Eligible employees retrieved.', {
             'results': split.with_ctc, 'count': len(split.with_ctc),
             'salary_starts_later': split.starts_later, 'without_ctc': split.without_ctc,
+            'account_disabled': _listed_employees(account_disabled_employees_qs(cycle)),
         })
 
 

@@ -79,7 +79,7 @@ export default function GlobalSearch({ navItems, canSearchEmployees }: Props) {
 
   const trimmed = query.trim();
   const matchingPages = trimmed
-    ? navItems.filter(item => item.label.toLowerCase().includes(trimmed.toLowerCase())).slice(0, 5)
+    ? navItems.filter(item => `${item.label} ${item.searchWord ?? ""}`.toLowerCase().includes(trimmed.toLowerCase())).slice(0, 5)
     : [];
   const showResults = open && trimmed.length > 0;
   const hasResults = employees.length > 0 || matchingPages.length > 0;

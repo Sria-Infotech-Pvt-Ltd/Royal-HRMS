@@ -26,7 +26,13 @@ UPDATED_FIELD_LABELS = {
     'date_of_birth': 'date of birth',
     'employee_type': 'employment type',
     'work_location': 'work location',
+    'branch': 'Company Code',
     'work_mode': 'work mode',
+    'hr': 'HR approver',
+    'dotted_line_manager': 'dotted-line manager',
+    'probation_period_months': 'probation period',
+    'notice_period_days': 'notice period',
+    'weekly_off_policy': 'weekly off',
 }
 
 POSITION_CHANGE_EVENTS = {
@@ -37,9 +43,29 @@ POSITION_CHANGE_EVENTS = {
     'position_change_applied': 'put a position change into effect',
     'position_change_not_applied': 'could not put a position change into effect',
     'position_change_admin_override': 'raised a position change as an administrator',
+    'position_change_direct': 'changed a position directly, without an approval',
     'position_change_settings_updated': 'updated the position change settings',
     'position_change_approver_added': 'named a position change approver',
     'position_change_approver_removed': 'removed a position change approver',
+}
+
+EMPLOYMENT_CHANGE_EVENTS = {
+    'time_exclusion_started': 'excluded from Time Management',
+    'time_exclusion_ended': 'included again in Time Management',
+    'employment_change_applied': 'changed',
+    'employment_change_scheduled': 'scheduled a change of',
+    'employment_change_cancelled': 'cancelled the scheduled change of',
+    'employment_change_not_applied': 'could not put into effect the scheduled change of',
+}
+
+DOCUMENT_READING_EVENTS = {
+    'document_read': 'read',
+    'document_reading_applied': 'filled in details from',
+    'document_value_corrected': 'corrected a detail read from',
+}
+CONSENT_EVENTS = {
+    'document_consent_given': 'recorded consent to read documents',
+    'document_consent_withdrawn': 'recorded that consent to read documents was withdrawn',
 }
 
 # Keys of AuditLog.changes for employee_updated that describe the employee or the edit, not a changed field.
@@ -64,11 +90,21 @@ def describe_audit_event(actor_name: str, action: str, changes: dict | None) -> 
     if action == 'employee_updated':
         # `full_name` is also stored as the employee's display name; it only counts as an edit when it is a from/to pair.
         keys = [key for key, value in changes.items() if key not in _CONTEXT_KEYS and isinstance(value, dict)]
-        labels = [UPDATED_FIELD_LABELS.get(key, _humanise(key)) for key in keys]
+        keys += [key for key in changes.get('profile_fields') or [] if key not in keys]
+        labels = [UPDATED_FIELD_LABELS.get(key, REVEALED_FIELD_LABELS.get(key, _humanise(key))) for key in keys]
         return f'{actor_name} updated {", ".join(labels)}' if labels else f'{actor_name} updated the record'
     if action in ('document_uploaded', 'document_replaced'):
         verb = 'replaced' if action == 'document_replaced' else 'uploaded'
         return f'{actor_name} {verb} {_humanise(changes.get("document_type", "a document"))}'
+    if action in DOCUMENT_READING_EVENTS:
+        return f'{actor_name} {DOCUMENT_READING_EVENTS[action]} {_humanise(changes.get("document_type", "a document"))}'
+    if action == 'employee_name_corrected':
+        return f'{actor_name} corrected the name'
+    if action in EMPLOYMENT_CHANGE_EVENTS:
+        labels = [UPDATED_FIELD_LABELS[key] for key, value in changes.items() if key in UPDATED_FIELD_LABELS and isinstance(value, dict)]
+        return f'{actor_name} {EMPLOYMENT_CHANGE_EVENTS[action]} {", ".join(labels) or "the employment"}'
+    if action in CONSENT_EVENTS:
+        return f'{actor_name} {CONSENT_EVENTS[action]}'
     if action in POSITION_CHANGE_EVENTS:
         number = changes.get('request_number')
         return f'{actor_name} {POSITION_CHANGE_EVENTS[action]}' + (f' ({number})' if number else '')

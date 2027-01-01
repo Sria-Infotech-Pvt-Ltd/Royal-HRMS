@@ -6,14 +6,13 @@ from datetime import date
 from django.utils import timezone
 
 from apps.accounts.models import OrgUnit, PositionChangeRequest, User
-from apps.accounts.services_approver_assignment import KIND_REPORTING_MANAGER, approver_refusal
+from apps.accounts.services_manager_line import managers_above_position
 from apps.accounts.services_placement import org_unit_name_for, seat_title
 from apps.accounts.services_position_change_access import (
-    RaiseAccess, decide_refusal, raise_access, responsible_manager, workflow_settings,
+    RaiseAccess, cancel_scheduled_refusal, decide_refusal, raise_access, responsible_manager, workflow_settings,
 )
 from apps.accounts.services_position_change_history import person_name
 from apps.accounts.services_position_change_rules import MAX_DAYS_AHEAD, held_placement, vacant_positions
-from core.access import team_managers
 
 STATUS = PositionChangeRequest
 
@@ -44,6 +43,13 @@ def request_row(change: PositionChangeRequest) -> dict:
     }
 
 
+def _new_reporting_manager(change: PositionChangeRequest) -> User | None:
+    """Who the organisation chart puts above the new position, while the change is still open. Afterwards the employee's record says it."""
+    if change.new_position_id is None or change.applied_at or change.status in (STATUS.STATUS_REJECTED, STATUS.STATUS_CANCELLED):
+        return None
+    return next((person for person in managers_above_position(change.new_position) if person.pk != change.employee_id), None)
+
+
 def _document_row(document) -> dict:
     return {'id': str(document.pk), 'file_name': document.file_name, 'file_size': document.file_size}
 
@@ -55,7 +61,9 @@ def request_detail(change: PositionChangeRequest, viewer: User) -> dict:
     return {
         **request_row(change),
         'current_reporting_manager': person_ref(responsible_manager(change.employee)),
-        'new_reporting_manager': person_ref(change.new_reporting_manager),
+        'new_reporting_manager': person_ref(_new_reporting_manager(change)),
+        # Named in a request from before the organisation chart decided the reporting manager.
+        'new_dotted_line_manager': person_ref(change.new_reporting_manager),
         'new_position_id': str(change.new_position_id) if change.new_position_id else None,
         'new_org_unit_id': str(change.new_position.org_unit_id) if change.new_position_id else None,
         'reason': change.reason,
@@ -70,7 +78,7 @@ def request_detail(change: PositionChangeRequest, viewer: User) -> dict:
         'apply_error': change.apply_error,
         'can_edit': is_raiser and change.status == STATUS.STATUS_DRAFT,
         'can_decide': is_pending and may_decide,
-        'can_cancel': (is_pending and is_raiser) or (change.is_scheduled and may_decide),
+        'can_cancel': (is_pending and is_raiser) or (change.is_scheduled and cancel_scheduled_refusal(viewer, change) is None),
     }
 
 
@@ -90,9 +98,12 @@ def open_requests(employee_ids) -> dict:
 
 
 def change_state(viewer: User, employee: User) -> dict:
-    """What the employee record shows about position changes: may the viewer raise one, and is one already on its way."""
+    """What the employee record shows about position changes: may the viewer raise one (or change it directly), and is one on its way."""
     access: RaiseAccess = raise_access(viewer, employee)
-    return {'can_raise': access.is_allowed, 'is_admin_override': access.is_admin_override, 'open_request': open_requests([employee.pk]).get(employee.pk) if access.is_allowed else None}
+    return {
+        'can_raise': access.is_allowed, 'is_admin_override': access.is_admin_override, 'is_direct': access.is_direct,
+        'open_request': open_requests([employee.pk]).get(employee.pk) if access.is_allowed else None,
+    }
 
 
 def form_data(viewer: User, employee: User) -> dict:
@@ -115,18 +126,13 @@ def form_data(viewer: User, employee: User) -> dict:
 
 
 def form_options(employee: User, as_of: date) -> dict:
-    """The dropdowns: positions vacant on `as_of`, the departments they are in, and people who can be the new manager."""
+    """The dropdowns: positions vacant on `as_of` and the departments they are in."""
     seats = vacant_positions(employee, as_of)
     unit_ids = {seat.org_unit_id for seat in seats}
-    managers = User.objects.filter(team_managers(), is_active=True).exclude(pk=employee.pk).select_related('reporting_manager').order_by('full_name')
     return {
         'positions': [{
             'id': str(seat.pk), 'title': seat_title(seat), 'seat_name': seat.title, 'grade': seat.grade, 'org_unit_id': str(seat.org_unit_id),
             'org_unit_name': seat.org_unit.name, 'can_manage_team': seat.can_manage_team,
         } for seat in seats],
         'org_units': [{'id': str(unit.pk), 'name': unit.name} for unit in OrgUnit.objects.filter(pk__in=unit_ids).order_by('name')],
-        'managers': [
-            person_ref(user) for user in managers
-            if approver_refusal(user, employee, KIND_REPORTING_MANAGER, will_manage_team=False) is None
-        ],
     }

@@ -81,16 +81,12 @@ class InputValidationFixTests(TestCase):
         self.assertEqual(profile.father_name, '')
 
     # --- reporting manager -----------------------------------------------------------------------------------------------
-    def test_an_empty_request_does_not_clear_the_reporting_manager(self):
-        response = self.admin_client.patch('/api/employees/IVE002/reporting-manager/', {}, format='json')
-        self.assertEqual(response.status_code, 400)
-        self.assertIn('reporting_manager_id', self.message(response))
-        self.assertEqual(User.objects.get(pk=self.employee.pk).reporting_manager_id, self.manager.pk)
-
-    def test_sending_null_still_clears_it_on_purpose(self):
-        response = self.admin_client.patch('/api/employees/IVE002/reporting-manager/', {'reporting_manager_id': None}, format='json')
-        self.assertEqual(response.status_code, 200, response.content)
-        self.assertIsNone(User.objects.get(pk=self.employee.pk).reporting_manager_id)
+    def test_an_empty_request_follows_the_chart_and_keeps_a_manager_picked_by_hand_as_the_dotted_line_manager(self):
+        for body in ({}, {'reporting_manager_id': None}):
+            response = self.admin_client.patch('/api/employees/IVE002/reporting-manager/', body, format='json')
+            self.assertEqual(response.status_code, 200, response.content)
+            employee = User.objects.get(pk=self.employee.pk)
+            self.assertEqual((employee.reporting_manager_id, employee.dotted_line_manager_id), (None, self.manager.pk))
 
     # --- workflow ids that do not exist ----------------------------------------------------------------------------------
     def test_acting_on_or_withdrawing_something_that_does_not_exist_is_a_404(self):

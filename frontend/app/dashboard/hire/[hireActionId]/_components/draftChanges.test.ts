@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { changedDraftFields } from "./draftChanges"
+import { changedDraftFields, hiddenNumbers, knownAfterSave } from "./draftChanges"
 
 describe("changedDraftFields", () => {
   it("sends only what differs from the server's draft", () => {
@@ -23,5 +23,21 @@ describe("changedDraftFields", () => {
   it("compares lists by content", () => {
     expect(changedDraftFields({ family_entries: [{ id: "1", name: "A" }] }, { family_entries: [{ id: "1", name: "A" }] })).toEqual({})
     expect(changedDraftFields({ family_entries: [{ id: "1", name: "B" }] }, { family_entries: [{ id: "1", name: "A" }] })).toEqual({ family_entries: [{ id: "1", name: "B" }] })
+  })
+})
+
+describe("identity and account numbers, which the server only sends back hidden", () => {
+  const answer = { first_name: "Asha", pan_number: "••••234F", uan_number: "" }
+
+  it("does not send a number again only because the server answered with its hidden form", () => {
+    const known = knownAfterSave(answer, { pan_number: "ABCDE1234F" })
+    expect(changedDraftFields({ first_name: "Asha", pan_number: "ABCDE1234F" }, known)).toEqual({})
+    expect(changedDraftFields({ pan_number: "PQRST6789K" }, known)).toEqual({ pan_number: "PQRST6789K" })
+  })
+  it("never sends the hidden form itself", () => {
+    expect(changedDraftFields({ pan_number: "••••234F" }, knownAfterSave(answer, {}))).toEqual({})
+  })
+  it("lists the hidden forms that are on file", () => {
+    expect(hiddenNumbers(answer)).toEqual({ pan_number: "••••234F" })
   })
 })

@@ -248,7 +248,7 @@ class PolicyAffectedEmployeesView(APIView):
         as_of_raw = request.query_params.get('as_of')
         as_of = datetime.date.fromisoformat(as_of_raw) if as_of_raw else datetime.date.today()
 
-        employees = list(User.objects.filter(is_active=True))
+        employees = list(User.objects.filter(is_active=True, login_disabled=False))
         results = policies.resolve_many(policy.type.code, employees, as_of)
         affected_ids = [emp_id for emp_id, params in results.items() if params == policy.parameters]
         affected = [e for e in employees if e.pk in affected_ids]

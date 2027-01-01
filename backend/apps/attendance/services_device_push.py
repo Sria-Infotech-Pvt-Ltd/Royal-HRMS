@@ -66,10 +66,11 @@ def push_punches(device, rows: list[dict]) -> list[DevicePushResult]:
     """`rows`: [{'device_punch_id', 'employee_code', 'punch_type', 'device_time'}, ...].
     Returns one DevicePushResult per row, in order.
 
-    A punch is accepted only for an ACTIVE employee of the device's own branch whose Employment Stage allows punching (not
+    A punch is accepted only for an ACTIVE employee (account not disabled) of the device's own branch whose Employment Stage allows punching (not
     Pre-Joining, no joining date, or past an approved last working day: the same rule as a web punch)."""
     from apps.accounts.models import User
-    from apps.accounts.services_lifecycle_status import ACTION_PUNCH, STAGE_PRE_JOINING, STAGE_TERMINATED, blocked_stage
+    from apps.accounts.services_employee_id_history import employee_for_old_id
+    from apps.accounts.services_lifecycle_status import ACTION_PUNCH, STAGE_PRE_JOINING, STAGE_TERMINATED, TIME_EXCLUDED, blocked_stage
     from apps.attendance.models import AttendancePunch
 
     results = []
@@ -79,7 +80,8 @@ def push_punches(device, rows: list[dict]) -> list[DevicePushResult]:
             results.append(DevicePushResult(device_punch_id, 'duplicate', 'Already pushed by this device.'))
             continue
 
-        employee = User.objects.filter(employee_id=row['employee_code']).select_related('branch_fk').first()
+        # A device enrolled before the employee was confirmed still sends their old ID.
+        employee = User.objects.filter(employee_id=row['employee_code']).select_related('branch_fk').first() or employee_for_old_id(row['employee_code'])
         received_at = timezone.now()
         device_time = row['device_time']
         skew_seconds = int((received_at - device_time).total_seconds())
@@ -91,12 +93,12 @@ def push_punches(device, rows: list[dict]) -> list[DevicePushResult]:
             reason = 'device_has_no_branch' if device.branch is None else 'wrong_branch'
             results.append(_reject(device, row, device_time, skew_seconds, internal=reason, told=REJECT_UNKNOWN_EMPLOYEE))
             continue
-        if not employee.is_active:
+        if not employee.is_available:
             results.append(_reject(device, row, device_time, skew_seconds, internal='inactive_employee', told=REJECT_NOT_ELIGIBLE))
             continue
         stage = blocked_stage(employee, ACTION_PUNCH)
         if stage is not None:
-            internal = {STAGE_PRE_JOINING: 'pre_joining', STAGE_TERMINATED: 'terminated'}.get(stage, 'no_joining_date')
+            internal = {STAGE_PRE_JOINING: 'pre_joining', STAGE_TERMINATED: 'terminated', TIME_EXCLUDED: 'time_excluded'}.get(stage, 'no_joining_date')
             results.append(_reject(device, row, device_time, skew_seconds, internal=internal, told=REJECT_NOT_ELIGIBLE))
             continue
 

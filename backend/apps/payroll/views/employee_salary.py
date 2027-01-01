@@ -1,5 +1,5 @@
 from core.employee_order import employee_id_order
-from core.access import can_manage_team
+from core.access import can_manage_team, in_charge_reports
 import logging
 import uuid as _uuid_mod
 from datetime import date
@@ -30,12 +30,15 @@ User = get_user_model()
 
 
 def _resolve_employee(identifier):
-    """Accept a UUID string or an employee_id display code; return the User or None."""
+    """Accept a UUID string or an employee_id display code; return the User or None. An ID the person held until they were confirmed
+    still finds them: a record that was open at that moment keeps asking with it."""
+    from apps.accounts.services_employee_id_history import current_id_for
+
     try:
         _uuid_mod.UUID(str(identifier))
         return User.objects.filter(pk=identifier, is_active=True).first()
     except (ValueError, AttributeError):
-        return User.objects.filter(employee_id=identifier, is_active=True).first()
+        return User.objects.filter(employee_id=current_id_for(str(identifier)), is_active=True).first()
 
 logger = logging.getLogger(__name__)
 
@@ -115,7 +118,7 @@ class EmployeeSalaryConfigListView(APIView):
         #   - Everyone else without settings.edit is branch-scoped.
         if not _is_admin(request.user):
             if can_manage_team(request.user):
-                configs = configs.filter(employee__reporting_manager=request.user)
+                configs = configs.filter(in_charge_reports(request.user, 'employee__'))
             elif request.user.branch:
                 configs = configs.filter(employee__branch=request.user.branch)
             else:

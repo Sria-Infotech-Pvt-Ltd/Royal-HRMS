@@ -12,6 +12,7 @@ from apps.accounts import services_position_change_notices as notices
 from apps.accounts.audit_descriptions import person_change
 from apps.accounts.models import AuditLog, PositionChangeRequest, PromotionRecord, User
 from apps.accounts.services_access_guards import assignment_refusal
+from apps.accounts.services_manager_line import set_dotted_line_manager
 from apps.accounts.services_placement import assign_position
 from apps.accounts.services_position_change_history import record_history
 from apps.accounts.services_position_change_rules import change_errors
@@ -30,8 +31,8 @@ def apply_change(change: PositionChangeRequest, actor: User | None, ip_address: 
     )
     employee.refresh_from_db()
     if change.new_reporting_manager_id:
-        employee.reporting_manager, employee.reporting_manager_from_org_chart = change.new_reporting_manager, False
-        employee.save(update_fields=['reporting_manager', 'reporting_manager_from_org_chart', 'updated_at'])
+        # A request from before the organisation chart decided the reporting manager: the person named runs the daily work.
+        employee.save(update_fields=[*set_dotted_line_manager(employee, change.new_reporting_manager), 'updated_at'])
     change.applied_at, change.apply_error = timezone.now(), ''
     change.save(update_fields=['applied_at', 'apply_error', 'updated_at'])
     if change.change_type == PositionChangeRequest.TYPE_PROMOTION:
@@ -107,11 +108,12 @@ def _apply_scheduled(change_id, today: date) -> str:
 
 
 def apply_due_changes(today: date | None = None) -> dict[str, int]:
-    """Applies every approved change whose effective date has come. Safe to run as often as wanted."""
+    """Applies every approved change whose effective date has come. Safe to run as often as wanted. The change of somebody whose account
+    is disabled waits until it is enabled again."""
     today = today or timezone.localdate()
     counts = {'applied': 0, 'failed': 0, 'skipped': 0}
     due = PositionChangeRequest.objects.filter(
-        status=PositionChangeRequest.STATUS_APPROVED, applied_at__isnull=True, effective_date__lte=today,
+        status=PositionChangeRequest.STATUS_APPROVED, applied_at__isnull=True, effective_date__lte=today, employee__login_disabled=False,
     ).order_by('effective_date', 'decided_at').values_list('pk', flat=True)
     for change_id in list(due):
         try:

@@ -67,7 +67,7 @@ def _recipients(ids) -> list[User]:
     if len(unique) > MAX_RECIPIENTS:
         raise DeliveryRefused(f'You can send a report to at most {MAX_RECIPIENTS} people at a time.')
     try:
-        found = list(User.objects.filter(pk__in=unique, is_active=True).exclude(employee_id='').exclude(email=''))
+        found = list(User.objects.filter(pk__in=unique, is_active=True, login_disabled=False).exclude(employee_id='').exclude(email=''))
     except Exception:                                                  # malformed ids
         raise DeliveryRefused('One of the recipients is not valid.')
     if len(found) != len(unique):

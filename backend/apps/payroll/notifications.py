@@ -26,7 +26,7 @@ def _company_name() -> str:
 
 def _notify(user, title: str, message: str, ref_id: str = '', is_for_approver: bool = True,
             notification_type: str = 'payroll_approval') -> None:
-    if not user:
+    if not user or user.login_disabled:
         return
     try:
         from apps.notifications.models import Notification
@@ -47,7 +47,7 @@ def _notify(user, title: str, message: str, ref_id: str = '', is_for_approver: b
 
 
 def _send_email(user, template_name: str, context: dict) -> None:
-    if not user or not getattr(user, 'email', ''):
+    if not user or user.login_disabled or not getattr(user, 'email', ''):
         return
 
     def _send():
@@ -114,7 +114,7 @@ def notify_l2_approval_required(cycle) -> None:
     can_sign = users_with_permission('payroll.edit')
     if cycle.branch:
         can_sign |= users_with_permission(SIGNOFF_PERMISSION)
-    hr_qs = User.objects.filter(can_sign, is_active=True).distinct()
+    hr_qs = User.objects.filter(can_sign, is_active=True, login_disabled=False).distinct()
     if cycle.branch:
         hr_qs = hr_qs.filter(branch=cycle.branch.branch_name)
 
@@ -146,7 +146,8 @@ def notify_committee_review_required(cycle) -> None:
 
     User = get_user_model()
     preparers = [user_id for user_id in (cycle.created_by_id, cycle.processed_by_id) if user_id]
-    members = User.objects.filter(users_with_permission(COMMITTEE_PERMISSION), is_active=True).exclude(pk__in=preparers).distinct()
+    members = User.objects.filter(users_with_permission(COMMITTEE_PERMISSION), is_active=True, login_disabled=False)
+    members = members.exclude(pk__in=preparers).distinct()
     month_label = cycle.cycle_start.strftime('%B %Y')
     for member in members:
         if not in_branch_scope(member, cycle):
@@ -177,7 +178,7 @@ def notify_committee_decision(cycle, member, *, is_approved: bool, is_complete: 
 
     preparer_ids = {user_id for user_id in (cycle.created_by_id, cycle.processed_by_id) if user_id}
     from django.contrib.auth import get_user_model
-    for preparer in get_user_model().objects.filter(pk__in=preparer_ids, is_active=True):
+    for preparer in get_user_model().objects.filter(pk__in=preparer_ids, is_active=True, login_disabled=False):
         _notify(preparer, title, message, f'{DECISION_REFERENCE_PREFIX}{cycle.id}', is_for_approver=False)
 
 

@@ -1,7 +1,8 @@
 """
 The position change workflow: draft -> submitted (Pending HR Approval) -> approved / rejected / cancelled.
 
-An approved change is the ONLY way a held position changes (services_position_guard.py). Every step runs in one transaction with the
+An approved change is the ONLY way a held position changes (services_position_guard.py). A superuser's request is approved by its own
+submission (a direct change). Every step runs in one transaction with the
 request and the employee locked, so two approvals of the same request, or an approval racing a cancellation, cannot both succeed.
 Who may do each step is decided in services_position_change_access.py; what makes a change valid, in services_position_change_rules.py.
 """
@@ -18,7 +19,7 @@ from apps.accounts import services_position_change_notices as notices
 from apps.accounts.models import AuditLog, Position, PositionChangeRequest, User
 from apps.accounts.services_access_guards import assignment_refusal
 from apps.accounts.services_placement import seat_title
-from apps.accounts.services_position_change_access import decide_refusal, raise_access, workflow_settings
+from apps.accounts.services_position_change_access import RaiseAccess, cancel_scheduled_refusal, decide_refusal, raise_access, workflow_settings
 from apps.accounts.services_position_change_apply import apply_change
 from apps.accounts.services_position_change_errors import PositionChangeError
 from apps.accounts.services_position_change_files import delete_stored_files
@@ -33,7 +34,7 @@ logger = logging.getLogger(__name__)
 
 NUMBER_SERIES = 'POSITION_CHANGE_REQUEST'
 DRAFT_FIELDS = (
-    'new_position', 'new_department', 'new_reporting_manager', 'change_type', 'effective_date', 'reason', 'comments', 'override_reason',
+    'new_position', 'new_department', 'change_type', 'effective_date', 'reason', 'comments', 'override_reason',
 )
 CLOSED_MESSAGES = {
     PositionChangeRequest.STATUS_DRAFT: 'This request has not been submitted yet.',
@@ -41,6 +42,9 @@ CLOSED_MESSAGES = {
     PositionChangeRequest.STATUS_REJECTED: 'This request was already rejected.',
     PositionChangeRequest.STATUS_CANCELLED: 'This request was cancelled.',
 }
+DIRECT_CHANGE_NOTE = 'Changed directly by a system administrator, without an approval.'
+GRANTED_CHANGE_NOTE = 'Changed directly, without an approval: an administrator allowed this person to change positions.'
+DATE_CLASH_MESSAGE = 'The position could not be changed because its dates clash with another record. Nothing was saved.'
 
 
 def _locked(change_id) -> PositionChangeRequest:
@@ -65,7 +69,7 @@ def _audit(actor: User | None, change: PositionChangeRequest, action: str, ip_ad
 
 # ── Drafting ───────────────────────────────────────────────────────────────────
 
-def _require_raiser(actor: User, change: PositionChangeRequest) -> None:
+def _require_raiser(actor: User, change: PositionChangeRequest) -> RaiseAccess:
     """Checked at every step, not only when the draft is made: the reporting line may have changed since."""
     if change.requested_by_id != actor.pk:
         raise PositionChangeError('Request not found.', http_status=404)
@@ -73,6 +77,7 @@ def _require_raiser(actor: User, change: PositionChangeRequest) -> None:
     if not access.is_allowed:
         raise PositionChangeError(access.refusal, http_status=403)
     change.is_admin_override = access.is_admin_override
+    return access
 
 
 def save_draft(actor: User, employee: User, data: dict) -> PositionChangeRequest:
@@ -149,7 +154,7 @@ def submit(actor: User, change_id, ip_address: str | None = None) -> PositionCha
     try:
         with transaction.atomic():
             change = _locked(change_id)
-            _require_raiser(actor, change)
+            access = _require_raiser(actor, change)
             _require_status(change, PositionChangeRequest.STATUS_DRAFT, 'This request was already submitted.')
             blocking = open_request_error(change)
             if blocking:
@@ -170,10 +175,25 @@ def submit(actor: User, change_id, ip_address: str | None = None) -> PositionCha
             _audit(actor, change, 'position_change_submitted', ip_address)
             if change.is_admin_override:
                 _audit(actor, change, 'position_change_admin_override', ip_address, override_reason=change.override_reason)
-            transaction.on_commit(lambda: notices.tell_approvers(change.pk))
+            if access.is_direct:
+                _apply_directly(change, actor, ip_address, today)
+            else:
+                transaction.on_commit(lambda: notices.tell_approvers(change.pk))
     except IntegrityError as exc:  # pcr_one_pending_per_employee: somebody else submitted for this employee at the same moment
         raise PositionChangeError('A position change for this employee is already waiting for HR approval.', http_status=409) from exc
     return change
+
+
+def _apply_directly(change: PositionChangeRequest, actor: User, ip_address: str | None, today: date) -> None:
+    """A direct change needs nobody else. Runs inside the submission's transaction: if it cannot take effect, nothing is saved."""
+    Position.objects.select_for_update().filter(pk=change.new_position_id).first()
+    _require_still_valid(change, actor, today)
+    try:
+        note = DIRECT_CHANGE_NOTE if actor.is_superuser else GRANTED_CHANGE_NOTE
+        _grant(change, actor, note, ip_address, today, action='position_change_direct', reason=change.reason)
+    except (ValidationError, IntegrityError) as exc:
+        logger.warning('Direct position change %s could not be applied: %s', change.pk, type(exc).__name__)
+        raise PositionChangeError(DATE_CLASH_MESSAGE, http_status=409) from exc
 
 
 # ── Deciding ───────────────────────────────────────────────────────────────────
@@ -210,6 +230,16 @@ def _close(change: PositionChangeRequest, actor: User, status: str, note: str) -
     change.save(update_fields=['status', 'decided_by', 'decided_at', 'decision_note', 'updated_at'])
 
 
+def _grant(change: PositionChangeRequest, actor: User, note: str, ip_address: str | None, today: date, *, action: str, **details) -> None:
+    """Records the approval and moves the employee, now or (scheduled) on the effective date."""
+    _close(change, actor, PositionChangeRequest.STATUS_APPROVED, note)
+    record_history(change)
+    _audit(actor, change, action, ip_address, note=note, requested_by=person_name(change.requested_by), **details)
+    if change.effective_date <= today:
+        apply_change(change, actor, ip_address)
+    transaction.on_commit(lambda: notices.tell_approved(change.pk))
+
+
 def approve(actor: User, change_id, note: str = '', ip_address: str | None = None) -> PositionChangeRequest:
     today = timezone.localdate()
     try:
@@ -218,15 +248,10 @@ def approve(actor: User, change_id, note: str = '', ip_address: str | None = Non
             # The seat too: two requests for the same vacant position may be approved at the same moment by two people.
             Position.objects.select_for_update().filter(pk=change.new_position_id).first()
             _require_still_valid(change, actor, today)
-            _close(change, actor, PositionChangeRequest.STATUS_APPROVED, note.strip())
-            record_history(change)
-            _audit(actor, change, 'position_change_approved', ip_address, note=change.decision_note, requested_by=person_name(change.requested_by))
-            if change.effective_date <= today:
-                apply_change(change, actor, ip_address)
-            transaction.on_commit(lambda: notices.tell_approved(change.pk))
+            _grant(change, actor, note.strip(), ip_address, today, action='position_change_approved')
     except (ValidationError, IntegrityError) as exc:
         logger.warning('Position change %s could not be applied: %s', change_id, type(exc).__name__)
-        raise PositionChangeError('The position could not be changed because its dates clash with another record. Nothing was saved.', http_status=409) from exc
+        raise PositionChangeError(DATE_CLASH_MESSAGE, http_status=409) from exc
     return change
 
 
@@ -247,7 +272,7 @@ def cancel(actor: User, change_id, reason: str = '', ip_address: str | None = No
     with transaction.atomic():
         change = _locked(change_id)
         if change.is_scheduled:
-            refusal = decide_refusal(actor, change)
+            refusal = cancel_scheduled_refusal(actor, change)
             if refusal:
                 raise PositionChangeError(refusal, http_status=403)
             if not reason.strip():

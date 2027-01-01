@@ -28,10 +28,11 @@ export default function ApprovalChainPreview({ chain, loading, acknowledged, onA
       <ol style={{ margin: "0 0 4px", paddingLeft: 18, display: "flex", flexDirection: "column", gap: 6 }}>
         {chain.stages.map(stage => (
           <li key={stage.stage}>
-            <b>{stage.label}:</b>{" "}
+            <b>{t(stage.label)}:</b>{" "}
             {stage.status === "assigned" && stage.user ? personLine(stage.user) : null}
             {stage.status === "skipped" && <span style={{ color: "var(--on-variant)" }}>{t("not needed.")} {stage.note}</span>}
             {stage.status === "missing" && <span style={{ color: "var(--error)" }}>{t("Not assigned")}</span>}
+            {stage.status !== "skipped" && stage.note && <small style={{ display: "block", color: "var(--on-variant)" }}>{stage.note}</small>}
           </li>
         ))}
       </ol>

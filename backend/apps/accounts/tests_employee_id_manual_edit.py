@@ -6,6 +6,9 @@ validated as unique and numeric. A Permanent ID must sit in the 7-digit
 90-series range and a higher number moves the series on; every other type
 keeps the 8-digit rule and is only warned (never blocked) when the new ID
 falls outside its configured range.
+
+All of that only while onboarding is still open: once it is complete the ID
+is permanent and nobody can change it here (user decision, 30 Dec 2026).
 """
 from __future__ import annotations
 
@@ -17,7 +20,7 @@ from django.urls import reverse
 from rest_framework.test import APIClient
 
 from apps.accounts.factories import make_role, make_user, TEST_BRANCH_NAME
-from apps.accounts.models import AuditLog, EmployeeCodeSeries, HireAction, OrgUnit, Position
+from apps.accounts.models import AuditLog, EmployeeCodeSeries, HireAction, OrgUnit, Position, User
 
 
 class EmployeeIdManualEditTests(TestCase):
@@ -29,7 +32,8 @@ class EmployeeIdManualEditTests(TestCase):
         self.hr_role = make_role('id_edit_hr', permission_codenames=['employees.edit', 'employees.view'])
         self.hr_only = make_user('id-edit-hr@test.com', role=self.hr_role, branch=TEST_BRANCH_NAME)
         # An existing Permanent employee still on the old 8-digit number, about to be corrected to the payroll sheet.
-        self.employee = make_user('id-edit-target@test.com', employee_type='Permanent', employee_id='10000050', branch=TEST_BRANCH_NAME)
+        self.employee = make_user('id-edit-target@test.com', employee_type='Permanent', employee_id='10000050', branch=TEST_BRANCH_NAME,
+                                  onboarding_status=User.ONBOARDING_PENDING)
         self.permanent, _ = EmployeeCodeSeries.objects.update_or_create(
             employment_type='Permanent',
             defaults={'range_start': 9000000, 'range_end': 9099999, 'next_sequence': 9000072},
@@ -48,6 +52,18 @@ class EmployeeIdManualEditTests(TestCase):
         self.assertEqual(resp.status_code, 200, resp.data)
         self.employee.refresh_from_db()
         self.assertEqual(self.employee.employee_id, '9000024')
+
+    def test_once_onboarding_is_complete_nobody_can_change_the_id(self):
+        User.objects.filter(pk=self.employee.pk).update(onboarding_status=User.ONBOARDING_COMPLETE)
+        for person in (self.admin, self.hr_only):
+            with self.subTest(person=person.email):
+                self.client.force_authenticate(user=person)
+                resp = self._set_id(self.employee, '9000024')
+                self.assertEqual(resp.status_code, 409)
+                self.assertIn('permanent', resp.data['data']['employee_id'])
+        self.employee.refresh_from_db()
+        self.permanent.refresh_from_db()
+        self.assertEqual((self.employee.employee_id, self.permanent.next_sequence), ('10000050', 9000072))
 
     def test_audit_log_keeps_previous_and_updated_number(self):
         self._set_id(self.employee, '9000024')
@@ -84,7 +100,8 @@ class EmployeeIdManualEditTests(TestCase):
         self.assertEqual(self.employee.employee_id, '10000050')
 
     def test_90_series_is_refused_for_other_employment_types(self):
-        contractor = make_user('id-edit-contract@test.com', employee_type='Contract', employee_id='20000005', branch=TEST_BRANCH_NAME)
+        contractor = make_user('id-edit-contract@test.com', employee_type='Contract', employee_id='20000005', branch=TEST_BRANCH_NAME,
+                               onboarding_status=User.ONBOARDING_PENDING)
         self.assertEqual(self._set_id(contractor, '9000024').status_code, 400)
 
     def test_duplicate_id_rejected(self):
@@ -123,7 +140,8 @@ class EmployeeIdManualEditTests(TestCase):
         self.assertEqual(EmployeeCodeSeries.generate_employee_id_for_type('Permanent'), '9000081')
 
     def test_id_outside_other_worker_types_range_is_warned_not_blocked(self):
-        contractor = make_user('id-edit-contract2@test.com', employee_type='Contract', employee_id='20000006', branch=TEST_BRANCH_NAME)
+        contractor = make_user('id-edit-contract2@test.com', employee_type='Contract', employee_id='20000006', branch=TEST_BRANCH_NAME,
+                               onboarding_status=User.ONBOARDING_PENDING)
         resp = self._set_id(contractor, '50000001')
         self.assertEqual(resp.status_code, 200, resp.data)
         self.assertIn('outside', resp.data['message'].lower())
@@ -131,7 +149,8 @@ class EmployeeIdManualEditTests(TestCase):
         self.assertEqual(contractor.employee_id, '50000001')
 
     def test_other_worker_types_still_need_8_digits(self):
-        contractor = make_user('id-edit-contract3@test.com', employee_type='Contract', employee_id='20000007', branch=TEST_BRANCH_NAME)
+        contractor = make_user('id-edit-contract3@test.com', employee_type='Contract', employee_id='20000007', branch=TEST_BRANCH_NAME,
+                               onboarding_status=User.ONBOARDING_PENDING)
         self.assertEqual(self._set_id(contractor, '2000008').status_code, 400)
 
     def test_unchanged_id_is_rejected_as_no_updatable_fields(self):

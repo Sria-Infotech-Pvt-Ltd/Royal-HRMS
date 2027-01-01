@@ -70,10 +70,10 @@ class DirectoryListQueryTests(TestCase):
 
     def test_org_chart_manager_and_seat_flags_survive_batching(self):
         rows = {r['employee_id']: r for r in self._list(50)[0]}
-        self.assertEqual(rows['DQ102']['reporting_manager']['id'], 'DQ001')           # no assigned manager -> unit chief
+        self.assertEqual(rows['DQ102']['reporting_manager']['id'], 'DQ001')           # the head of the unit above
         self.assertTrue(rows['DQ102']['reporting_manager']['from_org_chart'])
-        self.assertEqual(rows['DQ101']['reporting_manager']['id'], 'DQ002')           # assigned manager wins
-        self.assertNotIn('reporting_manager', rows['DQ002'])                          # managers have none
+        self.assertEqual(rows['DQ101']['reporting_manager']['id'], 'DQ001')           # a manager picked by hand does not replace the chart
+        self.assertIsNone(rows['DQ002']['reporting_manager']['id'])                   # nobody is above this manager's seat
         self.assertEqual(rows['DQ200']['org_unit_name'], None)                        # seatless
         self.assertEqual(rows['DQ201']['reporting_manager']['id'], None)              # seat not in force yet: no org-chart manager
 

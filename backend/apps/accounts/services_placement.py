@@ -22,8 +22,8 @@ if TYPE_CHECKING:
 
 
 def seat_title(position: 'Position') -> str:
-    """The title people see for a seat: its job title when one is set, else the position's own name."""
-    return position.job_template.name if position.job_template_id else position.title
+    """What the person in this seat is called. The job template only stands for a grade and never names anybody."""
+    return position.title
 
 
 def current_placement(position: 'Position', as_of=None) -> 'Placement | None':

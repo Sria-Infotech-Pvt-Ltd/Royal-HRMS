@@ -209,10 +209,14 @@ class PositionChangeStepView(APIView):
 
 
 class PositionChangeSubmitView(PositionChangeStepView):
+    """Sends the request to HR. A superuser's request is approved by this step, so the position changes on its effective date."""
     message = 'Request submitted. HR has been notified.'
 
     def step(self, request, pk):
-        return workflow.submit(request.user, pk, get_client_ip(request))
+        change = workflow.submit(request.user, pk, get_client_ip(request))
+        if change.status == PositionChangeRequest.STATUS_APPROVED:
+            self.message = 'The position change is scheduled.' if change.is_scheduled else 'The position was changed.'
+        return change
 
 
 class PositionChangeApproveView(PositionChangeStepView):

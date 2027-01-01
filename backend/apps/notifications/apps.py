@@ -8,5 +8,6 @@ class NotificationsConfig(AppConfig):
 
     def ready(self):
         import apps.notifications.signals  # noqa: F401
+        import apps.notifications.signals_work_from_home  # noqa: F401
         from apps.notifications import default_switches, notification_switches
         notification_switches.register(default_switches.core_switches, first=True)

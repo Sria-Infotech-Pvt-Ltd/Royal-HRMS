@@ -41,13 +41,17 @@ class UserAdmin(BaseUserAdmin):
     list_filter    = ('is_active', 'must_change_password', 'is_staff')
     search_fields  = ('email', 'full_name', 'employee_id', 'department', 'branch')
     ordering       = ('email',)
-    # department/designation follow the position, which changes only through an approved position change request, and the reporting
-    # manager is who may raise one: it is changed on the employee record, where the change is written to the audit log.
-    readonly_fields = ('id', 'date_joined', 'updated_at', 'last_login_ip', 'department', 'designation', 'reporting_manager')
+    # The protected details of an employee change only through their own action in the app (name correction, employment change, position
+    # change, Login ID change), where the reason, the checks and the audit log are. Here they are shown, also to a superuser.
+    readonly_fields = (
+        'id', 'date_joined', 'updated_at', 'last_login_ip', 'department', 'designation', 'reporting_manager',
+        'email', 'full_name', 'employee_id', 'employee_type', 'branch', 'date_of_joining',
+    )
 
     fieldsets = (
         (None, {'fields': ('id', 'email', 'password')}),
-        ('Personal info', {'fields': ('full_name', 'employee_id', 'department', 'designation', 'branch', 'phone', 'date_of_joining')}),
+        ('Personal info', {'fields': (
+            'full_name', 'employee_id', 'employee_type', 'department', 'designation', 'branch', 'phone', 'date_of_joining')}),
         ('Reporting', {'fields': ('reporting_manager', 'hr')}),
         ('Onboarding', {'fields': ('onboarding_status', 'assessment_status')}),
         ('Security', {'fields': ('must_change_password', 'failed_login_attempts', 'locked_until', 'last_login_ip')}),
@@ -61,6 +65,11 @@ class UserAdmin(BaseUserAdmin):
             'fields': ('email', 'full_name', 'password1', 'password2'),
         }),
     )
+
+    def get_readonly_fields(self, request, obj=None):
+        """A new account still needs its e-mail and name."""
+        fields = super().get_readonly_fields(request, obj)
+        return fields if obj is not None else tuple(field for field in fields if field not in ('email', 'full_name'))
 
 
 # ─── Org Structure ────────────────────────────────────────────────────────────
@@ -212,7 +221,10 @@ class EmployeeProfileAdmin(admin.ModelAdmin):
     list_display  = ('user', 'date_of_birth', 'gender', 'blood_group', 'bank_name', 'birthday_wish_sent_year')
     search_fields = ('user__email', 'user__full_name', 'user__employee_id')
     list_filter   = ('gender', 'marital_status', 'blood_group')
-    readonly_fields = ('created_at', 'updated_at')
+    readonly_fields = ('created_at', 'updated_at', 'user', 'middle_name', 'display_name', 'personal_email')   # corrected in the app
+
+    def has_add_permission(self, request) -> bool:
+        return False   # the app creates the profile together with the employee
 
 
 @admin.register(EmployeeDocument)

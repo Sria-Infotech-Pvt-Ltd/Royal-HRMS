@@ -66,7 +66,7 @@ class HrContactEditTests(TestCase):
     def test_login_email_change_needs_explicit_confirmation(self, send):
         response = self._patch({'email': 'fixed.employee@test.com'})
         self.assertEqual(response.status_code, 400)
-        self.assertIn('login', response.json()['data']['email'])
+        self.assertIn('Login ID', response.json()['data']['email'])
         self.employee.refresh_from_db()
         self.assertEqual(self.employee.email, 'typo.employee@test.com')
         send.assert_not_called()

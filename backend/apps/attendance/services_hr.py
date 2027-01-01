@@ -14,6 +14,7 @@ from django.db.models import Count, OuterRef, Subquery, Q
 
 from core.employee_order import employee_id_order
 from apps.accounts.services_headcount import current_workforce
+from apps.accounts.services_time_exclusion import time_tracked_q
 from apps.accounts.services_placement import org_unit_name_for, org_unit_names_for
 from apps.attendance.models import AttendanceRecord, AttendancePunch, EmployeeWeeklyOffAssignment
 
@@ -84,7 +85,7 @@ def get_dashboard_stats(
     if cached is not None:
         return cached
 
-    employee_qs = current_workforce()
+    employee_qs = current_workforce().filter(time_tracked_q(target_date))
     if employee_ids is not None:
         employee_qs = employee_qs.filter(id__in=employee_ids)
     elif branch:
@@ -195,7 +196,7 @@ def reprocess_date(
     from apps.attendance.models import AttendanceAuditLog
     from apps.attendance.services_attendance import AttendanceProcessorService
 
-    employee_qs = current_workforce()
+    employee_qs = current_workforce().filter(time_tracked_q(target_date))
     if employee_ids is not None:
         employee_qs = employee_qs.filter(id__in=employee_ids)
     elif branch:
@@ -280,7 +281,7 @@ def get_attendance_list(filters: dict) -> list[dict]:
     sort_dir     = filters.get('sort_dir', 'asc')
 
     # Blank joining date: not listed (flagged in the directory for HR correction) rather than shown Absent every day.
-    employee_qs = current_workforce().exclude(date_of_joining__isnull=True)
+    employee_qs = current_workforce().exclude(date_of_joining__isnull=True).filter(time_tracked_q(target_date))
     if employee_ids is not None:
         employee_qs = employee_qs.filter(id__in=employee_ids)
     elif branch:
@@ -598,7 +599,7 @@ def bulk_assign_weekly_off(employee_codes: list, policy, effective_from: datetim
         return 0
 
     user_ids = list(
-        User.objects.filter(employee_id__in=employee_codes, is_active=True).values_list('id', flat=True)
+        User.objects.filter(employee_id__in=employee_codes, is_active=True, login_disabled=False).values_list('id', flat=True)
     )
     if not user_ids:
         return 0

@@ -33,9 +33,13 @@ export interface ApiProfile {
   bank_branch_name?: string; account_holder_name?: string; account_type?: string;
   emergency_name?: string; emergency_relationship?: string;
   emergency_phone?: string; emergency_email?: string;
+  /** Their own address. The Login ID is ApiEmployee.email. */
+  personal_email?: string;
   uan_number?: string; name_as_per_aadhar?: string; esi_number?: string;
   /** Last four digits of the UAN only; the full value comes from the audited reveal. */
   uan_masked?: string;
+  /** What is stored, masked by the server: the full values come only from the audited reveal. */
+  pan_masked?: string; aadhaar_masked?: string; passport_masked?: string; account_number_masked?: string; ifsc_code_masked?: string;
   custom_field_values?: Record<string, string>;
 }
 
@@ -53,6 +57,7 @@ export interface ApiEmployee {
   employment_status: string;
   confirmation_date: string | null;
   reporting_manager:  { id: string; uuid: string | null; name: string; from_org_chart: boolean } | null;
+  dotted_line_manager?: { id: string; uuid: string | null; name: string | null } | null;
   reporting_approver: { id: string; uuid: string | null; name: string } | null;
   hr:                 { id: string; uuid: string | null; name: string } | null;
   profile?: ApiProfile;
@@ -141,7 +146,7 @@ export function apiToEmployee(u: ApiEmployee, documentTypeConfig: DocumentTypeCo
       esiDispensary: "N/A",
       nationality:   "Indian",
       loginEmail:    u.email,
-      personalEmail: u.email,
+      personalEmail: p.personal_email || "",
       portalAccess:  "enabled",
       mobileNumber:  u.phone || "",
       // Personal (from onboarding profile)

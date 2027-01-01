@@ -46,6 +46,7 @@ from apps.accounts.services_position_guard import (
     HELD_POSITION_MESSAGE, KEPT_PLACEMENT_MESSAGE, direct_change_refusal, displacement_refusal, held_dates_refusal, is_leaving_before,
     placement_is_kept, seat_deactivation_refusal, seat_edit_refusal, seat_in_use,
 )
+from apps.accounts.services_seat_edit import NAMING_FIELDS, sync_after_seat_edit
 from apps.accounts.services_sessions import current_holder_ids, force_relogin
 from core.file_validation import validate_file_content as _validate_file_content
 from core.pagination import paginate, paginated_data
@@ -115,7 +116,7 @@ from apps.accounts.serializers import (
     SMTPTestSerializer,
     VerifyOTPSerializer,
 )
-from apps.accounts.services_placement import assign_position, sync_from_position
+from apps.accounts.services_placement import assign_position
 from apps.accounts.throttles import ForgotPasswordRateThrottle, LoginRateThrottle, OTPVerifyRateThrottle, ResetPasswordRateThrottle
 from apps.accounts.tokens import FreshClaimsTokenRefreshSerializer, RoleBasedRefreshToken
 from apps.accounts.utils import send_otp_email, send_template_email, send_test_email
@@ -144,10 +145,8 @@ def _edits(instance, data: dict) -> dict:
 
 
 class JobTemplateListCreateView(APIView):
-    """Seeded once via migration 0101, now also manageable from the UI
-    (Org Chart → "Manage job templates") like OrgUnit/Position. Returns both
-    active and inactive templates — pickers that should only offer active
-    ones (Add Position, Leave Policy eligibility) filter client-side."""
+    """One job template per grade (migration 0262; Organization Management → "Manage job templates"). Returns the earlier,
+    switched-off templates as well, because positions may still use one; the pickers offer only the active ones with a grade."""
     permission_classes = [IsAuthenticated]
 
     def get(self, request):
@@ -613,11 +612,10 @@ class PositionDetailView(APIView):
             return error(refusal, http_status=status.HTTP_409_CONFLICT)
         entry = {'edits': _edits(position, serializer.validated_data), 'seat': seat_in_use(position) or 'vacant'}
         instance = serializer.save()
-        # Title/org_unit/job_template can change the position's effective
-        # title (and org_unit change can change its linked department) —
-        # re-sync the current holder if there is one (non-forced: respects
-        # a manual override, same as before).
-        sync_from_position(instance)
+        # A new title is the holder's new designation, and another org unit can change their department: re-sync the
+        # current holder if there is one (non-forced: respects a manual override), and keep that in their own history.
+        if NAMING_FIELDS & entry['edits'].keys():
+            sync_after_seat_edit(instance, actor=request.user, ip_address=get_client_ip(request))
         AuditLog.objects.create(
             user=request.user, action='update', module='org_structure',
             object_id=str(instance.pk), changes={'title': instance.title, **entry},

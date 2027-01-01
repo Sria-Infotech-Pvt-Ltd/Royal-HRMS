@@ -48,6 +48,6 @@ class OnboardingHrContactView(APIView):
 
     def get(self, request):
         hr = request.user.hr
-        if hr is None or not hr.is_active:
+        if hr is None or not hr.is_available:
             return success('No HR contact assigned.', data={'name': '', 'email': ''})
         return success('HR contact retrieved.', data={'name': hr.full_name or hr.email, 'email': hr.email})

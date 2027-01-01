@@ -18,7 +18,9 @@ import { API } from "@/lib/api/endpoints";
 import { formatDate } from "@/lib/formatDate";
 import { validateHireStep, type HireSnapshot } from "@/lib/hireValidation";
 import { useApiErrors } from "@/hooks/useApiErrors";
+import { useApproverPreview } from "@/hooks/useApproverPreview";
 import { useHireDraftActions } from "@/hooks/useHireDraftActions";
+import { useNameDefaults } from "@/hooks/useNameDefaults";
 import { parseApiError } from "@/lib/apiError";
 import FieldError from "@/components/shared/FieldError";
 import ConfirmModal from "@/components/ConfirmModal";
@@ -26,6 +28,8 @@ import Modal from "@/components/Modal";
 import PhoneInput, { nationalDigitCount, isPlausibleNationalNumber } from "@/components/PhoneInput";
 import LanguagesSelect from "@/components/LanguagesSelect";
 import CountrySelect from "@/components/CountrySelect";
+import SuggestIconButton from "@/components/shared/SuggestIconButton";
+import GenderHint from "./GenderHint";
 import type { ProfileForm } from "@/app/onboarding/_types";
 import type { OnboardingFieldConfigByStep, EducationExperienceFieldConfigResponse } from "@/types/onboardingFieldConfig";
 import DynamicStepFields from "@/app/onboarding/_components/DynamicStepFields";
@@ -35,10 +39,11 @@ import FamilyNominationStep, { type FamilyEntry, type NomineeEntry } from "@/app
 import AssetsList, { type AssetEntry } from "@/app/onboarding/_components/AssetsList";
 import EmergencyContactsList, { type EmergencyContactEntry } from "./EmergencyContactsList";
 import AddressFields, { EMPTY_ADDRESS_EXTRAS, type AddressExtras } from "./AddressFields";
-import ScanFillModal, { type ScanSuggestions } from "./ScanFillModal";
+import { DocumentReaderBar, DocumentReaderWindow } from "@/components/documents/RecordDocumentReader";
+import { useRecordDocuments } from "@/hooks/useRecordDocuments";
 import { fieldsTheServerDidNotKeep } from "./savedDraftCheck";
 import { shrinkImageForUpload } from "@/lib/shrinkImage";
-import { changedDraftFields } from "./draftChanges";
+import { changedDraftFields, hiddenNumbers, knownAfterSave } from "./draftChanges";
 import EmployeePhotoUpload from "./EmployeePhotoUpload";
 import HireWizardSidebar from "./HireWizardSidebar";
 import StepIssuesPanel from "./StepIssuesPanel";
@@ -47,7 +52,8 @@ import ApprovalAssignmentFields from "@/components/approvals/ApprovalAssignmentF
 import BasicPayStep, { EMPTY_BASIC_PAY, type BasicPayDraft } from "./BasicPayStep";
 import StatutoryAccountsStep, { EMPTY_STATUTORY, type StatutoryDraft } from "./StatutoryAccountsStep";
 import DocumentsChecklistStep, { certificateTypeForLevel, REQUIRED_DOC_KEYS, REQUIRED_DOC_LABELS, EMPTY_VERIFICATION, type VerificationDraft, type HireDocument } from "./DocumentsChecklistStep";
-import ReviewStep from "./ReviewStep";
+import ReviewStep from "./ReviewStep";
+
 import NameSavedAs from "./NameSavedAs"
 import DateInput from "@/components/shared/DateInput";
 import HireCompletionPanel from "./HireCompletionPanel";
@@ -67,9 +73,9 @@ import {
 import { useT } from "@/hooks/useI18n";
 import { tr } from "@/lib/i18n/tr";
 
-const APPROVER_FIELDS = ["reporting_manager_id", "l1_approver_id", "hr_id"] as const;
+const APPROVER_FIELDS = ["dotted_line_manager_id", "hr_id"] as const;
 
-/** Just the messages that belong beside the reporting manager / L1 / L2 boxes. */
+/** Just the messages that belong beside the dotted-line manager and HR partner boxes. */
 function approverErrorsOf(fieldErrors: Record<string, string>): Record<string, string> {
   const own: Record<string, string> = {};
   for (const key of APPROVER_FIELDS) if (fieldErrors[key]) own[key] = fieldErrors[key];
@@ -92,7 +98,6 @@ export default function HireWizardClient({ hireActionId, onClose, onHired }: { h
   // Why the last autosave did not fully succeed (which field, or that the server could not be reached).
   const [autosaveMessage, setAutosaveMessage] = useState("");
 
-  const [salutation, setSalutation] = useState("");
   const [firstName, setFirstName] = useState("");
   const [middleName, setMiddleName] = useState("");
   const [lastName, setLastName] = useState("");
@@ -103,16 +108,19 @@ export default function HireWizardClient({ hireActionId, onClose, onHired }: { h
   const [phone, setPhone] = useState("");
   // Server messages for the two fields it checks for duplicates (email / mobile already belong to someone), shown inline.
   const [contactErrors, setContactErrors] = useState<{ email?: string; phone?: string }>({});
-  // The server's message for a reporting manager / L1 / L2 choice it would not accept, shown beside that box.
+  // The server's message for a dotted-line manager or HR partner it would not accept, shown beside that box.
   const [approverErrors, setApproverErrors] = useState<Record<string, string>>({});
   // True while a step is being saved on its way to the next one: the button shows it and ignores clicks.
   const [isNavigating, setIsNavigating] = useState(false);
   const [identityExtras, setIdentityExtras] = useState<IdentityExtras>(EMPTY_IDENTITY_EXTRAS);
   const [emergencyContacts, setEmergencyContacts] = useState<EmergencyContactEntry[]>([emptyEmergencyContact("temp-ec-1", true)]);
   const [addressExtras, setAddressExtras] = useState<AddressExtras>(EMPTY_ADDRESS_EXTRAS);
-  const [showScanFill, setShowScanFill] = useState(false);
   const [photoUrl, setPhotoUrl] = useState<string | null>(null);
-  const [form, setForm] = useState<ProfileForm>(EMPTY_FORM);
+  // Gender and salutation follow the name until HR chooses them, so they live in useNameDefaults and not in the typed form.
+  const nameDefaults = useNameDefaults({ firstName, middleName, lastName });
+  const { gender, salutation, load: loadNameDefaults } = nameDefaults;
+  const [typedForm, setForm] = useState<ProfileForm>(EMPTY_FORM);
+  const form = useMemo<ProfileForm>(() => ({ ...typedForm, gender }), [typedForm, gender]);
   const [employment, setEmployment] = useState<EmploymentDraft>(EMPTY_EMPLOYMENT);
   const [basicPay, setBasicPay] = useState<BasicPayDraft>(EMPTY_BASIC_PAY);
   const [statutory, setStatutory] = useState<StatutoryDraft>(EMPTY_STATUTORY);
@@ -121,15 +129,20 @@ export default function HireWizardClient({ hireActionId, onClose, onHired }: { h
   const [educationEntries, setEducationEntries] = useState<EducationEntry[]>([]);
   const [experienceEntries, setExperienceEntries] = useState<ExperienceEntry[]>([]);
   const [assetEntries, setAssetEntries] = useState<AssetEntry[]>([]);
-  const [coreSkills, setCoreSkills] = useState("");
-  const [certifications, setCertifications] = useState("");
   const [documents, setDocuments] = useState<HireDocument[]>([]);
   const [docUploading, setDocUploading] = useState<string | null>(null);
   const [docError, setDocError] = useState("");
   const { handleError: handleApiError } = useApiErrors();
   const draftActions = useHireDraftActions({ hireActionId, save: () => patchAction(buildFullDraftPayload()), onClose });
+  const automaticApprovers = useApproverPreview({ position: action?.position ?? "", branch: employment.branch, dottedLineManager: employment.dotted_line_manager_id });
   const [documentToRemove, setDocumentToRemove] = useState<HireDocument | null>(null);
   const [verification, setVerification] = useState<VerificationDraft>(EMPTY_VERIFICATION);
+  const readerAddress = useMemo(() => API.hireActions.documentReading(hireActionId), [hireActionId]);
+  const recordDocuments = useRecordDocuments<HireActionData>({
+    address: readerAddress, revealUrl: API.hireActions.revealSensitive(hireActionId),
+    beforeApply: async () => { await saveChainRef.current.catch(() => undefined); await patchAction(buildFullDraftPayload()).catch(() => undefined); },
+    onApplied: takeReadDetails,
+  });
 
   async function uploadDocument(documentType: string, file: File, entryRef?: string) {
     setDocUploading(entryRef ? `${documentType}:${entryRef}` : documentType);
@@ -149,6 +162,7 @@ export default function HireWizardClient({ hireActionId, onClose, onHired }: { h
         ...prev.filter(d => !(d.document_type === documentType && (d.entry_ref || "") === (entryRef || ""))),
         saved,
       ]);
+      if (!entryRef) recordDocuments.offer(toSend, documentType);
     } catch (err: unknown) {
       // Shows the server's reason (wrong type, over 5 MB, too small ...) on whichever step the upload came from.
       setDocError(handleApiError(err, t("Failed to upload document.")).message);
@@ -225,7 +239,7 @@ export default function HireWizardClient({ hireActionId, onClose, onHired }: { h
   }, [tab]);
 
   // "auto" next to Display name promised it would fill itself in — it
-  // never did until the user manually clicked "+ Suggest" (QA report #40).
+  // never did until the user manually clicked Suggest (QA report #40).
   // Only auto-fills while the user hasn't typed their own override.
   const displayNameTouchedRef = useRef(false);
   useEffect(() => {
@@ -281,7 +295,10 @@ export default function HireWizardClient({ hireActionId, onClose, onHired }: { h
       setDocuments(docs.data?.data ?? []);
 
       const d = data.draft_data || {};
-      setSalutation(String(d.salutation ?? ""));
+      loadNameDefaults(
+        { gender: String(d.gender ?? ""), salutation: String(d.salutation ?? "") },
+        { firstName: String(d.first_name ?? ""), middleName: String(d.middle_name ?? ""), lastName: String(d.last_name ?? "") },
+      );
       setFirstName(String(d.first_name ?? ""));
       setMiddleName(String(d.middle_name ?? ""));
       setLastName(String(d.last_name ?? ""));
@@ -300,6 +317,8 @@ export default function HireWizardClient({ hireActionId, onClose, onHired }: { h
       setEmployment(e => ({
         ...e,
         ...(d as Partial<EmploymentDraft>),
+        // An older draft named a reporting manager by hand; that person stays in charge of the daily work.
+        dotted_line_manager_id: String(d.dotted_line_manager_id || d.reporting_manager_id || ""),
         employment_type: data.employment_type,
       }));
       setBasicPay(b => ({ ...b, ...(d as Partial<BasicPayDraft>) }));
@@ -329,8 +348,6 @@ export default function HireWizardClient({ hireActionId, onClose, onHired }: { h
         { id: nextTempId(), employer_name: "", designation: "", employment_type: "full_time", start_date: "", end_date: "", is_current: false, responsibilities: "", reason_for_leaving: "" },
       ]);
       setAssetEntries(repairTempIds((d.asset_entries as AssetEntry[]) ?? []));
-      setCoreSkills(String(d.core_skills ?? ""));
-      setCertifications(String(d.certifications ?? ""));
       // ONLY the three verification fields. This used to spread the whole saved draft into `verification`, and every save ends with
       // `...verification`, so a reopened draft's load-time values (family, company code, PAN, education ...) were written back over
       // whatever had been typed since: edits to a resumed draft silently never saved.
@@ -406,10 +423,20 @@ export default function HireWizardClient({ hireActionId, onClose, onHired }: { h
   async function patchAction(payload: Record<string, unknown>) {
     const known = knownDraftRef.current;
     const changed = changedDraftFields(payload, known);
-    const { data } = await clientApi.patch<{ data: HireActionData }>(API.hireActions.detail(hireActionId), changed);
-    knownDraftRef.current = (data.data.draft_data as Record<string, unknown> | undefined) ?? known;
+    const reasons = recordDocuments.reasonsFor(Object.keys(changed));
+    const { data } = await clientApi.patch<{ data: HireActionData }>(
+      API.hireActions.detail(hireActionId), reasons ? { ...changed, correction_reasons: reasons } : changed,
+    );
+    knownDraftRef.current = knownAfterSave((data.data.draft_data as Record<string, unknown> | undefined) ?? known, changed);
+    if (reasons) recordDocuments.corrected();
     setAction(data.data);
     return data.data;
+  }
+
+  /** Once a step is left, the numbers typed on it are held only in their hidden form. */
+  function hideTypedNumbers(saved: HireActionData) {
+    knownDraftRef.current = saved.draft_data;
+    setStatutory(held => ({ ...held, ...hiddenNumbers(saved.draft_data) }));
   }
 
   async function setEmploymentType(type: string) {
@@ -422,22 +449,21 @@ export default function HireWizardClient({ hireActionId, onClose, onHired }: { h
     }
   }
 
-  // Applies whichever checkboxes the user kept selected in the Scan & fill
-  // modal — every value here came from a real regex match against text
-  // genuinely extracted from the uploaded document (see
-  // apps.accounts.views_hire_scan._extract_fields), never invented.
-  function applyScanSuggestions(picked: ScanSuggestions) {
-    if (picked.full_name) {
-      const parts = picked.full_name.trim().split(/\s+/);
-      setFirstName(parts[0] ?? "");
-      setLastName(parts.slice(1).join(" "));
-    }
-    if (picked.email) setEmail(picked.email);
-    if (picked.phone) setPhone(picked.phone);
-    if (picked.date_of_birth) setForm(f => ({ ...f, date_of_birth: picked.date_of_birth! }));
-    if (picked.current_pin_code) setForm(f => ({ ...f, current_pin_code: picked.current_pin_code! }));
-    if (picked.pan_number) setStatutory(s => ({ ...s, pan_number: picked.pan_number! }));
-    if (picked.aadhaar_number) setStatutory(s => ({ ...s, aadhaar_number: picked.aadhaar_number! }));
+  // The details HR accepted from a document are already stored on the server; this shows them on the form. Only the fields that were
+  // filled in are taken over, so nothing typed elsewhere is touched.
+  function takeReadDetails(saved: HireActionData, fields: string[]) {
+    const draft = saved.draft_data;
+    const has = (field: string) => fields.includes(field);
+    const text = (field: string) => String(draft[field] ?? "");
+    knownDraftRef.current = draft;
+    setAction(saved);
+    if (has("first_name")) { setFirstName(text("first_name")); setMiddleName(text("middle_name")); setLastName(text("last_name")); }
+    if (has("email")) setEmail(text("email"));
+    if (has("phone")) setPhone(text("phone"));
+    if (has("gender")) nameDefaults.chooseGender(text("gender"));
+    if (has("date_of_birth")) setForm(held => ({ ...held, date_of_birth: text("date_of_birth") }));
+    if (has("current_pin_code")) setForm(held => ({ ...held, current_pin_code: text("current_pin_code") }));
+    setStatutory(held => ({ ...held, ...Object.fromEntries(fields.filter(field => field in held).map(field => [field, text(field)])) }));
   }
 
   function validationSnapshot(): HireSnapshot {
@@ -488,8 +514,9 @@ export default function HireWizardClient({ hireActionId, onClose, onHired }: { h
       salutation, first_name: firstName, middle_name: middleName, last_name: lastName,
       display_name: displayName, nationality, place_of_birth: placeOfBirth, email, phone,
       branch: employment.branch, work_email: employment.work_email,
-      reporting_manager_id: employment.reporting_manager_id, dotted_line_manager_id: employment.dotted_line_manager_id,
-      l1_approver_id: employment.l1_approver_id ?? "", hr_id: employment.hr_id ?? "",
+      dotted_line_manager_id: employment.dotted_line_manager_id, hr_id: employment.hr_id ?? "",
+      // Older drafts named these by hand; the organisation chart decides them now.
+      reporting_manager_id: "", l1_approver_id: "", l2_approver_id: "",
       work_location: employment.work_location, work_mode: employment.work_mode,
       probation_period_months: employment.probation_period_months, notice_period_days: employment.notice_period_days,
       weekly_off_policy: employment.weekly_off_policy, working_hours_policy: employment.working_hours_policy,
@@ -502,7 +529,6 @@ export default function HireWizardClient({ hireActionId, onClose, onHired }: { h
       family_entries: familyEntries, nominee_entries: nomineeEntries,
       education_entries: educationEntries, experience_entries: experienceEntries,
       asset_entries: assetEntries,
-      core_skills: coreSkills, certifications,
       ...verification,
     };
   }
@@ -643,7 +669,7 @@ export default function HireWizardClient({ hireActionId, onClose, onHired }: { h
     setStepErr("");
     setShowIssues(false);
     try {
-      await patchAction(buildFullDraftPayload());
+      hideTypedNumbers(await patchAction(buildFullDraftPayload()));
     } catch {
       // Best-effort — still navigate even if this particular snapshot
       // failed to validate; the field-level errors surface again next time
@@ -675,6 +701,7 @@ export default function HireWizardClient({ hireActionId, onClose, onHired }: { h
         setStepErr(t("{message} Your changes are saved; change it to continue.", { message: duplicate.message }));
         return;
       }
+      hideTypedNumbers(saved);
       setHighestSaved(h => Math.max(h, tab));
       setTab(current => Math.min(current + 1, STEPS.length - 1));
     } catch (e) {
@@ -793,7 +820,7 @@ export default function HireWizardClient({ hireActionId, onClose, onHired }: { h
   if (completedHire) {
     return (
       <HireCompletionPanel
-        employeeName={[firstName, lastName].filter(Boolean).join(" ") || t("The new hire")}
+        employeeName={[firstName, middleName, lastName].filter(Boolean).join(" ") || t("The new hire")}
         employeeCode={completedHire.code}
         faceId={completedHire.faceId}
         reportingManager={completedHire.reportingManager}
@@ -836,7 +863,7 @@ export default function HireWizardClient({ hireActionId, onClose, onHired }: { h
             <button type="button" onClick={draftActions.openDiscard} className="hw-link is-danger"><i className="ti ti-trash" /> {t("Discard")}</button>
             <button type="button" onClick={draftActions.saveAndExit} disabled={draftActions.isSaving} className="hw-link"><i className="ti ti-door-exit" /> {t("Save & exit")}</button>
             <button type="button" onClick={draftActions.saveDraft} disabled={draftActions.isSaving} className="hw-link"><i className="ti ti-device-floppy" /> {t("Save draft")}</button>
-            <button type="button" onClick={() => setShowScanFill(true)} className="hw-link"><i className="ti ti-scan" /> {t("Scan & fill")}</button>
+            <button type="button" onClick={recordDocuments.open} className="hw-link"><i className="ti ti-scan" /> {t("Scan & fill")}</button>
             <span className="hw-sep" aria-hidden="true" />
             {tab > 0 && <button type="button" onClick={() => goToStep(Math.max(0, tab - 1))} className="btn btn-ghost hw-btn"><i className="ti ti-arrow-left" /> {t("Back")}</button>}
             <button type="button" onClick={handleNext} disabled={isNavigating} className="btn btn-filled hw-btn">
@@ -873,6 +900,7 @@ export default function HireWizardClient({ hireActionId, onClose, onHired }: { h
                   )}
                 </span>
               )}
+              <span className="wiz-required-note"><span className="req">*</span> {t("Required fields")}</span>
               <div className="stepcount">{String(tab + 1).padStart(2, "0")} / {String(STEPS.length).padStart(2, "0")}</div>
             </div>
           </div>
@@ -896,13 +924,13 @@ export default function HireWizardClient({ hireActionId, onClose, onHired }: { h
               <div className="grid grid-cols-3 gap-3 mb-3">
                 <div>
                   <label className="block text-[12.5px] font-semibold mb-1.5">{t("Salutation")}</label>
-                  <select value={salutation} onChange={e => setSalutation(e.target.value)} className="field-input field-select">
+                  <select value={salutation} onChange={e => nameDefaults.chooseSalutation(e.target.value)} className="field-input field-select">
                     <option value="">{t("Select")}</option>
                     {["Mr.", "Ms.", "Mrs.", "Dr."].map(s => <option key={s} value={s}>{t(s)}</option>)}
                   </select>
                 </div>
                 <div {...fieldProps("first_name")}>
-                  <label className="block text-[12.5px] font-semibold mb-1.5">{t("First name")} <span style={{ color: "var(--error)" }}>*</span></label>
+                  <label className="block text-[12.5px] font-semibold mb-1.5">{t("First name")} <span className="req">*</span></label>
                   <input value={firstName} onChange={e => setFirstName(e.target.value)} placeholder={t("e.g. Rahul")} className="field-input" />
                   <FieldError message={issueMessages.first_name} />
                 </div>
@@ -910,27 +938,26 @@ export default function HireWizardClient({ hireActionId, onClose, onHired }: { h
                   <label className="block text-[12.5px] font-semibold mb-1.5">{t("Middle name")}</label>
                   <input value={middleName} onChange={e => setMiddleName(e.target.value)} placeholder={t("e.g. Kumar")} className="field-input" />
                   <FieldError message={issueMessages.middle_name} />
-                  <NameSavedAs parts={[middleName]} />
                 </div>
               </div>
               <div className="grid grid-cols-3 gap-3 mb-5">
                 <div {...fieldProps("last_name")}>
-                  <label className="block text-[12.5px] font-semibold mb-1.5">{t("Last name")} <span style={{ color: "var(--error)" }}>*</span></label>
+                  <label className="block text-[12.5px] font-semibold mb-1.5">{t("Last name")} <span className="req">*</span></label>
                   <input value={lastName} onChange={e => setLastName(e.target.value)} placeholder={t("e.g. Sharma")} className="field-input" />
                   <FieldError message={issueMessages.last_name} />
-                  <NameSavedAs parts={[firstName, lastName]} />
+                  <NameSavedAs parts={[firstName, middleName, lastName]} />
                 </div>
                 <div>
                   <label className="block text-[12.5px] font-semibold mb-1.5">{t("Display name")} <span style={{ color: "var(--on-variant)", fontWeight: 400 }}>{t("auto")}</span></label>
-                  <div className="flex gap-2">
+                  <div className="ai-field">
                     <input value={displayName} onChange={e => { displayNameTouchedRef.current = true; setDisplayName(e.target.value); }} placeholder={t("Generated from name")} className="field-input" />
-                    <button type="button" className="hw-suggest" onClick={() => {
+                    <SuggestIconButton title={t("Build the display name from the name above")} onClick={() => {
                       const suggestion = [salutation, firstName, middleName, lastName].filter(Boolean).join(" ");
                       if (!firstName.trim() && !lastName.trim()) { setSuggestHint({ field: "display_name", text: t("Type the first and last name first. Suggest builds the display name from them.") }); return; }
                       displayNameTouchedRef.current = false;
                       setSuggestHint(null);
                       setDisplayName(suggestion);
-                    }}><i className="ti ti-wand" /> {t("Suggest")}</button>
+                    }} />
                   </div>
                   {suggestHint?.field === "display_name"
                     ? <p className="hint bad" role="status" style={{ marginTop: 4 }}>{suggestHint.text}</p>
@@ -949,17 +976,18 @@ export default function HireWizardClient({ hireActionId, onClose, onHired }: { h
               <div className="hw-section">{t("Basic details")}</div>
               <div className="grid grid-cols-3 gap-3 mb-3">
                 <div {...fieldProps("date_of_birth")}>
-                  <label className="block text-[12.5px] font-semibold mb-1.5">{t("Date of birth")} <span style={{ color: "var(--error)" }}>*</span></label>
+                  <label className="block text-[12.5px] font-semibold mb-1.5">{t("Date of birth")} <span className="req">*</span></label>
                   <DateInput value={form.date_of_birth} onChange={iso => setForm(f => ({ ...f, date_of_birth: iso }))} className="field-input" separator="-" />
                   <FieldError message={issueMessages.date_of_birth} />
                 </div>
                 <div {...fieldProps("gender")}>
-                  <label className="block text-[12.5px] font-semibold mb-1.5">{t("Gender")} <span style={{ color: "var(--error)" }}>*</span></label>
-                  <select value={form.gender} onChange={e => setForm(f => ({ ...f, gender: e.target.value }))} className="field-input field-select">
+                  <label className="block text-[12.5px] font-semibold mb-1.5">{t("Gender")} <span className="req">*</span></label>
+                  <select value={form.gender} onChange={e => nameDefaults.chooseGender(e.target.value)} className="field-input field-select">
                     <option value="">{t("Select")}</option>
                     <option value="male">{t("Male")}</option><option value="female">{t("Female")}</option><option value="other">{t("Other")}</option>
                   </select>
                   <FieldError message={issueMessages.gender} />
+                  <GenderHint isFromName={nameDefaults.isGenderFromName} isNameUnclear={nameDefaults.isNameUnclear} />
                 </div>
                 <div>
                   <label className="block text-[12.5px] font-semibold mb-1.5">{t("Blood group")}</label>
@@ -977,20 +1005,20 @@ export default function HireWizardClient({ hireActionId, onClose, onHired }: { h
                   </select>
                 </div>
                 <div {...fieldProps("nationality")}>
-                  <label className="block text-[12.5px] font-semibold mb-1.5">{t("Nationality")} <span style={{ color: "var(--error)" }}>*</span></label>
+                  <label className="block text-[12.5px] font-semibold mb-1.5">{t("Nationality")} <span className="req">*</span></label>
                   <CountrySelect value={nationality} onChange={setNationality} mode="demonym" />
                   <FieldError message={issueMessages.nationality} />
                 </div>
                 <div>
                   <label className="block text-[12.5px] font-semibold mb-1.5">{t("Place of birth")}</label>
-                  <div className="flex gap-2">
+                  <div className="ai-field">
                     <input value={placeOfBirth} onChange={e => setPlaceOfBirth(e.target.value)} placeholder={t("City / town")} className="field-input" />
-                    <button type="button" className="hw-suggest" onClick={() => {
+                    <SuggestIconButton title={t("Use the city of the current address")} onClick={() => {
                       const place = form.current_village || form.current_district;
                       if (!place) { setSuggestHint({ field: "place_of_birth", text: t("Fill in the city or district of the current address (further down) first. Suggest uses it.") }); return; }
                       setSuggestHint(null);
                       setPlaceOfBirth(place);
-                    }}><i className="ti ti-wand" /> {t("Suggest")}</button>
+                    }} />
                   </div>
                   {suggestHint?.field === "place_of_birth" && <p className="hint bad" role="status" style={{ marginTop: 4 }}>{suggestHint.text}</p>}
                 </div>
@@ -1061,12 +1089,13 @@ export default function HireWizardClient({ hireActionId, onClose, onHired }: { h
               <div className="hw-section">{t("Contact")}</div>
               <div className="grid grid-cols-3 gap-3 mb-5">
                 <div {...fieldProps("email")}>
-                  <label className="block text-[12.5px] font-semibold mb-1.5">{t("Personal email")} <span style={{ color: "var(--error)" }}>*</span></label>
+                  <label className="block text-[12.5px] font-semibold mb-1.5">{t("Personal email")} <span className="req">*</span></label>
                   <input type="email" value={email} onChange={e => { setEmail(e.target.value); setContactErrors(c => ({ ...c, email: undefined })); }} placeholder="name@example.com" className="field-input" />
                   <FieldError message={contactErrors.email ?? issueMessages.email} />
+                  <div className="hint">{t("Also the first Login ID. Later the two are changed separately.")}</div>
                 </div>
                 <div {...fieldProps("phone")}>
-                  <label className="block text-[12.5px] font-semibold mb-1.5">{t("Mobile number")} <span style={{ color: "var(--error)" }}>*</span></label>
+                  <label className="block text-[12.5px] font-semibold mb-1.5">{t("Mobile number")} <span className="req">*</span></label>
                   <PhoneInput value={phone} onChange={value => { setPhone(value); setContactErrors(c => ({ ...c, phone: undefined })); }} placeholder="90000 00000" />
                   <FieldError message={contactErrors.phone ?? issueMessages.phone} />
                 </div>
@@ -1127,9 +1156,9 @@ export default function HireWizardClient({ hireActionId, onClose, onHired }: { h
               costCenter=""
               approverSection={
                 <ApprovalAssignmentFields
-                  value={{ reporting_manager_id: employment.reporting_manager_id, l1_approver_id: employment.l1_approver_id ?? "", hr_id: employment.hr_id ?? "" }}
+                  value={{ dotted_line_manager_id: employment.dotted_line_manager_id, hr_id: employment.hr_id ?? "" }}
                   onChange={next => setEmployment(e => ({ ...e, ...next }))}
-                  errors={approverErrors}
+                  errors={approverErrors} automatic={automaticApprovers}
                 />
               }
             />
@@ -1143,13 +1172,14 @@ export default function HireWizardClient({ hireActionId, onClose, onHired }: { h
           {tab === 3 && (
             <StatutoryAccountsStep
               value={statutory} onChange={setStatutory} errors={issueMessages}
-              documents={documents}
+              documents={documents} locks={recordDocuments.locks} onReveal={recordDocuments.onReveal}
+              topSlot={<DocumentReaderBar documents={recordDocuments} />}
             />
           )}
 
           {tab === 4 && (
             <div {...fieldProps("family")}>
-            <FamilyNominationStep
+            <FamilyNominationStep employeeGender={form.gender}
               familyEntries={familyEntries} nomineeEntries={nomineeEntries}
               onAddFamily={() => setFamilyEntries(p => [...p, { id: nextTempId(), name: "", relationship: "child", date_of_birth: "", gender: "", blood_group: "", is_dependent: false }])}
               onFamilyFieldChange={(id, field, value) => setFamilyEntries(p => p.map(e => e.id === id ? { ...e, [field]: value } : e))}
@@ -1188,20 +1218,6 @@ export default function HireWizardClient({ hireActionId, onClose, onHired }: { h
                 documents={documents} uploading={docUploading} onUploadDoc={uploadDocument} onDeleteDoc={deleteDocument}
                 error={null}
               />
-
-              <div className="divider" />
-              <div className="sechead">{t("SKILLS & CERTIFICATIONS")}</div>
-              <div className="g3">
-                <div className="f">
-                  <label>{t("Core skills")}</label>
-                  <input value={coreSkills} onChange={e => setCoreSkills(e.target.value)} placeholder={t("e.g. React, payroll operations, team leadership")} className="finput" />
-                  <div className="hint">{t("Use comma-separated skills; keep this relevant to the role.")}</div>
-                </div>
-                <div className="f">
-                  <label>{t("Certifications")}</label>
-                  <input value={certifications} onChange={e => setCertifications(e.target.value)} placeholder={t("Certification and year")} className="finput" />
-                </div>
-              </div>
             </div>
           )}
 
@@ -1235,7 +1251,7 @@ export default function HireWizardClient({ hireActionId, onClose, onHired }: { h
             <ReviewStep
               reservedEmployeeId={action.reserved_employee_id} positionTitle={action.position_title}
               orgUnitName={action.org_unit_name} grade={action.grade} effectiveFrom={action.effective_from}
-              firstName={firstName} lastName={lastName} form={form} employment={employment} basicPay={basicPay}
+              firstName={firstName} middleName={middleName} lastName={lastName} form={form} employment={employment} basicPay={basicPay}
               statutory={statutory}
               // The wizard always starts with one blank placeholder row —
               // counting it as "1 emergency contact added" before the user
@@ -1277,13 +1293,7 @@ export default function HireWizardClient({ hireActionId, onClose, onHired }: { h
       />
     )}
 
-    {showScanFill && (
-      <ScanFillModal
-        hireActionId={hireActionId}
-        onClose={() => setShowScanFill(false)}
-        onApply={applyScanSuggestions}
-      />
-    )}
+    <DocumentReaderWindow documents={recordDocuments} />
     </>
   );
 }

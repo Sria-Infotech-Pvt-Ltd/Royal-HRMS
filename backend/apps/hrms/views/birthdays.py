@@ -37,7 +37,7 @@ class BirthdayView(APIView):
             .select_related('user')
             .filter(
                 date_of_birth__isnull=False,
-                user__is_active=True,
+                user__is_active=True, user__login_disabled=False,
             )
             .annotate(
                 birth_month=ExtractMonth('date_of_birth'),

@@ -69,7 +69,7 @@ function Harness() {
   const layout = useDirectoryLayout();
   const list = useEmployees(layout);
   const state = useDirectoryViews({ layout, toolbar: list.toolbar, onApplyToolbar: toolbar => list.applyToolbar(toolbarFilters(toolbar)) });
-  return <EmployeeDirectoryPanel list={list} layout={layout} views={state} canImport={false} canEdit={false} canEditOnboarding={false} onBulkImport={vi.fn()} onOpen={vi.fn()} />;
+  return <EmployeeDirectoryPanel list={list} layout={layout} views={state} canEdit={false} canEditOnboarding={false} onOpen={vi.fn()} />;
 }
 
 const listCalls = () => post.mock.calls.filter(([url]) => url === API.employees.directory.list);
@@ -80,6 +80,15 @@ async function open() {
   render(<Harness />);
   await screen.findByText("Asha E1");
 }
+
+describe("Employee Directory > how many are listed", () => {
+  it("counts disabled accounts and people who left in the total too, because the table lists them", async () => {
+    const standard = get.getMockImplementation();
+    get.mockImplementation(url => (url === API.employees.stats ? Promise.resolve({ data: { data: { ...STATS, total: 19, disabled: 1, exited: 2 } } }) : standard?.(url) ?? Promise.reject(new Error("unexpected"))));
+    await open();
+    expect(await screen.findByText("2 of 22")).toBeTruthy();
+  });
+});
 
 describe("Employee Directory > Columns", () => {
   it("adds Official Email and shows it for every listed employee; the name always stays", async () => {

@@ -36,7 +36,7 @@ class Command(BaseCommand):
         source, target = _find(options['source']), _find(options['target'])
         if source.pk == target.pk:
             raise CommandError('--from and --to are the same person.')
-        employees = User.objects.filter(hr=source, is_active=True)
+        employees = User.objects.filter(hr=source, is_active=True, login_disabled=False)
         branches = Branch.objects.filter(hr=source)
         if options['branch']:   # a named branch with no HR yet gets one too
             employees = employees.filter(branch__iexact=options['branch'])

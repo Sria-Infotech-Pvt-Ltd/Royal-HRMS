@@ -258,20 +258,16 @@ class JoiningDateChangeTests(TestCase):
         self.assertEqual(self._patch(self.rehired, _ago(300)).status_code, 200)     # same date: nothing changed
         self.assertFalse(self._joining_audits(self.rehired).exists())
 
-    def test_the_existing_lock_after_onboarding_is_unchanged(self):
-        # Once onboarding is complete the joining date is locked for HR. Only a System Admin (settings.edit or a superuser, which is
-        # what self.admin is) may correct it - the message says so - so the lock is tested with an ordinary HR editor.
+    def test_the_date_is_fixed_after_onboarding_for_hr_and_for_a_system_admin(self):
         hr_editor = make_user('rj_hr@test.com', role=make_role('rj_hr_editor', permission_codenames=['employees.view', 'employees.edit']),
                               employee_id='RJ900', branch=self.branch, date_of_joining=_ago(900))
         client = APIClient()
         client.force_authenticate(user=hr_editor)
         response = client.patch(f'/api/employees/{self.locked.employee_id}/', {'date_of_joining': _ago(100).isoformat()}, format='json')
         self.assertEqual(response.status_code, 409, response.content)
-        self.assertIn('System Admin', response.json()['message'])
+        self.assertIn('fixed once onboarding is complete', response.json()['message'])
+        self.assertEqual(self._patch(self.locked, _ago(100)).status_code, 409)   # self.admin is a superuser
         self.assertFalse(self._joining_audits(self.locked).exists())
-
-    def test_a_system_admin_can_still_correct_a_locked_joining_date(self):
-        self.assertEqual(self._patch(self.locked, _ago(100)).status_code, 200)
 
     def test_validation_helper(self):
         self.assertIsNotNone(lifecycle.validate_joining_date_change(self.rehired, _ago(601)))

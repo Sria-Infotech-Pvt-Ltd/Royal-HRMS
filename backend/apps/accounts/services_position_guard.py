@@ -2,7 +2,11 @@
 NO DIRECT POSITION EDITING. The rule, in one place:
 
   * the FIRST position of a person who never held one (hire, import, onboarding) is given directly;
-  * any other position is reached only through an approved PositionChangeRequest (services_position_change.py).
+  * any other position is reached only through an approved PositionChangeRequest (services_position_change.py). A superuser, and
+    somebody an administrator allowed to (services_position_editors), approves their own by submitting it, so they change a position
+    directly, but through the same record;
+  * a filled seat keeps its title, org unit and job template. Only a superuser may correct the title and the job template
+    (seat_edit_refusal); the holder's designation follows and is recorded (services_seat_edit).
 
 services_placement.assign_position() is the only code that creates a Placement and calls enforce_assignment() first, so every door
 (employee edit, org chart, bulk move, onboarding approval, personnel actions, scheduled actions, imports) is covered, including one
@@ -35,8 +39,12 @@ KEPT_PLACEMENT_MESSAGE = 'Position history cannot be deleted. Only a first posit
 HELD_DATES_MESSAGE = 'This employee already holds this position. The date they started in it cannot be changed here.'
 OWN_SEAT_MESSAGE = 'You cannot change your own position. Ask another administrator.'
 
-# What a holder's position consists of: changing one of these on a filled seat would give the holder another position or department.
+# What stays as it is while somebody holds the seat: the title and the org unit are the holder's designation and department, and the
+# job template sets their grade.
 SEAT_IDENTITY_FIELDS = ('title', 'org_unit', 'job_template')
+# What a superuser may still correct on a filled seat (user decision, 31 Dec 2026): the holder stays in the same seat and unit. The org
+# unit is not in this list: it moves the holder to another department, which is a position change.
+SUPERUSER_SEAT_FIELDS = frozenset({'title', 'job_template'})
 
 
 class PositionChangeRequired(APIException):
@@ -113,25 +121,30 @@ def reservation_refusal(employee: 'User', position: 'Position') -> str | None:
     return f'"{position.title}" is reserved by an approved position change ({reserved.request_number}). Choose another position.'
 
 
+def _reserved_claim(position: 'Position') -> str | None:
+    from apps.accounts.models import PositionChangeRequest
+
+    promised = PositionChangeRequest.objects.filter(
+        new_position=position, status=PositionChangeRequest.STATUS_APPROVED, applied_at__isnull=True, employee__is_active=True).first()
+    return f'reserved by an approved position change ({promised.request_number})' if promised else None
+
+
 def seat_in_use(position: 'Position') -> str | None:
     """Who has a claim on this seat, in words ("held by ..."), or None when it is free: an active employee who holds it now or is
     due to start in it, or an approved change that has not taken effect yet."""
-    from apps.accounts.models import PositionChangeRequest
-
     held_now_or_later = Q(effective_to__isnull=True) | Q(effective_to__gte=timezone.localdate())
     placement = (
         position.placements.filter(held_now_or_later, employee__is_active=True).select_related('employee').order_by('effective_from').first()
     )
     if placement is not None:
         return f'held by {placement.employee.full_name or placement.employee.employee_id}'
-    promised = PositionChangeRequest.objects.filter(
-        new_position=position, status=PositionChangeRequest.STATUS_APPROVED, applied_at__isnull=True, employee__is_active=True).first()
-    return f'reserved by an approved position change ({promised.request_number})' if promised else None
+    return _reserved_claim(position)
 
 
 def seat_edit_refusal(actor: 'User', position: 'Position', data: dict) -> str | None:
     """Why `actor` may not save these fields on the seat itself, or None. Retitling a filled seat, or moving it to another unit,
-    would change its holder's position without a request. Nobody edits their own seat: heading a unit also grants team access."""
+    would change its holder's position without a request; only a superuser may correct the title and the job template. A seat promised
+    by an approved change stays as it was approved. Nobody edits their own seat: heading a unit also grants team access."""
     from apps.accounts.services_access_guards import holds_position
 
     changed = {name for name, value in data.items() if getattr(position, name) != value}
@@ -139,7 +152,11 @@ def seat_edit_refusal(actor: 'User', position: 'Position', data: dict) -> str | 
         return None
     if holds_position(actor, position):
         return OWN_SEAT_MESSAGE
-    claim = seat_in_use(position) if changed & set(SEAT_IDENTITY_FIELDS) else None
+    locked = changed & set(SEAT_IDENTITY_FIELDS)
+    if not locked:
+        return None
+    is_correction = actor.is_superuser and locked <= SUPERUSER_SEAT_FIELDS
+    claim = _reserved_claim(position) if is_correction else seat_in_use(position)
     if claim is None:
         return None
     return f'"{position.title}" is {claim}, so its title, org unit and job template cannot be changed. Use Change Position for the employee instead.'

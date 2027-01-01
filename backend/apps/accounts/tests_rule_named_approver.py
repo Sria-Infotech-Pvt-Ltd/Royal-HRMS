@@ -14,13 +14,15 @@ PERSON = 'person'
 RELATIONSHIP_LABELS = {'reporting_manager': 'Reporting manager', 'hr': 'HR partner'}
 
 
-def user(pk, *, active=True, name='Kabir Rao', employee_id='E1'):
-    return SimpleNamespace(pk=pk, is_active=active, full_name=name, email=f'{pk}@example.com', employee_id=employee_id)
+def user(pk, *, active=True, disabled=False, name='Kabir Rao', employee_id='E1'):
+    return SimpleNamespace(
+        pk=pk, is_active=active, is_available=active and not disabled, full_name=name, email=f'{pk}@example.com', employee_id=employee_id,
+    )
 
 
 def rule(l1_kind='reporting_manager', l2_kind='hr', l1_user=None, l2_user=None):
     return SimpleNamespace(
-        l1_approver_kind=l1_kind, l2_approver_kind=l2_kind, l1_approver_user_id=l1_user, l2_approver_user_id=l2_user,
+        workflow_type='leave', APPROVER_REPORTING_MANAGER='reporting_manager', l1_approver_kind=l1_kind, l2_approver_kind=l2_kind, l1_approver_user_id=l1_user, l2_approver_user_id=l2_user,
         get_l1_approver_kind_display=lambda: RELATIONSHIP_LABELS.get(l1_kind, ''),
         get_l2_approver_kind_display=lambda: RELATIONSHIP_LABELS.get(l2_kind, ''),
     )
@@ -61,9 +63,10 @@ class ResolveRuleApproverTests(SimpleTestCase):
             self.assertIs(resolve_rule_approver(rule(l1_kind=PERSON, l1_user='kabir'), 'l1', self.employee), kabir)
             self.assertIs(resolve_rule_approver(rule(l2_kind=PERSON, l2_user='kabir'), 'l2', self.employee), kabir)
 
-    def test_an_inactive_or_missing_named_person_resolves_to_nobody(self):
-        with finds(user('kabir', active=False)):
-            self.assertIsNone(resolve_rule_approver(rule(l1_kind=PERSON, l1_user='kabir'), 'l1', self.employee))
+    def test_an_inactive_disabled_or_missing_named_person_resolves_to_nobody(self):
+        for kabir in (user('kabir', active=False), user('kabir', disabled=True)):
+            with finds(kabir):
+                self.assertIsNone(resolve_rule_approver(rule(l1_kind=PERSON, l1_user='kabir'), 'l1', self.employee))
         with finds(None):
             self.assertIsNone(resolve_rule_approver(rule(l2_kind=PERSON, l2_user='gone'), 'l2', self.employee))
 
@@ -81,10 +84,13 @@ class ResolveRuleApproverTests(SimpleTestCase):
             self.assertIsNone(resolve_rule_approver(rule(l2_kind=PERSON, l2_user='emp'), 'l2', self.employee))
 
     def test_the_relationship_kinds_still_resolve_by_relationship(self):
-        with mock.patch('apps.accounts.services_approval.resolve_approver', return_value='resolved') as resolver:
-            self.assertEqual(resolve_rule_approver(rule(), 'l1', self.employee), 'resolved')
+        # L1 by manager is the dotted-line manager when there is one, so it has a rule of its own.
+        with (mock.patch('apps.accounts.services_approval.resolve_approver', return_value='resolved') as resolver,
+              mock.patch('apps.accounts.services_manager_line.first_approver', return_value='first') as first):
+            self.assertEqual(resolve_rule_approver(rule(), 'l1', self.employee), 'first')
             self.assertEqual(resolve_rule_approver(rule(), 'l2', self.employee), 'resolved')
-        self.assertEqual([call.args[0] for call in resolver.call_args_list], ['reporting_manager', 'hr'])
+        first.assert_called_once_with(self.employee, 'leave')
+        self.assertEqual([call.args[0] for call in resolver.call_args_list], ['hr'])
 
 
 class LabelTests(SimpleTestCase):

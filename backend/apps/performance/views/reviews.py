@@ -8,6 +8,7 @@ from django.db.models import Q
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.views import APIView
 
+from core.access import in_charge_reports
 from core.employee_order import employee_id_order
 from core.pagination import paginate, paginated_data
 from core.responses import error, first_error, success
@@ -34,7 +35,7 @@ class TeamReviewListView(APIView):
             ensure_launched(cycle)
         user = request.user
         reviews = (PerformanceReview.objects.filter(cycle__in=cycles)
-                   .filter(Q(manager=user) | Q(employee__reporting_manager=user))
+                   .filter(Q(manager=user) | in_charge_reports(user, 'employee__'))
                    .exclude(employee=user).exclude(status=REVIEW_CANCELLED)
                    .select_related('employee', 'employee__branch_fk', 'cycle', 'manager')
                    .order_by(*employee_id_order('employee'), 'cycle__period_start'))

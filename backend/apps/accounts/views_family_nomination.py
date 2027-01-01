@@ -6,10 +6,13 @@ OnboardingFieldConfig/_save_profile_step system for the same reason: neither
 fits "one config row = one flat scalar value").
 
 A nominee's name/relationship come from the employee's own FamilyMember list
-(FK, not re-typed) — matching the mockup's own "pick from family" UX. There
-is no server-side block on a nomination scheme's shares not summing to
-100% — the mockup itself only ever *displays* that total, it never refuses
-to save an incomplete one, and this app follows the same behavior.
+(FK, not re-typed) — matching the mockup's own "pick from family" UX.
+
+Shares: a scheme's total must be exactly 100% (services_family_nomination.py).
+The screens save both lists at once (views_family_nomination_save.py), which
+enforces it. The one-row endpoints here, used while onboarding is being filled
+in, refuse a total above 100% and leave "exactly 100%" to the submit step; for
+an employee whose onboarding is complete they refuse any other total too.
 
 Self-service locks once onboarding_status is COMPLETE, same convention as
 views_education_experience.py; HR-on-behalf has no such lock.
@@ -19,6 +22,7 @@ from __future__ import annotations
 import datetime
 import logging
 
+from django.db import transaction
 from rest_framework import status
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.request import Request
@@ -28,6 +32,7 @@ from rest_framework.views import APIView
 from core.responses import error, success
 
 from apps.accounts.models import EPFNominee, FamilyMember, User
+from apps.accounts.services_family_nomination import change_problem, saved_totals, share_value
 
 logger = logging.getLogger(__name__)
 
@@ -36,6 +41,22 @@ _SELF_LOCKED_MSG = 'Family/nomination details can no longer be edited here once 
 
 def _self_locked(user: 'User') -> bool:
     return user.onboarding_status == User.ONBOARDING_COMPLETE
+
+
+def _saved_or_undone(target_user: 'User', write):
+    """Run one single-row save and keep it only when the stored nominee shares are still allowed.
+
+    `write` returns (record, error_message). Undone when a scheme would go above 100%, or, once onboarding is complete, when
+    it would be anything other than exactly 100%."""
+    with transaction.atomic():
+        before = saved_totals(target_user)
+        record, problem = write()
+        if not problem:
+            problem = change_problem(before, saved_totals(target_user), is_partial=not _self_locked(target_user))
+        if problem:
+            transaction.set_rollback(True)
+            return None, problem
+    return record, None
 
 
 # ─── Family members ─────────────────────────────────────────────────────────
@@ -135,12 +156,13 @@ def update_family_member(target_user: 'User', pk: str, data: dict):
     return record, None
 
 
-def delete_family_member(target_user: 'User', pk: str) -> bool:
+def delete_family_member(target_user: 'User', pk: str):
+    """(True, None), (None, 'not_found') or (None, error_message)."""
     record = FamilyMember.objects.filter(pk=pk, employee=target_user).first()
     if not record:
-        return False
+        return None, 'not_found'
     record.delete()  # cascades to any EPFNominee rows pointing at this member
-    return True
+    return True, None
 
 
 class FamilyMemberListView(APIView):
@@ -177,8 +199,11 @@ class FamilyMemberDetailView(APIView):
     def delete(self, request: Request, pk: str) -> Response:
         if _self_locked(request.user):
             return error(_SELF_LOCKED_MSG, http_status=status.HTTP_403_FORBIDDEN)
-        if not delete_family_member(request.user, pk):
+        _, err = _saved_or_undone(request.user, lambda: delete_family_member(request.user, pk))
+        if err == 'not_found':
             return error('Family member not found.', http_status=status.HTTP_404_NOT_FOUND)
+        if err:
+            return error(err)
         return success('Family member removed.')
 
 
@@ -228,8 +253,11 @@ class HREmployeeFamilyMemberDetailView(APIView):
         target, err = _resolve_onboarding_target(request, user_id)
         if err:
             return err
-        if not delete_family_member(target, pk):
+        _, delete_err = _saved_or_undone(target, lambda: delete_family_member(target, pk))
+        if delete_err == 'not_found':
             return error('Family member not found.', http_status=status.HTTP_404_NOT_FOUND)
+        if delete_err:
+            return error(delete_err)
         _audit_hr_onboarding(request, target, 'onboarding_family_member_removed_by_hr', {})
         return success('Family member removed.')
 
@@ -265,11 +293,9 @@ def add_nominee(target_user: 'User', data: dict):
     scheme = (data.get('scheme') or 'epf_eps').strip()
     if scheme not in _VALID_SCHEMES:
         return None, f'"{scheme}" is not a valid nomination scheme.'
-    try:
-        share = int(data.get('share_percentage') or 0)
-    except (TypeError, ValueError):
-        return None, 'Share % must be a number.'
-    share = max(0, min(100, share))
+    share, problem = share_value(data.get('share_percentage'))
+    if problem:
+        return None, problem
     max_order = EPFNominee.objects.filter(employee=target_user).count()
     record = EPFNominee.objects.create(
         employee=target_user, family_member=family_member,
@@ -294,21 +320,21 @@ def update_nominee(target_user: 'User', pk: str, data: dict):
             return None, f'"{scheme}" is not a valid nomination scheme.'
         record.scheme = scheme
     if 'share_percentage' in data:
-        try:
-            share = int(data.get('share_percentage') or 0)
-        except (TypeError, ValueError):
-            return None, 'Share % must be a number.'
-        record.share_percentage = max(0, min(100, share))
+        share, problem = share_value(data.get('share_percentage'))
+        if problem:
+            return None, problem
+        record.share_percentage = share
     record.save()
     return record, None
 
 
-def delete_nominee(target_user: 'User', pk: str) -> bool:
+def delete_nominee(target_user: 'User', pk: str):
+    """(True, None), (None, 'not_found') or (None, error_message)."""
     record = EPFNominee.objects.filter(pk=pk, employee=target_user).first()
     if not record:
-        return False
+        return None, 'not_found'
     record.delete()
-    return True
+    return True, None
 
 
 class NomineeListView(APIView):
@@ -322,7 +348,7 @@ class NomineeListView(APIView):
     def post(self, request: Request) -> Response:
         if _self_locked(request.user):
             return error(_SELF_LOCKED_MSG, http_status=status.HTTP_403_FORBIDDEN)
-        record, err = add_nominee(request.user, request.data)
+        record, err = _saved_or_undone(request.user, lambda: add_nominee(request.user, request.data))
         if err:
             return error(err)
         return success('Nominee added.', data=nominee_dict(record), http_status=status.HTTP_201_CREATED)
@@ -335,7 +361,7 @@ class NomineeDetailView(APIView):
     def patch(self, request: Request, pk: str) -> Response:
         if _self_locked(request.user):
             return error(_SELF_LOCKED_MSG, http_status=status.HTTP_403_FORBIDDEN)
-        record, err = update_nominee(request.user, pk, request.data)
+        record, err = _saved_or_undone(request.user, lambda: update_nominee(request.user, pk, request.data))
         if err == 'not_found':
             return error('Nominee not found.', http_status=status.HTTP_404_NOT_FOUND)
         if err:
@@ -345,8 +371,11 @@ class NomineeDetailView(APIView):
     def delete(self, request: Request, pk: str) -> Response:
         if _self_locked(request.user):
             return error(_SELF_LOCKED_MSG, http_status=status.HTTP_403_FORBIDDEN)
-        if not delete_nominee(request.user, pk):
+        _, err = _saved_or_undone(request.user, lambda: delete_nominee(request.user, pk))
+        if err == 'not_found':
             return error('Nominee not found.', http_status=status.HTTP_404_NOT_FOUND)
+        if err:
+            return error(err)
         return success('Nominee removed.')
 
 
@@ -367,7 +396,7 @@ class HREmployeeNomineeListView(APIView):
         target, err = _resolve_onboarding_target(request, user_id)
         if err:
             return err
-        record, save_err = add_nominee(target, request.data)
+        record, save_err = _saved_or_undone(target, lambda: add_nominee(target, request.data))
         if save_err:
             return error(save_err)
         _audit_hr_onboarding(request, target, 'onboarding_nominee_added_by_hr', {})
@@ -383,7 +412,7 @@ class HREmployeeNomineeDetailView(APIView):
         target, err = _resolve_onboarding_target(request, user_id)
         if err:
             return err
-        record, save_err = update_nominee(target, pk, request.data)
+        record, save_err = _saved_or_undone(target, lambda: update_nominee(target, pk, request.data))
         if save_err == 'not_found':
             return error('Nominee not found.', http_status=status.HTTP_404_NOT_FOUND)
         if save_err:
@@ -396,7 +425,10 @@ class HREmployeeNomineeDetailView(APIView):
         target, err = _resolve_onboarding_target(request, user_id)
         if err:
             return err
-        if not delete_nominee(target, pk):
+        _, delete_err = _saved_or_undone(target, lambda: delete_nominee(target, pk))
+        if delete_err == 'not_found':
             return error('Nominee not found.', http_status=status.HTTP_404_NOT_FOUND)
+        if delete_err:
+            return error(delete_err)
         _audit_hr_onboarding(request, target, 'onboarding_nominee_removed_by_hr', {})
         return success('Nominee removed.')

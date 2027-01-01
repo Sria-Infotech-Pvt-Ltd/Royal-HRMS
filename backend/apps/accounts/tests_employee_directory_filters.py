@@ -63,7 +63,7 @@ class DirectoryFilterTests(DirectoryTestCase):
         self.assertEqual(self.filtered('department', 'is', ['Dir Web Team']), {'DR-2'})
         self.assertEqual(self.filtered('parent_department', 'is', ['Dir Division']), {'DR-2'})
         self.assertEqual(self.filtered('grade', 'is', ['L2']), {'DR-2'})
-        self.assertEqual(self.filtered('reporting_manager', 'equals', 'Meera Nair'), {'DR-1'})
+        self.assertEqual(self.filtered('reporting_manager', 'equals', 'Meera Nair'), set())     # picked by hand, not in the org chart
         self.assertIn('DR-2', self.filtered('reporting_manager', 'equals', 'Chitra Devi'))      # from the org chart
         self._assert_same_as_shown('reporting_manager', 'reporting_manager_id', 'department', 'grade')
 

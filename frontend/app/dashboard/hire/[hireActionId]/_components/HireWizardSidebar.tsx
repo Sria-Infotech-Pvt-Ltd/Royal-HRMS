@@ -1,6 +1,9 @@
 "use client";
 
+import RailToggle from "@/components/shared/RailToggle";
 import { useT } from "@/hooks/useI18n";
+import { useNarrowRail } from "@/hooks/useNarrowRail";
+
 export type HireStepTagTone = "sensitive" | "info" | "new";
 
 export interface HireStepTag {
@@ -39,10 +42,12 @@ interface Props {
 // being forced through every step in order first).
 export default function HireWizardSidebar({ steps, currentStep, highestSaved, onStepClick, missingByStep, progressPct }: Props) {
   const t = useT();
+  const { isNarrow, toggle } = useNarrowRail();
   const totalMissing = Object.values(missingByStep).reduce((n, arr) => n + arr.length, 0);
 
   return (
-    <div className="wiz-nav">
+    <div className={`wiz-nav${isNarrow ? " is-narrow" : ""}`}>
+      <RailToggle isNarrow={isNarrow} onToggle={toggle} />
       {progressPct !== undefined && (
         <div className="hw-rail-progress">
           <div><strong>{progressPct}%</strong> {t("of the hire is ready")}</div>
@@ -76,12 +81,13 @@ export default function HireWizardSidebar({ steps, currentStep, highestSaved, on
             <button
               type="button"
               onClick={() => onStepClick(i)}
-              className={`step${isActive ? " on" : ""}${isDone ? " done" : ""}`}
+              className={`step${isActive ? " on" : ""}${isDone ? " done" : ""}${requiredBadge ? " has-missing" : ""}`}
+              title={isNarrow ? t(step.label) : undefined} aria-label={isNarrow ? t(step.label) : undefined} aria-current={isActive ? "step" : undefined}
             >
               <div className="c">
                 {isDone ? <i className="ti ti-check" style={{ fontSize: 13 }} /> : i + 1}
               </div>
-              <div style={{ minWidth: 0 }}>
+              <div className="tx">
                 <div className="t1">
                   {t(step.label)}
                   {step.tag && <span className={`tag ${step.tag.tone}`}>{t(step.tag.label)}</span>}

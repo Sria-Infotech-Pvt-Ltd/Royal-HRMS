@@ -16,6 +16,7 @@ from django.conf import settings
 from django.db import transaction
 from django.utils import timezone
 
+from apps.accounts.services_employee_id_history import current_id_for
 from apps.hrms.models import ProjectAssignment, ProjectAssignmentEvent
 from apps.hrms.models_project_assignment import END_DATE_SOURCE_AUTO_CLOSED, END_DATE_SOURCE_BUDGETING
 from apps.hrms.services_project_tasks import apply_tasks, own_tasks
@@ -168,6 +169,7 @@ def apply_employee_snapshot(employee_code: str, rows: list[dict], *, source: str
     assignee), changed (rows created/updated, a changed task included), removed (rows closed because they vanished), auto_closed."""
     checked = [own_tasks(row, employee_code) for row in rows]
     rows, tasks_skipped = [row for row, _ in checked], sum(skipped for _, skipped in checked)
+    employee_code = current_id_for(employee_code)   # they may still use the ID held before confirmation; our history is under today's
     now = timezone.now()
     today = timezone.localdate()
     incoming_ids = [row['assignment_id'] for row in rows]

@@ -89,7 +89,7 @@ def _manager_scope_employee_ids(user) -> list[str] | None:
     try:
         if can_manage_team(user):
             return list(
-                user.direct_reports.filter(is_active=True).values_list('id', flat=True)
+                user.direct_reports.filter(is_active=True, login_disabled=False).values_list('id', flat=True)
             )
     except Exception:
         pass

@@ -2,13 +2,12 @@
 
 import { useRouter } from "next/navigation";
 import { useRef, useState } from "react";
-import { fullName, initials, avatarColor, type Employee } from "../_data";
-import Avatar from "./Avatar";
+import { fullName, type Employee } from "../_data";
+import DrawerPhoto from "./DrawerPhoto";
 import EmployeeFullRecordBody from "./EmployeeFullRecordBody";
 import EditRecordModal from "./EditRecordModal";
 import InternshipPeriodControl from "./InternshipPeriodControl";
 import IssueLetterModal from "./IssueLetterModal";
-import SkillsEditFooter from "./SkillsEditFooter";
 import { useSkillsEditor } from "@/hooks/useSkillsEditor";
 import { useT } from "@/hooks/useI18n";
 import { usePermission } from "@/hooks/usePermission";
@@ -27,7 +26,7 @@ interface Props {
   correctionLabel?: string;
 }
 
-export default function EmployeeDrawer({ employee, onClose, onChanged, mode = "admin", onRequestCorrection, correctionLabel }: Props) {
+export default function EmployeeDrawer({ employee: openedEmployee, onClose, onChanged, mode = "admin", onRequestCorrection, correctionLabel }: Props) {
   const t = useT();
   const router = useRouter();
   const isAdmin = mode === "admin";
@@ -37,10 +36,18 @@ export default function EmployeeDrawer({ employee, onClose, onChanged, mode = "a
   const canEditRecord = usePermission("employees.edit");
   const mouseDownOnOverlay = useRef(false);
   const [editOpen, setEditOpen] = useState(false);
+  // Counts saves of the edit form: the panel below is loaded again after each, so it shows what was just stored.
+  const [saves, setSaves] = useState(0);
   const [letterOpen, setLetterOpen] = useState(false);
   const skillsEditor = useSkillsEditor();
+  // Confirming an employee gives them a new ID and type while this panel is open: from then on everything here uses the new ones.
+  const [renumbered, setRenumbered] = useState<Pick<Employee, "id" | "code" | "employeeType"> | null>(null);
+  const employee = renumbered ? { ...openedEmployee, ...renumbered } : openedEmployee;
 
-  /** X or a click outside: asks first when skills are being edited and something is unsaved. */
+  // While skills are being edited, the skills section's own Save is the only one on the panel, and nothing leads away from it.
+  const canLeavePanel = !skillsEditor.isEditing;
+
+  /** Close, X or a click outside: asks first when skills are being edited and something is unsaved. */
   async function requestClose() {
     if (await skillsEditor.confirmClose()) onClose();
   }
@@ -54,10 +61,7 @@ export default function EmployeeDrawer({ employee, onClose, onChanged, mode = "a
       <div className="drawer open emp-drawer" onClick={e => e.stopPropagation()}>
         <div className="dh">
           <div style={{ display: "flex", alignItems: "center", gap: 10, minWidth: 0 }}>
-            <Avatar
-              text={initials(employee.firstName, employee.lastName)} size={40} radius={12}
-              color={avatarColor(employee.department)} photoUrl={employee.photoUrl}
-            />
+            <DrawerPhoto employee={employee} canChange={isAdmin && canEditRecord} onChanged={onChanged} />
             <div style={{ minWidth: 0 }}>
               <div className="n">{fullName(employee)}{employee.hasEditDraft && <span className="ml-2 rounded px-1.5 py-0.5 text-[10px] font-semibold align-middle" style={{ background: "var(--amber-bg, #fef3c7)", color: "var(--amber-ink, #92400e)" }} title={t("You have unsaved draft changes for this employee")}>{t("Draft")}</span>}</div>
               <div className="i">{employee.code} · {employee.designation || "—"}</div>
@@ -70,37 +74,35 @@ export default function EmployeeDrawer({ employee, onClose, onChanged, mode = "a
 
         <div className="dbody">
           {isAdmin && <InternshipPeriodControl employee={employee} onChanged={onChanged} />}
-          <EmployeeFullRecordBody employee={employee} mode={mode} onChanged={onChanged} skillsEditor={skillsEditor} />
+          <EmployeeFullRecordBody key={saves} employee={employee} mode={mode} onChanged={onChanged} onRenumbered={setRenumbered} skillsEditor={skillsEditor} />
         </div>
 
-        {skillsEditor.isEditing ? <SkillsEditFooter editor={skillsEditor} /> : (
-          <div className="dfoot">
-            <button className="rvbtn ghost" onClick={onClose}>{t("Close")}</button>
-            <span className="spacer" />
-            {isSelf && (
-              <>
-                <button className="rvbtn" onClick={() => router.push("/dashboard/ess?tab=leave")}>{t("Request leave")}</button>
-                <button className="rvbtn pri" onClick={onRequestCorrection ?? (() => router.push("/dashboard/ess?tab=profile"))}>
-                  {correctionLabel ?? t("Request profile correction")}
-                </button>
-              </>
-            )}
-            {isAdmin && canEditRecord && (
+        <div className="dfoot">
+          <button className="rvbtn ghost" onClick={requestClose}>{t("Close")}</button>
+          <span className="spacer" />
+          {isSelf && canLeavePanel && (
+            <>
+              <button className="rvbtn" onClick={() => router.push("/dashboard/ess?tab=leave")}>{t("Request leave")}</button>
+              <button className="rvbtn pri" onClick={onRequestCorrection ?? (() => router.push("/dashboard/ess?tab=profile"))}>
+                {correctionLabel ?? t("Request profile correction")}
+              </button>
+            </>
+          )}
+          {isAdmin && canEditRecord && canLeavePanel && (
+            <>
               <button className="rvbtn" onClick={() => setLetterOpen(true)}>
                 <i className="ti ti-file-text" /> {t("Issue letter")}
               </button>
-            )}
-            {isAdmin && canEditRecord && (
               <button className="rvbtn pri" onClick={() => setEditOpen(true)}>
                 {t("Edit full record")}
               </button>
-            )}
-          </div>
-        )}
+            </>
+          )}
+        </div>
       </div>
 
       {letterOpen && <IssueLetterModal employeeId={employee.id} employeeName={fullName(employee)} employeeEmail={employee.email} onClose={() => setLetterOpen(false)} />}
-      {editOpen && <EditRecordModal employee={employee} onClose={() => setEditOpen(false)} onChanged={onChanged} />}
+      {editOpen && <EditRecordModal employee={employee} onClose={() => setEditOpen(false)} onChanged={() => { setSaves(count => count + 1); onChanged?.(); }} />}
     </div>
   );
 }

@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from datetime import date
 
+from apps.accounts.services_time_exclusion import EXCLUDED_MESSAGE, is_time_excluded
 from apps.hrms.models import (
     REQ_APPROVED,
     REQ_CANCELLED,
@@ -111,6 +112,8 @@ _STATUS_LABELS = {
 def execute_check_leave_balance(request) -> ExecutionResult:
     """Same query LeaveBalanceView.get() runs for the caller's own balances, current year."""
     year = date.today().year
+    if is_time_excluded(request.user):
+        return ExecutionResult(success=True, message=EXCLUDED_MESSAGE, data=[])
     balances = LeaveBalance.objects.filter(employee=request.user, year=year).order_by('leave_type')
     data = LeaveBalanceSerializer(balances, many=True).data
 

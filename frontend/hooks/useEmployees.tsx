@@ -19,6 +19,8 @@ import type { EmploymentStageCounts } from "@/types/employeeLifecycle";
 // total == active + onboarding + notice_period; probation is a subset of active (see backend services_headcount).
 interface EmployeeStats {
   total: number; active: number; probation: number; onboarding: number; notice_period: number; exited: number;
+  /** Employed, but with sign-in switched off: listed in the directory, not part of the headcount. */
+  disabled?: number;
   departments: number;
   branch_names: string[]; department_names: string[];
   new_this_month: number; needs_reporting_manager: number;
@@ -164,11 +166,6 @@ export function useEmployees({ columns, filters, sort, isReady }: DirectoryLayou
     askFor(nextSearch);
   }
 
-  // AI Assist's answer is a whole new set of filters: it has no employment type, so that resets to all too.
-  function applyFilters(result: { status: "all" | EmployeeStatusFilter | null; branch: string | null; dept: string | null; search: string }) {
-    applyToolbar({ ...NO_TOOLBAR_FILTERS, status: result.status ?? "all", branch: result.branch ?? "all", dept: result.dept ?? "all" }, result.search);
-  }
-
   async function toggleStatus(employee: Employee) {
     const isCurrentlyActive = employee.status !== "inactive";
     if (!(await confirmDialog((isCurrentlyActive ? tr("Are you sure you want to deactivate {name}?", { name: fullName(employee) }) : tr("Are you sure you want to activate {name}?", { name: fullName(employee) }))))) return;
@@ -234,6 +231,8 @@ export function useEmployees({ columns, filters, sort, isReady }: DirectoryLayou
   return {
     isAdmin, userBranch,
     employees, loading, fetchError, total: empStats.total,
+    /** Everybody the unfiltered table lists: the headcount, disabled accounts and people who left. */
+    directoryTotal: empStats.total + (empStats.disabled ?? 0) + empStats.exited,
     /** Employees with no joining date (Employment Stage Unknown): HR is asked to correct these. */
     missingJoiningDates: empStats.stages?.unknown ?? 0,
     search, setSearch: handleSearch, submitSearch: () => askFor(search),
@@ -251,6 +250,6 @@ export function useEmployees({ columns, filters, sort, isReady }: DirectoryLayou
     /** The toolbar filters as the API names them: what the Excel export and a saved view keep. */
     toolbar,
     fetchEmployees, refreshStats, refetchAll,
-    handlePageChange: (newPage: number) => { void fetchEmployees(newPage); }, toggleStatus, clearFilters: () => applyToolbar(NO_TOOLBAR_FILTERS), applyFilters, applyToolbar,
+    handlePageChange: (newPage: number) => { void fetchEmployees(newPage); }, toggleStatus, clearFilters: () => applyToolbar(NO_TOOLBAR_FILTERS), applyToolbar,
   };
 }

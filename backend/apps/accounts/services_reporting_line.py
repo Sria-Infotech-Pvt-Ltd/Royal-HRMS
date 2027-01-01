@@ -2,12 +2,12 @@
 Who is this employee's manager? One answer, used by every screen and workflow (directory, profile, drawer, edit form, approval
 matrix, separation, leave, attendance corrections, feedback), so they can never disagree again (UAT-012).
 
-Fallback order, documented and fixed:
-  1. the reporting manager stored on the employee (if that person is still active and is not the employee);
-  2. otherwise the chief of the nearest org unit in the employee's chain (the same person hire's "Auto-assign" stores);
+Order, documented and fixed:
+  1. the reporting manager from the organisation chart: the head of the employee's unit, or of the nearest unit above with one;
+  2. while the chart has no head above the employee: their dotted-line manager, who then acts as the manager (`is_acting`);
   3. otherwise nobody: every screen then says "Not assigned". There is no silent default such as "CEO Office".
 
-Managers (can_manage_team) are not resolved here: they have no reporting manager by design (see _employee_dict).
+The rules themselves (who is a reporting manager, a dotted-line manager, L1, L2) are in services_manager_line.
 """
 from __future__ import annotations
 
@@ -15,19 +15,28 @@ from dataclasses import dataclass
 
 from apps.accounts.models import User
 
-SOURCE_ASSIGNED = 'assigned'
 SOURCE_ORG_CHART = 'org_chart'
+SOURCE_DOTTED_LINE = 'dotted_line'   # nobody above in the chart yet, so the dotted-line manager acts
 SOURCE_NONE = 'none'
 
 
 @dataclass(frozen=True)
 class ManagerResolution:
     user: User | None
-    source: str  # SOURCE_ASSIGNED / SOURCE_ORG_CHART / SOURCE_NONE
+    source: str  # SOURCE_ORG_CHART / SOURCE_DOTTED_LINE / SOURCE_NONE
+
+    @property
+    def is_acting(self) -> bool:
+        return self.source == SOURCE_DOTTED_LINE
+
+    @property
+    def reporting_manager(self) -> User | None:
+        """The manager the organisation chart gives, or None: what a "Reporting manager" field shows."""
+        return self.user if self.source == SOURCE_ORG_CHART else None
 
 
 def _usable(candidate: User | None, employee: User) -> bool:
-    return candidate is not None and candidate.is_active and candidate.pk != employee.pk
+    return candidate is not None and candidate.is_available and candidate.pk != employee.pk
 
 
 def _chain_from_placement(placement, page_cache: dict) -> list:
@@ -53,11 +62,12 @@ def resolve_manager_with_source(employee: User, *, placements: list | None = Non
     """`placements` (the employee's placements in force today, possibly empty) and `page_cache` are optional: the employee
     directory passes what it already loaded and a dict shared by the whole page, so resolving the org-chart manager costs one
     query per org unit instead of several per employee. Without them the original per-employee queries run."""
-    assigned = getattr(employee, 'reporting_manager', None)
-    if _usable(assigned, employee):
-        return ManagerResolution(assigned, SOURCE_ASSIGNED)
+    stored = getattr(employee, 'reporting_manager', None)
+    if employee.reporting_manager_from_org_chart and _usable(stored, employee):
+        return ManagerResolution(stored, SOURCE_ORG_CHART)
 
     from apps.accounts.services_approval import resolve_employee_org_unit_chief
+    from apps.accounts.services_manager_line import dotted_line_manager
     if placements is not None and page_cache is not None:
         chain = _chain_from_placement(placements[0], page_cache) if placements else []
         chief = resolve_employee_org_unit_chief(employee, chain=chain, chief_cache=page_cache.setdefault('chiefs', {}))
@@ -65,7 +75,8 @@ def resolve_manager_with_source(employee: User, *, placements: list | None = Non
         chief = resolve_employee_org_unit_chief(employee)
     if _usable(chief, employee):
         return ManagerResolution(chief, SOURCE_ORG_CHART)
-    return ManagerResolution(None, SOURCE_NONE)
+    acting = dotted_line_manager(employee)
+    return ManagerResolution(acting, SOURCE_DOTTED_LINE) if acting is not None else ManagerResolution(None, SOURCE_NONE)
 
 
 def resolve_manager(employee: User) -> User | None:
@@ -120,7 +131,7 @@ def _branch_hr(employee: User) -> User | None:
     if branch and _usable(branch.hr, employee):
         return branch.hr
     return (
-        User.objects.filter(users_with_permission('leave.approve'), is_active=True, branch__iexact=branch_name)
+        User.objects.filter(users_with_permission('leave.approve'), is_active=True, login_disabled=False, branch__iexact=branch_name)
         .exclude(pk=employee.pk).order_by('date_joined').first()
     )
 
@@ -128,14 +139,16 @@ def _branch_hr(employee: User) -> User | None:
 def _company_admin(employee: User) -> User | None:
     from core.access import users_with_permission
 
-    return User.objects.filter(users_with_permission('settings.edit'), is_active=True).exclude(pk=employee.pk).order_by('date_joined').first()
+    admins = User.objects.filter(users_with_permission('settings.edit'), is_active=True, login_disabled=False)
+    return admins.exclude(pk=employee.pk).order_by('date_joined').first()
 
 
-def resolve_approver_route(employee: User, exclude_sources: tuple = ()) -> ApproverRoute:
+def resolve_approver_route(employee: User, exclude_sources: tuple = (), accepts=None) -> ApproverRoute:
     """The first person who can decide for `employee`, trying the configured order and remembering which sources had nobody.
 
     Default order: reporting manager -> reporting approver -> branch HR -> company HR/admin. `exclude_sources` lets a stage that
-    is NOT the manager stage (for example the HR stage) start further down the list."""
+    is NOT the manager stage (for example the HR stage) start further down the list. `accepts(person)` turns down a candidate who
+    cannot take this stage (already acting at the other stage, no approval permission); the next source is then tried."""
     skipped = []
     for source in approver_fallback_order():
         if source in exclude_sources:
@@ -149,7 +162,7 @@ def resolve_approver_route(employee: User, exclude_sources: tuple = ()) -> Appro
             candidate = _branch_hr(employee)
         else:
             candidate = _company_admin(employee)
-        if candidate is not None:
+        if candidate is not None and (accepts is None or accepts(candidate)):
             return ApproverRoute(candidate, source, tuple(skipped))
         skipped.append(source)
     return ApproverRoute(None, '', tuple(skipped))

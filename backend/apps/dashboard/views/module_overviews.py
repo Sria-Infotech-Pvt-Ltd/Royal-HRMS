@@ -14,6 +14,7 @@ from django.utils import timezone
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.views import APIView
 
+from apps.accounts.services_employment_defaults import probation_end
 from apps.accounts.services_headcount import _in_branch, current_workforce
 from core.permissions import has_perm as _has_perm
 from core.responses import error, success
@@ -311,10 +312,10 @@ class PerformanceOverviewView(APIView):
             # on the Hire wizard's Employment step) — the most urgent one.
             probation_rows = []
             for u in User.objects.filter(
-                is_active=True, employment_status=User.EMPLOYMENT_STATUS_PROBATION,
+                is_active=True, login_disabled=False, employment_status=User.EMPLOYMENT_STATUS_PROBATION,
                 date_of_joining__isnull=False, probation_period_months__isnull=False,
             ):
-                due = u.date_of_joining + datetime.timedelta(days=u.probation_period_months * 30)
+                due = probation_end(u.date_of_joining, u.probation_period_months)
                 probation_rows.append((due, u))
             if probation_rows:
                 probation_rows.sort(key=lambda t: t[0])

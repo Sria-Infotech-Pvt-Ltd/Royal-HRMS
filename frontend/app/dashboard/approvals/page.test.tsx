@@ -22,6 +22,8 @@ vi.mock("@/hooks/useFetch", () => ({
 vi.mock("./_components/TeamApprovalsSection", () => ({
   default: (props: { initialFilters?: object }) => <div>team-approvals-content {JSON.stringify(props.initialFilters ?? {})}</div>,
 }));
+vi.mock("@/app/dashboard/position-changes/_components/PositionChangeWorkspace", () => ({ default: () => <div>position-changes-content</div> }));
+vi.mock("@/app/dashboard/performance/_components/ApproverWorkspace", () => ({ default: () => <div>appraisals-content</div> }));
 vi.mock("./_components/AttendanceApprovalTab", () => ({ default: () => <div>attendance-content</div> }));
 vi.mock("./_components/FaceRegistrationApprovalsTab", () => ({ default: () => <div>face-content</div> }));
 vi.mock("./_components/PersonnelActionsTab", () => ({ default: () => <div>personnel-content</div> }));
@@ -101,6 +103,28 @@ describe("Approvals page: opening a tab from a link", () => {
     permissions = new Set(["leave.approve"]);
     render(<ApprovalsPage />);
     expect(screen.getByText(/team-approvals-content/).textContent).toContain('"status":"rejected"');
+  });
+});
+
+describe("Inbox: approvals that used to have a page of their own", () => {
+  it.each([
+    ["position_changes", "position-changes-content", "employees.view", /Position Changes/],
+    ["appraisals", "appraisals-content", "payroll.committee_approve", /Appraisals & Increments/],
+  ])("opens %s from its link for the people that workflow admits", (section, content, permission, tabName) => {
+    query = `section=${section}`;
+    permissions = new Set([permission]);
+    render(<ApprovalsPage />);
+    expect(screen.getByText(content)).toBeTruthy();
+    expect(screen.getByRole("button", { name: tabName }).className).toContain("active");
+  });
+
+  it("shows neither to somebody who only approves leave", () => {
+    query = "section=position_changes";
+    permissions = new Set(["leave.approve"]);
+    render(<ApprovalsPage />);
+    expect(screen.queryByText("position-changes-content")).toBeNull();
+    expect(screen.queryByRole("button", { name: /Position Changes|Appraisals & Increments/ })).toBeNull();
+    expect(screen.getByText("overview-content")).toBeTruthy();
   });
 });
 

@@ -1,10 +1,11 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { API } from "@/lib/api/endpoints";
 import EligibilitySection from "./EligibilitySection";
 import type { PolicyRuleFields } from "./LeavePoliciesTab";
 
-vi.mock("@/hooks/useFetch", () => ({ useFetch: () => ({ data: [], loading: false, error: null, refetch: vi.fn() }) }));
+vi.mock("@/hooks/useFetch", () => ({ useFetch: (url: string) => ({ data: url === API.orgStructure.designations ? ["Accountant", "Trainer"] : [], loading: false, error: null, refetch: vi.fn() }) }));
 
 afterEach(() => cleanup());
 
@@ -12,6 +13,16 @@ const rules = {
   applicable_branches: [], applicable_departments: [], applicable_designations: [], applicable_employment_types: [],
   applicable_gender: "female", minimum_service_period: 0, grant_mode: "annual",
 } as unknown as PolicyRuleFields;   // only the fields this section reads are needed for these tests
+
+describe("EligibilitySection: designations", () => {
+  it("offers the designations in use, and keeps one the policy already names", () => {
+    const setField = vi.fn();
+    render(<EligibilitySection rules={{ ...rules, applicable_designations: ["SAP Architect"] }} setField={setField} />);
+    expect(screen.getByRole<HTMLInputElement>("checkbox", { name: "SAP Architect" }).checked).toBe(true);
+    fireEvent.click(screen.getByRole("checkbox", { name: "Trainer" }));
+    expect(setField).toHaveBeenCalledWith("applicable_designations", ["SAP Architect", "Trainer"]);
+  });
+});
 
 describe("EligibilitySection: how the leave is given", () => {
   it("offers yearly credit and per-case grant, and reports the choice", () => {

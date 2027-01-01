@@ -256,9 +256,9 @@ class HireToLeaveLifecycleTests(_HireLifecycleBase):
 
 class HrLeaveApprovalLifecycleTests(_HireLifecycleBase):
     """
-    HR as the approver. The employee has no reporting manager, so the manager stage is skipped and the request waits at
-    L2 for the employee's designated HR (User.hr). The intended permission is `leave.approve`; at L2 only the
-    designated HR may act (any same-branch `leave.approve` holder only when no HR is assigned).
+    HR as the approver. Leave goes to the managers of the organisation chart (accounts 0257). The employee has neither a reporting
+    nor a dotted-line manager and nobody is above them, so the request names nobody and waits for whoever may decide in the
+    employee's branch: any holder of `leave.approve` there. HR's decision is the final one.
 
     Friday HR steps under test: hire already allocates the joining-year balance (pro-rata). If it is too small, HR tops it up
     with PATCH /api/leave/balance/<id>/. For a year with no row HR can create it with POST /api/leave/balance/. Whether the
@@ -304,8 +304,7 @@ class HrLeaveApprovalLifecycleTests(_HireLifecycleBase):
         employee, employee_client = self._hired_with_balance()
         request_id = self._request_waiting_for_hr(employee_client, FIRST_DAY)
         leave = LeaveRequest.objects.get(pk=request_id)
-        self.assertEqual(leave.status, REQ_L2_PENDING)
-        self.assertEqual(leave.l2_approver_id, self.hr.id, 'the designated HR of the employee is the approver')
+        self.assertEqual((leave.status, leave.l1_approver_id, leave.l2_approver_id), (REQ_L2_PENDING, None, None), 'nobody is named: HR of the branch decides')
         self.assertEqual(self._used_days(employee), 0.0, 'nothing is deducted while the request is pending')
 
         decision = self._client(self.hr).post(reverse('leave-request-approve', args=[request_id]), {'action': 'approve'}, format='json')
@@ -336,14 +335,15 @@ class HrLeaveApprovalLifecycleTests(_HireLifecycleBase):
         self.assertEqual(LeaveRequest.objects.get(pk=request_id).status, REQ_L2_PENDING)
         self.assertEqual(self._used_days(employee), 0.0)
 
-    def test_only_the_designated_hr_may_decide_other_hr_users_are_refused(self):
+    def test_hr_of_another_branch_is_refused_and_hr_of_the_branch_may_decide(self):
         employee, employee_client = self._hired_with_balance()
         request_id = self._request_waiting_for_hr(employee_client, FIRST_DAY)
-        for label, user in (('same-branch HR, not designated', self.other_hr), ('HR of another branch', self.other_branch_hr)):
-            response = self._client(user).post(reverse('leave-request-approve', args=[request_id]), {'action': 'approve'}, format='json')
-            self.assertEqual(response.status_code, 403, label)
+        decide = lambda user: self._client(user).post(reverse('leave-request-approve', args=[request_id]), {'action': 'approve'}, format='json').status_code
+        self.assertEqual(decide(self.other_branch_hr), 403)
         self.assertEqual(LeaveRequest.objects.get(pk=request_id).status, REQ_L2_PENDING)
         self.assertEqual(self._used_days(employee), 0.0)
+        self.assertEqual(decide(self.other_hr), 200)
+        self.assertEqual(self._used_days(employee), 1.0)
 
     def test_hr_tops_up_a_too_small_allocated_balance_then_the_request_is_approved(self):
         """The real Friday case: current-year dates, the balance hire allocated is smaller than a full day."""

@@ -24,7 +24,7 @@ from apps.accounts.employment_types import normalize_employment_type
 
 from apps.accounts.models import EmployeeProfile, Position, User
 from apps.accounts.services_employee_import_seats import SeatPool
-from apps.accounts.services_approver_assignment import KIND_REPORTING_MANAGER, approver_refusal
+from apps.accounts.services_approver_assignment import KIND_DOTTED_LINE, approver_refusal
 from core.access import is_full_access
 from core.permissions import has_perm
 
@@ -66,7 +66,7 @@ COLUMNS: tuple[Column, ...] = (
     Column('employment_status', 'Employment Status', False, 'Probation or Confirmed. Blank means Confirmed, because people who already work for you are not on probation. Use Probation only for someone who is still serving a probation period.', 'Confirmed'),
     Column('confirmation_date', 'Confirmation Date', False, 'DD-MM-YYYY, the day the person was confirmed. Only for Confirmed staff; optional.', '10-05-2025'),
     Column('phone', 'Mobile Number', False, '10 digits, optionally with +91 or 91 and spaces or hyphens.', '9876543210', is_core=False),
-    Column('reporting_manager', 'Reporting Manager Employee ID', False, 'Employee ID of an existing, active manager. Leave blank to use the org chart. Not allowed for manager positions.', '10000004'),
+    Column('dotted_line_manager', 'Dotted-line Manager Employee ID', False, 'Employee ID of the active manager who runs the daily work and approves leave and attendance first. Leave blank when that is the reporting manager, who comes from the org chart.', '10000004'),
     Column('personal_email', 'Personal Email', False, 'A valid personal email address.', 'asha@example.com', is_core=False),
     Column('gender', 'Gender', False, 'Male, Female or Other.', 'Female', is_core=False),
     Column('date_of_birth', 'Date of Birth', False, 'DD-MM-YYYY, in the past.', '20-06-1995', is_core=False),
@@ -81,6 +81,8 @@ COLUMNS: tuple[Column, ...] = (
     Column('emergency_phone', 'Emergency Contact Number', False, 'Same format as Mobile Number.', '9876543211', is_core=False),
 )
 BY_HEADER = {column.header.lower(): column for column in COLUMNS}
+# Files made from an older template: the manager named there runs the daily work, the reporting manager follows the org chart.
+BY_HEADER['reporting manager employee id'] = next(column for column in COLUMNS if column.key == 'dotted_line_manager')
 REQUIRED_KEYS = tuple(column.key for column in COLUMNS if column.required)
 
 GENDERS = {'male': EmployeeProfile.GENDER_MALE, 'female': EmployeeProfile.GENDER_FEMALE, 'other': EmployeeProfile.GENDER_OTHER}
@@ -243,7 +245,7 @@ class _Lookups:
         self.allowed_pks = {branch.pk for branch in self.allowed}
         self.seats = SeatPool(importer)
         self.existing_emails = {email.lower() for email in User.objects.values_list('email', flat=True)}
-        wanted = {values.get('reporting_manager', '') for _row, values in rows if values.get('reporting_manager')}
+        wanted = {values.get('dotted_line_manager', '') for _row, values in rows if values.get('dotted_line_manager')}
         self.managers = {u.employee_id: u for u in User.objects.filter(employee_id__in=wanted)} if wanted else {}
 
 
@@ -274,19 +276,16 @@ def _check_position(lookups: _Lookups, unit: str, title: str, result: RowResult)
 def _check_manager(lookups: _Lookups, raw: str, result: RowResult) -> None:
     if not raw:
         return
-    if result.position is not None and result.position.can_manage_team:
-        result.errors.append('Managers do not have a reporting manager: leave Reporting Manager Employee ID blank for this position.')
-        return
     manager = lookups.managers.get(raw)
     if manager is None:
-        result.errors.append(f'Reporting Manager Employee ID "{raw}" does not match an existing employee.')
+        result.errors.append(f'Dotted-line Manager Employee ID "{raw}" does not match an existing employee.')
         return
-    refusal = approver_refusal(manager, None, KIND_REPORTING_MANAGER)
+    refusal = approver_refusal(manager, None, KIND_DOTTED_LINE)
     if refusal:
         result.errors.append(refusal)
         return
     if not lookups.is_admin and (manager.branch or '').strip().lower() not in {b.branch_name.strip().lower() for b in lookups.allowed}:
-        result.errors.append('The reporting manager must be in your own branch.')
+        result.errors.append('The dotted-line manager must be in your own branch.')
         return
     result.manager = manager
 
@@ -351,7 +350,7 @@ def _validate_one(lookups: _Lookups, row: int, values: dict) -> RowResult:
         _check_branch(lookups, values['branch'], result)
     if values.get('org_unit') and values.get('position'):
         _check_position(lookups, values['org_unit'], values['position'], result)
-    _check_manager(lookups, values.get('reporting_manager', ''), result)
+    _check_manager(lookups, values.get('dotted_line_manager', ''), result)
     _check_optional_text(values, result)
     return result
 

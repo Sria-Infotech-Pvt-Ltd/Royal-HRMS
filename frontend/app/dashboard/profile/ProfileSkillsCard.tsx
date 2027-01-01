@@ -1,15 +1,17 @@
 "use client";
 
 // My Profile → Skills & Certificates: the employee adds skills one by one, each with its certificate if they have one, and
-// removes them. No approval or permission is needed for one's own skills. Primary or secondary is chosen on the employee record.
+// removes them. The name is picked from a list that starts with the skills of their job, or typed. No approval or permission is needed for
+// one's own skills. Primary or secondary is chosen on the employee record.
 
 import { useRef, useState, type FormEvent } from "react";
 import { useT } from "@/hooks/useI18n";
 import { useMySkills } from "@/hooks/useMySkills";
 import { confirmDialog } from "@/components/DialogProvider";
+import SkillSearchBox from "@/components/employees/SkillSearchBox";
 import { DOC_ACCEPT, fmtBytes } from "./_profileClientData";
 
-export default function ProfileSkillsCard() {
+export default function ProfileSkillsCard({ jobTitle = "" }: { jobTitle?: string }) {
   const t = useT();
   const { skills, loading, error, isAdding, addError, add, removingId, removeError, remove } = useMySkills();
   const [skillName, setSkillName] = useState("");
@@ -41,10 +43,10 @@ export default function ProfileSkillsCard() {
         <form onSubmit={handleAdd} style={{ display: "flex", flexWrap: "wrap", gap: 10, alignItems: "flex-end" }}>
           <div className="field-group" style={{ flex: "1 1 220px", margin: 0 }}>
             <label className="field-label" htmlFor="profile-skill-name">{t("Skill name")}</label>
-            <input
-              id="profile-skill-name" className="field-input" maxLength={150} value={skillName}
-              placeholder={t("e.g. Python, Tally, Forklift operation")}
-              onChange={event => setSkillName(event.target.value)}
+            <SkillSearchBox
+              isSingle inputId="profile-skill-name" label={t("Skill name")} placeholder={t("e.g. Python, Tally, Forklift operation")}
+              query={skillName} chosen={skills.map(skill => skill.skill_name)} jobTitle={jobTitle} problem={null} isDisabled={isAdding} shouldFocus={false}
+              onQueryChange={setSkillName} onAdd={setSkillName} onClose={() => {}}
             />
           </div>
           <div className="field-group" style={{ flex: "1 1 220px", margin: 0 }}>

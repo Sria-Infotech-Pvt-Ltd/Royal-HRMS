@@ -9,6 +9,7 @@ import { useState } from "react";
 import clientApi from "@/lib/clientApi";
 import { API } from "@/lib/api/endpoints";
 import PhotoCropDialog from "@/components/PhotoCropDialog";
+import ViewablePhoto from "@/components/photo/ViewablePhoto";
 import { useT } from "@/hooks/useI18n";
 
 interface Props {
@@ -44,9 +45,11 @@ export default function EmployeePhotoUpload({ hireActionId, photoUrl, onPhotoCha
 
   return (
     <div className="photorow" style={{ marginBottom: 16 }}>
-      <div className="photodrop" style={photoUrl ? { backgroundImage: `url(${photoUrl})` } : undefined}>
-        {!photoUrl && <>{t("ADD")}<br />{t("PHOTO")}</>}
-      </div>
+      <ViewablePhoto name={t("Employee photo")} photoUrl={photoUrl}>
+        <div className="photodrop" style={photoUrl ? { backgroundImage: `url(${photoUrl})` } : undefined}>
+          {!photoUrl && <>{t("ADD")}<br />{t("PHOTO")}</>}
+        </div>
+      </ViewablePhoto>
       <div>
         <div style={{ fontSize: 13, fontWeight: 700 }}>{t("Employee photo")}</div>
         <div className="hint" style={{ margin: "3px 0 8px" }}>

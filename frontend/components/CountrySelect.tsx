@@ -17,6 +17,7 @@ interface CountrySelectProps {
   mode: "demonym" | "name";
   placeholder?: string;
   inputClassName?: string;
+  disabled?: boolean;
 }
 
 /** Single-select searchable country dropdown, backed by the one shared
@@ -26,7 +27,7 @@ interface CountrySelectProps {
  * older free-typed value from before this component existed), it's kept
  * as-is and shown selected rather than silently cleared — nothing already
  * saved on an employee's profile appears broken. */
-export default function CountrySelect({ value, onChange, mode, placeholder, inputClassName = "field-input" }: CountrySelectProps) {
+export default function CountrySelect({ value, onChange, mode, placeholder, inputClassName = "field-input", disabled = false }: CountrySelectProps) {
   const t = useT();
   const [open, setOpen] = useState(false);
   const [search, setSearch] = useState("");
@@ -71,7 +72,8 @@ export default function CountrySelect({ value, onChange, mode, placeholder, inpu
         type="button"
         onClick={() => setOpen(o => !o)}
         className={inputClassName}
-        style={{ width: "100%", textAlign: "left", cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "space-between", gap: 6 }}
+        disabled={disabled}
+        style={{ width: "100%", textAlign: "left", cursor: disabled ? "not-allowed" : "pointer", opacity: disabled ? 0.7 : 1, display: "flex", alignItems: "center", justifyContent: "space-between", gap: 6 }}
       >
         <span style={{ color: value ? "inherit" : "var(--on-variant, #7c8aa3)" }}>
           {value || placeholder || (mode === "demonym" ? t("Select nationality") : t("Select country"))}

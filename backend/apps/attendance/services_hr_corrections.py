@@ -27,6 +27,8 @@ from django.utils import timezone
 
 from core.permissions import has_perm as _has_perm
 
+from apps.accounts.services_approval_chain import skips_first_stage
+
 from apps.attendance.models import AttendanceCorrection, AttendancePunch
 
 logger = logging.getLogger(__name__)
@@ -140,9 +142,11 @@ def _approval_scope_filter(user) -> Q:
         return Q(employee__branch=branch) if branch else Q()
 
     is_manager = can_manage_team(user)
-    scope = Q(l1_approver=user) if is_manager else None
+    is_approver = _has_perm(user, 'attendance.create')
+    # The first stage may be given by HR instead of a manager (approval rule), so whoever is named there sees it.
+    scope = Q(l1_approver=user) if is_manager or is_approver else None
 
-    if _has_perm(user, 'attendance.create'):
+    if is_approver:
         l2_scope = Q(l2_approver=user)
         if not is_manager:
             branch = _user_branch(user)
@@ -176,7 +180,7 @@ def submit_correction(
     """
     l1, l2 = _resolve_approval_chain(employee)
 
-    if can_manage_team(employee) or l1 is None:
+    if skips_first_stage(employee, 'attendance_correction') or l1 is None:
         initial_status = AttendanceCorrection.STATUS_L2_PENDING
         l1_approver    = None
         l2_approver    = l2
@@ -213,7 +217,7 @@ def list_corrections(
     """
     # Everyone whose joining date has arrived, whatever their onboarding state. Leavers stay (they have history to correct).
     from apps.accounts.services_lifecycle_status import joined_q
-    employee_qs = User.objects.filter(is_active=True).filter(joined_q())
+    employee_qs = User.objects.filter(is_active=True, login_disabled=False).filter(joined_q())
     if branch:
         employee_qs = employee_qs.filter(branch=branch)
     if department:

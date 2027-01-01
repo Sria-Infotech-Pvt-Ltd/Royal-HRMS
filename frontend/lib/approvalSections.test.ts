@@ -40,9 +40,18 @@ describe("approvalSectionsFor", () => {
     expect(keys({ ...NONE, canApprove: true })).not.toContain("face_registration");
   });
 
-  it("puts My Approvals first and keeps the existing tab order, with Timesheets after Attendance", () => {
+  it("puts My Approvals first and keeps one order for the tabs", () => {
     expect(keys({ canApprove: true, canApproveAttendance: true, canApproveTimesheets: true, canSeePersonnel: true, canApproveFace: true }))
-      .toEqual(["overview", "approvals", "attendance", "timesheets", "personnel", "face_registration"]);
+      .toEqual(["overview", "approvals", "attendance", "personnel", "timesheets", "face_registration"]);
+  });
+
+  it("brings position changes, personnel actions, appraisals with their increments and the payroll review into the Inbox, each by its own right", () => {
+    expect(keys({ ...NONE, canSeePositionChanges: true })).toEqual(["overview", "position_changes"]);
+    expect(keys({ ...NONE, canApproveAppraisals: true })).toEqual(["overview", "appraisals"]);
+    expect(keys({ ...NONE, canSeePositionChanges: true, canSeePersonnel: true, canApproveAppraisals: true, canReviewPayroll: true }))
+      .toEqual(["overview", "position_changes", "personnel", "appraisals", "payroll_committee"]);
+    expect(keys({ ...NONE, canApprove: true })).not.toContain("position_changes");
+    expect(sectionFromLink("position_changes", approvalSectionsFor({ ...NONE, canApprove: true }))).toBeNull();
   });
 
   it("gives the Payroll Committee tab to committee members only, right after Attendance Approval", () => {

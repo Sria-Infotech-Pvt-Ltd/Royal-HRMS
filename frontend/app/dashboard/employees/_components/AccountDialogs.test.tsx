@@ -28,6 +28,8 @@ describe("Disable Employee Account", () => {
     post.mockResolvedValue({ data: { message: "Account disabled.", data: {} } });
     render(<AccountAccessModal target={target} change="disable" onClose={onClose} onChanged={onChanged} />);
     expect(screen.getByText(/Are you sure you want to disable this employee account\?/)).toBeTruthy();
+    expect(screen.getByText(/left out of payroll, attendance, leave, notices, approvals and Project Budgeting/)).toBeTruthy();
+    expect(screen.getByText(/already calculated, recalculate it/)).toBeTruthy();
     expect(screen.getByText("Finance")).toBeTruthy();
     expect(screen.getByText("Enabled")).toBeTruthy();
 

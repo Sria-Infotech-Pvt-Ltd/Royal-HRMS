@@ -62,7 +62,31 @@ class EmployeeExportRateThrottle(UserRateThrottle):
     rate = '60/hour'
 
 
+class ConfirmationRateThrottle(UserRateThrottle):
+    """Applying a confirmation or resending its letters, per person: each call can give out an ID, a salary or an e-mail."""
+    scope = 'confirmation'
+    rate = '120/hour'
+
+
+class EmploymentChangeRateThrottle(UserRateThrottle):
+    """Name corrections and employment changes, per person: more than HR makes in an hour, far fewer than a script would."""
+    scope = 'employment_change'
+    rate = '120/hour'
+
+
+class ConfirmationPreviewRateThrottle(UserRateThrottle):
+    """The live salary breakup is recalculated while somebody types, and each document preview draws a PDF."""
+    scope = 'confirmation_preview'
+    rate = '600/hour'
+
+
 class AdminPasswordResetRateThrottle(UserRateThrottle):
     """Resetting another person's password, per administrator: a burst of resets is a takeover pattern, not routine HR work."""
     scope = 'admin_password_reset'
     rate = '20/hour'
+
+
+class DocumentReadingRateThrottle(UserRateThrottle):
+    """Reading an uploaded identity document takes the server seconds of work, so it is limited per person."""
+    scope = 'document_reading'
+    rate = '60/hour'

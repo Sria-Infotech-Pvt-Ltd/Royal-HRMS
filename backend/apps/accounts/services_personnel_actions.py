@@ -14,7 +14,9 @@ Maker-checker rules enforced here, not in the views:
 """
 from __future__ import annotations
 
-from core.access import can_manage_team
+from apps.accounts.services_approver_assignment import REPORTING_MANAGER_IS_AUTOMATIC
+from apps.accounts.services_reporting_line import resolve_manager
+from core.access import can_manage_team, is_manager_in_charge
 import logging
 from datetime import datetime
 from typing import Optional
@@ -29,6 +31,9 @@ from .models import AuditLog, Position, User
 from .models_personnel_action import PersonnelActionRequest as PAR
 
 logger = logging.getLogger(__name__)
+
+# This reason also sets the salary (services_confirmation), which a request does not carry.
+CONFIRMATION_WITH_SALARY = 'probation_completed'
 
 STEP_MANAGER = 'manager'
 STEP_HR      = 'hr'
@@ -80,7 +85,7 @@ def can_decide_step(user: User, req: PAR, step: dict) -> bool:
     key = step['key']
     employee = req.employee
     if key == STEP_MANAGER:
-        return employee.reporting_manager_id == user.id
+        return is_manager_in_charge(user, employee)
     if key == STEP_HR:
         return has_perm(user, 'employees.approve') and has_perm(user, 'employees.edit') and _covers(user, employee)
     if key == STEP_PAYROLL:
@@ -115,7 +120,7 @@ def _route_for(action_type: str, payload: dict) -> list:
 
 
 def _is_reporting_manager_of(user: User, employee: User) -> bool:
-    return employee.reporting_manager_id == user.id or can_manage_team(user)
+    return is_manager_in_charge(user, employee) or can_manage_team(user)
 
 
 def build_steps(action_type: str, payload: dict, raiser: User, employee: User) -> list:
@@ -155,11 +160,12 @@ def _clean_payload(action_type: str, data: dict, employee: User) -> tuple[dict, 
         if data.get('annual_ctc'):
             payload['annual_ctc'] = _clean_ctc(data.get('annual_ctc'))
     elif action_type == PAR.TYPE_ORG_ASSIGNMENT:
-        manager_id = str(data.get('reporting_manager_id') or '').strip()
+        if str(data.get('reporting_manager_id') or '').strip():
+            raise ActionRequestError(REPORTING_MANAGER_IS_AUTOMATIC)
         work_location = str(data.get('work_location') or '').strip()
         position_id = str(data.get('position') or '').strip()
-        if not manager_id and not work_location and not position_id:
-            raise ActionRequestError('Choose a new position, reporting manager or work location.')
+        if not work_location and not position_id:
+            raise ActionRequestError('Choose a new position or work location.')
         if position_id:
             # A move to another org unit: the unit follows the position, which must be vacant (nobody is pushed out).
             position = Position.objects.filter(pk=position_id, is_active=True).select_related('org_unit').first()
@@ -167,14 +173,8 @@ def _clean_payload(action_type: str, data: dict, employee: User) -> tuple[dict, 
                 raise ActionRequestError('Select a valid, active position.')
             payload['position'] = str(position.id)
             before['position'] = _seat_label(employee)
-        if manager_id:
-            manager = User.objects.filter(pk=manager_id, is_active=True).first()
-            if manager is None or manager.id == employee.id:
-                raise ActionRequestError('Select a valid reporting manager.')
-            payload['reporting_manager_id'] = str(manager.id)
         if work_location:
             payload['work_location'] = work_location
-        before['reporting_manager'] = employee.reporting_manager.full_name if employee.reporting_manager_id else '—'
         before['work_location'] = employee.work_location or '—'
     elif action_type == PAR.TYPE_PAY_CHANGE:
         payload['annual_ctc'] = _clean_ctc(data.get('annual_ctc'))
@@ -200,6 +200,16 @@ def valid_reasons(action_type: str) -> dict:
     if action_type == PAR.TYPE_CONFIRMATION:
         return dict(CONFIRMATION_REASON_CHOICES)
     return dict(PromotionRecord.REASON_CHOICES)
+
+
+def _change_reason(reason: str) -> dict:
+    """The reason of a request, as the change of work location knows it. A reason only a promotion has (Restructuring, say) goes in the note."""
+    from .models import PromotionRecord
+    from .services_employment_change import KINDS
+
+    if reason in KINDS['org_assignment'].reasons:
+        return {'reason': reason}
+    return {'reason': 'other', 'reason_note': str(dict(PromotionRecord.REASON_CHOICES).get(reason, reason))}
 
 
 def _clean_ctc(value) -> str:
@@ -311,6 +321,11 @@ def decide(req_id, user: User, decision: str, note: str = '') -> PAR:
         _check_position_authority(user, req.employee, req.payload['position'])  # the HR approver is the one who applies it
     if decision == 'approve' and req.payload.get('position'):
         _require_no_position_change(req.employee, req.payload['position'])
+    if decision == 'approve' and req.action_type == PAR.TYPE_CONFIRMATION and req.reason == CONFIRMATION_WITH_SALARY:
+        raise ActionRequestError(
+            'Confirming after probation also sets the salary. Open the employee, choose Perform an action > Confirmation and enter the CTC. '
+            'That completes this request.', 409,
+        )
 
     step.update(
         status='approved' if decision == 'approve' else 'rejected',
@@ -345,6 +360,22 @@ def cancel(req_id, user: User) -> PAR:
     return req
 
 
+def complete_confirmation_requests(employee: User, actor: User | None) -> None:
+    """The employee was confirmed from their own record: that answers any request a manager raised for it."""
+    pending = PAR.objects.select_for_update(of=('self',)).select_related('employee', 'raised_by').filter(
+        employee=employee, action_type=PAR.TYPE_CONFIRMATION, status=PAR.STATUS_PENDING)
+    for req in pending:
+        req.steps = [step if step['status'] != 'pending' else {
+            **step, 'status': 'approved', 'decided_by_id': str(actor.id) if actor else None, 'decided_by_name': actor.full_name if actor else '',
+            'decided_at': timezone.now().isoformat(), 'note': 'Confirmed from the employee record',
+        } for step in req.steps]
+        req.current_step, req.status, req.applied_at = len(req.steps), PAR.STATUS_APPLIED, timezone.now()
+        req.save(update_fields=['steps', 'current_step', 'status', 'applied_at', 'updated_at'])
+        _audit(actor, req, 'personnel_action_applied')
+        if actor is not None:
+            _notify_raiser(req, actor)
+
+
 # ─── applying ────────────────────────────────────────────────────────────────
 
 def _step_approver(req: PAR, key: str) -> Optional[User]:
@@ -370,6 +401,7 @@ def _apply(req: PAR) -> None:
     from apps.payroll.views.employee_salary import EmployeeSalaryConfigListView
     from .views.employees_actions import EmployeeConfirmView
     from .views.employees_detail import EmployeeDetailView
+    from .views_employment_change import EmploymentChangeView
 
     employee, payload = req.employee, req.payload
     hr_user = _step_approver(req, STEP_HR)
@@ -394,10 +426,15 @@ def _apply(req: PAR) -> None:
                 # Still must be vacant when it is applied: someone may have been placed there while the request waited.
                 body.update(position=payload['position'], position_must_be_vacant=True)
             if payload.get('reporting_manager_id'):
-                body['reporting_manager_id'] = payload['reporting_manager_id']
+                # Asked for before the organisation chart decided the reporting manager: this person runs the daily work.
+                body['dotted_line_manager_id'] = payload['reporting_manager_id']
+            if len(body) > 2:   # more than the date and the reason
+                _must_ok(_dispatch(EmployeeDetailView, 'put', {'employee_id': code}, body, hr_user), 'org assignment')
+                done.append('org assignment')
             if payload.get('work_location'):
-                body['work_location'] = payload['work_location']
-            _must_ok(_dispatch(EmployeeDetailView, 'put', {'employee_id': code}, body, hr_user), 'org assignment')
+                _must_ok(_dispatch(EmploymentChangeView, 'post', {'employee_id': code}, {
+                    'change': 'org_assignment', 'work_location': payload['work_location'], 'effective_date': effective, **_change_reason(req.reason),
+                }, hr_user), 'work location')
         elif req.action_type == PAR.TYPE_PAY_CHANGE:
             _must_ok(_dispatch(EmployeeSalaryConfigListView, 'post', {},
                                {'employee': str(employee.id), 'annual_ctc': payload['annual_ctc'],
@@ -449,11 +486,12 @@ def _notify_next_approvers(req: PAR) -> None:
     if not step:
         return
     candidates: list[User] = []
-    if step['key'] == STEP_MANAGER and req.employee.reporting_manager_id:
-        candidates = [req.employee.reporting_manager]
+    manager = resolve_manager(req.employee)
+    if step['key'] == STEP_MANAGER and manager is not None:
+        candidates = [manager]
     else:
         codename = 'employees.approve' if step['key'] == STEP_HR else 'payroll.edit'
-        candidates = [u for u in User.objects.filter(is_active=True)
+        candidates = [u for u in User.objects.filter(is_active=True, login_disabled=False)
                       if has_perm(u, codename) and can_decide_step(u, req, step)][:25]
     label = req.get_action_type_display()
     for approver in candidates:

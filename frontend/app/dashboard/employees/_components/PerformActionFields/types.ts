@@ -5,7 +5,7 @@ import { tr } from "@/lib/i18n/tr";
 // the orchestrator all agree on the same shapes).
 
 export type ActionType =
-  | "org_assignment" | "pay_change" | "confirmation" | "separation";
+  | "org_assignment" | "employment_type" | "pay_change" | "confirmation" | "separation";
 
 export interface ReasonOption {
   value: string;
@@ -23,7 +23,9 @@ export interface EmployeeDetailSnapshot {
   branch: string;
   work_location: string;
   employment_status: string;
+  employee_type?: string;
   reporting_manager: { id: string; uuid: string | null; name: string } | null;
+  dotted_line_manager?: { uuid: string | null; name: string | null } | null;
 }
 
 /** One row from GET /employees/{code}/action-history/ — used only for the
@@ -55,6 +57,15 @@ export const ORG_ASSIGNMENT_REASONS: ReasonOption[] = [
   { value: "other",               label: "Other" },
 ];
 
+/** The same keys as the server's KINDS["employment_type"].reasons (services_employment_change.py). */
+export const EMPLOYMENT_TYPE_REASONS: ReasonOption[] = [
+  { value: "contract_change",  label: "New or changed contract" },
+  { value: "role_change",      label: "Role change" },
+  { value: "employee_request", label: "Employee request" },
+  { value: "correction",       label: "Correction of a wrong entry" },
+  { value: "other",            label: "Other" },
+];
+
 // Pay change reuses the CtcRevisionReason enum SalaryTab.tsx already sends
 // to POST /payroll/employee-salary/ — not a new list, see types/payroll.ts.
 export const PAY_CHANGE_REASONS: ReasonOption[] = [
@@ -72,6 +83,7 @@ export const CONFIRMATION_REASONS: ReasonOption[] = [
 
 export const ACTION_LABELS: Record<ActionType, string> = {
   org_assignment:  "Org assignment",
+  employment_type: "Employment type change",
   pay_change:      "Pay change",
   confirmation:    "Confirmation",
   separation:      "Separation",
@@ -102,6 +114,8 @@ export function approvalRouteFor(
       return reportingManagerName
         ? tr("Requires employees.edit — currently held by {name} or HR; no queued approval step exists for this action yet.", { name: reportingManagerName })
         : tr("Requires employees.edit; no queued approval step exists for this action yet.");
+    case "employment_type":
+      return tr("Requires employees.edit and employees.confirm. It is applied directly and recorded in the audit trail.");
     case "pay_change":
       return tr("Requires payroll.edit — typically an HR Business Partner or Payroll Admin; no queued approval step exists for this action yet.");
     case "confirmation":
@@ -120,6 +134,8 @@ export function reversibilityNote(action: ActionType): { text: string; tone: "pu
   switch (action) {
     case "org_assignment":
       return { tone: "purple", text: tr("Reversible. Record a further org assignment to move the employee back.") };
+    case "employment_type":
+      return { tone: "purple", text: tr("Reversible. Record a further change to set another employment type.") };
     case "pay_change":
       return { tone: "purple", text: tr("Reversible going forward, but any payroll run already processed on this record must be corrected through arrears.") };
     case "confirmation":

@@ -1,15 +1,17 @@
 import type { ApprovalRulePerson, ApproverKind } from "@/types/approvalMatrix";
 
-/** What an L1 / L2 dropdown can hold: a relationship ("Reporting manager", "HR partner") or one named person. */
+/** What an L1 / L2 dropdown can hold: a relationship ("Reporting manager", "Next manager above", "HR partner", "Department head") or one named person. */
 export interface ApproverChoice { kind: ApproverKind; userId: string | null }
 
 export interface ApproverOption { value: string; label: string }
 
 const PERSON_PREFIX = "person:";
 
-const RELATIONSHIP_OPTIONS: ApproverOption[] = [
+const RELATIONSHIP_OPTIONS: { value: ApproverKind; label: string }[] = [
   { value: "reporting_manager", label: "Reporting manager" },
+  { value: "next_manager",      label: "Next manager above" },
   { value: "hr",                label: "HR partner" },
+  { value: "department_head",   label: "Department head" },
 ];
 
 function personLabel(person: ApprovalRulePerson): string {
@@ -25,11 +27,11 @@ export function toSelectValue(kind: ApproverKind, userId: string | null): string
 /** The inverse of toSelectValue: what to send to the server for a dropdown value. */
 export function fromSelectValue(value: string): ApproverChoice {
   if (value.startsWith(PERSON_PREFIX)) return { kind: "person", userId: value.slice(PERSON_PREFIX.length) };
-  return { kind: value === "reporting_manager" || value === "hr" ? value : "", userId: null };
+  return { kind: RELATIONSHIP_OPTIONS.find(option => option.value === value)?.value ?? "", userId: null };
 }
 
 /**
- * Options for one dropdown: the two relationships, then every person who may approve this workflow. A person already saved on
+ * Options for one dropdown: the relationships, then every person who may approve this workflow. A person already saved on
  * the rule is kept in the list even if they have since stopped being eligible, so the box never shows blank for a saved choice.
  */
 export function buildApproverOptions(

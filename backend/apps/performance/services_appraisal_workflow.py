@@ -138,7 +138,7 @@ def return_to_manager(review, actor, reason: str) -> str | None:
 def assign_reviewer(review, actor, reviewer) -> str | None:
     if review.status not in SELF_EDITABLE + (REVIEW_SELF_REVIEW,):
         return StageError('A reviewer can only be assigned before the manager review is submitted.')
-    if reviewer is None or not reviewer.is_active or reviewer.pk == review.employee_id:
+    if reviewer is None or not reviewer.is_available or reviewer.pk == review.employee_id:
         return 'Choose an active employee other than the person being appraised.'
     from_status = review.status
     review.manager = reviewer

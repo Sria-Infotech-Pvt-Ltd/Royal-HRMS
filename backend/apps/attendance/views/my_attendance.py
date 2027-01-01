@@ -16,7 +16,7 @@ Endpoints:
 """
 from __future__ import annotations
 
-from core.access import can_manage_team
+from core.access import can_manage_team, is_direct_report
 import logging
 from datetime import timedelta
 
@@ -82,7 +82,7 @@ def _resolve_target_user(request):
     # branch, mirroring the reporting-chain/branch scoping used in leave.py.
     if not _has_perm(request.user, 'settings.edit'):
         if can_manage_team(request.user):
-            if user.reporting_manager_id != request.user.id:
+            if not is_direct_report(request.user, user):
                 return None, error('Employee not found.', http_status=status.HTTP_404_NOT_FOUND)
         elif request.user.branch and user.branch != request.user.branch:
             return None, error('Employee not found.', http_status=status.HTTP_404_NOT_FOUND)

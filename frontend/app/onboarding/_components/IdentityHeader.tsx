@@ -11,6 +11,7 @@
 import { useEffect, useRef, useState } from "react";
 import clientApi from "@/lib/clientApi";
 import { API } from "@/lib/api/endpoints";
+import SuggestIconButton from "@/components/shared/SuggestIconButton";
 import { useT } from "@/hooks/useI18n";
 import OnboardingPhotoUpload from "./OnboardingPhotoUpload";
 import type { ProfileForm } from "../_types";
@@ -48,7 +49,7 @@ export default function IdentityHeader({ form, onChange }: Props) {
   const lastName = restName.join(" ");
 
   // Auto-fills Display Name from Salutation + real name, same "only while
-  // untouched" rule the Hire wizard's own +Suggest button follows — never
+  // untouched" rule the Hire wizard's own suggestion follows — never
   // clobbers a value the employee already customized themselves. Starts
   // "touched" if a display name was already saved from an earlier session
   // (loaded into `form` before this component mounts) — otherwise this
@@ -86,17 +87,16 @@ export default function IdentityHeader({ form, onChange }: Props) {
       <div className="grid grid-cols-3 gap-3">
         <div>
           <label className="block text-[12.5px] font-semibold mb-1.5">{t("Display name")} <span style={{ color: "var(--on-variant)", fontWeight: 400 }}>{t("auto")}</span></label>
-          <div className="flex gap-2">
+          <div className="ai-field">
             <input
               value={form.display_name}
               onChange={e => { displayNameTouchedRef.current = true; onChange("display_name", e.target.value); }}
               placeholder={t("Generated from name")} className="field-input"
             />
-            <button
-              type="button"
+            <SuggestIconButton
+              title={t("Build the display name from the name above")}
               onClick={() => { displayNameTouchedRef.current = false; onChange("display_name", [form.salutation, me?.full_name].filter(Boolean).join(" ")); }}
-              className="btn btn-sm" style={{ whiteSpace: "nowrap", background: "var(--brand)", color: "#ffffff", border: "none" }}
-            >{t("+ Suggest")}</button>
+            />
           </div>
           <p className="text-[11px] mt-1" style={{ color: "var(--on-variant)" }}>{t("Shown across the app and in approvals.")}</p>
         </div>

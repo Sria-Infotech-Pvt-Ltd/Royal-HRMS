@@ -98,3 +98,16 @@ class EncryptedJSONField(models.TextField):
             return json.loads(decrypted)
         except (TypeError, ValueError):
             return None
+
+
+def seal_text(text: str) -> str:
+    """One value encrypted, for places that are not a database column of their own (a key inside a JSON field, the cache)."""
+    return _fernet().encrypt(text.encode()).decode()
+
+
+def open_text(sealed: str) -> str | None:
+    """What seal_text() encrypted, or None when it is not such a value or was encrypted with another key."""
+    try:
+        return _fernet().decrypt(sealed.encode()).decode()
+    except InvalidToken:
+        return None

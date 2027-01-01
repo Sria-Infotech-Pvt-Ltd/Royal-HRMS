@@ -84,9 +84,9 @@ class HRAttendanceCreateView(APIView):
         employee_pk = str(data['employee_id'])
         try:
             _uuid_mod.UUID(employee_pk)
-            employee = User.objects.filter(pk=employee_pk, is_active=True).first()
+            employee = User.objects.filter(pk=employee_pk, is_active=True, login_disabled=False).first()
         except (ValueError, AttributeError):
-            employee = User.objects.filter(employee_id=employee_pk, is_active=True).first()
+            employee = User.objects.filter(employee_id=employee_pk, is_active=True, login_disabled=False).first()
 
         if not employee:
             return error('Employee not found.', http_status=404)

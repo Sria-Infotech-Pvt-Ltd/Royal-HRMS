@@ -1,4 +1,4 @@
-from core.access import can_manage_branch, can_manage_team
+from core.access import can_manage_branch, can_manage_team, is_direct_report
 import logging
 
 from django.utils import timezone
@@ -194,7 +194,7 @@ class SeparationHandoverTaskListCreateView(APIView):
         # someone else (e.g. the approver) instead.
         assigned_to = serializer.validated_data.get('assigned_to')
         is_manager_or_hr = can_manage_team(request.user) or _has_perm(request.user, 'separation.approve')
-        if is_own and is_manager_or_hr and assigned_to and assigned_to.reporting_manager_id == request.user.id:
+        if is_own and is_manager_or_hr and assigned_to and is_direct_report(request.user, assigned_to):
             return error('You cannot assign your own separation handover task to a member of your team.')
 
         task = SeparationHandoverTask.objects.create(
@@ -244,7 +244,7 @@ class SeparationHandoverTaskDetailView(APIView):
             is_own = task.request.employee_id == user.id
             is_manager_or_hr = can_manage_team(user) or _has_perm(user, 'separation.approve')
             assigned_to = serializer.validated_data.get('assigned_to')
-            if is_own and is_manager_or_hr and assigned_to and assigned_to.reporting_manager_id == user.id:
+            if is_own and is_manager_or_hr and assigned_to and is_direct_report(user, assigned_to):
                 return error('You cannot assign your own separation handover task to a member of your team.')
 
             serializer.save()

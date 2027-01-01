@@ -7,8 +7,11 @@ NOT_APPLICABLE_REASONS = ('ON_APPROVED_LEAVE', 'WFH_APPROVED', 'HOLIDAY', 'WEEKL
 
 def not_applicable_reason(employee, working_date: date) -> str | None:
     """The reason the day is not an office working day for this employee, or None when it is."""
+    from apps.accounts.services_time_exclusion import is_time_excluded
     from apps.hrms.models import REQ_APPROVED, LeaveRequest, WorkFromHomeRequest
 
+    if is_time_excluded(employee, working_date):
+        return 'TIME_EXCLUDED'
     if LeaveRequest.objects.filter(
         employee=employee, status=REQ_APPROVED, start_date__lte=working_date, end_date__gte=working_date,
     ).exists():

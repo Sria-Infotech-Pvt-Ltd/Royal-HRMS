@@ -203,7 +203,7 @@ class DirectoryExportTests(DirectoryTestCase):
         body = {'filters': [{'field': 'employee_type', 'op': 'is_not', 'value': ['Contract']}, {'field': 'full_name', 'op': 'contains', 'value': 'a'}],
                 'sort': {'field': 'full_name', 'direction': 'desc'}, 'toolbar': {'search': 'DR-'}}
         rows = self.sheet(self.export(self.hr, fields=['employee_id', 'work_email', 'full_name'], **body))
-        self.assertEqual(rows[0], ['Employee ID', 'Official Email', 'Full Name'])
+        self.assertEqual(rows[0], ['Employee ID', 'Login ID', 'Full Name'])
         self.assertEqual([row[0] for row in rows[1:]], self.codes(self.hr, **body))
         self.assertIn('DR-3', [row[0] for row in rows[1:]])       # still onboarding, but the table lists them
 

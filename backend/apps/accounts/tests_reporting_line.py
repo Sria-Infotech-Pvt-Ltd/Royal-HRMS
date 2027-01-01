@@ -7,9 +7,9 @@ from django.urls import reverse
 from rest_framework.test import APIClient
 
 from apps.accounts.factories import make_role, make_user
-from apps.accounts.models import AuditLog, OrgUnit, Placement, Position
+from apps.accounts.models import AuditLog, OrgUnit, Permission, Placement, Position, PositionPermission
 from apps.accounts.services_reporting_line import (
-    SOURCE_ASSIGNED, SOURCE_NONE, SOURCE_ORG_CHART, resolve_manager, resolve_manager_with_source,
+    SOURCE_DOTTED_LINE, SOURCE_NONE, SOURCE_ORG_CHART, resolve_manager, resolve_manager_with_source,
 )
 from apps.accounts.views.shared import _auto_assign_managers
 from apps.hrms.views.separation import _resolve_separation_chain
@@ -18,8 +18,11 @@ TODAY = datetime.date.today()
 LONG_AGO = TODAY - datetime.timedelta(days=30)
 
 
-def _seat(unit, title, holder, *, is_chief=False, can_manage_team=False):
+def _seat(unit, title, holder, *, is_chief=False, can_manage_team=False, keys=()):
     position = Position.objects.create(org_unit=unit, title=title, is_chief=is_chief, can_manage_team=can_manage_team)
+    for codename in keys:
+        permission, _ = Permission.objects.get_or_create(codename=codename, defaults={'name': codename})
+        PositionPermission.objects.create(position=position, permission=permission)
     Placement.objects.create(position=position, employee=holder, effective_from=LONG_AGO)
     return position
 
@@ -36,12 +39,18 @@ class ManagerResolutionTests(TestCase):
         resolution = resolve_manager_with_source(self.employee)
         self.assertEqual((resolution.user, resolution.source), (self.chief, SOURCE_ORG_CHART))
 
-    def test_a_stored_manager_wins(self):
-        other = make_user('other@test.com', employee_id='EMPRL003')
-        self.employee.reporting_manager = other
+    def test_the_org_chart_wins_over_a_manager_picked_by_hand(self):
+        self.employee.reporting_manager = make_user('other@test.com', employee_id='EMPRL003')
         self.employee.save()
         resolution = resolve_manager_with_source(self.employee)
-        self.assertEqual((resolution.user, resolution.source), (other, SOURCE_ASSIGNED))
+        self.assertEqual((resolution.user, resolution.source, resolution.is_acting), (self.chief, SOURCE_ORG_CHART, False))
+
+    def test_with_no_head_above_the_dotted_line_manager_acts(self):
+        for field in ('dotted_line_manager', 'reporting_manager'):   # chosen today, or picked by hand before the chart decided
+            loner = make_user(f'{field}@test.com', employee_id=f'EMPRL{field[:3]}', **{field: self.chief})
+            resolution = resolve_manager_with_source(loner)
+            self.assertEqual((resolution.user, resolution.source, resolution.is_acting), (self.chief, SOURCE_DOTTED_LINE, True))
+            self.assertIsNone(resolution.reporting_manager)   # a "Reporting manager" field stays empty
 
     def test_an_inactive_stored_manager_falls_through_to_the_chief(self):
         gone = make_user('gone@test.com', employee_id='EMPRL004', is_active=False)
@@ -108,7 +117,7 @@ class BulkAssignManagerTests(TestCase):
         cache.clear()
         unit = OrgUnit.objects.create(name='Zeta Sales')
         self.manager = make_user('mgr@test.com', employee_id='EMPBM001', branch='Kondapur')
-        _seat(unit, 'Sales Head', self.manager, can_manage_team=True)
+        _seat(unit, 'Sales Head', self.manager, can_manage_team=True, keys=['leave.approve'])
         self.a = make_user('a@test.com', employee_id='EMPBM002', branch='Kondapur')
         self.b = make_user('b@test.com', employee_id='EMPBM003', branch='Kondapur')
         other_branch = make_user('c@test.com', employee_id='EMPBM004', branch='Mulugu')
@@ -133,20 +142,20 @@ class BulkAssignManagerTests(TestCase):
         self.assertEqual(reasons['EMPBM004'], 'Employee not found.')  # other branch: out of this HR's scope
         self.assertEqual(reasons['NOPE'], 'Employee not found.')
         self.a.refresh_from_db()
-        self.assertEqual(self.a.reporting_manager, self.manager)
+        self.assertEqual((self.a.dotted_line_manager, self.a.reporting_manager), (self.manager, None))
         entries = AuditLog.objects.filter(action='employee_updated', changes__via='bulk_assign_manager')
         self.assertEqual(entries.count(), 2)
         self.assertEqual(entries.first().user_id, self.hr.id)
-        self.assertEqual(entries.first().changes['reporting_manager']['to'], 'EMPBM001')
+        self.assertEqual(entries.first().changes['dotted_line_manager']['to'], 'EMPBM001')
 
     def test_running_it_again_reports_already_assigned(self):
         body = {'manager_id': 'EMPBM001', 'employee_ids': ['EMPBM002']}
         self.client.post(self.url, body, format='json')
         again = self.client.post(self.url, body, format='json').json()['data']
         self.assertEqual(again['assigned'], [])
-        self.assertEqual(again['skipped'][0]['reason'], 'Already reports to this manager.')
+        self.assertEqual(again['skipped'][0]['reason'], 'Already has this dotted-line manager.')
 
-    def test_the_chosen_manager_must_be_a_team_manager(self):
+    def test_the_chosen_manager_must_be_able_to_approve_daily_requests(self):
         response = self.client.post(self.url, {'manager_id': 'EMPBM002', 'employee_ids': ['EMPBM003']}, format='json')
         self.assertEqual(response.status_code, 400)
         self.assertIn('manager_id', response.json()['data'])

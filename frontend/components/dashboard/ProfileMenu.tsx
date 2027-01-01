@@ -51,11 +51,12 @@ export default function ProfileMenu({ name, subtitle, photoUrl, items, activeNav
               <div className="nm-who-sub">{subtitle}</div>
             </div>
           </div>
+          {/* From tablet width up these pages are in the rail (Home, Teams); on a phone this is where they are. */}
           {items.length > 0 && (
-            <>
+            <div className="md:hidden">
               <div className="nm-section">{t("My")}</div>
               <NavMenuItems items={items} activeNavId={activeNavId} isTwoColumn onSelect={item => { menu.close(); onNavigate(item.path); }} />
-            </>
+            </div>
           )}
           <button
             type="button"

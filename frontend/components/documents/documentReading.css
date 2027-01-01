@@ -1,0 +1,16 @@
+/* Numbers on file, fields read from a document, and the window that reads one. */
+.docread-number{display:flex;align-items:center;gap:8px}
+.docread-number .finput{flex:1;min-width:0;letter-spacing:.04em;background:var(--surface-2,var(--surface))}
+.docread-icon{width:34px;height:34px;flex:none;display:grid;place-items:center;border-radius:8px;border:1px solid var(--outline-v);color:var(--on-variant);background:var(--surface)}
+.docread-icon:hover{color:var(--primary);border-color:var(--primary)}
+.docread-lock{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.docread-reason{display:flex;align-items:center;gap:8px;margin-top:6px}
+.docread-reason .finput{flex:1;min-width:0;height:34px}
+.docread-consent{display:flex;align-items:flex-start;gap:10px;padding:12px 14px;border:1px solid var(--outline-v);border-radius:10px;margin-bottom:14px;font-size:12.5px;line-height:1.5}
+.docread-consent input{margin-top:3px;flex:none}
+.docread-found{display:grid;grid-template-columns:auto minmax(110px,1fr) minmax(0,1.4fr) minmax(0,1.4fr);gap:8px 12px;align-items:center;font-size:12.5px}
+.docread-found .head{font-size:11px;font-weight:600;color:var(--on-variant)}
+.docread-found .value{overflow-wrap:anywhere}
+.docread-bar{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:16px;padding:10px 14px;border:1px solid var(--outline-v);border-radius:10px;font-size:12.5px}
+.docread-bar p{flex:1;min-width:200px;margin:0;color:var(--on-variant)}
+@media (max-width:640px){.docread-found{grid-template-columns:auto 1fr}.docread-found .head{display:none}}

@@ -20,7 +20,7 @@ export function sampleRequest(over: Partial<PositionChangeDetail> = {}): Positio
 
 export function sampleForm(over: Partial<PositionChangeFormData> = {}): PositionChangeFormData {
   return {
-    can_raise: true, is_admin_override: false, open_request: null, employee: EMPLOYEE, department: "Delivery", current_position: "Software Engineer",
+    can_raise: true, is_admin_override: false, is_direct: false, open_request: null, employee: EMPLOYEE, department: "Delivery", current_position: "Software Engineer",
     current_position_since: "2020-01-01", reporting_manager: MANAGER, draft: null, max_backdate_days: 90, max_days_ahead: 365,
     change_types: [{ value: "promotion", label: "Promotion" }, { value: "demotion", label: "Demotion" }], ...over,
   };
@@ -32,7 +32,6 @@ export const SAMPLE_OPTIONS: PositionChangeOptions = {
     { id: "seat-2", title: "Team Lead", seat_name: "Team Lead", grade: "L4", org_unit_id: "unit-2", org_unit_name: "Support", can_manage_team: true },
   ],
   org_units: [{ id: "unit-1", name: "Platform" }, { id: "unit-2", name: "Support" }],
-  managers: [MANAGER],
 };
 
 export function sampleHistoryRow(over: Partial<PositionHistoryRow> = {}): PositionHistoryRow {

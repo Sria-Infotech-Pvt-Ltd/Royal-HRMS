@@ -253,7 +253,7 @@ def _send_interview_scheduled_email_general(candidate, actor=None):
 def _send_interviewer_email(candidate, actor=None):
     """Tell the assigned interviewer about the interview, with the calendar invite and where to submit their feedback."""
     interviewer = candidate.interviewer
-    if interviewer is None or not interviewer.email or not interviewer.is_active:
+    if interviewer is None or not interviewer.email or not interviewer.is_available:
         return
     context = {**universal_context(), **candidate_context(candidate), 'interviewer_name': interviewer.full_name or interviewer.email}
     ics = _build_interview_ics(candidate)

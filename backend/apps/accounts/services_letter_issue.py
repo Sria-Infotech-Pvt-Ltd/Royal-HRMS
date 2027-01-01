@@ -14,7 +14,9 @@ ALLOWED_EXTRA = ('last_working_date',)
 
 
 def needs_salary(template: LetterTemplate) -> bool:
-    return any(block.get('type') == 'salary_table' for block in (template.data or {}).get('blocks', []))
+    """Whether the letter shows pay: the salary table, or the CTC inside its text."""
+    blocks = (template.data or {}).get('blocks', [])
+    return any(block.get('type') == 'salary_table' for block in blocks) or '{annual_ctc}' in str(blocks)
 
 
 def _long_date(raw) -> str:
@@ -38,7 +40,9 @@ def available_letters() -> list[LetterTemplate]:
 
 
 def draw_for_employee(template: LetterTemplate, employee, raw_values: dict | None = None) -> tuple[str, bytes]:
-    pdf = draw_pdf(template, employee_context(employee, extra=letter_values(raw_values)))
+    from apps.accounts.services_confirmation_letters import confirmed_values   # it imports this module through the internship service
+
+    pdf = draw_pdf(template, employee_context(employee, extra={**confirmed_values(template.code, employee), **letter_values(raw_values)}))
     safe = ''.join(ch if ch.isalnum() else '_' for ch in (employee.full_name or 'employee')).strip('_')
     return f'{template.name} - {safe}.pdf', pdf
 
@@ -48,7 +52,7 @@ def issue_letter(template: LetterTemplate, employee, issued_by, raw_values: dict
     The record is kept even when the email fails, so HR can download the letter and send it another way."""
     file_name, pdf = draw_for_employee(template, employee, raw_values)
     record = IssuedLetter.objects.create(employee=employee, template=template, letter_name=template.name, template_version=template.version,
-                                         file_name=file_name, pdf=pdf, issued_by=issued_by)
+                                         file_name=file_name, pdf=pdf, has_salary=needs_salary(template), issued_by=issued_by)
     if not send_email:
         return record, ''
     if not employee.email:

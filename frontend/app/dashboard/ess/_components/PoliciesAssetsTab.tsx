@@ -23,7 +23,9 @@
 
 import { tr } from "@/lib/i18n/tr";
 import { useState } from "react";
+import Link from "next/link";
 import { useFetch } from "@/hooks/useFetch";
+import { usePermission } from "@/hooks/usePermission";
 import { API } from "@/lib/api/endpoints";
 import { DOCUMENTS_BASE, CATEGORY_META, type ApiDocument } from "../../documents/_data";
 import { formatDate } from "@/lib/formatDate";
@@ -108,6 +110,7 @@ export default function PoliciesAssetsTab() {
 function CompanyPoliciesCard({ policies, loading, error }: {
   policies: ApiDocument[]; loading: boolean; error: string | null;
 }) {
+  const canViewDocuments = usePermission("documents.view");
   return (
     <div className="card">
       <div className="card-header">
@@ -115,6 +118,7 @@ function CompanyPoliciesCard({ policies, loading, error }: {
           <div className="card-title"><i className="ti ti-file-text" /> {tr("Company policies")}</div>
           <div className="page-sub" style={{ marginTop: 2 }}>{tr("Read the current published version before raising an exception.")}</div>
         </div>
+        {canViewDocuments && <Link href="/dashboard/documents" className="btn-link">{tr("All policies, forms and templates")}</Link>}
       </div>
       {error && <div className="alert alert-error" style={{ margin: "0 24px 16px" }}>{error}</div>}
       {loading ? (

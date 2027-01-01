@@ -289,16 +289,16 @@ class BranchRestrictionTests(_ImportCase):
         self.assertEqual(User.objects.get(email='asha1@import.test').branch, 'Import Bengaluru')
 
     def test_manager_from_another_branch_refused_for_non_admin(self):
-        row = self.row(1, reporting_manager=self.blr_manager.employee_id)
+        row = self.row(1, dotted_line_manager=self.blr_manager.employee_id)
         self.assertIn('own branch', ' '.join(self.preview(self.hr, [row]).json()['data']['rows'][0]['errors']))
-        ok = self.row(1, reporting_manager=self.hyd_manager.employee_id)
+        ok = self.row(1, dotted_line_manager=self.hyd_manager.employee_id)
         self.assertTrue(self.preview(self.hr, [ok]).json()['data']['can_import'])
 
     def test_manager_rules(self):
-        ghost = self.preview(self.hr, [self.row(1, reporting_manager='NOBODY')]).json()['data']['rows'][0]['errors']
+        ghost = self.preview(self.hr, [self.row(1, dotted_line_manager='NOBODY')]).json()['data']['rows'][0]['errors']
         self.assertIn('does not match an existing employee', ' '.join(ghost))
-        lead_row = self.row(1, position='Team Lead', reporting_manager=self.hyd_manager.employee_id)
-        self.assertIn('Managers do not have a reporting manager', ' '.join(self.preview(self.hr, [lead_row]).json()['data']['rows'][0]['errors']))
+        lead_row = self.row(1, position='Team Lead', dotted_line_manager=self.hyd_manager.employee_id)
+        self.assertTrue(self.preview(self.hr, [lead_row]).json()['data']['can_import'])   # a manager can have one too
 
 
 class EmploymentStatusTests(_ImportCase):
@@ -357,7 +357,7 @@ class CommitTests(_ImportCase):
     def test_creates_everyone_in_one_go_and_sends_invites_after(self):
         rows = [self.row(1, phone='98765 43210', gender='Female', blood_group='b+', date_of_birth='1995-06-20', pin_code='500084',
                          employee_type='contract', address_line1='12 Main St'),
-                self.row(2, reporting_manager=self.hyd_manager.employee_id)]
+                self.row(2, dotted_line_manager=self.hyd_manager.employee_id)]
         with mock.patch(INVITE) as invite:
             response = self.commit(self.hr, rows)
         self.assertEqual(response.status_code, 201, response.content)
@@ -372,7 +372,8 @@ class CommitTests(_ImportCase):
         self.assertTrue(first.requires_self_service_onboarding)
         self.assertTrue(Placement.objects.filter(employee=first, position=self.analyst, effective_to__isnull=True).exists())
         self.assertEqual((first.profile.gender, first.profile.blood_group, first.profile.current_pin_code), ('female', 'B+', '500084'))
-        self.assertEqual(User.objects.get(email='asha2@import.test').reporting_manager_id, self.hyd_manager.pk)
+        second = User.objects.get(email='asha2@import.test')
+        self.assertEqual((second.dotted_line_manager_id, second.reporting_manager_id), (self.hyd_manager.pk, None))
         self.assertNotEqual(first.employee_id, User.objects.get(email='asha2@import.test').employee_id)
         self.assertFalse(first.has_usable_password() and first.check_password(''))
 
@@ -515,7 +516,7 @@ class ErrorReportTests(_ImportCase):
 
     def test_has_no_personal_or_sensitive_data(self):
         row = self.row(1, position='Nope', phone='9876543210', date_of_birth='1990-01-02', address_line1='SECRET STREET',
-                       emergency_phone='9000000000', personal_email='me@example.com', gender='Female', reporting_manager='IM001')
+                       emergency_phone='9000000000', personal_email='me@example.com', gender='Female', dotted_line_manager='IM001')
         sheet = self.report(self.hr, [row])
         text = ' '.join(str(cell.value) for line in sheet.iter_rows() for cell in line)
         headers = [c.value for c in sheet[1]]

@@ -7,14 +7,16 @@ import Modal from "@/components/Modal";
 import { useT } from "@/hooks/useI18n";
 import ToggleSwitch from "@/components/ToggleSwitch";
 import SearchableSelect from "@/components/SearchableSelect";
-import type { MasterListState, MasterSource } from "@/components/masterData/MasterDataHint";
+import type { MasterListState } from "@/components/masterData/MasterDataHint";
+import GradeSelect from "@/components/orgStructure/GradeSelect";
+import JobTemplateSelect from "@/components/orgStructure/JobTemplateSelect";
+import { templateGrade } from "@/lib/jobGrades";
 import type { JobTemplate, OrgUnit, Position, PositionPayload } from "@/types/orgStructure";
 import type { BranchOption } from "./OrgStructureClient";
 
 interface Props {
   unit: OrgUnit | null;
   jobs: JobTemplate[];
-  jobTemplateSource: MasterSource;
   branches: BranchOption[];
   branchList: MasterListState;
   hasChief: boolean;
@@ -26,7 +28,7 @@ function Spin() {
   return <i className="ti ti-loader-2" style={{ animation: "spin 1s linear infinite" }} />;
 }
 
-export default function AddPositionModal({ unit, jobs, jobTemplateSource, branches, branchList, hasChief, onClose, onCreated }: Props) {
+export default function AddPositionModal({ unit, jobs, branches, branchList, hasChief, onClose, onCreated }: Props) {
   const t = useT();
   const [title, setTitle]       = useState("");
   const [jobTemplate, setJobTemplate] = useState("");
@@ -37,6 +39,11 @@ export default function AddPositionModal({ unit, jobs, jobTemplateSource, branch
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
+  function chooseTemplate(id: string) {
+    setJobTemplate(id);
+    setGrade(templateGrade(jobs, id) ?? grade);
+  }
+
   async function submit() {
     if (!unit) return;
     if (!title.trim()) { setTitleError(t("Position title is required.")); return; }
@@ -44,7 +51,7 @@ export default function AddPositionModal({ unit, jobs, jobTemplateSource, branch
     setSubmitError(null);
     const payload: PositionPayload = {
       org_unit: unit.id, job_template: jobTemplate || null,
-      title: title.trim(), grade: grade.trim().toUpperCase(), is_chief: isChief,
+      title: title.trim(), grade, is_chief: isChief,
       branch: branch ? Number(branch) : null,
     };
     try {
@@ -93,16 +100,12 @@ export default function AddPositionModal({ unit, jobs, jobTemplateSource, branch
 
       <div className="field-group mb-16">
         <label className="field-label">{t("Job Template")}</label>
-        <SearchableSelect
-          value={jobTemplate} onChange={setJobTemplate} placeholder={t("None")}
-          options={jobs.filter(j => j.is_active).map(j => ({ value: String(j.id), label: `${j.name}${j.band ? ` · ${j.band}` : ""}` }))}
-          inputClassName="field-input" master={jobTemplateSource}
-        />
+        <JobTemplateSelect jobs={jobs} value={jobTemplate} onChange={chooseTemplate} />
       </div>
 
       <div className="field-group mb-16">
-        <label className="field-label">{t("Grade / Band")} <span style={{ fontWeight: 400, color: "var(--on-variant)" }}>{t("(optional)")}</span></label>
-        <input className="field-input" style={{ fontFamily: "monospace" }} value={grade} onChange={e => setGrade(e.target.value)} placeholder="L4" />
+        <label className="field-label" htmlFor="add-position-grade">{t("Grade")} <span style={{ fontWeight: 400, color: "var(--on-variant)" }}>{t("(optional)")}</span></label>
+        <GradeSelect id="add-position-grade" value={grade} onChange={setGrade} isFromTemplate={templateGrade(jobs, jobTemplate) !== null} />
       </div>
 
       <div className="field-group mb-16">

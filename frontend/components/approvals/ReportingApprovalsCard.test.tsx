@@ -8,11 +8,11 @@ vi.mock("@/hooks/useMyApprovals", () => ({ useMyApprovals: () => hookState }));
 
 import ReportingApprovalsCard, { ReportingApprovalsView } from "./ReportingApprovalsCard";
 
-const manager = { full_name: "Vikram Rao", role: "Delivery Manager", source: "assigned" };
+const manager = { full_name: "Vikram Rao", role: "Delivery Manager" };
 const hr = { full_name: "Asha Menon", role: "HR Business Partner" };
 
 const chain = (overrides: Partial<ApprovalChain> = {}): ApprovalChain => ({
-  workflow: "leave", reporting_manager: manager, warnings: [], blocking: [], can_submit: true,
+  workflow: "leave", reporting_manager: manager, dotted_line_manager: null, warnings: [], blocking: [], can_submit: true,
   stages: [
     { stage: "l1", label: "L1 approver", status: "assigned", user: { full_name: "Vikram Rao", role: "Delivery Manager" }, note: "" },
     { stage: "l2", label: "L2 HR approver", status: "assigned", user: hr, note: "" },
@@ -28,6 +28,23 @@ describe("ReportingApprovalsView", () => {
     expect(html).toContain("L2 HR approver");
     expect(html).toContain("Asha Menon — HR Business Partner");
     expect(html).not.toContain("Not assigned");
+  });
+
+  it("names the dotted-line manager when there is one, and says None otherwise", () => {
+    expect(renderToStaticMarkup(<ReportingApprovalsView chain={chain()} />)).toMatch(/Dotted-line manager<\/span><b[^>]*>None/);
+    expect(renderToStaticMarkup(<ReportingApprovalsView chain={chain({ dotted_line_manager: { full_name: "Ravi Teja", role: "Team Lead" } })} />)).toContain("Ravi Teja — Team Lead");
+  });
+
+  it("takes the stage names from the rule and shows why someone else stands in for the department head", () => {
+    const html = renderToStaticMarkup(<ReportingApprovalsView chain={chain({
+      stages: [
+        { stage: "l1", label: "L1 HR approver", status: "assigned", user: hr, note: "" },
+        { stage: "l2", label: "L2 approver (department head)", status: "assigned", user: manager, note: "No department head is assigned." },
+      ],
+    })} />);
+    expect(html).toContain("L1 HR approver");
+    expect(html).toContain("L2 approver (department head)");
+    expect(html).toContain("No department head is assigned.");
   });
 
   it("says Not assigned for anything missing", () => {

@@ -1,5 +1,5 @@
 import { tr } from "@/lib/i18n/tr";
-import type { ApproverOption, ApprovalRuleSummary, PersonRef } from "@/types/approvers";
+import type { ApprovalRuleSummary, ApproverOption, PersonRef } from "@/types/approvers";
 
 /** "Name — Role · Branch · Department", leaving out whatever is blank. */
 export function optionLabel(person: Pick<ApproverOption, "full_name" | "role" | "branch" | "department">): string {
@@ -12,8 +12,10 @@ export function personLine(person: PersonRef): string {
   return tr("{name} — {role}", { name: person.full_name, role: person.role || tr("No role set") });
 }
 
-/** What an empty L1 choice means. L1 is the reporting manager only if the approval rule says so; it is never assumed. */
-export function l1Placeholder(rule: ApprovalRuleSummary): string {
-  if (rule.l1_kind === "reporting_manager") return tr("Same as the reporting manager (approval rule)");
-  return rule.l1 ? tr("Per the approval rule: {name}", { name: rule.l1 }) : tr("Per the approval rule");
+/** What L1 and L2 are called: by the approval rule for leave when it gives a level to HR or the department head. */
+export function stageLabels(rule: ApprovalRuleSummary): { l1: string; l2: string } {
+  return {
+    l1: rule.l1_kind === "hr" ? tr("L1 HR approver") : tr("L1 approver"),
+    l2: rule.l2_kind === "hr" ? tr("L2 HR approver") : rule.l2_kind === "department_head" ? tr("L2 approver (department head)") : tr("L2 approver"),
+  };
 }

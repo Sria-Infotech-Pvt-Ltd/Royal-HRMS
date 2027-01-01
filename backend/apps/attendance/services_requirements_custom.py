@@ -197,7 +197,8 @@ def options() -> dict:
     from apps.branch.models import Branch
 
     designations = (
-        get_user_model().objects.filter(is_active=True).exclude(designation='').values_list('designation', flat=True).distinct().order_by('designation')
+        get_user_model().objects.filter(is_active=True, login_disabled=False).exclude(designation='')
+        .values_list('designation', flat=True).distinct().order_by('designation')
     )
     return {
         'branches': [{'id': str(pk), 'name': name} for pk, name in Branch.objects.order_by('branch_name').values_list('pk', 'branch_name')],

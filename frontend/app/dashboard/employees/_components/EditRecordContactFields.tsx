@@ -1,63 +1,53 @@
 "use client";
 
-// Personal email + mobile in Edit full record. HR (employees.edit) can correct both; everyone else sees them read-only.
-// The personal email is also the employee's login, so changing it needs an explicit tick and the employee is notified.
+// Contact details in Edit full record: Login ID, personal email, work email and mobile number. HR (employees.edit) can correct them;
+// everyone else sees them read-only. The three addresses are separate. Changing the Login ID changes how the employee signs in, so it
+// needs an explicit tick and the employee is notified.
 
 import PhoneInput from "@/components/PhoneInput";
-import FieldError from "@/components/shared/FieldError";
 import { useT } from "@/hooks/useI18n";
+import { isSameAddress, type ContactDraft } from "./editRecordContact";
+import { EditField } from "./EditRecordFields";
 
 interface EditRecordContactFieldsProps {
   canEdit: boolean;
-  email: string;
-  mobile: string;
-  /** The email as stored, to know whether it was changed. */
-  savedEmail: string;
+  value: ContactDraft;
+  /** As stored, to know whether the Login ID was changed. */
+  saved: ContactDraft;
   isLoginChangeConfirmed: boolean;
-  emailError?: string;
-  mobileError?: string;
-  onEmailChange: (value: string) => void;
-  onMobileChange: (value: string) => void;
+  /** The server's messages, by its field name. */
+  errors: Record<string, string>;
+  onChange: (patch: Partial<ContactDraft>) => void;
   onLoginChangeConfirmed: (isConfirmed: boolean) => void;
 }
 
-const READ_ONLY_STYLE = { background: "var(--bg-low)", color: "var(--on-variant)" };
-const HINT_STYLE = { color: "var(--on-variant)", fontWeight: 400 };
-
-export default function EditRecordContactFields({
-  canEdit, email, mobile, savedEmail, isLoginChangeConfirmed, emailError, mobileError,
-  onEmailChange, onMobileChange, onLoginChangeConfirmed,
-}: EditRecordContactFieldsProps) {
+export default function EditRecordContactFields({ canEdit, value, saved, isLoginChangeConfirmed, errors, onChange, onLoginChangeConfirmed }: EditRecordContactFieldsProps) {
   const t = useT();
-  const isEmailChanged = email.trim().toLowerCase() !== savedEmail.trim().toLowerCase();
+  const tag = canEdit ? undefined : t("read-only");
+  const email = (key: "loginEmail" | "personalEmail" | "workEmail", label: string) => (
+    <input type="email" className={canEdit ? "finput" : "finput auto"} readOnly={!canEdit} value={value[key]} aria-label={label}
+      onChange={event => onChange({ [key]: event.target.value })} />
+  );
   return (
     <>
-      <div>
-        <label className="block text-[12.5px] font-semibold mb-1.5">
-          {t("Personal email")} {!canEdit && <span style={HINT_STYLE}>{t("read-only")}</span>}
-        </label>
-        <input
-          type="email" value={email} readOnly={!canEdit} className="field-input"
-          style={canEdit ? undefined : READ_ONLY_STYLE} onChange={event => onEmailChange(event.target.value)}
-        />
-        <FieldError message={emailError} />
-        {canEdit && isEmailChanged && (
+      <EditField label={t("Login ID")} tag={tag} hint={t("What the employee signs in with.")} error={errors.email}>
+        {email("loginEmail", t("Login ID"))}
+        {canEdit && !isSameAddress(value.loginEmail, saved.loginEmail) && (
           <label className="flex items-start gap-2 text-[11.5px] mt-1.5" style={{ color: "var(--on-variant)" }}>
-            <input
-              type="checkbox" checked={isLoginChangeConfirmed} className="mt-0.5"
-              onChange={event => onLoginChangeConfirmed(event.target.checked)}
-            />
-            <span>{t("This is also the employee's login email. Changing it changes how they sign in, and they will be notified at the old and new address.")}</span>
+            <input type="checkbox" checked={isLoginChangeConfirmed} className="mt-0.5" onChange={event => onLoginChangeConfirmed(event.target.checked)} />
+            <span>{t("Changing the Login ID changes how the employee signs in. They will be notified at the old and the new address.")}</span>
           </label>
         )}
-      </div>
-      <div>
-        <label className="block text-[12.5px] font-semibold mb-1.5">
-          {t("Mobile number")} {!canEdit && <span style={HINT_STYLE}>{t("read-only")}</span>}
-        </label>
-        <PhoneInput value={mobile} onChange={canEdit ? onMobileChange : () => {}} placeholder="90000 00000" />
-        <FieldError message={mobileError} />
-      </div>
+      </EditField>
+      <EditField label={t("Personal email")} tag={tag} hint={t("The employee's own address. It does not change the Login ID.")} error={errors.personal_email}>
+        {email("personalEmail", t("Personal email"))}
+      </EditField>
+      <EditField label={t("Work email")} tag={tag} hint={t("The company address, if there is one.")} error={errors.work_email}>
+        {email("workEmail", t("Work email"))}
+      </EditField>
+      <EditField label={t("Mobile number")} tag={tag} error={errors.phone}>
+        <PhoneInput value={value.mobileNumber} onChange={canEdit ? mobileNumber => onChange({ mobileNumber }) : () => {}} placeholder="90000 00000" inputClassName="finput" />
+      </EditField>
     </>
   );
 }

@@ -18,11 +18,10 @@ def _active_cycle():
 
 
 def _resolve_manager(employee):
-    """Same fallback chain the Separation module already documents for
-    resolving "who approves this employee's stuff" — reporting_manager
-    first, reporting_approver (set specifically for manager/HR-role users
-    with no manager above them) otherwise."""
-    return employee.reporting_manager or employee.reporting_approver
+    """The reviewer: the reporting manager from the organisation chart (the dotted-line manager while nobody is placed above the
+    employee), otherwise the reporting approver."""
+    from apps.accounts.services_reporting_line import resolve_manager
+    return resolve_manager(employee) or employee.reporting_approver
 
 
 def is_own(user, review) -> bool:

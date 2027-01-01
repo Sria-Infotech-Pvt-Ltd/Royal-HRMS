@@ -1,6 +1,6 @@
 "use client";
 
-// What the manager fills in: change type, effective date, new department / position / reporting manager, reason and comments.
+// What the manager fills in: change type, effective date, new department / position, reason and comments.
 // Positions are existing, vacant seats only; the department always follows the position, so choosing one narrows or sets the other.
 
 import SearchableSelect from "@/components/SearchableSelect";
@@ -51,24 +51,22 @@ export default function PositionChangeFields({ form, data }: Props) {
         </div>
         <div className="f">
           <label>{t("New department")} <span className="tag">{t("IF APPLICABLE")}</span></label>
-          <SearchableSelect value={values.new_org_unit} onChange={value => edit("new_org_unit", value)} placeholder={t("All departments")}
+          <SearchableSelect value={values.new_org_unit} onChange={value => edit("new_org_unit", value)} placeholder={t("All departments")} searchPlaceholder={t("Search org units…")}
             options={[{ value: "", label: t("All departments") }, ...(options.data?.org_units ?? []).map(unit => ({ value: unit.id, label: unit.name }))]} />
           <FieldError message={messageFor("new_org_unit")} />
         </div>
         <div className="f">
           <label>{t("New position")} <Required /></label>
-          <SearchableSelect value={values.new_position} onChange={value => edit("new_position", value)} placeholder={options.loading ? t("Loading…") : t("Select a vacant position")}
+          <SearchableSelect value={values.new_position} onChange={value => edit("new_position", value)} placeholder={options.loading ? t("Loading…") : t("Select a vacant position")} searchPlaceholder={t("Search vacant positions…")}
             options={seatOptions(seats, values.new_org_unit)} />
           <FieldError message={positionError} />
           {options.error && <FieldError message={t(options.error)} />}
           <div className="hint">{t("Only positions that are vacant on the effective date are listed.")}</div>
         </div>
         <div className="f">
-          <label>{t("New reporting manager")} <span className="tag">{t("IF APPLICABLE")}</span></label>
-          <SearchableSelect value={values.new_reporting_manager} disabled={seat?.can_manage_team === true} onChange={value => edit("new_reporting_manager", value)} placeholder={t("Keep current")}
-            options={[{ value: "", label: t("Keep current") }, ...(options.data?.managers ?? []).map(person => ({ value: person.id, label: `${person.name} (${person.employee_id})` }))]} />
-          <FieldError message={messageFor("new_reporting_manager")} />
-          {seat?.can_manage_team && <div className="hint">{t("The new position manages a team, so it has no reporting manager.")}</div>}
+          <label htmlFor="pcr-manager">{t("New reporting manager")} <span className="tag">{t("FROM ORG CHART")}</span></label>
+          <input id="pcr-manager" className="finput auto" readOnly tabIndex={-1} value={t("Follows the new position")} />
+          <div className="hint">{t("The organisation chart decides it when the change takes effect.")}</div>
         </div>
       </div>
 

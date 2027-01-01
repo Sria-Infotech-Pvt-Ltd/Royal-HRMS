@@ -29,10 +29,12 @@ export function usePayrollEmployeeSelection(
   const withoutCtc = useMemo(() => eligible.data?.without_ctc ?? [], [eligible.data]);
   // Absent from a server that is not updated yet.
   const startsLater = useMemo(() => eligible.data?.salary_starts_later ?? [], [eligible.data]);
+  const accountDisabled = useMemo(() => eligible.data?.account_disabled ?? [], [eligible.data]);
   const term = search.trim().toLowerCase();
   const shown = useMemo(() => withCtc.filter(employee => matchesSearch(employee, term)), [withCtc, term]);
   const shownWithoutCtc = useMemo(() => withoutCtc.filter(employee => matchesSearch(employee, term)), [withoutCtc, term]);
   const shownStartsLater = useMemo(() => startsLater.filter(employee => matchesSearch(employee, term)), [startsLater, term]);
+  const shownAccountDisabled = useMemo(() => accountDisabled.filter(employee => matchesSearch(employee, term)), [accountDisabled, term]);
 
   // Everyone with a CTC is selected the first time the list arrives.
   useEffect(() => {
@@ -74,6 +76,8 @@ export function usePayrollEmployeeSelection(
     shown, shownWithoutCtc, withoutCtcCount: withoutCtc.length,
     /** No salary for this month yet: their first salary starts after it. Left out, nothing to fix. */
     shownStartsLater, startsLaterCount: startsLater.length,
+    /** Their account is disabled: left out until it is enabled again. */
+    shownAccountDisabled, accountDisabledCount: accountDisabled.length,
     monthLabel: cycle.data ? cyclePeriodLabel(cycle.data) : "",
     selectedCount: codes.size,
     isSelected: (code: string) => codes.has(code),

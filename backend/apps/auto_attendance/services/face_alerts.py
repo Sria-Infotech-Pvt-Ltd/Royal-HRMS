@@ -26,9 +26,9 @@ def _recipients(employee) -> list[User]:
     from core.access import users_with_permission
 
     found = {user.pk: user for user in approvers_for(employee)}
-    if employee.hr_id is not None and employee.hr and employee.hr.is_active:
+    if employee.hr_id is not None and employee.hr and employee.hr.is_available:
         found[employee.hr.pk] = employee.hr
-    managers = User.objects.filter(is_active=True).filter(users_with_permission(MANAGE) | Q(is_superuser=True))
+    managers = User.objects.filter(is_active=True, login_disabled=False).filter(users_with_permission(MANAGE) | Q(is_superuser=True))
     for manager in managers:
         if covers_employee(manager, employee):
             found[manager.pk] = manager

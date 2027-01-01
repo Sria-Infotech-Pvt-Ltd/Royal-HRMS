@@ -75,7 +75,7 @@ export default function IssueLetterModal({ employeeId, employeeName, employeeEma
               <span style={{ minWidth: 0 }}>
                 <strong>{row.name}</strong> · {new Date(row.issued_at).toLocaleDateString()} · {row.issued_by}{row.emailed_to ? ` · ${t("emailed")}` : ""}
               </span>
-              <button className="btn btn-ghost btn-sm" disabled={isBusy} onClick={() => run(() => letters.download(row.id))}><i className="ti ti-download" /> {t("Open")}</button>
+              <button className="btn btn-ghost btn-sm" disabled={isBusy || row.can_open === false} title={row.can_open === false ? t("This letter shows salary details, which you are not allowed to see.") : undefined} onClick={() => run(() => letters.download(row.id))}><i className="ti ti-download" /> {t("Open")}</button>
             </div>
           ))}
         </div>

@@ -192,7 +192,7 @@ class EmployeeDetailEmploymentFieldsTests(TestCase):
             'employee-employment@test.com', role=self.employee_role, password='TestPass123!',
             full_name='Emp Loyment', employee_id='EMPEMPL01', branch=TEST_BRANCH_NAME)
         self.manager = make_user(
-            'manager-employment@test.com', password='TestPass123!', full_name='Dotted Manager', employee_id='EMPMGR01', branch=TEST_BRANCH_NAME)
+            'manager-employment@test.com', role=make_role('dotted_employment_test', permission_codenames=['leave.approve']), password='TestPass123!', full_name='Dotted Manager', employee_id='EMPMGR01', branch=TEST_BRANCH_NAME)
         self.client.force_authenticate(user=self.hr_user)
 
     def test_put_saves_work_mode_probation_notice_and_dotted_line_manager(self):

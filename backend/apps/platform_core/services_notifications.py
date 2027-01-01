@@ -130,7 +130,7 @@ def dispatch_for_event(event_type, payload: dict, *, actor=None, legal_entity=No
     for rule in rules_qs:
         if rule.condition and not rules.evaluate(rule.condition, payload):
             continue
-        recipients = _resolve_recipients(rule, payload, actor=actor)
+        recipients = [person for person in _resolve_recipients(rule, payload, actor=actor) if not person.login_disabled]
         for channel in rule.channels:
             template = MessageTemplate.objects.filter(event_type=event_type, channel=channel, status=MessageTemplate.STATUS_PUBLISHED).first()
             if template is None:

@@ -47,7 +47,8 @@ class CreateDeployDemoUsersTests(TestCase):
             self.assertEqual(user.branch_fk.branch_code, 'T1')
 
     def test_approval_chain_is_l1_then_l2_for_every_workflow(self):
-        _run()
+        with self.captureOnCommitCallbacks(execute=True):   # the reporting managers follow the org chart once it is saved
+            _run()
         employee, l1, l2 = (User.objects.get(email=e) for e in (EMP, L1, L2))
         self.assertEqual(employee.reporting_manager_id, l1.pk)
         self.assertEqual(l1.reporting_manager_id, l2.pk)

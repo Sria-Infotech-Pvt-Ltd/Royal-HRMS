@@ -52,6 +52,8 @@ export const API = {
       detail: (id: string) => `/org-structure/positions/${id}/`,
       deactivate: (id: string) => `/org-structure/positions/${id}/deactivate/`,
       permissions: (id: string) => `/org-structure/positions/${id}/permissions/`,
+      /** The skills the position needs (GET; PUT replaces the list). */
+      skills: (id: string) => `/org-structure/positions/${id}/skills/`,
       activate: (id: string) => `/org-structure/positions/${id}/activate/`,
       placements: (id: string) => `/org-structure/positions/${id}/placements/`,
       placementsEnd: (id: string) => `/org-structure/positions/${id}/placements/end/`,
@@ -63,6 +65,8 @@ export const API = {
       list: "/org-structure/job-templates/",
       detail: (id: string) => `/org-structure/job-templates/${id}/`,
     },
+    /** The designations in use (position titles). */
+    designations: "/org-structure/designations/",
   },
 
   employees: {
@@ -99,6 +103,14 @@ export const API = {
     detail: (id: string) => `/employees/${id}/`,
     promotions: (id: string) => `/employees/${id}/promotions/`,
     actionHistory: (id: string) => `/employees/${id}/action-history/`,
+    /** Protected details after onboarding, each with a reason: the name, and the employment type or Company Code from an effective date. */
+    nameCorrection: (id: string) => `/employees/${id}/name-correction/`,
+    employmentChanges: (id: string) => `/employees/${id}/employment-changes/`,
+    employmentChangeCancel: (id: string, changeId: string) => `/employees/${id}/employment-changes/${changeId}/cancel/`,
+    /** Whether the employee is left out of attendance, Face ID, leave balances and their reminders. */
+    timeExclusion: (id: string) => `/employees/${id}/time-exclusion/`,
+    /** The company's notice period, during probation and after confirmation. */
+    noticeRule: "/employees/notice-rule/",
     auditTrail: (id: string) => `/employees/${id}/audit-trail/`,
     actionRequests: (id: string) => `/employees/${id}/action-requests/`,
     /** Position Change workflow for one employee. `id` is the employee code. */
@@ -112,6 +124,7 @@ export const API = {
     approvalMatrix: (id: string) => `/employees/${id}/approval-matrix/`,
     approverOptions: "/employees/approver-options/",
     approverAssignments: (id: string) => `/employees/${id}/approver-assignments/`,
+    approverPreview: "/employees/approver-preview/",
     myApprovals: "/employees/me/approvals/",
     mySkills: "/employees/me/skills/",
     mySkill: (id: string) => `/employees/me/skills/${id}/`,
@@ -132,7 +145,18 @@ export const API = {
     inviteStatus: (id: string) => `/employees/${id}/invite-status/`,
     onboardingHistory: (id: string) => `/employees/${id}/onboarding-history/`,
     revealSensitive: (id: string) => `/employees/${id}/reveal-sensitive/`,
+    /** Fill in the record from a document: state and reading, writing what was accepted, and the consent record. */
+    documentReading: (id: string) => ({
+      state: `/employees/${id}/document-reading/`, apply: `/employees/${id}/document-reading/apply/`, consent: `/employees/${id}/document-reading/consent/`,
+    }),
     confirm: (id: string) => `/employees/${id}/confirm/`,
+    /** Confirmation after probation: what the dialog needs, its live plan, the documents, and afterwards resend / cancel. */
+    confirmation: (id: string) => `/employees/${id}/confirmation/`,
+    confirmationPreview: (id: string) => `/employees/${id}/confirmation/preview/`,
+    confirmationDocument: (id: string, kind: "letter" | "certificate") => `/employees/${id}/confirmation/documents/${kind}/preview/`,
+    confirmationResend: (id: string) => `/employees/${id}/confirmation/resend/`,
+    confirmationApplyNow: (id: string) => `/employees/${id}/confirmation/apply-now/`,
+    confirmationCancel: (id: string) => `/employees/${id}/confirmation/cancel/`,
     internshipAttention: "/employees/internships/attention/",
     internshipPeriod:  (id: string) => `/employees/${id}/internship/period/`,
     internshipConvert: (id: string) => `/employees/${id}/internship/convert/`,
@@ -159,7 +183,10 @@ export const API = {
     list:         "/hire-actions/",
     detail:       (id: string) => `/hire-actions/${id}/`,
     complete:     (id: string) => `/hire-actions/${id}/complete/`,
-    scanDocument: (id: string) => `/hire-actions/${id}/scan-document/`,
+    revealSensitive: (id: string) => `/hire-actions/${id}/reveal-sensitive/`,
+    documentReading: (id: string) => ({
+      state: `/hire-actions/${id}/document-reading/`, apply: `/hire-actions/${id}/document-reading/apply/`, consent: `/hire-actions/${id}/document-reading/consent/`,
+    }),
     photo:        (id: string) => `/hire-actions/${id}/photo/`,
     documents:       (id: string) => `/hire-actions/${id}/documents/`,
     documentDetail:  (id: string, docId: string) => `/hire-actions/${id}/documents/${docId}/`,
@@ -307,6 +334,7 @@ export const API = {
     familyDetail: (id: string) => `/onboarding/family/${id}/`,
     nominees: "/onboarding/nominees/",
     nomineeDetail: (id: string) => `/onboarding/nominees/${id}/`,
+    familyNomination: "/onboarding/family-nomination/",
     assets: "/onboarding/assets/",
     assetDetail: (id: string) => `/onboarding/assets/${id}/`,
     submit: "/onboarding/",
@@ -331,6 +359,7 @@ export const API = {
       familyDetail: (userId: string, id: string) => `/onboarding/employees/${userId}/family/${id}/`,
       nominees: (userId: string) => `/onboarding/employees/${userId}/nominees/`,
       nomineeDetail: (userId: string, id: string) => `/onboarding/employees/${userId}/nominees/${id}/`,
+      familyNomination: (userId: string) => `/onboarding/employees/${userId}/family-nomination/`,
       assets: (userId: string) => `/onboarding/employees/${userId}/assets/`,
       assetDetail: (userId: string, id: string) => `/onboarding/employees/${userId}/assets/${id}/`,
     },
@@ -352,6 +381,11 @@ export const API = {
     changeFields: "/hr-help/change-fields/",
   },
 
+  /** Letters HR gave to the signed-in person (My documents). */
+  myLetters: {
+    list: "/me/letters/",
+    file: (id: string) => `/me/letters/${id}/`,
+  },
   // ESS "Documents" self-service submission list — deliberately separate
   // from the org-wide Document Center (see documents/_data.ts's own
   // DOCUMENTS_BASE, which stays untouched for that shared repository).
@@ -383,6 +417,8 @@ export const API = {
     settings:  "/position-changes/settings/",
     approvers: "/position-changes/settings/approvers/",
     approver:  (id: string) => `/position-changes/settings/approvers/${id}/`,
+    editors:   "/position-changes/settings/editors/",
+    editor:    (id: string) => `/position-changes/settings/editors/${id}/`,
   },
 
   actionRequests: {
@@ -445,6 +481,8 @@ export const API = {
     settlement:      (id: string) => `/separation/requests/${id}/settlement/`,
     settlementFinalize: (id: string) => `/separation/requests/${id}/settlement/finalize/`,
     types:           "/separation/types/",
+    /** The notice somebody has to give today: one's own, or with ?employee_id= an employee's. */
+    noticePeriod:    "/separation/notice-period/",
     reasons:         "/separation/reasons/",
   },
 

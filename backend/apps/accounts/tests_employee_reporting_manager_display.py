@@ -4,19 +4,18 @@ Office" for ANY employee with no reporting_manager, including ordinary
 employees whose manager simply hadn't been resolved (53 such employees in
 the reported case), not just actual top-of-hierarchy managers.
 
-The fix lives entirely on the frontend (apps/dashboard/employees/_data.ts's
-reportingManagerDisplay() + a new noManagerByDesign flag), but it depends on
-a backend contract that already existed and must not silently regress:
-_employee_dict() (apps/accounts/views/shared.py) OMITS the `reporting_manager`
-key entirely for a manager/chief (can_manage_team) — who genuinely has none
-by design — but always INCLUDES it (with name: None when unset) for an
-ordinary employee. These tests lock in that key-presence distinction.
+The screens read the `reporting_manager` key of _employee_dict() (apps/accounts/views/shared.py). It is always there, with
+name: None while nobody is above the person in the organisation chart. Since 30 Dec 2026 that includes managers: they
+report to the next head above them like everybody else.
 """
+import datetime
+
 from django.test import TestCase
 from django.urls import reverse
 from rest_framework.test import APIClient
 
 from apps.accounts.factories import make_role, make_user
+from apps.accounts.models import OrgUnit, Placement, Position
 
 
 class ReportingManagerKeyPresenceTests(TestCase):
@@ -43,7 +42,7 @@ class ReportingManagerKeyPresenceTests(TestCase):
         self.assertIn('reporting_manager', row)
         self.assertIsNone(row['reporting_manager']['name'])
 
-    def test_manager_role_employee_omits_reporting_manager_key_entirely(self):
+    def test_a_manager_has_a_reporting_manager_like_everybody(self):
         manager_role = make_role('team_manager', permission_codenames=[], can_manage_team=True)
         manager = make_user('rm-manager@test.com', role=manager_role, employee_id='EMP-RMV-03', branch='Mumbai HQ')
 
@@ -51,14 +50,17 @@ class ReportingManagerKeyPresenceTests(TestCase):
 
         self.assertEqual(response.status_code, 200)
         row = self._row_for(response, manager.employee_id)
-        self.assertNotIn('reporting_manager', row)
+        self.assertIsNone(row['reporting_manager']['name'])
 
     def test_employee_with_resolved_manager_includes_the_manager_name(self):
         manager_role = make_role('team_manager2', permission_codenames=[], can_manage_team=True)
         manager = make_user('rm-manager2@test.com', role=manager_role, employee_id='EMP-RMV-04', branch='Mumbai HQ')
         employee = make_user('rm-reports@test.com', employee_id='EMP-RMV-05', branch='Mumbai HQ')
-        employee.reporting_manager = manager
-        employee.save(update_fields=['reporting_manager'])
+        unit = OrgUnit.objects.create(name='RMV Team')
+        for person, is_head in ((manager, True), (employee, False)):
+            seat = Position.objects.create(org_unit=unit, title=f'RMV seat {person.employee_id}', grade='L2', is_chief=is_head)
+            Placement.objects.filter(employee=person).delete()
+            Placement.objects.create(position=seat, employee=person, effective_from=datetime.date(2024, 1, 1))
 
         response = self.client.get(reverse('employee-list-create'))
 

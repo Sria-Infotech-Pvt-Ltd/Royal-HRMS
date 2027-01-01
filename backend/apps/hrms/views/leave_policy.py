@@ -17,6 +17,7 @@ from rest_framework.permissions import IsAuthenticated
 from core.permissions import HasCompletedOnboardingStatus
 from rest_framework.views import APIView
 
+from apps.accounts.services_time_exclusion import is_time_excluded, time_tracked_q
 from core.pagination import paginate, paginated_data
 from core.permissions import has_perm as _has_perm
 from core.responses import error, first_error, get_client_ip, success
@@ -202,6 +203,8 @@ class LeaveBalanceView(APIView):
         else:
             employee = request.user
 
+        if is_time_excluded(employee):
+            return success('Leave balances are not kept for this employee.', [])
         balances = list(
             LeaveBalance.objects.filter(employee=employee, year=year).order_by('leave_type')
         )
@@ -227,7 +230,7 @@ class LeaveBalanceView(APIView):
         except (TypeError, ValueError):
             return error('year must be a valid integer.')
         from apps.accounts.models import User
-        employees = User.objects.filter(is_active=True, onboarding_status='complete').exclude(employee_id='')
+        employees = User.objects.filter(time_tracked_q(), is_active=True, login_disabled=False, onboarding_status='complete').exclude(employee_id='')
 
         specific_id = request.data.get('employee_id')
         if specific_id:

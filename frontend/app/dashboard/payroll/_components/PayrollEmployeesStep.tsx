@@ -66,6 +66,8 @@ export default function PayrollEmployeesStep({ cycleId, selection, onSelectionCh
         shownStartsLater={list.shownStartsLater}
         withoutCtcCount={list.withoutCtcCount}
         shownWithoutCtc={list.shownWithoutCtc}
+        accountDisabledCount={list.accountDisabledCount}
+        shownAccountDisabled={list.shownAccountDisabled}
       />
 
       {list.error && <div className="alert alert-error" role="alert" style={{ margin: "12px 20px 0" }}><i className="ti ti-alert-circle" /> {list.error}</div>}

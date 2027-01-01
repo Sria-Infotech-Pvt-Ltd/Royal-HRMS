@@ -77,10 +77,13 @@ class ReportingManagerScopeTests(ScopeTestCase):
         self.w.emp_hyd.refresh_from_db()
         self.assertIsNone(self.w.emp_hyd.reporting_manager_id)
 
-    def test_in_scope_actor_can_still_assign(self):
-        self.assertEqual(self._patch(self.w.hr_hyd, self.w.emp_hyd).status_code, 200)
+    def test_nobody_names_a_reporting_manager_by_hand_not_even_in_scope(self):
+        for actor in (self.w.hr_hyd, self.w.root):
+            response = self._patch(actor, self.w.emp_hyd)
+            self.assertEqual(response.status_code, 400)
+            self.assertIn('organisation chart', response.json()['message'])
         self.w.emp_hyd.refresh_from_db()
-        self.assertEqual(self.w.emp_hyd.reporting_manager_id, self.w.mgr.pk)
+        self.assertIsNone(self.w.emp_hyd.reporting_manager_id)
 
 
 class ApprovalMatrixScopeTests(ScopeTestCase):
@@ -110,19 +113,20 @@ class ApprovalMatrixScopeTests(ScopeTestCase):
             self.assertEqual(response.status_code, 404, method.__name__)
         self.assertFalse(self._overrides(self.w.emp_hyd).exists())
 
-    def test_in_scope_actor_can_still_put_and_patch(self):
+    def test_in_scope_actor_can_take_out_a_name_saved_before_but_not_put_one_in(self):
         client = _api(self.w.hr_hyd)
-        for method in (client.put, client.patch):
-            self._overrides(self.w.emp_hyd).delete()
-            response = method(self._url(self.w.emp_hyd), {'workflow_type': 'leave'}, format='json')
-            self.assertEqual(response.status_code, 200, method.__name__)
-            self.assertTrue(self._overrides(self.w.emp_hyd).exists(), method.__name__)
+        for method in (client.post, client.put, client.patch):
+            refused = method(self._url(self.w.emp_hyd), {'workflow_type': 'leave', 'l1_override_id': str(self.w.mgr.pk)}, format='json')
+            self.assertEqual(refused.status_code, 400, method.__name__)
+            self.assertFalse(self._overrides(self.w.emp_hyd).exists(), method.__name__)
+            EmployeeApprovalOverride.objects.create(employee=self.w.emp_hyd, workflow_type=ApprovalWorkflowRule.WORKFLOW_LEAVE, l1_override=self.w.mgr)
+            self.assertEqual(method(self._url(self.w.emp_hyd), {'workflow_type': 'leave'}, format='json').status_code, 200, method.__name__)
+            self.assertFalse(self._overrides(self.w.emp_hyd).exists(), method.__name__)
 
-    def test_in_scope_actor_can_still_read_write_and_delete(self):
+    def test_in_scope_actor_can_still_read_and_delete(self):
         client = _api(self.w.hr_hyd)
         self.assertEqual(client.get(self._url(self.w.emp_hyd)).status_code, 200)
-        self.assertEqual(client.post(self._url(self.w.emp_hyd), {'workflow_type': 'leave'}, format='json').status_code, 200)
-        self.assertTrue(self._overrides(self.w.emp_hyd).exists())
+        EmployeeApprovalOverride.objects.create(employee=self.w.emp_hyd, workflow_type=ApprovalWorkflowRule.WORKFLOW_LEAVE)
         self.assertEqual(client.delete(self._url(self.w.emp_hyd, '?workflow_type=leave')).status_code, 200)
         self.assertFalse(self._overrides(self.w.emp_hyd).exists())
 

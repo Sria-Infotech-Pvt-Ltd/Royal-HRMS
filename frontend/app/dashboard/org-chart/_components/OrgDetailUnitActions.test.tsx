@@ -19,12 +19,12 @@ function mount(orgUnit: OrgUnit, extra: { canEdit?: boolean; positions?: Positio
   const onReactivateUnit = vi.fn();
   render(
     <OrgDetail
-      selected={extra.selected ?? { type: "unit", id: orgUnit.id }} units={[orgUnit]} positions={extra.positions ?? []} jobs={[]} branches={[]} canEdit={extra.canEdit ?? true}
+      selected={extra.selected ?? { type: "unit", id: orgUnit.id }} units={[orgUnit]} positions={extra.positions ?? []} jobs={[]} branches={[]} canEdit={extra.canEdit ?? true} isSuperuser={false}
       placementHistory={[]} placementHistoryLoading={false} onSelect={vi.fn()} onAddSubUnit={vi.fn()} onDeleteUnit={vi.fn()}
       onDeactivateUnit={onDeactivateUnit} onReactivateUnit={onReactivateUnit} onAddPosition={vi.fn()} onAssign={vi.fn()} onVacate={vi.fn()}
       onDeactivate={vi.fn()} canManagePermissions={false} onPermissions={vi.fn()} onReactivate={vi.fn()} canDelete onDelete={vi.fn()}
       onCancelScheduled={vi.fn()} onUnitField={vi.fn()} onPositionField={vi.fn()} onToggleChief={vi.fn()}
-      jobTemplateSource={{ kind: "jobTemplate", list: { refetch: vi.fn() } }} branchList={{ refetch: vi.fn() }}
+      branchList={{ refetch: vi.fn() }}
     />,
   );
   return { onDeactivateUnit, onReactivateUnit };
@@ -71,6 +71,12 @@ const position = (over: Partial<Position> = {}): Position => ({
 
 describe("Positions: nobody is moved from the org chart", () => {
   const held = position({ holder: "person-1", holder_name: "Asha Holder", holder_since: "2026-01-01" });
+
+  it("has no skills on a position", () => {
+    mount(unit(), { positions: [position()], selected: { type: "position", id: "p1" } });
+    expect(screen.getByText("Placement history")).toBeTruthy();
+    expect(screen.queryByText(/skills/i)).toBeNull();
+  });
 
   it("offers Assign on a vacant position only", () => {
     mount(unit(), { positions: [held, position({ id: "p2", title: "Vacant Analyst" })] });

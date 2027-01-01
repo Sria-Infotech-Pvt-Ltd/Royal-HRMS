@@ -1,8 +1,9 @@
 // Pure rules for the Family & nomination step: ages, nominee totals per scheme, equal split, and hints about the family list.
-// No React and no network, so every rule is unit-tested on its own. None of these rules blocks saving: the totals are guidance
-// (the Review step is what refuses a scheme over 100%).
+// No React and no network, so every rule is unit-tested on its own. A scheme that has nominees must add up to exactly 100%: every
+// screen checks it here before saving, and the server checks the rows it stores again (services_family_nomination.py).
 
-import { MINOR_AGE_YEARS, type FamilyEntry, type NomineeEntry } from "./familyNominationTypes";
+import { tr } from "@/lib/i18n/tr";
+import { MINOR_AGE_YEARS, SCHEMES, type FamilyEntry, type NomineeEntry } from "./familyNominationTypes";
 
 const ISO_DATE = /^(\d{4})-(\d{2})-(\d{2})$/;
 
@@ -43,6 +44,30 @@ export function schemeState(total: number, nomineeCount: number): SchemeState {
   return total === 100 ? "complete" : "short";
 }
 
+type Share = Pick<NomineeEntry, "scheme" | "share_percentage">;
+
+/** Why these shares cannot be saved, or null: every scheme that has a nominee adds up to exactly 100%. */
+export function sharesProblem(nominees: Share[]): string | null {
+  const totals = new Map<string, number>();
+  for (const nominee of nominees) {
+    const scheme = nominee.scheme || "epf_eps";
+    totals.set(scheme, (totals.get(scheme) ?? 0) + (Number(nominee.share_percentage) || 0));
+  }
+  for (const [value, total] of totals) {
+    const scheme = tr(SCHEMES.find(entry => entry.value === value)?.label ?? value);
+    if (total > 100) return tr("{scheme} nominee shares add up to {total}%. They cannot be more than 100%: reduce them by {excess}%.", { scheme, total, excess: total - 100 });
+    if (total < 100) return tr("{scheme} nominee shares add up to {total}%. They must add up to exactly 100%: {remaining}% is still to be given.", { scheme, total, remaining: 100 - total });
+  }
+  return null;
+}
+
+/** Why the whole Family & nomination section cannot be saved, or null. */
+export function familyNominationProblem(family: FamilyEntry[], nominees: NomineeEntry[]): string | null {
+  if (family.some(entry => !entry.name.trim())) return tr("Name is required for every family member — remove any blank ones, or fill them in.");
+  if (nominees.some(entry => !entry.family_member)) return tr("Select a family member for every nominee — remove any incomplete ones, or fill them in.");
+  return sharesProblem(nominees);
+}
+
 /** Shares for `count` nominees that add up to exactly 100: 3 -> [34, 33, 33], with the extra points going to the first ones. */
 export function equalShares(count: number): number[] {
   if (count <= 0) return [];
@@ -57,11 +82,25 @@ export function remainingFor(nominees: NomineeEntry[], scheme: string, excluding
   return Math.max(0, 100 - others.reduce((sum, nominee) => sum + (Number(nominee.share_percentage) || 0), 0));
 }
 
-/** Starting values for a quick-add button. A father is male and a mother is female; nothing else is guessed. */
-export function presetFor(relationship: string): Partial<FamilyEntry> {
-  if (relationship === "father") return { relationship, gender: "male" };
-  if (relationship === "mother") return { relationship, gender: "female" };
-  return { relationship };
+/** The gender a relationship starts with: father and mother say it themselves, a spouse is suggested from the employee's own gender.
+ *  Empty for everyone else. It is only a starting value; the card's Gender box can always be changed. */
+export function usualGender(relationship: string, employeeGender = ""): string {
+  if (relationship === "father") return "male";
+  if (relationship === "mother") return "female";
+  if (relationship === "spouse") return { male: "female", female: "male" }[employeeGender.toLowerCase()] ?? "";
+  return "";
+}
+
+/** Starting values for a quick-add button. */
+export function presetFor(relationship: string, employeeGender = ""): Partial<FamilyEntry> {
+  const gender = usualGender(relationship, employeeGender);
+  return gender ? { relationship, gender } : { relationship };
+}
+
+/** The gender after the relationship of a card is changed: it follows the new relationship unless somebody chose it by hand. */
+export function genderAfterChange(entry: Pick<FamilyEntry, "relationship" | "gender">, relationship: string, employeeGender = ""): string {
+  const isChosen = entry.gender !== "" && entry.gender !== usualGender(entry.relationship, employeeGender);
+  return isChosen ? entry.gender : usualGender(relationship, employeeGender);
 }
 
 const SINGLE_ROLES = new Set(["father", "mother"]);

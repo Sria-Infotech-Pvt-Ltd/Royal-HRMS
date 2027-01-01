@@ -1,14 +1,17 @@
 "use client";
 
-// HR picks employees who have no reporting manager, chooses one manager, and assigns them all in one go. The server skips
-// (with a reason) anyone it cannot change, and writes an audit entry per change.
+// HR picks employees who have no manager at all (nobody above them in the organisation chart and no dotted-line manager), chooses one
+// person, and makes them the dotted-line manager of all of them in one go. The server skips (with a reason) anyone it cannot change,
+// and writes an audit entry per change.
 
 import { useMemo, useState } from "react";
 import Modal from "@/components/Modal";
-import MasterDataHint from "@/components/masterData/MasterDataHint";
+import SearchableSelect from "@/components/SearchableSelect";
+import { optionLabel } from "@/components/approvals/approverLabels";
 import { useT } from "@/hooks/useI18n";
 import FieldError from "@/components/shared/FieldError";
 import { useToast } from "@/components/ToastProvider";
+import { useApproverOptions } from "@/hooks/useApproverOptions";
 import { useFetch } from "@/hooks/useFetch";
 import { useApiErrors } from "@/hooks/useApiErrors";
 import clientApi from "@/lib/clientApi";
@@ -16,28 +19,24 @@ import { API } from "@/lib/api/endpoints";
 import { rowsOf } from "@/lib/listResponse";
 import type { ApiEmployee } from "../[id]/_apiMapping";
 
-interface ManagerOption { id: string; employee_id: string; full_name: string; department: string | null }
 interface AssignResult { assigned: string[]; skipped: { employee_id: string; reason: string }[] }
 interface BulkAssignManagerModalProps { onClose: () => void; onDone: () => void }
 
 const EMPLOYEE_LIST_URL = `${API.employees.list}?page_size=200`;
-const MANAGER_LIST_URL = `${API.employees.managerList}?all=true`;
 
 export default function BulkAssignManagerModal({ onClose, onDone }: BulkAssignManagerModalProps) {
   const t = useT();
   const { showToast } = useToast();
   const { fieldErrors, handleError, clearAll } = useApiErrors();
   const { data: employeePage, loading: isLoadingEmployees } = useFetch<{ results: ApiEmployee[] }>(EMPLOYEE_LIST_URL);
-  const managerList = useFetch<ManagerOption[]>(MANAGER_LIST_URL);
-  const managers = managerList.data ?? [];
+  const people = useApproverOptions("dotted_line");
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [managerId, setManagerId] = useState("");
   const [isSaving, setIsSaving] = useState(false);
   const [skipped, setSkipped] = useState<AssignResult["skipped"]>([]);
 
-  // Only people who are meant to have a manager (the key is absent for managers) and have none resolved.
   const withoutManager = useMemo(
-    () => rowsOf<ApiEmployee>(employeePage).filter(person => "reporting_manager" in person && !person.reporting_manager?.name),
+    () => rowsOf<ApiEmployee>(employeePage).filter(person => !person.reporting_manager?.name && !person.dotted_line_manager?.name),
     [employeePage],
   );
 
@@ -70,7 +69,7 @@ export default function BulkAssignManagerModal({ onClose, onDone }: BulkAssignMa
 
   return (
     <Modal
-      title={<div className="text-[18px] font-bold">{t("Assign")} <span style={{ color: "var(--primary)", fontStyle: "italic" }}>{t("reporting manager")}</span></div>}
+      title={<div className="text-[18px] font-bold">{t("Assign")} <span style={{ color: "var(--primary)", fontStyle: "italic" }}>{t("dotted-line manager")}</span></div>}
       onClose={onClose}
       maxWidth={640}
       footer={
@@ -84,20 +83,16 @@ export default function BulkAssignManagerModal({ onClose, onDone }: BulkAssignMa
     >
       <div style={{ display: "grid", gap: 14 }}>
         <div className="f">
-          <label htmlFor="bulk-manager">{t("Reporting manager")}</label>
-          <select id="bulk-manager" className="finput" value={managerId} onChange={event => setManagerId(event.target.value)}>
-            <option value="">{t("Select a manager")}</option>
-            {managers.map(manager => (
-              <option key={manager.id} value={manager.employee_id}>{manager.full_name} ({manager.employee_id})</option>
-            ))}
-          </select>
-          <MasterDataHint kind="employee" count={managers.length} list={managerList} />
+          <label>{t("Dotted-line manager")}</label>
+          <SearchableSelect value={managerId} onChange={setManagerId} placeholder={t("Select a manager")} searchPlaceholder={t("Search by name, role, branch or department…")}
+            options={people.options.map(person => ({ value: person.employee_id, label: optionLabel(person) }))} master={{ kind: "employee", list: people }} />
+          <div className="hint">{t("The reporting manager follows the organisation chart. This person approves daily requests until the chart is filled, and stays the first approver afterwards.")}</div>
           <FieldError message={fieldErrors.manager_id} />
         </div>
 
         <div>
           <div className="flex items-center justify-between" style={{ marginBottom: 6 }}>
-            <b style={{ fontSize: 13 }}>{t("Employees with no reporting manager ({count})", { count: withoutManager.length })}</b>
+            <b style={{ fontSize: 13 }}>{t("Employees without any manager ({count})", { count: withoutManager.length })}</b>
             {withoutManager.length > 0 && (
               <button type="button" className="btn btn-ghost btn-sm" onClick={() => setSelected(new Set(withoutManager.map(person => person.employee_id)))}>
                 {t("Select all")}
@@ -108,7 +103,7 @@ export default function BulkAssignManagerModal({ onClose, onDone }: BulkAssignMa
           {isLoadingEmployees ? (
             <p className="hint">{t("Loading…")}</p>
           ) : withoutManager.length === 0 ? (
-            <p className="hint">{t("Everyone who should have a reporting manager has one.")}</p>
+            <p className="hint">{t("Everyone has a manager.")}</p>
           ) : (
             <div style={{ maxHeight: 280, overflowY: "auto", border: "1px solid var(--outline-v)", borderRadius: 8 }}>
               {withoutManager.map(person => (

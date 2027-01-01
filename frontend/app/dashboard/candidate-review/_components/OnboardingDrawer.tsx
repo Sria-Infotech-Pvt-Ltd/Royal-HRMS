@@ -13,7 +13,7 @@ import { usePermission } from "@/hooks/usePermission";
 import { maritalStatusLabel } from "@/lib/maritalStatus";
 import { SectionCard, Row } from "@/app/dashboard/employees/_components/EmployeeDrawerParts";
 import { confirmDialog } from "@/components/DialogProvider";
-import { approvalFieldError, usablePan } from "@/lib/onboardingApproval";
+import { approvalFieldError, usablePan, usableUan } from "@/lib/onboardingApproval";
 import { useT } from "@/hooks/useI18n";
 
 interface OnboardingDocument {
@@ -170,7 +170,8 @@ export default function OnboardingDrawer({ user, remarks, acting, actionErr, onR
   // Read-only pass-through at approval time now (no EPF edit UI here
   // anymore) — whatever the candidate already entered during their own
   // onboarding submission is what gets forwarded on approve, unchanged.
-  const uanNumber  = user.profile?.uan_number ?? "";
+  const rawUan     = user.profile?.uan_number ?? "";
+  const uanNumber  = usableUan(rawUan);
   const aadharName = user.profile?.name_as_per_aadhar ?? "";
   // The approval payload carries the PAN masked ("ABCDE••••F"); only a real PAN is sent, otherwise the stored one is kept.
   const rawPan     = user.profile?.pan_number ?? "";
@@ -186,7 +187,7 @@ export default function OnboardingDrawer({ user, remarks, acting, actionErr, onR
   // should also collapse the assessment step (dept/desig do; UAN/PAN don't,
   // matching this function's pre-existing behavior for UAN).
   function fieldValidationError(): string | null {
-    return approvalFieldError(uanNumber, rawPan);
+    return approvalFieldError(rawUan, rawPan);
   }
 
   // Position is only required from this picker for a genuinely
@@ -576,7 +577,7 @@ export default function OnboardingDrawer({ user, remarks, acting, actionErr, onR
                   <div className="field-group">
                     <label className="field-label">{t("Designation")}</label>
                     <div className="field-input" style={{ background: "var(--bg-low)", color: "var(--on-variant)" }}>
-                      {selectedPosition?.job_template_name || selectedPosition?.title}
+                      {selectedPosition?.title}
                     </div>
                   </div>
                 </>

@@ -2,19 +2,17 @@
 
 import { useApproverOptions } from "@/hooks/useApproverOptions";
 
-/** The three dropdowns' options in one place. Each list is exactly what the server accepts for that role. */
+/** The two lists to choose from, in one place: exactly the people the server accepts as dotted-line manager and as HR approver. */
 export function useApproverChoices(employeeId?: string) {
-  const managers = useApproverOptions("reporting_manager", employeeId);
-  const l1 = useApproverOptions("l1", employeeId);
-  const l2 = useApproverOptions("l2", employeeId);
+  const dottedLine = useApproverOptions("dotted_line", employeeId);
+  const hrPartners = useApproverOptions("l2", employeeId);
   return {
-    managers: managers.options,
-    l1: l1.options,
-    l2: l2.options,
+    dottedLine: dottedLine.options,
+    hrPartners: hrPartners.options,
     /** How each list is doing, for the "(+) Add" when nobody can be chosen yet. */
-    lists: { managers, l1, l2 },
-    rule: l1.rule,
-    loading: managers.loading || l1.loading || l2.loading,
-    failed: Boolean(managers.error || l1.error || l2.error),
+    lists: { dottedLine, hrPartners },
+    rule: dottedLine.rule,
+    loading: dottedLine.loading || hrPartners.loading,
+    failed: Boolean(dottedLine.error || hrPartners.error),
   };
 }

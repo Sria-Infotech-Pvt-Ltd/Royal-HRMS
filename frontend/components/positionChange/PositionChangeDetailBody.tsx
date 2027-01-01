@@ -24,7 +24,7 @@ export default function PositionChangeDetailBody({ request, onOpenFile }: Props)
         <Row label={t("Employee name")} value={request.employee.name} />
         <Row label={t("Employee ID")} value={request.employee.employee_id} />
         <Row label={t("Reporting manager")} value={request.current_reporting_manager?.name} />
-        <Row label={t("New reporting manager")} value={request.new_reporting_manager?.name ?? t("No change")} />
+        <Row label={t("New reporting manager")} value={request.new_reporting_manager?.name ?? t("Follows the new position")} />
         <Row label={t("Change type")} value={request.change_type_display ? t(request.change_type_display) : null} />
         <Row label={t("Effective date")} value={formatDate(request.effective_date)} />
         <Row label={t("Requested by")} value={request.requested_by?.name} />

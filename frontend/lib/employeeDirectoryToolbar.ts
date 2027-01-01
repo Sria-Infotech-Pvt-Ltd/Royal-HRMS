@@ -15,6 +15,20 @@ export interface ToolbarFilters {
   accountAccess: AccountAccessFilter;
 }
 
+/** The Status dropdown. */
+export const STATUS_FILTERS: { value: "all" | EmployeeStatusFilter; label: string }[] = [
+  { value: "all",            label: "All Statuses"   },
+  { value: "active",         label: "Active"         },
+  { value: "onboarding",     label: "Onboarding"     },
+  { value: "onboarding_submitted", label: "Onboarding submitted or completed" },
+  { value: "probation",      label: "Probation"      },
+  { value: "notice_period",  label: "Notice Period"  },
+  { value: "inactive",       label: "Exited"         },
+  { value: "stage:pre_joining", label: "Pre-Joining" },
+  { value: "stage:unknown",     label: "Joining date missing" },
+  { value: "stage:terminated",  label: "Terminated" },
+];
+
 export const NO_TOOLBAR_FILTERS: ToolbarFilters = { branch: "all", dept: "all", status: "all", employmentType: "all", accountAccess: "all" };
 
 export function toolbarParams(filters: ToolbarFilters, search = ""): DirectoryToolbar {

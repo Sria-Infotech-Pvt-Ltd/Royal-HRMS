@@ -2,8 +2,10 @@
 from __future__ import annotations
 
 from apps.accounts.services_access_guards import assignment_refusal
+from apps.accounts.services_approver_assignment import AssignmentError, validate_assignments
+from apps.accounts.services_employment_defaults import default_terms
 
-from core.access import can_manage_team, employees_in_scope, users_with_permission
+from core.access import can_manage_team, direct_reports, employees_in_scope, users_with_permission
 import csv
 import io
 import logging
@@ -45,6 +47,7 @@ from rest_framework.permissions import AllowAny, BasePermission, IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 from core.file_validation import validate_file_content as _validate_file_content
+from core.masking import is_masked
 from core.pagination import paginate, paginated_data
 from core.permissions import HasSettingsPermission, has_perm as _has_perm
 from core.responses import error, first_error, get_client_ip, success
@@ -198,13 +201,21 @@ class OnboardingApprovalView(APIView):
             single = request.data.get('assessment_id')
             req_assessment_ids = [single] if single else []
         req_assessment_ids     = [str(a) for a in req_assessment_ids if a]
-        req_manager_id         = request.data.get('reporting_manager_id')
         annual_ctc_raw         = (request.data.get('annual_ctc')          or '').strip()
         req_uan_number         = (request.data.get('uan_number')          or '').strip()
+        if is_masked(req_uan_number):
+            req_uan_number = ''   # the screen was given only its hidden form: the stored number stays
         req_name_as_per_aadhar = (request.data.get('name_as_per_aadhar')  or '').strip()
         req_pan_number         = (request.data.get('pan_number')          or '').strip()
         if decision not in ('approve', 'reject'):
             return error('decision must be "approve" or "reject".')
+        try:
+            chosen_managers = validate_assignments(target, {
+                'reporting_manager_id': request.data.get('reporting_manager_id'),
+                'dotted_line_manager_id': request.data.get('dotted_line_manager_id'),
+            })
+        except AssignmentError as exc:
+            return error(exc.message, data={exc.field: exc.message})
         req_position_obj = None
         if decision == 'approve':
             # Every required document must be reviewed and Verified first; an upload alone is not enough (HRM-08).
@@ -294,6 +305,11 @@ class OnboardingApprovalView(APIView):
                 except EmployeeIdSeriesExhausted as exc:
                     return error(str(exc))
 
+                # Probation and notice period start from the company defaults unless they were already set for this person.
+                for field, value in default_terms().items():
+                    if getattr(target, field) is None:
+                        setattr(target, field, value)
+
                 if linked_candidate and not target.branch and linked_candidate.branch:
                     target.branch = linked_candidate.branch.branch_name
 
@@ -313,14 +329,9 @@ class OnboardingApprovalView(APIView):
                     'designation_synced_from_position', 'department_synced_from_position',
                 ])
 
-            # Explicit reporting manager override — set before _auto_assign_managers so auto-assign skips it
-            if req_manager_id:
-                try:
-                    manager_user = User.objects.get(pk=req_manager_id, is_active=True)
-                    target.reporting_manager = manager_user
-                    target.reporting_manager_from_org_chart = False
-                except User.DoesNotExist:
-                    return error('Reporting manager not found or is inactive.')
+            # The reporting manager comes from the org chart (_auto_assign_managers). Whoever HR names here runs the daily work.
+            if chosen_managers['dotted_line_manager_id'] is not None:
+                target.dotted_line_manager = chosen_managers['dotted_line_manager_id']
 
             target.onboarding_status    = User.ONBOARDING_COMPLETE
             target.onboarding_rejection_remarks = ''
@@ -332,7 +343,8 @@ class OnboardingApprovalView(APIView):
                 'onboarding_status', 'onboarding_rejection_remarks',
                 'employee_id', 'date_of_joining',
                 'designation', 'department', 'branch',
-                'reporting_manager', 'reporting_manager_from_org_chart', 'hr',
+                'reporting_manager', 'reporting_manager_from_org_chart', 'dotted_line_manager', 'hr',
+                *default_terms(),
                 *auto_fields,
             ])))
 
@@ -592,7 +604,7 @@ class OnboardingApprovalView(APIView):
             # Same scoping as EmployeeListCreateView.get(): managers only see
             # their direct reports; everyone else is scoped to their own branch.
             if can_manage_team(request.user):
-                qs = qs.filter(reporting_manager=request.user)
+                qs = qs.filter(direct_reports(request.user))
             elif request.user.branch:
                 # A submitted candidate who hasn't been approved yet has no
                 # User.branch (that's only copied over from the linked

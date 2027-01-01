@@ -75,7 +75,7 @@ class BirthdayWishView(APIView):
 
         recipient = (
             User.objects.select_related('profile')
-            .filter(employee_id=serializer.validated_data['employee_id'], is_active=True).first()
+            .filter(employee_id=serializer.validated_data['employee_id'], is_active=True, login_disabled=False).first()
         )
         if recipient is None:
             return error('Employee not found.', http_status=status.HTTP_404_NOT_FOUND)

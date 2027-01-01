@@ -170,11 +170,46 @@ def shares_branch(actor, employee) -> bool:
     return any(_same_branch(actor.branch_fk_id, actor_name, fk_id, name) for fk_id, name in _employee_branches(employee))
 
 
+def is_direct_report(actor, employee) -> bool:
+    """True when `actor` manages `employee`: as the reporting manager (organisation chart) or as the dotted-line manager, who runs
+    the daily work. Use direct_reports() for the same rule in a query."""
+    return actor.pk is not None and actor.pk in (employee.reporting_manager_id, employee.dotted_line_manager_id)
+
+
+def direct_reports(actor, prefix: str = '') -> Q:
+    """Q matching exactly the employees is_direct_report() accepts. `prefix` is the path to the employee, e.g. 'employee__'."""
+    return Q(**{f'{prefix}reporting_manager_id': actor.pk}) | Q(**{f'{prefix}dotted_line_manager_id': actor.pk})
+
+
+def daily_reports(actor, prefix: str = '') -> Q:
+    """Q matching the employees whose daily work `actor` runs: their dotted-line manager, or the reporting manager of somebody
+    without an available one (User.is_available). Every employee has at most one such person, so nothing is signed off twice."""
+    without_dotted_line = (
+        Q(**{f'{prefix}dotted_line_manager__isnull': True}) | Q(**{f'{prefix}dotted_line_manager__is_active': False})
+        | Q(**{f'{prefix}dotted_line_manager__login_disabled': True})
+    )
+    return Q(**{f'{prefix}dotted_line_manager_id': actor.pk}) | (Q(**{f'{prefix}reporting_manager_id': actor.pk}) & without_dotted_line)
+
+
+def is_manager_in_charge(actor, employee) -> bool:
+    """Narrower than is_direct_report(), for pay and career data: the reporting manager, or the dotted-line manager while the
+    organisation chart has no manager above the employee yet."""
+    in_charge_id = employee.reporting_manager_id or employee.dotted_line_manager_id
+    return in_charge_id is not None and in_charge_id == actor.pk
+
+
+def in_charge_reports(actor, prefix: str = '') -> Q:
+    """Q matching exactly the employees is_manager_in_charge() accepts."""
+    acting = Q(**{f'{prefix}reporting_manager__isnull': True, f'{prefix}dotted_line_manager_id': actor.pk})
+    return Q(**{f'{prefix}reporting_manager_id': actor.pk}) | acting
+
+
 def employee_in_scope(actor, employee) -> bool:
     """True if `actor` may act on `employee`. Rules, in order:
     1. unusable actor (missing / unsaved / inactive) or missing employee -> no
     2. superuser -> yes
-    3. seat has can_manage_team -> only the actor's direct reports (even if the seat also manages a branch)
+    3. seat has can_manage_team -> only the actor's direct reports, as reporting or dotted-line manager (even if the seat also
+       manages a branch)
     4. same branch (branch_fk, legacy name only when an FK is null and both names are non-blank)
     5. otherwise no — including an actor with no branch.
     """
@@ -183,7 +218,7 @@ def employee_in_scope(actor, employee) -> bool:
     if is_full_access(actor):
         return True
     if can_manage_team(actor):
-        return employee.reporting_manager_id == actor.pk
+        return is_direct_report(actor, employee)
     actor_name = _branch_name(actor.branch)
     if not (actor.branch_fk_id or actor_name.strip()):
         return False
@@ -198,7 +233,7 @@ def employees_in_scope(actor) -> Q:
     if is_full_access(actor):
         return Q()
     if can_manage_team(actor):
-        return Q(reporting_manager_id=actor.pk)
+        return direct_reports(actor)
     actor_fk_id, actor_name = actor.branch_fk_id, _branch_name(actor.branch)
     if not (actor_fk_id or actor_name.strip()):
         return Q(pk__in=[])

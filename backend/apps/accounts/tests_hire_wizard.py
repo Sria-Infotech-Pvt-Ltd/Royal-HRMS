@@ -23,7 +23,7 @@ from rest_framework.test import APIClient
 from apps.accounts.models import PositionPermission
 from apps.accounts.factories import make_permission, make_role, make_user
 from apps.accounts.models import (
-    DocumentTypeConfig, EmployeeCodeSeries, HireAction, HireActionDocument, OrgUnit, Position,
+    DocumentTypeConfig, EmployeeCodeSeries, EPFNominee, HireAction, HireActionDocument, OrgUnit, Position,
 )
 from core.storage import ImageKitStorage
 
@@ -53,6 +53,9 @@ def _in_memory_save(storage, name, content):
     content.seek(0)
     content.read()
     return name.replace('\\', '/')
+
+
+_TWO_PARENTS = [{'id': 'f1', 'name': 'Ravi Mehta', 'relationship': 'father'}, {'id': 'f2', 'name': 'Sita Mehta', 'relationship': 'mother'}]
 
 
 class HireWizardTestCase(TestCase):
@@ -486,9 +489,10 @@ class HireCompletionRequiredFieldTests(HireWizardTestCase):
 
     def test_nominee_shares_over_100_percent_blocks_hire(self):
         resp = self._complete_with({
+            'family_entries': _TWO_PARENTS,
             'nominee_entries': [
-                {'scheme': 'epf_eps', 'share_percentage': 60},
-                {'scheme': 'epf_eps', 'share_percentage': 60},
+                {'family_member': 'f1', 'scheme': 'epf_eps', 'share_percentage': 60},
+                {'family_member': 'f2', 'scheme': 'epf_eps', 'share_percentage': 60},
             ],
         })
         self.assertEqual(resp.status_code, 400)
@@ -496,12 +500,28 @@ class HireCompletionRequiredFieldTests(HireWizardTestCase):
 
     def test_nominee_shares_exactly_100_percent_allowed(self):
         resp = self._complete_with({
+            'family_entries': _TWO_PARENTS,
             'nominee_entries': [
-                {'scheme': 'epf_eps', 'share_percentage': 60},
-                {'scheme': 'epf_eps', 'share_percentage': 40},
+                {'family_member': 'f1', 'scheme': 'epf_eps', 'share_percentage': 60},
+                {'family_member': 'f2', 'scheme': 'epf_eps', 'share_percentage': 40},
             ],
         })
         self.assertEqual(resp.status_code, 201, resp.data)
+        saved = EPFNominee.objects.filter(employee_id=resp.data['data']['created_employee'])
+        self.assertEqual(sorted(saved.values_list('family_member__name', 'share_percentage')), [('Ravi Mehta', 60), ('Sita Mehta', 40)])
+
+    def test_nominee_shares_below_100_percent_block_hire_and_say_what_is_left(self):
+        resp = self._complete_with({
+            'family_entries': _TWO_PARENTS,
+            'nominee_entries': [{'family_member': 'f1', 'scheme': 'both', 'share_percentage': '70'}],
+        })
+        self.assertEqual(resp.status_code, 400)
+        self.assertIn('30% is still to be given', resp.data['message'])
+
+    def test_a_nominee_without_a_family_member_blocks_hire(self):
+        resp = self._complete_with({'nominee_entries': [{'scheme': 'both', 'share_percentage': 100}]})
+        self.assertEqual(resp.status_code, 400)
+        self.assertIn('family member', resp.data['message'])
 
     def test_completing_without_employment_type_blocks_hire(self):
         fresh = self._create_draft()  # employment_type never set

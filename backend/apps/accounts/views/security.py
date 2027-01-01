@@ -42,7 +42,7 @@ def _tell_other_admins(actor, reason: str) -> None:
     from core.access import users_with_permission
 
     name = actor.full_name or actor.email
-    for admin in User.objects.filter(users_with_permission('settings.edit'), is_active=True).exclude(pk=actor.pk).distinct():
+    for admin in User.objects.filter(users_with_permission('settings.edit'), is_active=True, login_disabled=False).exclude(pk=actor.pk).distinct():
         _notify(admin, 'Everyone was signed out', f'{name} signed every account out. Reason given: {reason}',
                 'security_sign_out_everyone', 'settings', created_by=actor)
 

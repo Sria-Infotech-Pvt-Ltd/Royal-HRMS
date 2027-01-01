@@ -48,9 +48,19 @@ export function removeSkill(current: string[], skill: string): string[] {
   return current.filter(existing => existing !== skill);
 }
 
-/** The same skills, whatever their order (the server keeps its own order). */
-export function hasSameSkills(left: string[], right: string[]): boolean {
-  return left.length === right.length && left.every(skill => right.includes(skill));
+/** How many skills were added to `before` or taken off it. */
+export function countSkillChanges(before: string[], after: string[]): number {
+  return after.filter(skill => !before.includes(skill)).length + before.filter(skill => !after.includes(skill)).length;
+}
+
+/** The names in a free text ("Python, Django; SQL") that are not in `held` yet and could be added as a skill. */
+export function skillsFromText(text: string, held: string[]): string[] {
+  const found: string[] = [];
+  for (const part of text.split(/[,;\n]+/)) {
+    const { skills, problem } = addSkill(found, part, held, "primary");
+    if (!problem) found.splice(0, found.length, ...skills);
+  }
+  return found;
 }
 
 /** Suggestions not already chosen in either list. */

@@ -15,6 +15,7 @@ from django.utils import timezone
 
 from apps.accounts.models import Company, IssuedLetter, LetterTemplate, User
 from apps.accounts.services_letter import letter_for_employee
+from apps.accounts.services_letter_issue import needs_salary
 from apps.accounts.utils import send_template_email
 from core.date_utils import format_date_display
 
@@ -102,7 +103,7 @@ def internship_summary(user: User) -> dict | None:
 def interns_needing_attention() -> list[User]:
     """Active interns with no decision yet whose internship is overdue or ends within WARNING_DAYS, soonest end first."""
     candidates = User.objects.filter(
-        employee_type=User.EMPLOYMENT_TYPE_INTERN, is_active=True, internship_outcome='',
+        employee_type=User.EMPLOYMENT_TYPE_INTERN, is_active=True, login_disabled=False, internship_outcome='',
         internship_period_months__isnull=False, date_of_joining__isnull=False,
     )
     flagged = [user for user in candidates if internship_status(user) in (STATUS_ENDING_SOON, STATUS_OVERDUE)]
@@ -155,7 +156,7 @@ def _keep_copies(user: User, email_template: str, attachments: list[tuple[str, b
         for code, (file_name, pdf, _mime) in zip(_active_codes(email_template), attachments):
             template = LetterTemplate.objects.get(code=code)
             IssuedLetter.objects.create(employee=user, template=template, letter_name=template.name, template_version=template.version,
-                                        file_name=file_name, pdf=pdf, emailed_to=user.email, issued_by=acting_user)
+                                        file_name=file_name, pdf=pdf, has_salary=needs_salary(template), emailed_to=user.email, issued_by=acting_user)
     except Exception:  # noqa: BLE001 - see the docstring
         logger.error('The PDF of %s was emailed to employee %s but could not be kept on their record.', email_template, user.employee_id, exc_info=True)
 

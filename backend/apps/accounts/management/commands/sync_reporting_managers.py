@@ -1,11 +1,11 @@
 """
-Brings every employee's stored reporting manager (L1, the immediate head) in line with the org chart.
+Brings every employee's stored reporting manager (the immediate head) in line with the org chart.
 
     python manage.py sync_reporting_managers           # dry run: prints what would change
     python manage.py sync_reporting_managers --apply   # writes it
 
-Only people whose manager is blank or was copied from the org chart earlier are considered; a manager chosen by hand is never
-touched. Day-to-day this happens by itself whenever the org chart changes (see signals.py); run this once to fix what is already
+A manager somebody chose by hand becomes the employee's dotted-line manager, so daily approvals stay with the same person (see
+services_org_chart_managers). Every change is written to the audit trail. Day-to-day this happens by itself whenever the org chart changes (see signals.py); run this once to fix what is already
 stale, and again if someone's seat starts or ends on a date with no edit (a placement that begins tomorrow).
 """
 from django.core.management.base import BaseCommand
@@ -15,7 +15,7 @@ from apps.accounts.services_org_chart_managers import resync_all
 
 
 class Command(BaseCommand):
-    help = 'Set reporting managers from the org chart for everyone whose manager was not picked by hand (dry run unless --apply).'
+    help = 'Set every reporting manager from the org chart; a hand-picked manager becomes the dotted-line manager (dry run unless --apply).'
 
     def add_arguments(self, parser):
         parser.add_argument('--apply', action='store_true', help='Write the changes (default is a dry run).')

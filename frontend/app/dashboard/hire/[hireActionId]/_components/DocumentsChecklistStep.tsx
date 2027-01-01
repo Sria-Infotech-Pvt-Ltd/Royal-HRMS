@@ -51,8 +51,9 @@ interface Props {
   error: string;
   onUpload: (documentType: string, file: File) => void;
   onDelete: (doc: HireDocument) => void;
-  verification: VerificationDraft;
-  onVerificationChange: (v: VerificationDraft) => void;
+  /** Kept in a hire's draft only. Leave both out (Edit full record) and background verification is not shown. */
+  verification?: VerificationDraft;
+  onVerificationChange?: (v: VerificationDraft) => void;
   /** Experience Letter only makes sense once at least one prior employer has
    * actually been added on the Education & Experience step — asking for it
    * on a first job with no experience entries at all is a dead requirement. */
@@ -167,6 +168,8 @@ export default function DocumentsChecklistStep({ documents, uploading, error, on
         </>
       )}
 
+      {verification && onVerificationChange && (
+      <>
       <div className="divider" />
       <div className="hw-section">{t("Background verification")}</div>
       <div className="grid grid-cols-3 gap-3">
@@ -193,6 +196,8 @@ export default function DocumentsChecklistStep({ documents, uploading, error, on
             placeholder={t("Agency and reference")} className="w-full px-3.5 py-2.5 rounded-lg border border-[var(--outline-v)] text-[13px] bg-[var(--surface)]" />
         </div>
       </div>
+      </>
+      )}
     </div>
   );
 }

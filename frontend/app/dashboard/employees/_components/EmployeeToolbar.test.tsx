@@ -19,7 +19,6 @@ function mount(props: { employmentType?: string; hasActiveFilters?: boolean } = 
       status="all" statusFilters={[{ value: "all", label: "All Statuses" }, { value: "active", label: "Active" }]}
       onStatusChange={vi.fn()} accountAccess="all" onAccountAccessChange={onAccountAccessChange}
       hasActiveFilters={props.hasActiveFilters ?? false} onClearFilters={onClearFilters}
-      canImport={false} onBulkImport={vi.fn()}
     />,
   );
   return {

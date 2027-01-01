@@ -50,10 +50,17 @@ def validate_draft_fields(data: dict) -> tuple[dict, dict[str, str]]:
         rejected['uan_number'] = f'UAN must be {UAN_LENGTH} digits'
         accepted.pop('uan_number')
 
-    # Reporting manager, L1 approver and L2 HR approver: each must be someone who can do that job (active, an employee, able to
-    # approve leave). Checked now so the wizard says so beside the right box; completing the hire checks again.
-    from apps.accounts.services_approver_assignment import FIELD_KINDS, AssignmentError, validate_assignments
-    for field in FIELD_KINDS:
+    # Probation and notice period: whole numbers within a sensible range.
+    from apps.accounts.services_employment_defaults import period_problems
+    for field, message in period_problems(accepted).items():
+        rejected[field] = message
+        accepted.pop(field)
+
+    # Dotted-line manager and HR approver: each must be someone who can do that job (active, an employee, able to approve leave). The
+    # reporting manager, L1 and L2 follow the organisation chart, so a name for them is refused. Checked now so the wizard says so
+    # beside the right box; completing the hire checks again.
+    from apps.accounts.services_approver_assignment import AUTOMATIC_FIELDS, FIELD_KINDS, AssignmentError, validate_assignments
+    for field in (*FIELD_KINDS, *AUTOMATIC_FIELDS):
         if accepted.get(field):
             try:
                 validate_assignments(None, {field: accepted[field]})

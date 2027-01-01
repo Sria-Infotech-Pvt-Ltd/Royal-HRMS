@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 // Employee directory: the date of joining is corrected inline (PATCH of the employee record). Someone who may edit employees
-// can correct it before onboarding completes; afterwards only a System Admin is offered the pencil, as the server requires.
+// can correct it before onboarding completes; afterwards nobody is offered the pencil, as the server requires.
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { API } from "@/lib/api/endpoints";
@@ -31,13 +31,14 @@ describe("EditJoiningDateControl", () => {
     expect(screen.getByText("01-01-2025")).toBeTruthy();
   });
 
-  it("offers a locked (onboarded) joining date only to a System Admin", () => {
+  it("offers a locked (onboarded) joining date to nobody, System Admins included", () => {
     const { unmount } = render(<EditJoiningDateControl employeeCode="EMP00128" dateOfJoining="2025-01-06" isLocked />);
     expect(pencil()).toBeNull();
     unmount();
     permissions.granted = new Set(["employees.edit", "settings.edit"]);
     render(<EditJoiningDateControl employeeCode="EMP00128" dateOfJoining="2025-01-06" isLocked />);
-    expect(pencil()).not.toBeNull();
+    expect(pencil()).toBeNull();
+    expect(screen.getByText("06-01-2025")).toBeTruthy();
   });
 
   it("shows the server's refusal and keeps the old date", async () => {

@@ -1,10 +1,10 @@
 """
-HR corrections of an employee's mobile number and personal email after hire.
+HR corrections of an employee's mobile number and Login ID (User.email) after hire.
 
 Validation matches the hire wizard (email format, 10-digit Indian mobile starting 6-9) and adds a uniqueness check
-against every other employee. In this system the personal email captured at hire IS the login email (User.email), so
-changing it changes how the employee signs in: it is only applied when HR confirms that explicitly, and the employee is
-told by email at both the old and the new address.
+against every other employee. Changing the Login ID changes how the employee signs in: it is only applied when HR confirms
+that explicitly, and the employee is told by email at both the old and the new address. The personal and the work email are
+separate and have no such effect (services_employee_emails).
 """
 from __future__ import annotations
 
@@ -14,7 +14,7 @@ import re
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.core.validators import validate_email
 
-from apps.accounts.models import Company, EmployeeProfile, User
+from apps.accounts.models import Company, ContactMethod, EmployeeProfile, User
 from apps.accounts.utils import send_template_email
 
 logger = logging.getLogger(__name__)
@@ -71,10 +71,13 @@ def normalise_email(raw: str) -> str:
     return email
 
 
-def check_email_unique(employee: User, email: str) -> None:
-    used_as_login = User.objects.filter(email__iexact=email).exclude(pk=employee.pk).exists()
-    used_as_personal = EmployeeProfile.objects.filter(personal_email__iexact=email).exclude(user=employee).exists()
-    if used_as_login or used_as_personal:
+def check_email_unique(employee: User | None, email: str) -> None:
+    """No other person has this address as Login ID, personal or work email. `employee` is None for somebody not created yet."""
+    own = employee.pk if employee is not None else None
+    used_as_login = User.objects.filter(email__iexact=email).exclude(pk=own).exists()
+    used_as_personal = EmployeeProfile.objects.filter(personal_email__iexact=email).exclude(user_id=own).exists()
+    used_as_work = ContactMethod.objects.filter(type=ContactMethod.TYPE_WORK_EMAIL, value__iexact=email).exclude(employee_id=own).exists()
+    if used_as_login or used_as_personal or used_as_work:
         raise ContactChangeError('email', 'This email is already used by another employee.')
 
 
@@ -83,7 +86,7 @@ def require_login_email_confirmation(old_email: str, new_email: str, is_confirme
         return
     raise ContactChangeError(
         'email',
-        f'This email is also the employee\'s login. Changing it from {old_email} to {new_email} changes how they sign in. '
+        f'This is the employee\'s Login ID. Changing it from {old_email} to {new_email} changes how they sign in. '
         'Confirm the change to continue; the employee will be notified at both addresses.',
     )
 

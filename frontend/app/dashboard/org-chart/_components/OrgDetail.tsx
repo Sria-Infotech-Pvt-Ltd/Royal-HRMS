@@ -5,10 +5,12 @@ import type { JobTemplate, OrgUnit, Placement, Position } from "@/types/orgStruc
 import type { BranchOption, Selected } from "./OrgStructureClient";
 import ToggleSwitch from "@/components/ToggleSwitch";
 import SearchableSelect from "@/components/SearchableSelect";
-import type { MasterListState, MasterSource } from "@/components/masterData/MasterDataHint";
+import type { MasterListState } from "@/components/masterData/MasterDataHint";
 import { confirmDialog } from "@/components/DialogProvider";
 import { useT } from "@/hooks/useI18n";
 import HolderAvatar from "./HolderAvatar";
+import PositionDetailFields from "./PositionDetailFields";
+import ViewablePhoto from "@/components/photo/ViewablePhoto";
 
 interface Props {
   selected: Selected;
@@ -17,9 +19,10 @@ interface Props {
   jobs: JobTemplate[];
   branches: BranchOption[];
   /** How the two lists above are doing, and where a missing one is added. */
-  jobTemplateSource: MasterSource;
   branchList: MasterListState;
   canEdit: boolean;
+  /** May correct the title and the job template of a position somebody holds. */
+  isSuperuser: boolean;
   placementHistory: Placement[];
   placementHistoryLoading: boolean;
   onSelect: (s: Selected) => void;
@@ -38,7 +41,8 @@ interface Props {
   onDelete: (positionId: string) => void;
   onCancelScheduled: (placementId: string) => void;
   onUnitField: (unitId: string, field: string, value: string | boolean | null) => void;
-  onPositionField: (positionId: string, field: string, value: string | boolean | null) => void;
+  /** True when it was saved. */
+  onPositionField: (positionId: string, field: string, value: string | null) => Promise<boolean>;
   onToggleChief: (position: Position) => void;
 }
 
@@ -123,7 +127,7 @@ function PositionRow({ p, onSelect, onAssign }: { p: Position; onSelect: () => v
 }
 
 export default function OrgDetail({
-  selected, units, positions, jobs, branches, jobTemplateSource, branchList, canEdit, placementHistory, placementHistoryLoading, onSelect,
+  selected, units, positions, jobs, branches, branchList, canEdit, isSuperuser, placementHistory, placementHistoryLoading, onSelect,
   onAddSubUnit, onDeleteUnit, onDeactivateUnit, onReactivateUnit, onAddPosition, onAssign, onVacate, onDeactivate, canManagePermissions, onPermissions, onReactivate, canDelete, onDelete, onCancelScheduled, onUnitField, onPositionField, onToggleChief,
 }: Props) {
   const t = useT();
@@ -203,7 +207,7 @@ export default function OrgDetail({
           />
         ) : chief.holder_name ? (
           <HeadBox
-            icon={<Avatar name={chief.holder_name} photoUrl={chief.holder_photo_url} size={30} />}
+            icon={<ViewablePhoto name={chief.holder_name} photoUrl={chief.holder_photo_url}><Avatar name={chief.holder_name} photoUrl={chief.holder_photo_url} size={30} /></ViewablePhoto>}
             role={`${t("Head of unit")} · ${chief.title}${chief.holder_since ? ` · ${t("since {date}", { date: chief.holder_since })}` : ""}`}
             name={chief.holder_name} vacant={false}
             action={<button className="btn btn-ghost btn-sm" onClick={() => onSelect({ type: "position", id: chief.id })}>{t("Open position")}</button>}
@@ -291,7 +295,7 @@ export default function OrgDetail({
             )}
             {canEdit && (
               p.is_active ? (
-                <button className="btn btn-ghost btn-sm" disabled={isFilled} title={isFilled ? t("This position is filled: its title, org unit and job template are locked, and it cannot be deactivated.") : undefined} onClick={() => onDeactivate(p.id)}>
+                <button className="btn btn-ghost btn-sm" disabled={isFilled} title={isFilled ? t("This position is filled, so it cannot be deactivated.") : undefined} onClick={() => onDeactivate(p.id)}>
                   <i className="ti ti-eye-off" /> {t("Deactivate")}
                 </button>
               ) : (
@@ -320,7 +324,7 @@ export default function OrgDetail({
         <SectionTitle>{t("Holder")}</SectionTitle>
         {p.holder_name ? (
           <HeadBox
-            icon={<Avatar name={p.holder_name} photoUrl={p.holder_photo_url} size={30} />}
+            icon={<ViewablePhoto name={p.holder_name} photoUrl={p.holder_photo_url}><Avatar name={p.holder_name} photoUrl={p.holder_photo_url} size={30} /></ViewablePhoto>}
             role={p.holder_since ? t("Current holder · since {date}", { date: p.holder_since }) : t("Current holder")}
             name={p.holder_name} vacant={false}
             action={canEdit && (
@@ -359,52 +363,10 @@ export default function OrgDetail({
         </div>
 
         <SectionTitle>{t("Details")}</SectionTitle>
-        {canEdit && isFilled && (
-          <div style={{ marginBottom: 12, fontSize: 12, color: "var(--on-variant)" }}>
-            <i className="ti ti-lock" style={{ marginRight: 6 }} aria-hidden="true" />
-            {t("This position is filled: its title, org unit and job template are locked, and it cannot be deactivated.")}{" "}
-            {t("A new position or department goes through Change position on the employee's record, with HR approval.")}
-          </div>
-        )}
-        <div className="form-row cols-2">
-          <div className="field-group">
-            <label className="field-label">{t("Position title")}</label>
-            <input className="field-input" defaultValue={p.title} disabled={!canEdit || isFilled} onBlur={e => e.target.value !== p.title && onPositionField(p.id, "title", e.target.value)} />
-          </div>
-          <div className="field-group">
-            <label className="field-label">{t("Grade / band")}</label>
-            <input className="field-input" style={{ fontFamily: "monospace" }} defaultValue={p.grade} disabled={!canEdit} onBlur={e => onPositionField(p.id, "grade", e.target.value.toUpperCase())} />
-          </div>
-          <div className="field-group">
-            <label className="field-label">{t("Org unit")}</label>
-            <SearchableSelect
-              value={p.org_unit} disabled={!canEdit || isFilled}
-              onChange={v => onPositionField(p.id, "org_unit", v)}
-              options={units.map(u => ({ value: u.id, label: u.name }))}
-              inputClassName="field-input"
-            />
-          </div>
-          <div className="field-group">
-            <label className="field-label">{t("Job template")}</label>
-            <SearchableSelect
-              value={p.job_template ?? ""} disabled={!canEdit || isFilled}
-              onChange={v => onPositionField(p.id, "job_template", v || null)}
-              placeholder={t("None")}
-              options={jobs.map(j => ({ value: j.id, label: `${j.name}${j.band ? ` · ${j.band}` : ""}` }))}
-              inputClassName="field-input" master={canEdit && !isFilled ? jobTemplateSource : undefined}
-            />
-          </div>
-          <div className="field-group">
-            <label className="field-label">{t("Company Code")} <span style={{ fontWeight: 400, color: "var(--on-variant)" }}>{t("(optional — leave unset for a company-wide seat)")}</span></label>
-            <SearchableSelect
-              value={p.branch != null ? String(p.branch) : ""} disabled={!canEdit}
-              onChange={v => onPositionField(p.id, "branch", v || null)}
-              placeholder={t("Company-wide")}
-              options={branches.map(b => ({ value: String(b.id), label: b.branch_name }))}
-              inputClassName="field-input" master={canEdit ? { kind: "branch", list: branchList } : undefined}
-            />
-          </div>
-        </div>
+        <PositionDetailFields
+          position={p} units={units} jobs={jobs} branches={branches} branchList={branchList}
+          canEdit={canEdit} isSuperuser={isSuperuser} onField={(field, value) => onPositionField(p.id, field, value)}
+        />
         <div style={{ marginTop: 4 }}>
           <ToggleSwitch
             checked={p.is_chief}
@@ -448,7 +410,7 @@ export default function OrgDetail({
   return (
     <div key={selected.id}>
       <div style={{ display: "flex", alignItems: "flex-start", gap: 13, marginBottom: 6 }}>
-        <Avatar name={name} size={44} />
+        <ViewablePhoto name={name} photoUrl={held[0]?.holder_photo_url}><Avatar name={name} photoUrl={held[0]?.holder_photo_url} size={44} /></ViewablePhoto>
         <div>
           <div style={{ fontSize: 18, fontWeight: 680 }}>{name}</div>
           <div style={{ fontSize: 11, fontWeight: 650, letterSpacing: "0.04em", textTransform: "uppercase", color: "var(--on-variant)", marginTop: 3 }}>{t("Employee")}</div>

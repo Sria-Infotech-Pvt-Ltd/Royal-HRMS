@@ -3,10 +3,10 @@
 // Current/permanent address section for Hire wizard Step 1 — replaces the
 // shared onboarding DynamicStepFields rendering for these specific keys so
 // the exact reference layout (Landmark/City/District row, State/Pincode/
-// Country row, explicit "+Suggest" buttons, Yes/No toggle) can be built
+// Country row, an AI icon that fills a field in, Yes/No toggle) can be built
 // without changing that shared component's behavior for its other callers.
 //
-// "+Suggest" on City/District/State all resolve the same real PIN-code
+// The AI icon on City/District/State all resolve the same real PIN-code
 // lookup already used elsewhere in this app (apps.accounts.views_pincode) —
 // District/State come from that dataset's own district/state fields; City
 // comes from the same dataset's post-office name (e.g. "Cyberabad S.O" ->
@@ -18,6 +18,7 @@ import { usePincodeLookup, type PincodeLocation } from "@/hooks/usePincodeLookup
 import { usePincodesInDistrict } from "@/hooks/usePincodesInDistrict";
 import PincodeSelect from "@/components/PincodeSelect";
 import CountrySelect from "@/components/CountrySelect";
+import SuggestIconButton from "@/components/shared/SuggestIconButton";
 import { StateSelect, DistrictSelect } from "@/components/StateDistrictSelect";
 import type { ProfileForm } from "@/app/onboarding/_types";
 import { useT } from "@/hooks/useI18n";
@@ -41,23 +42,17 @@ export const EMPTY_ADDRESS_EXTRAS: AddressExtras = { landmark: "", country: "Ind
 
 interface Props {
   form: AddressFormFields;
-  extras: AddressExtras;
+  /** Landmark and country, kept in the hire draft. Leave both out on a saved employee's record, which has no place to store them. */
+  extras?: AddressExtras;
   onFieldChange: (key: keyof AddressFormFields, value: string) => void;
-  onExtrasChange: (key: keyof AddressExtras, value: string) => void;
+  onExtrasChange?: (key: keyof AddressExtras, value: string) => void;
 }
 
-function SuggestButton({ onClick, isWaiting, isDone, isLoading }: { onClick: () => void; isWaiting: boolean; isDone: boolean; isLoading: boolean }) {
+/** Three looks: no PIN code yet (faded, and a click says why), already filled from the PIN code (a green tick), and ready. */
+function PincodeSuggest({ onClick, isWaiting, isDone, isLoading, isBeside }: { onClick: () => void; isWaiting: boolean; isDone: boolean; isLoading: boolean; isBeside?: boolean }) {
   const t = useT();
-  // Deliberately NOT the native `disabled` attribute: browsers grey a real disabled button out whatever the CSS says, and a dead button
-  // gives no reason. Three looks: no PIN code yet (faded, and a click says why), already filled from the PIN code (a green tick: nothing
-  // left to suggest, and a click just applies it again), and ready (bright).
-  const state = isWaiting ? " is-waiting" : isDone ? " is-done" : "";
   const title = isWaiting ? t("Needs a 6-digit PIN code") : isDone ? t("Already filled in from the PIN code") : t("Fill this in from the PIN code");
-  return (
-    <button type="button" onClick={onClick} className={`hw-suggest${state}`} aria-busy={isLoading} title={title}>
-      {isLoading ? <i className="ti ti-loader-2 spin" /> : isDone ? <><i className="ti ti-circle-check" /> {t("Filled")}</> : <><i className="ti ti-wand" /> {t("Suggest")}</>}
-    </button>
-  );
+  return <SuggestIconButton onClick={onClick} title={title} state={isWaiting ? "waiting" : isDone ? "done" : "ready"} isLoading={isLoading} isBeside={isBeside} />;
 }
 
 type Prefix = "current" | "permanent";
@@ -69,10 +64,10 @@ interface PlaceFromPincode { pincode: string; state: string; district: string; l
  * The PIN-code helpers of one address, all reading the same PIN code:
  *  - As soon as the 6 digits are in, the state, district and city that are still EMPTY are filled in from it. Anything already typed
  *    or chosen is left alone.
- *  - The Suggest buttons do the same on request, and replace what is there. City gets the area the PIN code serves. State and District
+ *  - The AI icons do the same on request, and replace what is there. City gets the area the PIN code serves. State and District
  *    are a pair, so either button fills both (a district on its own would sit in a District box that stays locked until a state is
  *    chosen, and look as if nothing happened). Names are written the way this form lists them.
- *  - A button shows "Filled" when its field already holds what the PIN code says, so a lit button always means there is something to do.
+ *  - An icon turns into a green tick ("Filled") when its field already holds what the PIN code says, so a lit button always means there is something to do.
  * With no PIN code, or an unknown one, a button says so under the row.
  */
 function useAddressSuggest(prefix: Prefix, form: AddressFormFields, onFieldChange: Props["onFieldChange"]) {
@@ -171,24 +166,28 @@ export default function AddressFields({ form, extras, onFieldChange, onExtrasCha
       <div className="g3" style={{ marginBottom: 14 }}>
         <div className="f">
           <label>{t("City")}</label>
-          <div className="flex gap-2">
+          <div className="ai-field">
             <input value={form[`${prefix}_village`]} onChange={e => onFieldChange(`${prefix}_village`, e.target.value)} className="finput" />
-            <SuggestButton onClick={() => s.suggest("village")} isWaiting={!s.isPincodeReady} isDone={s.isDone("village")} isLoading={s.suggesting === "village"} />
+            <PincodeSuggest onClick={() => s.suggest("village")} isWaiting={!s.isPincodeReady} isDone={s.isDone("village")} isLoading={s.suggesting === "village"} />
           </div>
         </div>
-        <div className="f">
-          <label>{t("Landmark")}</label>
-          <input value={extras[landmarkKey]} onChange={e => onExtrasChange(landmarkKey, e.target.value)} placeholder={t("Near…")} className="finput" />
-        </div>
-        <div className="f">
-          <label>{t("Country")}</label>
-          <CountrySelect value={extras[countryKey]} onChange={v => onExtrasChange(countryKey, v)} mode="name" inputClassName="finput" />
-        </div>
+        {extras && onExtrasChange && (
+          <>
+            <div className="f">
+              <label>{t("Landmark")}</label>
+              <input value={extras[landmarkKey]} onChange={e => onExtrasChange(landmarkKey, e.target.value)} placeholder={t("Near…")} className="finput" />
+            </div>
+            <div className="f">
+              <label>{t("Country")}</label>
+              <CountrySelect value={extras[countryKey]} onChange={v => onExtrasChange(countryKey, v)} mode="name" inputClassName="finput" />
+            </div>
+          </>
+        )}
       </div>
     );
   }
 
-  /** State, District and PIN code of one address, in the order they are chosen in, each with its Suggest button. */
+  /** State, District and PIN code of one address, in the order they are chosen in, State and District each with the AI icon. */
   function locationRow(prefix: Prefix) {
     const s = prefix === "current" ? currentSuggest : permanentSuggest;
     const pins = prefix === "current" ? current : permanent;
@@ -202,7 +201,7 @@ export default function AddressFields({ form, extras, onFieldChange, onExtrasCha
             <div className="flex gap-2">
               <StateSelect value={state} inputClassName="finput"
                 onChange={v => { onFieldChange(`${prefix}_state`, v); onFieldChange(`${prefix}_district`, ""); onFieldChange(`${prefix}_pin_code`, ""); }} />
-              <SuggestButton onClick={() => s.suggest("state")} isWaiting={!s.isPincodeReady} isDone={s.isDone("state")} isLoading={s.suggesting === "state"} />
+              <PincodeSuggest isBeside onClick={() => s.suggest("state")} isWaiting={!s.isPincodeReady} isDone={s.isDone("state")} isLoading={s.suggesting === "state"} />
             </div>
           </div>
           <div className="f">
@@ -210,7 +209,7 @@ export default function AddressFields({ form, extras, onFieldChange, onExtrasCha
             <div className="flex gap-2">
               <DistrictSelect value={district} state={state} inputClassName="finput"
                 onChange={v => { onFieldChange(`${prefix}_district`, v); onFieldChange(`${prefix}_pin_code`, ""); }} />
-              <SuggestButton onClick={() => s.suggest("district")} isWaiting={!s.isPincodeReady} isDone={s.isDone("district")} isLoading={s.suggesting === "district"} />
+              <PincodeSuggest isBeside onClick={() => s.suggest("district")} isWaiting={!s.isPincodeReady} isDone={s.isDone("district")} isLoading={s.suggesting === "district"} />
             </div>
           </div>
           <div className="f hw-field" data-hw-invalid={s.note ? "true" : undefined}>

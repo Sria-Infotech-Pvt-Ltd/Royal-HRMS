@@ -43,7 +43,7 @@ from apps.payroll.services_payroll_method import WITHOUT_ATTENDANCE, reset_atten
 from apps.payroll.services_salary_timeline import (
     record_in_force, salary_segments, salary_starts_after, timelines,
 )
-from apps.payroll.services_payroll_status import payroll_inactive_employee_ids
+from apps.payroll.services_payroll_status import account_disabled_q, payroll_inactive_employee_ids
 
 logger = logging.getLogger(__name__)
 
@@ -216,7 +216,18 @@ def process_payroll_cycle(cycle: PayrollCycle, selected_employee_codes=None) -> 
 
 
 def _eligible_employees_qs(cycle: PayrollCycle):
-    """The exact employee population Process Payroll considers for `cycle`,
+    """The exact employee population Process Payroll considers for `cycle`: _employed_in_cycle_qs() without the people whose
+    account is disabled."""
+    return _employed_in_cycle_qs(cycle).exclude(account_disabled_q(cycle.cycle_start, cycle.cycle_end))
+
+
+def account_disabled_employees_qs(cycle: PayrollCycle):
+    """The people this cycle would pay if their account were not disabled. Run Payroll names them, so nobody goes unpaid unseen."""
+    return _employed_in_cycle_qs(cycle).filter(account_disabled_q(cycle.cycle_start, cycle.cycle_end))
+
+
+def _employed_in_cycle_qs(cycle: PayrollCycle):
+    """The employee population of `cycle`, disabled accounts included,
     before any optional employee-selection filter and before the
     per-employee salary-config eligibility check (that part still requires
     a bulk fetch, so it stays inside _run_payroll_processing). Shared by
@@ -575,12 +586,13 @@ def _store_cycle_payslips(cycle: PayrollCycle, result: CyclePayslips) -> dict:
         # An unfinished run calculated with attendance before payroll stopped depending on it loses those draft payslips first,
         # so no old loss of pay survives this recalculation (services_payroll_method).
         stale_payslips_removed = reset_attendance_based_drafts(cycle)
-        # Someone marked inactive, skipped this time, or whose salary now starts after this (still unreleased) cycle keeps no
+        # Someone marked inactive, disabled, skipped this time, or whose salary now starts after this (still unreleased) cycle keeps no
         # stale draft payslip from when it was first calculated. A payslip that arrears or a reversal already refer to is
         # left alone (those only exist for paid payroll).
         EmployeePayslip.objects.filter(
             Q(employee_id__in=payroll_inactive_employee_ids())
-            | Q(employee_id__in=[*result.skipped_ids, *result.starts_later_ids]),
+            | Q(employee_id__in=[*result.skipped_ids, *result.starts_later_ids])
+            | Q(employee_id__in=User.objects.filter(account_disabled_q(cycle.cycle_start, cycle.cycle_end)).values('pk')),
             cycle=cycle, arrears_lines__isnull=True, reversal_entries__isnull=True,
         ).delete()
         existing_by_employee = {

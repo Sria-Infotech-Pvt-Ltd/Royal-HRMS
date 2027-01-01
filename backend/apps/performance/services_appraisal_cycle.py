@@ -28,7 +28,7 @@ PREVIEW_LIMIT = 500
 def _candidates(cycle):
     from apps.accounts.models import User
 
-    people = (User.objects.filter(is_active=True, date_of_joining__isnull=False, date_of_joining__lte=cycle.period_end)
+    people = (User.objects.filter(is_active=True, login_disabled=False, date_of_joining__isnull=False, date_of_joining__lte=cycle.period_end)
               .exclude(employee_id='').exclude(excluded_from_headcount()))
     if cycle.min_service_days:
         people = people.filter(date_of_joining__lte=cycle.period_end - timedelta(days=cycle.min_service_days))
@@ -45,7 +45,7 @@ def _candidates(cycle):
         people = people.filter(department__in=cycle.departments)
     if cycle.employee_types:
         people = people.filter(employee_type__in=cycle.employee_types)
-    return people.select_related('reporting_manager', 'reporting_approver').order_by(*employee_id_order())
+    return people.select_related('reporting_manager', 'dotted_line_manager', 'reporting_approver').order_by(*employee_id_order())
 
 
 def _busy_elsewhere(cycle) -> dict:

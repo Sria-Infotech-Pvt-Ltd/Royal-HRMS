@@ -62,7 +62,8 @@ def get_invalid_punches(
 
     # Everyone whose joining date has arrived, whatever their onboarding state (leavers keep their history).
     from apps.accounts.services_lifecycle_status import joined_q
-    employee_qs = User.objects.filter(is_active=True).filter(joined_q())
+    from apps.accounts.services_time_exclusion import time_tracked_q
+    employee_qs = User.objects.filter(is_active=True, login_disabled=False).filter(joined_q(), time_tracked_q(target_date))
     if employee_ids is not None:
         employee_qs = employee_qs.filter(id__in=employee_ids)
     elif branch:
@@ -168,7 +169,8 @@ def get_unpunch_count(
 
     # Everyone whose joining date has arrived, whatever their onboarding state (leavers keep their history).
     from apps.accounts.services_lifecycle_status import joined_q
-    employee_qs = User.objects.filter(is_active=True).filter(joined_q())
+    from apps.accounts.services_time_exclusion import time_tracked_q
+    employee_qs = User.objects.filter(is_active=True, login_disabled=False).filter(joined_q(), time_tracked_q(target_date))
     if employee_ids is not None:
         employee_qs = employee_qs.filter(id__in=employee_ids)
     elif branch:
@@ -213,7 +215,8 @@ def get_unpunches(
 
     # Everyone whose joining date has arrived, whatever their onboarding state (leavers keep their history).
     from apps.accounts.services_lifecycle_status import joined_q
-    employee_qs = User.objects.filter(is_active=True).filter(joined_q())
+    from apps.accounts.services_time_exclusion import time_tracked_q
+    employee_qs = User.objects.filter(is_active=True, login_disabled=False).filter(joined_q(), time_tracked_q(target_date))
     if employee_ids is not None:
         employee_qs = employee_qs.filter(id__in=employee_ids)
     elif branch:

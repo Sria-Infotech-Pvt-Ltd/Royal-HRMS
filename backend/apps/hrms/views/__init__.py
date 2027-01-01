@@ -9,6 +9,7 @@ from .holidays import (
     HolidayListCreateView,
 )
 from .separation import (
+    SeparationNoticePeriodView,
     SeparationReasonListView,
     SeparationRequestDetailView,
     SeparationRequestListCreateView,

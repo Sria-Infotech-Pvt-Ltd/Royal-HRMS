@@ -188,8 +188,9 @@ export const STATUS_BADGE: Record<ReqStatus, string> = {
 };
 
 export const STATUS_LABEL: Record<ReqStatus, string> = {
-  pending:    "Pending Manager Approval",
-  l2_pending: "Pending HR Approval",
+  // Who approves first and last follows the approval rule (HR, then the department head by default), so neither is named here.
+  pending:    "Pending first approval",
+  l2_pending: "Pending final approval",
   approved:   "Approved",
   rejected:   "Rejected",
   cancelled:  "Cancelled",

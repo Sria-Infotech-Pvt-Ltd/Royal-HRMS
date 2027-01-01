@@ -23,6 +23,7 @@ import ProfileCorrectionModal from "@/app/dashboard/ess/_components/ProfileCorre
 import ChangePasswordForm from "./ChangePasswordForm";
 import FaceRegistrationModal from "@/components/FaceRegistrationModal";
 import ProfilePhotoModal from "@/components/ProfilePhotoModal";
+import ViewablePhoto from "@/components/photo/ViewablePhoto";
 import SeparationCard from "./_components/SeparationCard";
 import ProfileDocumentsCard from "./ProfileDocumentsCard";
 import ProfileSkillsCard from "./ProfileSkillsCard";
@@ -114,7 +115,9 @@ export default function ProfileClient({ session }: { session: SessionPayload }) 
       {/* ── Avatar + name banner ── */}
       <div className="card mb-16" style={{ padding: "20px 24px", display: "flex", alignItems: "center", gap: 20 }}>
         <div style={{ position: "relative", width: 72, height: 72, flexShrink: 0 }}>
-          <Avatar text={ini} size={72} photoUrl={photoUrl} />
+          <ViewablePhoto name={profile?.full_name ?? session.name} photoUrl={photoUrl} onChange={() => setShowPhotoModal(true)}>
+            <Avatar text={ini} size={72} photoUrl={photoUrl} />
+          </ViewablePhoto>
           {/* Any signed-in user manages their own photo; only editing profile details is permission-gated. */}
           <button
             type="button"
@@ -232,7 +235,7 @@ export default function ProfileClient({ session }: { session: SessionPayload }) 
       />
 
       {/* ── Skills & Certificates — added one by one, true self-service ── */}
-      <ProfileSkillsCard key={skillsVersion} />
+      <ProfileSkillsCard key={skillsVersion} jobTitle={profile?.designation ?? ""} />
 
       {/* ── Face ID — true self-service, no approval needed ── */}
       {!faceTabHidden && (

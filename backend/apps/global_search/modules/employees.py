@@ -24,6 +24,12 @@ def _queryset(user):
     )
 
 
+def _status(user: User) -> str:
+    if not user.is_active:
+        return 'Inactive'
+    return 'Disabled' if user.login_disabled else 'Active'
+
+
 def _describe(user: User) -> dict:
     return {
         'id': str(user.pk),
@@ -31,7 +37,7 @@ def _describe(user: User) -> dict:
         'subtitle': ' · '.join(part for part in (user.employee_id, user.designation) if part),
         'meta': {
             'Department': user.department, 'Company code': user.branch_fk.branch_name if user.branch_fk_id else user.branch,
-            'Email': user.email, 'Status': 'Active' if user.is_active else 'Inactive',
+            'Email': user.email, 'Status': _status(user),
         },
         'url': f'/dashboard/employees?open={user.pk}',
     }

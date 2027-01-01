@@ -1,5 +1,5 @@
-"""Joining date after onboarding is complete: locked for plain HR editors, correctable by a full-access user (settings.edit /
-superuser), who is the only one allowed to fix a wrong year. The change is audit-logged."""
+"""Joining date after onboarding is complete: fixed for everybody, administrators included (user decision, 30 Dec 2026). While
+onboarding is still open it can be corrected, and the change is audit-logged."""
 from __future__ import annotations
 
 import datetime
@@ -36,12 +36,25 @@ class JoiningDateCorrectionTests(TestCase):
         self.employee.refresh_from_db()
         self.assertEqual(self.employee.date_of_joining, datetime.date(2026, 3, 2))
 
-    def test_full_access_user_can_correct_the_year(self):
+    def test_a_full_access_user_is_refused_too(self):
+        response = self._put(self.admin, '2025-03-02')
+        self.assertEqual(response.status_code, 409)
+        self.assertIn('date_of_joining', response.data['data'])
+        self.employee.refresh_from_db()
+        self.assertEqual(self.employee.date_of_joining, datetime.date(2026, 3, 2))
+        self.assertFalse(AuditLog.objects.filter(action='employee_updated', object_id=str(self.employee.id)).exists())
+
+    def test_it_can_be_corrected_while_onboarding_is_open(self):
+        User.objects.filter(pk=self.employee.pk).update(onboarding_status=User.ONBOARDING_PENDING)
         response = self._put(self.admin, '2025-03-02')
         self.assertEqual(response.status_code, 200, response.data)
         self.employee.refresh_from_db()
         self.assertEqual(self.employee.date_of_joining, datetime.date(2025, 3, 2))
         self.assertTrue(AuditLog.objects.filter(module='employees', object_id=str(self.employee.id)).exists())
+
+    def test_a_missing_date_can_still_be_filled_in(self):
+        User.objects.filter(pk=self.employee.pk).update(date_of_joining=None)
+        self.assertEqual(self._put(self.hr, '2026-03-02').status_code, 200)
 
     def test_resending_the_same_date_is_not_refused_for_anyone(self):
         self.assertEqual(self._put(self.hr, '2026-03-02').status_code, 200)

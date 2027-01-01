@@ -48,7 +48,7 @@ def _today_birthdays_data():
     profiles = (
         EmployeeProfile.objects
         .select_related('user')
-        .filter(date_of_birth__isnull=False, user__is_active=True)
+        .filter(date_of_birth__isnull=False, user__is_active=True, user__login_disabled=False)
         .annotate(birth_month=ExtractMonth('date_of_birth'), birth_day=ExtractDay('date_of_birth'))
         .filter(birth_month=today.month, birth_day=today.day)
     )
@@ -67,7 +67,7 @@ def _upcoming_birthdays_data():
     base_qs = (
         EmployeeProfile.objects
         .select_related('user')
-        .filter(date_of_birth__isnull=False, user__is_active=True)
+        .filter(date_of_birth__isnull=False, user__is_active=True, user__login_disabled=False)
         .annotate(birth_month=ExtractMonth('date_of_birth'), birth_day=ExtractDay('date_of_birth'))
     )
     offset_map, upcoming_q = {}, Q()
@@ -113,12 +113,12 @@ class SystemAdminEmployeeLifecycleView(APIView):
         # simplified since there's no page-through UI for either tab to use.
         _WIDGET_CAP = 50
         new_joiners = [_emp(u) for u in User.objects.filter(
-            is_active=True, date_of_joining__isnull=False, date_of_joining__gte=thirty_ago
+            is_active=True, login_disabled=False, date_of_joining__isnull=False, date_of_joining__gte=thirty_ago
         ).order_by('-date_of_joining')[:_WIDGET_CAP]]
 
         anniversaries_qs = (
             User.objects
-            .filter(is_active=True, date_of_joining__isnull=False, date_of_joining__month=today.month)
+            .filter(is_active=True, login_disabled=False, date_of_joining__isnull=False, date_of_joining__month=today.month)
             .exclude(date_of_joining__year=today.year)
             .annotate(doj_day=ExtractDay('date_of_joining'))
             .order_by('doj_day')[:_WIDGET_CAP]
@@ -232,7 +232,7 @@ class HREmployeeLifecycleView(APIView):
             }
             for u in people
             .only('employee_id', 'full_name', 'department', 'designation', 'date_of_joining')
-            .filter(is_active=True, date_of_joining__isnull=False, date_of_joining__gte=thirty_ago)
+            .filter(is_active=True, login_disabled=False, date_of_joining__isnull=False, date_of_joining__gte=thirty_ago)
             .order_by('-date_of_joining')[:_WIDGET_CAP]
         ]
 
@@ -246,7 +246,7 @@ class HREmployeeLifecycleView(APIView):
             }
             for u in people
             .only('employee_id', 'full_name', 'department', 'date_of_joining')
-            .filter(is_active=True, date_of_joining__isnull=False, date_of_joining__month=today.month)
+            .filter(is_active=True, login_disabled=False, date_of_joining__isnull=False, date_of_joining__month=today.month)
             .exclude(date_of_joining__year=today.year)
             .annotate(doj_day=ExtractDay('date_of_joining'))
             .order_by('doj_day')[:_WIDGET_CAP]
@@ -282,7 +282,8 @@ def _serving_notice(people, today, cap):
     from apps.hrms.models import SEP_APPROVED, SeparationRequest
 
     serving = SeparationRequest.objects.filter(
-        status=SEP_APPROVED, proposed_last_working_day__gte=today, employee__in=people, employee__is_active=True,
+        status=SEP_APPROVED, proposed_last_working_day__gte=today, employee__in=people,
+        employee__is_active=True, employee__login_disabled=False,
     )
     requests = serving.select_related('employee').order_by('proposed_last_working_day')[:cap]
     return [
@@ -304,7 +305,8 @@ def _upcoming_anniversaries(people, today, cap):
     months = {today.month, horizon.month}
     rows = []
     for u in people.only('full_name', 'date_of_joining').filter(
-        is_active=True, date_of_joining__isnull=False, date_of_joining__month__in=months, date_of_joining__lt=today,
+        is_active=True, login_disabled=False,
+        date_of_joining__isnull=False, date_of_joining__month__in=months, date_of_joining__lt=today,
     ):
         for year in {today.year, horizon.year}:
             date = _anniversary_in(u.date_of_joining, year)

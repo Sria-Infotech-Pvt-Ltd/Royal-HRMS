@@ -19,7 +19,7 @@ export const WORKFLOW_BLURBS: Record<string, string> = {
   timesheet: "Weekly timesheet approval",
 };
 
-export const approverIcon = (kind: ApproverKind): string => kind === "reporting_manager" ? "ti-user-star" : kind === "hr" ? "ti-users-group" : kind === "person" ? "ti-user" : "ti-user-question";
+export const approverIcon = (kind: ApproverKind): string => kind === "reporting_manager" ? "ti-user-star" : kind === "next_manager" ? "ti-user-up" : kind === "hr" ? "ti-users-group" : kind === "department_head" ? "ti-sitemap" : kind === "person" ? "ti-user" : "ti-user-question";
 
 export interface FlowStep { key: "submit" | "l1" | "l2" | "done"; title: string; detail: string; icon: string; kind: ApproverKind; isMissing: boolean; photoUrl?: string | null }
 

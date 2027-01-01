@@ -4,9 +4,9 @@ Management command: create_deploy_demo_users
 Creates, on whatever database DATABASE_URL points at (for example a freshly deployed server), four logins:
 
     superuser            full access
-    L1 approver          the demo employee's reporting manager (first approval level)
-    L2 approver          the L1 approver's manager (second approval level)
-    demo employee        reports to L1; L1 and L2 are also set per workflow as explicit approvers
+    L1 approver          heads the demo employee's team: their reporting manager (first approval level)
+    L2 approver          heads the unit above that team: the L1 approver's manager (second approval level)
+    demo employee        a member of the team; L1 and L2 are also named for the workflows whose rule names people
 
 Nothing secret is stored in this file. Emails come from options; passwords are typed at a hidden prompt (or read
 from the environment variables named below), and are never printed. Existing users are left exactly as they are.
@@ -34,6 +34,7 @@ from apps.accounts.models import (
 )
 
 ORG_UNIT_NAME = 'Demo Approvers'
+TEAM_UNIT_NAME = 'Demo Team'
 JOINING_DATE = date(2024, 4, 1)
 
 APPROVER_PERMISSIONS = [
@@ -97,12 +98,18 @@ def _create_user(email, password, full_name, employee_id, branch, superuser=Fals
     return User.objects.create_user(email=email, password=password, **fields)
 
 
-def _place_in_seat(user, title, permissions, can_manage_team):
-    """A seat carrying `permissions`, held by `user`. Skipped when the user already holds a seat."""
+def _demo_units() -> tuple[OrgUnit, OrgUnit]:
+    """The unit the L2 approver heads, and the team below it that the L1 approver heads."""
+    upper, _ = OrgUnit.objects.get_or_create(name=ORG_UNIT_NAME)
+    team, _ = OrgUnit.objects.get_or_create(name=TEAM_UNIT_NAME, defaults={'parent': upper})
+    return upper, team
+
+
+def _place_in_seat(user, unit, title, permissions, is_head):
+    """A seat carrying `permissions`, held by `user`; the head of the unit manages its team. Skipped when the user already holds a seat."""
     if Placement.objects.filter(employee=user).exists():
         return
-    unit, _ = OrgUnit.objects.get_or_create(name=ORG_UNIT_NAME)
-    seat = Position.objects.create(org_unit=unit, title=title, grade='L2', can_manage_team=can_manage_team)
+    seat = Position.objects.create(org_unit=unit, title=title, grade='L2', can_manage_team=is_head, is_chief=is_head)
     for codename in permissions:
         module, _, action = codename.partition('.')
         permission, _ = Permission.objects.get_or_create(codename=codename, defaults={'module': module, 'action': action})
@@ -110,12 +117,8 @@ def _place_in_seat(user, title, permissions, can_manage_team):
     Placement.objects.create(position=seat, employee=user, effective_from=JOINING_DATE)
 
 
-def _link_approvers(employee, l1, l2):
-    """Employee reports to L1, L1 reports to L2, and L1/L2 are the explicit approvers for every workflow."""
-    if employee.reporting_manager_id is None:
-        User.objects.filter(pk=employee.pk).update(reporting_manager=l1)
-    if l1.reporting_manager_id is None:
-        User.objects.filter(pk=l1.pk).update(reporting_manager=l2)
+def _name_approvers(employee, l1, l2):
+    """L1 and L2 for the workflows whose rule does not follow the organisation chart (services_approval.follows_org_chart)."""
     for workflow_type, _label in ApprovalWorkflowRule.WORKFLOW_CHOICES:
         EmployeeApprovalOverride.objects.update_or_create(
             employee=employee, workflow_type=workflow_type, defaults={'l1_override': l1, 'l2_override': l2},
@@ -164,8 +167,9 @@ class Command(BaseCommand):
                 else:
                     self.stdout.write(f'Already exists, left unchanged - {label}: {email}')
                 users[label] = user
-            _place_in_seat(users['L1 approver'], 'Demo L1 Approver', APPROVER_PERMISSIONS, True)
-            _place_in_seat(users['L2 approver'], 'Demo L2 Approver', APPROVER_PERMISSIONS, True)
-            _place_in_seat(users['demo employee'], 'Demo Employee', [], False)
-            _link_approvers(users['demo employee'], users['L1 approver'], users['L2 approver'])
+            upper, team = _demo_units()
+            _place_in_seat(users['L2 approver'], upper, 'Demo L2 Approver', APPROVER_PERMISSIONS, True)
+            _place_in_seat(users['L1 approver'], team, 'Demo L1 Approver', APPROVER_PERMISSIONS, True)
+            _place_in_seat(users['demo employee'], team, 'Demo Employee', [], False)
+            _name_approvers(users['demo employee'], users['L1 approver'], users['L2 approver'])
         self.stdout.write(self.style.SUCCESS('Done. Passwords were not printed or stored anywhere but the database.'))

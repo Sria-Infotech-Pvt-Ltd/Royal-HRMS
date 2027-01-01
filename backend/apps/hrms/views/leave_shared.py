@@ -1,4 +1,4 @@
-from core.access import can_manage_branch, can_manage_team
+from core.access import can_manage_branch, can_manage_team, direct_reports, is_direct_report
 import base64
 import csv
 import io
@@ -17,6 +17,7 @@ from rest_framework.parsers import FormParser, JSONParser, MultiPartParser
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.views import APIView
 
+from apps.hrms.leave_import_columns import LEAVE_IMPORT_BATCH_SIZE, LEAVE_IMPORT_COLUMNS
 from core.pagination import paginate, paginated_data
 from core.permissions import has_perm as _has_perm
 from core.responses import error, first_error, get_client_ip, success
@@ -92,6 +93,8 @@ def _can_hr_access_request(hr_user, leave_request) -> bool:
     """
     if _is_branch_admin(hr_user):
         return _branch_admin_covers(hr_user, leave_request.employee)
+    if hr_user.id == leave_request.l1_approver_id:
+        return True   # named for the first stage (HR, for leave)
     if leave_request.l2_approver_id:
         return leave_request.l2_approver_id == hr_user.id
     branch = _user_branch(hr_user)
@@ -174,9 +177,11 @@ def _approval_scope_filter(user) -> 'Q':
         return branch_q & Q(status__in=[REQ_PENDING, REQ_L2_PENDING]) & ~Q(employee=user)
 
     is_manager = can_manage_team(user)
-    scope = Q(l1_approver=user, status=REQ_PENDING) if is_manager else None
+    is_approver = _has_perm(user, 'leave.approve')
+    # The first stage is HR's for leave (approval rule), not only a manager's, so whoever is named there sees it.
+    scope = Q(l1_approver=user, status=REQ_PENDING) if is_manager or is_approver else None
 
-    if _has_perm(user, 'leave.approve'):
+    if is_approver:
         l2_scope = Q(l2_approver=user, status=REQ_L2_PENDING)
         if not is_manager:
             branch = _user_branch(user)
@@ -212,7 +217,7 @@ def _calendar_scope_filter(user) -> 'Q':
     # Same precedence as _approval_scope_filter above: can_manage_team must be
     # checked before leave.approve, since manager__team_lead holds both.
     if can_manage_team(user):
-        return Q(employee__reporting_manager=user) | Q(employee=user)
+        return direct_reports(user, 'employee__') | Q(employee=user)
     if _has_perm(user, 'leave.approve'):
         return Q(employee__branch__iexact=user.branch) if user.branch else Q()
     return Q()  # employee: see all approved leaves to plan around absences
@@ -249,6 +254,11 @@ def _allocate_leaves_for_employee(employee, joining_date=None) -> int:
     Returns number of LeaveBalance records created.
     """
     from datetime import datetime as _dt
+
+    from apps.accounts.services_time_exclusion import is_time_excluded
+
+    if is_time_excluded(employee):
+        return 0
     today = date.today()
     if joining_date is None:
         joining_date = today
@@ -475,7 +485,7 @@ def _can_adjust_balance(user, balance) -> bool:
     # otherwise a manager could adjust any same-branch employee's balance
     # instead of only their own direct reports.
     if can_manage_team(user):
-        return balance.employee.reporting_manager_id == user.id
+        return is_direct_report(user, balance.employee)
     if _has_perm(user, 'leave.approve'):
         branch = _user_branch(user)
         return not branch or _user_branch(balance.employee) == branch
@@ -729,9 +739,9 @@ def _leave_err(row_num, emp_id, lt, fy, reason, *, from_date='', to_date='') -> 
 
 def _normalize_leave_row(raw: dict) -> dict:
     return {
-        _LEAVE_IMPORT_COL_MAP[(k or '').strip().lower()]: (v or '').strip()
+        LEAVE_IMPORT_COLUMNS[(k or '').strip().lower()]: (v or '').strip()
         for k, v in raw.items()
-        if _LEAVE_IMPORT_COL_MAP.get((k or '').strip().lower())
+        if LEAVE_IMPORT_COLUMNS.get((k or '').strip().lower())
     }
 
 
@@ -827,10 +837,14 @@ def _build_leave_error_csv(errors: list) -> str:
 
 
 def _load_leave_ref_data(emp_ids: set):
+    from django.db.models import BooleanField, ExpressionWrapper
+
     from apps.accounts.models import User
+    from apps.accounts.services_time_exclusion import time_excluded_q
     emp_map = {
         u.employee_id: u
-        for u in User.objects.filter(employee_id__in=emp_ids, is_active=True).only('id', 'employee_id', 'full_name')
+        for u in User.objects.filter(employee_id__in=emp_ids, is_active=True, login_disabled=False).only('id', 'employee_id', 'full_name')
+        .annotate(is_left_out=ExpressionWrapper(time_excluded_q(), output_field=BooleanField()))
     }
     valid_lt = {}
     for code, label in LEAVE_TYPE_CHOICES:
@@ -863,6 +877,9 @@ def _validate_leave_rows(normalized: list, emp_map: dict, valid_lt: dict, existi
         user = emp_map.get(emp_id)
         if not user:
             errors.append(_leave_err(row_num, emp_id, raw_lt, raw_fy, f'Employee "{emp_id}" not found or inactive.'))
+            fail_count += 1; continue
+        if user.is_left_out:
+            errors.append(_leave_err(row_num, emp_id, raw_lt, raw_fy, f'Employee "{emp_id}" is excluded from Time Management and has no leave balance.'))
             fail_count += 1; continue
 
         lt_code = valid_lt.get(raw_lt.lower())
@@ -901,14 +918,14 @@ def _validate_leave_rows(normalized: list, emp_map: dict, valid_lt: dict, existi
 
 def _bulk_insert_leave_balances(to_create: list):
     created, batch_errors = 0, 0
-    for i in range(0, len(to_create), _LEAVE_IMPORT_BATCH_SIZE):
-        batch = to_create[i:i + _LEAVE_IMPORT_BATCH_SIZE]
+    for i in range(0, len(to_create), LEAVE_IMPORT_BATCH_SIZE):
+        batch = to_create[i:i + LEAVE_IMPORT_BATCH_SIZE]
         try:
             with transaction.atomic():
                 LeaveBalance.objects.bulk_create(batch)
             created += len(batch)
         except Exception as exc:
-            logger.error('Leave balance import batch %d error: %s', i // _LEAVE_IMPORT_BATCH_SIZE + 1, exc, exc_info=True)
+            logger.error('Leave balance import batch %d error: %s', i // LEAVE_IMPORT_BATCH_SIZE + 1, exc, exc_info=True)
             batch_errors += len(batch)
     return created, batch_errors
 
@@ -1029,14 +1046,14 @@ def _validate_leave_history_rows(normalized: list, emp_map: dict, valid_lt: dict
 
 def _bulk_insert_leave_requests(to_create: list):
     created, batch_errors = 0, 0
-    for i in range(0, len(to_create), _LEAVE_IMPORT_BATCH_SIZE):
-        batch = to_create[i:i + _LEAVE_IMPORT_BATCH_SIZE]
+    for i in range(0, len(to_create), LEAVE_IMPORT_BATCH_SIZE):
+        batch = to_create[i:i + LEAVE_IMPORT_BATCH_SIZE]
         try:
             with transaction.atomic():
                 LeaveRequest.objects.bulk_create(batch)
             created += len(batch)
         except Exception as exc:
-            logger.error('Leave history import batch %d error: %s', i // _LEAVE_IMPORT_BATCH_SIZE + 1, exc, exc_info=True)
+            logger.error('Leave history import batch %d error: %s', i // LEAVE_IMPORT_BATCH_SIZE + 1, exc, exc_info=True)
             batch_errors += len(batch)
     return created, batch_errors
 

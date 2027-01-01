@@ -1,10 +1,11 @@
-"""Disable and enable an employee's sign-in (Employee Directory and employee record actions).
+"""Disable and enable an employee's account (Employee Directory and employee record actions).
 
 POST /employees/<uuid:pk>/account/disable/  {reason}
 POST /employees/<uuid:pk>/account/enable/   {reason}
 
-Sign-in only: employment status, payroll eligibility, attendance, leave, documents, pay and every other record are left as
-they are (services_account_access). Both need account-management rights (employees.reset_password and employees.edit), stay
+A disabled employee cannot sign in and is left out of payroll, attendance, leave credit, notices, approvals and Project
+Budgeting until the account is enabled again (User.is_available). Employment status and every record are left as they are
+(services_account_access). Both need account-management rights (employees.reset_password and employees.edit), stay
 inside the administrator's branch scope, refuse a full-access or higher-access target the actor does not match, refuse the
 actor's own account and the last full-access administrator, and are audit-logged with the reason.
 """

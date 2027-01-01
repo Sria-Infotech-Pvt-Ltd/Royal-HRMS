@@ -7,7 +7,7 @@ from __future__ import annotations
 from datetime import date, timedelta
 
 from apps.accounts.models import Placement, Position, PositionChangeRequest, User
-from apps.accounts.services_approver_assignment import KIND_REPORTING_MANAGER, approver_refusal
+from apps.accounts.services_approver_assignment import KIND_DOTTED_LINE, approver_refusal
 from apps.accounts.services_placement import occupied_seat_refusal
 from apps.accounts.services_position_guard import is_leaving_before
 from core.date_utils import format_date_display
@@ -58,11 +58,10 @@ def _position_error(change: PositionChangeRequest, held: Placement | None) -> st
 
 
 def _manager_error(change: PositionChangeRequest) -> str | None:
+    """Only requests from before the organisation chart decided name a manager; that person becomes the dotted-line manager."""
     if change.new_reporting_manager_id is None:
         return None
-    if change.new_position.can_manage_team:
-        return 'The new position manages a team, so it has no reporting manager. Leave this empty.'
-    return approver_refusal(change.new_reporting_manager, change.employee, KIND_REPORTING_MANAGER, will_manage_team=False)
+    return approver_refusal(change.new_reporting_manager, change.employee, KIND_DOTTED_LINE)
 
 
 def missing_field_errors(change: PositionChangeRequest) -> dict[str, str]:

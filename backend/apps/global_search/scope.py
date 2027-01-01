@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from django.db.models import Q
 
-from core.access import can_manage_team
+from core.access import can_manage_team, direct_reports
 from core.permissions import has_perm
 
 
@@ -30,7 +30,7 @@ def employee_scope(user, prefix: str = '') -> Q:
     if has_perm(user, 'settings.edit'):
         return all_rows(prefix)
     if can_manage_team(user):
-        return Q(**{f'{prefix}reporting_manager_id': user.pk})
+        return direct_reports(user, prefix)
     branch = (getattr(user, 'branch', '') or '').strip()
     if branch:
         return Q(**{f'{prefix}branch': branch})

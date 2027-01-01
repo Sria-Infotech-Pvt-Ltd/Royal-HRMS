@@ -19,6 +19,8 @@ import { usePayrollSignoffPending } from "@/hooks/usePayrollSignoff";
 import { KIND_LABELS, KIND_SCOPE_NOTES } from "@/lib/approvalOverview";
 import type { ApprovalSectionKey } from "@/lib/approvalSections";
 import type { ApprovalLinkFilters } from "@/lib/approvalLink";
+import type { InboxRow } from "./inboxRow";
+import { useWiderInboxRows } from "./useWiderInboxRows";
 
 interface MyApprovalsOverviewProps {
   canApprove: boolean;
@@ -26,25 +28,14 @@ interface MyApprovalsOverviewProps {
   canApproveTimesheets: boolean;
   canSeePersonnel: boolean;
   canApproveFace: boolean;
+  canSeePositionChanges?: boolean;
+  canApproveAppraisals?: boolean;
   /** Staff who answer HR Help tickets (profile corrections etc.): adds an "HR requests" row that opens the queue below the table. */
   canRespondHrHelp?: boolean;
   /** Show the HR requests queue straight away (a link such as the new-ticket bell notice asked for it). */
   openHrRequestsInitially?: boolean;
   /** Opens a tab; `filters` opens Team Approvals already on one request type (the Leave row opens the Leave tab, and so on). */
   onOpen: (section: ApprovalSectionKey, filters?: ApprovalLinkFilters) => void;
-}
-
-interface Row {
-  key: string;
-  label: string;
-  scope: string;
-  pending: number | null;
-  mine: number | null;
-  section: ApprovalSectionKey;
-  /** What the tab opens on: a request-type row opens Team Approvals on that type's tab. */
-  filters?: ApprovalLinkFilters;
-  /** Overrides going to a tab: the row opens something in place instead. */
-  open?: () => void;
 }
 
 type LayoutKey = "cards" | "list";
@@ -56,7 +47,8 @@ function readLayout(): LayoutKey {
 }
 
 export default function MyApprovalsOverview({
-  canApprove, canApproveAttendance, canApproveTimesheets, canSeePersonnel, canApproveFace, canRespondHrHelp = false, openHrRequestsInitially = false, onOpen,
+  canApprove, canApproveAttendance, canApproveTimesheets, canSeePersonnel, canApproveFace, canSeePositionChanges = false, canApproveAppraisals = false,
+  canRespondHrHelp = false, openHrRequestsInitially = false, onOpen,
 }: MyApprovalsOverviewProps) {
   const t = useT();
   const [isMineOnly, setIsMineOnly] = useState(false);
@@ -77,7 +69,9 @@ export default function MyApprovalsOverview({
   const timesheetsWaiting = useTimesheetPending(canApproveTimesheets);
   const payrollSignoffs = usePayrollSignoffPending(canApproveAttendance);
 
-  const rows: Row[] = [
+  const widerRows = useWiderInboxRows({ canSeePositionChanges, canApproveAppraisals });
+
+  const rows: InboxRow[] = [
     ...(canApprove ? overview.team.map(count => ({
       key: count.kind, label: t(KIND_LABELS[count.kind]), scope: t(KIND_SCOPE_NOTES[count.kind]),
       // Opens straight on this type's tab (Work from home opens the Work From Home tab); the status stays "pending", what the counts show.
@@ -103,6 +97,7 @@ export default function MyApprovalsOverview({
       key: "personnel", label: t("Personnel actions"), scope: t("Promotions, transfers and similar actions at your stage of the chain. Open the tab to see what is due."),
       pending: null, mine: null, section: "personnel" as const,
     }] : []),
+    ...widerRows,
     ...(canRespondHrHelp ? [{
       key: "profile_corrections", label: t("Profile corrections"),
       scope: t("Changes employees ask HR to make to their profile. Everyone who answers HR Help tickets, and any full-access user, sees all of them."),
@@ -112,8 +107,8 @@ export default function MyApprovalsOverview({
   ];
 
   const shown = isMineOnly ? rows.filter(row => row.mine === null || row.mine > 0) : rows;
-  const actionLabelOf = (row: Row) => (row.key === "profile_corrections" && isCorrectionsOpen ? t("Hide") : t("Open"));
-  const runAction = (row: Row) => (row.open ? row.open() : onOpen(row.section, row.filters));
+  const actionLabelOf = (row: InboxRow) => (row.key === "profile_corrections" && isCorrectionsOpen ? t("Hide") : t("Open"));
+  const runAction = (row: InboxRow) => (row.open ? row.open() : onOpen(row.section, row.filters));
   const totalWaiting = rows.reduce((sum, row) => sum + (row.pending ?? 0), 0);
   const totalMine = rows.reduce((sum, row) => sum + (row.mine ?? 0), 0);
   const workflowsWithWork = rows.filter(row => (row.mine ?? 0) > 0).length;
@@ -187,7 +182,7 @@ export default function MyApprovalsOverview({
         </div>
       )}
       <p className="ap-note">
-        {t("Counts show only what the server lets you see. Onboarding approvals are in Review & Onboarding, and bank-change requests are in the employee record; they are not part of this list.")}
+        {t("Counts show only what the server lets you see. Bank-change requests are decided in the employee record; they are not part of this list.")}
       </p>
     </div>
   );

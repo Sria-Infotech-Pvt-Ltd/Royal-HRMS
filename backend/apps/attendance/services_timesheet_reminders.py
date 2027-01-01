@@ -83,7 +83,7 @@ def send_approver_reminders(as_of: datetime.date | None = None) -> dict:
     day = as_of or today()
     key = approver_key(day)
     waiting = list(
-        Timesheet.objects.filter(status=STATUS_SUBMITTED, approver__is_active=True)
+        Timesheet.objects.filter(status=STATUS_SUBMITTED, approver__is_active=True, approver__login_disabled=False)
         .values('approver').annotate(total=Count('id'), oldest=Min('week_start'))
     )
     skip = _already_reminded([row['approver'] for row in waiting], key)

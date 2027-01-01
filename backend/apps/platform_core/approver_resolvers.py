@@ -40,7 +40,7 @@ def _position_scoped(record, params, *, requester=None):
 
     from core.access import holders_of_position
 
-    qs = holders_of_position(position_id).filter(is_active=True)
+    qs = holders_of_position(position_id).filter(is_active=True, login_disabled=False)
     if scope == 'global' or employee is None:
         return list(qs)
     if scope == 'branch':
@@ -61,21 +61,22 @@ def _reporting_manager_level_n(record, params, *, requester=None):
     employee = getattr(record, 'employee', record if isinstance(record, User) else None)
     if employee is None:
         return []
+    from apps.accounts.services_reporting_line import resolve_manager
     level = int(params.get('level', 1))
     current = employee
     for _ in range(level):
-        current = getattr(current, 'reporting_manager', None)
+        current = resolve_manager(current)
         if current is None:
             return []
     return [current]
 
 
 def _dotted_line_manager(record, params, *, requester=None):
-    """Real field (User.dotted_line_manager exists), new as an approver
-    resolver (services_approval.py never used it — only reporting_manager/hr)."""
+    """The employee's day-to-day manager (services_manager_line)."""
     from apps.accounts.models import User
+    from apps.accounts.services_manager_line import dotted_line_manager
     employee = getattr(record, 'employee', record if isinstance(record, User) else None)
-    manager = getattr(employee, 'dotted_line_manager', None) if employee else None
+    manager = dotted_line_manager(employee) if employee else None
     return [manager] if manager else []
 
 

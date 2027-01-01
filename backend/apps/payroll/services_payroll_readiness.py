@@ -51,7 +51,7 @@ BLOCKER_PAYROLL_INACTIVE = 'Inactive for payroll'
 
 
 def payroll_employees():
-    """Employees payroll can ever apply to: active, with an employee code."""
+    """Employees payroll can apply to now: active, account not disabled, with an employee code."""
     return current_workforce()
 
 

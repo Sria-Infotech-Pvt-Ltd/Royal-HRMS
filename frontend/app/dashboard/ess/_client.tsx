@@ -32,6 +32,7 @@ import EssTimesheetTab from "./_components/EssTimesheetTab";
 import { currentMonday, isIsoDate, mondayOf } from "@/lib/timesheet";
 import { tr } from "@/lib/i18n/tr";
 import { useUrlTab, withTabParam } from "@/hooks/useUrlTab";
+import { useIsTimeExcluded } from "@/hooks/useIsTimeExcluded";
 
 type TabId = "home" | "profile" | "attendance" | "leave" | "payslips" | "tax" | "expenses" | "documents" | "growth" | "appraisals" | "assets" | "employment" | "requests" | "announcements" | "hrHelp" | "timesheet";
 
@@ -54,6 +55,9 @@ const TABS: { id: TabId; label: string }[] = [
   { id: "hrHelp",      get label() { return tr("HR help"); } },
 ];
 
+// Not offered to somebody who is excluded from Time Management: nothing is recorded there for them.
+const TIME_TABS: ReadonlySet<TabId> = new Set(["attendance", "timesheet", "leave"]);
+
 // "timesheet" is a view inside the Attendance tab (no tab button of its own), but it can still be opened by a link (?tab=timesheet&week=...).
 const TAB_ID_LIST: readonly TabId[] = [...TABS.map(t => t.id), "timesheet"];
 
@@ -67,7 +71,9 @@ function dropTabExtras(nextTab: TabId) {
 
 export default function EssShellClient({ session: _session, viewAsEmployee }: { session: SessionPayload; viewAsEmployee?: string }) {
   // The tab lives in the address (?tab=attendance) so a refresh stays on it; Home is the default and keeps the address clean.
-  const [tab, setUrlTab] = useUrlTab<TabId>(TAB_ID_LIST, "home");
+  const [requestedView, setUrlTab] = useUrlTab<TabId>(TAB_ID_LIST, "home");
+  const isTimeExcluded = useIsTimeExcluded();
+  const tab: TabId = isTimeExcluded && TIME_TABS.has(requestedView) ? "home" : requestedView;
   function setTab(next: TabId) {
     setUrlTab(next);
     dropTabExtras(next);
@@ -112,10 +118,10 @@ export default function EssShellClient({ session: _session, viewAsEmployee }: { 
     <div className="ess-shell">
       {viewAsEmployee && <ViewAsStrip />}
       {/* The welcome banner scrolls away with the page. Only the slim tab bar stays fixed, so a tall block never covers the cards under it. */}
-      <HomeBanner status={status} onPunchSuccess={refetchStatus} isReadOnly={!!viewAsEmployee} />
+      <HomeBanner status={status} onPunchSuccess={refetchStatus} isReadOnly={!!viewAsEmployee} isTimeExcluded={isTimeExcluded} />
       <div className="ess-sticky">
         <nav className="ess-tabs" aria-label={tr("Employee Self Service")}>
-          {TABS.map(t => (
+          {TABS.filter(item => !isTimeExcluded || !TIME_TABS.has(item.id)).map(t => (
             <button
               key={t.id}
               type="button"
@@ -129,7 +135,7 @@ export default function EssShellClient({ session: _session, viewAsEmployee }: { 
         </nav>
       </div>
 
-      {tab === "home"       && <HomeTab onNavigate={setTab} status={status} isReadOnly={!!viewAsEmployee} />}
+      {tab === "home"       && <HomeTab onNavigate={setTab} status={status} isReadOnly={!!viewAsEmployee} isTimeExcluded={isTimeExcluded} />}
       {tab === "profile"    && <ProfileSummaryTab />}
       {tab === "attendance" && <EssAttendanceTab isReadOnly={!!viewAsEmployee} onViewAllRequests={() => setTab("requests")} onOpenTimesheet={openTimesheet} />}
       {tab === "timesheet"  && <EssTimesheetTab week={timesheetWeek} isReadOnly={!!viewAsEmployee} onGoToWeek={goToWeek} onBack={() => setTab("attendance")} />}

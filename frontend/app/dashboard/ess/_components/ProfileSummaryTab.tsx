@@ -20,6 +20,7 @@ import EmployeeDrawer from "@/app/dashboard/employees/_components/EmployeeDrawer
 import ProfileCorrectionModal from "./ProfileCorrectionModal";
 import Avatar from "@/app/dashboard/employees/_components/Avatar";
 import ProfilePhotoModal from "@/components/ProfilePhotoModal";
+import ViewablePhoto from "@/components/photo/ViewablePhoto";
 import { initials } from "@/app/dashboard/employees/_data";
 import type { Employee } from "@/app/dashboard/employees/_data";
 
@@ -86,6 +87,12 @@ function toDrawerEmployee(d: ProfileSummaryData, photoUrl?: string | null): Empl
   };
 }
 
+/** What this stage is called (L1 is HR and L2 the department head by default; the approval rule decides). */
+function approverTitle(chain: ApprovalChain | null | undefined, stage: "l1" | "l2", fallback: string): string {
+  const label = chain?.stages.find(entry => entry.stage === stage)?.label;
+  return (label ? tr(label) : fallback).toUpperCase();
+}
+
 /** Name of the person who will approve at this stage, as resolved by the server (the same chain leave requests use). */
 function approverName(chain: ApprovalChain | null | undefined, stage: "l1" | "l2"): string {
   const item = chain?.stages.find(entry => entry.stage === stage);
@@ -110,7 +117,9 @@ export default function ProfileSummaryTab() {
       <div className="page-header">
         <div style={{ display: "flex", alignItems: "center", gap: 14 }}>
           <div style={{ position: "relative", width: 48, height: 48, flexShrink: 0 }}>
-            <Avatar text={initials(firstName || "", restName.join(" "))} size={48} photoUrl={photoUrl} />
+            <ViewablePhoto name={data?.full_name ?? ""} photoUrl={photoUrl} onChange={() => setShowPhotoModal(true)}>
+              <Avatar text={initials(firstName || "", restName.join(" "))} size={48} photoUrl={photoUrl} />
+            </ViewablePhoto>
             {/* Any signed-in user manages their own photo; only editing profile details is permission-gated. */}
             <button
               type="button"
@@ -214,11 +223,11 @@ export default function ProfileSummaryTab() {
             <div style={{ fontSize: 14, fontWeight: 600, color: "var(--on-bg)", marginTop: 4, wordBreak: "break-all" }}>{data?.email || "—"}</div>
           </div>
           <div style={{ background: "var(--bg-mid)", borderRadius: "var(--radius)", padding: "12px 16px" }}>
-            <div style={{ fontSize: 11, fontWeight: 700, color: "var(--on-variant)", letterSpacing: "0.04em" }}>{tr("L1 APPROVER")}</div>
+            <div style={{ fontSize: 11, fontWeight: 700, color: "var(--on-variant)", letterSpacing: "0.04em" }}>{approverTitle(chain, "l1", tr("L1 approver"))}</div>
             <div style={{ fontSize: 14, fontWeight: 600, color: "var(--on-bg)", marginTop: 4 }}>{approverName(chain, "l1")}</div>
           </div>
           <div style={{ background: "var(--bg-mid)", borderRadius: "var(--radius)", padding: "12px 16px" }}>
-            <div style={{ fontSize: 11, fontWeight: 700, color: "var(--on-variant)", letterSpacing: "0.04em" }}>{tr("L2 APPROVER (HR)")}</div>
+            <div style={{ fontSize: 11, fontWeight: 700, color: "var(--on-variant)", letterSpacing: "0.04em" }}>{approverTitle(chain, "l2", tr("L2 approver"))}</div>
             <div style={{ fontSize: 14, fontWeight: 600, color: "var(--on-bg)", marginTop: 4 }}>{approverName(chain, "l2")}</div>
           </div>
         </div>

@@ -7,6 +7,7 @@ from django.db import DatabaseError, IntegrityError, connection, transaction
 
 from apps.accounts.models import AuditLog, Placement, PositionChangeHistory, PositionChangeRequest, PromotionRecord
 from apps.accounts.position_change_test_support import PositionChangeTestCase
+from apps.accounts.services_placement import assign_position
 from apps.accounts.services_position_change_apply import apply_due_changes
 from apps.notifications.models import Notification
 
@@ -73,7 +74,6 @@ class SubmissionTests(PositionChangeTestCase):
 
     def test_invalid_choices_are_refused(self):
         taken = self.seat(self.new_unit, 'Lead Engineer')
-        from apps.accounts.services_placement import assign_position
         assign_position(self.colleague, taken, effective_from=self.since)
         cases = {
             'a held seat': {'new_position': str(taken.pk)},
@@ -81,13 +81,15 @@ class SubmissionTests(PositionChangeTestCase):
             'a date before the current position started': {'effective_date': (self.since - timedelta(days=1)).isoformat()},
             'the day the current position started': {'effective_date': self.since.isoformat()},
             'a date more than a year ahead': {'effective_date': (self.today + timedelta(days=400)).isoformat()},
-            'the employee as own manager': {'new_reporting_manager': str(self.employee.pk)},
         }
         for label, overrides in cases.items():
             saved = self.draft(**overrides)
             self.assertEqual(saved.status_code, 201, saved.content)
             refused = self.step(self.manager, saved.json()['data']['id'], 'submit')
             self.assertEqual(refused.status_code, 400, label)
+        by_hand = self.draft(new_reporting_manager=str(self.other_manager.pk))
+        self.assertEqual(by_hand.status_code, 400)
+        self.assertIn('organisation chart', str(by_hand.json()['data']['new_reporting_manager']))
         mismatch = self.draft(new_org_unit=str(self.old_unit.pk))
         self.assertEqual(mismatch.status_code, 400)
         self.assertEqual(self.draft(change_type='sideways').status_code, 400)
@@ -111,7 +113,9 @@ class SubmissionTests(PositionChangeTestCase):
 
 class ApprovalTests(PositionChangeTestCase):
     def test_approval_moves_the_employee_and_writes_everything_down(self):
-        change = self.submitted(new_reporting_manager=str(self.other_manager.pk))
+        head = self.person('platformhead')
+        assign_position(head, self.seat(self.new_unit, 'Head of Platform', is_chief=True), effective_from=self.since)
+        change = self.submitted()
         response = self.approve(change)
         self.assertEqual(response.status_code, 200, response.content)
         change.refresh_from_db()
@@ -122,7 +126,7 @@ class ApprovalTests(PositionChangeTestCase):
         self.employee.refresh_from_db()
         self.assertEqual(self.current_seat_id(), self.new_seat.pk)
         self.assertEqual(self.employee.designation, 'Senior Engineer')
-        self.assertEqual(self.employee.reporting_manager, self.other_manager)
+        self.assertEqual((self.employee.reporting_manager, self.employee.dotted_line_manager), (head, self.manager))
         old = Placement.objects.get(employee=self.employee, position=self.old_seat)
         self.assertEqual(old.effective_to, self.today - timedelta(days=1))  # the earlier position stays on record
 
@@ -165,7 +169,6 @@ class ApprovalTests(PositionChangeTestCase):
         self.assertEqual(self.current_seat_id(), self.old_seat.pk)
 
     def test_approval_is_refused_when_the_seat_was_filled_meanwhile(self):
-        from apps.accounts.services_placement import assign_position
         change = self.submitted()
         assign_position(self.colleague, self.new_seat, effective_from=self.today)
         self.assertEqual(self.approve(change).status_code, 409)
@@ -209,7 +212,6 @@ class FutureDateTests(PositionChangeTestCase):
 
     def test_the_promised_seat_is_reserved(self):
         from apps.accounts.services_position_guard import PositionChangeRequired
-        from apps.accounts.services_placement import assign_position
         with self.assertRaises(PositionChangeRequired):
             assign_position(self.colleague, self.new_seat, effective_from=self.today)
         self.assertEqual(self.step(self.manager, self.draft().json()['data']['id'], 'submit').status_code, 409)

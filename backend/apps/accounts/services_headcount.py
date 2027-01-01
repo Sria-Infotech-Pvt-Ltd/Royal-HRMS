@@ -10,6 +10,7 @@ Buckets (mutually exclusive, so total == active + onboarding + notice_period):
 - onboarding:    still working, onboarding not complete yet (and not on notice).
 - active:        still working, onboarded, not on notice. Probation is part of active.
 - probation:     informational subset of active (employment_status == probation); NOT an extra bucket.
+- disabled:      still employed, account disabled by an administrator. Reported next to the buckets, never part of total.
 - exited:        deactivated (is_active False). Reported next to the buckets, never part of total.
 
 `as_of` (default today) fixes the date the notice-period rule is evaluated on, and when given explicitly also leaves out
@@ -42,8 +43,8 @@ _in_branch = in_branch
 
 
 def current_workforce(branch=None) -> QuerySet:
-    """Employees who are working now: active accounts with an employee record. The base of every headcount."""
-    return _in_branch(User.objects.filter(is_active=True).exclude(employee_id=''), branch)
+    """Employees who are working now: active accounts, not disabled, with an employee record. The base of every headcount."""
+    return _in_branch(User.objects.filter(is_active=True, login_disabled=False).exclude(employee_id=''), branch)
 
 
 def _stage_counts(active_accounts: QuerySet, day: date) -> dict:
@@ -66,7 +67,7 @@ def get_headcount(branch=None, as_of: date | None = None, base_queryset: QuerySe
     records = base_queryset if base_queryset is not None else User.objects.all()
     records = _in_branch(records.exclude(employee_id=''), branch)
 
-    current = records.filter(is_active=True)
+    current = records.filter(is_active=True, login_disabled=False)
     if as_of is not None:
         current = current.filter(date_of_joining__lte=as_of)
     current = current.annotate(is_on_notice=Exists(
@@ -89,12 +90,13 @@ def get_headcount(branch=None, as_of: date | None = None, base_queryset: QuerySe
     onboarding = not_on_notice_count - active
     notice_period = on_notice.count()
     return {
-        'stages': _stage_counts(records.filter(is_active=True), day),
+        'stages': _stage_counts(records.filter(is_active=True, login_disabled=False), day),
         'total': active + onboarding + notice_period,
         'active': active,
         'probation': onboarded.filter(employment_status=User.EMPLOYMENT_STATUS_PROBATION).count(),
         'onboarding': onboarding,
         'notice_period': notice_period,
+        'disabled': records.filter(is_active=True, login_disabled=True).count(),
         'exited': records.filter(is_active=False).count(),
         'as_of': day.isoformat(),
     }

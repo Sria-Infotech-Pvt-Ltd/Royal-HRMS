@@ -17,3 +17,17 @@ export function changedDraftFields(payload: Record<string, unknown>, known: Reco
   }
   return changed;
 }
+
+const NUMBER_FIELDS = ["pan_number", "aadhaar_number", "passport_number", "uan_number", "account_number"] as const;
+
+/** What the draft is known to hold after a save. The server answers with hidden numbers ("••••234F"), so a number that was just sent is
+ *  remembered as sent: otherwise it would differ from the answer and be sent again with every autosave. */
+export function knownAfterSave(returned: Record<string, unknown>, sent: Record<string, unknown>): Record<string, unknown> {
+  const numbers = NUMBER_FIELDS.filter(field => field in sent).map(field => [field, sent[field]]);
+  return { ...returned, ...Object.fromEntries(numbers) };
+}
+
+/** The hidden forms of the numbers on file, to put in place of typed ones once their step is left. */
+export function hiddenNumbers(returned: Record<string, unknown>): Partial<Record<(typeof NUMBER_FIELDS)[number], string>> {
+  return Object.fromEntries(NUMBER_FIELDS.filter(field => typeof returned[field] === "string" && returned[field] !== "").map(field => [field, returned[field]]));
+}

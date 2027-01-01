@@ -79,7 +79,7 @@ def _is_pending(summary: AutoDailySummary, today) -> bool:
 
 def _still_applicable(employee, today) -> bool:
     row = EmployeeAutoEligibility.objects.filter(employee=employee, effective_to__isnull=True).first()
-    if not employee.is_active or row is None or not row.is_enabled:
+    if not employee.is_available or row is None or not row.is_enabled:
         return False
     if not geofence.is_configured(row.monitoring_branch):  # no active fence: nothing to verify against, so no escalation
         return False

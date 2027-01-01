@@ -1,4 +1,3 @@
-from core.access import can_manage_team
 import base64
 import csv
 import io
@@ -15,7 +14,7 @@ from django.utils import timezone
 from rest_framework import status
 from rest_framework.parsers import FormParser, JSONParser, MultiPartParser
 from rest_framework.permissions import IsAuthenticated
-from apps.accounts.services_approval_chain import describe_chain
+from apps.accounts.services_approval_chain import describe_chain, first_stage_skipped_note, skips_first_stage
 from apps.accounts.services_approver_assignment import LEAVE as LEAVE_WORKFLOW
 from core.permissions import HasCompletedOnboardingStatus
 from rest_framework.views import APIView
@@ -221,17 +220,12 @@ class LeaveRequestListCreateView(APIView):
                 return error(' '.join(chain['blocking']), data={'approval_chain': chain})
             l1, l2 = _resolve_approval_chain(request.user)
 
-            # Managers skip L1 — their leave routes directly to HR (L2).
-            # Also escalate to L2 when the employee has no reporting manager set,
-            # so the request is never orphaned with no one to act on it.
-            # When the manager stage is skipped it is recorded explicitly (shown on the request), never left as a blank
-            # "Pending - Not yet assigned" that nobody can act on.
-            skipped_note = ''
-            if can_manage_team(request.user):
-                skipped_note = 'Manager stage skipped - managers\' leave goes straight to HR.'
-            elif l1 is None:
-                skipped_note = 'Manager stage skipped - no manager assigned.'
-            if can_manage_team(request.user) or l1 is None:
+            # Managers skip a first stage that belongs to a reporting manager, and a first stage with nobody to act on it is
+            # skipped too, so the request is never orphaned. A skipped stage is recorded explicitly (shown on the request),
+            # never left as a blank "Pending - Not yet assigned" that nobody can act on.
+            is_first_stage_skipped = skips_first_stage(request.user, LEAVE_WORKFLOW) or l1 is None
+            skipped_note = first_stage_skipped_note(request.user, LEAVE_WORKFLOW) if is_first_stage_skipped else ''
+            if is_first_stage_skipped:
                 initial_status = REQ_L2_PENDING
                 l1_approver    = None
                 l2_approver    = l2
@@ -427,7 +421,7 @@ class LeaveApprovalView(APIView):
                 if not _can_approve_at_stage(request.user, leave_request, 'l1'):
                     return error(
                         'You are not authorised to act on this request at the L1 stage. '
-                        'Only the designated reporting manager may approve or reject it.',
+                        'Only the approver named for this stage may approve or reject it.',
                         http_status=status.HTTP_403_FORBIDDEN,
                     )
                 leave_request.l1_approver    = request.user
@@ -457,7 +451,7 @@ class LeaveApprovalView(APIView):
                 if not _can_approve_at_stage(request.user, leave_request, 'l2'):
                     return error(
                         'You are not authorised to act on this request at the L2 stage. '
-                        'Only the designated HR approver may approve or reject it.',
+                        'Only the approver named for this stage may approve or reject it.',
                         http_status=status.HTTP_403_FORBIDDEN,
                     )
                 leave_request.l2_approver    = request.user

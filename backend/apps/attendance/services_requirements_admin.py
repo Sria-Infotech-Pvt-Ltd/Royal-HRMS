@@ -56,8 +56,10 @@ def scope_q(actor) -> Q:
 
 
 def scoped_employees(actor):
-    """Active people the actor may see."""
-    return get_user_model().objects.filter(is_active=True).filter(scope_q(actor)).distinct()
+    """Active people the actor may see, without those who are excluded from Time Management: nothing is required of them."""
+    from apps.accounts.services_time_exclusion import time_tracked_q
+
+    return get_user_model().objects.filter(time_tracked_q(), is_active=True, login_disabled=False).filter(scope_q(actor)).distinct()
 
 
 def _custom_fields(key: str) -> dict:

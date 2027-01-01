@@ -1,13 +1,13 @@
 """
-Who may be an employee's reporting manager, L1 approver or L2 HR approver, and how those assignments are saved.
+Who may be an employee's dotted-line manager or HR approver, and how those choices are saved.
 
-One set of rules for every place that picks an approver (the hire wizard, the employee profile, the options list and the
-approval-matrix API), so a dropdown only offers people a save will accept.
+The reporting manager and the L1 / L2 approvers are never chosen here: they follow the organisation chart
+(services_manager_line). What HR chooses for one employee:
+  - dotted-line manager : User.dotted_line_manager, who runs the daily work and approves daily requests first;
+  - HR approver         : User.hr, the HR partner that the approval rules' "hr" kind resolves to.
 
-What is stored where (no new models):
-  - reporting manager : User.reporting_manager (manual assignment; blank means "follow the org chart");
-  - L1 approver       : EmployeeApprovalOverride.l1_override for the leave workflow (blank means "follow the approval rule");
-  - L2 HR approver    : User.hr, the HR partner that the approval rules' "hr" kind resolves to.
+One set of rules for every place that picks one of them (the hire wizard, the employee profile, the bulk action, the import),
+so a dropdown only offers people a save will accept.
 """
 from __future__ import annotations
 
@@ -15,19 +15,27 @@ from django.core.exceptions import ValidationError
 from django.db import transaction
 from django.db.models import Q
 
-from apps.accounts.models import ApprovalWorkflowRule, AuditLog, EmployeeApprovalOverride, User
-from core.access import can_manage_team, employees_in_scope, is_full_access, users_with_permission
+from apps.accounts.models import ApprovalWorkflowRule, AuditLog, User
+from core.access import employees_in_scope, is_full_access, users_with_permission
 from core.permissions import has_perm
 
-KIND_REPORTING_MANAGER = 'reporting_manager'
-KIND_L1 = 'l1'
-KIND_L2_HR = 'l2'
-KINDS = (KIND_REPORTING_MANAGER, KIND_L1, KIND_L2_HR)
+KIND_DOTTED_LINE = 'dotted_line'
+KIND_HR = 'l2'   # the name the screens have always used for the HR approver list
+KINDS = (KIND_DOTTED_LINE, KIND_HR)
 APPROVER_PERMISSION = 'leave.approve'   # the capability the leave approval screens require of whoever acts on a request
 LEAVE = ApprovalWorkflowRule.WORKFLOW_LEAVE
-LABELS = {KIND_REPORTING_MANAGER: 'reporting manager', KIND_L1: 'L1 approver', KIND_L2_HR: 'L2 HR approver'}
-FIELD_KINDS = {'reporting_manager_id': KIND_REPORTING_MANAGER, 'l1_approver_id': KIND_L1, 'hr_id': KIND_L2_HR}
-_MAX_CHAIN_DEPTH = 100
+LABELS = {KIND_DOTTED_LINE: 'dotted-line manager', KIND_HR: 'HR approver'}
+FIELD_KINDS = {'dotted_line_manager_id': KIND_DOTTED_LINE, 'hr_id': KIND_HR}
+REPORTING_MANAGER_FIELD = 'reporting_manager_id'
+REPORTING_MANAGER_IS_AUTOMATIC = (
+    'The reporting manager comes from the organisation chart and cannot be chosen here. '
+    'For somebody who runs the daily work, choose a dotted-line manager.'
+)
+APPROVERS_ARE_AUTOMATIC = 'The L1 and L2 approvers come from the organisation chart and cannot be chosen by hand.'
+AUTOMATIC_FIELDS = {
+    REPORTING_MANAGER_FIELD: REPORTING_MANAGER_IS_AUTOMATIC,
+    'l1_approver_id': APPROVERS_ARE_AUTOMATIC, 'l2_approver_id': APPROVERS_ARE_AUTOMATIC,
+}
 _OPTION_SCAN_LIMIT = 300
 # The capability whoever acts on a request of each workflow must hold. Attendance corrections are decided on the leave
 # approval screens, so they use the leave capability.
@@ -59,51 +67,39 @@ def user_ref(user: User | None, *, detail: bool = True) -> dict | None:
     return ref
 
 
-def _reports_up_to(candidate: User, employee: User) -> bool:
-    cursor, depth = candidate.reporting_manager, 0
-    while cursor is not None and depth < _MAX_CHAIN_DEPTH:
-        if cursor.pk == employee.pk:
-            return True
-        cursor, depth = cursor.reporting_manager, depth + 1
-    return False
-
-
-def approver_refusal(candidate: User, employee: User | None, kind: str, *, will_manage_team: bool | None = None) -> str | None:
-    """Why `candidate` cannot be `employee`'s `kind`, or None. `employee` is None for a hire that does not exist yet.
-    `will_manage_team` answers for the position the employee is about to take instead of the one held today."""
+def approver_refusal(candidate: User, employee: User | None, kind: str) -> str | None:
+    """Why `candidate` cannot be `employee`'s `kind`, or None. `employee` is None for a hire that does not exist yet."""
     label, name = LABELS[kind], _name(candidate)
-    if not candidate.is_active:
+    if not candidate.is_available:
         return f'{name} is inactive and cannot be the {label}.'
     if not candidate.employee_id:
         return f'{name} has no employee record and cannot be the {label}.'
     if employee is not None and candidate.pk == employee.pk:
         return f'An employee cannot be their own {label}.'
-    if kind != KIND_REPORTING_MANAGER and not has_perm(candidate, APPROVER_PERMISSION):
+    if not has_perm(candidate, APPROVER_PERMISSION):
         return f'{name} cannot approve leave requests (missing {APPROVER_PERMISSION}), so cannot be the {label}.'
-    if kind == KIND_REPORTING_MANAGER and employee is not None:
-        if can_manage_team(employee) if will_manage_team is None else will_manage_team:
-            return 'Managers do not have a reporting manager.'
-        if _reports_up_to(candidate, employee):
-            return f'{name} already reports up to {_name(employee)}; this would create a reporting cycle.'
     return None
 
 
 def approver_options(actor: User, kind: str, employee: User | None, search: str = '') -> list[dict]:
     """People `actor` may pick as `kind` for `employee`, each already checked against approver_refusal()."""
-    pool = User.objects.filter(is_active=True).exclude(employee_id='')
+    may_approve = users_with_permission(APPROVER_PERMISSION) | Q(is_superuser=True)
+    pool = User.objects.filter(may_approve, is_active=True, login_disabled=False).exclude(employee_id='')
     if employee is not None:
         pool = pool.exclude(pk=employee.pk)
-    if kind != KIND_REPORTING_MANAGER:
-        pool = pool.filter(users_with_permission(APPROVER_PERMISSION) | Q(is_superuser=True))
     if not is_full_access(actor):
-        pool = pool.filter(employees_in_scope(actor))
+        pool = pool.filter(employees_in_scope(actor)).distinct()
     if search.strip():
         pool = pool.filter(Q(full_name__icontains=search.strip()) | Q(employee_id__icontains=search.strip()))
-    people = [u for u in pool.select_related('reporting_manager').order_by('full_name')[:_OPTION_SCAN_LIMIT]
-              if approver_refusal(u, employee, kind) is None]
+    people = [person for person in pool.order_by('full_name')[:_OPTION_SCAN_LIMIT] if approver_refusal(person, employee, kind) is None]
     from apps.accounts.services_placement import org_unit_names_for
-    units = org_unit_names_for([u.pk for u in people])
-    return [{**user_ref(u), 'department': units.get(u.pk) or u.department} for u in people]
+    units = org_unit_names_for([person.pk for person in people])
+    return [{**user_ref(person), 'department': units.get(person.pk) or person.department} for person in people]
+
+
+def _current(employee: User, field: str) -> User | None:
+    from apps.accounts.services_manager_line import dotted_line_manager
+    return employee.hr if field == 'hr_id' else dotted_line_manager(employee)
 
 
 def _resolve(field: str, raw, employee: User | None) -> User | None:
@@ -115,67 +111,66 @@ def _resolve(field: str, raw, employee: User | None) -> User | None:
         user = None
     if user is None:
         raise AssignmentError(field, 'Selected person was not found.')
+    if employee is not None and user == _current(employee, field):
+        return user   # unchanged: a form that sends the whole record back is not a new choice
     refusal = approver_refusal(user, employee, FIELD_KINDS[field])
     if refusal:
         raise AssignmentError(field, refusal)
     return user
 
 
+def refuse_automatic_fields(employee: User | None, data: dict) -> None:
+    """Raises AssignmentError when `data` names a reporting manager, an L1 or an L2 by hand. A form that sends back the manager the
+    employee has today, or an empty value, is not such an attempt."""
+    for field, message in AUTOMATIC_FIELDS.items():
+        sent = str(data.get(field) or '').strip()
+        if not sent:
+            continue
+        if field == REPORTING_MANAGER_FIELD and employee is not None:
+            from apps.accounts.services_reporting_line import resolve_manager
+            current = resolve_manager(employee)
+            if sent in {str(employee.reporting_manager_id or ''), str(current.pk) if current else ''}:
+                continue
+        raise AssignmentError(field, message)
+
+
 def validate_assignments(employee: User | None, data: dict) -> dict:
     """{field: User | None} for the keys present in `data`; raises AssignmentError on the first choice that cannot be saved."""
+    refuse_automatic_fields(employee, data)
     return {field: _resolve(field, data[field], employee) for field in FIELD_KINDS if field in data}
-
-
-def set_leave_l1_override(actor: User, employee: User, user: User | None) -> None:
-    row, _ = EmployeeApprovalOverride.objects.get_or_create(employee=employee, workflow_type=LEAVE)
-    row.l1_override, row.updated_by = user, actor
-    row.save(update_fields=['l1_override', 'updated_by', 'updated_at'])
-    if row.l1_override_id is None and row.l2_override_id is None:
-        row.delete()   # nothing left to override: the approval rule applies again
-
-
-def current_l1_override(employee: User) -> User | None:
-    row = EmployeeApprovalOverride.objects.filter(employee=employee, workflow_type=LEAVE).select_related('l1_override').first()
-    return row.l1_override if row else None
 
 
 def assign_approvers(actor: User, employee: User, data: dict, *, ip_address: str | None = None) -> dict:
     """Validate then save the assignments present in `data`; returns {field: {'from': name, 'to': name}} for what changed."""
+    from apps.accounts.services_manager_line import set_dotted_line_manager
+
     resolved = validate_assignments(employee, data)
-    before = {
-        'reporting_manager_id': employee.reporting_manager,
-        'hr_id': employee.hr,
-        'l1_approver_id': current_l1_override(employee) if 'l1_approver_id' in resolved else None,
+    before = {field: _current(employee, field) for field in resolved}
+    changes = {
+        field: {'from': _name(before[field]) if before[field] else None, 'to': _name(person) if person else None}
+        for field, person in resolved.items() if before[field] != person
     }
-    changes: dict = {}
+    if not changes:
+        return {}
     with transaction.atomic():
-        update_fields = []
-        if 'reporting_manager_id' in resolved:
-            employee.reporting_manager, employee.reporting_manager_from_org_chart = resolved['reporting_manager_id'], False
-            update_fields += ['reporting_manager', 'reporting_manager_from_org_chart']
-        if 'hr_id' in resolved:
+        columns = []
+        if 'dotted_line_manager_id' in changes:
+            columns += set_dotted_line_manager(employee, resolved['dotted_line_manager_id'])
+        if 'hr_id' in changes:
             employee.hr = resolved['hr_id']
-            update_fields.append('hr')
-        if update_fields:
-            employee.save(update_fields=[*update_fields, 'updated_at'])
-        if 'l1_approver_id' in resolved:
-            set_leave_l1_override(actor, employee, resolved['l1_approver_id'])
-        for field, new_user in resolved.items():
-            old_user = before[field]
-            if (old_user.pk if old_user else None) != (new_user.pk if new_user else None):
-                changes[field] = {'from': _name(old_user) if old_user else None, 'to': _name(new_user) if new_user else None}
-        if changes:
-            AuditLog.objects.create(
-                user=actor, action='approver_assignment_changed', module='accounts', object_id=str(employee.pk),
-                changes={'employee': employee.employee_id, **changes}, branch=employee.branch or '', ip_address=ip_address,
-            )
+            columns.append('hr')
+        employee.save(update_fields=[*columns, 'updated_at'])
+        AuditLog.objects.create(
+            user=actor, action='approver_assignment_changed', module='accounts', object_id=str(employee.pk),
+            changes={'employee': employee.employee_id, **changes}, branch=employee.branch or '', ip_address=ip_address,
+        )
     return changes
 
 
 def rule_person_refusal(candidate: User, workflow_type: str) -> str | None:
     """Why `candidate` cannot be the named approver of a global `workflow_type` rule, or None."""
     name = _name(candidate)
-    if not candidate.is_active:
+    if not candidate.is_available:
         return f'{name} is inactive and cannot be an approver.'
     if not candidate.employee_id:
         return f'{name} has no employee record and cannot be an approver.'
@@ -190,7 +185,7 @@ def rule_person_options(workflow_type: str) -> list[dict]:
     capability (and superusers). Each was checked against rule_person_refusal(), the same check a save applies."""
     codename = WORKFLOW_APPROVE_PERMISSION.get(workflow_type, APPROVER_PERMISSION)
     pool = (
-        User.objects.filter(is_active=True).exclude(employee_id='')
+        User.objects.filter(is_active=True, login_disabled=False).exclude(employee_id='')
         .filter(users_with_permission(codename) | Q(is_superuser=True))
         .order_by('full_name')[:_OPTION_SCAN_LIMIT]
     )

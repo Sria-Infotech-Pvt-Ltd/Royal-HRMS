@@ -9,6 +9,7 @@ them back. Discarding releases each draft's reserved employee number when that i
 """
 from django.core.management.base import BaseCommand, CommandError
 
+from core.names import clean_full_name
 from apps.accounts.models import HireAction
 from apps.accounts.services_hire_drafts import discard_draft, draft_expiry_days, existing_employee_match, find_stale_drafts
 
@@ -27,7 +28,7 @@ class Command(BaseCommand):
 
     def _describe(self, draft: HireAction, reason: str) -> str:
         data = draft.draft_data or {}
-        name = f'{data.get("first_name", "")} {data.get("last_name", "")}'.strip() or '(no name yet)'
+        name = clean_full_name(data.get("first_name"), data.get("last_name"), data.get("middle_name")) or '(no name yet)'
         reserved = draft.reserved_employee_id or 'no number reserved'
         return f'{draft.id}  {name}  | {draft.position.title}  | {reserved}  | last touched {draft.updated_at:%Y-%m-%d}  | {reason}'
 

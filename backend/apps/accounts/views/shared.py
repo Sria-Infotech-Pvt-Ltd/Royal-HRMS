@@ -1,7 +1,7 @@
 
 from __future__ import annotations
 
-from core.access import can_manage_branch, can_manage_team, employee_in_scope, users_with_permission
+from core.access import can_manage_branch, can_manage_team, employee_in_scope, is_direct_report
 import csv
 import io
 import logging
@@ -52,8 +52,11 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 from core.file_validation import validate_file_content as _validate_file_content
 from core.pagination import paginate, paginated_data
+from core.masking import mask_aadhaar, mask_last_four
+from core.names import split_stored_name
 from core.permissions import HasSettingsPermission, has_perm as _has_perm
 from core.responses import error, first_error, get_client_ip, success
+from apps.accounts.services_employee_id_history import employee_for_old_id
 from apps.accounts.services_onboarding import is_onboarding
 from core.template_context import (
     candidate_context as _candidate_template_context,
@@ -130,37 +133,26 @@ def _auto_assign_managers(employee: 'User') -> list:
     """
     Auto-assign hr and reporting_manager on the employee object (in memory only).
 
-    HR (all roles): set from Branch.hr if available, otherwise first active hr
-    user in the same branch.
+    HR (all roles): the branch's HR approver (services_hr_partner), never a guess between several people.
     reporting_manager (everyone, heads included): the immediate head from the org chart, in any branch (see
     services_org_chart_managers), only when none is set yet.
 
     Returns a list of field names that were modified — caller must include them in save().
     """
-    from apps.branch.models import Branch
+    from apps.accounts.services_hr_partner import branch_hr_partner
 
     emp_branch = (employee.branch or '').strip()
 
     changed = []
 
-    # HR assignment: try Branch.hr first, then first active hr user in same branch.
     if employee.hr_id is None and emp_branch:
-        branch_obj = Branch.objects.select_related('hr').filter(
-            branch_name__iexact=emp_branch
-        ).first()
-        hr_user = branch_obj.hr if branch_obj else None
-        if not hr_user:
-            hr_user = User.objects.filter(
-                users_with_permission('employees.edit'),
-                branch__iexact=emp_branch, is_active=True,
-            ).first()
-        if hr_user and hr_user.pk != employee.pk:
+        hr_user = branch_hr_partner(emp_branch, employee=employee)
+        if hr_user is not None:
             employee.hr = hr_user
             changed.append('hr')
 
     # Reporting manager = the immediate head from the org chart, for everyone (a head reports to the head above), in any branch.
-    # Skipped only when one is already set: a manager chosen by hand stays, and an org-chart one is kept current by
-    # services_org_chart_managers whenever the org chart changes.
+    # Skipped only when one is already set: services_org_chart_managers keeps it current whenever the org chart changes.
     if employee.reporting_manager_id is not None:
         return changed
 
@@ -241,18 +233,7 @@ def _covering_placements(prefetched):
     return [p for p in prefetched if p.effective_from <= today and (p.effective_to is None or p.effective_to >= today)]
 
 
-def _holds_manager_seat(user: User, covering) -> bool:
-    """can_manage_team(user), answered from the directory's prefetched placements when it has them."""
-    if covering is None:
-        return can_manage_team(user)
-    # Same rule as core.access.current_seat: a placement in force today, on an active position.
-    return bool(covering and covering[0].position.is_active and covering[0].position.can_manage_team)
-
-
 def _employee_dict(user: User, page_cache: dict | None = None) -> dict:
-    parts = user.full_name.strip().split(' ', 1)
-    first = parts[0]
-    last  = parts[1] if len(parts) > 1 else ''
     if not user.is_active:
         emp_status = 'inactive'
     # Two independent activation signals exist (activation_pending vs.
@@ -274,6 +255,7 @@ def _employee_dict(user: User, page_cache: dict | None = None) -> dict:
         p = user.profile
     except Exception:
         p = None
+    first, middle, last = split_stored_name(user.full_name, p.middle_name if p else '')
 
     profile_data = {
         # Personal
@@ -320,10 +302,7 @@ def _employee_dict(user: User, page_cache: dict | None = None) -> dict:
         # masked previews only; real values come back exclusively from
         # EmployeeRevealSensitiveView, gated by employees.view_sensitive,
         # and every reveal is written to the audit log.
-        'account_number_masked': (
-            f'••••{p.account_number[-4:]}'
-            if (p and p.account_number and len(p.account_number) >= 4) else ''
-        ),
+        'account_number_masked': mask_last_four(p.account_number) if p else '',
         'ifsc_code_masked': (
             '•' * len(p.ifsc_code) if (p and p.ifsc_code) else ''
         ),
@@ -341,26 +320,18 @@ def _employee_dict(user: User, page_cache: dict | None = None) -> dict:
         # this masked preview is always safe to include regardless of
         # viewer permission; the real value only ever comes back from
         # EmployeeRevealSensitiveView, gated by employees.view_sensitive.
-        'pan_masked': (
-            f'{p.pan_number[:3]}••••{p.pan_number[-1]}'
-            if (p and p.pan_number and len(p.pan_number) >= 6) else ''
-        ),
+        'pan_masked': mask_last_four(p.pan_number) if p else '',
         # Aadhaar/PF number/passport are the same PII tier as PAN — masked
         # previews only here; real values come back exclusively from
         # EmployeeRevealSensitiveView, gated by employees.view_sensitive.
-        'aadhaar_masked': (
-            f'XXXX XXXX {p.aadhaar_number[-4:]}'
-            if (p and p.aadhaar_number and len(p.aadhaar_number) >= 4) else ''
-        ),
+        'aadhaar_masked': mask_aadhaar(p.aadhaar_number) if p else '',
+        'passport_masked': mask_last_four(p.passport_number) if p else '',
         # UAN: last four only; the full value comes back only from the audited reveal action.
         'uan_masked': (
             f'••••••••{p.uan_number[-4:]}'
             if (p and p.uan_number and len(p.uan_number) >= 4) else ''
         ),
-        'pf_masked': (
-            f'••••{p.pf_number[-4:]}'
-            if (p and p.pf_number and len(p.pf_number) >= 4) else ''
-        ),
+        'pf_masked': mask_last_four(p.pf_number) if p else '',
         # Statutory declarations — not PII-tier, safe to show plainly.
         'pf_covered':  p.pf_covered  if p else True,
         'esi_covered': p.esi_covered if p else False,
@@ -390,11 +361,13 @@ def _employee_dict(user: User, page_cache: dict | None = None) -> dict:
         custom_file_fields = [_custom_field_file_dict(v) for v in user.custom_field_files.all()]
     except Exception:
         custom_file_fields = []
-    from apps.accounts.services_reporting_line import SOURCE_ORG_CHART, resolve_manager_with_source
+    from apps.accounts.services_manager_line import dotted_line_manager
+    from apps.accounts.services_reporting_line import resolve_manager_with_source
     prefetched_placements = getattr(user, 'directory_placements', None)
     covering = _covering_placements(prefetched_placements)
     manager_resolution = resolve_manager_with_source(user, placements=covering, page_cache=page_cache)
-    mgr = manager_resolution.user
+    mgr = manager_resolution.reporting_manager  # from the organisation chart; None while no head is placed above
+    dotted_line = dotted_line_manager(user)
     _hr = getattr(user, 'hr', None)
     approver = getattr(user, 'reporting_approver', None)
 
@@ -448,6 +421,7 @@ def _employee_dict(user: User, page_cache: dict | None = None) -> dict:
         'employee_id':    user.employee_id,
         'legacy_employee_code': user.legacy_employee_code,
         'first_name':     first,
+        'middle_name':    middle,
         'last_name':      last,
         'full_name':      user.full_name,
         'email':          user.email,
@@ -471,10 +445,10 @@ def _employee_dict(user: User, page_cache: dict | None = None) -> dict:
         'probation_period_months': user.probation_period_months,
         'notice_period_days':      user.notice_period_days,
         'dotted_line_manager': {
-            'id':   user.dotted_line_manager.employee_id if user.dotted_line_manager else None,
-            'uuid': str(user.dotted_line_manager.id)     if user.dotted_line_manager else None,
-            'name': user.dotted_line_manager.full_name   if user.dotted_line_manager else None,
-        } if user.dotted_line_manager_id else None,
+            'id':   dotted_line.employee_id,
+            'uuid': str(dotted_line.id),
+            'name': dotted_line.full_name,
+        } if dotted_line else None,
         'core_skills':    p.core_skills    if p else '',
         'certifications': p.certifications if p else '',
         'employee_type':  user.employee_type,
@@ -514,16 +488,13 @@ def _employee_dict(user: User, page_cache: dict | None = None) -> dict:
     # `is_active`, `employment_status` (probation/confirmed) and `onboarding_status` above are unchanged.
     result.update(lifecycle_summary(user))
 
-    # Managers ARE the reporting manager for others — they have no reporting manager themselves.
-    if not _holds_manager_seat(user, covering):
-        result['reporting_manager'] = {
-            'id':   mgr.employee_id if mgr else None,
-            'uuid': str(mgr.id)     if mgr else None,
-            'name': mgr.full_name   if mgr else None,
-            # True only when resolved from an actual placed chief in this
-            # employee's Org Unit chain — see User.reporting_manager_from_org_chart.
-            'from_org_chart': bool(mgr) and (user.reporting_manager_from_org_chart or manager_resolution.source == SOURCE_ORG_CHART),
-        }
+    # Everybody, heads included, reports to the nearest head placed above them in the organisation chart.
+    result['reporting_manager'] = {
+        'id':   mgr.employee_id if mgr else None,
+        'uuid': str(mgr.id)     if mgr else None,
+        'name': mgr.full_name   if mgr else None,
+        'from_org_chart': bool(mgr),
+    }
 
     return result
 
@@ -579,7 +550,9 @@ def _get_employee(identifier: str):
     try:
         return qs.get(legacy_employee_code=identifier)
     except User.DoesNotExist:
-        return None
+        pass
+    earlier = employee_for_old_id(identifier)   # the ID they held until they were confirmed
+    return qs.get(pk=earlier.pk) if earlier else None
 
 
 def _employee_out_of_branch_scope(requesting_user, employee) -> bool:
@@ -606,7 +579,7 @@ def _employee_out_of_branch_scope(requesting_user, employee) -> bool:
     if _has_perm(requesting_user, 'settings.edit'):
         return False
     if can_manage_team(requesting_user):
-        return employee.reporting_manager_id != requesting_user.id
+        return not is_direct_report(requesting_user, employee)
     if requesting_user.branch:
         employee_branch = employee.branch
         if not employee_branch:
@@ -956,6 +929,12 @@ def _submit_onboarding(target_user):
             f'{", ".join(missing_docs)}.'
         )
 
+    # Nominee shares, checked on the stored records: every scheme that has nominees must add up to exactly 100%.
+    from apps.accounts.services_family_nomination import saved_shares_problem
+    shares = saved_shares_problem(target_user)
+    if shares:
+        return error(shares)
+
     # Face ID registration — only required when the admin's org-wide
     # "Face ID Verification" toggle (Attendance Settings) is mandatory AND employees may register it themselves.
     # When HR registers Face ID in person (registration mode "hr_in_person") the new hire cannot do it, so it must not
@@ -1060,7 +1039,7 @@ def _save_profile_step(request, step: int, target_user=None):
                 )
             profile.pan_number = pan_value
             profile.save(update_fields=['pan_number', 'updated_at'])
-            return success('PAN number saved.', data={'pan_number': pan_value})
+            return success('PAN number saved.', data={'pan_masked': mask_last_four(pan_value)})
 
         try:
             missing_docs = _missing_required_docs(target_user)
@@ -1280,7 +1259,7 @@ def _can_manage_employee_documents(user, employee) -> bool:
         branch = (getattr(user, 'branch', '') or '').strip()
         return not branch or (getattr(employee, 'branch', '') or '').strip() == branch
     if can_manage_team(user):
-        return employee.reporting_manager_id == user.id
+        return is_direct_report(user, employee)
     if employee.hr_id:
         return employee.hr_id == user.id
     branch = (getattr(user, 'branch', '') or '').strip()
@@ -1337,14 +1316,8 @@ def _ensure_default_rules():
     missing  = [wf for wf in _WORKFLOW_ORDER if wf not in existing]
     if not missing:
         return
-    ApprovalWorkflowRule.objects.bulk_create([
-        ApprovalWorkflowRule(
-            workflow_type=wf,
-            l1_approver_kind=ApprovalWorkflowRule.APPROVER_REPORTING_MANAGER,
-            l2_approver_kind=ApprovalWorkflowRule.APPROVER_HR,
-        )
-        for wf in missing
-    ])
+    from apps.accounts.services_approval import new_default_rule
+    ApprovalWorkflowRule.objects.bulk_create([new_default_rule(workflow_type) for workflow_type in missing])
 
 
 def _serialize_rule(rule: ApprovalWorkflowRule, *, with_options: bool = False) -> dict:
@@ -1367,56 +1340,20 @@ def _serialize_rule(rule: ApprovalWorkflowRule, *, with_options: bool = False) -
     return data
 
 
-def _resolve_rule_approver(kind, employee):
-    """Resolve an approver kind to the actual User approver for a given employee.
-
-    'reporting_manager' resolves via employee.reporting_manager, 'hr' via employee.hr.
-    Validates the assigned person still holds the expected capability.
-    """
-    if kind == 'reporting_manager':
-        from apps.accounts.services_reporting_line import resolve_manager
-        rm = resolve_manager(employee)
-        if rm and can_manage_team(rm):
-            return rm
-        return None
-    if kind == 'hr':
-        hr_user = getattr(employee, 'hr', None)
-        if hr_user and _has_perm(hr_user, 'leave.approve'):
-            return hr_user
-    return None
-
-
 def _rule_label(rule, level: str) -> str:
     from apps.accounts.services_approval import rule_stage_label
     return rule_stage_label(rule, level)
 
 
-def _matrix_rule_approver(rule, level: str, employee):
-    """_resolve_rule_approver for a relationship kind; the named person for a 'person' rule (same check as the request chain)."""
-    kind = rule.l1_approver_kind if level == 'l1' else rule.l2_approver_kind
-    if kind == ApprovalWorkflowRule.APPROVER_PERSON:
-        from apps.accounts.services_approval import resolve_rule_approver
-        return resolve_rule_approver(rule, level, employee)
-    return _resolve_rule_approver(kind, employee)
-
-
-def _build_matrix_row(rule: ApprovalWorkflowRule, override, employee=None) -> dict:
-    # Per-employee override takes priority; otherwise resolve from employee's FK fields
-    if override and override.l1_override:
-        l1_id, l1_name, l1_is_override = str(override.l1_override.id), override.l1_override.full_name, True
-    else:
-        l1_user = _matrix_rule_approver(rule, 'l1', employee) if employee else None
-        l1_id   = str(l1_user.id) if l1_user else None
-        l1_name = l1_user.full_name if l1_user else None
-        l1_is_override = False
-
-    if override and override.l2_override:
-        l2_id, l2_name, l2_is_override = str(override.l2_override.id), override.l2_override.full_name, True
-    else:
-        l2_user = _matrix_rule_approver(rule, 'l2', employee) if employee else None
-        l2_id   = str(l2_user.id) if l2_user else None
-        l2_name = l2_user.full_name if l2_user else None
-        l2_is_override = False
+def _build_matrix_row(rule: ApprovalWorkflowRule, override, employee) -> dict:
+    """One workflow of an employee's approval matrix: the same people a request is routed to (resolve_approval_chain)."""
+    from apps.accounts.services_approval import follows_org_chart, resolve_approval_chain
+    l1_user, l2_user = resolve_approval_chain(employee, rule.workflow_type)
+    l1_id, l1_name = (str(l1_user.id), l1_user.full_name) if l1_user else (None, None)
+    l2_id, l2_name = (str(l2_user.id), l2_user.full_name) if l2_user else (None, None)
+    is_overridable = override is not None and not follows_org_chart(rule)
+    l1_is_override = is_overridable and l1_user is not None and override.l1_override_id == l1_user.id
+    l2_is_override = is_overridable and l2_user is not None and override.l2_override_id == l2_user.id
 
     return {
         'workflow_type':     rule.workflow_type,
@@ -1581,7 +1518,6 @@ __all__ = [
     '_self_can_write_custom_file',
     '_ensure_default_rules',
     '_serialize_rule',
-    '_resolve_rule_approver',
     '_build_matrix_row',
     '_normalize_employee_import_headers',
     '_emp_xlsx_cell_to_str',

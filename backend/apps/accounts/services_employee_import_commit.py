@@ -12,7 +12,8 @@ No audit entry or log line carries personal data, only the batch id, the file ha
 """
 from __future__ import annotations
 
-import logging
+import logging
+
 from core.names import clean_full_name
 from dataclasses import dataclass, field
 
@@ -90,9 +91,8 @@ def _create_one(importer: User, result: RowResult, ip_address: str | None) -> Us
     user.refresh_from_db()
     changed: list[str] = []
     if result.manager is not None:
-        user.reporting_manager = result.manager
-        user.reporting_manager_from_org_chart = False
-        changed += ['reporting_manager', 'reporting_manager_from_org_chart']
+        user.dotted_line_manager = result.manager
+        changed.append('dotted_line_manager')
     changed += _auto_assign_managers(user)
     # Same rule as creating one employee: the HR user doing the import becomes that employee's HR when none was resolved.
     if has_perm(importer, 'employees.edit') and user.hr_id is None and user.pk != importer.pk:

@@ -30,7 +30,7 @@ CARD_FILTERS = {
     'published': Q(published_at__isnull=False),
     'acknowledged': Q(status__in=DONE),
     'disagreements': Q(disagreement_raised_at__isnull=False),
-    'without_reviewer': Q(manager__isnull=True, employee__reporting_manager__isnull=True,
+    'without_reviewer': Q(manager__isnull=True, employee__reporting_manager__isnull=True, employee__dotted_line_manager__isnull=True,
                           status__in=SELF_STAGES + (REVIEW_SELF_REVIEW,)),
 }
 

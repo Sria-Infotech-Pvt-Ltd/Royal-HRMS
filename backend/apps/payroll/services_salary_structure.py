@@ -238,7 +238,7 @@ def create_component_code(structure, name):
 def affected_employee_count(structure):
     User = get_user_model()
     explicitly_assigned = EmployeeSalaryConfig.objects.filter(
-        employee__is_active=True,
+        employee__is_active=True, employee__login_disabled=False,
         salary_structure=structure,
         is_active=True,
     )
@@ -249,7 +249,7 @@ def affected_employee_count(structure):
     fallback = EmployeeSalaryConfig.objects.filter(
         is_active=True,
         salary_structure__isnull=True,
-        employee__is_active=True,
+        employee__is_active=True, employee__login_disabled=False,
         employee__branch__in=branch_names,
     )
     if structure.is_default:
@@ -259,7 +259,7 @@ def affected_employee_count(structure):
         fallback = fallback | EmployeeSalaryConfig.objects.filter(
             is_active=True,
             salary_structure__isnull=True,
-            employee__is_active=True,
+            employee__is_active=True, employee__login_disabled=False,
         ).exclude(employee__branch__in=branches_with_override)
     assigned_ids = explicitly_assigned.values_list('employee_id', flat=True)
     fallback_ids = fallback.values_list('employee_id', flat=True)

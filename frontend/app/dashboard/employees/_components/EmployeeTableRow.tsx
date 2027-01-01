@@ -5,6 +5,7 @@ import { createPortal } from "react-dom";
 import { useRouter } from "next/navigation";
 import { useT } from "@/hooks/useI18n";
 import { fullName, initials, personAvatarTint, type Employee } from "../_data";
+import ViewablePhoto from "@/components/photo/ViewablePhoto";
 import Avatar from "./Avatar";
 import DirectoryCell from "./DirectoryCell";
 import EmployeeRowActionsMenu, { type RowAction } from "./EmployeeRowActionsMenu";
@@ -43,7 +44,7 @@ export default function EmployeeTableRow({
   const canRaiseAction = usePermission("employees.raise_action");
   const canConfirm = usePermission("employees.confirm");
   const [initialActionType, setInitialActionType] = useState<ActionType | undefined>();
-  // Disable / Enable Employee and Reset Password: sign-in only, for account administrators (not on their own row).
+  // Disable / Enable Employee and Reset Password: for account administrators (not on their own row).
   const accountMenu = useEmployeeAccountMenu({ uuid: e.uuid, loginDisabled: e.loginDisabled, isExited });
 
   const actions: RowAction[] = [
@@ -86,7 +87,9 @@ export default function EmployeeTableRow({
     <div className="tr grid-cols-emp" onClick={() => onOpen(e.id)}>
       <div className="who emp-who">
         <div style={isExited ? { filter: "grayscale(1)", opacity: 0.65 } : undefined}>
-          <Avatar text={initials(e.firstName, e.lastName)} size={32} color={tint.bg} textColor={tint.text} shape="square" className="av" photoUrl={e.photoUrl} />
+          <ViewablePhoto name={fullName(e)} photoUrl={e.photoUrl}>
+            <Avatar text={initials(e.firstName, e.lastName)} size={32} radius={16} color={tint.bg} textColor={tint.text} className="av" photoUrl={e.photoUrl} />
+          </ViewablePhoto>
         </div>
         <div className="min-w-0">
           <div className="n truncate">{fullName(e)}{e.hasEditDraft && <span className="ml-2 rounded px-1.5 py-0.5 text-[10px] font-semibold align-middle" style={{ background: "var(--amber-bg, #fef3c7)", color: "var(--amber-ink, #92400e)" }} title={t("You have unsaved draft changes for this employee")}>{t("Draft")}</span>}</div>

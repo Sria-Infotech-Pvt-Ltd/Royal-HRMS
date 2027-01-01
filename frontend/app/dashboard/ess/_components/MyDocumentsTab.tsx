@@ -14,6 +14,7 @@ import { useMyDocuments, type ApiDocumentSubmission, type DocumentStatus } from 
 import { formatDate } from "@/lib/formatDate";
 import ConfirmModal from "@/components/ConfirmModal";
 import DocumentSubmissionForm from "./DocumentSubmissionForm";
+import MyLettersCard from "./MyLettersCard";
 
 const STATUS_BADGE: Record<DocumentStatus, string> = {
   pending:  "badge-warn",
@@ -46,6 +47,7 @@ export default function MyDocumentsTab() {
         </p>
       </div>
 
+      <MyLettersCard />
       <DocumentSubmissionForm submitting={submitting} submitError={submitError} onSubmit={submit} />
 
       <MyDocumentsList

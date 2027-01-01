@@ -119,10 +119,10 @@ def leave_plan_of(user: User) -> str:
 
 
 def _managers(employees: QuerySet) -> dict:
-    """{manager: [employee pk]} as the table shows them. The rule (assigned manager, else the chief of the nearest org unit,
-    nobody for people in a manager seat) lives in Python, so it is asked per employee, with the seats loaded in one query."""
+    """{manager: [employee pk]} as the table shows them. The rule (the chief of the nearest org unit) lives in Python, so it is asked
+    per employee, with the seats loaded in one query."""
     from apps.accounts.services_reporting_line import resolve_manager_with_source
-    from apps.accounts.views.shared import _covering_placements, _holds_manager_seat
+    from apps.accounts.views.shared import _covering_placements
 
     today = timezone.localdate()
     seats = Placement.objects.filter(Q(effective_to__isnull=True) | Q(effective_to__gte=today)).order_by('pk').select_related('position')
@@ -131,11 +131,9 @@ def _managers(employees: QuerySet) -> dict:
         seats_of[seat.employee_id].append(seat)
     page_cache: dict = {}
     reports: dict = defaultdict(list)
-    for person in employees.order_by().prefetch_related(None).select_related(None).select_related('reporting_manager'):
+    for person in employees.order_by().prefetch_related(None).select_related(None).select_related('reporting_manager', 'dotted_line_manager'):
         covering = _covering_placements(seats_of.get(person.pk, []))
-        if _holds_manager_seat(person, covering):
-            continue
-        manager = resolve_manager_with_source(person, placements=covering, page_cache=page_cache).user
+        manager = resolve_manager_with_source(person, placements=covering, page_cache=page_cache).reporting_manager
         if manager is not None:
             reports[manager].append(person.pk)
     return reports
@@ -152,6 +150,18 @@ def reporting_manager(employees: QuerySet):
 
 def reporting_manager_id(employees: QuerySet):
     return _manager_value(employees, 'employee_id')
+
+
+def dotted_line_manager(_employees: QuerySet):
+    """Same rule as services_manager_line.dotted_line_manager: the one set, else a manager chosen by hand before the org chart decided."""
+    return Case(
+        When(dotted_line_manager__is_active=True, dotted_line_manager__login_disabled=False, then=F('dotted_line_manager__full_name')),
+        When(
+            reporting_manager_from_org_chart=False, reporting_manager__is_active=True, reporting_manager__login_disabled=False,
+            then=F('reporting_manager__full_name'),
+        ),
+        default=Value(''), output_field=CharField(),
+    )
 
 
 def current_salary(column: str, output_field, divide_by: int = 1):

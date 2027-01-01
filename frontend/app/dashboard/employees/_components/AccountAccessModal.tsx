@@ -1,8 +1,8 @@
 "use client";
 
-// Disable / Enable Employee Account (directory action menu and employee record). Sign-in only: the employee's records,
-// employment status and pay are not touched. A reason is required either way and goes to the audit log; the server
-// re-checks every permission and guard.
+// Disable / Enable Employee Account (directory action menu and employee record). While an account is disabled the employee cannot sign
+// in and is left out of payroll, attendance, leave credit, notices, approvals and Project Budgeting; every record stays. A reason is
+// required either way and goes to the audit log; the server re-checks every permission and guard.
 
 import { useState } from "react";
 import RefModal from "@/components/employees/RefModal";
@@ -69,9 +69,14 @@ export default function AccountAccessModal({ target, change, onClose, onChanged 
     >
       <p style={{ margin: "0 0 14px", fontSize: 13.5, lineHeight: 1.55, color: "var(--ink-2)" }}>
         {isDisable
-          ? t("Are you sure you want to disable this employee account? The employee will no longer be able to sign in or access HRMS features. Existing employee records and historical information will be preserved.")
-          : t("Enable this employee account? The employee will be able to sign in again. Their records are unchanged, and they will need to sign in afresh.")}
+          ? t("Are you sure you want to disable this employee account? The employee can no longer sign in, and is left out of payroll, attendance, leave, notices, approvals and Project Budgeting until the account is enabled again. All records are kept.")
+          : t("Enable this employee account? The employee can sign in again, and is included again in payroll, attendance, leave, notices, approvals and Project Budgeting.")}
       </p>
+      {isDisable && (
+        <p style={{ margin: "0 0 14px", fontSize: 12.5, lineHeight: 1.5, color: "var(--muted)" }}>
+          {t("If this month's payroll is already calculated, recalculate it. Someone who is leaving still gets their final salary.")}
+        </p>
+      )}
       <dl className="acct-facts">
         <div><dt>{t("Employee name")}</dt><dd>{target.name}</dd></div>
         <div><dt>{t("Employee ID")}</dt><dd>{target.code || "—"}</dd></div>

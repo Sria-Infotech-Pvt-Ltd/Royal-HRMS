@@ -16,6 +16,7 @@ from rest_framework.parsers import FormParser, JSONParser, MultiPartParser
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.views import APIView
 
+from apps.accounts.services_time_exclusion import time_tracked_q
 from core.pagination import paginate, paginated_data
 from core.permissions import has_perm as _has_perm
 from core.responses import error, first_error, get_client_ip, success
@@ -96,7 +97,7 @@ class CarryForwardPreviewView(APIView):
 
         from apps.accounts.models import User
         employees = list(
-            User.objects.filter(is_active=True, employee_id__isnull=False).exclude(employee_id='')
+            User.objects.filter(time_tracked_q(), is_active=True, login_disabled=False, employee_id__isnull=False).exclude(employee_id='')
         )
         policies = list(LeavePolicy.objects.filter(is_active=True, can_carry_forward=True))
 
@@ -140,7 +141,7 @@ class CarryForwardRunView(APIView):
 
         from apps.accounts.models import User
         employees = list(
-            User.objects.filter(is_active=True, employee_id__isnull=False).exclude(employee_id='')
+            User.objects.filter(time_tracked_q(), is_active=True, login_disabled=False, employee_id__isnull=False).exclude(employee_id='')
         )
         policies = list(
             LeavePolicy.objects.filter(

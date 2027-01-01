@@ -12,7 +12,6 @@ from core.names import clean_full_name, clean_person_name
 import re
 import secrets
 import string
-from collections import defaultdict
 
 from django.db import transaction
 from django.utils.html import escape
@@ -28,8 +27,15 @@ from apps.accounts.models import (
 )
 from apps.accounts.services_placement import assign_position
 from apps.accounts.services_access_guards import assignment_refusal
-from apps.accounts.services_approver_assignment import FIELD_KINDS, AssignmentError, set_leave_l1_override, validate_assignments
+from apps.accounts.services_approver_assignment import AssignmentError, validate_assignments
+from apps.accounts.services_document_reading import move_to_employee
+from apps.accounts.services_draft_secrets import open_draft
+from apps.accounts.services_contact_change import ContactChangeError
+from apps.accounts.services_employee_emails import WORK, clean_address, save_work_email
+from apps.accounts.services_employment_defaults import employment_terms, period_problems
+from apps.accounts.services_family_nomination import draft_shares_problem
 from apps.accounts.services_hire_duplicates import blocking_message, check_hire_duplicates
+from apps.accounts.services_statutory_rules import statutory_problems
 from apps.accounts.services_work_location import work_location_for_branch
 from apps.accounts.views_pincode import fill_state_and_district
 from apps.attendance.services_face_policy import hire_summary
@@ -39,6 +45,16 @@ logger = logging.getLogger(__name__)
 
 _PAN_RE = re.compile(r'^[A-Z]{5}[0-9]{4}[A-Z]$')
 _IFSC_RE = re.compile(r'^[A-Z]{4}0[A-Z0-9]{6}$')
+
+
+_STATUTORY_FORMATS = {
+    'aadhaar_number': 'a valid 12-digit Aadhaar number',
+    'account_number': 'a valid bank account number (9 to 18 digits)',
+    'uan_number': 'a valid 12-digit UAN (or leave it blank)',
+    'esi_number': 'a valid 10-digit ESI number (or leave it blank)',
+    'passport_number': 'a valid passport number (or leave it blank)',
+    'passport_expiry': 'a passport expiry date after the issue date',
+}
 
 
 def _missing_hire_requirements(action, draft):
@@ -76,8 +92,6 @@ def _missing_hire_requirements(action, draft):
     aadhaar = (draft.get('aadhaar_number') or '').strip()
     if not aadhaar:
         missing.append('Aadhaar')
-    elif len(aadhaar) != 12:
-        missing.append('a valid 12-digit Aadhaar number')
     if not (draft.get('account_holder_name') or '').strip():
         missing.append('Account holder name')
     if not (draft.get('account_number') or '').strip():
@@ -87,12 +101,9 @@ def _missing_hire_requirements(action, draft):
         missing.append('IFSC code')
     elif not _IFSC_RE.match(ifsc):
         missing.append('a valid IFSC code')
-    # UAN is optional (a first-time joiner has none yet — EPFO allots one),
-    # but if one was entered it must be exactly 12 digits, same rule as
-    # EmployeeBulkImportRowSerializer.validate_uan_number (serializers.py).
-    uan = (draft.get('uan_number') or '').strip()
-    if uan and (len(uan) != 12 or not uan.isdigit()):
-        missing.append('a valid 12-digit UAN (or leave it blank)')
+    # Format of every statutory number that was entered; the optional ones (UAN, ESI number, passport) may be left blank.
+    problems = statutory_problems(draft)
+    missing += [label for field, label in _STATUTORY_FORMATS.items() if field in problems]
 
     # Documents — whichever DocumentTypeConfig rows are actually marked
     # required, checked against what's really been uploaded to this action
@@ -103,20 +114,6 @@ def _missing_hire_requirements(action, draft):
     for type_key, label in DocumentTypeConfig.objects.filter(required=True).values_list('type_key', 'label'):
         if type_key not in uploaded_types:
             missing.append(label)
-
-    # Nominee shares — a scheme's shares can never validly exceed 100%,
-    # regardless of whether Family & nomination (an otherwise optional step)
-    # was even visited.
-    totals = defaultdict(float)
-    for entry in draft.get('nominee_entries') or []:
-        scheme = entry.get('scheme') or 'epf_eps'
-        try:
-            totals[scheme] += float(entry.get('share_percentage') or 0)
-        except (TypeError, ValueError):
-            pass
-    for scheme, total in totals.items():
-        if total > 100:
-            missing.append(f'nominee shares for {scheme} exceed 100% ({total:g}%) — adjust before hiring')
 
     # Annual CTC is optional at hire time (HR can set it later from the
     # employee's own Salary tab), but if one was entered it must be a real
@@ -185,6 +182,22 @@ _PROFILE_FIELDS = (
     'core_skills', 'certifications',
 )
 
+# Yes/no answers the wizard keeps under its own names, and the EmployeeProfile column each belongs to.
+_YES_NO_FIELDS = {'specially_abled': 'is_disabled', 'international_worker': 'is_international_worker'}
+
+
+def _display_name(draft: dict) -> str:
+    """The display name typed in the wizard, or the one it builds from the name: salutation, first, middle and last name."""
+    typed = str(draft.get('display_name') or '').strip()
+    built = clean_full_name(draft.get('first_name'), draft.get('last_name'), draft.get('middle_name'))
+    return typed or f"{draft.get('salutation') or ''} {built}".strip()
+
+
+def _hire_problem(draft: dict) -> str | None:
+    """The first entry that would be saved wrongly, in one sentence: nominee shares that are not exactly 100%, or a probation or
+    notice period that is not a number."""
+    return draft_shares_problem(draft) or next(iter(period_problems(draft).values()), None)
+
 
 def _copy_hire_action_documents(user, action, reviewer=None):
     """Every file uploaded during the wizard (PAN/Aadhaar on the Statutory
@@ -227,6 +240,12 @@ def _apply_wizard_records(user, draft):
     # reaching _PROFILE_FIELDS at all.
     if draft.get('bank_branch_address'):
         profile_fields['bank_branch_name'] = draft['bank_branch_address']
+    profile_fields['display_name'] = _display_name(draft)
+    # The wizard's "Personal email" is also the first Login ID. It is kept in both places, because the two may differ later.
+    profile_fields['personal_email'] = str(draft.get('email') or '').strip().lower()
+    for answer, column in _YES_NO_FIELDS.items():
+        if draft.get(answer):
+            profile_fields[column] = str(draft[answer]).lower() in ('yes', 'true')
     fill_state_and_district(profile_fields)  # State/District pre-filled from the PIN code when HR left them blank
     if 'pf_covered' in draft:
         profile_fields['pf_covered'] = str(draft['pf_covered']).lower() == 'true'
@@ -328,7 +347,7 @@ class HireActionCompleteView(APIView):
                 'reserved instead. Press Hire again to continue.',
             )
 
-        draft = action.draft_data
+        draft = open_draft(action.draft_data)
         first_name = (draft.get('first_name') or '').strip()
         last_name  = (draft.get('last_name')  or '').strip()
         email      = (draft.get('email')      or '').strip().lower()
@@ -351,6 +370,9 @@ class HireActionCompleteView(APIView):
         missing = _missing_hire_requirements(action, draft)
         if missing:
             return error(f'Complete these before hiring: {", ".join(missing)}.')
+        problem = _hire_problem(draft)
+        if problem:
+            return error(problem)
         if User.objects.filter(email=email).exists():
             return error('A user with this email already exists.')
         # Access comes from the position they are hired into; full org-wide access is never handed out by hiring.
@@ -360,10 +382,14 @@ class HireActionCompleteView(APIView):
         if refusal:
             return error(refusal.message, http_status=refusal.status)
 
-        # The chosen reporting manager / L1 approver / L2 HR approver must be people who can actually do that job (active, an
-        # employee, able to approve leave); checked before anything is created so a bad choice leaves no half-made hire.
+        # The chosen dotted-line manager and HR approver must be people who can actually do that job (active, an employee, able to
+        # approve leave); checked before anything is created so a bad choice leaves no half-made hire. A reporting manager named in a
+        # draft from before the organisation chart decided is kept as the dotted-line manager.
         try:
-            chosen_approvers = validate_assignments(None, {key: draft[key] for key in FIELD_KINDS if draft.get(key)})
+            chosen_approvers = validate_assignments(None, {
+                'dotted_line_manager_id': draft.get('dotted_line_manager_id') or draft.get('reporting_manager_id'),
+                'hr_id': draft.get('hr_id'),
+            })
         except AssignmentError as exc:
             return error(exc.message, data={exc.field: exc.message})
 
@@ -374,10 +400,15 @@ class HireActionCompleteView(APIView):
         except SkillValidationError as exc:
             return error(exc.message, data={exc.field: exc.message})
 
+        try:
+            work_address = clean_address(None, WORK, draft.get('work_email'))
+        except ContactChangeError as exc:
+            return error(exc.message, data={exc.field: exc.message})
+
         # Never emailed: the new hire sets their own password through the onboarding invite link (see
         # services_onboarding.start_onboarding). This random value only keeps the account unusable until then.
         temp_password = ''.join(secrets.choice(string.ascii_letters + string.digits) for _ in range(12))
-        full_name = clean_full_name(first_name, last_name)
+        full_name = clean_full_name(first_name, last_name, draft.get('middle_name'))
 
         with transaction.atomic():
             user = User.objects.create_user(
@@ -394,8 +425,7 @@ class HireActionCompleteView(APIView):
                 must_change_password=True, onboarding_status=User.ONBOARDING_COMPLETE,
                 work_location=(draft.get('work_location') or '').strip() or work_location_for_branch(branch),
                 work_mode=(draft.get('work_mode') or '').strip(),
-                probation_period_months=draft.get('probation_period_months') or None,
-                notice_period_days=draft.get('notice_period_days') or None,
+                **employment_terms(draft),
                 pay_group=(draft.get('pay_group') or User.PAY_GROUP_MONTHLY),
                 attendance_scheme=(draft.get('attendance_scheme') or User.ATTENDANCE_SCHEME_STANDARD),
                 payment_method=(draft.get('payment_method') or User.PAYMENT_METHOD_BANK_TRANSFER),
@@ -412,18 +442,12 @@ class HireActionCompleteView(APIView):
             if action.photo:
                 user.profile_photo.name = action.photo.name
                 update_fields.append('profile_photo')
-            if chosen_approvers.get('reporting_manager_id'):
-                user.reporting_manager = chosen_approvers['reporting_manager_id']
-                user.reporting_manager_from_org_chart = False
-                update_fields += ['reporting_manager', 'reporting_manager_from_org_chart']
-            if draft.get('dotted_line_manager_id'):
-                user.dotted_line_manager = User.objects.filter(pk=draft['dotted_line_manager_id']).first()
+            if chosen_approvers['dotted_line_manager_id'] is not None:
+                user.dotted_line_manager = chosen_approvers['dotted_line_manager_id']
                 update_fields.append('dotted_line_manager')
-            if chosen_approvers.get('hr_id'):
+            if chosen_approvers['hr_id'] is not None:
                 user.hr = chosen_approvers['hr_id']
                 update_fields.append('hr')
-            if chosen_approvers.get('l1_approver_id'):
-                set_leave_l1_override(request.user, user, chosen_approvers['l1_approver_id'])
 
             from apps.accounts.views import _auto_assign_managers
             auto_fields = _auto_assign_managers(user)
@@ -445,9 +469,12 @@ class HireActionCompleteView(APIView):
 
             _assign_salary_and_tax(user, draft, request.user)
             _apply_wizard_records(user, draft)
+            if work_address:
+                save_work_email(user, work_address)
             if primary_skills or secondary_skills:
                 replace_skills(user, primary_skills, secondary_skills, actor=request.user, ip_address=get_client_ip(request))
             _copy_hire_action_documents(user, action, reviewer=request.user)
+            move_to_employee(action, user)
 
             # Assessments are opt-in per hire (assigned manually, e.g. from
             # the Assessments admin page), not auto-assigned here — this used

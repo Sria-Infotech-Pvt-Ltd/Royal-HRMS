@@ -2,6 +2,7 @@
 from django.db import transaction
 from django.utils import timezone
 
+from apps.accounts.services_time_exclusion import EXCLUDED_EMPLOYEE_MESSAGE, is_time_excluded
 from apps.auto_attendance.models import AutoAttendanceSettings, EmployeeAutoEligibility
 from apps.auto_attendance.services.errors import AutoApiError
 from apps.auto_attendance.services.ingest_policy import clock_skew_tolerance_ms
@@ -13,7 +14,7 @@ def current_row(employee_id) -> EmployeeAutoEligibility | None:
 
 def is_currently_eligible(employee) -> bool:
     row = current_row(employee.pk)
-    return bool(employee.is_active and row is not None and row.is_enabled)
+    return bool(employee.is_available and row is not None and row.is_enabled and not is_time_excluded(employee))
 
 
 def history_transitions(employee_id) -> list[dict]:
@@ -59,6 +60,8 @@ def set_eligibility(
             raise AutoApiError('LIVE_NOT_ENABLED', 'The LIVE switch is off.', 409)
         if not daily_verification_covers_auto():
             raise AutoApiError('LIVE_FACE_POLICY_OFF', 'The daily face verification is not set to cover automatic punches.', 409)
+    if is_enabled and is_time_excluded(employee):
+        raise AutoApiError('TIME_EXCLUDED', EXCLUDED_EMPLOYEE_MESSAGE, 409)
     now = timezone.now()
     open_row = (
         EmployeeAutoEligibility.objects.select_for_update().filter(employee=employee, effective_to__isnull=True).first()

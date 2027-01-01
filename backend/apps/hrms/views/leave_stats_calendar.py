@@ -17,6 +17,7 @@ from rest_framework.permissions import IsAuthenticated
 from core.permissions import HasCompletedOnboardingStatus
 from rest_framework.views import APIView
 
+from apps.accounts.services_time_exclusion import is_time_excluded
 from core.pagination import paginate, paginated_data
 from core.person_photos import photo_url_of
 from core.permissions import has_perm as _has_perm
@@ -99,7 +100,7 @@ class LeaveStatsView(APIView):
 
         # Balance breakdown only for own-scope views (employee or ?scope=own or ?employee_id=)
         balance_data = []
-        if own_scope:
+        if own_scope and not is_time_excluded(target):
             balances = LeaveBalance.objects.filter(employee=target, year=year)
             balance_data = [
                 {

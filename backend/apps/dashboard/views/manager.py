@@ -10,6 +10,7 @@ from django.utils import timezone
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.views import APIView
 
+from apps.accounts.services_time_exclusion import time_tracked_q
 from core.permissions import has_perm as _has_perm
 from core.responses import error, success
 from apps.dashboard.views.people import _serialize_birthday
@@ -34,7 +35,7 @@ def _is_manager_or_lead(user) -> bool:
     if _has_perm(user, 'employees.view'):
         return True
     # Fallback: any user who has direct reports is effectively a manager.
-    return user.direct_reports.filter(is_active=True).exists()
+    return user.direct_reports.filter(is_active=True, login_disabled=False).exists()
 
 
 def _greeting() -> str:
@@ -104,7 +105,7 @@ class ManagerDashboardView(APIView):
         # ── 0. Team IDs — fetched once, passed to every widget ─────────────────
         team_ids = list(
             manager.direct_reports
-            .filter(is_active=True)
+            .filter(is_active=True, login_disabled=False)
             .values_list('id', flat=True)
         )
         team_size = len(team_ids)
@@ -183,8 +184,12 @@ def _build_team_overview(manager, team_ids, team_size, today,
             status_counts.get(AttendanceRecord.STATUS_HALF_DAY,   0) +
             status_counts.get(AttendanceRecord.STATUS_INCOMPLETE, 0)
         )
-        if team_size > 0:
-            attendance_pct = round(present_count / team_size * 100, 1)
+        from apps.accounts.models import User
+
+        # People excluded from Time Management are never expected, so they do not lower the figure.
+        expected = User.objects.filter(time_tracked_q(today), pk__in=team_ids).count()
+        if expected > 0:
+            attendance_pct = round(present_count / expected * 100, 1)
 
     # Pending approvals where this manager is L1 or L2 approver
     pending_approvals = LeaveRequest.objects.filter(
@@ -355,7 +360,7 @@ def _build_birthdays(manager_id, team_ids, today, EmployeeProfile):
         .filter(
             user_id__in=team_ids,
             date_of_birth__isnull=False,
-            user__is_active=True,
+            user__is_active=True, user__login_disabled=False,
         )
         .annotate(
             birth_month=ExtractMonth('date_of_birth'),
@@ -452,7 +457,7 @@ def _build_team_attendance(team_ids, team_size, today, AttendanceRecord, User):
     if no_record_ids:
         for u in (
             User.objects
-            .filter(id__in=no_record_ids, is_active=True)
+            .filter(time_tracked_q(today), id__in=no_record_ids, is_active=True, login_disabled=False)
             .only('id', 'full_name', 'employee_id', 'designation')
         ):
             result.append({

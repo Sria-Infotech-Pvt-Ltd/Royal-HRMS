@@ -78,7 +78,7 @@ class LeaveWithoutManagerTests(TestCase):
                       'minimum_service_period': 0, 'applicable_gender': 'all',
                       'allow_probation_leave': True},   # the test is about the approver route, not the probation rule
         )
-        _admin('leave.route.admin@test.com', 'EMPLR090')
+        self.admin = _admin('leave.route.admin@test.com', 'EMPLR090')
         self.employee = make_user('leave.nomgr@test.com', employee_id='EMPLR001', branch='Kondapur')  # no manager, no HR assigned
         day = datetime.date(2030, 3, 4)
         LeaveBalance.objects.create(employee=self.employee, leave_type='casual', year=2030, total_days=4, used_days=0)
@@ -86,15 +86,35 @@ class LeaveWithoutManagerTests(TestCase):
         self.client.force_authenticate(user=self.employee)
         self.day = day
 
-    def test_a_request_without_a_manager_reaches_a_real_approver_and_says_why(self):
-        response = self.client.post(reverse('leave-request-list'), {
+    def _apply(self):
+        return self.client.post(reverse('leave-request-list'), {
             'leave_type': 'casual', 'duration': 'full_day', 'start_date': self.day.isoformat(), 'end_date': self.day.isoformat(),
             'reason': 'Personal family work',
         }, format='json')
+
+    def test_a_request_without_a_manager_reaches_a_real_approver_and_says_why(self):
+        response = self._apply()
         self.assertEqual(response.status_code, 201, response.json())
         data = response.json()['data']
         self.assertEqual(data['status'], REQ_L2_PENDING)
         self.assertTrue(data['l1_skipped'])
-        self.assertEqual(data['l1_remarks'], 'Manager stage skipped - no manager assigned.')
+        self.assertEqual(data['l1_remarks'], 'Manager stage skipped - nobody is placed above this employee in the organisation chart yet.')
         self.assertTrue(data['l2_approver_name'])  # a real person decides, not "Not yet assigned"
-        self.assertTrue(LeaveRequest.objects.get(pk=data['id']).l2_approver_id)
+        self.assertEqual(LeaveRequest.objects.get(pk=data['id']).l2_approver, self.admin)  # nobody in the branch can approve
+
+    def test_an_approver_of_the_branch_decides_before_a_company_admin(self):
+        from apps.notifications.manager_notices import deciders
+
+        branch_hr = make_user('leave.branch.hr@test.com', employee_id='EMPLR091', branch='Kondapur',
+                              role=make_role('leave_branch_hr', permission_codenames=['leave.approve', 'leave.view', 'employees.edit']))
+        self.employee.hr = branch_hr
+        self.employee.save(update_fields=['hr'])
+        response = self._apply()
+        self.assertEqual(response.status_code, 201, response.json())
+        leave = LeaveRequest.objects.get(pk=response.json()['data']['id'])
+        self.assertEqual((leave.status, leave.l1_approver, leave.l2_approver), (REQ_L2_PENDING, None, None))  # HR is never named as L2
+        self.assertEqual(deciders(leave), [branch_hr])  # and is told about it
+        approver = APIClient()
+        approver.force_authenticate(user=branch_hr)
+        decided = approver.post(reverse('leave-request-approve', args=[leave.pk]), {'action': 'approve'}, format='json')
+        self.assertEqual(decided.status_code, 200, decided.json())

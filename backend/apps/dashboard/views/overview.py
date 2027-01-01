@@ -9,6 +9,7 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.views import APIView
 
 from apps.accounts.services_headcount import current_workforce
+from apps.accounts.services_time_exclusion import is_time_excluded, time_tracked_q
 from core.permissions import HasCompletedOnboarding, has_perm as _has_perm, HasCompletedOnboardingStatus
 from core.responses import error, success
 
@@ -110,7 +111,7 @@ def _headcount_data():
             return None
 
         counts = Counter()
-        for user_id, legacy_dept in User.objects.filter(is_active=True).values_list('id', 'department'):
+        for user_id, legacy_dept in User.objects.filter(is_active=True, login_disabled=False).values_list('id', 'department'):
             unit_id = position_unit_by_employee.get(user_id)
             name = (_resolve_unit_department(unit_id) if unit_id else None) or legacy_dept
             if name:
@@ -150,7 +151,7 @@ class SystemAdminKPIView(APIView):
         leave_pending        = LeaveRequest.objects.filter(status__in=[REQ_PENDING, REQ_L2_PENDING]).count()
         expense_pending      = Expense.objects.filter(status='pending').count()
         onboarding_submitted = User.objects.filter(
-            onboarding_status=User.ONBOARDING_SUBMITTED, is_active=True
+            onboarding_status=User.ONBOARDING_SUBMITTED, is_active=True, login_disabled=False
         ).count()
         pending_approvals = leave_pending + expense_pending + onboarding_submitted
 
@@ -164,7 +165,7 @@ class SystemAdminKPIView(APIView):
                     User.ONBOARDING_DRAFT,
                     User.ONBOARDING_SUBMITTED,
                 ],
-                is_active=True,
+                is_active=True, login_disabled=False,
             ).count()
             cache.set('dashboard:sysadmin:employees_onboarding', employees_onboarding, _TTL_FUNNEL)
 
@@ -239,7 +240,7 @@ class SystemAdminPendingApprovalsView(APIView):
         leave_requests     = LeaveRequest.objects.filter(status__in=[REQ_PENDING, REQ_L2_PENDING]).count()
         expense_claims     = Expense.objects.filter(status='pending').count()
         onboarding_reviews = User.objects.filter(
-            onboarding_status=User.ONBOARDING_SUBMITTED, is_active=True
+            onboarding_status=User.ONBOARDING_SUBMITTED, is_active=True, login_disabled=False
         ).count()
         separation_requests = 0  # model not yet implemented
 
@@ -314,7 +315,7 @@ class HRKPIView(APIView):
         # Real-time counts — not cached per spec
         leave_qs      = LeaveRequest.objects.filter(status__in=[REQ_PENDING, REQ_L2_PENDING])
         expense_qs    = Expense.objects.filter(status='pending')
-        onboarding_qs = User.objects.filter(onboarding_status=User.ONBOARDING_SUBMITTED, is_active=True)
+        onboarding_qs = User.objects.filter(onboarding_status=User.ONBOARDING_SUBMITTED, is_active=True, login_disabled=False)
         correction_qs = AttendanceCorrection.objects.filter(status=AttendanceCorrection.STATUS_PENDING)
         if branch:
             leave_qs      = leave_qs.filter(employee__branch=branch)
@@ -372,7 +373,7 @@ class HRActionQueueView(APIView):
         leave_qs      = LeaveRequest.objects.filter(status__in=[REQ_PENDING, REQ_L2_PENDING])
         correction_qs = AttendanceCorrection.objects.filter(status=AttendanceCorrection.STATUS_PENDING)
         expense_qs    = Expense.objects.filter(status='pending')
-        onboarding_qs = User.objects.filter(onboarding_status=User.ONBOARDING_SUBMITTED, is_active=True)
+        onboarding_qs = User.objects.filter(onboarding_status=User.ONBOARDING_SUBMITTED, is_active=True, login_disabled=False)
         if branch:
             # Same branch matching as the headcount (any case, or the linked branch), so a differently typed branch never reads 0.
             from apps.accounts.services_headcount import in_branch
@@ -456,21 +457,20 @@ def _probation_counts(user, people):
     """For people who can confirm employees (employees.confirm, the Confirmation action's own check): employees on probation
     whose period (from the joining date) ends within 30 days or already ended, and those on probation with no period recorded
     (they can never come due, so they are counted separately). Both None for anyone else. Confirmation is never automatic."""
-    from dateutil.relativedelta import relativedelta
-
     from apps.accounts.models import User
+    from apps.accounts.services_employment_defaults import probation_end
 
     if not _has_perm(user, 'employees.confirm'):
         return {'probation_due': None, 'probation_no_period': None}
     horizon = timezone.localdate() + timezone.timedelta(days=_PROBATION_DUE_WINDOW_DAYS)
     on_probation = (people if people is not None else User.objects.all()).filter(
-        is_active=True, employment_status=User.EMPLOYMENT_STATUS_PROBATION,
+        is_active=True, login_disabled=False, employment_status=User.EMPLOYMENT_STATUS_PROBATION,
     ).values_list('date_of_joining', 'probation_period_months')
     due = no_period = 0
     for joined, months in on_probation:
         if joined is None or months is None:
             no_period += 1
-        elif joined + relativedelta(months=months) <= horizon:
+        elif probation_end(joined, months) <= horizon:
             due += 1
     return {'probation_due': due, 'probation_no_period': no_period}
 
@@ -493,7 +493,7 @@ def push_leave_update(approving_user_id) -> None:
 
     leave_qs      = LeaveRequest.objects.filter(status__in=[REQ_PENDING, REQ_L2_PENDING])
     expense_qs    = Expense.objects.filter(status='pending')
-    onboarding_qs = User.objects.filter(onboarding_status=User.ONBOARDING_SUBMITTED, is_active=True)
+    onboarding_qs = User.objects.filter(onboarding_status=User.ONBOARDING_SUBMITTED, is_active=True, login_disabled=False)
     candidate_qs  = Candidate.objects.filter(
         status=Candidate.STATUS_SELECTED, details_filled=True, hr_approved=False,
     )
@@ -710,7 +710,8 @@ class HRDashboardOverviewView(APIView):
             attendance_qs = attendance_qs.filter(employee__branch=branch)
         att_counts = dict(attendance_qs.values('status').annotate(n=Count('id')).values_list('status', 'n'))
         present_today = att_counts.get(AttendanceRecord.STATUS_PRESENT, 0) + att_counts.get(AttendanceRecord.STATUS_INCOMPLETE, 0)
-        attendance_pct = round((present_today / total_headcount) * 100) if total_headcount else 0
+        expected_today = employees.filter(time_tracked_q(today)).count()   # people excluded from Time Management are never "missing"
+        attendance_pct = round((present_today / expected_today) * 100) if expected_today else 0
         attendance_exceptions_today = att_counts.get(AttendanceRecord.STATUS_LATE, 0) + att_counts.get(AttendanceRecord.STATUS_INCOMPLETE, 0)
 
         # The one shared "payroll ready" definition, also used by Salary Setup and the Payroll dashboard.
@@ -814,7 +815,7 @@ class HRLifecycleActionRegisterView(APIView):
             sep_qs = sep_qs.filter(employee__branch=branch)
         sep_qs = sep_qs.order_by('-created_at')[:10]
 
-        onboarding_qs = User.objects.filter(onboarding_status=User.ONBOARDING_SUBMITTED, is_active=True)
+        onboarding_qs = User.objects.filter(onboarding_status=User.ONBOARDING_SUBMITTED, is_active=True, login_disabled=False)
         if branch:
             onboarding_qs = onboarding_qs.filter(branch=branch)
         onboarding_qs = onboarding_qs.order_by('-updated_at')[:10]
@@ -844,7 +845,7 @@ class HRLifecycleActionRegisterView(APIView):
                 'employee_name': user.full_name,
                 'action':        'Onboarding completion',
                 'effective':     str(user.date_of_joining) if user.date_of_joining else '',
-                'owner':         'Reporting Manager' if user.reporting_manager_id else 'HR Operations',
+                'owner':         'Reporting Manager' if user.reporting_manager_id or user.dotted_line_manager_id else 'HR Operations',
                 'state':         'Pending',
                 'link':          f'/dashboard/employees/{user.employee_id}/onboarding',
             })
@@ -983,7 +984,7 @@ class EmployeeLeaveBalanceView(APIView):
         if cached is not None:
             return success('Leave balances retrieved.', data=cached)
 
-        balances  = LeaveBalance.objects.filter(employee=employee, year=year).order_by('leave_type')
+        balances  = LeaveBalance.objects.none() if is_time_excluded(employee) else LeaveBalance.objects.filter(employee=employee, year=year).order_by('leave_type')
         lop_total = (
             LeaveRequest.objects
             .filter(employee=employee, status=REQ_APPROVED, start_date__year=year, lop_days__gt=0)

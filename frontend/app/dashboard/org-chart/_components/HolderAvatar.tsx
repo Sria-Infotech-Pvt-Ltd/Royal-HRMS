@@ -15,13 +15,13 @@ interface HolderAvatarProps {
 }
 
 export default function HolderAvatar({ name, photoUrl, className, style }: HolderAvatarProps) {
-  const [hasFailed, setHasFailed] = useState(false);
-  const showPhoto = Boolean(name && photoUrl && !hasFailed);
+  const [failedUrl, setFailedUrl] = useState<string | null>(null);
+  const showPhoto = Boolean(name && photoUrl && photoUrl !== failedUrl);
   return (
     <span className={className} style={{ overflow: "hidden", ...style }} title={name ?? undefined}>
       {showPhoto && photoUrl ? (
         // eslint-disable-next-line @next/next/no-img-element -- a user-uploaded photo of any size from file storage; next/image would need every storage host configured
-        <img src={photoUrl} alt={name ?? ""} onError={() => setHasFailed(true)} style={{ width: "100%", height: "100%", objectFit: "cover", borderRadius: "inherit", display: "block" }} />
+        <img src={photoUrl} alt={name ?? ""} onError={() => setFailedUrl(photoUrl)} style={{ width: "100%", height: "100%", objectFit: "cover", borderRadius: "inherit", display: "block" }} />
       ) : name ? initialsOf(name) : "?"}
     </span>
   );

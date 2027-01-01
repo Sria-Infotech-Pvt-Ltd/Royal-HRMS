@@ -11,6 +11,7 @@ from rest_framework.views import APIView
 
 from core.pagination import paginate, paginated_data
 from core.permissions import has_perm as _has_perm
+from apps.accounts.services_approval_chain import skips_first_stage
 from core.responses import error, first_error, get_client_ip, success
 
 from ..models import (
@@ -93,9 +94,11 @@ def _approval_scope_filter(user) -> 'Q':
         return branch_q & Q(status__in=[REQ_PENDING, REQ_L2_PENDING]) & ~Q(employee=user)
 
     is_manager = can_manage_team(user)
-    scope = Q(l1_approver=user, status=REQ_PENDING) if is_manager else None
+    is_approver = _has_perm(user, 'wfh.approve')
+    # The first stage may be given by HR instead of a manager (approval rule), so whoever is named there sees it.
+    scope = Q(l1_approver=user, status=REQ_PENDING) if is_manager or is_approver else None
 
-    if _has_perm(user, 'wfh.approve'):
+    if is_approver:
         l2_scope = Q(l2_approver=user, status=REQ_L2_PENDING)
         if not is_manager:
             branch = _user_branch(user)
@@ -222,7 +225,7 @@ class WorkFromHomeRequestListCreateView(APIView):
             # Managers skip L1 — their request routes directly to HR (L2), same
             # as leave — and escalate to L2 when there's no reporting manager at
             # all, so the request is never orphaned with no one to act on it.
-            if can_manage_team(request.user) or l1 is None:
+            if skips_first_stage(request.user, 'wfh') or l1 is None:
                 initial_status = REQ_L2_PENDING
                 l1_approver    = None
                 l2_approver    = l2

@@ -16,6 +16,7 @@ import csv
 from django.core.management.base import BaseCommand
 
 from apps.accounts.models import EmployeeProfile, HireAction
+from apps.accounts.services_draft_secrets import open_draft
 
 FIELDS = {
     'uan_number': 'Edit full record wiped it, or it was never stored',
@@ -42,7 +43,7 @@ class Command(BaseCommand):
             employee = hire.created_employee
             profile = EmployeeProfile.objects.filter(user=employee).first()
             for field, cause in FIELDS.items():
-                entered = str((hire.draft_data or {}).get(field) or '').strip()
+                entered = str(open_draft(hire.draft_data).get(field) or '').strip()
                 if entered and not (getattr(profile, field, '') if profile else ''):
                     rows.append({
                         'employee_id': employee.employee_id, 'field': field, 'evidence_source': 'hire draft payload',

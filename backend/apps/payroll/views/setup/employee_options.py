@@ -19,7 +19,7 @@ class EmployeeOptionSerializer(serializers.ModelSerializer):
 
 class EmployeeOptionsView(SetupView):
     def get(self, request):
-        people = User.objects.filter(is_active=True).exclude(employee_id='')
+        people = User.objects.filter(is_active=True, login_disabled=False).exclude(employee_id='')
         search = (request.query_params.get('q') or '').strip()
         if search:
             people = people.filter(employee_id__icontains=search) | people.filter(full_name__icontains=search)

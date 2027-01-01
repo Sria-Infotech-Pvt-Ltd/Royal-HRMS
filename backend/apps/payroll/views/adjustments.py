@@ -82,7 +82,7 @@ class PayrollAdjustmentListCreateView(APIView):
             # "Add Adjustment" UI form only collects an employee code
             # (like the bulk-import CSV), not a raw employee id.
             try:
-                employee = User.objects.get(employee_id__iexact=str(employee_code).strip(), is_active=True)
+                employee = User.objects.get(employee_id__iexact=str(employee_code).strip(), is_active=True, login_disabled=False)
             except User.DoesNotExist:
                 return error(f'No active employee found with code "{employee_code}".')
             except User.MultipleObjectsReturned:
@@ -183,7 +183,7 @@ class PayrollAdjustmentBulkImportView(APIView):
                 continue
 
             try:
-                employee = User.objects.get(employee_id__iexact=code, is_active=True)
+                employee = User.objects.get(employee_id__iexact=code, is_active=True, login_disabled=False)
             except User.DoesNotExist:
                 errors.append({'row': idx, 'error': f'No active employee found with code "{code}"'})
                 continue

@@ -4,8 +4,9 @@
 // a scrolling body of stacked sections, and a footer with a status note on the left and the actions on the
 // right. Used by "Perform an action", "Basic pay" and "Leave". Other dialogs keep the app's shared <Modal>.
 
+import { useDialogFocus } from "@/hooks/useDialogFocus";
 import { useT } from "@/hooks/useI18n";
-import { useEffect, useId, useRef, type ReactNode } from "react";
+import { useId, useRef, type ReactNode } from "react";
 
 interface Props {
   /** Plain part of the title, e.g. "Basic". */
@@ -30,13 +31,9 @@ export default function RefModal({ title, accent, subtitle, onClose, closeDisabl
   const titleId = useId();
   const pressedOnBackdrop = useRef(false);
 
-  useEffect(() => {
-    function onKey(event: KeyboardEvent) {
-      if (event.key === "Escape" && !closeDisabled) onClose();
-    }
-    document.addEventListener("keydown", onKey);
-    return () => document.removeEventListener("keydown", onKey);
-  }, [onClose, closeDisabled]);
+  const dialogRef = useRef<HTMLDivElement>(null);
+  // Shared with <Modal>, so when this opens over "Edit full record" Esc closes only this one.
+  useDialogFocus(dialogRef, closeDisabled ? null : onClose);
 
   return (
     <div
@@ -44,7 +41,7 @@ export default function RefModal({ title, accent, subtitle, onClose, closeDisabl
       onMouseDown={event => { pressedOnBackdrop.current = event.target === event.currentTarget; }}
       onClick={event => { if (pressedOnBackdrop.current && event.target === event.currentTarget && !closeDisabled) onClose(); }}
     >
-      <div className="modal sm ref-modal" role="dialog" aria-modal="true" aria-labelledby={titleId} style={maxWidth ? { maxWidth } : undefined}>
+      <div ref={dialogRef} tabIndex={-1} className="modal sm ref-modal" role="dialog" aria-modal="true" aria-labelledby={titleId} style={maxWidth ? { maxWidth } : undefined}>
         <div className="modal-head">
           <div>
             <h2 id={titleId}>{title} <em className="hl">{accent}</em></h2>

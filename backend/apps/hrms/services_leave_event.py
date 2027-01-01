@@ -14,6 +14,8 @@ from decimal import Decimal
 
 from django.db.models import F, Sum
 
+from apps.accounts.services_time_exclusion import is_time_excluded
+
 from .models import REQ_APPROVED, LeaveBalance, LeavePolicy, LeaveRequest
 from .services_leave_ledger import employee_matches_policy_gender
 
@@ -53,7 +55,7 @@ def ensure_event_balance(employee, leave_type: str, year: int, as_of: datetime.d
     Returns None when the type is not an on-request one (nothing to do, the normal balance lookup applies), or when the employee does
     not qualify (wrong gender, too little service); the caller's normal "no balance / not eligible" handling then applies."""
     policy = LeavePolicy.objects.filter(leave_type=leave_type, is_active=True).first()
-    if not is_on_request(policy):
+    if not is_on_request(policy) or is_time_excluded(employee):
         return None
     existing = LeaveBalance.objects.filter(employee=employee, leave_type=leave_type, year=year).first()
     if existing:

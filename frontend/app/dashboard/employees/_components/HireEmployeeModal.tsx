@@ -15,6 +15,7 @@ import type { Position } from "@/types/orgStructure";
 import HireWizardClient from "@/app/dashboard/hire/[hireActionId]/_components/HireWizardClient";
 import DateInput from "@/components/shared/DateInput";
 import FieldError from "@/components/shared/FieldError";
+import NewPositionForm from "./NewPositionForm";
 
 // Stage 1 of the two-stage Hire flow — collects just enough to reserve a
 // HireAction (reason/effective date/position) before any User exists. Once
@@ -63,10 +64,6 @@ export default function HireEmployeeModal({ onClose, onHired, initialHireActionI
   // waiting on/forcing a refetch of every org unit's positions.
   const [extraPositions, setExtraPositions] = useState<Position[]>([]);
   const [showCreatePosition, setShowCreatePosition] = useState(false);
-  const [newPosTitle, setNewPosTitle] = useState("");
-  const [newPosGrade, setNewPosGrade] = useState("");
-  const [creatingPosition, setCreatingPosition] = useState(false);
-  const [createPosErr, setCreatePosErr] = useState("");
 
   const vacantPositions = positionsForUnit(orgUnitId, /* vacantOnly */ true);
   const positionOptions = [
@@ -77,28 +74,10 @@ export default function HireEmployeeModal({ onClose, onHired, initialHireActionI
   const selectedPosition = positionOptions.find(p => p.id === positionId);
   const departmentName = resolveDepartmentName(orgUnitId);
 
-  function openCreatePosition() {
-    setNewPosTitle(""); setNewPosGrade(""); setCreatePosErr("");
-    setShowCreatePosition(true);
-  }
-
-  async function createPosition() {
-    if (!newPosTitle.trim()) { setCreatePosErr(t("Position title is required.")); return; }
-    setCreatingPosition(true);
-    setCreatePosErr("");
-    try {
-      const { data } = await clientApi.post<{ data: Position }>(API.orgStructure.positions.list, {
-        org_unit: orgUnitId, title: newPosTitle.trim(), grade: newPosGrade.trim(),
-        is_chief: false, job_template: null,
-      });
-      setExtraPositions(prev => [...prev, data.data]);
-      setPositionId(data.data.id);
-      setShowCreatePosition(false);
-    } catch (e) {
-      setCreatePosErr((e as { message?: string })?.message || t("Could not create the position. Please try again."));
-    } finally {
-      setCreatingPosition(false);
-    }
+  function takeNewPosition(position: Position) {
+    setExtraPositions(prev => [...prev, position]);
+    setPositionId(position.id);
+    setShowCreatePosition(false);
   }
 
   if (hireActionId) {
@@ -224,7 +203,7 @@ export default function HireEmployeeModal({ onClose, onHired, initialHireActionI
             {orgUnitId && !positionsLoading && canCreatePosition && !showCreatePosition && (
               <button
                 type="button"
-                onClick={openCreatePosition}
+                onClick={() => setShowCreatePosition(true)}
                 className="hint"
                 style={{ background: "none", border: "none", padding: 0, marginTop: 4, cursor: "pointer", color: "var(--brand-ink)", textAlign: "left" }}
               >
@@ -242,37 +221,10 @@ export default function HireEmployeeModal({ onClose, onHired, initialHireActionI
         )}
 
         {showCreatePosition && (
-          <div className="rounded-lg p-3.5 space-y-3" style={{ background: "var(--sunken)" }}>
-            <div className="section-label" style={{ margin: 0 }}>
-              {t("New position in {unit}", { unit: units.find(u => u.id === orgUnitId)?.name ?? "" })}
-            </div>
-            {createPosErr && (
-              <div className="flex items-start gap-2 px-3.5 py-2.5 rounded-lg" style={{ background: "var(--crit-bg)", color: "var(--crit)" }}>
-                <i className="ti ti-alert-circle text-[14px] mt-0.5 flex-shrink-0" />
-                <span className="text-[13px]">{createPosErr}</span>
-              </div>
-            )}
-            <div className="g2">
-              <div className="f">
-                <label>{t("Position title")} <span className="req">*</span></label>
-                <input type="text" value={newPosTitle} onChange={e => setNewPosTitle(e.target.value)}
-                  placeholder={t("e.g. Senior Executive")} className="finput" />
-              </div>
-              <div className="f">
-                <label>{t("Grade / band")}</label>
-                <input type="text" value={newPosGrade} onChange={e => setNewPosGrade(e.target.value)}
-                  placeholder={t("Optional")} className="finput" />
-              </div>
-            </div>
-            <div className="flex gap-2 justify-end">
-              <button type="button" onClick={() => setShowCreatePosition(false)} disabled={creatingPosition} className="btn btn-ghost">
-                {t("Cancel")}
-              </button>
-              <button type="button" onClick={createPosition} disabled={creatingPosition} className="btn btn-filled">
-                {creatingPosition ? t("Creating…") : t("Create position")}
-              </button>
-            </div>
-          </div>
+          <NewPositionForm
+            orgUnitId={orgUnitId} unitName={units.find(u => u.id === orgUnitId)?.name ?? ""}
+            onCreated={takeNewPosition} onCancel={() => setShowCreatePosition(false)}
+          />
         )}
 
         <div className="section-label">{t("Employee details — not changed by this action")}</div>

@@ -163,7 +163,7 @@ def handle_no_approver(instance: WorkflowInstance, step: WorkflowStep, record, *
         return
     if step.no_approver_action == WorkflowStep.NO_APPROVER_FALLBACK_POSITION and step.no_approver_fallback_position_id:
         from core.access import holders_of_position
-        fallback_users = list(holders_of_position(step.no_approver_fallback_position_id).filter(is_active=True))
+        fallback_users = list(holders_of_position(step.no_approver_fallback_position_id).filter(is_active=True, login_disabled=False))
         if fallback_users:
             instance.current_step_codes = [step.code]
             instance.save(update_fields=['current_step_codes'])

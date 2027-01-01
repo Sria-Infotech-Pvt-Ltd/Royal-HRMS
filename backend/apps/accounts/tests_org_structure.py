@@ -30,7 +30,7 @@ class PositionCreateValidationTests(TestCase):
 
     def test_valid_position_created(self):
         resp = self.client.post(reverse('position-list'), {
-            'org_unit': str(self.unit.id), 'title': 'Software Engineer', 'grade': 'L2',
+            'org_unit': str(self.unit.id), 'title': 'Software Engineer', 'grade': 'B1',
         }, format='json')
         self.assertEqual(resp.status_code, 200, resp.data)
 

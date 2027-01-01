@@ -94,7 +94,7 @@ export default function MyPayslipPage({ onNavigateToTax }: Props) {
         slip={slip}
         bankName={me?.profile?.bank_name ?? null}
         bankMasked={bankMasked}
-        pfNumber={me?.profile?.pf_number ?? null}
+        pfNumber={me?.profile?.pf_masked ?? null}
         gross={gross}
         deductions={deductions}
         paidDays={paidDays}

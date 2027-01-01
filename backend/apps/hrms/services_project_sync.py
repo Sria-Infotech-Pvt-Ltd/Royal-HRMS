@@ -14,6 +14,7 @@ from django.conf import settings
 from django.core.cache import cache
 
 from apps.accounts.models import User
+from apps.accounts.services_employee_id_history import current_id_for
 from apps.hrms.models import ProjectAssignment, ProjectSyncLog
 from apps.hrms.serializers_project_assignment import ProjectAssignmentRowSerializer
 from apps.hrms.services_project_assignments import STATUS_COMPLETED, STATUS_REMOVED, apply_employee_snapshot
@@ -62,7 +63,7 @@ def alert_admins_unmatched(employee_code: str) -> None:
     from core.access import users_with_permission
     from apps.notifications.signals import _notify
 
-    admins = User.objects.filter(users_with_permission('settings.edit'), is_active=True).distinct()
+    admins = User.objects.filter(users_with_permission('settings.edit'), is_active=True, login_disabled=False).distinct()
     for admin in admins:
         _notify(
             admin,
@@ -87,7 +88,7 @@ def sync_employee_snapshot(employee_code: str, rows: list[dict], *, source: str,
         )
         raise
 
-    is_matched = User.objects.filter(employee_id=employee_code).exists()
+    is_matched = User.objects.filter(employee_id=current_id_for(employee_code)).exists()
     if not is_matched:
         logger.error('Project assignments synced for unknown employee_id %s; stored for later.', employee_code)
         alert_admins_unmatched(employee_code)

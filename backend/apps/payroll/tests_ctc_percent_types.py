@@ -6,7 +6,10 @@ from decimal import Decimal
 
 from django.test import SimpleTestCase
 
-from apps.payroll.tests_ctc_engine import ALL_PERCENT_OF_CTC, component, run
+from apps.payroll.services_ctc_breakdown import unrounded_earnings
+from apps.payroll.services_ctc_preview import _annual_earning, _earnings, _summary
+from apps.payroll.services_payroll_engine import PeriodExtras, calculate_payslip
+from apps.payroll.tests_ctc_engine import ALL_PERCENT_OF_CTC, FRAPPE_STRUCTURE, component, engine_inputs, run
 
 
 def issue_codes(slip) -> set:
@@ -25,6 +28,32 @@ class PercentOfCtcTests(SimpleTestCase):
         self.assertEqual(slip['gross_earnings'], Decimal('50000.00'))
         self.assertTrue(slip['calculation_details']['ctc']['reconciled'])
         self.assertNotIn('ctc_over_allocated', issue_codes(slip))
+
+
+class AnnualFigureTests(SimpleTestCase):
+    """1,00,000 a year is 8,333.33 a month: the year must still read 50% = 50,000, not 12 x 4,166.67 = 50,000.04."""
+
+    def preview(self, annual_ctc, structure):
+        inputs = engine_inputs(annual_ctc, structure=structure)
+        slip = calculate_payslip(inputs, PeriodExtras(cycle_month=10), structure=None, annual_ctc=annual_ctc)
+        rows = _earnings(slip, inputs.components, unrounded_earnings(inputs))
+        return rows, _summary(slip, inputs, Decimal('0'), False, rows)
+
+    def test_the_year_follows_the_percentages_and_the_month_is_what_payroll_pays(self):
+        rows, summary = self.preview(100000, FRAPPE_STRUCTURE)
+        self.assertEqual([row['monthly'] for row in rows], [Decimal('4166.67'), Decimal('1666.67'), Decimal('2499.99')])
+        self.assertEqual([row['annual'] for row in rows], [Decimal('50000.00'), Decimal('20000.00'), Decimal('30000.00')])
+        self.assertEqual((summary['gross_monthly'], summary['gross_annual']), (Decimal('8333.33'), Decimal('100000.00')))
+        self.assertEqual(summary['net_annual'], summary['gross_annual'] - summary['employee_deductions_annual'])
+
+    def test_percentages_without_a_balancing_component(self):
+        rows, summary = self.preview(100000, ALL_PERCENT_OF_CTC)
+        self.assertEqual([row['annual'] for row in rows], [Decimal('40000.00'), Decimal('16000.00'), Decimal('44000.00')])
+        self.assertEqual(summary['gross_annual'], Decimal('100000.00'))
+
+    def test_a_real_difference_is_never_hidden(self):
+        self.assertEqual(_annual_earning(Decimal('5000'), Decimal('4000')), Decimal('48000.00'))
+        self.assertEqual(_annual_earning(None, Decimal('4166.67')), Decimal('50000.04'))
 
 
 class PercentOfGrossTests(SimpleTestCase):

@@ -11,7 +11,7 @@ import { API } from "@/lib/api/endpoints";
 import clientApi from "@/lib/clientApi";
 import { draftPayload, missingFields, todayIso, valuesFromDraft, withEdit } from "@/lib/positionChange";
 import type {
-  PositionChangeDetail, PositionChangeDocument, PositionChangeFormData, PositionChangeOptions, PositionChangeSeat, PositionChangeValues,
+  PositionChangeDetail, PositionChangeDocument, PositionChangeFormData, PositionChangeOptions, PositionChangeSeat, PositionChangeValues, PositionPick,
 } from "@/types/positionChange";
 
 export type FormAction = "draft" | "submit";
@@ -25,7 +25,7 @@ async function uploadFile(requestId: string, file: File): Promise<PositionChange
   return answer.data.data;
 }
 
-export function usePositionChangeForm(employeeCode: string) {
+export function usePositionChangeForm(employeeCode: string, pick?: PositionPick) {
   const form = useFetch<PositionChangeFormData>(API.employees.positionChangeForm(employeeCode));
   const [values, setValues] = useState<PositionChangeValues>(() => valuesFromDraft(null));
   const [documents, setDocuments] = useState<PositionChangeDocument[]>([]);
@@ -38,10 +38,10 @@ export function usePositionChangeForm(employeeCode: string) {
   const { fieldErrors, formError, handleError, clearAll, clearField } = useApiErrors();
 
   const loadDraft = useCallback((draft: PositionChangeDetail | null) => {
-    setValues(valuesFromDraft(draft));
+    setValues({ ...valuesFromDraft(draft), ...pick });
     setDocuments(draft?.documents ?? []);
     setDraftId(draft?.id ?? null);
-  }, []);
+  }, [pick]);
   useEffect(() => { if (form.data) loadDraft(form.data.draft); }, [form.data, loadDraft]);
 
   // Which positions are vacant depends on the day the change starts.
@@ -90,11 +90,17 @@ export function usePositionChangeForm(employeeCode: string) {
   const saveDraft = useCallback(
     (fallback: string) => run("draft", async () => { await saveWithFiles(); }, fallback), [run, saveWithFiles]);
 
-  const submit = useCallback(async (fallback: string): Promise<boolean> => {
+  /** The request as the server stored it, or null when it was not accepted. */
+  const submit = useCallback(async (fallback: string): Promise<PositionChangeDetail | null> => {
     const empty = missingFields(values, form.data?.is_admin_override === true);
     setMissing(empty);
-    if (Object.keys(empty).length > 0) return false;
-    return run("submit", async () => { await clientApi.post(API.positionChanges.submit(await saveWithFiles())); }, fallback);
+    if (Object.keys(empty).length > 0) return null;
+    let stored: PositionChangeDetail | null = null;
+    await run("submit", async () => {
+      const answer = await clientApi.post<{ data: PositionChangeDetail }>(API.positionChanges.submit(await saveWithFiles()));
+      stored = answer.data.data;
+    }, fallback);
+    return stored;
   }, [values, form.data, run, saveWithFiles]);
 
   const addFiles = useCallback((files: File[]) => { setWaitingFiles(previous => [...previous, ...files]); setIsDirty(true); }, []);

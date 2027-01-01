@@ -5,9 +5,8 @@
 // picked from the family list, never re-typed, so a person is added once and used wherever needed.
 //
 // The props are unchanged from the earlier version (the Hire wizard, the HR-assisted onboarding page and Edit Record all use them):
-// everything is local state until the wizard's own Save & Continue reconciles both lists at once, family always BEFORE nominees
-// (see saveFamilyNominationEntries() in both wizard pages) so a nominee pointing at a not-yet-created (`temp-`) family member
-// gets the real id first. No rule here blocks saving: the share totals are guidance; the Review step refuses only a scheme over 100%.
+// everything is local state until the screen saves both lists in one request (hooks/useFamilyNominationSave.ts), where a nominee may
+// point at a family member that is not created yet (`temp-` id). Each scheme with a nominee must add up to exactly 100% to be saved.
 //
 // The quick-add buttons call the same onAddFamily / onAddNominee as before (they take no arguments), then set the relationship or
 // scheme on the entry that just appeared, so no caller had to change.
@@ -17,7 +16,7 @@ import { useT } from "@/hooks/useI18n";
 import FamilyMemberCard from "./FamilyMemberCard";
 import NominationLane from "./NominationLane";
 import { RELATIONSHIPS, RELATIONSHIP_LABELS, SCHEMES, type FamilyEntry, type NomineeEntry } from "./familyNominationTypes";
-import { duplicateRoleIds, namedMembers, presetFor, schemeState, schemeTotal, sharesIn } from "./nominationRules";
+import { duplicateRoleIds, genderAfterChange, namedMembers, presetFor, schemeState, schemeTotal, sharesIn } from "./nominationRules";
 
 export type { FamilyEntry, NomineeEntry } from "./familyNominationTypes";
 
@@ -33,13 +32,15 @@ interface Props {
   onNomineeFieldChange: (id: string, field: keyof NomineeEntry, value: string) => void;
   onRemoveNominee: (id: string) => void;
   error: string | null;
+  /** The employee's own gender: it suggests the spouse's. */
+  employeeGender?: string;
 }
 
 const PILL: React.CSSProperties = { fontSize: 12, fontWeight: 600, padding: "4px 10px", borderRadius: 999, background: "var(--surface-2, #f3f4f6)", color: "var(--ink-2, #374151)" };
 const DOT: Record<string, string> = { short: "var(--warn, #d97706)", complete: "var(--success, #16a34a)", over: "var(--crit, #dc2626)" };
 
 export default function FamilyNominationStep({
-  familyEntries, nomineeEntries, onAddFamily, onFamilyFieldChange, onRemoveFamily, onAddNominee, onNomineeFieldChange, onRemoveNominee, error,
+  familyEntries, nomineeEntries, onAddFamily, onFamilyFieldChange, onRemoveFamily, onAddNominee, onNomineeFieldChange, onRemoveNominee, error, employeeGender = "",
 }: Props) {
   const t = useT();
   // Cards the person has opened. A card with no name is always open, and one that already has a name starts closed.
@@ -79,7 +80,7 @@ export default function FamilyNominationStep({
   const dependants = people.filter(entry => entry.is_dependent).length;
 
   function quickAdd(relationship?: string) {
-    pendingFamily.current = relationship ? presetFor(relationship) : null;
+    pendingFamily.current = relationship ? presetFor(relationship, employeeGender) : null;
     onAddFamily();
   }
   /** Add nominee pressed with no named family member: say why, make sure there is a card to type into, and go up to the family list. */
@@ -94,7 +95,11 @@ export default function FamilyNominationStep({
   }
   function changeFamily(id: string, field: keyof FamilyEntry, value: FamilyFieldValue) {
     setOpenIds(previous => (previous.has(id) ? previous : new Set(previous).add(id)));   // typing in a card keeps it open
+    const entry = familyEntries.find(row => row.id === id);
     onFamilyFieldChange(id, field, value);
+    if (field !== "relationship" || !entry) return;
+    const gender = genderAfterChange(entry, String(value), employeeGender);
+    if (gender !== entry.gender) onFamilyFieldChange(id, "gender", gender);
   }
   function toggle(id: string, isOpen: boolean) {
     setOpenIds(previous => {
@@ -152,7 +157,7 @@ export default function FamilyNominationStep({
       <div style={{ borderTop: "1px solid var(--line, #e5e7eb)", paddingTop: 16 }}>
         <h4 style={{ fontSize: "0.95rem", margin: "0 0 4px" }}>{t("EPF / Gratuity nomination")}</h4>
         <p style={{ color: "var(--on-variant)", fontSize: ".85rem", margin: "0 0 12px" }}>
-          {t("Each scheme's shares should add up to 100% across its nominees. Pick nominees from the family list above.")}
+          {t("Each scheme's shares must add up to exactly 100% across its nominees. Pick nominees from the family list above.")}
         </p>
         {people.length === 0 && (
           wasBlocked

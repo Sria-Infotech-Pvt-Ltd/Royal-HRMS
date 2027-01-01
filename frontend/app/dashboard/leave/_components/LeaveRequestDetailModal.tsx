@@ -150,7 +150,7 @@ export default function LeaveRequestDetailModal({
           <div className="flex flex-col gap-4 border-t border-[var(--outline-v)] pt-4">
             <p className="text-xs font-semibold text-[var(--on-variant)] uppercase tracking-wide -mb-1">{tr("Approval Flow")}</p>
             <DecisionRow
-              level={tr("Manager Approval")}
+              level={tr("First approval")}
               approverName={r.l1_approver_name}
               decisionStatus={r.l1_status}
               remarks={r.l1_remarks}
@@ -159,7 +159,7 @@ export default function LeaveRequestDetailModal({
             />
             {(r.l2_approver_name || r.status === "l2_pending") && (
               <DecisionRow
-                level={tr("HR Approval")}
+                level={tr("Final approval")}
                 approverName={r.l2_approver_name}
                 decisionStatus={r.l2_status}
                 remarks={r.l2_remarks}

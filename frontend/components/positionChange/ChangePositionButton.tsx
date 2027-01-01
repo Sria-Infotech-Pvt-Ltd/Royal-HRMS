@@ -1,7 +1,7 @@
 "use client";
 
-// "Change position" on the employee record, for the employee's own reporting manager (the server decides who that is). While another
-// request for this employee is open, the button waits and says which one.
+// "Change position" on the employee record, for the employee's own reporting manager, a superuser and whoever an administrator allowed to
+// (the server decides who that is). While another request for this employee is open, the button waits and says which one.
 
 import { useState } from "react";
 import { useT } from "@/hooks/useI18n";

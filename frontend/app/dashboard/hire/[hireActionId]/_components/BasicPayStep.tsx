@@ -32,8 +32,9 @@ interface Props {
   annualCtc: string;
   salaryStructureId: string;
   branchName: string;
-  value: BasicPayDraft;
-  onChange: (next: BasicPayDraft) => void;
+  /** Tax regime and payment method are kept in a hire's draft only. Leave both out (Edit full record) and they are not shown. */
+  value?: BasicPayDraft;
+  onChange?: (next: BasicPayDraft) => void;
 }
 
 // Live-computed via the salary preview endpoint, which runs the payroll engine itself (backend services_ctc_preview.py),
@@ -140,6 +141,8 @@ export default function BasicPayStep({ annualCtc, salaryStructureId, branchName,
         </>
       )}
 
+      {value && onChange && (
+      <>
       <div className="hw-section">{t("Employee declarations")}</div>
       <div className="grid grid-cols-2 gap-3">
         <div>
@@ -158,6 +161,8 @@ export default function BasicPayStep({ annualCtc, salaryStructureId, branchName,
           </select>
         </div>
       </div>
+      </>
+      )}
     </div>
   );
 }

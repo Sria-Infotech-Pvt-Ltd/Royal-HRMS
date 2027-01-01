@@ -75,9 +75,11 @@ interface Props {
   status: AttendanceStatus | null;
   /** An admin is looking at someone else's workspace: Face ID is the signed-in person's own, so it is not shown. */
   isReadOnly?: boolean;
+  /** Excluded from Time Management: nothing about attendance, leave or Face ID is shown. */
+  isTimeExcluded?: boolean;
 }
 
-export default function HomeTab({ onNavigate, status, isReadOnly = false }: Props) {
+export default function HomeTab({ onNavigate, status, isReadOnly = false, isTimeExcluded = false }: Props) {
   const { month, year } = todayMonthYear();
 
   const { data: attStats } = useFetch<AttendanceStats>(`${API.attendance.stats}?month=${month}&year=${year}`);
@@ -127,7 +129,8 @@ export default function HomeTab({ onNavigate, status, isReadOnly = false }: Prop
     return cycleStart >= prevFyStart && cycleStart < fyStart;
   });
 
-  const tiles = [
+  const showsTime = !isTimeExcluded;
+  const timeTiles = [
     {
       icon: "ti-clock-check", label: tr("ATTENDANCE"),
       value: attStats ? `${attStats.days_present}/${attStats.working_days}` : "—",
@@ -140,6 +143,9 @@ export default function HomeTab({ onNavigate, status, isReadOnly = false }: Prop
       sub: tr("days available"), linkText: tr("View details"),
       onClick: () => onNavigate("leave"),
     },
+  ];
+  const tiles = [
+    ...(showsTime ? timeTiles : []),
     {
       icon: "ti-calendar-event", label: tr("NEXT PAYDAY"),
       value: payrollSettings ? nextPayday(payrollSettings.pay_day) : "—",
@@ -154,9 +160,12 @@ export default function HomeTab({ onNavigate, status, isReadOnly = false }: Prop
     },
   ];
 
-  const primaryActions = [
+  const timeActions = [
     { icon: "ti-beach",       title: tr("Request leave"),            sub: tr("Check balance and submit dates"),             onClick: () => onNavigate("leave") },
     { icon: "ti-clock-edit",  title: tr("Regularize attendance"),     sub: tr("Correct a missing or late punch"),            onClick: () => onNavigate("attendance") },
+  ];
+  const primaryActions = [
+    ...(showsTime ? timeActions : []),
     { icon: "ti-receipt",     title: tr("Download payslip"),          sub: tr("View monthly salary statements"),             onClick: () => onNavigate("payslips") },
     { icon: "ti-user-circle", title: tr("View my full profile"),      sub: tr("Open the same employee record used by Admin"), onClick: () => onNavigate("profile") },
     { icon: "ti-folder",      title: tr("Upload document"),           sub: tr("Submit declarations or certificates"),        onClick: () => onNavigate("documents") },
@@ -171,13 +180,13 @@ export default function HomeTab({ onNavigate, status, isReadOnly = false }: Prop
 
   return (
     <div>
-      {!isReadOnly && <RequirementsChecklist />}
+      {!isReadOnly && showsTime && <RequirementsChecklist />}
 
       <HomeStatTiles tiles={tiles} />
 
-      {!isReadOnly && <HomeWorkedTodayCard status={status} />}
+      {!isReadOnly && showsTime && <HomeWorkedTodayCard status={status} />}
 
-      {!isReadOnly && <EssFaceIdCard />}
+      {!isReadOnly && showsTime && <EssFaceIdCard />}
 
       {/* Two separate grid rows (not one pair of independently-stacked flex
           columns) so each row's two cards stretch to the SAME height as
@@ -187,7 +196,7 @@ export default function HomeTab({ onNavigate, status, isReadOnly = false }: Prop
           requests | Payslips & documents. */}
       <div className="ess-split" style={{ marginBottom: 20 }}>
         <HomeQuickActions primary={primaryActions} secondary={secondaryActions} />
-        <HomeTodayPanel status={status} />
+        {showsTime && <HomeTodayPanel status={status} />}
       </div>
 
       <ReportingApprovalsCard />

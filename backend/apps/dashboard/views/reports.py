@@ -67,7 +67,7 @@ class ReportRecipientSearchView(APIView):
         term = (request.query_params.get('q') or '').strip()
         if len(term) < 2:
             return success('Type at least two characters.', data={'results': []})
-        people = (User.objects.filter(is_active=True).exclude(employee_id='').exclude(email='').exclude(pk=request.user.pk)
+        people = (User.objects.filter(is_active=True, login_disabled=False).exclude(employee_id='').exclude(email='').exclude(pk=request.user.pk)
                   .filter(Q(full_name__icontains=term) | Q(employee_id__icontains=term)).order_by('full_name')[:10])
         return success('Employees retrieved.', data={'results': [
             {'id': str(person.pk), 'employee_id': person.employee_id, 'name': person.full_name or person.email, 'designation': person.designation}

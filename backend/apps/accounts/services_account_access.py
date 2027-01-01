@@ -1,20 +1,29 @@
-"""Sign-in access for an employee, kept apart from employment.
+"""Disabling and enabling an employee's account, kept apart from employment.
 
-`is_active=False` means the person has left: payroll, attendance and headcount read it. Turning sign-in off for a current
-employee (`User.login_disabled`) changes nothing else: employment, pay, leave, attendance, documents and every other record
-stay exactly as they are. While it is set, the account cannot sign in, refresh a session, use an access token it already
-holds, open a live socket or receive a one-time code (views/auth.py, authentication.py, tokens.py, ws_auth.py).
+`is_active=False` means the person has left. Disabling a current employee (`User.login_disabled`) is different: they keep their
+employment, their seat and every record, but nothing runs for them until the account is enabled again:
+  - they cannot sign in, refresh a session, use an access token they already hold, open a live socket or receive a one-time code
+    (views/auth.py, authentication.py, tokens.py, ws_auth.py);
+  - they are left out of payroll, attendance, leave credit, notices, pickers, approvals, headcount and the Project Budgeting employee
+    list. The rule is User.is_available, in a query `is_active=True, login_disabled=False`;
+  - the people they lead report to the next head up (_team_and_leave_follow).
+Final wages are the one exception: an approved last working day inside the pay period is still paid (services_payroll_status).
 
 A temporary password an administrator gives someone (views_reset_password) is a second state kept here: it expires after
 TEMPORARY_PASSWORD_VALIDITY_HOURS, and until the person chooses their own password only the change-password screen is open.
 """
 from __future__ import annotations
 
+import logging
+from datetime import date
+
 from django.db import transaction
 from django.db.models import Q
 from django.utils import timezone
 
 from apps.accounts.models import AuditLog, OTPVerification, PasswordResetToken, User
+
+logger = logging.getLogger(__name__)
 
 DISABLED_MESSAGE = 'Your account has been disabled. Please contact your HR administrator.'
 TEMPORARY_PASSWORD_EXPIRED_MESSAGE = 'Your temporary password has expired. Please contact your HR administrator.'
@@ -194,6 +203,7 @@ def disable_login(target: User, actor: User, reason, ip_address=None) -> User:
         _audit(actor, target, 'employee_account_disabled', ip_address, {
             'account_access': {'from': ACCESS_ENABLED, 'to': ACCESS_DISABLED}, 'reason': reason, **ended,
         })
+        transaction.on_commit(lambda: _team_and_leave_follow(target, None))
     return target
 
 
@@ -203,6 +213,7 @@ def enable_login(target: User, actor: User, reason, ip_address=None) -> User:
         target = User.objects.select_for_update().get(pk=target.pk)
         if not target.login_disabled:
             raise AccountAccessError('This account is already enabled.', 409)
+        disabled_at = target.login_disabled_at
         previous = {'disabled_at': target.login_disabled_at.isoformat() if target.login_disabled_at else None,
                     'disabled_reason': target.login_disabled_reason}
         target.login_disabled = False
@@ -214,7 +225,29 @@ def enable_login(target: User, actor: User, reason, ip_address=None) -> User:
         _audit(actor, target, 'employee_account_enabled', ip_address, {
             'account_access': {'from': ACCESS_DISABLED, 'to': ACCESS_ENABLED}, 'reason': reason, 'previous': previous,
         })
+        transaction.on_commit(lambda: _team_and_leave_follow(target, timezone.localdate(disabled_at) if disabled_at else None))
     return target
+
+
+def _team_and_leave_follow(target: User, disabled_on: date | None) -> None:
+    """What follows once the switch is saved: the team's manager and, for an account enabled again (`disabled_on` is set), a yearly leave
+    credit it missed. A failure here is logged; it never undoes the switch."""
+    from apps.accounts.services_org_chart_managers import resync_team_of
+    from apps.hrms.services_annual_leave import restore_annual_leave
+
+    try:
+        with transaction.atomic():
+            resync_team_of(target)
+            if disabled_on is not None:
+                restore_annual_leave(target, disabled_on, timezone.localdate())
+    except Exception:
+        logger.exception('The team or leave credit of account %s could not be brought in line', target.pk)
+
+
+def last_enabled_on(user: User) -> date | None:
+    """The day a disabled account was last enabled again: the days before it are not absences."""
+    entry = AuditLog.objects.filter(action='employee_account_enabled', object_id=str(user.pk)).order_by('-created_at').first()
+    return timezone.localdate(entry.created_at) if entry else None
 
 
 def _audit(actor: User, target: User, action: str, ip_address, changes: dict) -> None:

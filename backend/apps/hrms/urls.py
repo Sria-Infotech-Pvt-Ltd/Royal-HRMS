@@ -44,6 +44,7 @@ from .views import (
     SeparationDocumentListCreateView,
     SeparationHandoverTaskDetailView,
     SeparationHandoverTaskListCreateView,
+    SeparationNoticePeriodView,
     SeparationReasonListView,
     SeparationRequestDetailView,
     SeparationRequestListCreateView,
@@ -132,6 +133,7 @@ urlpatterns = [
     # Separation — field choices
     path('separation/types/',   SeparationTypeListView.as_view(),   name='separation-type-list'),
     path('separation/reasons/', SeparationReasonListView.as_view(), name='separation-reason-list'),
+    path('separation/notice-period/', SeparationNoticePeriodView.as_view(), name='separation-notice-period'),
 
     # Separation Requests
     path('separation/requests/',                  SeparationRequestListCreateView.as_view(), name='separation-request-list'),

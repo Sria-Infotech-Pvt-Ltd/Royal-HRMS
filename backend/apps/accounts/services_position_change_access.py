@@ -3,6 +3,9 @@ Who may do what in the position change workflow. Decided here, on the server, fo
 
   raise    the employee's own reporting manager (or, when they have none, their reporting approver). An administrator may raise it
            for somebody with no reporting manager only while the company has switched that exception on, and has to say why.
+  direct   a superuser, or somebody an administrator gave this right (services_position_editors), changes a position but never their
+           own. Nobody approves it: it is stored as a request they raised and decided themselves, so the history, the seat checks and
+           the dates work as always, and audited as a direct change.
   decide   people holding BOTH employees.approve and employees.edit (HR). Which of them: whoever HR Admin named for the branch in
            Position Change settings; with nobody named, the HR people of the employee's own branch.
            Nobody ever decides a request they raised, or one about themselves.
@@ -15,6 +18,7 @@ from dataclasses import dataclass
 from django.db.models import Q, QuerySet
 
 from apps.accounts.models import PositionChangeApprover, PositionChangeRequest, PositionChangeSettings, User
+from apps.accounts.services_position_editors import may_change_directly
 from apps.accounts.services_reporting_line import resolve_manager_with_source
 from core.access import shares_branch, users_with_permission
 from core.permissions import has_perm
@@ -28,8 +32,7 @@ def workflow_settings() -> PositionChangeSettings:
 
 
 def holds_approver_permissions(user: User) -> bool:
-    can_sign_in = user.is_active and not user.login_disabled
-    return bool(can_sign_in and all(has_perm(user, codename) for codename in APPROVER_PERMISSIONS))
+    return bool(user.is_available and all(has_perm(user, codename) for codename in APPROVER_PERMISSIONS))
 
 
 def is_workflow_admin(user: User) -> bool:
@@ -42,6 +45,7 @@ def is_workflow_admin(user: User) -> bool:
 class RaiseAccess:
     is_allowed: bool
     is_admin_override: bool = False
+    is_direct: bool = False   # takes effect without an approval (services_position_editors)
     refusal: str = ''
 
 
@@ -51,7 +55,7 @@ def responsible_manager(employee: User, *, placements: list | None = None, page_
     if manager is not None:
         return manager
     approver = employee.reporting_approver
-    return approver if approver is not None and approver.is_active and approver.pk != employee.pk else None
+    return approver if approver is not None and approver.is_available and approver.pk != employee.pk else None
 
 
 def _may_admin_raise(actor: User, page_cache: dict) -> bool:
@@ -67,6 +71,8 @@ def raise_access(actor: User, employee: User, *, placements: list | None = None,
         return RaiseAccess(False, refusal='You cannot request a change of your own position.')
     if not employee.is_active:
         return RaiseAccess(False, refusal='This employee is no longer active.')
+    if may_change_directly(actor, employee, page_cache):
+        return RaiseAccess(True, is_direct=True)
     manager = responsible_manager(employee, placements=placements, page_cache=page_cache)
     if manager is not None:
         if manager.pk == actor.pk:
@@ -74,7 +80,7 @@ def raise_access(actor: User, employee: User, *, placements: list | None = None,
         return RaiseAccess(False, refusal='Only the employee\'s reporting manager can request a position change.')
     if _may_admin_raise(actor, {} if page_cache is None else page_cache):
         return RaiseAccess(True, is_admin_override=True)
-    return RaiseAccess(False, refusal='This employee has no reporting manager. Assign one before requesting a position change.')
+    return RaiseAccess(False, refusal='This employee has no manager yet. Place a head above them in the organisation chart, or choose a dotted-line manager.')
 
 
 # ── Deciding ───────────────────────────────────────────────────────────────────
@@ -88,7 +94,7 @@ def _covers(row: PositionChangeApprover, employee: User) -> bool:
 
 
 def _named_approvers(employee: User) -> list[User]:
-    rows = PositionChangeApprover.objects.filter(user__is_active=True).select_related('user', 'branch')
+    rows = PositionChangeApprover.objects.filter(user__is_active=True, user__login_disabled=False).select_related('user', 'branch')
     return [row.user for row in rows if _covers(row, employee)]
 
 
@@ -116,6 +122,13 @@ def decide_refusal(user: User, change: PositionChangeRequest) -> str | None:
     if user.is_superuser or is_workflow_admin(user) or shares_branch(user, change.employee):
         return None
     return 'This employee belongs to another branch.'
+
+
+def cancel_scheduled_refusal(user: User, change: PositionChangeRequest) -> str | None:
+    """Why `user` may not call off an approved change before its date: as for deciding it, except that somebody may take back
+    a change they made directly."""
+    is_own_direct_change = change.requested_by_id == change.decided_by_id == user.pk
+    return None if is_own_direct_change and may_change_directly(user, change.employee) else decide_refusal(user, change)
 
 
 def approvers_for(change: PositionChangeRequest) -> list[User]:

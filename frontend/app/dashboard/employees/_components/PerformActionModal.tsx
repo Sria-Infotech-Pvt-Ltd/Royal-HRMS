@@ -4,10 +4,10 @@
 // both EmployeeRowActionsMenu's old inline "Deactivate" toggle and the
 // Employee Detail page's ActionMenu dropdown (which deep-linked to the
 // Promotion/Salary tabs and had its own small Confirmation modal). Every
-// action funnels through this one flow instead: Org assignment (reporting
-// manager and work location), Pay change, Confirmation and Separation, each against the same real
-// backend endpoint that action already had (no parallel endpoints added —
-// see submitPerformAction() in lib/performAction.ts for exactly which one).
+// action funnels through this one flow instead: Org assignment (dotted-line
+// manager, Company Code and work location), Employment type, Pay change,
+// Confirmation and Separation. submitPerformAction() in lib/performAction.ts
+// says which endpoint each one uses.
 // The form values live in usePerformActionForm, the data in usePerformActionData,
 // and the BEFORE → AFTER rows are built in lib/performActionRows.ts.
 
@@ -20,20 +20,22 @@ import { usePermission } from "@/hooks/usePermission";
 import { useToast } from "@/components/ToastProvider";
 import { usePerformActionForm } from "@/hooks/usePerformActionForm";
 import { usePerformActionData } from "@/hooks/usePerformActionData";
+import { useProbationConfirmation } from "@/hooks/useProbationConfirmation";
 import { dayBefore, formatRecordDate, submitPerformAction, validatePerformAction } from "@/lib/performAction";
 import { buildDiffRows, buildNotChangedRows } from "@/lib/performActionRows";
 import { fullName, type Employee } from "../_data";
 import {
   ACTION_LABELS, approvalRouteFor, reversibilityNote,
-  CONFIRMATION_REASONS, ORG_ASSIGNMENT_REASONS, PAY_CHANGE_REASONS,
+  CONFIRMATION_REASONS, EMPLOYMENT_TYPE_REASONS, ORG_ASSIGNMENT_REASONS, PAY_CHANGE_REASONS,
   type ActionType, type ReasonOption,
 } from "./PerformActionFields/types";
 import { ReasonSelect } from "./PerformActionFields/ActionFieldSections";
 import ActionFieldsPanel from "./PerformActionFields/ActionFieldsPanel";
 import ActionSummarySections, { EmployeeDetailsCard } from "./PerformActionFields/ActionSummarySections";
+import ConfirmationReview from "./PerformActionFields/ConfirmationReview";
 
 const REASONS_FOR: Partial<Record<ActionType, ReasonOption[]>> = {
-  org_assignment: ORG_ASSIGNMENT_REASONS, pay_change: PAY_CHANGE_REASONS, confirmation: CONFIRMATION_REASONS,
+  org_assignment: ORG_ASSIGNMENT_REASONS, employment_type: EMPLOYMENT_TYPE_REASONS, pay_change: PAY_CHANGE_REASONS, confirmation: CONFIRMATION_REASONS,
 };
 
 interface PerformActionModalProps {
@@ -59,9 +61,15 @@ export default function PerformActionModal({ employee, onClose, onApplied, initi
   // requests). Separation is excluded — it has its own approval workflow.
   const canEdit  = usePermission("employees.edit");
   const canRaise = usePermission("employees.raise_action");
+  const canChangeType = usePermission("employees.confirm") && canEdit;
   const { showToast } = useToast();
   const raisesRequest = !canEdit && canRaise && actionType !== "separation";
 
+  // "Probation completed" also gives a permanent ID, a salary and letters: it has more fields and a summary before the final step.
+  const confirmation = useProbationConfirmation({
+    employeeCode: employee.code, annualCtc: values.annualCtc, effectiveFrom,
+    isActive: actionType === "confirmation" && values.reason === "probation_completed" && !raisesRequest,
+  });
   const data = usePerformActionData(employee, actionType);
   const { detail, currentRecord } = data;
   const currentUser = getStoredUser();
@@ -80,12 +88,17 @@ export default function PerformActionModal({ employee, onClose, onApplied, initi
   }
 
   async function submit() {
-    const validation = validatePerformAction(values, currentStatusLabel, t);
+    const validation = validatePerformAction(values, currentStatusLabel, t) || (confirmation.isActive && !confirmation.isReady ? t("Enter the annual CTC and clear everything listed below first.") : "");
     if (validation) { setErr(validation); return; }
+    if (confirmation.isActive && !confirmation.isReviewing) { setErr(""); confirmation.setReviewing(true); return; }
     setSaving(true);
     setErr("");
     try {
-      await submitPerformAction({ employeeCode: employee.code, employeeUuid: detail?.uuid ?? null, values, raisesRequest });
+      if (confirmation.isActive) showToast(await confirmation.apply(), "success");
+      else {
+        const waiting = await submitPerformAction({ employeeCode: employee.code, employeeUuid: detail?.uuid ?? null, values, raisesRequest });
+        if (waiting) showToast(waiting, "success");
+      }
       if (raisesRequest) showToast(t("{action} sent for approval.", { action: t(ACTION_LABELS[actionType as ActionType]) }), "success");
       onApplied();
       onClose();
@@ -97,7 +110,8 @@ export default function PerformActionModal({ employee, onClose, onApplied, initi
     }
   }
 
-  const applyDisabled = saving || (actionType === "separation" && !separationConfirmed);
+  const applyDisabled = saving || (actionType === "separation" && !separationConfirmed) || (confirmation.isActive && !confirmation.isReady);
+  const applyLabel = confirmation.isReviewing ? (confirmation.isWaiting ? t("Schedule for {date}", { date: formatRecordDate(effectiveFrom) }) : t("Confirm employee")) : raisesRequest ? t("Raise for approval") : t("Apply action");
 
   const footParams = { end: dayBefore(effectiveFrom) === "—" ? "—" : formatRecordDate(dayBefore(effectiveFrom)), start: formatRecordDate(effectiveFrom) };
   const footNote = effectiveFrom
@@ -116,20 +130,20 @@ export default function PerformActionModal({ employee, onClose, onApplied, initi
       note={footNote}
       actions={
         <>
-          <button onClick={onClose} disabled={saving} className="rvbtn ghost" type="button">{t("Cancel")}</button>
+          {confirmation.isReviewing
+            ? <button onClick={() => confirmation.setReviewing(false)} disabled={saving} className="rvbtn ghost" type="button">{t("Back")}</button>
+            : <button onClick={onClose} disabled={saving} className="rvbtn ghost" type="button">{t("Cancel")}</button>}
           <button onClick={submit} disabled={applyDisabled} className="rvbtn pri" type="button">
-            {saving ? (raisesRequest ? t("Sending…") : t("Applying…")) : (raisesRequest ? t("Raise for approval") : t("Apply action"))}
+            {saving ? (raisesRequest ? t("Sending…") : t("Applying…")) : applyLabel}
           </button>
         </>
       }
     >
         {err && (
-          <div className="flex items-start gap-2 px-3.5 py-2.5 rounded-lg" style={{ background: "var(--crit-bg)", color: "var(--crit)" }}>
-            <i className="ti ti-alert-circle text-[14px] mt-0.5 flex-shrink-0" />
-            <span className="text-[13px]">{err}</span>
-          </div>
+          <div className="alert alert-error" role="alert"><i className="ti ti-alert-circle" aria-hidden="true" /> {err}</div>
         )}
 
+        {confirmation.isReviewing && confirmation.plan ? <ConfirmationReview confirmation={confirmation} plan={confirmation.plan} effectiveFrom={effectiveFrom} /> : (<>
         <div className="sechead">{t("ACTION")}</div>
         <div className="g3">
           <div className="f">
@@ -137,6 +151,7 @@ export default function PerformActionModal({ employee, onClose, onApplied, initi
             <select value={actionType} onChange={e => chooseActionType(e.target.value as ActionType)} className="finput" style={{ cursor: "pointer" }}>
               <option value="">{t("Select an action type")}</option>
               <option value="org_assignment">{t("Org assignment")}</option>
+              {canChangeType && <option value="employment_type">{t("Employment type change")}</option>}
               <option value="pay_change">{t("Pay change")}</option>
               <option value="confirmation">{t("Confirmation")}</option>
               <option value="separation">{t("Separation")}</option>
@@ -157,7 +172,7 @@ export default function PerformActionModal({ employee, onClose, onApplied, initi
 
         {actionType && (
           <>
-            <ActionFieldsPanel form={form} data={data} currentStatusLabel={currentStatusLabel} />
+            <ActionFieldsPanel isRequest={raisesRequest} form={form} data={data} currentStatusLabel={currentStatusLabel} confirmation={confirmation} />
 
             <ActionSummarySections
               employee={employee}
@@ -168,17 +183,18 @@ export default function PerformActionModal({ employee, onClose, onApplied, initi
               effectiveFromLabel={formatRecordDate(effectiveFrom)}
               raisedByName={currentUser?.name ?? "—"}
               raisedByRole={currentUser?.designation || "—"}
-              // Safe: this whole block only renders inside `{actionType && (...)}`,
-              // and `reversibility` is only ever null when actionType is falsy.
+              // Never null here: an action type is chosen.
               reversibility={reversibility as { text: string; tone: "purple" | "amber" }}
               separationConfirmed={separationConfirmed}
               setSeparationConfirmed={form.setSeparationConfirmed}
               requiresApproval={raisesRequest}
+              statusNote={confirmation.isActive ? t("You check a summary first. It is then applied at once. For a later effective date you can also choose to wait.") : undefined}
             />
           </>
         )}
 
         {!actionType && <EmployeeDetailsCard employee={employee} rows={notChangedRows} />}
+        </>)}
     </RefModal>
   );
 }

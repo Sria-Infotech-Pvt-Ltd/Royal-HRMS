@@ -1,5 +1,5 @@
 from core.permissions import has_perm
-from core.access import can_manage_team
+from core.access import can_manage_team, in_charge_reports
 import logging
 
 from django.db import transaction
@@ -24,6 +24,7 @@ from ..models import (
     SeparationRequestNumberSequence,
 )
 from ..serializers import SeparationRequestCreateSerializer, SeparationRequestSerializer, _stage_actionable
+from ..services_separation_notice import set_notice
 
 logger = logging.getLogger(__name__)
 
@@ -59,6 +60,25 @@ class SeparationTypeListView(APIView):
         return success('Separation types retrieved.', types)
 
 
+class SeparationNoticePeriodView(APIView):
+    """GET /separation/notice-period/?employee_id= : the notice that person has to give today; without an ID, your own."""
+    permission_classes = [IsAuthenticated, HasCompletedOnboardingStatus]
+
+    def get(self, request):
+        from apps.accounts.models import User
+        from apps.accounts.services_notice_period import notice_summary
+        from apps.accounts.views.shared import _employee_out_of_scope_strict
+
+        employee, employee_id = request.user, (request.query_params.get('employee_id') or '').strip()
+        if employee_id and employee_id != request.user.employee_id:
+            if not _has_perm(request.user, 'employees.view'):
+                return error('Permission denied.', http_status=status.HTTP_403_FORBIDDEN)
+            employee = User.objects.filter(employee_id=employee_id).first()
+            if employee is None or _employee_out_of_scope_strict(request.user, employee):
+                return error('Employee not found.', http_status=status.HTTP_404_NOT_FOUND)
+        return success('Notice period retrieved.', notice_summary(employee))
+
+
 class SeparationReasonListView(APIView):
     permission_classes = [IsAuthenticated, HasCompletedOnboardingStatus]
 
@@ -91,7 +111,7 @@ def _approval_scope_filter(user) -> Q:
     if _has_perm(user, 'settings.edit'):
         return ~Q(employee=user)
     if can_manage_team(user):
-        return Q(employee__reporting_manager=user) & ~Q(employee=user)
+        return in_charge_reports(user, 'employee__') & ~Q(employee=user)
     branch = _user_branch(user)
     branch_q = Q(employee__branch__iexact=branch) if branch else Q()
     return branch_q & ~Q(employee=user)
@@ -151,7 +171,7 @@ class SeparationRequestListCreateView(APIView):
         has_manage = _has_perm(request.user, 'separation.approve')
         scope      = request.query_params.get('scope', '')
         qs_base    = SeparationRequest.objects.select_related(
-            'employee', 'employee__reporting_manager', 'created_by',
+            'employee', 'employee__reporting_manager', 'employee__dotted_line_manager', 'created_by',
         ).prefetch_related('approval_stages')
 
         employee_id_param = request.query_params.get('employee_id')
@@ -221,6 +241,7 @@ class SeparationRequestListCreateView(APIView):
 
         if SeparationRequest.objects.filter(employee=target_employee, status__in=_ACTIVE_STATUSES).exists():
             return error('This employee already has an active separation request.')
+        notice_note = set_notice(serializer.validated_data, target_employee, is_own_request=target_employee.id == request.user.id)
 
         with transaction.atomic():
             sep_request = SeparationRequest.objects.create(
@@ -239,6 +260,8 @@ class SeparationRequestListCreateView(APIView):
                 for clearance_type, _label in SEP_CLEARANCE_TYPE_CHOICES
             ])
             _log(sep_request, request.user, f'Separation request submitted by {request.user.full_name}.')
+            if notice_note:
+                _log(sep_request, request.user, notice_note)
 
         logger.info(
             'Separation request %s created for %s by %s',
@@ -360,6 +383,11 @@ class SeparationRequestDetailView(APIView):
         serializer = SeparationRequestCreateSerializer(sep_request, data=request.data, partial=True)
         if not serializer.is_valid():
             return error(first_error(serializer.errors))
+        separation_type = serializer.validated_data.setdefault('separation_type', sep_request.separation_type)
+        if sep_request.created_by_id == request.user.id or separation_type != sep_request.separation_type:
+            set_notice(serializer.validated_data, sep_request.employee, is_own_request=True)
+        else:   # HR filed it: the notice HR set is not the employee's to change
+            serializer.validated_data.pop('notice_period_days', None)
         serializer.save()
         _log(sep_request, request.user, f'Request details updated by {request.user.full_name}.')
         logger.info('Separation request %s updated by %s', sep_request.id, request.user.email)

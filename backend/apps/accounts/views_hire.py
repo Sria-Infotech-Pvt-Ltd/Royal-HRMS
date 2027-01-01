@@ -20,6 +20,7 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.views import APIView
 from rest_framework import status
 
+from core.names import clean_full_name
 from core.permissions import has_perm as _has_perm
 from core.responses import error, first_error, success, get_client_ip
 from apps.accounts.models import (
@@ -27,6 +28,10 @@ from apps.accounts.models import (
 )
 from apps.accounts.serializers import HireActionDocumentSerializer
 from apps.accounts.serializers_profile_photo import ProfilePhotoUploadSerializer
+from apps.accounts.services_document_corrections import changed_readings, missing_reasons, record_corrections
+from apps.accounts.services_document_reading import Subject
+from apps.accounts.services_draft_secrets import drop_hidden_numbers, open_draft, seal_draft, shown_draft
+from apps.accounts.services_employment_defaults import new_draft_data
 from apps.accounts.services_hire_drafts import discard_draft, existing_employee_match
 from apps.accounts.services_hire_draft_fields import validate_draft_fields
 from apps.accounts.services_hire_documents import DraftNoLongerOpen, store_document
@@ -74,7 +79,7 @@ def _hire_action_dict(action: HireAction, request=None) -> dict:
         'employment_type':      action.employment_type,
         'reserved_employee_id': action.reserved_employee_id,
         'status':               action.status,
-        'draft_data':           action.draft_data,
+        'draft_data':           shown_draft(action.draft_data),   # identity and account numbers only in their hidden form
         'photo_url':            photo_url,
         'created_employee':     str(action.created_employee_id) if action.created_employee_id else None,
     }
@@ -106,7 +111,7 @@ class HireActionListCreateView(APIView):
         for d in drafts:
             first = _as_str((d.draft_data or {}).get('first_name'))
             last = _as_str((d.draft_data or {}).get('last_name'))
-            name = f'{first} {last}'.strip()
+            name = clean_full_name(first, last, _as_str((d.draft_data or {}).get('middle_name')))
             results.append({
                 'id': str(d.id),
                 'label': name or f'New hire — {d.position.title}',
@@ -146,7 +151,7 @@ class HireActionListCreateView(APIView):
 
         action = HireAction.objects.create(
             reason=reason, effective_from=effective_from, position=position,
-            created_by=request.user,
+            created_by=request.user, draft_data=new_draft_data(),
         )
         return success('Hire action created.', _hire_action_dict(action, request), http_status=201)
 
@@ -191,18 +196,23 @@ class HireActionDetailView(APIView):
         # the rest of the form from being kept.
         self._apply_position(action, data, update_fields, rejected)
         self._apply_employment_type(action, data, update_fields, rejected)
+        reasons = data.pop('correction_reasons', None)
+        data, hidden_errors = drop_hidden_numbers(data, action.draft_data)
         data, field_errors = validate_draft_fields(data)
-        rejected.update(field_errors)
+        rejected.update({**hidden_errors, **field_errors})
+        corrected = self._corrected_readings(action, data, reasons, rejected)
 
         # Same email or mobile as an existing employee / another open draft: a WARNING on the draft (shown to the person,
         # and the wizard will not advance past it), never a reason to refuse saving. Completing the hire is what blocks it.
         warnings = self._duplicate_warnings(action, data)
 
         if data:
-            action.draft_data = {**action.draft_data, **data}
+            # Sealing the whole draft also encrypts the numbers of a draft from before they were stored encrypted.
+            action.draft_data = {**seal_draft(open_draft(action.draft_data)), **seal_draft(data)}
             update_fields.append('draft_data')
         if update_fields:
             action.save(update_fields=[*update_fields, 'updated_at'])
+        record_corrections(Subject(hire_action=action), corrected, reasons, request.user, get_client_ip(request))
 
         if rejected:
             logger.warning('Hire draft %s: %d field(s) not saved (%s); the other fields in the request were saved.',
@@ -210,6 +220,16 @@ class HireActionDetailView(APIView):
             saved = sorted(set(data) | (set(update_fields) & {'position', 'employment_type'}))
             return error(next(iter(rejected.values())), data={**rejected, 'saved_fields': saved, 'warnings': warnings})
         return success('Hire action updated.', {**_hire_action_dict(action, request), 'warnings': warnings})
+
+    @staticmethod
+    def _corrected_readings(action, data: dict, reasons, rejected: dict) -> list:
+        """The details read from a document that this save corrects. One without a reason is left out and reported."""
+        changed = changed_readings(Subject(hire_action=action), data)
+        refused = missing_reasons(changed, reasons)
+        for field in refused:
+            data.pop(field)
+        rejected.update(refused)
+        return [row for row in changed if row.field not in refused]
 
     @staticmethod
     def _apply_position(action, data: dict, update_fields: list, rejected: dict) -> None:

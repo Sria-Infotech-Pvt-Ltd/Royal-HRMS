@@ -189,7 +189,7 @@ em.hl{font-style:italic;color:var(--brand-ink);font-weight:700}
 .tr:last-child{border-bottom:0}
 .tr:hover{background:var(--brand-tint)}
 .who{display:flex;align-items:center;gap:10px;min-width:0}
-.who .av{width:32px;height:32px;font-size:11px;border-radius:10px;background:var(--brand-tint);color:var(--brand-ink)}
+.who .av{width:32px;height:32px;font-size:11px;border-radius:50%;background:var(--brand-tint);color:var(--brand-ink)}
 .who .n{font-weight:700;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .who .i{font-size:10.5px;color:var(--faint);font-weight:500}
 .dept{color:var(--ink-2);font-weight:500}
@@ -427,7 +427,7 @@ select.finput{background-image:url("data:image/svg+xml;utf8,<svg xmlns='http://w
 .tr[data-status=Exited] .av{filter:grayscale();opacity:.65}
 .drawer-back{z-index:90;background:#0c0d1473;justify-content:flex-end;display:flex;position:fixed;inset:0}
 .dh{border-bottom:1px solid var(--line-soft);flex:none;justify-content:space-between;align-items:center;gap:12px;padding:15px 18px;display:flex}
-.dh .av{background:var(--brand-tint);width:40px;height:40px;color:var(--brand-ink);border-radius:12px;font-size:13px}
+.dh .av{background:var(--brand-tint);width:40px;height:40px;color:var(--brand-ink);border-radius:50%;font-size:13px}
 .dh .n{font-size:15px;font-weight:800}
 .dh .i{color:var(--faint);margin-top:1px;font-size:11px}
 .dbody{flex-direction:column;flex:auto;gap:12px;min-height:0;padding:14px 18px;display:flex;overflow-y:auto}
@@ -872,9 +872,8 @@ main>div:has(>.wf-dashboard){padding:0}
 @media (prefers-reduced-motion:reduce){.topnav .nav-desktop .navlink,.topnav .nav-desktop .navlink .ti{transition:none}}
 
 /* ================================================================================================================
-   Hire wizard: spacing, widths and a stronger shell. Everything is scoped to .hire-wiz (or the modal that holds it),
-   so the Edit-record modal, the employee directory and the onboarding wizards that share the .f / .finput / .g3 classes
-   keep their own look.
+   Hire wizard and Edit record: spacing, widths and a stronger shell. Everything is scoped to .hire-wiz (or the modal that holds
+   it), so the employee directory and the onboarding wizards that share the .f / .finput / .g3 classes keep their own look.
    ================================================================================================================ */
 .modal:has(.hire-wiz) { height: min(94vh, 980px); max-height: 94vh !important; border-radius: 18px; }
 .modal:has(.hire-wiz) .modal-header { padding: 14px 24px; align-items: center; }
@@ -939,16 +938,12 @@ main>div:has(>.wf-dashboard){padding:0}
 .hire-wiz .flex.gap-2 { align-items: stretch; }
 .hire-wiz .flex.gap-2 > .field-input, .hire-wiz .flex.gap-2 > .finput, .hire-wiz .flex.gap-2 > select { min-width: 0; flex: 1; }
 /* State, District and similar searchable boxes sit inside a wrapper <div>: it must take the free width, or the box shrinks to its text
-   and the Suggest button gets the room instead. */
+   and the button beside it gets the room instead. */
 .hire-wiz .flex.gap-2 > div { flex: 1 1 0; min-width: 0; }
 .hire-wiz .flex.gap-2 > div > button.finput, .hire-wiz .flex.gap-2 > div > button.field-input { width: 100%; min-height: 40px; }
 .hw-section, .hire-wiz .sechead { display: flex; align-items: center; gap: 12px; margin: 4px 0 0; font-size: 11px; font-weight: 800; letter-spacing: .09em; text-transform: uppercase; color: var(--muted); }
 .hire-wiz .note, .hire-wiz .togline { border-radius: 12px; }
 .hire-wiz .rvcard { padding: 16px 18px; border-radius: 14px; }
-.hw-suggest { flex: none; display: inline-flex; align-items: center; justify-content: center; gap: 5px; height: 40px; padding: 0 12px; border: 1px solid color-mix(in srgb, var(--brand) 35%, transparent); border-radius: 10px; background: var(--brand-tint); color: var(--brand-ink); font: inherit; font-size: 12px; font-weight: 700; white-space: nowrap; cursor: pointer; transition: background .12s, color .12s; }
-.hw-suggest:hover { background: var(--brand); color: var(--onbrand); }
-.hw-suggest.is-waiting { opacity: .55; cursor: not-allowed; }
-.hw-suggest.is-waiting:hover { background: var(--brand-tint); color: var(--brand-ink); }
 
 /* ---- footer ---- */
 .modal:has(.hire-wiz) .modal-footer { padding: 12px 24px; background: var(--surface-2); border-top: 1px solid var(--line); }
@@ -966,7 +961,7 @@ main>div:has(>.wf-dashboard){padding:0}
 .hw-sep { width: 1px; height: 22px; margin: 0 6px; background: var(--line); }
 .hw-btn { height: 40px; min-width: 104px; padding: 0 18px; justify-content: center; gap: 6px; }
 @media (max-width: 900px) { .hw-actions { width: 100%; margin-left: 0; } .hw-sep { display: none; } .hw-progress { max-width: none; } }
-@media (prefers-reduced-motion: reduce) { .hw-progress-bar > span, .hw-suggest, .hw-link, .hire-wiz .step { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .hw-progress-bar > span, .hw-link, .hire-wiz .step { transition: none; } }
 
 
 /* ---- Hire wizard: problems are shown at once, beside the field, and stay in view ---- */
@@ -991,6 +986,43 @@ main>div:has(>.wf-dashboard){padding:0}
 .hire-wiz .field-error-msg { display: flex; align-items: center; gap: 5px; margin-top: 5px; font-size: 12px; font-weight: 600; color: var(--crit); }
 .hire-wiz .field-error-msg::before { content: "\ea06"; font-family: "tabler-icons"; font-weight: 400; font-size: 14px; }
 
+/* ---- what matters stands out: section titles, required fields, the rest quieter ---- */
+.hire-wiz .sechead, .hire-wiz .hw-section { gap: 9px; font-size: 12px; letter-spacing: .06em; color: var(--ink); }
+.hire-wiz .sechead::before, .hire-wiz .hw-section::before { content: ""; flex: none; width: 4px; height: 15px; border-radius: 3px; background: var(--brand); }
+.hire-wiz label { color: var(--ink-2); }
+.hire-wiz label:has(> .req) { color: var(--ink); font-weight: 700; }
+.hire-wiz .req { color: var(--crit); font-weight: 800; }
+.hire-wiz :is(.f, .hw-field):has(> label > .req) :is(.finput, .field-input):not(.auto):not(:disabled):not([readonly]) { border-left: 3px solid color-mix(in srgb, var(--brand) 55%, var(--line)); }
+.hire-wiz :is(.finput, .field-input)[readonly] { background: var(--sunken); color: var(--muted); }
+.wiz-required-note { flex: none; font-size: 11.5px; font-weight: 600; color: var(--muted); white-space: nowrap; }
+.approver-note { display: block; margin-top: 5px; font-size: 11.5px; line-height: 1.45; color: var(--muted); }
+.approver-note.is-warning { color: var(--warn); font-weight: 600; }
+.wiz-draft-offer { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin: 12px 28px 0; padding: 10px 14px; border-radius: 10px; background: var(--warn-bg); font-size: 13px; }
+.wiz-draft-offer > span { flex: 1; min-width: 200px; }
+/* The full-width dashed "+ Add" bar the other sections of this form use, for the lists that bring their own small button. */
+.wiz-wide-add button.btn.btn-ghost:not(.btn-sm) { display: block; width: 100%; margin-bottom: 14px; padding: 10px 16px; text-align: center; font-weight: 700; border: 1.5px dashed var(--line); border-radius: 12px; background: var(--sunken); color: var(--brand-ink); }
+
+/* ---- the step list can be folded to its icons; on a small screen it always is, instead of disappearing ---- */
+.rail-toggle { align-self: flex-end; flex: none; width: 30px; height: 30px; display: inline-flex; align-items: center; justify-content: center; border: 0; border-radius: 8px; background: transparent; color: var(--muted); font-size: 17px; cursor: pointer; }
+.rail-toggle:hover { background: var(--sunken); color: var(--brand-ink); }
+.rail-toggle:focus-visible { outline: 2px solid var(--brand); outline-offset: 1px; }
+.hire-wiz { transition: grid-template-columns .16s ease; }
+.hire-wiz:has(> .wiz-nav.is-narrow) { grid-template-columns: 66px minmax(0, 1fr); }
+.wiz-nav.is-narrow { align-items: center; padding-left: 8px; padding-right: 8px; }
+.wiz-nav.is-narrow .rail-toggle { align-self: center; }
+.wiz-nav.is-narrow .step { justify-content: center; padding: 9px; }
+.wiz-nav.is-narrow .step .tx, .wiz-nav.is-narrow .navgrp, .wiz-nav.is-narrow .hw-rail-progress, .wiz-nav.is-narrow .hw-missing, .wiz-nav.is-narrow .rail-note { display: none; }
+.wiz-nav.is-narrow .step .c { width: 28px; height: 28px; font-size: 12px; margin: 0; }
+.wiz-nav.is-narrow .step.has-missing .c { box-shadow: 0 0 0 2px color-mix(in srgb, var(--crit) 45%, transparent); }
+@media (max-width: 900px) {
+  .hire-wiz, .hire-wiz:has(> .wiz-nav.is-narrow) { grid-template-columns: 58px minmax(0, 1fr); }
+  .hire-wiz > .wiz-nav { display: flex; align-items: center; padding: 10px 6px; }
+  .hire-wiz > .wiz-nav .step { justify-content: center; padding: 8px 6px; }
+  .hire-wiz > .wiz-nav :is(.tx, .navgrp, .hw-rail-progress, .hw-missing, .rail-note, .rail-toggle) { display: none; }
+  .wiz-required-note { display: none; }
+}
+@media (prefers-reduced-motion: reduce) { .hire-wiz { transition: none; } }
+
 /* PIN code drop-down */
 .pin-pop { position: absolute; top: calc(100% + 4px); left: 0; z-index: 30; width: min(320px, 90vw); max-height: 320px; display: flex; flex-direction: column; overflow: hidden; background: var(--surface); border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 10px 28px rgba(0, 0, 0, .16); }
 .pin-row { padding: 7px 12px; font-size: 12.5px; cursor: pointer; }
@@ -1010,9 +1042,6 @@ main>div:has(>.wf-dashboard){padding:0}
 .wiz-sections .mstep > div > .sechead, .wiz-sections .mstep > div > .hw-section { margin-bottom: 12px; }
 .wiz-sections .divider + *, .wiz-sections .divider + div > .sechead:first-child, .wiz-sections .divider + div > .hw-section:first-child { margin-top: 0; }
 
-/* A Suggest button whose field already holds what the PIN code says: a quiet green tick instead of a lit button. */
-.hw-suggest.is-done { background: var(--ok-bg); border-color: color-mix(in srgb, var(--ok) 35%, transparent); color: var(--ok); }
-.hw-suggest.is-done:hover { background: var(--ok-bg); color: var(--ok); }
 
 /* A small Yes / No row, for a card that already holds several fields (the family member card). */
 .togline.compact { padding: 5px 6px 5px 12px; border-radius: 10px; }

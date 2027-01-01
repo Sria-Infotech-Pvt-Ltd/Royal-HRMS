@@ -1,4 +1,4 @@
-export type ApproverKind = "reporting_manager" | "hr" | "person" | "";
+export type ApproverKind = "reporting_manager" | "next_manager" | "hr" | "department_head" | "person" | "";
 
 export type ApprovalWorkflowType = "leave" | "expense" | "attendance_correction";
 
@@ -38,6 +38,6 @@ export interface GlobalApprovalRule {
   l2_approver_label:   string;
   l2_approver_user_id: string | null;
   l2_approver_photo_url?: string | null;
-  /** Everyone the dropdown offers next to "Reporting manager" and "HR partner". */
+  /** Everyone the dropdown offers next to "Reporting manager", "HR partner" and "Department head". */
   eligible_approvers:  ApprovalRulePerson[];
 }

@@ -2,6 +2,7 @@
 
 import FieldError from "@/components/shared/FieldError";
 import { EMPLOYMENT_TYPES } from "@/lib/employmentType";
+import { NOTICE_DAYS, noticeLabel, periodChoices, PROBATION_MONTHS, probationLabel } from "@/lib/employmentTerms";
 import { useEffect, type ReactNode } from "react";
 import clientApi from "@/lib/clientApi";
 import { API } from "@/lib/api/endpoints";
@@ -16,10 +17,8 @@ export interface EmploymentDraft {
   employment_type: string;
   work_email: string;
   branch: string;
-  reporting_manager_id: string;
   dotted_line_manager_id: string;
-  // Hire wizard: the L1 approver (blank = follow the approval rule) and the L2 HR approver (blank = not assigned).
-  l1_approver_id?: string;
+  // Hire wizard: the HR approver chosen by hand; blank = the HR of the branch.
   hr_id?: string;
   work_location: string;
   work_mode: string;
@@ -40,7 +39,7 @@ export interface EmploymentDraft {
 }
 
 export const EMPTY_EMPLOYMENT: EmploymentDraft = {
-  employment_type: "", work_email: "", branch: "", reporting_manager_id: "", dotted_line_manager_id: "",
+  employment_type: "", work_email: "", branch: "", dotted_line_manager_id: "",
   work_location: "", work_mode: "", probation_period_months: "", notice_period_days: "",
   weekly_off_policy: "", working_hours_policy: "", salary_structure: "", annual_ctc: "",
   pay_group: "monthly", attendance_scheme: "standard", primary_skills: [], secondary_skills: [],
@@ -50,7 +49,6 @@ interface SalaryStructureOption { id: string; name: string; is_default?: boolean
 
 interface EmploymentLookups {
   branches: { id: number; branch_name: string }[];
-  people: { id: string; full_name: string; employee_id: string }[];
   weeklyPolicies: { id: string; name: string }[];
   shiftPolicies: { id: string; name: string }[];
   structures: SalaryStructureOption[];
@@ -62,10 +60,9 @@ const pagedRows = <T,>(url: string, pageSize: number): Promise<T[]> =>
 
 // Kept for the wizard session: reopening this step must not load the same lists again (QA #67).
 const EMPLOYMENT_LOOKUPS = createLookupSource<EmploymentLookups>(
-  { branches: [], people: [], weeklyPolicies: [], shiftPolicies: [], structures: [] },
+  { branches: [], weeklyPolicies: [], shiftPolicies: [], structures: [] },
   {
     branches: () => pagedRows(API.employees.branches, 100),
-    people: () => pagedRows(API.employees.list, 200),
     weeklyPolicies: () => pagedRows(API.attendance.weeklyDayPolicies, 100),
     shiftPolicies: () => pagedRows(API.attendance.workingHoursPolicies, 100),
     // /payroll/structures/ answers with a plain list (same source as Salary Setup); only active structures are offered
@@ -88,8 +85,8 @@ interface Props {
   orgUnitName: string;
   grade: string;
   costCenter: string;
-  /** Hire wizard only: the Reporting & approvals fields, which replace the plain reporting-manager box. */
-  approverSection?: ReactNode;
+  /** Who the employee reports to and who approves their requests. */
+  approverSection: ReactNode;
   /** Messages for fields that failed the step's checks, by field key (the Hire wizard). */
   errors?: Record<string, string>;
 }
@@ -101,7 +98,7 @@ export default function EmploymentStep({
   /** Marks a field's wrapper so the wizard can find it, and so it shows red while it has a message. */
   const mark = (field: string) => ({ className: "f hw-field", "data-hw-field": field, "data-hw-invalid": errors[field] ? ("true" as const) : undefined });
   const { lists, stateOf } = useLookupSet(EMPLOYMENT_LOOKUPS);
-  const { branches, people, weeklyPolicies, shiftPolicies, structures } = lists;
+  const { branches, weeklyPolicies, shiftPolicies, structures } = lists;
 
   // Pre-select the default structure until HR picks another one.
   useEffect(() => {
@@ -144,15 +141,16 @@ export default function EmploymentStep({
           <label>{t("Probation period")}</label>
           <select value={value.probation_period_months} onChange={e => set("probation_period_months", e.target.value)} className="finput" style={{ cursor: "pointer" }}>
             <option value="">{t("None")}</option>
-            {[3, 6, 12].map(m => <option key={m} value={m}>{t("{count} months", { count: m })}</option>)}
+            {periodChoices(PROBATION_MONTHS, value.probation_period_months).map(m => <option key={m} value={m}>{probationLabel(m)}</option>)}
           </select>
         </div>
         <div className="f">
-          <label>{t("Notice period")}</label>
+          <label>{t("Notice period after confirmation")}</label>
           <select value={value.notice_period_days} onChange={e => set("notice_period_days", e.target.value)} className="finput" style={{ cursor: "pointer" }}>
             <option value="">{t("None")}</option>
-            {[15, 30, 45, 60, 90].map(d => <option key={d} value={d}>{t("{count} days", { count: d })}</option>)}
+            {periodChoices(NOTICE_DAYS, value.notice_period_days).map(d => <option key={d} value={d}>{noticeLabel(d)}</option>)}
           </select>
+          <div className="hint">{t("During probation the shorter notice of the company rule applies.")}</div>
         </div>
       </div>
 
@@ -175,33 +173,15 @@ export default function EmploymentStep({
           <label>{t("Grade / band")} <span className="tag">{t("FROM POSITION")}</span></label>
           <div className="finput auto" style={{ display: "flex", alignItems: "center" }}>{grade || "—"}</div>
         </div>
-        {!approverSection && (
-          <div className="f">
-            <label>{t("Reporting manager")}</label>
-            <SearchableSelect value={value.reporting_manager_id} onChange={v => set("reporting_manager_id", v)}
-              master={{ kind: "employee", list: stateOf("people") }}
-              placeholder={t("Auto-assign")} options={people.map(p => ({ value: p.id, label: p.full_name }))} />
-          </div>
-        )}
-        <div className="f">
-          <label>{t("Dotted-line manager")}</label>
-          <SearchableSelect value={value.dotted_line_manager_id} onChange={v => set("dotted_line_manager_id", v)}
-            master={{ kind: "employee", list: stateOf("people") }}
-            placeholder={t("None")} options={people.map(p => ({ value: p.id, label: p.full_name }))} />
-        </div>
         <div className="f">
           <label>{t("Cost center")} <span className="tag">{t("FROM UNIT")}</span></label>
           <div className="finput auto" style={{ display: "flex", alignItems: "center" }}>{costCenter || "—"}</div>
         </div>
       </div>
 
-      {approverSection && (
-        <>
-          <div className="divider" />
-          <div className="sechead">{t("REPORTING & APPROVALS")}</div>
-          {approverSection}
-        </>
-      )}
+      <div className="divider" />
+      <div className="sechead">{t("REPORTING & APPROVALS")}</div>
+      {approverSection}
 
       <div className="divider" />
       <div className="sechead">{t("WORK SETUP")}</div>
@@ -272,7 +252,7 @@ export default function EmploymentStep({
       </div>
 
       <SkillsExpertiseSection
-        value={value} onChange={skills => onChange({ ...value, ...skills })}
+        value={value} jobTitle={positionTitle} onChange={skills => onChange({ ...value, ...skills })}
         errors={{ primary_skills: errors.primary_skills, secondary_skills: errors.secondary_skills }}
       />
     </div>

@@ -3,15 +3,16 @@ The reporting manager (L1, the immediate head) follows the org chart on its own.
 
 Before: the head was copied onto the employee once at hire, only when the head was in the same branch, never for a head themselves,
 and was then left stale when the org chart changed. Now: any branch, heads report to the head above, and a stored manager that came
-from the org chart is kept current whenever a placement / position / unit changes. A manager picked by hand is never touched.
+from the org chart is kept current whenever a placement / position / unit changes. A manager picked by hand becomes the dotted-line
+manager, so nobody loses the person who approves their daily requests.
 """
 import datetime
 
 from django.test import TestCase
 
 from apps.accounts.factories import make_user
-from apps.accounts.models import OrgUnit, Placement, Position, User
-from apps.accounts.services_org_chart_managers import resync_all, resync_units, sync_employees
+from apps.accounts.models import AuditLog, OrgUnit, Placement, Position, User
+from apps.accounts.services_org_chart_managers import SYNC_ACTION, resync_all, resync_units, sync_employees
 from apps.accounts.views.shared import _auto_assign_managers
 
 TODAY = datetime.date.today()
@@ -110,15 +111,41 @@ class StoredManagerStaysCurrentTests(TestCase):
         self.assertIsNone(worker.reporting_manager)
         self.assertFalse(worker.reporting_manager_from_org_chart)
 
-    def test_a_manager_picked_by_hand_is_never_changed(self):
-        User.objects.filter(pk=self.worker.pk).update(reporting_manager=self.head_b, reporting_manager_from_org_chart=False)
+    def _picked_by_hand(self, **extra):
+        User.objects.filter(pk=self.worker.pk).update(reporting_manager=self.head_b, reporting_manager_from_org_chart=False, **extra)
+
+    def _managers(self) -> tuple:
+        worker = reload(self.worker)
+        return worker.reporting_manager, worker.dotted_line_manager
+
+    def test_a_manager_picked_by_hand_becomes_the_dotted_line_manager(self):
+        self._picked_by_hand()
         new_head = make_user('stay-new2@test.com', employee_id='STY005')
         with self.captureOnCommitCallbacks(execute=True):
             self.chief_a_placement.effective_to = TODAY - datetime.timedelta(days=1)
             self.chief_a_placement.save()
             Placement.objects.create(position=self.chief_a, employee=new_head, effective_from=TODAY)
-        self.assertEqual(reload(self.worker).reporting_manager, self.head_b)
+        self.assertEqual(self._managers(), (new_head, self.head_b))
+        entry = AuditLog.objects.filter(action=SYNC_ACTION, object_id=str(self.worker.pk)).latest('created_at')
+        self.assertIn('STY005', entry.changes['reporting_manager']['to'])
+        self.assertIn('STY002', entry.changes['dotted_line_manager']['to'])
         self.assertEqual(resync_all(), [])
+
+    def test_without_a_head_above_the_hand_picked_manager_moves_too_and_nobody_is_lost(self):
+        self._picked_by_hand()
+        Placement.objects.filter(pk=self.chief_a_placement.pk).delete()
+        sync_employees([reload(self.worker)])
+        self.assertEqual(self._managers(), (None, self.head_b))
+
+    def test_a_hand_picked_manager_beside_another_dotted_line_manager_waits_for_a_head(self):
+        other = make_user('stay-other@test.com', employee_id='STY007')
+        self._picked_by_hand(dotted_line_manager=other)
+        Placement.objects.filter(pk=self.chief_a_placement.pk).delete()
+        self.assertEqual(sync_employees([reload(self.worker)]), [])
+        self.assertEqual(self._managers(), (self.head_b, other))
+        Placement.objects.create(position=self.chief_a, employee=self.head_a, effective_from=TODAY)
+        sync_employees([reload(self.worker)])
+        self.assertEqual(self._managers(), (self.head_a, other))
 
     def test_changing_a_units_parent_moves_everyone_below_it(self):
         top = OrgUnit.objects.create(name='Stay Top')

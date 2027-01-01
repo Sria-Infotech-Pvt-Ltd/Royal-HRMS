@@ -60,8 +60,11 @@ def _split_name(full_name: str) -> tuple[str, str]:
 def _basic_employee_dict(user: User, department: str | None = None) -> dict:
     # `department` is the org unit of the seat the person holds (see org_unit_names_for); the legacy User.department
     # text is blank for everyone hired onto a Position, so it is only the fallback.
+    from apps.accounts.services_reporting_line import resolve_manager
+    manager = resolve_manager(user)
     first_name, last_name = _split_name(user.full_name)
-    is_active = user.is_active
+    # An account an administrator disabled is reported as not active, so the other system stops using the person too.
+    is_active = user.is_available
     return {
         'employee_id':                     user.employee_id,
         'full_name':                       user.full_name,
@@ -74,11 +77,11 @@ def _basic_employee_dict(user: User, department: str | None = None) -> dict:
         # Kept for existing integrations: used to be the role's display name, now the seat's title.
         'role':                            user.designation or '',
         'branch':                          user.branch,
-        'reporting_manager_employee_id':   user.reporting_manager.employee_id if user.reporting_manager_id else None,
+        'reporting_manager_employee_id':   manager.employee_id if manager else None,
         'date_of_joining':                 user.date_of_joining.isoformat() if user.date_of_joining else None,
         'employment_type':                 user.employee_type,
         'is_active':                       is_active,
-        'exit_date':                       None if is_active else _exit_date(user),
+        'exit_date':                       None if user.is_active else _exit_date(user),
         'updated_at':                      user.updated_at.isoformat(),
     }
     # Deliberately NOT included: hourly_cost_rate/cost_currency. Compensation
@@ -94,7 +97,8 @@ class ExternalEmployeeBasicListView(APIView):
     kind — see _basic_employee_dict()'s explicit field list above.
 
     Query params:
-      include_inactive=true   — also return exited employees (is_active=False)
+      include_inactive=true   — also return people who left and people whose account is disabled (is_active=false on both;
+                                a disabled person has no exit_date)
       updated_since=<ISO8601> — only employees changed at/after this instant
     """
     authentication_classes = [ExternalAPIKeyAuthentication]
@@ -116,7 +120,7 @@ class ExternalEmployeeBasicListView(APIView):
 
         include_inactive = request.query_params.get('include_inactive', '').lower() == 'true'
         if not include_inactive:
-            users = users.filter(is_active=True)
+            users = users.filter(is_active=True, login_disabled=False)
 
         updated_since_raw = request.query_params.get('updated_since')
         if updated_since_raw:

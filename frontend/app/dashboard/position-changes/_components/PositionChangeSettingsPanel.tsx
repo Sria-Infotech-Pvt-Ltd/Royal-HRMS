@@ -1,6 +1,6 @@
 "use client";
 
-// Settings of the workflow, for HR Admin: the rules, and who approves for which company code. Every change is written to the audit log.
+// Settings of the workflow, for HR Admin: the rules, who approves for which company code, and who may change positions directly. Every change is written to the audit log.
 
 import { useState } from "react";
 import LoadingState from "@/components/LoadingState";
@@ -12,6 +12,7 @@ import { usePositionChangeSettings } from "@/hooks/usePositionChangeSettings";
 import { parseApiError } from "@/lib/apiError";
 import type { PositionChangeSettings } from "@/types/positionChange";
 import PositionChangeApprovers from "./PositionChangeApprovers";
+import PositionChangeEditors from "./PositionChangeEditors";
 
 const MAX_BACKDATE_LIMIT = 365;   // PositionChangeSettings.MAX_BACKDATE_LIMIT on the server
 
@@ -32,6 +33,7 @@ export default function PositionChangeSettingsPanel() {
     <section className="panel">
       <Rules key={`${settings.max_backdate_days}-${settings.can_admin_raise}`} settings={settings} isSaving={workflow.isSaving} onSave={workflow.saveRules} />
       <PositionChangeApprovers settings={settings} isSaving={workflow.isSaving} onAdd={workflow.addApprover} onRemove={workflow.removeApprover} />
+      <PositionChangeEditors branches={settings.branches} />
     </section>
   );
 }

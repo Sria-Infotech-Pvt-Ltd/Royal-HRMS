@@ -21,7 +21,7 @@ class Command(BaseCommand):
 
     def handle(self, *args, **options):
         # Scoped as an active superuser (full access) - the report is organisation-wide by design.
-        superuser = get_user_model().objects.filter(is_superuser=True, is_active=True).first()
+        superuser = get_user_model().objects.filter(is_superuser=True, is_active=True, login_disabled=False).first()
         if superuser is None:
             self.stdout.write('  No active superuser to scope the report with - nothing to report.')
             return

@@ -2,13 +2,14 @@
 services_payroll_engine) run for one full month of the effective date, so a preview and the payroll run cannot disagree.
 Nothing is saved.
 
-Monthly amounts are the engine's; annual amounts are monthly x 12 for the fixed part, with variable pay shown only as an
-annual figure (it is never spread into monthly pay)."""
+Monthly amounts are the engine's. An earning's annual amount comes straight from its rule, so 50% of a 1,00,000 CTC is
+50,000.00 and not twelve times the rounded 4,166.67; contributions and deductions are monthly x 12, as they are paid. Variable
+pay is shown only as an annual figure (it is never spread into monthly pay)."""
 from datetime import date
 from decimal import Decimal
 from types import SimpleNamespace
 
-from apps.payroll.services_ctc_breakdown import to_paise
+from apps.payroll.services_ctc_breakdown import to_paise, unrounded_earnings
 from apps.payroll.services_engine_inputs import build_engine_inputs, month_bounds
 from apps.payroll.services_payroll_engine import PeriodExtras, calculate_payslip
 from apps.payroll.services_salary_structure import (
@@ -17,6 +18,8 @@ from apps.payroll.services_salary_structure import (
 
 ZERO = Decimal('0')
 TWELVE = Decimal('12')
+# The most a year of rounding to paise can add up to. A larger difference is real, and monthly x 12 is then shown.
+YEARLY_ROUNDING = Decimal('0.50')
 
 
 class PreviewRefused(Exception):
@@ -103,7 +106,14 @@ def _row(key, label, monthly, **extra) -> dict:
     return {'key': key, 'label': label, 'monthly': monthly, 'annual': to_paise(monthly * TWELVE), **extra}
 
 
-def _earnings(slip, components) -> list[dict]:
+def _annual_earning(unrounded: Decimal | None, monthly: Decimal) -> Decimal:
+    by_month = to_paise(Decimal(str(monthly))) * TWELVE
+    if unrounded is None or abs(unrounded * TWELVE - by_month) > YEARLY_ROUNDING:
+        return to_paise(by_month)
+    return to_paise(unrounded * TWELVE)
+
+
+def _earnings(slip, components, unrounded) -> list[dict]:
     named = {'basic': slip['basic'], 'hra': slip['hra'], 'special allowance': slip['special_allowance']}
     rows = []
     for component in sorted(components, key=lambda c: c.order):
@@ -112,6 +122,7 @@ def _earnings(slip, components) -> list[dict]:
         key = component.name.strip().casefold()
         amount = named.get(key, slip['other_earnings'].get(component.name, 0))
         rows.append(_row(str(component.id), component.name, amount, taxable=component.is_taxable,
+                         annual=_annual_earning(unrounded.get(component.name), amount),
                          calculation_type=component.calculation_type, code=getattr(component, 'code', '') or ''))
     return rows
 
@@ -141,19 +152,20 @@ def _deduction_rows(slip) -> list[dict]:
     return rows
 
 
-def _summary(slip, inputs, included, has_declaration) -> dict:
+def _summary(slip, inputs, included, has_declaration, earnings=()) -> dict:
     monthly_fixed = to_paise(inputs.monthly_fixed_ctc)
     deductions = slip['total_deductions']
+    rounding = sum((row['annual'] - row['monthly'] * TWELVE for row in earnings), ZERO)   # so the totals add up to the rows
     return {
         'annual_ctc': to_paise(inputs.annual_ctc), 'annual_variable_pay': to_paise(inputs.annual_variable_pay),
         'monthly_ctc': to_paise(inputs.monthly_ctc), 'monthly_fixed_ctc': monthly_fixed,
         'annual_fixed_ctc': to_paise(inputs.annual_ctc - inputs.annual_variable_pay),
-        'gross_monthly': slip['gross_earnings'], 'gross_annual': to_paise(slip['gross_earnings'] * TWELVE),
+        'gross_monthly': slip['gross_earnings'], 'gross_annual': to_paise(slip['gross_earnings'] * TWELVE + rounding),
         'employee_deductions_monthly': deductions, 'employee_deductions_annual': to_paise(deductions * TWELVE),
         'employer_contributions_monthly': slip['employer_contributions_total'],
         'employer_contributions_annual': to_paise(slip['employer_contributions_total'] * TWELVE),
         'included_employer_contributions_monthly': to_paise(included),
-        'net_monthly': slip['net_pay'], 'net_annual': to_paise(slip['net_pay'] * TWELVE),
+        'net_monthly': slip['net_pay'], 'net_annual': to_paise(slip['net_pay'] * TWELVE + rounding),
         'net_is_estimated': not has_declaration,
     }
 
@@ -161,21 +173,22 @@ def _summary(slip, inputs, included, has_declaration) -> dict:
 def _response(slip, inputs, components, structure, structure_source, has_declaration) -> dict:
     details = slip['calculation_details']
     included = Decimal(details['ctc']['included_employer_contributions'])
+    earnings = _earnings(slip, components, unrounded_earnings(inputs))
     return {
         'calculation_version': slip['calculation_version'],
         'period': details['period'],
         'structure': {'id': str(structure.id), 'name': structure.name, 'source': structure_source},
-        'summary': _summary(slip, inputs, included, has_declaration),
-        'earnings': _earnings(slip, components),
+        'summary': _summary(slip, inputs, included, has_declaration, earnings),
+        'earnings': earnings,
         'employer_contributions': _employer_rows(slip, inputs.policy),
         'employee_deductions': _deduction_rows(slip),
         'calculation_details': details,
         'issues': details['issues'],
-        **_legacy_fields(slip, components),
+        **_legacy_fields(slip, earnings),
     }
 
 
-def _legacy_fields(slip, components) -> dict:
+def _legacy_fields(slip, earnings) -> dict:
     """The flat fields the Hire wizard (BasicPayStep.tsx) reads: unchanged names and meanings. employer_pf is the EPF
     part; total_deductions and net_pay are before income tax, as that screen labels them."""
     employer = slip['pf_epf_employer'] + slip['pf_eps_employer'] + slip['gratuity_provision'] + slip['esi_employer']
@@ -194,6 +207,6 @@ def _legacy_fields(slip, components) -> dict:
         'component_breakdown': [
             {'id': row['key'], 'name': row['label'], 'type': 'earning', 'taxable': row['taxable'],
              'calc_type': row['calculation_type'], 'amount': float(row['monthly'])}
-            for row in _earnings(slip, components)
+            for row in earnings
         ],
     }

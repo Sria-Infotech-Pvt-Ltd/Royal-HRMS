@@ -91,7 +91,8 @@ class LetterTemplateVersion(models.Model):
 
 class IssuedLetter(models.Model):
     """A letter given to one employee. The PDF is kept exactly as it was issued, so editing the letter's wording or design later never
-    changes it. It holds personal data (and, for offer/appointment letters, salary), so it is only ever served to people allowed to issue letters."""
+    changes it. Only the documents of a confirmation are not kept: their row has no PDF and just says what was sent, to whom and when.
+    It holds personal data (and, for offer/appointment letters, salary), so it is only ever served to people allowed to issue letters."""
     id             = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     employee       = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name='issued_letters')
     template       = models.ForeignKey(LetterTemplate, on_delete=models.SET_NULL, null=True, blank=True, related_name='issued')
@@ -99,6 +100,9 @@ class IssuedLetter(models.Model):
     template_version = models.PositiveIntegerField(default=1)
     file_name      = models.CharField(max_length=200)
     pdf            = models.BinaryField()
+    # True when the PDF shows pay (a compensation table, a CTC): only people holding payroll.view, and the employee, may open it.
+    has_salary     = models.BooleanField(default=False)
+    confirmation   = models.ForeignKey('accounts.EmployeeConfirmation', on_delete=models.SET_NULL, null=True, blank=True, related_name='letters')
     emailed_to     = models.EmailField(blank=True)
     issued_by      = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, related_name='+')
     created_at     = models.DateTimeField(auto_now_add=True)
@@ -107,6 +111,8 @@ class IssuedLetter(models.Model):
     class Meta:
         db_table = 'hrms_issued_letters'
         ordering = ['-created_at']
+        constraints = [models.UniqueConstraint(   # a retried confirmation keeps its letters instead of making them again
+            fields=['confirmation', 'template'], condition=models.Q(confirmation__isnull=False), name='uniq_letter_per_confirmation')]
 
     def __str__(self) -> str:
         return f'{self.letter_name} to {self.employee_id}'

@@ -54,9 +54,9 @@ def _clean_filters(filters: dict | None) -> dict:
 
 def entry_employees(start: date, end: date, filters: dict | None = None) -> list:
     """The people a run for [start, end] covers: joined by the period's end, not left before it began, with an employee id. Active
-    accounts, plus anyone whose last working day falls inside the period (their account may already be switched off)."""
+    accounts that are not disabled, plus anyone whose last working day falls inside the period (their account may already be switched off)."""
     leaving_in_period = Exists(_applicable_separations().filter(proposed_last_working_day__range=(start, end)))
-    employees = User.objects.filter(joined_q(end)).filter(~ended_separation_q(start)).filter(Q(is_active=True) | Q(leaving_in_period))
+    employees = User.objects.filter(joined_q(end)).filter(~ended_separation_q(start)).filter(Q(is_active=True, login_disabled=False) | Q(leaving_in_period))
     employees = employees.exclude(employee_id='')
     chosen = _clean_filters(filters)
     if chosen.get('branch'):

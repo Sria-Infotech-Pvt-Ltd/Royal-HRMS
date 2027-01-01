@@ -4,6 +4,7 @@ from apps.accounts.views_email_log import (
     EmailLogListView,
     EmailLogResendView,
 )
+from apps.accounts.views_designations import DesignationListView
 from apps.accounts.views_reset_password import EmployeeInviteStatusView
 from apps.accounts.views_admin_change_password import EmployeeChangePasswordView
 from apps.accounts.views_password_management import (
@@ -33,6 +34,11 @@ from apps.accounts.views.letter_issue import (
 from apps.accounts.views.letters import (
     LetterDuplicateView, LetterPreviewView, LetterTemplateDetailView, LetterTemplateListView, LetterVersionDetailView, LetterVersionsView,
 )
+from apps.accounts.views.confirmation import (
+    EmployeeConfirmationApplyNowView, EmployeeConfirmationCancelView, EmployeeConfirmationDocumentPreviewView, EmployeeConfirmationPreviewView, EmployeeConfirmationResendView,
+    EmployeeConfirmationView,
+)
+from apps.accounts.views.my_letters import MyLetterFileView, MyLettersView
 from apps.accounts.views.internship import (
     InternshipAttentionListView, InternshipConvertView, InternshipEndView, InternshipPeriodView,
 )
@@ -51,7 +57,12 @@ from apps.accounts.views_hire import (
     HireActionPhotoView,
 )
 from apps.accounts.views_hire_complete import HireActionCompleteView
-from apps.accounts.views_hire_scan import HireActionScanDocumentView
+from apps.accounts.views_document_reading import (
+    EmployeeDocumentConsentView, EmployeeDocumentReadingApplyView, EmployeeDocumentReadingView,
+)
+from apps.accounts.views_hire_scan import (
+    HireDocumentConsentView, HireDocumentReadingApplyView, HireDocumentReadingView, HireRevealSensitiveView,
+)
 from apps.accounts.views_onboarding_hr import (
     HREmployeeCustomFieldFileValueView,
     HREmployeeOnboardingDocumentView,
@@ -86,6 +97,7 @@ from apps.accounts.views_assets import (
     HREmployeeAssetDetailView,
     HREmployeeAssetListView,
 )
+from apps.accounts.views_family_nomination_save import FamilyNominationView, HREmployeeFamilyNominationView
 from apps.accounts.views import (
     ApprovalWorkflowRuleView,
     AuditLogListView,
@@ -94,6 +106,7 @@ from apps.accounts.views import (
     DocumentTypeConfigView,
     EmployeeApprovalMatrixView,
     ApproverOptionsView,
+    ApproverPreviewView,
     OnboardingHrContactView,
     OnboardingLinkExchangeView,
     EmployeeApproverAssignmentsView,
@@ -205,6 +218,8 @@ from apps.accounts.views_position_change_documents import PositionChangeDocument
 from apps.accounts.views_position_change_settings import (
     PositionChangeApproverDetailView, PositionChangeApproverListView, PositionChangeSettingsView,
 )
+from apps.accounts.views_position_editors import PositionDirectEditorDetailView, PositionDirectEditorListView
+from apps.accounts.views_position_skills import PositionSkillsView
 from apps.accounts.views_lifecycle import EmployeeAsOfView, EmployeeLifecycleTimelineView
 from apps.accounts.views_profile_photo import ProfilePhotoView
 from apps.accounts.views_theme import MyThemeView
@@ -216,7 +231,11 @@ from apps.accounts.views_employee_directory import (
 )
 from apps.accounts.views_employee_export import EmployeeExportFieldsView, EmployeeExportView
 from apps.accounts.views_employee_skills import EmployeeSkillsView, SkillSuggestionsView
+from apps.accounts.views_employment_change import (
+    EmployeeNameCorrectionView, EmploymentChangeCancelView, EmploymentChangeView, NoticeRuleView,
+)
 from apps.accounts.views_employee_photo import EmployeePhotoView
+from apps.accounts.views_time_exclusion import TimeExclusionView
 from apps.accounts.views_pincode import PincodeLookupView, PincodesInDistrictView
 from apps.accounts.views_location import CountryListView, DistrictListView, StateListView
 from apps.accounts.views_ifsc import IfscLookupView
@@ -266,10 +285,12 @@ urlpatterns = [
     path('employees/me/',                                        MyProfileView.as_view(),                name='my-profile'),
     path('employees/me/approvals/',                              MyApprovalsView.as_view(),              name='my-approvals'),
     path('employees/approver-options/',                          ApproverOptionsView.as_view(),          name='approver-options'),
+    path('employees/approver-preview/',                          ApproverPreviewView.as_view(),          name='approver-preview'),
     path('employees/me/photo/',                                  ProfilePhotoView.as_view(),             name='my-profile-photo'),
     path('employees/me/theme/',                                  MyThemeView.as_view(),                  name='my-theme'),
     path('employees/me/access/',                                 MyAccessView.as_view(),                 name='my-access'),
     path('employees/me/language/',                               MyLanguageView.as_view(),               name='my-language'),
+    path('employees/notice-rule/',                               NoticeRuleView.as_view(),               name='notice-rule'),
     path('employees/me/skills/',                                 MySkillListCreateView.as_view(),        name='my-skills'),
     path('employees/me/skills/<uuid:skill_id>/',                 MySkillDetailView.as_view(),            name='my-skill-detail'),
     path('employees/me/skills/<uuid:skill_id>/certificate/',     MySkillCertificateView.as_view(),       name='my-skill-certificate'),
@@ -291,6 +312,8 @@ urlpatterns = [
     path('position-changes/team/',                                PositionChangeTeamView.as_view(),       name='position-change-team'),
     path('position-changes/settings/',                            PositionChangeSettingsView.as_view(),   name='position-change-settings'),
     path('position-changes/settings/approvers/',                  PositionChangeApproverListView.as_view(), name='position-change-approvers'),
+    path('position-changes/settings/editors/',                    PositionDirectEditorListView.as_view(), name='position-direct-editors'),
+    path('position-changes/settings/editors/<uuid:pk>/',          PositionDirectEditorDetailView.as_view(), name='position-direct-editor'),
     path('position-changes/settings/approvers/<uuid:pk>/',        PositionChangeApproverDetailView.as_view(), name='position-change-approver'),
     path('position-changes/<uuid:pk>/',                           PositionChangeDetailView.as_view(),     name='position-change-detail'),
     path('position-changes/<uuid:pk>/submit/',                    PositionChangeSubmitView.as_view(),     name='position-change-submit'),
@@ -315,11 +338,28 @@ urlpatterns = [
     path('employees/<str:employee_id>/photo/',                   EmployeePhotoView.as_view(),             name='employee-photo'),
     path('employees/<str:employee_id>/custom-file-fields/',      EmployeeCustomFieldFileValueView.as_view(), name='employee-custom-file-fields'),
     path('employees/<str:employee_id>/reveal-sensitive/',        EmployeeRevealSensitiveView.as_view(),  name='employee-reveal-sensitive'),
+    path('employees/<str:key>/document-reading/',         EmployeeDocumentReadingView.as_view(),      name='employee-document-reading'),
+    path('employees/<str:key>/document-reading/apply/',   EmployeeDocumentReadingApplyView.as_view(), name='employee-document-reading-apply'),
+    path('employees/<str:key>/document-reading/consent/', EmployeeDocumentConsentView.as_view(),      name='employee-document-consent'),
     path('employees/internships/attention/',                      InternshipAttentionListView.as_view(),  name='internship-attention'),
     path('employees/<str:employee_id>/internship/period/',        InternshipPeriodView.as_view(),         name='internship-period'),
     path('employees/<str:employee_id>/internship/convert/',       InternshipConvertView.as_view(),        name='internship-convert'),
     path('employees/<str:employee_id>/internship/end/',           InternshipEndView.as_view(),            name='internship-end'),
     path('employees/<str:employee_id>/confirm/',                  EmployeeConfirmView.as_view(),          name='employee-confirm'),
+    path('employees/<str:employee_id>/name-correction/',          EmployeeNameCorrectionView.as_view(),   name='employee-name-correction'),
+    path('employees/<str:employee_id>/employment-changes/',       EmploymentChangeView.as_view(),         name='employee-employment-change'),
+    path('employees/<str:employee_id>/employment-changes/<uuid:change_id>/cancel/', EmploymentChangeCancelView.as_view(),
+         name='employee-employment-change-cancel'),
+    path('employees/<str:employee_id>/time-exclusion/',           TimeExclusionView.as_view(),            name='employee-time-exclusion'),
+    path('employees/<str:employee_id>/confirmation/',             EmployeeConfirmationView.as_view(),     name='employee-confirmation'),
+    path('employees/<str:employee_id>/confirmation/preview/',     EmployeeConfirmationPreviewView.as_view(), name='employee-confirmation-preview'),
+    path('employees/<str:employee_id>/confirmation/documents/<slug:kind>/preview/', EmployeeConfirmationDocumentPreviewView.as_view(),
+         name='employee-confirmation-document-preview'),
+    path('employees/<str:employee_id>/confirmation/resend/',      EmployeeConfirmationResendView.as_view(), name='employee-confirmation-resend'),
+    path('employees/<str:employee_id>/confirmation/apply-now/',   EmployeeConfirmationApplyNowView.as_view(), name='employee-confirmation-apply-now'),
+    path('employees/<str:employee_id>/confirmation/cancel/',      EmployeeConfirmationCancelView.as_view(), name='employee-confirmation-cancel'),
+    path('me/letters/',                                           MyLettersView.as_view(),                name='my-letters'),
+    path('me/letters/<uuid:letter_id>/',                          MyLetterFileView.as_view(),             name='my-letter-file'),
     path('employees/<str:employee_id>/bank-change/<str:decision>/', EmployeeBankChangeReviewView.as_view(), name='employee-bank-change-review'),
     path('employees/<str:employee_id>/edit-draft/',               EmployeeEditDraftView.as_view(),        name='employee-edit-draft'),
     path('employees/<str:employee_id>/edit-draft/resume/',        EmployeeEditDraftResumeView.as_view(),  name='employee-edit-draft-resume'),
@@ -368,6 +408,7 @@ urlpatterns = [
     path('onboarding/experience/<str:pk>/',          ExperienceDetailView.as_view(),   name='onboarding-experience-detail'),
 
 
+    path('onboarding/family-nomination/',            FamilyNominationView.as_view(),   name='onboarding-family-nomination'),
     path('onboarding/family/',                       FamilyMemberListView.as_view(),   name='onboarding-family'),
     path('onboarding/family/<str:pk>/',              FamilyMemberDetailView.as_view(), name='onboarding-family-detail'),
     path('onboarding/nominees/',                     NomineeListView.as_view(),        name='onboarding-nominees'),
@@ -397,6 +438,7 @@ urlpatterns = [
     path('onboarding/employees/<str:user_id>/experience/',           HREmployeeExperienceListView.as_view(),       name='onboarding-employee-experience'),
     path('onboarding/employees/<str:user_id>/experience/summary/',   HREmployeeTotalExperienceView.as_view(),      name='onboarding-employee-experience-summary'),
     path('onboarding/employees/<str:user_id>/experience/<str:pk>/',  HREmployeeExperienceDetailView.as_view(),     name='onboarding-employee-experience-detail'),
+    path('onboarding/employees/<str:user_id>/family-nomination/',    HREmployeeFamilyNominationView.as_view(),     name='onboarding-employee-family-nomination'),
     path('onboarding/employees/<str:user_id>/family/',               HREmployeeFamilyMemberListView.as_view(),     name='onboarding-employee-family'),
     path('onboarding/employees/<str:user_id>/family/<str:pk>/',      HREmployeeFamilyMemberDetailView.as_view(),   name='onboarding-employee-family-detail'),
     path('onboarding/employees/<str:user_id>/nominees/',             HREmployeeNomineeListView.as_view(),          name='onboarding-employee-nominees'),
@@ -420,7 +462,10 @@ urlpatterns = [
     path('hire-actions/',              HireActionListCreateView.as_view(), name='hire-action-list'),
     path('hire-actions/<uuid:pk>/',    HireActionDetailView.as_view(),     name='hire-action-detail'),
     path('hire-actions/<uuid:pk>/complete/', HireActionCompleteView.as_view(), name='hire-action-complete'),
-    path('hire-actions/<uuid:pk>/scan-document/', HireActionScanDocumentView.as_view(), name='hire-action-scan-document'),
+    path('hire-actions/<uuid:key>/document-reading/',         HireDocumentReadingView.as_view(),      name='hire-document-reading'),
+    path('hire-actions/<uuid:key>/document-reading/apply/',   HireDocumentReadingApplyView.as_view(), name='hire-document-reading-apply'),
+    path('hire-actions/<uuid:key>/document-reading/consent/', HireDocumentConsentView.as_view(),      name='hire-document-consent'),
+    path('hire-actions/<uuid:key>/reveal-sensitive/',         HireRevealSensitiveView.as_view(),      name='hire-reveal-sensitive'),
     path('hire-actions/<uuid:pk>/photo/',      HireActionPhotoView.as_view(),      name='hire-action-photo'),
     path('hire-actions/<uuid:pk>/documents/',  HireActionDocumentListCreateView.as_view(), name='hire-action-document-list'),
     path('hire-actions/<uuid:pk>/documents/<uuid:doc_id>/', HireActionDocumentDetailView.as_view(), name='hire-action-document-detail'),
@@ -432,6 +477,7 @@ urlpatterns = [
     path('org-structure/positions/',                      PositionListCreateView.as_view(),       name='position-list'),
     path('org-structure/positions/<uuid:pk>/',            PositionDetailView.as_view(),           name='position-detail'),
     path('org-structure/positions/<uuid:pk>/deactivate/', PositionDeactivateView.as_view(),       name='position-deactivate'),
+    path('org-structure/positions/<uuid:pk>/skills/',     PositionSkillsView.as_view(),           name='position-skills'),
     path('org-structure/positions/<uuid:pk>/permissions/', PositionPermissionsView.as_view(),     name='position-permissions'),
     path('settings/employee-access/',                     EmployeeAccessListView.as_view(),      name='employee-access-list'),
     path('settings/baseline-permissions/',                BaselinePermissionsView.as_view(),     name='baseline-permissions'),
@@ -441,6 +487,7 @@ urlpatterns = [
     path('org-structure/placements/<uuid:pk>/',           PlacementDetailView.as_view(),          name='placement-detail'),
     path('org-structure/job-templates/',           JobTemplateListCreateView.as_view(), name='job-template-list'),
     path('org-structure/job-templates/<uuid:pk>/', JobTemplateDetailView.as_view(),     name='job-template-detail'),
+    path('org-structure/designations/',            DesignationListView.as_view(),       name='designation-list'),
 
     # Roles
 

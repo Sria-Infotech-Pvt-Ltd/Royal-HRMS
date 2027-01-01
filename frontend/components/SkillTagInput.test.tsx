@@ -62,11 +62,24 @@ describe("SkillTagInput", () => {
   it("offers suggestions not yet chosen and picks one with the arrow keys", () => {
     suggestions = ["Python", "PySpark"];
     render(<Harness initial={["Python"]} />);
+    fireEvent.focus(input());
     fireEvent.change(input(), { target: { value: "py" } });
     const options = screen.getAllByRole("option");
     expect(options.map(option => option.textContent)).toEqual(["PySpark"]);
     fireEvent.keyDown(input(), { key: "ArrowDown" });
     fireEvent.keyDown(input(), { key: "Enter" });
     expect(value()).toBe("Python|PySpark");
+  });
+
+  it("opens with the list before anything is typed, picks with the mouse, and Escape closes it", () => {
+    suggestions = ["Selenium", "Java"];
+    render(<Harness />);
+    expect(screen.queryByRole("listbox")).toBeNull();
+    fireEvent.focus(input());
+    fireEvent.mouseDown(screen.getByRole("option", { name: "Selenium" }));
+    expect(value()).toBe("Selenium");
+    expect(screen.getAllByRole("option").map(option => option.textContent)).toEqual(["Java"]);
+    fireEvent.keyDown(input(), { key: "Escape" });
+    expect(screen.queryByRole("listbox")).toBeNull();
   });
 });

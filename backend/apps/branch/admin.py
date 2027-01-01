@@ -36,7 +36,7 @@ class BranchAdmin(admin.ModelAdmin):
         # branch_fk, not branch=obj.branch_name — see User.branch_fk's
         # docstring (apps/accounts/models.py) and BranchSerializer's
         # identical fix (apps/branch/serializers.py).
-        return obj.employees.filter(is_active=True).count()
+        return obj.employees.filter(is_active=True, login_disabled=False).count()
 
 
 @admin.register(EmployeeBranchAccess)

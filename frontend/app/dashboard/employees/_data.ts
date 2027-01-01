@@ -64,7 +64,7 @@ export interface Employee {
   accountLocked?: boolean;
   /** Sign-in access: "disabled" when an administrator switched it off or the person has left. */
   accountAccess?: AccountAccess;
-  /** Sign-in switched off by an administrator (Disable Employee); employment is unchanged. */
+  /** Disabled by an administrator (Disable Employee): no sign-in, and left out of payroll, attendance and the like. Employment is unchanged. */
   loginDisabled?: boolean;
   /** Display label for the raw onboarding status (Not Started ... Completed). */
   onboardingStage?: OnboardingStage;
@@ -629,7 +629,7 @@ export function apiToEmployee(u: ApiEmployee): Employee {
       nationality:   "Indian",
       country:       "India",
       loginEmail:    u.email,
-      personalEmail: u.email,
+      personalEmail: "",   // not part of the list; the employee's record holds it
       portalAccess:  "enabled",
       mobileNumber:  u.phone,
     },

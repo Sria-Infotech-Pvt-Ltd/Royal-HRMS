@@ -30,7 +30,7 @@ def resolve_recipients_legacy(announcement: Announcement):
     target_org_unit/target_branch), for parity comparison against
     resolve_recipients_from_rule()."""
     from apps.accounts.models import User
-    qs = User.objects.filter(is_active=True)
+    qs = User.objects.filter(is_active=True, login_disabled=False)
     if announcement.visibility == 'branch' and announcement.target_branch_id:
         qs = qs.filter(branch=announcement.target_branch.branch_name)
     elif announcement.visibility == 'department' and announcement.target_org_unit_id:
@@ -41,7 +41,7 @@ def resolve_recipients_legacy(announcement: Announcement):
 def resolve_recipients_from_rule(rule: AnnouncementAudienceRule):
     from apps.accounts.models import OrgUnit, User
     from apps.branch.models import Branch
-    qs = User.objects.filter(is_active=True)
+    qs = User.objects.filter(is_active=True, login_disabled=False)
     branch_ids = rule.rule.get('branch_ids') or []
     org_unit_ids = rule.rule.get('org_unit_ids') or []
     if branch_ids:

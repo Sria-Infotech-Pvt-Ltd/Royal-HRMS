@@ -20,6 +20,7 @@ from apps.accounts.tasks_employee_import import (  # noqa: E402,F401
     purge_old_import_jobs, requeue_stale_import_invites, requeue_stale_import_jobs, run_employee_import_job, send_import_invite,
 )
 from apps.accounts.tasks_position_change import apply_due_position_changes  # noqa: E402,F401
+from apps.accounts.tasks_confirmation import process_confirmations  # noqa: E402,F401
 
 
 @shared_task(bind=True, max_retries=3, default_retry_delay=300)
@@ -57,14 +58,14 @@ def send_onboarding_submitted_notification_task(self, user_id):
             }
 
             if submitter.hr_id:
-                hr_user = User.objects.filter(pk=submitter.hr_id, is_active=True).first()
+                hr_user = User.objects.filter(pk=submitter.hr_id, is_active=True, login_disabled=False).first()
                 hr_targets = [(hr_user.email, hr_user.full_name or 'HR')] if hr_user and hr_user.email else []
             else:
                 hr_targets = [
                     (email, 'HR Team')
                     for email in User.objects.filter(
                         users_with_permission('onboarding.approve'),
-                        is_active=True,
+                        is_active=True, login_disabled=False,
                     ).exclude(email='').values_list('email', flat=True)
                 ]
         except User.DoesNotExist:
@@ -133,6 +134,7 @@ def apply_scheduled_employment_actions():
     """
     from apps.accounts.models_actions import EmploymentAction
     from apps.accounts.services_actions import apply_employment_action
+    from apps.accounts.services_employment_change import close_if_impossible
     from django.utils import timezone
 
     due = (
@@ -151,6 +153,7 @@ def apply_scheduled_employment_actions():
             apply_employment_action(action)
             applied += 1
         except Exception as exc:
+            close_if_impossible(action, exc)
             logger.error('apply_scheduled_employment_actions: action %s failed: %s', action.id, exc, exc_info=True)
             failed.append({'action_id': str(action.id), 'error': str(exc)})
 

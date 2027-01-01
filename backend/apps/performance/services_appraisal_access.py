@@ -16,7 +16,7 @@ browser's 4 KB limit, so the appraisal roles reuse existing permissions:
 
 Approvers must be a second person: never the employee, their reviewer, or the HR user who calibrated the review.
 """
-from core.access import employee_in_scope, is_full_access
+from core.access import employee_in_scope, is_full_access, is_manager_in_charge
 from core.permissions import has_perm
 
 PERM_HR = 'performance.manage_cycles'
@@ -38,7 +38,7 @@ def is_hr(user, review=None) -> bool:
 
 def is_reviewer(user, review) -> bool:
     """The assigned reviewer, or the employee's current reporting manager."""
-    return bool(user.pk) and (review.manager_id == user.pk or review.employee.reporting_manager_id == user.pk)
+    return bool(user.pk) and (review.manager_id == user.pk or is_manager_in_charge(user, review.employee))
 
 
 def can_review(user, review) -> bool:

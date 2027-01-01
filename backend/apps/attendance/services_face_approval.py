@@ -46,7 +46,7 @@ def _same_branch_q(fk_id, name: str) -> Q:
 
 def _approver_pool() -> QuerySet:
     """Active people who can approve Face ID registrations at all."""
-    return User.objects.filter(is_active=True).filter(users_with_permission(APPROVE_PERMISSION) | Q(is_superuser=True))
+    return User.objects.filter(is_active=True, login_disabled=False).filter(users_with_permission(APPROVE_PERMISSION) | Q(is_superuser=True))
 
 
 def _has_active_hr() -> Q:
@@ -85,7 +85,7 @@ def approvers_for(employee: User) -> list[User]:
         if assigned:
             return assigned
     in_branch = list(approvers.filter(_same_branch_q(employee.branch_fk_id, employee.branch)).distinct())
-    return in_branch or list(User.objects.filter(is_active=True, is_superuser=True).exclude(pk=employee.pk))
+    return in_branch or list(User.objects.filter(is_active=True, login_disabled=False, is_superuser=True).exclude(pk=employee.pk))
 
 
 def notify_approvers_of_submission(face_request: FaceRegistrationRequest) -> int:

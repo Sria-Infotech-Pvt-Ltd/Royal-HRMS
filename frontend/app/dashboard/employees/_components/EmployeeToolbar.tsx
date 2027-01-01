@@ -1,7 +1,7 @@
 "use client";
 
 // The directory's filter bar, laid out as the reference's `.toolbar`: search, Department, Employee Type, Location,
-// Status, Account Status (sign-in access, not employment), then "Clear filters" (and Bulk Import for those who can hire) on the right. Every control filters the
+// Status, Account Status (sign-in access, not employment), then "Clear filters" on the right. Every control filters the
 // server-side list (all of them together); scope is enforced by the API regardless of what is shown here.
 
 import BranchFilterSelect from "@/components/BranchFilterSelect";
@@ -42,14 +42,12 @@ interface Props {
   onAccountAccessChange: (value: AccountAccessFilter) => void;
   hasActiveFilters: boolean;
   onClearFilters: () => void;
-  canImport: boolean;
-  onBulkImport: () => void;
 }
 
 export default function EmployeeToolbar({
   search, onSearchChange, onSearchSubmit, searching, branch, branchOptions, onBranchChange, isAdmin, userBranch,
   dept, deptOptions, onDeptChange, employmentType, onEmploymentTypeChange, status, statusFilters, onStatusChange,
-  accountAccess, onAccountAccessChange, hasActiveFilters, onClearFilters, canImport, onBulkImport,
+  accountAccess, onAccountAccessChange, hasActiveFilters, onClearFilters,
 }: Props) {
   const t = useT();
   return (
@@ -120,11 +118,6 @@ export default function EmployeeToolbar({
 
       {hasActiveFilters && (
         <button className="rvbtn ghost" type="button" onClick={onClearFilters} suppressHydrationWarning>{t("Clear filters")}</button>
-      )}
-      {canImport && (
-        <button className="rvbtn" type="button" onClick={onBulkImport} title={t("Bulk import employees from a spreadsheet")} suppressHydrationWarning>
-          <i className="ti ti-file-upload" style={{ fontSize: 14 }} /> {t("Bulk Import")}
-        </button>
       )}
     </div>
   );

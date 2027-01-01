@@ -3,12 +3,14 @@ from __future__ import annotations
 
 from core.employee_order import employee_id_order
 from apps.accounts.services_access_guards import assignment_refusal
+from apps.accounts.services_approver_assignment import AssignmentError, validate_assignments
 
-from core.access import can_manage_team
+from core.access import can_manage_team, direct_reports
 import csv
 import io
 import logging
 from core.names import clean_full_name
+from apps.accounts.services_employment_defaults import default_terms
 import os
 import re
 import secrets
@@ -231,7 +233,7 @@ def _in_directory_scope(user, qs, *, ignore_team: bool = False):
     if _has_perm(user, 'settings.edit'):
         return qs
     if can_manage_team(user) and not ignore_team:
-        return qs.filter(reporting_manager=user)
+        return qs.filter(direct_reports(user))
     return qs.filter(branch=user.branch) if user.branch else qs.none()
 
 
@@ -281,7 +283,7 @@ def directory_queryset(request):
 
     qs = _in_directory_scope(request.user, qs, ignore_team=widen_for_own_separation)
     if widen_for_own_separation:
-        qs = qs.exclude(reporting_manager=request.user)
+        qs = qs.exclude(direct_reports(request.user))
 
     search       = request.query_params.get('search', '').strip()
     dept         = request.query_params.get('department', '').strip()
@@ -329,17 +331,17 @@ def directory_queryset(request):
             # models.User) that are kept in sync going forward by the
             # auth flows, so Active requires both to agree.
             qs = qs.filter(
-                is_active=True,
+                is_active=True, login_disabled=False,
             ).filter(fully_onboarded_q()).filter(User.onboarded_q()).exclude(notice_period_q)
         elif status_param == 'onboarding':
             # Same bucket as the Onboarding KPI: not complete by either signal and not already on notice.
-            qs = qs.filter(is_active=True).filter(onboarding_q() | ~User.onboarded_q()).exclude(notice_period_q)
+            qs = qs.filter(is_active=True, login_disabled=False).filter(onboarding_q() | ~User.onboarded_q()).exclude(notice_period_q)
         elif status_param == 'probation':
             qs = qs.filter(
-                is_active=True, employment_status=User.EMPLOYMENT_STATUS_PROBATION,
+                is_active=True, login_disabled=False, employment_status=User.EMPLOYMENT_STATUS_PROBATION,
             ).filter(fully_onboarded_q()).filter(User.onboarded_q()).exclude(notice_period_q)
         elif status_param == 'notice_period':
-            qs = qs.filter(is_active=True).filter(notice_period_q).distinct()
+            qs = qs.filter(is_active=True, login_disabled=False).filter(notice_period_q).distinct()
         else:
             return 'status must be one of: active, onboarding, probation, notice_period, inactive.'
 
@@ -359,7 +361,7 @@ def directory_queryset(request):
     # them as HR" before a caller re-roles/re-branches them elsewhere —
     # only the count matters, so callers pass page_size=1.
     if reporting_manager_id := request.query_params.get('reporting_manager_id', '').strip():
-        qs = qs.filter(reporting_manager_id=reporting_manager_id, is_active=True)
+        qs = qs.filter(Q(reporting_manager_id=reporting_manager_id) | Q(dotted_line_manager_id=reporting_manager_id), is_active=True)
     if hr_id := request.query_params.get('hr_id', '').strip():
         qs = qs.filter(hr_id=hr_id, is_active=True)
     return qs
@@ -418,7 +420,6 @@ class EmployeeListCreateView(APIView):
         employee_type_raw = (request.data.get('employee_type') or '').strip()
         employee_type   = normalize_employment_type(employee_type_raw) if employee_type_raw else 'Permanent'
         hr_id                 = (request.data.get('hr_id')                 or '').strip()
-        reporting_manager_id  = (request.data.get('reporting_manager_id')  or '').strip()
         # Everyone is hired onto a Position: department and designation are always derived from it (via
         # assign_position()'s sync), and so is their access. A branch administrator is simply someone placed
         # in a position that carries branch-wide access.
@@ -519,24 +520,17 @@ class EmployeeListCreateView(APIView):
         selected_hr = None
         if hr_id:
             try:
-                selected_hr = User.objects.get(pk=hr_id, is_active=True)
+                selected_hr = User.objects.get(pk=hr_id, is_active=True, login_disabled=False)
             except (User.DoesNotExist, ValueError, ValidationError):
                 return error('HR user not found or is inactive.', data={'hr_id': 'Invalid HR selected.'})
 
-        selected_manager = None
-        if reporting_manager_id:
-            if position_obj.can_manage_team:
-                return error(
-                    'Managers do not have a reporting manager.',
-                    data={'reporting_manager_id': 'Not applicable for this position.'},
-                )
-            try:
-                selected_manager = User.objects.get(pk=reporting_manager_id, is_active=True)
-            except (User.DoesNotExist, ValueError, ValidationError):
-                return error(
-                    'Reporting manager not found or is inactive.',
-                    data={'reporting_manager_id': 'Invalid manager selected.'},
-                )
+        try:
+            chosen = validate_assignments(None, {
+                'reporting_manager_id': request.data.get('reporting_manager_id'),
+                'dotted_line_manager_id': request.data.get('dotted_line_manager_id'),
+            })
+        except AssignmentError as exc:
+            return error(exc.message, data={exc.field: exc.message})
 
         temp_password = ''.join(secrets.choice(string.ascii_letters + string.digits) for _ in range(12))
 
@@ -563,6 +557,7 @@ class EmployeeListCreateView(APIView):
                 date_of_joining  = date_of_joining or None,
                 must_change_password = True,
                 onboarding_status    = User.ONBOARDING_PENDING,
+                **default_terms(),
             )
             if position_obj is not None:
                 assign_position(
@@ -583,14 +578,12 @@ class EmployeeListCreateView(APIView):
             if selected_hr is not None:
                 user.hr = selected_hr
                 manual_fields.append('hr')
-            if selected_manager is not None:
-                user.reporting_manager = selected_manager
-                user.reporting_manager_from_org_chart = False
-                manual_fields.append('reporting_manager')
-                manual_fields.append('reporting_manager_from_org_chart')
+            if chosen['dotted_line_manager_id'] is not None:
+                user.dotted_line_manager = chosen['dotted_line_manager_id']
+                manual_fields.append('dotted_line_manager')
 
             # _auto_assign_managers() only fills in fields left unset above, so an
-            # explicit hr_id/reporting_manager_id from the form always wins.
+            # explicit hr_id from the form always wins. The reporting manager comes from the org chart.
             auto_fields = _auto_assign_managers(user)
             # Auto-assign creating HR admin as the employee's branch HR
             if (_has_perm(request.user, 'employees.edit')
@@ -758,7 +751,7 @@ class EmployeeStatsView(APIView):
         from datetime import date
 
         today = date.today()
-        active_qs = qs.filter(is_active=True)
+        active_qs = qs.filter(is_active=True, login_disabled=False)
         # Used only for the "need a reporting manager" hint: people still completing onboarding or on probation. A forced
         # first-password change is a separate login-security step and must not be mistaken for incomplete onboarding.
         onboarding_or_probation_qs = active_qs.filter(
@@ -792,12 +785,13 @@ class EmployeeStatsView(APIView):
             'probation':         counts['probation'],
             'onboarding':        counts['onboarding'],
             'notice_period':     counts['notice_period'],
+            'disabled':          counts['disabled'],
             'exited':            counts['exited'],
             'departments':       departments_count,
             'branch_names':      branch_names,
             'department_names':  department_names,
             'new_this_month':          new_this_month,
-            'needs_reporting_manager': onboarding_or_probation_qs.filter(reporting_manager__isnull=True).count(),
+            'needs_reporting_manager': onboarding_or_probation_qs.filter(reporting_manager__isnull=True, dotted_line_manager__isnull=True).count(),
             # Employment Stage counts (active accounts). Separate from the buckets above, which keep their definitions.
             'stages':            counts['stages'],
         })

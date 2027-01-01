@@ -39,7 +39,7 @@ class AssignReviewerView(ReviewActionView):
         from apps.accounts.models import User
 
         try:
-            reviewer = User.objects.filter(pk=request.data.get('reviewer'), is_active=True).first()
+            reviewer = User.objects.filter(pk=request.data.get('reviewer'), is_active=True, login_disabled=False).first()
         except (TypeError, ValueError, DjangoValidationError):
             reviewer = None
         if reviewer is not None and not in_scope(request.user, reviewer):

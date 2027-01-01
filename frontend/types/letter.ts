@@ -105,6 +105,8 @@ export interface IssuedLetterRow {
   issued_at: string
   issued_by: string
   emailed_to: string
+  /** False for a letter that shows pay, when you may not see salaries. */
+  can_open?: boolean
 }
 
 export interface EmployeeLettersPayload {

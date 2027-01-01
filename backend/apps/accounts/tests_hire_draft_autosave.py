@@ -13,11 +13,18 @@ from __future__ import annotations
 
 from apps.accounts.factories import make_user
 from apps.accounts.models import HireAction, User
+from apps.accounts.services_draft_secrets import open_draft
+from apps.accounts.services_employment_defaults import new_draft_data
 from apps.accounts.tests_hire_wizard import HireWizardTestCase
 
 SHARED_EMAIL = 'shared.person@test.com'
 DUPLICATE_DRAFT = 'Another open hire draft already uses this email.'
 MISSING_LABEL = {'first_name': 'First name', 'last_name': 'Last name', 'email': 'Personal email', 'branch': 'Company code'}
+
+
+def _typed(draft):
+    """What the wizard sent. Every new draft also starts with the default probation and notice period (tests_hire_defaults_and_names)."""
+    return {field: value for field, value in open_draft(draft.draft_data).items() if field not in new_draft_data()}
 
 
 class TwoDraftsSharingAnEmailTests(HireWizardTestCase):
@@ -31,7 +38,7 @@ class TwoDraftsSharingAnEmailTests(HireWizardTestCase):
 
         for draft in (first, second):
             draft.refresh_from_db()
-            self.assertEqual(draft.draft_data, wizard_snapshot)
+            self.assertEqual(_typed(draft), wizard_snapshot)
         self.assertIn(DUPLICATE_DRAFT, [w['message'] for w in saved_second.json()['data']['warnings']])
 
         # Later steps keep saving on BOTH drafts, even though each now sees the other.
@@ -39,7 +46,8 @@ class TwoDraftsSharingAnEmailTests(HireWizardTestCase):
             later = self._patch(draft, {**wizard_snapshot, 'date_of_birth': '1991-03-04', 'pan_number': 'ABCDE1234F'})
             self.assertEqual(later.status_code, 200, later.json())
             draft.refresh_from_db()
-            self.assertEqual(draft.draft_data['pan_number'], 'ABCDE1234F')
+            self.assertNotIn('ABCDE1234F', str(draft.draft_data), 'The number is stored encrypted.')
+            self.assertEqual(open_draft(draft.draft_data)['pan_number'], 'ABCDE1234F')
 
     def test_a_duplicate_email_still_blocks_completing_the_hire(self):
         first, second = self._create_draft(), self._create_draft()
@@ -85,7 +93,7 @@ class InvalidFieldDoesNotBlockTheRestTests(HireWizardTestCase):
         self.assertEqual(body['saved_fields'], ['branch', 'date_of_birth', 'first_name', 'last_name'])
 
         draft.refresh_from_db()
-        self.assertEqual(draft.draft_data, {
+        self.assertEqual(_typed(draft), {
             'first_name': 'Priya', 'last_name': 'Nair', 'branch': 'Kondapur Office', 'date_of_birth': '1992-02-02',
         })  # the three bad values were NOT stored
 
@@ -94,7 +102,7 @@ class InvalidFieldDoesNotBlockTheRestTests(HireWizardTestCase):
         self.assertEqual(self._patch(draft, {'email': 'good.person@test.com', 'uan_number': '123456789012'}).status_code, 200)
         self.assertEqual(self._patch(draft, {'email': 'half-typed@', 'uan_number': '12345', 'first_name': 'Kept'}).status_code, 400)
         draft.refresh_from_db()
-        self.assertEqual(draft.draft_data, {'email': 'good.person@test.com', 'uan_number': '123456789012', 'first_name': 'Kept'})
+        self.assertEqual(_typed(draft), {'email': 'good.person@test.com', 'uan_number': '123456789012', 'first_name': 'Kept'})
 
     def test_an_invalid_employment_type_does_not_stop_other_fields_saving(self):
         draft = self._create_draft()
@@ -102,7 +110,7 @@ class InvalidFieldDoesNotBlockTheRestTests(HireWizardTestCase):
         self.assertEqual(response.status_code, 400)
         self.assertEqual(response.json()['data']['employment_type'], 'Select a valid employment type.')
         draft.refresh_from_db()
-        self.assertEqual((draft.employment_type, draft.draft_data), ('', {'first_name': 'Meera'}))
+        self.assertEqual((draft.employment_type, _typed(draft)), ('', {'first_name': 'Meera'}))
 
     def test_the_rejected_field_names_are_logged_but_never_their_values(self):
         draft = self._create_draft()

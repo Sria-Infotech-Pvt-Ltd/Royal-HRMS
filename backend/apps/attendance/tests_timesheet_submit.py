@@ -3,8 +3,10 @@ from __future__ import annotations
 
 import datetime
 
+from django.core.cache import cache
+
 from apps.accounts.factories import make_user
-from apps.accounts.models import AuditLog, EmployeeApprovalOverride
+from apps.accounts.models import ApprovalWorkflowRule, AuditLog, EmployeeApprovalOverride
 from apps.attendance.models import AttendanceRecord
 from apps.attendance.models_timesheet import Timesheet, TimesheetEvent
 from apps.attendance.services_timesheet import save_draft, submit
@@ -220,11 +222,19 @@ class ApproverRoutingTests(SubmitBase):
         self.submit(self.manager)
         self.assertEqual(Timesheet.objects.get(employee=self.manager).approver, self.hr)
 
-    def test_a_per_employee_override_wins(self):
+    def test_a_per_employee_override_wins_when_the_rule_does_not_follow_the_organisation_chart(self):
+        ApprovalWorkflowRule.objects.filter(workflow_type='timesheet').update(l2_approver_kind=ApprovalWorkflowRule.APPROVER_HR)
+        cache.clear()
         EmployeeApprovalOverride.objects.create(employee=self.employee, workflow_type='timesheet', l1_override=self.hr)
         self.save(internal_line(cell(0, '8')))
         self.submit()
         self.assertEqual(Timesheet.objects.get().approver, self.hr)
+
+    def test_an_override_left_from_before_is_not_used_when_the_rule_follows_the_organisation_chart(self):
+        EmployeeApprovalOverride.objects.create(employee=self.employee, workflow_type='timesheet', l1_override=self.hr)
+        self.save(internal_line(cell(0, '8')))
+        self.submit()
+        self.assertEqual(Timesheet.objects.get().approver, self.manager)
 
     def test_an_inactive_manager_falls_through_to_hr(self):
         self.manager.is_active = False

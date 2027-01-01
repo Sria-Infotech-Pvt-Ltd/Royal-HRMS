@@ -7,24 +7,26 @@ from rest_framework import serializers
 
 from apps.accounts.models import (
     OrgUnit, Position, PositionChangeApprover, PositionChangeDocument, PositionChangeHistory, PositionChangeRequest,
-    PositionChangeSettings, User,
+    PositionChangeSettings, PositionDirectEditor, User,
 )
+from apps.accounts.services_approver_assignment import REPORTING_MANAGER_IS_AUTOMATIC
 from apps.accounts.services_position_change_rules import MAX_COMMENTS_LENGTH, MAX_REASON_LENGTH
+from apps.accounts.services_position_editors import EDITOR_PERMISSION
 from apps.branch.models import Branch
 from core.file_validation import validate_file_content
+from core.permissions import has_perm
 
 _ACTIVE_POSITIONS = Position.objects.select_related('org_unit', 'job_template').filter(is_active=True)
 
 
 class PositionChangeWriteSerializer(serializers.Serializer):
     """What the raiser may fill in. Everything is optional here: a draft may be incomplete, submitting checks the rest.
-    `new_org_unit` is never stored (the department always follows the position); it is only compared with the position."""
+    `new_org_unit` is never stored (the department always follows the position); it is only compared with the position. The reporting
+    manager is not a choice either: it follows the new position in the organisation chart."""
     new_position = serializers.PrimaryKeyRelatedField(
         queryset=_ACTIVE_POSITIONS, required=False, allow_null=True, error_messages={'does_not_exist': 'Choose an active position.'})
     new_org_unit = serializers.PrimaryKeyRelatedField(
         queryset=OrgUnit.objects.filter(is_active=True), required=False, allow_null=True, error_messages={'does_not_exist': 'Choose an active department.'})
-    new_reporting_manager = serializers.PrimaryKeyRelatedField(
-        queryset=User.objects.filter(is_active=True), required=False, allow_null=True, error_messages={'does_not_exist': 'Choose an active manager.'})
     change_type = serializers.ChoiceField(choices=PositionChangeRequest.TYPE_CHOICES, required=False, allow_blank=True)
     effective_date = serializers.DateField(required=False, allow_null=True, error_messages={'invalid': 'Enter the effective date as YYYY-MM-DD.'})
     reason = serializers.CharField(required=False, allow_blank=True, max_length=MAX_REASON_LENGTH)
@@ -32,6 +34,8 @@ class PositionChangeWriteSerializer(serializers.Serializer):
     override_reason = serializers.CharField(required=False, allow_blank=True, max_length=MAX_REASON_LENGTH)
 
     def validate(self, attrs: dict) -> dict:
+        if self.initial_data.get('new_reporting_manager'):
+            raise serializers.ValidationError({'new_reporting_manager': REPORTING_MANAGER_IS_AUTOMATIC})
         unit, position = attrs.pop('new_org_unit', None), attrs.get('new_position')
         if unit is not None and position is not None and position.org_unit_id != unit.pk:
             raise serializers.ValidationError({'new_org_unit': f'"{position.title}" does not belong to {unit.name}. Choose a position of that department.'})
@@ -87,7 +91,7 @@ class PositionChangeSettingsSerializer(serializers.ModelSerializer):
 
 
 class PositionChangeApproverSerializer(serializers.ModelSerializer):
-    user = serializers.PrimaryKeyRelatedField(queryset=User.objects.filter(is_active=True), write_only=True)
+    user = serializers.PrimaryKeyRelatedField(queryset=User.objects.filter(is_active=True, login_disabled=False), write_only=True)
     branch = serializers.PrimaryKeyRelatedField(queryset=Branch.objects.all(), required=False, allow_null=True, write_only=True)
     name = serializers.CharField(source='user.full_name', read_only=True)
     employee_id = serializers.CharField(source='user.employee_id', read_only=True)
@@ -101,3 +105,23 @@ class PositionChangeApproverSerializer(serializers.ModelSerializer):
 
     def get_branch_name(self, row: PositionChangeApprover) -> str | None:
         return row.branch.branch_name if row.branch_id else None
+
+
+class PositionDirectEditorSerializer(serializers.ModelSerializer):
+    user = serializers.PrimaryKeyRelatedField(queryset=User.objects.filter(is_active=True, login_disabled=False), write_only=True)
+    branch = serializers.PrimaryKeyRelatedField(queryset=Branch.objects.all(), required=False, allow_null=True, write_only=True)
+    name = serializers.CharField(source='user.full_name', read_only=True)
+    employee_id = serializers.CharField(source='user.employee_id', read_only=True)
+    branch_name = serializers.CharField(source='branch.branch_name', read_only=True, default=None)
+    granted_by_name = serializers.CharField(source='granted_by.full_name', read_only=True, default=None)
+    is_effective = serializers.SerializerMethodField()
+
+    class Meta:
+        model = PositionDirectEditor
+        fields = ['id', 'user', 'branch', 'name', 'employee_id', 'branch_name', 'granted_by_name', 'is_effective', 'created_at']
+        read_only_fields = ['id', 'created_at']
+        validators = []  # a repeated pair is answered by the view in plain words
+
+    def get_is_effective(self, row: PositionDirectEditor) -> bool:
+        """False once the person was deactivated or disabled, or may no longer edit employees: the right then does nothing."""
+        return row.user.is_available and has_perm(row.user, EDITOR_PERMISSION)

@@ -68,7 +68,7 @@ def _gate(employee, working_date: date) -> BridgeResult | None:
     if not (AutoAttendanceSettings.load().is_enabled and AutoAttendanceSettings.load().live_enabled):
         return _skip('LIVE_OFF')
     row = current_row(employee.pk)
-    if not (employee.is_active and row and row.is_enabled and row.mode == EmployeeAutoEligibility.MODE_LIVE):
+    if not (employee.is_available and row and row.is_enabled and row.mode == EmployeeAutoEligibility.MODE_LIVE):
         return _skip('NOT_LIVE_EMPLOYEE')
     if not live_guards.daily_verification_covers_auto():
         return _skip('FACE_POLICY_OFF')

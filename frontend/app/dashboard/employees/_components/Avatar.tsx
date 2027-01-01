@@ -1,7 +1,12 @@
+"use client";
+
+import { useState } from "react";
+
 /**
  * Reusable circular avatar. Pass `color` for a department-tinted initials
  * background. Pass `photoUrl` to show a real uploaded profile photo instead —
- * falls back to initials automatically when there's no photo.
+ * falls back to initials automatically when there's no photo or it cannot be
+ * loaded. To let people open the full photo, wrap it in components/photo/ViewablePhoto.
  */
 export default function Avatar({
   text,
@@ -20,9 +25,7 @@ export default function Avatar({
    * backgrounds (e.g. the Employee Directory table) where white text
    * wouldn't be readable. */
   textColor?: string;
-  /** The reference table row's avatar is a rounded square (10px radius),
-   * not circular — confirmed from the reference DOM's `.who .av` rule.
-   * Every other usage (header, drawer, profile) stays circular. */
+  /** Round everywhere people are shown; "square" is kept for lists that are not about people. */
   shape?: "circle" | "square";
   className?: string;
   photoUrl?: string | null;
@@ -31,12 +34,15 @@ export default function Avatar({
 }) {
   const shapeClass = shape === "square" ? "rounded-[10px]" : "rounded-full";
 
-  if (photoUrl) {
+  const [failedUrl, setFailedUrl] = useState<string | null>(null);
+
+  if (photoUrl && photoUrl !== failedUrl) {
     return (
       // eslint-disable-next-line @next/next/no-img-element -- a user-uploaded, arbitrarily-sized Cloudinary URL, not a static/local asset next/image needs to optimise
       <img
         src={photoUrl}
         alt={text}
+        onError={() => setFailedUrl(photoUrl)}
         className={`${shapeClass} object-cover flex-shrink-0 ${className}`}
         style={{ width: size, height: size, ...(radius !== undefined ? { borderRadius: radius } : {}) }}
       />

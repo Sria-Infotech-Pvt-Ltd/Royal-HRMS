@@ -7,19 +7,25 @@ const put = vi.fn();
 const showToast = vi.fn();
 const confirmDialog = vi.fn();
 let suggestions: string[] = [];
+let askedFor: { jobTitle?: string; chosen?: string[] } = {};
 vi.mock("@/lib/clientApi", () => ({ default: { put: (...args: unknown[]) => put(...args) } }));
-vi.mock("@/hooks/useSkillSuggestions", () => ({ useSkillSuggestions: () => suggestions }));
+vi.mock("@/hooks/useSkillSuggestions", () => ({ useSkillSuggestions: (_: string, options: typeof askedFor) => { askedFor = options; return suggestions; } }));
 vi.mock("@/components/ToastProvider", () => ({ useToast: () => ({ showToast }) }));
 vi.mock("@/components/DialogProvider", () => ({ confirmDialog: (...args: unknown[]) => confirmDialog(...args) }));
 
 import { useSkillsEditor } from "@/hooks/useSkillsEditor";
 import EmployeeSkillsSection from "./EmployeeSkillsSection";
-import SkillsEditFooter from "./SkillsEditFooter";
+import type { SkillNeeds } from "@/types/employeeSkill";
+
+const NEEDS: SkillNeeds = {
+  is_ready: false, waiting_message: "", source: "job_title", position: "Automation Associate", required_count: 5, met_count: 2,
+  gaps: [{ skill_name: "Selenium", responsibility: "", alternatives: [], builds_on: "" }], strengthen: [], next_steps: [],
+};
 
 const onSaved = vi.fn();
 const onClose = vi.fn();
 
-/** The profile panel's own wiring: close button, section, and the footer only while editing. */
+/** The profile panel's own wiring: close button and section. */
 function Panel({ canEdit = true, employeeUuid = "u-1" }) {
   const editor = useSkillsEditor();
   return (
@@ -27,9 +33,8 @@ function Panel({ canEdit = true, employeeUuid = "u-1" }) {
       <button onClick={async () => { if (await editor.confirmClose()) onClose(); }}>Close panel</button>
       <EmployeeSkillsSection
         employeeUuid={employeeUuid} skills={{ primary_skills: ["React", "Python"], secondary_skills: ["Git"] }} isLoading={false}
-        canEdit={canEdit} editor={editor} onSaved={onSaved}
+        canEdit={canEdit} editor={editor} onSaved={onSaved} needs={NEEDS}
       />
-      {editor.isEditing && <SkillsEditFooter editor={editor} />}
     </>
   );
 }
@@ -51,6 +56,7 @@ describe("Employee skills in the profile panel", () => {
     edit();
     expect(button("Save Changes").disabled).toBe(true);
     fireEvent.click(button("Remove Python"));
+    expect(within(screen.getByRole("region", { name: "Employee Skills" })).getByRole("status").textContent).toBe("1 unsaved change");
     type("Add Primary Skill", "  Django ");
     enter("Add Primary Skill");
     type("Add Secondary Skill", "Docker");
@@ -90,6 +96,24 @@ describe("Employee skills in the profile panel", () => {
     expect(skillsIn("Primary Skills")).toEqual(["React", "Python", "React Native", "Rust"]);
   });
 
+  it("starts from an Add button too, with the list for this job open at once, and starts closed the next time", () => {
+    suggestions = ["Selenium", "Java"];
+    render(<Panel />);
+    expect(within(screen.getByRole("region", { name: "Skills summary" })).getByText("Selenium")).toBeTruthy();
+    fireEvent.click(button("Add Primary Skill"));
+    const box = screen.getByRole("combobox", { name: "Add Primary Skill" });
+    expect(document.activeElement).toBe(box);
+    expect(askedFor).toMatchObject({ jobTitle: "Automation Associate", chosen: ["React", "Python", "Git"] });
+    fireEvent.mouseDown(screen.getByRole("option", { name: "Selenium" }));
+    expect(skillsIn("Primary Skills")).toEqual(["React", "Python", "Selenium"]);
+    expect(within(screen.getByRole("region", { name: "Primary Skills" })).getByTitle("Not saved yet").textContent).toBe("Selenium");
+    expect(button("Save Changes").disabled).toBe(false);
+    expect(fireEvent.mouseDown(button("Save Changes"))).toBe(false);   // the search box keeps the focus, so nothing moves under the pointer
+    fireEvent.click(button("Cancel"));
+    fireEvent.click(button("Edit Skills"));
+    expect(screen.queryByRole("combobox")).toBeNull();
+  });
+
   it("shows a loading state, then the server's reason with the edit kept when saving fails", async () => {
     let fail: (reason: unknown) => void = () => {};
     put.mockReturnValue(new Promise((_, reject) => { fail = reject; }));
@@ -122,11 +146,11 @@ describe("Employee skills in the profile panel", () => {
     expect(button("Edit Skills")).toBeTruthy();
   });
 
-  it("offers no editing on someone else's record or before the record has loaded", () => {
-    render(<Panel canEdit={false} />);
-    expect(screen.queryByRole("button", { name: "Edit Skills" })).toBeNull();
-    cleanup();
-    render(<Panel employeeUuid="" />);
-    expect(screen.queryByRole("button", { name: "Edit Skills" })).toBeNull();
+  it("offers no editing to someone who may not, or before the record has loaded", () => {
+    for (const panel of [<Panel key="a" canEdit={false} />, <Panel key="b" employeeUuid="" />]) {
+      render(panel);
+      expect(screen.queryByRole("button", { name: /Edit Skills|Add/ })).toBeNull();
+      cleanup();
+    }
   });
 });

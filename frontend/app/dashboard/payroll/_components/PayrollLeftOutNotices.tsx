@@ -1,7 +1,8 @@
 "use client";
 
-// Run Payroll > Employees: who this payroll leaves out, and why. Two different cases, never mixed:
+// Run Payroll > Employees: who this payroll leaves out, and why. Three different cases, never mixed:
 //   - their salary starts after this month: nothing is owed and nothing needs doing, so it is a plain grey note;
+//   - their account is disabled in the Employee Directory: they are not paid until it is enabled, so it is a warning;
 //   - no salary at all: HR has to set one, so it is a warning.
 
 import { useState, type ReactNode } from "react";
@@ -48,12 +49,14 @@ interface Props {
   shownStartsLater: EligibleEmployee[];
   withoutCtcCount: number;
   shownWithoutCtc: EligibleEmployee[];
+  accountDisabledCount: number;
+  shownAccountDisabled: EligibleEmployee[];
 }
 
 const nameOf = (employee: EligibleEmployee) => `${employee.full_name} (${employee.employee_id})`;
 
 export default function PayrollLeftOutNotices({
-  monthLabel, isSearching, startsLaterCount, shownStartsLater, withoutCtcCount, shownWithoutCtc,
+  monthLabel, isSearching, startsLaterCount, shownStartsLater, withoutCtcCount, shownWithoutCtc, accountDisabledCount, shownAccountDisabled,
 }: Props) {
   const t = useT();
   return (
@@ -66,6 +69,14 @@ export default function PayrollLeftOutNotices({
           names={shownStartsLater.length === 0 ? "—" : shownStartsLater.map(employee => (
             <div key={employee.id}>{nameOf(employee)} · {t("Salary starts {date}", { date: formatDate(employee.salary_starts_on) })}</div>
           ))}
+        />
+      )}
+      {accountDisabledCount > 0 && (
+        <LeftOutNotice
+          tone="warning"
+          message={t("{count} left out: their account is disabled. Enable it in the Employee Directory to pay them.", { count: accountDisabledCount })}
+          isForcedOpen={isSearching && shownAccountDisabled.length > 0}
+          names={shownAccountDisabled.map(nameOf).join(", ") || "—"}
         />
       )}
       {withoutCtcCount > 0 && (

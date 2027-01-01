@@ -65,7 +65,7 @@ def issue_device_token(*, challenge_id: str, fingerprint: str, signature: str, c
         raise _denied()
     if not guard_cache(lambda: consume_challenge(challenge_id)):
         raise AutoApiError('CHALLENGE_INVALID', 'The challenge is invalid or has expired.', 400)
-    if not employee.is_active:
+    if not employee.is_available:
         raise _denied()
     registry = AutoDeviceRegistry.objects.get(pk=device.registry_id)  # fresh read after the signature checks
     assert_registry_authorizes(registry, employee)
@@ -87,7 +87,7 @@ def authorize_claims(claims) -> tuple[AutoDeviceRegistry, AutoDevice, object]:
     except FeatureUnavailable as exc:
         raise translate_feature_error(exc)
     registry = AutoDeviceRegistry.objects.select_related('employee').filter(employee_id=claims.employee_id).first()
-    if registry is None or not registry.employee.is_active:
+    if registry is None or not registry.employee.is_available:
         raise _denied()
     if claims.auth_version != registry.auth_version or claims.epoch != registry.authorization_epoch:
         raise AutoApiError('DEVICE_TOKEN_INVALID', 'The credential is no longer valid.', 401, retryable=True)

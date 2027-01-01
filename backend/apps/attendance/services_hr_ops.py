@@ -16,6 +16,7 @@ from django.contrib.auth import get_user_model
 from django.db import transaction
 from django.db.models import Q
 
+from apps.accounts.services_time_exclusion import excluded_periods, is_within
 from apps.attendance.models import (
     AttendanceImportLog,
     AttendanceOvertime,
@@ -283,6 +284,8 @@ def _run_import_bulk(import_log, rows: list, imported_by, start_ts=None) -> dict
             employee_id__in=emp_ids_in_file,
         ).only('id', 'employee_id', 'full_name', 'date_of_joining'):
             emp_map[emp.employee_id] = emp
+        from apps.accounts.services_employee_id_history import people_by_old_id
+        emp_map.update(people_by_old_id(emp_ids_in_file - emp_map.keys()))   # files made with the ID held before confirmation
 
     # Approved last working days of those employees, in ONE query, for the employment-dates check below.
     from apps.hrms.models import SEP_APPROVED, SeparationRequest
@@ -292,6 +295,8 @@ def _run_import_bulk(import_log, rows: list, imported_by, start_ts=None) -> dict
             employee_id__in=[e.pk for e in emp_map.values()], status=SEP_APPROVED,
         ).values_list('employee_id', 'proposed_last_working_day'):
             last_days_by_employee.setdefault(employee_pk, []).append(last_day)
+
+    excluded = excluded_periods([e.pk for e in emp_map.values()], datetime.date.min, datetime.date.max)
 
     # ── Phase 3: Row-level validation (ImportRowSerializer, no DB hits) ────────
     errors: list[dict] = []
@@ -327,6 +332,8 @@ def _run_import_bulk(import_log, rows: list, imported_by, start_ts=None) -> dict
         # per row, with the same reasons as manual creation. No override: correct the joining date, then import again.
         from apps.accounts.services_lifecycle_status import ATTENDANCE_DATE_PROBLEMS, attendance_date_problem_code
         problem_code = attendance_date_problem_code(emp_obj.date_of_joining, last_days_by_employee.get(emp_obj.pk, []), v['date'])
+        if problem_code is None and is_within(excluded.get(emp_obj.pk, []), v['date']):
+            problem_code = 'time_excluded'
         if problem_code:
             failed_count += 1
             errors.append(_make_error_entry(

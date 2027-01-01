@@ -1,15 +1,15 @@
 "use client";
 
-// Editing one employee's primary and secondary skills in the full profile panel. The panel owns this state because its fixed
-// footer (Cancel, Save Changes) and its close button need it as much as the skills section does. A name still in a search box
-// counts as an unsaved change and is added on save, so nothing typed is lost silently.
+// Editing one employee's primary and secondary skills in the full profile panel. The panel owns this state because its close
+// button and its footer need it as much as the skills section does. A name still in a search box counts as an unsaved change
+// and is added on save, so nothing typed is lost silently.
 
 import { useEffect, useState } from "react";
 import { confirmDialog } from "@/components/DialogProvider";
 import { useToast } from "@/components/ToastProvider";
 import { useT } from "@/hooks/useI18n";
 import { useSaveSkills } from "@/hooks/useSaveSkills";
-import { addSkill, hasSameSkills, normalizeSkill, removeSkill, type SkillProblem } from "@/lib/skillTags";
+import { addSkill, countSkillChanges, normalizeSkill, removeSkill, type SkillProblem } from "@/lib/skillTags";
 import type { EmployeeSkillLists } from "@/types/employeeSkill";
 
 export type SkillKind = "primary" | "secondary";
@@ -39,6 +39,12 @@ function withSkill(session: Session, kind: SkillKind, raw: string): Session {
   };
 }
 
+/** Skills added, removed, or typed and not added yet. */
+function countChanges({ lists, original, fields }: Session): number {
+  const typed = [fields.primary, fields.secondary].filter(field => normalizeSkill(field.query) !== "").length;
+  return typed + countSkillChanges(original.primary_skills, lists.primary_skills) + countSkillChanges(original.secondary_skills, lists.secondary_skills);
+}
+
 export function useSkillsEditor() {
   const t = useT();
   const { showToast } = useToast();
@@ -46,11 +52,8 @@ export function useSkillsEditor() {
   const [session, setSession] = useState<Session | null>(null);              // null = not editing
   const [saved, setSaved] = useState<EmployeeSkillLists | null>(null);       // shown until the panel is opened again
 
-  const isDirty = session !== null && (
-    !hasSameSkills(session.lists.primary_skills, session.original.primary_skills)
-    || !hasSameSkills(session.lists.secondary_skills, session.original.secondary_skills)
-    || [session.fields.primary, session.fields.secondary].some(field => normalizeSkill(field.query) !== "")
-  );
+  const changeCount = session === null ? 0 : countChanges(session);
+  const isDirty = changeCount > 0;
 
   useEffect(() => {
     if (!isDirty) return;
@@ -97,6 +100,11 @@ export function useSkillsEditor() {
     ready.onSaved?.();
   }
 
+  /** Added since editing started, so not saved yet. */
+  function isNew(kind: SkillKind, skill: string): boolean {
+    return session !== null && !session.original[listKey(kind)].includes(skill);
+  }
+
   /** True when the panel may close: nothing unsaved, or the person chose to discard it. */
   async function confirmClose(): Promise<boolean> {
     if (isSaving) return false;
@@ -109,7 +117,7 @@ export function useSkillsEditor() {
 
   return {
     isEditing: session !== null, lists: session?.lists ?? null, fields: session?.fields ?? null, saved,
-    isDirty, isSaving, error, start, cancel, setQuery, add, remove, save, confirmClose,
+    isDirty, changeCount, isNew, isSaving, error, start, cancel, setQuery, add, remove, save, confirmClose,
   };
 }
 

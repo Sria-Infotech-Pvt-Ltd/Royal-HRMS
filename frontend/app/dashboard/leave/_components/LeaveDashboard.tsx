@@ -16,7 +16,7 @@ import { notifyLeaveChanged, useOnLeaveChanged } from "@/hooks/useLeaveRefresh";
 import { tr } from "@/lib/i18n/tr";
 
 // Short pill text for this card only — "PENDING"/"APPROVED" rather than
-// StatusCell's longer "Pending Manager Approval" wording used elsewhere.
+// StatusCell's longer "Pending first approval" wording used elsewhere.
 const SHORT_STATUS_LABEL: Record<ReqStatus, string> = {
   pending:    "PENDING",
   l2_pending: "PENDING",

@@ -130,7 +130,7 @@ export default function EssPayslipsTab({ onNavigateToTax }: { onNavigateToTax: (
           <div><small>{tr("GROSS EARNINGS")}</small><b>{INR(gross)}</b></div>
           <div><small>{tr("TOTAL DEDUCTIONS")}</small><b>{INR(deductionsTotal)}</b></div>
           <div><small>{tr("PAID DAYS")}</small><b>{slip.total_working_days - Number(slip.lop_days)} / {slip.total_working_days}</b></div>
-          <div><small>{tr("PF NUMBER")}</small><b>{me?.profile?.pf_number || "—"}</b></div>
+          <div><small>{tr("PF NUMBER")}</small><b>{me?.profile?.pf_masked || "—"}</b></div>
         </div>
       </div>
 

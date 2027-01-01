@@ -104,6 +104,11 @@ class ApproverHistoryTests(TestCase):
         self.assertFalse(queue.filter(pk=request_id).exists(), 'counts, search and voice still read only what is waiting')
 
     def test_work_from_home_lists_work_the_same_way(self):
+        ApprovalWorkflowRule.objects.update_or_create(
+            workflow_type=ApprovalWorkflowRule.WORKFLOW_WFH,
+            defaults={'l1_approver_kind': ApprovalWorkflowRule.APPROVER_REPORTING_MANAGER, 'l2_approver_kind': ApprovalWorkflowRule.APPROVER_HR},
+        )
+        cache.clear()
         today = TODAY
         body = {'start_date': (today + datetime.timedelta(days=2)).isoformat(), 'end_date': (today + datetime.timedelta(days=3)).isoformat(),
                 'reason': 'Internet repair at home', 'location_label': 'Home', 'latitude': 17.385044, 'longitude': 78.486671}

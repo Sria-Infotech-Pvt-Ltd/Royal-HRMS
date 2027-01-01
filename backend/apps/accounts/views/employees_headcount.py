@@ -7,7 +7,7 @@ from rest_framework.views import APIView
 
 from apps.accounts.models import User
 from apps.accounts.services_headcount import get_headcount
-from core.access import can_manage_team
+from core.access import can_manage_team, direct_reports
 from core.permissions import has_perm as _has_perm
 from core.responses import error, success
 
@@ -28,7 +28,7 @@ class EmployeeHeadcountView(APIView):
         if _has_perm(request.user, 'settings.edit'):
             pass
         elif can_manage_team(request.user):
-            people = people.filter(reporting_manager=request.user)
+            people = people.filter(direct_reports(request.user))
         elif request.user.branch:
             people = people.filter(branch=request.user.branch)
 

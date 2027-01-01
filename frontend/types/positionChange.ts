@@ -1,5 +1,6 @@
 // Position Change Request & Approval (backend apps/accounts/views_position_change*.py). A position somebody holds changes only
-// through these requests: the reporting manager raises one, HR approves it, and the server then changes the position.
+// through these requests: the reporting manager raises one, HR approves it, and the server then changes the position. A superuser's
+// request is approved by submitting it (is_direct).
 
 export type PositionChangeStatus = "draft" | "pending_hr" | "approved" | "rejected" | "cancelled";
 
@@ -40,6 +41,7 @@ export interface PositionChangeDocument {
 /** GET /position-changes/<id>/ : the row plus everything the detail view and the draft form show. */
 export interface PositionChangeDetail extends PositionChangeRow {
   current_reporting_manager: PositionChangePerson | null;
+  /** Who the organisation chart puts above the new position, while the change is open. */
   new_reporting_manager: PositionChangePerson | null;
   new_position_id: string | null;
   new_org_unit_id: string | null;
@@ -112,6 +114,8 @@ export interface PositionChangeState {
   can_raise: boolean;
   /** An HR Admin raising for somebody without a reporting manager: they have to say why. */
   is_admin_override: boolean;
+  /** A superuser, or somebody an administrator allowed to: submitting changes the position without an approval. */
+  is_direct: boolean;
   open_request: OpenPositionChange | null;
 }
 
@@ -143,14 +147,15 @@ export interface PositionChangeSeat {
 export interface PositionChangeOptions {
   positions: PositionChangeSeat[];
   org_units: { id: string; name: string }[];
-  managers: PositionChangePerson[];
 }
+
+/** A position or org unit already chosen on the screen that opens the form. */
+export type PositionPick = Pick<PositionChangeValues, "new_position" | "new_org_unit">;
 
 /** What the raiser types. Empty strings mean "not chosen yet". */
 export interface PositionChangeValues {
   new_position: string;
   new_org_unit: string;
-  new_reporting_manager: string;
   change_type: string;
   effective_date: string;
   reason: string;
@@ -202,4 +207,26 @@ export interface PositionChangeSettings {
   approvers: PositionChangeApprover[];
   eligible_approvers: PositionChangePerson[];
   branches: { id: string; name: string }[];
+}
+
+/** Somebody an administrator allowed to change positions and org units directly. */
+export interface PositionEditor {
+  id: string;
+  name: string;
+  employee_id: string;
+  /** Null: every company code. */
+  branch_name: string | null;
+  granted_by_name: string | null;
+  /** False while the person is inactive or may no longer edit employees: the right then does nothing. */
+  is_effective: boolean;
+  created_at: string;
+}
+
+/** GET /position-changes/settings/editors/ */
+export interface PositionEditorSettings {
+  /** False until the database has the table of this feature; `waiting_message` then says so. */
+  is_ready: boolean;
+  waiting_message: string;
+  editors: PositionEditor[];
+  eligible: (PositionChangePerson & { branch: string; role: string })[];
 }

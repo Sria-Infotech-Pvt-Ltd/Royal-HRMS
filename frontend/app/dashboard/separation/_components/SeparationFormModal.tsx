@@ -5,6 +5,7 @@ import clientApi from "@/lib/clientApi";
 import { API } from "@/lib/api/endpoints";
 import { useFetch } from "@/hooks/useFetch";
 import { useT } from "@/hooks/useI18n";
+import type { NoticeSummary } from "@/lib/employmentTerms";
 import type { SeparationLookupOption, SeparationRequest, SeparationTypeOption } from "@/types/separation";
 import { daysBetween, todayIso } from "../_workflow";
 import EmployeePickerField, { type PickedEmployee } from "./EmployeePickerField";
@@ -24,7 +25,8 @@ interface FormState {
   reasonNote:             string;
   requestDate:            string;
   proposedLastWorkingDay: string;
-  noticePeriodDays:       string;
+  /** null until somebody types a number: the notice from the employee's terms is shown and used. */
+  noticePeriodDays:       string | null;
   comments:               string;
 }
 
@@ -37,7 +39,7 @@ function initialForm(existing?: SeparationRequest): FormState {
   if (!existing) {
     return {
       separationType: "", reason: "", reasonNote: "", requestDate: todayIso(),
-      proposedLastWorkingDay: "", noticePeriodDays: "30", comments: "",
+      proposedLastWorkingDay: "", noticePeriodDays: null, comments: "",
     };
   }
   return {
@@ -57,6 +59,10 @@ export default function SeparationFormModal({ mode, existing, canPickEmployee, o
   const [errors,     setErrors]     = useState<FormErrors>({});
   const [documentFile, setDocumentFile] = useState<File | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  // A new request takes the notice from the terms of whoever it is for; HR may agree on another number, the employee may not.
+  const noticeOf = employee ? `${API.separation.noticePeriod}?employee_id=${encodeURIComponent(employee.code)}` : API.separation.noticePeriod;
+  const { data: terms } = useFetch<NoticeSummary>(mode === "create" ? noticeOf : null);
+  const noticePeriodDays = form.noticePeriodDays ?? (terms ? String(terms.current_days) : "");
 
   // Which fields actually apply to the currently-selected type — nothing
   // is shown/required until a type is picked, matching how neither field
@@ -78,7 +84,6 @@ export default function SeparationFormModal({ mode, existing, canPickEmployee, o
       separationType: value,
       reason: next?.reason_applicable ? prev.reason : "",
       reasonNote: next?.reason_applicable ? prev.reasonNote : "",
-      noticePeriodDays: next?.notice_period_applicable ? (prev.noticePeriodDays || "30") : "0",
     }));
     setErrors(prev => ({ ...prev, separationType: undefined, reason: undefined, reasonNote: undefined, noticePeriodDays: undefined }));
   }
@@ -115,8 +120,8 @@ export default function SeparationFormModal({ mode, existing, canPickEmployee, o
     else if (form.requestDate && form.proposedLastWorkingDay < form.requestDate)
       errs.proposedLastWorkingDay = t("Cannot be earlier than the request date.");
     if (noticeApplicable) {
-      const notice = Number(form.noticePeriodDays);
-      if (!form.noticePeriodDays || Number.isNaN(notice) || notice < 0) errs.noticePeriodDays = t("Enter a valid number of days.");
+      const notice = Number(noticePeriodDays);
+      if (!noticePeriodDays || Number.isNaN(notice) || notice < 0) errs.noticePeriodDays = t("Enter a valid number of days.");
     }
     setErrors(errs);
     return Object.keys(errs).length === 0;
@@ -132,7 +137,7 @@ export default function SeparationFormModal({ mode, existing, canPickEmployee, o
         reason_note: reasonApplicable && form.reason === "other" ? form.reasonNote.trim() : "",
         request_date: form.requestDate,
         proposed_last_working_day: form.proposedLastWorkingDay,
-        notice_period_days: noticeApplicable ? form.noticePeriodDays : "0",
+        notice_period_days: noticeApplicable ? noticePeriodDays : "0",
         comments: form.comments.trim(),
       };
       if (mode === "create" && employee) fields.employee_id = employee.code;
@@ -285,8 +290,9 @@ export default function SeparationFormModal({ mode, existing, canPickEmployee, o
                 </label>
                 <input
                   type="number" min="0" className={`field-input${errors.noticePeriodDays ? " field-error" : ""}`}
-                  value={form.noticePeriodDays} onChange={e => setField("noticePeriodDays", e.target.value)}
+                  value={noticePeriodDays} readOnly={!canPickEmployee} onChange={e => setField("noticePeriodDays", e.target.value)}
                 />
+                <p style={{ fontSize: 11, color: "var(--on-variant)", marginTop: 3 }}>{canPickEmployee ? t("From the employee's terms. Change it only if another period was agreed.") : t("From your employment terms. HR can agree to another period.")}</p>
                 {errors.noticePeriodDays && <p className="field-error-msg">{errors.noticePeriodDays}</p>}
               </div>
             )}

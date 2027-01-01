@@ -1,7 +1,9 @@
 """
-Approver assignments (reporting manager, L1 approver, L2 HR approver).
+Managers and approvers of an employee. The reporting manager, L1 and L2 follow the organisation chart; the dotted-line manager and
+the HR approver are chosen here.
 
-  - ApproverOptionsView            people a screen may offer for one of the three roles (the same rules a save enforces);
+  - ApproverOptionsView            people a screen may offer for one of the roles (the same rules a save enforces);
+  - ApproverPreviewView            who the managers and approvers of a new hire will be;
   - EmployeeApproverAssignmentsView  an HR user viewing / changing one employee's assignments;
   - MyApprovalsView                the signed-in employee's own chain, read-only.
 
@@ -9,19 +11,19 @@ The rules live in services_approver_assignment.py and services_approval_chain.py
 """
 from __future__ import annotations
 
+from django.core.exceptions import ValidationError
 from rest_framework import status
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.views import APIView
 
-from apps.accounts.models import ApprovalWorkflowRule
+from apps.accounts.models import ApprovalWorkflowRule, Position, User
 from apps.accounts.services_approval_chain import describe_chain
-from apps.accounts.services_approver_assignment import (
-    KINDS, LEAVE, AssignmentError, approver_options, assign_approvers, current_l1_override, user_ref,
-)
-from apps.accounts.services_reporting_line import resolve_manager_with_source
+from apps.accounts.services_approval import rule_stage_label, workflow_rule
+from apps.accounts.services_approver_assignment import KINDS, LEAVE, AssignmentError, approver_options, assign_approvers, user_ref
+from apps.accounts.services_approver_preview import automatic_approvers
+from apps.accounts.services_manager_line import dotted_line_manager
 from apps.accounts.views.shared import _get_employee
 from core.access import employee_in_scope
-from core.cache_service import ApprovalWorkflowCacheService
 from core.pagination import paginate, paginated_data
 from core.permissions import has_perm as _has_perm
 from core.responses import error, get_client_ip, success
@@ -41,37 +43,28 @@ def _employee_for(actor, employee_id: str):
 
 
 def _rule_payload() -> dict:
-    """What an empty L1 / L2 choice means: the global approval rule for leave. A screen uses it to say so; it never assumes
-    L1 is the reporting manager unless the rule says that."""
-    from apps.accounts.services_approval import rule_stage_label
-
-    rule = ApprovalWorkflowCacheService.get_rule(LEAVE)
+    """The approval rule for leave: a screen names L1 and L2 by it and never assumes who they are."""
+    rule = workflow_rule(LEAVE)
     return {
-        'l1': rule_stage_label(rule, 'l1') if rule else '', 'l2': rule_stage_label(rule, 'l2') if rule and rule.l2_approver_kind else '',
-        'l1_kind': rule.l1_approver_kind if rule else '', 'l2_kind': rule.l2_approver_kind if rule else '',
+        'l1': rule_stage_label(rule, 'l1'), 'l2': rule_stage_label(rule, 'l2') if rule.l2_approver_kind else '',
+        'l1_kind': rule.l1_approver_kind, 'l2_kind': rule.l2_approver_kind,
     }
 
 
 def _assignments_payload(actor, employee) -> dict:
-    manager = resolve_manager_with_source(employee)
-    chain = describe_chain(employee, LEAVE, detail=True)
-    stages = {item['stage']: item['user'] for item in chain['stages']}
     return {
         'employee': {'id': str(employee.pk), 'employee_id': employee.employee_id, 'full_name': employee.full_name},
         'can_edit': _has_perm(actor, 'employees.edit') and actor.pk != employee.pk,
-        'reporting_manager': {
-            'assigned': user_ref(employee.reporting_manager) if not employee.reporting_manager_from_org_chart else None,
-            'effective': {**user_ref(manager.user), 'source': manager.source} if manager.user else None,
-        },
-        'l1_approver': {'assigned': user_ref(current_l1_override(employee)), 'effective': stages.get('l1')},
-        'l2_hr_approver': {'assigned': user_ref(employee.hr), 'effective': stages.get('l2')},
+        'dotted_line_manager': {'assigned': user_ref(dotted_line_manager(employee))},
+        'hr_approver': {'assigned': user_ref(employee.hr)},
+        'automatic': automatic_approvers(employee=employee),
         'rule': _rule_payload(),
-        'chain': chain,
+        'chain': describe_chain(employee, LEAVE, detail=True),
     }
 
 
 class ApproverOptionsView(APIView):
-    """GET /employees/approver-options/?kind=reporting_manager|l1|l2[&employee_id=][&q=]: who may be picked."""
+    """GET /employees/approver-options/?kind=dotted_line|l2[&employee_id=][&q=]: who may be picked (l2 is the HR approver)."""
     permission_classes = [IsAuthenticated]
 
     def get(self, request):
@@ -89,6 +82,30 @@ class ApproverOptionsView(APIView):
         page_obj, paginator = paginate(people, request, default_page_size=20)
         data = paginated_data(paginator, page_obj, list(page_obj.object_list))
         return success('Approver options retrieved.', data={**data, 'rule': _rule_payload()})
+
+
+def _first_or_none(queryset, pk):
+    try:
+        return queryset.filter(pk=pk).first() if pk else None
+    except (ValidationError, ValueError):
+        return None
+
+
+class ApproverPreviewView(APIView):
+    """GET /employees/approver-preview/?position=<id>&branch=<Company Code>[&dotted_line=<user id>]: the reporting manager, L1 and L2 a
+    new hire will get, each with a message when the organisation chart names nobody."""
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request):
+        if not _has_perm(request.user, 'employees.create'):
+            return error(_DENIED, http_status=status.HTTP_403_FORBIDDEN)
+        params = request.query_params
+        position = _first_or_none(Position.objects.select_related('org_unit').filter(is_active=True), params.get('position'))
+        if position is None:
+            return error('Position not found or inactive.', http_status=status.HTTP_404_NOT_FOUND)
+        dotted_line = _first_or_none(User.objects.filter(is_active=True, login_disabled=False), params.get('dotted_line'))
+        found = automatic_approvers(position=position, branch=params.get('branch', ''), dotted_line=dotted_line)
+        return success('Automatic approvers retrieved.', data={**found, 'rule': _rule_payload()})
 
 
 class EmployeeApproverAssignmentsView(APIView):

@@ -32,6 +32,7 @@ from core.pagination import paginate, paginated_data
 from core.permissions import RequiresSecureTransport
 from core.responses import error, first_error, get_client_ip, success
 
+from apps.accounts.services_time_exclusion import time_tracked_q
 from apps.attendance.models import (
     FACE_RECOGNITION_MODEL_VERSION,
     FaceRegistrationRequest,
@@ -73,7 +74,7 @@ class FaceRegistrationEmployeePickerView(APIView):
         if not _has_perm(request.user, 'facial_recognition.approve'):
             return error('Permission denied.', http_status=status.HTTP_403_FORBIDDEN)
 
-        queryset = User.objects.filter(is_active=True).order_by(*employee_id_order())
+        queryset = User.objects.filter(time_tracked_q(), is_active=True, login_disabled=False).order_by(*employee_id_order())
         search = request.query_params.get('search', '').strip()
         if search:
             queryset = queryset.filter(
@@ -87,7 +88,7 @@ class FaceRegistrationEmployeePickerView(APIView):
         annotated = annotate_face_state(queryset)
         # The totals leave out the people who are never asked for a Face ID (superusers, System Admins), so the coverage
         # figure is about the people who actually have to register.
-        counts = face_counts(annotate_face_state(User.objects.filter(is_active=True).exclude(exempt_q())))
+        counts = face_counts(annotate_face_state(User.objects.filter(is_active=True, login_disabled=False).exclude(exempt_q())))
         annotated = apply_face_filter(annotated, request.query_params.get('face_status', ''))
 
         page_obj, paginator = paginate(annotated, request)
@@ -176,7 +177,7 @@ class FaceRegistrationHRRegisterView(APIView):
         if outdated:
             return outdated   # HR was shown the older notice while the server face check is on
         try:
-            employee = User.objects.get(pk=data['employee_uuid'], is_active=True)
+            employee = User.objects.get(pk=data['employee_uuid'], is_active=True, login_disabled=False)
         except (User.DoesNotExist, ValueError, TypeError):
             return error('Employee not found.', http_status=status.HTTP_404_NOT_FOUND)
         if employee.pk == request.user.pk:

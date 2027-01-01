@@ -58,7 +58,7 @@ export interface ApiMe {
     bank_name?: string;
     account_number_masked?: string;
     ifsc_code_masked?: string;
-    pf_number?: string;
+    pf_masked?: string;
   };
 }
 

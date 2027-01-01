@@ -1,6 +1,7 @@
 from core.access import can_manage_team
 import logging
 
+from django.db.models import Q
 from django.utils import timezone
 from django.utils.dateparse import parse_date
 from django.shortcuts import get_object_or_404
@@ -78,16 +79,16 @@ def _resolve_user_branch(user):
 
 
 def _cycle_attendance_managers(cycle):
-    """Active reporting managers for payroll-eligible employees in this cycle."""
+    """Who signs off attendance in this cycle: the available dotted-line manager of each payroll-eligible employee, else the reporting
+    manager (the same people core.access.daily_reports() lists the employees for)."""
     from apps.accounts.models import User
 
-    manager_ids = (
-        _eligible_employees_qs(cycle)
-        .exclude(reporting_manager_id__isnull=True)
-        .values_list('reporting_manager_id', flat=True)
-        .distinct()
-    )
-    return User.objects.filter(pk__in=manager_ids, is_active=True)
+    employees = _eligible_employees_qs(cycle)
+    has_dotted_line = Q(dotted_line_manager__is_active=True, dotted_line_manager__login_disabled=False)
+    dotted_line = employees.filter(has_dotted_line).values_list('dotted_line_manager_id', flat=True)
+    reporting = employees.exclude(has_dotted_line).exclude(reporting_manager_id__isnull=True).values_list('reporting_manager_id', flat=True)
+    manager_ids = {*dotted_line, *reporting}
+    return User.objects.filter(pk__in=manager_ids, is_active=True, login_disabled=False)
 
 
 __all__ = [

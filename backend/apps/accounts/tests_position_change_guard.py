@@ -126,6 +126,20 @@ class FirstPositionTests(PositionChangeTestCase):
 class PlacementWritersTests(PositionChangeTestCase):
     """A new piece of code that writes placements or designations itself would go round the guard: it fails here."""
     WRITERS = {'accounts/services_placement.py', 'accounts/views/org_structure.py', 'accounts/factories.py', 'announcements/lifecycle_test_support.py'}
+    # A confirmation keeps the title its letter was written with. That is the confirmation's own field, not the employee's, so only
+    # this one variable in this one file is let through: `employee.designation = ...` there still fails.
+    OWN_FIELDS = {('accounts/services_confirmation.py', 'confirmation')}
+
+    def _is_title_write(self, node: ast.AST, relative: str) -> bool:
+        return isinstance(node, ast.Assign) and any(
+            isinstance(target, ast.Attribute) and target.attr == 'designation' and (relative, ast.unparse(target.value)) not in self.OWN_FIELDS
+            for target in node.targets)
+
+    def test_the_exception_covers_the_confirmation_record_and_nothing_else(self):
+        own, employee = (ast.parse(f'{name}.designation = title').body[0] for name in ('confirmation', 'employee'))
+        self.assertFalse(self._is_title_write(own, 'accounts/services_confirmation.py'))
+        self.assertTrue(self._is_title_write(employee, 'accounts/services_confirmation.py'))
+        self.assertTrue(self._is_title_write(own, 'accounts/services_letter.py'))
 
     def test_only_the_known_files_create_placements_or_set_a_designation(self):
         apps_dir = Path(__file__).resolve().parents[1]
@@ -139,8 +153,7 @@ class PlacementWritersTests(PositionChangeTestCase):
                     (isinstance(node.func, ast.Name) and node.func.id == 'Placement')
                     or (isinstance(node.func, ast.Attribute) and node.func.attr in ('create', 'bulk_create', 'update_or_create', 'get_or_create')
                         and ast.unparse(node.func.value).startswith('Placement.objects')))
-                is_title_write = isinstance(node, ast.Assign) and any(isinstance(target, ast.Attribute) and target.attr == 'designation' for target in node.targets)
-                if is_new_row or is_title_write:
+                if is_new_row or self._is_title_write(node, relative):
                     found.add(relative)
         self.assertEqual(found - self.WRITERS, set())
         self.assertIn('accounts/services_placement.py', found)

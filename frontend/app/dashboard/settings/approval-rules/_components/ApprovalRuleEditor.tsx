@@ -54,6 +54,8 @@ export default function ApprovalRuleEditor({ editing, workflowCount, applyAll, s
         </div>
       </div>
 
+      <p className="hint" style={{ margin: "0 0 14px" }}>{t("Reporting manager: an employee's dotted-line manager decides first when one is set. Next manager above: the next filled level of the organisation chart.")}</p>
+
       <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: 10 }}>
         {workflowCount > 1
           ? <label className="module-check"><input type="checkbox" checked={applyAll} onChange={event => onApplyAll(event.target.checked)} /><span>{t("Apply these approvers to all {count} workflows", { count: workflowCount })}</span></label>

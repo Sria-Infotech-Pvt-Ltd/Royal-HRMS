@@ -35,9 +35,9 @@ class SeatEditTests(PositionChangeTestCase):
 
     def test_a_vacant_seat_and_the_grade_of_a_filled_one_can_be_edited_and_are_recorded(self):
         self.assertEqual(self.edit(self.new_seat, title='Principal Engineer').status_code, 200)
-        self.assertEqual(self.edit(self.old_seat, title='Software Engineer', grade='L4').status_code, 200)  # the title is sent back unchanged
+        self.assertEqual(self.edit(self.old_seat, title='Software Engineer', grade='B2').status_code, 200)  # the title is sent back unchanged
         entry = AuditLog.objects.filter(module='org_structure', object_id=str(self.old_seat.pk)).latest('created_at')
-        self.assertEqual(entry.changes['edits'], {'grade': {'from': 'L3', 'to': 'L4'}})
+        self.assertEqual(entry.changes['edits'], {'grade': {'from': 'L3', 'to': 'B2'}})
         self.assertIn('held by', entry.changes['seat'])
 
     def test_nobody_edits_their_own_seat(self):

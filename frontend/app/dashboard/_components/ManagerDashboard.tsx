@@ -8,6 +8,7 @@ import { TeamProvider, useTeam } from "@/lib/teamContext";
 import type { SessionPayload } from "@/lib/session";
 import { formatDate } from "@/lib/formatDate";
 import HolderAvatar from "@/app/dashboard/org-chart/_components/HolderAvatar";
+import ViewablePhoto from "@/components/photo/ViewablePhoto";
 
 interface Props { session: SessionPayload }
 
@@ -299,7 +300,9 @@ function ManagerDashboardInner({ session }: Props) {
               <div style={{ padding: 0, maxHeight: 340, overflowY: "auto" }}>
                 {teamAtt.map(emp => (
                   <div key={emp.employee_id} style={{ display: "flex", alignItems: "center", gap: 12, padding: "10px 20px", borderBottom: "1px solid var(--bg-high)" }}>
-                    <HolderAvatar name={emp.employee_name} photoUrl={emp.profile_photo_url} style={{ width: 30, height: 30, borderRadius: "50%", background: "var(--primary)", color: "#fff", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 11, fontWeight: 600, flexShrink: 0 }} />
+                    <ViewablePhoto name={emp.employee_name} photoUrl={emp.profile_photo_url}>
+                      <HolderAvatar name={emp.employee_name} photoUrl={emp.profile_photo_url} style={{ width: 30, height: 30, borderRadius: "50%", background: "var(--primary)", color: "#fff", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 11, fontWeight: 600, flexShrink: 0 }} />
+                    </ViewablePhoto>
                     <div style={{ flex: 1, minWidth: 0 }}>
                       <div style={{ fontSize: 13, fontWeight: 500, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{emp.employee_name}</div>
                       <div style={{ fontSize: 11, color: "var(--on-variant)" }}>{emp.designation} · {emp.clock_in ?? "—"}</div>

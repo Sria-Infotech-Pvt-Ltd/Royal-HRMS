@@ -8,6 +8,7 @@ from rest_framework.test import APIClient
 
 from apps.accounts.factories import make_role, make_user, TEST_BRANCH_NAME
 from apps.accounts.models import AuditLog, EmployeeProfile, HireAction, OrgUnit, Position
+from apps.accounts.services_draft_secrets import open_draft
 
 FULL_UAN = '123456789012'
 
@@ -41,7 +42,8 @@ class HireDraftUanTests(TestCase):
     def test_valid_and_blank_uan_are_accepted(self):
         self.assertEqual(self.client.patch(self.url, {'uan_number': FULL_UAN}, format='json').status_code, 200)
         self.action.refresh_from_db()
-        self.assertEqual(self.action.draft_data['uan_number'], FULL_UAN)
+        self.assertNotIn(FULL_UAN, str(self.action.draft_data), 'The number is stored encrypted.')
+        self.assertEqual(open_draft(self.action.draft_data)['uan_number'], FULL_UAN)
         self.assertEqual(self.client.patch(self.url, {'uan_number': ''}, format='json').status_code, 200)
 
 

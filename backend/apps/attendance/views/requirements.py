@@ -123,7 +123,7 @@ class RequirementWaiverListCreateView(APIView):
         if not serializer.is_valid():
             return error(first_error(serializer.errors), http_status=status.HTTP_400_BAD_REQUEST)
         data = serializer.validated_data
-        employee = User.objects.filter(pk=data['employeeId'], is_active=True).first()
+        employee = User.objects.filter(pk=data['employeeId'], is_active=True, login_disabled=False).first()
         if employee is None:
             return error('Employee not found.', http_status=status.HTTP_404_NOT_FOUND)
         try:

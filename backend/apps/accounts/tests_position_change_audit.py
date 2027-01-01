@@ -9,30 +9,40 @@ from django.test import RequestFactory
 from apps.accounts.factories import make_user
 from apps.accounts.models import AuditLog, OrgUnit, Placement, PositionChangeApprover, User
 from apps.accounts.position_change_test_support import BRANCH, HR_KEYS, PositionChangeTestCase
+from apps.accounts.services_placement import assign_position
 
 
 class ManagerChangeTests(PositionChangeTestCase):
     def last_edit(self) -> dict:
         return AuditLog.objects.filter(action='employee_updated', object_id=str(self.employee.pk)).latest('created_at').changes
 
-    def test_every_way_to_change_the_reporting_manager_is_recorded(self):
+    def test_no_screen_sets_a_reporting_manager_by_hand(self):
         code, client = self.employee.employee_id, self.api(self.hr)
-        first, second = self.manager.employee_id, self.other_manager.employee_id
-        response = client.patch(f'/api/employees/{code}/reporting-manager/', {'reporting_manager_id': str(self.other_manager.pk)}, format='json')
-        self.assertEqual(response.status_code, 200, response.content)
-        self.assertEqual(self.last_edit()['reporting_manager'], {'from': first, 'to': second})
-        response = client.put(f'/api/employees/{code}/', {'reporting_manager_id': str(self.manager.pk)}, format='json')
-        self.assertEqual(response.status_code, 200, response.content)
-        self.assertEqual(self.last_edit()['reporting_manager'], {'from': second, 'to': first})
-        client.patch(f'/api/employees/{code}/reporting-manager/', {'reporting_manager_id': str(self.manager.pk)}, format='json')
-        self.assertEqual(AuditLog.objects.filter(action='employee_updated', object_id=str(self.employee.pk)).count(), 2)  # no change, no entry
+        body = {'reporting_manager_id': str(self.other_manager.pk)}
+        self.assertEqual(client.patch(f'/api/employees/{code}/reporting-manager/', body, format='json').status_code, 400)
+        self.assertEqual(client.put(f'/api/employees/{code}/', body, format='json').status_code, 400)
+        self.employee.refresh_from_db()
+        self.assertEqual(self.employee.reporting_manager, self.manager)
 
-    def test_a_manager_replaced_by_an_approved_change_is_recorded(self):
-        change = self.submitted(new_reporting_manager=str(self.other_manager.pk))
+    def test_a_changed_dotted_line_manager_is_recorded_once(self):
+        code, client = self.employee.employee_id, self.api(self.hr)
+        daily = self.person('daily', team=True, keys=['leave.approve'])
+        for _repeat in range(2):
+            response = client.put(f'/api/employees/{code}/', {'dotted_line_manager_id': str(daily.pk)}, format='json')
+            self.assertEqual(response.status_code, 200, response.content)
+        self.assertEqual(self.last_edit()['dotted_line_manager'], {'from': self.manager.employee_id, 'to': daily.employee_id})
+        self.assertEqual(AuditLog.objects.filter(action='employee_updated', object_id=str(self.employee.pk)).count(), 1)  # no change, no entry
+
+    def test_the_manager_an_approved_change_brings_is_recorded(self):
+        head = self.person('platformhead')
+        assign_position(head, self.seat(self.new_unit, 'Head of Platform', is_chief=True), effective_from=self.since)
+        change = self.submitted()
         self.assertEqual(self.approve(change).status_code, 200)
         entry = AuditLog.objects.get(action='position_change_applied', object_id=str(change.pk))
-        self.assertEqual(entry.changes['reporting_manager'], {'from': self.manager.employee_id, 'to': self.other_manager.employee_id})
         self.assertEqual(entry.ip_address, '127.0.0.1')
+        synced = AuditLog.objects.filter(action='reporting_manager_from_org_chart', object_id=str(self.employee.pk)).latest('created_at')
+        self.assertIn(head.employee_id, synced.changes['reporting_manager']['to'])
+        self.assertIn(self.manager.employee_id, synced.changes['dotted_line_manager']['to'])
 
 
 class RuleChangeTests(PositionChangeTestCase):

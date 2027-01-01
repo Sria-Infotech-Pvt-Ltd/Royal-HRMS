@@ -1,4 +1,4 @@
-from core.access import can_manage_branch, can_manage_team
+from core.access import can_manage_branch, can_manage_team, direct_reports, is_direct_report
 import logging
 
 from django.db import transaction
@@ -61,7 +61,7 @@ def _can_access_expense(user, expense) -> bool:
         return not branch or (getattr(expense.employee, 'branch', '') or '') == branch
     # team leads / managers — scoped to their direct reports
     if can_manage_team(user):
-        return expense.employee.reporting_manager_id == user.id
+        return is_direct_report(user, expense.employee)
     # HR — scoped to their specifically assigned employees
     if expense.employee.hr_id:
         return expense.employee.hr_id == user.id
@@ -94,7 +94,7 @@ class ExpenseListCreateView(APIView):
                 if user_branch:
                     queryset = queryset.filter(employee__branch=user_branch)
             elif can_manage_team(request.user):
-                queryset = queryset.filter(employee__reporting_manager_id=request.user.id)
+                queryset = queryset.filter(direct_reports(request.user, 'employee__'))
             else:
                 # HR — scoped to specifically assigned employees, falling back to
                 # branch-wide only for employees with no HR assigned at all.

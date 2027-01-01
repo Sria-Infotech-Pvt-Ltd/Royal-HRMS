@@ -20,8 +20,7 @@ export function useApproverAssignments(employeeCode: string) {
     setSaveError(null);
     try {
       await clientApi.put(API.employees.approverAssignments(employeeCode), {
-        reporting_manager_id: selection.reporting_manager_id || null,
-        l1_approver_id: selection.l1_approver_id || null,
+        dotted_line_manager_id: selection.dotted_line_manager_id || null,
         hr_id: selection.hr_id || null,
       });
       refetch();

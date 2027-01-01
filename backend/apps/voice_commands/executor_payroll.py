@@ -264,7 +264,7 @@ def _find_employees_by_name(request, name_query: str) -> list:
     force_authenticate would incorrectly require the caller to ALSO hold
     employees.view just to look someone's name up.
     """
-    qs = User.objects.filter(is_active=True).exclude(employee_id='')
+    qs = User.objects.filter(is_active=True, login_disabled=False).exclude(employee_id='')
 
     # Same "settings.edit = org-wide access" convention used everywhere else
     # (e.g. accounts/views.py's _employee_out_of_branch_scope) rather than a

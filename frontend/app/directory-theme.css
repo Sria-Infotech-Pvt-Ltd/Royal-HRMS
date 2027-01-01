@@ -185,7 +185,8 @@
 .skill-tags-box .chip button{border:0;background:none;padding:0;line-height:1;color:inherit;cursor:pointer;opacity:.75}
 .skill-tags-box .chip button:hover{opacity:1}
 .skill-tags-box input{flex:1 1 120px;min-width:120px;border:0;outline:0;background:transparent;font:inherit;color:var(--ink);padding:4px 2px}
-.skill-tags-list{list-style:none;margin:4px 0 0;padding:4px;border:1px solid var(--line);border-radius:var(--r-field);background:var(--surface);box-shadow:0 8px 20px rgba(0,0,0,.08)}
+.skill-tags{position:relative}
+.skill-tags-list{position:absolute;z-index:5;top:100%;left:0;right:0;max-height:240px;overflow-y:auto;list-style:none;margin:4px 0 0;padding:4px;border:1px solid var(--line);border-radius:var(--r-field);background:var(--surface);box-shadow:0 8px 20px rgba(0,0,0,.08)}
 .skill-tags-list li{padding:7px 10px;border-radius:8px;font-size:13px;color:var(--ink-2);cursor:pointer}
 .skill-tags-list li.is-on,.skill-tags-list li:hover{background:var(--brand-tint);color:var(--brand-ink)}
 
@@ -206,14 +207,16 @@
 .emp-skills{grid-column:1/-1;display:flex;flex-direction:column;gap:12px;outline:none}
 .emp-record-grid>.emp-skills{height:auto}
 .emp-skills.is-editing{border-color:var(--brand)}
+.skill-groups{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+/* Room for the open list, so it covers neither the next section nor the bar with Save. */
+.skill-groups:has(.skill-search-list){padding-bottom:190px}
 .emp-skills-head{display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:34px}
 .emp-skills-head h4{margin:0}
 .skill-card{display:flex;flex-direction:column;gap:12px;min-width:0;padding:14px 16px;border:1px solid var(--line);border-radius:12px;background:var(--surface)}
-.skill-card.is-primary{border-left:3px solid var(--brand)}
-.skill-card.is-secondary{border-left:3px solid var(--faint)}
-.skill-card header{display:flex;align-items:flex-start;gap:10px}
-.skill-card header>i{flex:none;display:grid;place-items:center;width:32px;height:32px;border-radius:9px;font-size:17px;background:var(--sunken);color:var(--muted)}
-.skill-card.is-primary header>i{background:var(--brand-tint);color:var(--brand-ink)}
+.skill-card header{display:flex;align-items:flex-start;gap:12px}
+.skill-card header>i{flex:none;display:grid;place-items:center;width:36px;height:36px;border-radius:10px;font-size:19px;background:var(--info-bg);color:var(--info)}
+.skill-card.is-primary header>i{background:var(--brand);color:var(--onbrand)}
+.skill-card-title{display:flex;align-items:center;gap:8px}
 .skill-card header>div{flex:1;min-width:0}
 .skill-card h5{margin:0;font-size:13.5px;font-weight:700;color:var(--ink)}
 .skill-card header p{margin:2px 0 0;font-size:12px;line-height:1.45;color:var(--muted)}
@@ -222,14 +225,17 @@
 .skill-card-chips{display:flex;flex-wrap:wrap;gap:8px;margin:0;padding:0;list-style:none}
 .skill-card-chips .chip{display:inline-flex;align-items:center;gap:6px;max-width:100%;padding:5px 12px;font-size:12.5px;font-weight:600;white-space:normal}
 .skill-card-chips .chip:not(.brand){color:var(--ink-2)}
+.skill-card-chips .chip.is-new{background:var(--ok-bg);color:var(--ok);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--ok) 45%,transparent)}
 .skill-card-chips .chip span{min-width:0;overflow-wrap:anywhere}
 .skill-card-chips .chip button{flex:none;display:grid;place-items:center;width:20px;height:20px;margin:-2px -6px -2px 0;padding:0;border:0;border-radius:50%;background:none;color:inherit;font-size:12px;cursor:pointer;opacity:.7}
 .skill-card-chips .chip button:hover:not(:disabled){opacity:1;background:color-mix(in srgb,currentColor 16%,transparent)}
-.skill-card-add{align-self:flex-start;display:inline-flex;align-items:center;gap:6px;height:38px;padding:0 14px;border:1px dashed var(--faint);border-radius:9px;background:none;font:inherit;font-size:12.5px;font-weight:600;color:var(--brand-ink);cursor:pointer}
+.skill-card-add{align-self:flex-start;margin-top:auto;display:inline-flex;align-items:center;gap:6px;height:38px;padding:0 14px;border:1px dashed var(--faint);border-radius:9px;background:none;font:inherit;font-size:12.5px;font-weight:600;color:var(--brand-ink);cursor:pointer}
 .skill-card-add:hover:not(:disabled){border-color:var(--brand);background:var(--brand-tint)}
 .skill-card-add:disabled{opacity:.45;cursor:default}
 /* The box is as tall as the add button and its list floats, so nothing moves under the pointer when it opens or closes. */
 .skill-search{position:relative;width:100%;max-width:420px}
+.emp-skills .skill-search{margin-top:auto}
+.emp-skills .skill-search-list{max-height:200px;scroll-margin-bottom:80px}
 .skill-search-field{position:relative}
 .skill-search-field i{position:absolute;left:12px;top:50%;transform:translateY(-50%);color:var(--faint);pointer-events:none}
 .skill-search-field .finput{width:100%;height:38px;padding-left:34px}
@@ -237,6 +243,56 @@
 .skill-search-list li{padding:8px 10px;border-radius:8px;font-size:13px;color:var(--ink-2);overflow-wrap:anywhere;cursor:pointer}
 .skill-search-list li.is-on,.skill-search-list li:not(.is-hint):hover{background:var(--brand-tint);color:var(--brand-ink)}
 .skill-search-list li.is-hint{color:var(--muted);cursor:default}
+/* Cancel and Save at the end of the section; above the open list (z-index 5), and at the panel's bottom edge while the section is longer. */
+.skills-foot{position:sticky;bottom:0;z-index:6;display:flex;flex-wrap:wrap;align-items:center;gap:10px;padding:10px 12px 10px 16px;border:1px solid var(--line);border-radius:12px;background:var(--surface);box-shadow:0 6px 20px rgba(0,0,0,.1)}
+.skills-foot.is-dirty{border-color:var(--brand)}
+.skills-foot-status{flex:1 1 180px;min-width:0;font-size:12.5px;color:var(--muted)}
+.skills-foot-status.is-dirty{font-weight:700;color:var(--ink)}
+.skills-foot-status.is-dirty::before{content:"";display:inline-block;width:8px;height:8px;margin-right:8px;border-radius:50%;background:var(--warn)}
 .skills-foot-error{flex:1 1 220px;min-width:0;font-size:12.5px;font-weight:600;color:var(--crit);overflow-wrap:anywhere}
-.skills-foot{flex-wrap:wrap}
-@media(max-width:620px){.skill-card{padding:12px}.skill-search{max-width:none}.skills-foot-error{flex-basis:100%}.skills-foot .rvbtn{min-height:40px}}
+.skills-foot-actions{display:flex;gap:8px}
+.skills-foot .rvbtn:disabled{opacity:.55;cursor:default}
+@media(max-width:620px){.skill-groups{grid-template-columns:1fr}.skill-card{padding:12px}.skill-search{max-width:none}.skills-foot-error,.skills-foot-status{flex-basis:100%}.skills-foot-actions{width:100%}.skills-foot .rvbtn{flex:1;justify-content:center;min-height:40px}}
+.field-group .skill-search{max-width:none}
+.field-group .skill-search-field .finput{height:46px}
+.field-group .skill-search-list{top:50px}
+/* A card cuts off what sticks out of it; not the open list. */
+.card:has(.skill-search-list,.skill-tags-list){overflow:visible}
+/* The skills summed up against the role (SkillsOverview), and the read-only list of every skill in Edit full record (SkillsSummary). */
+.skill-overview>header{align-items:center}
+.skill-overview>header>i{background:var(--brand-tint);color:var(--brand-ink)}
+.skill-card header p.skill-coverage{margin-top:3px;font-size:12.5px;font-weight:600;color:var(--ink-2)}
+.skill-card header>.skill-ring{position:relative;flex:none;width:64px;height:64px}
+.skill-ring svg{display:block;width:100%;height:100%;transform:rotate(-90deg)}
+.skill-ring circle{fill:none;stroke:var(--sunken);stroke-width:7}
+.skill-ring circle.is-met{stroke:var(--brand);stroke-linecap:round}
+.skill-ring.is-full circle.is-met{stroke:var(--ok)}
+.skill-ring b{position:absolute;inset:0;display:grid;place-items:center;font-size:14px;font-weight:800;color:var(--ink)}
+.skill-covered{display:flex;align-items:center;gap:7px;margin:0;font-size:12.5px;font-weight:600;color:var(--ok)}
+.skill-need-groups{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr));gap:10px}
+.skill-need-groups:empty{display:none}
+.skill-overview-note{margin:0;font-size:11.5px;line-height:1.5;color:var(--muted)}
+.skill-need{--tone:var(--brand-ink);--tone-bg:var(--brand-tint);padding:12px 14px;border-radius:11px;background:var(--surface-2);border:1px solid var(--line-soft)}
+.skill-need.is-missing{--tone:var(--crit);--tone-bg:var(--crit-bg)}
+.skill-need.is-strengthen{--tone:var(--warn);--tone-bg:var(--warn-bg)}
+.skill-need h6{display:flex;align-items:center;gap:8px;margin:0;font-size:12.5px;font-weight:700;color:var(--ink)}
+.skill-need h6>i{flex:none;display:grid;place-items:center;width:24px;height:24px;border-radius:7px;font-size:14px;background:var(--tone-bg);color:var(--tone)}
+.skill-need h6 .skill-card-count{margin-left:auto;background:var(--tone-bg);color:var(--tone)}
+.skill-need p{margin:6px 0 8px;font-size:11.5px;line-height:1.45;color:var(--muted)}
+.skill-need ul{margin:0;padding:0;list-style:none}
+.skill-need li{display:flex;flex-wrap:wrap;column-gap:6px;padding:6px 0;border-top:1px solid var(--line-soft);font-size:12.5px;line-height:1.4;overflow-wrap:anywhere}
+.skill-need li b{font-weight:600;color:var(--ink)}
+.skill-need li span{font-size:12px;color:var(--muted)}
+.skill-summary{padding:12px 14px;margin-bottom:14px;border:1px solid var(--line);border-radius:12px}
+.skill-summary dl{display:grid;gap:10px;margin:0}
+.skill-summary-row{display:grid;grid-template-columns:130px 1fr;gap:12px;align-items:start}
+.skill-summary-row dt{padding-top:3px;font-size:12px;font-weight:600;color:var(--muted)}
+.skill-summary-row dd{display:flex;flex-wrap:wrap;gap:6px;margin:0}
+.skill-summary-note{margin:10px 0 0;font-size:11.5px;color:var(--muted)}
+.skill-summary-earlier{margin-top:12px;padding-top:10px;border-top:1px dashed var(--line)}
+.skill-summary-earlier p{margin:0 0 8px;font-size:12px;color:var(--ink-2)}
+.skill-summary-earlier>div{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.skill-summary-earlier button.chip{border:1px dashed var(--faint);background:none;cursor:pointer}
+.skill-summary-earlier .btn-link{padding:0;border:0;background:none;font-size:12px;font-weight:600;color:var(--brand-ink);cursor:pointer}
+.skill-summary-earlier .btn-link:hover{text-decoration:underline}
+@media(max-width:620px){.skill-summary-row{grid-template-columns:1fr;gap:4px}}

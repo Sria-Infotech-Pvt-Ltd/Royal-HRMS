@@ -6,10 +6,10 @@ import { useMyApprovals } from "@/hooks/useMyApprovals";
 import type { ApprovalChain, ApprovalStage } from "@/types/approvers";
 import { personLine } from "./approverLabels";
 
-function stageValue(stage: ApprovalStage | undefined): { text: string; muted: boolean } {
+function stageValue(stage: ApprovalStage): { text: string; muted: boolean } {
   const notAssigned = tr("Not assigned");
-  if (!stage || stage.status === "missing") return { text: notAssigned, muted: true };
-  if (stage.status === "skipped") return { text: tr("Not needed: managers' leave goes straight to HR"), muted: true };
+  if (stage.status === "missing") return { text: notAssigned, muted: true };
+  if (stage.status === "skipped") return { text: tr("Not needed for this request"), muted: true };
   return { text: stage.user ? personLine(stage.user) : notAssigned, muted: !stage.user };
 }
 
@@ -26,14 +26,20 @@ function Line({ label, text, muted }: { label: string; text: string; muted?: boo
 export function ReportingApprovalsView({ chain }: { chain: ApprovalChain }) {
   const t = useT();
   const manager = chain.reporting_manager;
-  const l1 = stageValue(chain.stages.find(stage => stage.stage === "l1"));
-  const l2 = stageValue(chain.stages.find(stage => stage.stage === "l2"));
   return (
     <>
       <div className="kvlist">
         <Line label={t("Reporting manager")} text={manager ? personLine(manager) : t("Not assigned")} muted={!manager} />
-        <Line label={t("L1 approver")} text={l1.text} muted={l1.muted} />
-        <Line label={t("L2 HR approver")} text={l2.text} muted={l2.muted} />
+        <Line label={t("Dotted-line manager")} text={chain.dotted_line_manager ? personLine(chain.dotted_line_manager) : t("None")} muted={!chain.dotted_line_manager} />
+        {chain.stages.map(stage => {
+          const { text, muted } = stageValue(stage);
+          return (
+            <div key={stage.stage}>
+              <Line label={t(stage.label)} text={text} muted={muted} />
+              {stage.status === "assigned" && stage.note && <small style={{ color: "var(--on-variant)" }}>{stage.note}</small>}
+            </div>
+          );
+        })}
       </div>
       {chain.warnings.length > 0 && (
         <ul style={{ margin: "12px 0 0", paddingLeft: 18, fontSize: 12.5, color: "var(--on-variant)" }}>
@@ -47,7 +53,7 @@ export function ReportingApprovalsView({ chain }: { chain: ApprovalChain }) {
   );
 }
 
-/** "Your Reporting & Approvals": the employee's own reporting manager, L1 and L2 approvers, with a clear "Not assigned" state. */
+/** "Your Reporting & Approvals": the employee's own reporting manager, dotted-line manager, L1 and L2 approvers, with a clear "Not assigned" state. */
 export default function ReportingApprovalsCard() {
   const t = useT();
   const { chain, loading, error } = useMyApprovals();

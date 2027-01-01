@@ -4,6 +4,8 @@
 // pressed Next, met the next problem, and so on, over and over.) Each problem carries the key of the field it belongs to, so the
 // wizard can mark that field, show the message beside it, and jump to the first one.
 
+import { sharesProblem } from "@/app/onboarding/_components/nominationRules"
+import { isHiddenNumber } from "@/lib/documentReading"
 import { tr } from "@/lib/i18n/tr"
 import {
   EMAIL_RE, IFSC_RE, MAX_NATIONAL_PHONE_DIGITS, MAX_PLAUSIBLE_AGE_YEARS, MIN_HIRE_AGE_YEARS, MIN_NATIONAL_PHONE_DIGITS,
@@ -30,7 +32,7 @@ export interface HireSnapshot {
   employment: { employment_type: string; branch: string; work_email: string; annual_ctc: string }
   statutory: {
     pan_number: string; aadhaar_number: string; account_holder_name: string; account_number: string; ifsc_code: string
-    uan_number: string; passport_issue_date: string; passport_expiry: string
+    uan_number: string; esi_covered: string; esi_number: string; passport_number: string; passport_issue_date: string; passport_expiry: string
   }
   familyEntries: { name: string; date_of_birth: string }[]
   nomineeEntries: { scheme: string; share_percentage: string }[]
@@ -93,21 +95,26 @@ function validateEmployment(s: HireSnapshot): StepIssue[] {
   return issues
 }
 
+/** Something was typed in the box. A number on file is shown hidden ("••••234F"): it was checked when it was typed. */
+const isTyped = (value: string): boolean => value.trim() !== "" && !isHiddenNumber(value)
+
 function validateStatutory(s: HireSnapshot): StepIssue[] {
   const issues: StepIssue[] = []
   const add = (field: string, message: string) => issues.push({ field, message })
   const t = s.statutory
   if (!t.pan_number.trim()) add("pan_number", tr("PAN is required."))
-  else if (!PAN_RE.test(t.pan_number.trim())) add("pan_number", tr("Enter a valid PAN (format: ABCDE1234F)."))
+  else if (isTyped(t.pan_number) && !PAN_RE.test(t.pan_number.trim())) add("pan_number", tr("Enter a valid PAN (format: ABCDE1234F)."))
   if (!t.aadhaar_number.trim()) add("aadhaar_number", tr("Aadhaar is required."))
-  else if (t.aadhaar_number.trim().length !== 12) add("aadhaar_number", tr("Aadhaar must be exactly 12 digits."))
+  else if (isTyped(t.aadhaar_number) && t.aadhaar_number.trim().length !== 12) add("aadhaar_number", tr("Aadhaar must be exactly 12 digits."))
   if (!t.account_holder_name.trim()) add("account_holder_name", tr("Account holder name is required."))
   else if (!NAME_RE.test(t.account_holder_name.trim())) add("account_holder_name", tr("Account holder name can only contain letters, spaces, hyphens and apostrophes."))
   if (!t.account_number.trim()) add("account_number", tr("Account number is required."))
-  else if (t.account_number.trim().length < 6) add("account_number", tr("Enter a valid account number."))
+  else if (isTyped(t.account_number) && !/^\d{9,18}$/.test(t.account_number.trim())) add("account_number", tr("Account number must be between 9 and 18 digits."))
   if (!t.ifsc_code.trim()) add("ifsc_code", tr("IFSC code is required."))
   else if (!IFSC_RE.test(t.ifsc_code.trim())) add("ifsc_code", tr("Enter a valid IFSC code (format: HDFC0001234)."))
-  if (t.uan_number.trim() && t.uan_number.trim().length !== 12) add("uan_number", tr("UAN must be 12 digits"))
+  if (isTyped(t.uan_number) && t.uan_number.trim().length !== 12) add("uan_number", tr("UAN must be 12 digits"))
+  if (t.esi_covered === "true" && t.esi_number.trim() && t.esi_number.trim().length !== 10) add("esi_number", tr("ESI number must be exactly 10 digits."))
+  if (isTyped(t.passport_number) && !/^[A-Za-z0-9]{6,9}$/.test(t.passport_number.trim())) add("passport_number", tr("Enter a valid passport number (6 to 9 letters and digits)."))
   if (t.passport_issue_date && t.passport_expiry && t.passport_expiry <= t.passport_issue_date) add("passport_expiry", tr("Passport expiry must be after the issue date."))
   return issues
 }
@@ -122,13 +129,8 @@ function validateFamily(s: HireSnapshot): StepIssue[] {
   })
   if (badDob) issues.push({ field: "family", message: tr("{name}'s date of birth cannot be in the future.", { name: badDob.name || tr("A family member") }) })
 
-  const totals: Record<string, number> = {}
-  for (const nominee of s.nomineeEntries) {
-    const scheme = nominee.scheme || "epf_eps"
-    totals[scheme] = (totals[scheme] ?? 0) + (Number(nominee.share_percentage) || 0)
-  }
-  const over = Object.entries(totals).find(([, total]) => total > 100)
-  if (over) issues.push({ field: "nominees", message: tr("Nominee shares for {scheme} add up to {total}% — they can't exceed 100%.", { scheme: over[0], total: over[1] }) })
+  const shares = sharesProblem(s.nomineeEntries)
+  if (shares) issues.push({ field: "nominees", message: shares })
   return issues
 }
 

@@ -1,4 +1,6 @@
-"""POST /employees/bulk-assign-manager/ — HR picks several employees and one reporting manager; one audit entry per change."""
+"""POST /employees/bulk-assign-manager/: HR picks several employees and one dotted-line manager; one audit entry per change.
+
+The reporting manager follows the organisation chart, so it is never assigned here (services_manager_line)."""
 from __future__ import annotations
 
 from django.db import transaction
@@ -7,7 +9,8 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.views import APIView
 
 from apps.accounts.models import AuditLog, User
-from core.access import can_manage_team
+from apps.accounts.services_approver_assignment import KIND_DOTTED_LINE, approver_refusal
+from apps.accounts.services_manager_line import dotted_line_manager, set_dotted_line_manager
 from core.permissions import has_perm as _has_perm
 from core.responses import error, get_client_ip, success
 from apps.accounts.views.shared import _employee_out_of_branch_scope, _get_employee
@@ -32,43 +35,44 @@ class EmployeeBulkAssignManagerView(APIView):
 
         manager_ref = str(request.data.get('manager_id') or '').strip()
         manager = _get_employee(manager_ref) if manager_ref else None
-        if manager is None:
-            manager = User.objects.filter(pk=manager_ref).first() if manager_ref and len(manager_ref) >= 32 else None
-        if manager is None or not manager.is_active:
-            return error('Choose an active reporting manager.', data={'manager_id': 'Choose an active reporting manager.'})
-        if not can_manage_team(manager):
-            return error(f'{manager.full_name} is not set up to manage a team.', data={'manager_id': 'Not a team manager.'})
+        if manager is None or not manager.is_available:
+            return error('Choose an active dotted-line manager.', data={'manager_id': 'Choose an active dotted-line manager.'})
+        refusal = approver_refusal(manager, None, KIND_DOTTED_LINE)
+        if refusal:
+            return error(refusal, data={'manager_id': refusal})
 
         assigned, skipped = [], []
         with transaction.atomic():
             for reference in employee_ids:
-                employee = _get_employee(str(reference))
-                if employee is None or _employee_out_of_branch_scope(request.user, employee):
-                    skipped.append({'employee_id': str(reference), 'reason': 'Employee not found.'})
-                    continue
-                if employee.pk == manager.pk:
-                    skipped.append({'employee_id': employee.employee_id, 'reason': 'An employee cannot be their own manager.'})
-                    continue
-                if can_manage_team(employee):
-                    skipped.append({'employee_id': employee.employee_id, 'reason': 'Managers do not have a reporting manager.'})
-                    continue
-                old = employee.reporting_manager
-                if old is not None and old.pk == manager.pk:
-                    skipped.append({'employee_id': employee.employee_id, 'reason': 'Already reports to this manager.'})
-                    continue
-                employee.reporting_manager = manager
-                employee.reporting_manager_from_org_chart = False
-                employee.save(update_fields=['reporting_manager', 'reporting_manager_from_org_chart', 'updated_at'])
-                AuditLog.objects.create(
-                    user=request.user, action='employee_updated', module='employees', object_id=str(employee.id),
-                    changes={
-                        'employee_id': employee.employee_id, 'full_name': employee.full_name,
-                        'reporting_manager': {'from': old.employee_id if old else '', 'to': manager.employee_id},
-                        'via': 'bulk_assign_manager',
-                    },
-                    branch=employee.branch, ip_address=get_client_ip(request),
-                )
-                assigned.append(employee.employee_id)
+                reason = self._assign(request, str(reference), manager)
+                if reason:
+                    skipped.append({'employee_id': str(reference), 'reason': reason})
+                else:
+                    assigned.append(str(reference))
 
-        message = f'{len(assigned)} employee(s) now report to {manager.full_name}.' + (f' {len(skipped)} skipped.' if skipped else '')
+        message = f'{len(assigned)} employee(s) now have {manager.full_name} as dotted-line manager.' + (f' {len(skipped)} skipped.' if skipped else '')
         return success(message, data={'assigned': assigned, 'skipped': skipped})
+
+    @staticmethod
+    def _assign(request, reference: str, manager: User) -> str:
+        """Saves one employee, with an audit entry. Returns why they were skipped, or ''."""
+        employee = _get_employee(reference)
+        if employee is None or _employee_out_of_branch_scope(request.user, employee):
+            return 'Employee not found.'
+        if employee.pk == manager.pk:
+            return 'An employee cannot be their own manager.'
+        before = dotted_line_manager(employee)
+        if before == manager:
+            return 'Already has this dotted-line manager.'
+        columns = set_dotted_line_manager(employee, manager)
+        employee.save(update_fields=[*columns, 'updated_at'])
+        AuditLog.objects.create(
+            user=request.user, action='employee_updated', module='employees', object_id=str(employee.id),
+            changes={
+                'employee_id': employee.employee_id, 'full_name': employee.full_name,
+                'dotted_line_manager': {'from': before.employee_id if before else '', 'to': manager.employee_id},
+                'via': 'bulk_assign_manager',
+            },
+            branch=employee.branch, ip_address=get_client_ip(request),
+        )
+        return ''

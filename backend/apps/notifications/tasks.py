@@ -49,6 +49,8 @@ def send_lifecycle_email_task(self, user_id, template_name: str, context: dict):
 
         if not user.email:
             return {'user_id': user_id, 'status': 'no_email'}
+        if user.login_disabled:   # disabled since the e-mail was queued
+            return {'user_id': user_id, 'status': 'account_disabled'}
 
         try:
             send_template_email(
@@ -89,7 +91,8 @@ def send_phone_push_task(self, notification_id: str):
     if sender is None:
         return 'PUSH_NOT_CONFIGURED'
     notification = Notification.objects.filter(pk=notification_id).first()
-    token = AutoPushToken.objects.filter(employee_id=notification.user_id).values_list('token', flat=True).first() if notification else None
+    phones = AutoPushToken.objects.filter(employee_id=notification.user_id, employee__login_disabled=False) if notification else AutoPushToken.objects.none()
+    token = phones.values_list('token', flat=True).first()
     if not token:
         return 'NO_PHONE'
     body = ' '.join((notification.message or '').split())[:PUSH_BODY_MAX_LENGTH]

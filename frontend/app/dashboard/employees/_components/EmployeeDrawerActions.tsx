@@ -9,7 +9,7 @@
 //   Change position   : only the employee's own reporting manager, as the server says (services_position_change_access.py)
 // A Payroll Admin therefore sees Basic pay + Leave; a Reporting Manager sees
 // Perform an action (raise) + Leave; HR sees all three.
-// Disable / Enable Employee and Reset Password (sign-in only) are added for an account administrator when the server says
+// Disable / Enable Employee and Reset Password are added for an account administrator when the server says
 // they may act on this employee (can_manage_account: not themselves, nobody with higher access).
 
 import { useState } from "react";

@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { API } from "@/lib/api/endpoints";
 import type { EligibleEmployee, EligibleEmployeesResponse } from "@/types/payroll";
 
@@ -46,6 +46,16 @@ describe("Run Payroll > Employees: who is left out", () => {
     expect(document.querySelector(".alert-warn")?.textContent).toContain("1 not included — no CTC configured.");
   });
 
+  it("names somebody whose account is disabled, apart from the ones without a salary", () => {
+    show({ account_disabled: [employee("E4")], without_ctc: [employee("E3")] });
+    const [disabled, withoutCtc] = Array.from(document.querySelectorAll(".alert-warn"));
+    expect(disabled.textContent).toContain("1 left out: their account is disabled. Enable it in the Employee Directory to pay them.");
+    expect(withoutCtc.textContent).toContain("no CTC configured");
+    fireEvent.click(within(disabled as HTMLElement).getByRole("button", { name: "Show" }));
+    expect(disabled.textContent).toContain("Person E4 (E4)");
+    expect(screen.queryByRole("checkbox", { name: /Person E4/ })).toBeNull();
+  });
+
   it("finds someone left out by searching for them", () => {
     show({ salary_starts_later: [employee("E2", { salary_starts_on: "2026-08-03" })], without_ctc: [employee("E3")] });
     fireEvent.change(screen.getByLabelText("Search employees"), { target: { value: "person e2" } });
@@ -56,6 +66,7 @@ describe("Run Payroll > Employees: who is left out", () => {
   it("works with a server that does not send the new list yet", () => {
     show({ without_ctc: [employee("E3")] });
     expect(screen.queryByText(/Their salary starts later/)).toBeNull();
+    expect(screen.queryByText(/account is disabled/)).toBeNull();
     expect(screen.getByText(/1 not included/)).toBeTruthy();
   });
 });

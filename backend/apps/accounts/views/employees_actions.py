@@ -112,8 +112,11 @@ from apps.accounts.serializers import (
     SMTPTestSerializer,
     VerifyOTPSerializer,
 )
+from apps.accounts.services_employment_change import applied_rows, scheduled_rows
 from apps.accounts.services_placement import assign_position, sync_from_position
-from apps.accounts.throttles import ForgotPasswordRateThrottle, LoginRateThrottle, OTPVerifyRateThrottle, ResetPasswordRateThrottle
+from apps.accounts.throttles import (
+    ConfirmationRateThrottle, ForgotPasswordRateThrottle, LoginRateThrottle, OTPVerifyRateThrottle, ResetPasswordRateThrottle,
+)
 from apps.accounts.tokens import FreshClaimsTokenRefreshSerializer, RoleBasedRefreshToken
 from apps.accounts.utils import send_otp_email, send_template_email, send_test_email
 
@@ -132,15 +135,27 @@ CONFIRMATION_REASON_CHOICES = [
 ]
 
 
+def _audit_confirmation(request, employee, action: str, effective_date, reason: str, remarks: str) -> None:
+    date_key = 'confirmation_date' if action == 'employee_confirmed' else 'effective_date'
+    AuditLog.objects.create(
+        user=request.user, action=action, module='employees', object_id=str(employee.id), branch=employee.branch, ip_address=get_client_ip(request),
+        changes={'employee_id': employee.employee_id, 'full_name': employee.full_name, date_key: effective_date.isoformat(), 'remarks': remarks, 'reason': reason},
+    )
+
+
 class EmployeeConfirmView(APIView):
     """POST /employees/<employee_id>/confirm/ — the Confirmation action
     (probation -> confirmed). A one-time flip, not a dated/effective-ranged
     record like Promotion/Salary — so it's logged via the existing generic
     AuditLog rather than a new dedicated history model (mirrors
     EmployeeRevealSensitiveView's own use of AuditLog for a similarly
-    one-shot event)."""
+    one-shot event).
+
+    The reason decides what happens: "probation_completed" is the full confirmation (new ID, salary, letters: views/confirmation.py),
+    "extended_probation" only records the decision and the employee stays on probation, "other" just marks the employee confirmed."""
 
     permission_classes = [IsAuthenticated]
+    throttle_classes = [ConfirmationRateThrottle]
 
     def post(self, request, employee_id: str):
         if not _has_perm(request.user, 'employees.confirm'):
@@ -149,6 +164,12 @@ class EmployeeConfirmView(APIView):
         if employee is None or _employee_out_of_branch_scope(request.user, employee):
             return error('Employee not found.', http_status=status.HTTP_404_NOT_FOUND)
 
+        reason = str(request.data.get('reason') or '').strip()
+        if reason and reason not in dict(CONFIRMATION_REASON_CHOICES):
+            return error('reason must be one of the recognised confirmation reasons.')
+        if reason == 'probation_completed':
+            from apps.accounts.views.confirmation import apply_confirmation
+            return apply_confirmation(request, employee)
         if employee.employment_status == User.EMPLOYMENT_STATUS_CONFIRMED:
             return error('This employee is already confirmed.')
 
@@ -161,34 +182,15 @@ class EmployeeConfirmView(APIView):
         else:
             effective_date = timezone.now().date()
         remarks = (request.data.get('remarks') or '').strip()
-        # "Perform an action" modal's Reason field — Confirmation is a
-        # one-shot flip with no dated history model of its own (see this
-        # view's own docstring), so the reason is recorded on the AuditLog
-        # entry rather than a new column, same as `remarks` already is.
-        reason = (request.data.get('reason') or '').strip()
-        if reason and reason not in dict(CONFIRMATION_REASON_CHOICES):
-            return error('reason must be one of the recognised confirmation reasons.')
+        if reason == 'extended_probation':
+            _audit_confirmation(request, employee, 'probation_extended', effective_date, reason, remarks)
+            return success('Recorded. The employee stays on probation.', data=_employee_dict(employee))
 
         employee.employment_status = User.EMPLOYMENT_STATUS_CONFIRMED
         employee.confirmation_date = effective_date
         employee.save(update_fields=['employment_status', 'confirmation_date', 'updated_at'])
 
-        AuditLog.objects.create(
-            user       = request.user,
-            action     = 'employee_confirmed',
-            module     = 'employees',
-            object_id  = str(employee.id),
-            changes    = {
-                'employee_id':       employee.employee_id,
-                'full_name':         employee.full_name,
-                'confirmation_date': effective_date.isoformat(),
-                'remarks':           remarks,
-                'reason':            reason,
-            },
-            branch     = employee.branch,
-            ip_address = get_client_ip(request),
-        )
-
+        _audit_confirmation(request, employee, 'employee_confirmed', effective_date, reason, remarks)
         return success('Employee confirmed successfully.', data=_employee_dict(employee))
 
 
@@ -251,6 +253,23 @@ def _applied_position_changes(employee) -> list[dict]:
         'status_display':  '',
         'effective_from':  str(change.effective_date),
     } for change in changes]
+
+
+def _applied_confirmations(employee) -> list[dict]:
+    """Confirmations after probation, with the ID the person had before. The salary is not part of this list: the employee's team sees it."""
+    from apps.accounts.models import EmployeeConfirmation
+
+    rows = []
+    for confirmation in EmployeeConfirmation.objects.filter(employee=employee, status=EmployeeConfirmation.STATUS_APPLIED):
+        old_id, new_id = confirmation.before.get('employee_id', ''), confirmation.new_employee_id
+        changed_id = f' (ID {old_id or "—"} → {new_id})' if old_id != new_id else ''
+        was_confirmed = confirmation.before.get('employment_status') == User.EMPLOYMENT_STATUS_CONFIRMED
+        change = f'{confirmation.before.get("employee_type") or "—"} → Permanent' if was_confirmed else 'Probation → Confirmed'
+        rows.append({
+            'action_type': 'Confirmation', 'reason_display': f'{change}{changed_id}', 'position_title': confirmation.designation,
+            'org_unit_name': '', 'status_display': '', 'effective_from': str(confirmation.effective_date),
+        })
+    return rows
 
 
 class EmployeeActionHistoryView(APIView):
@@ -319,7 +338,7 @@ class EmployeeActionHistoryView(APIView):
                 'effective_from':  str(employee.date_of_joining),
             })
 
-        moves = _applied_position_changes(employee)
+        moves = _applied_position_changes(employee) + _applied_confirmations(employee) + applied_rows(employee)
         for promo in PromotionRecord.objects.filter(employee=employee).order_by('effective_date'):
             moves.append({
                 'action_type':     'Promotion',
@@ -335,7 +354,7 @@ class EmployeeActionHistoryView(APIView):
             row['is_current'] = (i == len(rows) - 1)
             row['effective_to'] = '9999-12-31' if row['is_current'] else rows[i + 1]['effective_from']
 
-        return success('Action history retrieved.', data=rows)
+        return success('Action history retrieved.', data=rows + scheduled_rows(request.user, employee))
 
 
 class EmployeeAuditTrailView(APIView):

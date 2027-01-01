@@ -11,6 +11,7 @@ from django.db.models import Count, Q
 from django.utils import timezone
 
 from core.employee_order import employee_id_order
+from apps.accounts.services_time_exclusion import time_tracked_q
 from apps.auto_attendance.models import AutoDeviceRegistry, EmployeeAutoEligibility
 from core.person_photos import photo_urls_for
 from apps.auto_attendance.services import admin_ops, audit, device_lifecycle, enrollment_email, enrollment_summary, geofence, phone_code_requests
@@ -47,10 +48,13 @@ def branch_rows(admin) -> list[dict]:
     user_model = get_user_model()
     branches = list(visible_branches(admin))
     people = dict(
-        user_model.objects.filter(is_active=True, branch_fk__in=branches).values('branch_fk').annotate(total=Count('pk')).values_list('branch_fk', 'total'),
+        user_model.objects.filter(time_tracked_q(), is_active=True, login_disabled=False, branch_fk__in=branches)
+        .values('branch_fk').annotate(total=Count('pk')).values_list('branch_fk', 'total'),
     )
     enabled = dict(
-        EmployeeAutoEligibility.objects.filter(effective_to__isnull=True, is_enabled=True, monitoring_branch__in=branches, employee__is_active=True)
+        EmployeeAutoEligibility.objects.filter(
+            effective_to__isnull=True, is_enabled=True, monitoring_branch__in=branches, employee__is_active=True, employee__login_disabled=False,
+        )
         .values('monitoring_branch').annotate(total=Count('pk')).values_list('monitoring_branch', 'total'),
     )
     return [{
@@ -64,12 +68,13 @@ STATUS_FILTERS = ('on', 'off', 'registered', 'needs_phone', 'code_waiting', 'ema
 
 def employee_queryset(branch, search: str = '', status: str = ''):
     """The branch's active employees, optionally narrowed by a name or employee-code search and a roll-out status."""
-    return _scoped_employees(get_user_model().objects.filter(is_active=True, branch_fk=branch), search, status)
+    return _scoped_employees(get_user_model().objects.filter(time_tracked_q(), is_active=True, login_disabled=False, branch_fk=branch), search, status)
 
 
 def all_employee_queryset(admin, search: str = '', status: str = ''):
     """Active employees of every branch this admin may manage (the all-branches view of the screen)."""
-    return _scoped_employees(get_user_model().objects.filter(is_active=True, branch_fk__in=list(visible_branches(admin))), search, status)
+    people = get_user_model().objects.filter(time_tracked_q(), is_active=True, login_disabled=False, branch_fk__in=list(visible_branches(admin)))
+    return _scoped_employees(people, search, status)
 
 
 def _scoped_employees(queryset, search: str, status: str):
@@ -184,7 +189,7 @@ def bulk_set(admin, branch: Branch, employee_ids: list, is_enabled: bool, reason
         raise AutoApiError('INVALID_REQUEST', 'Phone codes can only be sent when switching people on.', 400)
     if send_codes and len(unique_ids) > MAX_CODE_EMAILS:
         raise AutoApiError('INVALID_REQUEST', f'Choose at most {MAX_CODE_EMAILS} people to email codes to at once.', 400)
-    found = {str(user.pk): user for user in get_user_model().objects.filter(pk__in=unique_ids, is_active=True, branch_fk=branch)}
+    found = {str(user.pk): user for user in get_user_model().objects.filter(pk__in=unique_ids, is_active=True, login_disabled=False, branch_fk=branch)}
     results = []
     for employee_id in unique_ids:
         employee = found.get(str(employee_id))

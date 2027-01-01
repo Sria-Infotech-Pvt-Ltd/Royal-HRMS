@@ -87,7 +87,7 @@ class SeatCreatedThroughTheScreenTests(TestCase):
         client = APIClient()
         client.force_authenticate(make_user('seat.admin@example.com', is_superuser=True))
         unit = OrgUnit.objects.create(name='Human Resources')
-        response = client.post('/api/org-structure/positions/', {'org_unit': str(unit.pk), 'title': 'HR Desk Lead', 'grade': 'L3'}, format='json')
+        response = client.post('/api/org-structure/positions/', {'org_unit': str(unit.pk), 'title': 'HR Desk Lead', 'grade': 'B1'}, format='json')
         self.assertEqual(response.status_code, 200, response.content)
         seat = Position.objects.get(title='HR Desk Lead')
         self.assertEqual(codenames(seat), set(HR_PERMISSIONS))

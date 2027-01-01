@@ -75,6 +75,8 @@ def _employee_status(user) -> str:
 
     if not user.is_active:
         return 'Exited'
+    if user.login_disabled:
+        return 'Disabled'
     return 'Onboarding' if (is_onboarding(user) or not user.is_onboarded()) else 'Active'
 
 
@@ -84,7 +86,7 @@ def _employees(user, params: dict) -> ReportData:
     from core.access import employees_in_scope
 
     people = list(
-        User.objects.filter(employees_in_scope(user)).exclude(employee_id='').select_related('reporting_manager')
+        User.objects.filter(employees_in_scope(user)).exclude(employee_id='').select_related('reporting_manager', 'dotted_line_manager')
         .distinct().order_by(*employee_id_order())[:MAX_ROWS]
     )
     wanted = (params.get('status') or '').lower()
@@ -101,7 +103,7 @@ def _employees(user, params: dict) -> ReportData:
     ]
     rows = [[
         person.employee_id, _person(person), person.designation, units.get(person.pk) or person.department, person.branch,
-        _text(person.date_of_joining), _employee_status(person), _person(person.reporting_manager), person.email, person.phone,
+        _text(person.date_of_joining), _employee_status(person), _person(person.reporting_manager or person.dotted_line_manager), person.email, person.phone,
         STAGE_LABELS[employment_stage(person, ended=person.pk in ended)], ACCOUNT_LABELS[account_status(person)],
     ] for person in people]
     return ReportData(headers, rows)
@@ -199,7 +201,7 @@ def _candidates(user, params: dict) -> ReportData:
     return ReportData(headers, rows)
 
 
-_REQUEST_STATUS = (('pending', 'Pending'), ('l2_pending', 'Awaiting HR'), ('approved', 'Approved'), ('rejected', 'Rejected'), ('cancelled', 'Cancelled'))
+_REQUEST_STATUS = (('pending', 'Pending'), ('l2_pending', 'Awaiting final approval'), ('approved', 'Approved'), ('rejected', 'Rejected'), ('cancelled', 'Cancelled'))
 
 _TIMESHEET_FILTERS = (FilterSpec('from', 'From week', 'date'), FilterSpec('to', 'To week', 'date'))
 
