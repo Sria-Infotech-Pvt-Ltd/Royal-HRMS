@@ -36,8 +36,9 @@ class AttendanceModeGeofenceTests(SimpleTestCase):
     the right validator: office requires GPS and rejects without it; wfh
     requires an approved WorkFromHomeRequest for today AND matching GPS
     (see services_geofencing.py's _validate_wfh); field/client_location/
-    remote_office all succeed without GPS — the same behavior the existing
-    web punch flow relies on.
+    remote_office succeed without GPS for people who hold the permission for
+    that mode, and are refused for everybody else — the same behavior the
+    existing web punch flow relies on.
 
     Branch/WorkFromHomeRequest resolution is mocked (SimpleNamespace, no DB)
     rather than using real Branch/User/WorkFromHomeRequest rows, since
@@ -88,8 +89,9 @@ class AttendanceModeGeofenceTests(SimpleTestCase):
 
         self.assertTrue(result.is_allowed)
 
+    @patch('core.permissions.has_perm', return_value=True)
     @patch('apps.attendance.services_geofencing._resolve_employee_branch')
-    def test_field_mode_allowed_without_gps(self, mock_resolve):
+    def test_field_mode_allowed_without_gps(self, mock_resolve, _has_perm):
         mock_resolve.return_value = _geofenced_branch()
 
         result = GeofencingService.validate(
@@ -98,8 +100,9 @@ class AttendanceModeGeofenceTests(SimpleTestCase):
 
         self.assertTrue(result.is_allowed)
 
+    @patch('core.permissions.has_perm', return_value=True)
     @patch('apps.attendance.services_geofencing._resolve_employee_branch')
-    def test_client_location_mode_allowed_without_gps(self, mock_resolve):
+    def test_client_location_mode_allowed_without_gps(self, mock_resolve, _has_perm):
         mock_resolve.return_value = _geofenced_branch()
 
         result = GeofencingService.validate(
@@ -108,8 +111,9 @@ class AttendanceModeGeofenceTests(SimpleTestCase):
 
         self.assertTrue(result.is_allowed)
 
+    @patch('core.permissions.has_perm', return_value=True)
     @patch('apps.attendance.services_geofencing._resolve_employee_branch')
-    def test_remote_office_mode_allowed_without_gps(self, mock_resolve):
+    def test_remote_office_mode_allowed_without_gps(self, mock_resolve, _has_perm):
         mock_resolve.return_value = _geofenced_branch()
 
         result = GeofencingService.validate(
@@ -117,3 +121,11 @@ class AttendanceModeGeofenceTests(SimpleTestCase):
         )
 
         self.assertTrue(result.is_allowed)
+
+    @patch('core.permissions.has_perm', return_value=False)
+    @patch('apps.attendance.services_geofencing._resolve_employee_branch')
+    def test_modes_outside_the_office_are_refused_without_the_permission(self, mock_resolve, _has_perm):
+        mock_resolve.return_value = _geofenced_branch()
+        for mode in (AttendancePunch.MODE_FIELD, AttendancePunch.MODE_CLIENT_LOCATION, AttendancePunch.MODE_REMOTE_OFFICE):
+            with self.subTest(mode=mode):
+                self.assertFalse(GeofencingService.validate(employee=_fake_employee(), attendance_mode=mode).is_allowed)

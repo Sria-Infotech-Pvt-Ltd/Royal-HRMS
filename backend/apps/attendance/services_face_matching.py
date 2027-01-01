@@ -51,6 +51,8 @@ from django.utils import timezone
 
 from apps.attendance.models import AttendancePunch, FaceRegistrationRequest, FaceVerificationAttempt
 from apps.attendance.services_face_antispoofing import FaceAntiSpoofingGuard, fingerprint_embedding
+from apps.attendance.services_face_colleagues import fits_someone_else
+from apps.attendance.services_face_gates import SERVER_CHECK_MESSAGE
 from apps.attendance.services_face_templates import best_match, mark_matched
 # Re-exported: callers have always imported these from this module.
 from apps.attendance.services_face_outcome import FaceVerificationBlockedError, FaceVerificationOutcome  # noqa: F401
@@ -76,7 +78,7 @@ logger = logging.getLogger(__name__)
 # a 0.002 gap from that impostor attempt. No threshold separates the two;
 # frame-averaging alone can't either, since it cancels per-capture noise, not a
 # genuine lack of separation between two specific people's embeddings. See
-# FACE_MATCH_LOW_CONFIDENCE_MARGIN below for the actual defense against that gap.
+# FACE_MATCH_LOW_CONFIDENCE_MARGIN below, and services_face_colleagues, for the actual defenses against that gap.
 FACE_MATCH_MAX_DISTANCE = 0.6
 
 # Width of the hard-reject band right below the threshold — see the
@@ -268,10 +270,27 @@ class FaceVerificationService:
                 registration_id=registration.pk, anchor_distance=match.anchor_distance,
             )
 
+        rejection_reason = '' if is_match else FaceVerificationAttempt.REJECTION_MISMATCH
+        rejection_message = _EMBEDDING_MISMATCH_MESSAGE
+        # Strict mode: the second recognition model must agree (services_face_shadow, 6). Only ever turns a yes into a no.
+        if is_match and not (shadow is not None and shadow.decides):
+            from apps.attendance.services_face_shadow import agreement_refusal
+
+            refusal = agreement_refusal(registration, shadow)
+            if refusal:
+                is_match, rejection_reason = False, refusal
+                if refusal == FaceVerificationAttempt.REJECTION_SECOND_MODEL_MISSING:
+                    rejection_message = SERVER_CHECK_MESSAGE   # nothing was compared, so not "we couldn't match"
+                logger.warning('Face punch refused by the second model: employee=%s reason=%s distance=%.4f', employee.pk, refusal, distance)
+        # The limit alone lets some other people through: a face that fits a colleague as well or better is refused, as an
+        # ordinary mismatch. Skipped when the new recognition model decided - it was built to tell them apart.
+        if is_match and not (shadow is not None and shadow.decides) and fits_someone_else(registration, submitted_embedding, distance):
+            is_match, rejection_reason = False, FaceVerificationAttempt.REJECTION_FITS_SOMEONE_ELSE
+            logger.warning('Face punch refused, it fits another employee better: employee=%s distance=%.4f', employee.pk, distance)
+
         FaceAntiSpoofingGuard.record_attempt(
             employee, source, capture_session_id, fingerprint, liveness_passed, liveness_score,
-            is_match=is_match, distance=distance,
-            rejection_reason='' if is_match else FaceVerificationAttempt.REJECTION_MISMATCH,
+            is_match=is_match, distance=distance, rejection_reason=rejection_reason,
             matched_template=match.template,
         )
         if is_match:
@@ -279,7 +298,7 @@ class FaceVerificationService:
         return FaceVerificationOutcome(
             required=True, embedding_provided=True, is_match=is_match,
             distance=distance,
-            rejection_message=None if is_match else _EMBEDDING_MISMATCH_MESSAGE,
+            rejection_message=None if is_match else rejection_message,
             registration_id=registration.pk, anchor_distance=match.anchor_distance,
         )
 

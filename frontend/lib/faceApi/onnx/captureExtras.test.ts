@@ -9,7 +9,7 @@ vi.mock("./crops", () => ({
   boxCropPixels: () => new Uint8ClampedArray(4 * 80 * 80),
 }));
 
-import { computeCaptureExtras, hasExtraModels, type BestFrameFace } from "./captureExtras";
+import { computeCaptureExtras, hasExtraModels, prepareExtraModels, type BestFrameFace } from "./captureExtras";
 
 const FACE = { frame: {} as HTMLCanvasElement, landmarks: [], box: { x: 0, y: 0, width: 10, height: 10 } } as BestFrameFace;
 
@@ -73,6 +73,26 @@ describe("computeCaptureExtras", () => {
     await vi.advanceTimersByTimeAsync(2600);
     expect(await pending).toEqual({});
     expect(issues.sort()).toEqual(["passive_unavailable", "shadow_unavailable"]);
+  });
+
+  it("prepareExtraModels waits for a slow download, but never longer than asked and never throws", async () => {
+    vi.useFakeTimers();
+    let isDone = false;
+    getModel.mockImplementation(() => new Promise(() => undefined));
+    void prepareExtraModels(5000).then(() => { isDone = true; });
+    await vi.advanceTimersByTimeAsync(4900);
+    expect(isDone).toBe(false);
+    await vi.advanceTimersByTimeAsync(200);
+    expect(isDone).toBe(true);
+    getModel.mockRejectedValue(new Error("404"));
+    await expect(prepareExtraModels()).resolves.toBeUndefined();
+  });
+
+  it("prepareExtraModels downloads nothing when no model is configured", async () => {
+    vi.stubEnv("NEXT_PUBLIC_FACE_SHADOW_MODEL_MANIFEST", "");
+    vi.stubEnv("NEXT_PUBLIC_FACE_PASSIVE_LIVENESS_MANIFEST", "");
+    await prepareExtraModels();
+    expect(getModel).not.toHaveBeenCalled();
   });
 
   it("nothing is configured: no extra models", () => {

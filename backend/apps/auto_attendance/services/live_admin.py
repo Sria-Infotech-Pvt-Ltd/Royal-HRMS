@@ -25,7 +25,11 @@ def update_settings(admin, values: dict, ip_address=None) -> dict:
     if 'liveEnabled' in values:
         config = AutoAttendanceSettings.objects.select_for_update().get_or_create(pk=1)[0]
         if config.live_enabled != values['liveEnabled']:
+            why = (values.get('reason') or '').strip()
+            if len(why) < 3:
+                raise AutoApiError('REASON_REQUIRED', 'Give the reason for switching live mode on or off.', 400)
             changed['live_enabled'] = [config.live_enabled, values['liveEnabled']]
+            changed['reason'] = why
             config.live_enabled, config.updated_by = values['liveEnabled'], admin
             config.save()
     if 'faceCoversAuto' in values and live_guards.daily_verification_covers_auto() != values['faceCoversAuto']:
@@ -45,10 +49,13 @@ def update_settings(admin, values: dict, ip_address=None) -> dict:
     return settings_view()
 
 
+@transaction.atomic
 def set_live_mode(admin, employee, *, mode: str, reason: str, ip_address=None) -> EmployeeAutoEligibility:
     """Switch one already-enrolled employee between shadow and live. The employee's branch and enabled state are kept."""
     if not covers_employee(admin, employee):
         raise AutoApiError('NOT_AUTHORIZED', 'This employee is outside your scope.', 403)
+    if employee.pk == admin.pk:
+        raise AutoApiError('SELF_CHANGE_NOT_ALLOWED', 'You cannot change your own live mode. Ask another manager.', 403)
     row = eligibility.current_row(employee.pk)
     if row is None or not row.is_enabled:
         raise AutoApiError('NOT_ENROLLED', 'Enrol the employee in Smart Geo Attendance first.', 409)

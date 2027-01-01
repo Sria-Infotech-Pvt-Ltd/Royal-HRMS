@@ -224,6 +224,25 @@ def on_payroll_calculated(cycle, actor, ip_address: str | None = None) -> None:
             transaction.on_commit(lambda: _notify_review_required(cycle))
 
 
+def on_payslip_edited(cycle, editor, ip_address: str | None = None) -> bool:
+    """Call after a draft payslip's pay figures are edited. If the committee had already approved this payroll, that approval judged
+    figures that no longer exist: it ends, the decisions stay as history, and the committee reviews again. True when an approval was reset."""
+    from apps.payroll.models import PayrollCycle
+
+    with transaction.atomic():
+        cycle = PayrollCycle.objects.select_for_update(of=('self',)).select_related('branch').get(pk=cycle.pk)
+        if cycle.committee_l1_approved_at is None:
+            return False
+        superseded = cycle.committee_decisions.filter(is_current=True).update(is_current=False)
+        cycle.committee_l1_approved_at = None
+        cycle.save(update_fields=['committee_l1_approved_at', 'updated_at'])
+        _audit(editor, cycle, 'payroll_committee_review_reset',
+               {'superseded_decisions': superseded, 'was_approved': True, 'reason': 'a payslip was edited after approval'}, ip_address)
+        if is_enabled():
+            transaction.on_commit(lambda: _notify_review_required(cycle))
+    return True
+
+
 def _notify_review_required(cycle) -> None:
     try:
         from apps.payroll.notifications import notify_committee_review_required

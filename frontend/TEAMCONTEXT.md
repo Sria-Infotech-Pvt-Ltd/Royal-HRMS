@@ -6551,3 +6551,53 @@ Migrations that run on deploy: attendance 0061-0063, voice_commands 0003-0004 (o
 Verification on merged code (private aira-test-pg DB only): next build OK (67 pages); vitest 275 files / 2205 tests OK; backend 4654 tests OK (28 skipped); 4 CI pre-checks + tsc OK. After merging the 2 newer teammate commits: pre-checks + tsc OK, apps.payroll 384 OK, frontend payroll/employees/settings/i18n/hooks 46 files / 342 tests OK, next build OK.
 Test fix: apps/accounts/tests_my_skills.py (teammate test, commit 9871f777) expected messages without the field prefix that core.responses.first_error() always adds; 3 expectations updated, behaviour unchanged.
 Still open: legal review of consent v3 wording; security sign-off for head-turn-only registration; production timing check after deploy; read "Capture gate scores" after ~1 week.
+
+## Face capture speed (2026-12-29, not released yet)
+- Cause of the half-minute wait: the first use in a browser compiled the WebGL shaders one by one with the page frozen; the low frame rate that caused then switched the preview to a second detector size, which compiled again; and people who turned their head at once missed the baseline and ran into the 9-15 s timeout and a retry.
+- `lib/faceApi/shaderPrecompile.ts`: compiles the shaders in parallel on a throwaway WebGL2 context before the normal warm-up. The real models are not touched (descriptors identical to the old ones). If anything fails, the old warm-up runs. `shaderCacheMarker.ts` skips it on later visits (localStorage `aira_face_shaders_compiled`, 7 days, per browser version).
+- The preview uses the 160 px detector only when there is no WebGL. Do not bring back switching the detector size during a capture: every new size compiles again.
+- `useLivenessPreview.ts`: the steady frontal frames before the "turn your head" prompt are the baseline. `bestFrames.ts`: the 250 ms spacing includes the scan time.
+- Simulated camera with real people turning their head, one developer machine, Start pressed 1.5 s after page load, time to finished capture: daily use old 5.4-5.6 s, new 5.1-5.2 s; first use in a new browser profile old 12.3 / 13.0 s, new 8.2 s (and 16.2 s once, before the turn limit was tuned). Known: the SECOND browser start after such a first use still prepares 2.5-5.5 s longer than before (Chrome does not keep the parallel-compiled programs on disk; keeping the context alive or reading the link status did not help). First and second start together are still faster. Not measured in production or with real people yet.
+- Location (`lib/geolocation.ts`): it already ran next to the camera. The precise lookup now starts after 1 s when the quick one has not answered (was: after it gave up at 5 s), so the longest wait is 11 s instead of 15 s.
+- Head turn: see the root TEAM_CONTEXT, same date. New text "Slowly turn your head to one side, then back" in all languages (`needsReview.ts`, `face-head-turn`).
+
+## Second face model in the capture flow (2026-12-30, NOT committed)
+- onnx/runtime.ts: WebAssembly only, in a worker (`proxy`). On the page itself its start froze the camera for 2.4-3.1 s.
+- `prepareExtraModels()` loads it beside the recognition model (preload.ts, useFaceLivenessCapture). useBestFrameCapture starts
+  it on the best frame while the other frames are still being described, and waits up to 20 s for a first download.
+- Telemetry details now carry `steps_ms` (when each step was first reached) and `extra_models_wait_ms`.
+
+## Faster picture-taking at punch in/out (2026-12-30, owner approved, NOT committed)
+Real punches took 12-28 s; collecting clear pictures took 1.6-15.9 s, every rejection was the clarity bar (`detection_low`).
+Punch only, registration unchanged: clarity bar 0.8 -> 0.7 (`VERIFY_MIN_DETECTION_DEFAULT`), 3 pictures without a spare, no
+"look straight" pause (pictures start after the turn, non-frontal ones are skipped), and after 3 s two good pictures are enough
+(`VERIFY_*` in livenessCaptureConfig.ts). Match limits and head turn unchanged. Public photos at 0.7: both models together
+accepted 0 of 10,608 different-person comparisons; same person 88.4% (90.0% at 0.8).
+Telemetry details also carry `scan_ms`, `describe_ms` and `tab_hidden`. Open: camera opening takes 2.6-5.7 s.
+
+## Camera and head turn start sooner at punch in/out (2026-12-30, owner approved, NOT committed)
+- useFaceCamera: the preview no longer waits for the brightness control and the wake lock; both are set up beside it (all captures).
+- Punch only: 3 steady frames instead of 5 before the head turn (`VERIFY_STABLE_FRAMES`), and the same 3 are its whole baseline.
+  Photo tricks pass as rarely as with 5 at landmark noise up to 2% of the eye width; at 3% a still photo passed 1.1% (5 frames: 0.2%).
+- Second model cost: 0.30-0.37 s in three real punches (sending its result; no waiting), 0.3-0.9 s in simulation. First use of a browser
+  downloads 37 MB (+14 MB runtime); without a result an enrolled employee's punch is refused, after a wait of up to 20 s.
+
+## Pictures described once, second result sent meanwhile (2026-12-30, owner approved, NOT committed)
+- `describeFrame` runs only the recognition network, on the face the scan already found on the same pixels (`FrameScanResult.face`).
+  Real Chrome, 74 public photos: descriptor identical to the full pipeline (distance 0), median 88 ms instead of 225 ms per picture.
+- Punch: the second model starts on the best-ranked frame as soon as scanning ends (`onBest`), and its result is sent while the
+  descriptors are computed. The punch still waits for the server's answer. With the server face picture on, one request at the end as before.
+- A capture that fails after that request gives the next try a new `capture_session_id`, so the old result can never be used by it.
+- Simulated punches with a settled page: describing plus final wait 0.5-0.7 s. Face, hook and voice frontend tests: 664 passed.
+- Server settings: `frontend/public/models/sface/README.md`. Needs Redis (`REDIS_URL`), as the result waits in the cache between two requests.
+  The mobile app must send the second result before `FACE_SHADOW_AGREE_DISTANCE` is turned on, if it does face punches.
+
+## Transition mode for the second face model (2026-12-30, owner approved, NOT committed)
+- The Flutter app does face punches, registration and the Smart Geo daily check, and cannot send an SFace result yet. The daily check uses
+  `verify_for_punch` too, so it follows the same rule. The app has no forced-update check.
+- `FACE_SHADOW_ALLOW_MISSING=True` (default False): a missing SFace result is decided by face-api.js and the colleague check; one that is
+  sent must still agree. Temporary: someone using an old app can still pass where the old model alone accepts.
+- `manage.py face_shadow_status` now shows accepted punches of the last 7 days without a result, per source. Remove the setting when the
+  mobile number is close to 0.
+- The app must apply the same lighting correction (CLAHE) before SFace: without it the sample's result moved by 0.49 (limit 1.05).
+- Open: legal review of the consent notice before second-model records are created; a test server for the mobile team.

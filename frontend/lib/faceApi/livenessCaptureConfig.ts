@@ -44,7 +44,7 @@ export const STABLE_FRAMES_TO_START_LIVENESS = FLOW.stableFramesToStartLiveness;
 export const LIVENESS_TIMEOUT_MS = FLOW.livenessTimeoutMs;
 export const LIVENESS_EXTENDED_TIMEOUT_MS = FLOW.livenessExtendedTimeoutMs;
 // Capture-time detection (the frames that become the descriptor) always uses DETECTOR_OPTIONS. Only the live preview
-// loop may drop to FAST_DETECTOR_OPTIONS on a device without WebGL or with a low detection rate (see camera.ts).
+// loop may use FAST_DETECTOR_OPTIONS, on a device without WebGL (see camera.ts).
 export const DETECTOR_OPTIONS = new faceapi.TinyFaceDetectorOptions({ inputSize: DETECTOR_INPUT, scoreThreshold: 0.5 });
 export const FAST_DETECTOR_OPTIONS = new faceapi.TinyFaceDetectorOptions({ inputSize: FAST_DETECTOR_INPUT, scoreThreshold: 0.5 });
 // Preview-only "far mode" (Full-detail switch): a bigger input that still finds a small, distant face (farMode.ts).
@@ -73,6 +73,15 @@ export const MAX_INTRA_CAPTURE_DISTANCE = 0.35;
 // Passing frames collected beyond framesToCapture: the weakest is dropped before descriptors are computed, and the
 // spare covers a frame whose descriptor step finds no single face (see bestFrames.ts).
 export const BEST_FRAME_SPARE = 1;
+// Punch in/out only (2026-12-30): speed matters there, and the stored reference it is compared with stays the careful one.
+// No spare, and pictures are taken while the person is still turning back (the gate skips the frames that are not
+// frontal), so more scans are allowed; after the time limit two good pictures are enough.
+// Steady, well-framed frames before the head turn is asked for; they are also its whole "looking straight" baseline.
+export const VERIFY_STABLE_FRAMES = 3;
+export const VERIFY_FRAME_SPARE = 0;
+export const VERIFY_MAX_SCANS = 20;
+export const VERIFY_TIME_LIMIT_MS = 3000;
+export const VERIFY_MIN_FRAMES = 2;
 
 export type DetectionWithLandmarks = faceapi.WithFaceLandmarks<faceapi.WithFaceDetection<object>>;
 

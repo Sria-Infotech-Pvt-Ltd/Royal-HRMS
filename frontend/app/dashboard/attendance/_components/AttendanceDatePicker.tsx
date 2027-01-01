@@ -37,11 +37,11 @@ export default function AttendanceDatePicker({ date, todayISO, onChange, allowFu
           {date !== todayISO && date !== yesterday && ` · ${relativeDayLabel(date, todayISO)}`}
         </span>
       )}
-      <div role="group" aria-label={t("Quick dates")} style={{ display: "flex", gap: 6 }}>
+      <div role="group" aria-label={t("Quick dates")} style={{ display: "flex", gap: 6, flexShrink: 0 }}>
         {quick.map(item => (
           <button
             key={item.label} type="button" aria-pressed={date === item.value} onClick={() => onChange(item.value)}
-            className={date === item.value ? "btn btn-filled btn-sm" : "btn btn-ghost btn-sm"}
+            className={date === item.value ? "btn btn-filled btn-sm" : "btn btn-ghost btn-sm"} style={{ flexShrink: 0, whiteSpace: "nowrap" }}
           >
             {item.label}
           </button>

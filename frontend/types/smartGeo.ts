@@ -127,3 +127,29 @@ export interface SmartGeoDay {
 export interface SmartGeoMyConfig {
   feature: string;
 }
+
+/** Live mode: the company-wide state (backend services/live_admin.py::settings_view). */
+export interface SmartGeoLiveSettings {
+  featureEnabled: boolean;
+  liveEnabled: boolean;
+  /** The daily face check covers Smart Geo punches. Live mode needs it. Changed by the face policy owner, not on this screen. */
+  faceCoversAuto: boolean;
+  readyForLive: boolean;
+}
+
+export interface SmartGeoPage<Row> {
+  count: number;
+  page: number;
+  page_size: number;
+  total_pages: number;
+  results: Row[];
+}
+
+export interface SmartGeoPilotRow { employeeId: string; name: string; branchId: number | null; since: string }
+export interface SmartGeoHeldRow {
+  employeeId: string; name: string; date: string; reason: "REVIEW_REQUIRED" | "NOT_WRITTEN_YET";
+  firstVerifiedInAt: string | null; latestOutAt: string | null;
+}
+export interface SmartGeoDriftRow {
+  employeeId: string; name: string; date: string; punchType: string; note: string; officialTime: string; detectedAt: string;
+}

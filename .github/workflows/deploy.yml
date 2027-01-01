@@ -20,6 +20,8 @@ jobs:
           host: ${{ secrets.DEPLOY_SSH_HOST }}
           username: ${{ secrets.DEPLOY_SSH_USER }}
           key: ${{ secrets.DEPLOY_SSH_KEY }}
+          # Time allowed to CONNECT (default 30s): deploys of 2026-12-23 and 2026-12-31 failed after 31 s, most likely while connecting.
+          timeout: 2m
           command_timeout: 20m
           script: |
             set -euo pipefail

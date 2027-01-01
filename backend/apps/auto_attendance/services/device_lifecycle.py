@@ -152,6 +152,9 @@ def _code_is_valid(registry: AutoDeviceRegistry, submitted: str) -> bool:
         if registry.enrollment_failed_attempts >= enrollment_codes.max_attempts():
             registry.enrollment_code_hash = ''
         registry.save(update_fields=['enrollment_failed_attempts', 'enrollment_code_hash', 'updated_at'])
+    # A wrong or expired phone code is worth a trail (a guessing attempt, or an employee who needs help). The code itself is never recorded.
+    audit.record(registry.employee, 'auto_attendance_enrollment_code_rejected', object_id=registry.employee_id,
+                 changes={'failed_attempts': registry.enrollment_failed_attempts})
     return False
 
 

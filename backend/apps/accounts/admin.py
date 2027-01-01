@@ -71,6 +71,16 @@ class UserAdmin(BaseUserAdmin):
         fields = super().get_readonly_fields(request, obj)
         return fields if obj is not None else tuple(field for field in fields if field not in ('email', 'full_name'))
 
+    def save_model(self, request, obj, form, change):
+        # Access flags changed here bypass the app's own screens, so the change is written to the audit log with who made it.
+        flags = [name for name in ('is_superuser', 'is_staff', 'is_active') if change and name in form.changed_data]
+        super().save_model(request, obj, form, change)
+        if flags:
+            AuditLog.objects.create(
+                user=request.user, action='admin_site_user_access_changed', module='accounts', object_id=str(obj.pk),
+                changes={name: getattr(obj, name) for name in flags}, ip_address=request.META.get('REMOTE_ADDR'),
+            )
+
 
 # ─── Org Structure ────────────────────────────────────────────────────────────
 
@@ -137,6 +147,7 @@ class AuditLogAdmin(admin.ModelAdmin):
         return False
 
     def has_delete_permission(self, request, obj=None):
+        # The audit trail is evidence: nobody removes a row from the admin site, whatever their role.
         return False
 
 
@@ -153,6 +164,10 @@ class EmailLogAdmin(admin.ModelAdmin):
         return False
 
     def has_change_permission(self, request, obj=None):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        # What was sent (and what failed) is evidence for support and audit: nobody removes it from the admin site.
         return False
 
 
@@ -221,7 +236,12 @@ class EmployeeProfileAdmin(admin.ModelAdmin):
     list_display  = ('user', 'date_of_birth', 'gender', 'blood_group', 'bank_name', 'birthday_wish_sent_year')
     search_fields = ('user__email', 'user__full_name', 'user__employee_id')
     list_filter   = ('gender', 'marital_status', 'blood_group')
-    readonly_fields = ('created_at', 'updated_at', 'user', 'middle_name', 'display_name', 'personal_email')   # corrected in the app
+    # Bank details drive the salary transfer. They change only through the employee record, where a change is reviewed and written to
+    # the audit log, never through the admin site. The person's own details are corrected in the app as well.
+    readonly_fields = (
+        'created_at', 'updated_at', 'user', 'middle_name', 'display_name', 'personal_email',
+        'account_holder_name', 'account_number', 'ifsc_code', 'bank_name',
+    )
 
     def has_add_permission(self, request) -> bool:
         return False   # the app creates the profile together with the employee

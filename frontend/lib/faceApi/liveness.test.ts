@@ -15,10 +15,12 @@ function eye(x0: number, lid: number): Pt[] {
 }
 function frame(lid: number, noseX: number): FaceLandmarks68 {
   const nose: Pt[] = Array.from({ length: 9 }, (_, i) => ({ x: noseX, y: 120 + i }));
+  const mouth: Pt[] = [{ x: CENTRE - 20, y: 170 }, { x: CENTRE + 20, y: 170 }];
   return {
     getLeftEye: () => eye(100, lid),
     getRightEye: () => eye(170, lid),
     getNose: () => nose,
+    getMouth: () => mouth,
   } as unknown as FaceLandmarks68;
 }
 
@@ -35,9 +37,9 @@ function settle(tracker: LivenessTracker, n = 12) {
 function blink(tracker: LivenessTracker) {
   feed(tracker, [[CLOSED, CENTRE], [CLOSED, CENTRE], [CLOSED, CENTRE], [OPEN, CENTRE], [OPEN, CENTRE]]);
 }
-/** A genuine head turn: the nose slides 20px sideways (ratio 0.20 > 0.12), then back. */
+/** A genuine head turn: the nose moves 20px sideways (ratio 0.20 > 0.10) for a few frames, then back. */
 function turn(tracker: LivenessTracker) {
-  feed(tracker, [[OPEN, CENTRE + 10], [OPEN, CENTRE + 20], [OPEN, CENTRE + 10], [OPEN, CENTRE]]);
+  feed(tracker, [[OPEN, CENTRE + 10], [OPEN, CENTRE + 20], [OPEN, CENTRE + 20], [OPEN, CENTRE + 10], [OPEN, CENTRE]]);
 }
 
 describe("blink_and_turn (kept for callers that need it; no screen since Dec 2026): BOTH signals are required", () => {
@@ -71,10 +73,10 @@ describe("blink_and_turn (kept for callers that need it; no screen since Dec 202
     expect(t.getResult().passed).toBe(false);
   });
 
-  it("a tilted still photo (head-turn landmarks, no blink) never passes", () => {
+  it("head-turn landmarks without a blink never pass", () => {
     const t = new LivenessTracker("blink_and_turn");
     settle(t, 20);
-    feed(t, Array.from({ length: 30 }, (_, i) => [OPEN, CENTRE + (i % 2 === 0 ? 18 : -18)] as [number, number]));
+    feed(t, Array.from({ length: 30 }, (_, i) => [OPEN, CENTRE + (i % 4 < 2 ? 18 : -18)] as [number, number]));
     expect(t.getProgress().turn).toBe(true);
     expect(t.getResult().passed).toBe(false);
   });
@@ -105,6 +107,53 @@ describe("turn_only (Punch In / Punch Out)", () => {
     expect(t.getResult().passed).toBe(false);
     t.setMode("turn_only");
     expect(t.getResult().passed).toBe(true);
+  });
+});
+
+describe("a flat photo is not a head turn", () => {
+  type Map2D = (p: Pt) => Pt;
+  /** The steady face as a photo moved by `map`: every landmark goes with it, as on paper. */
+  function photo(map: Map2D, noseX = CENTRE): FaceLandmarks68 {
+    const face = frame(OPEN, noseX);
+    const moved = (points: Pt[]) => points.map(map);
+    return {
+      getLeftEye: () => moved(face.getLeftEye()), getRightEye: () => moved(face.getRightEye()),
+      getNose: () => moved(face.getNose()), getMouth: () => moved(face.getMouth()),
+    } as unknown as FaceLandmarks68;
+  }
+  const slide = (dx: number, dy = 0): Map2D => p => ({ x: p.x + dx, y: p.y + dy });
+  const rotate = (degrees: number): Map2D => p => {
+    const a = (degrees * Math.PI) / 180;
+    return { x: p.x * Math.cos(a) - p.y * Math.sin(a), y: p.x * Math.sin(a) + p.y * Math.cos(a) };
+  };
+  const scale = (sx: number, sy = sx): Map2D => p => ({ x: p.x * sx, y: p.y * sy });
+
+  it.each<[string, Map2D]>([
+    ["slid right", slide(60)], ["slid left", slide(-60)], ["moved up", slide(0, -40)], ["tilted", rotate(20)],
+    ["tilted the other way", rotate(-20)], ["brought closer", scale(1.4)], ["moved away", scale(0.7)], ["angled", scale(0.8, 1)],
+  ])("%s: never passes", (_name, map) => {
+    const t = new LivenessTracker("turn_only");
+    settle(t);
+    for (let i = 0; i < 10; i++) t.addSample(photo(map));
+    expect(t.getProgress().turn).toBe(false);
+  });
+
+  it("a steeply angled photo does not pass even when its nose seems to move: it has become too narrow", () => {
+    const t = new LivenessTracker("turn_only");
+    settle(t);
+    for (let i = 0; i < 5; i++) t.addSample(photo(scale(0.7, 1), CENTRE + 20));
+    expect(t.getProgress().turn).toBe(false);
+  });
+
+  it("a real turn still counts while the person moves, leans in or tilts their head", () => {
+    for (const map of [slide(-60), scale(1.3), rotate(15)]) {
+      const t = new LivenessTracker("turn_only");
+      settle(t);
+      t.addSample(photo(map, CENTRE + 20));
+      expect(t.getProgress().turn).toBe(false); // one frame alone could be noise
+      t.addSample(photo(map, CENTRE + 20));
+      expect(t.getProgress().turn).toBe(true);
+    }
   });
 });
 
@@ -157,7 +206,7 @@ describe("directed head turn (punch challenge)", () => {
   // The frames are raw camera frames: the nose moving towards the frame's right (+x) is the person turning to THEIR left.
   function turnTowardsFrameRight(tracker: LivenessTracker) { turn(tracker); }
   function turnTowardsFrameLeft(tracker: LivenessTracker) {
-    feed(tracker, [[OPEN, CENTRE - 10], [OPEN, CENTRE - 20], [OPEN, CENTRE - 10], [OPEN, CENTRE]]);
+    feed(tracker, [[OPEN, CENTRE - 10], [OPEN, CENTRE - 20], [OPEN, CENTRE - 20], [OPEN, CENTRE - 10], [OPEN, CENTRE]]);
   }
 
   it("asked for 'left': a turn to the person's left passes", () => {

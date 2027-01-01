@@ -1,5 +1,5 @@
-import { describe, expect, it, vi } from "vitest";
-import { GEO_ACCEPTABLE_ACCURACY_M, acquirePunchPosition, isGeoPermissionDenied } from "./geolocation";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { GEO_ACCEPTABLE_ACCURACY_M, GEO_HEDGE_MS, acquirePunchPosition, isGeoPermissionDenied } from "./geolocation";
 
 type Answer = { accuracy: number } | { code: number };
 
@@ -44,6 +44,48 @@ describe("acquirePunchPosition", () => {
     const err = await acquirePunchPosition(geolocation).then(() => null, (e: unknown) => e);
     expect(isGeoPermissionDenied(err)).toBe(true);
     expect(calls).toHaveLength(1);
+  });
+
+  describe("when the quick lookup is slow", () => {
+    /** Both lookups stay open until the test answers them. */
+    function pendingGeolocation() {
+      const pending: Array<(accuracy: number) => void> = [];
+      const geolocation = {
+        getCurrentPosition: (ok: PositionCallback) => {
+          pending.push(accuracy => ok({ coords: { accuracy } } as GeolocationPosition)); // only accuracy is read
+        },
+      } as unknown as Geolocation;
+      return { geolocation, pending };
+    }
+    beforeEach(() => { vi.useFakeTimers(); });
+    afterEach(() => { vi.useRealTimers(); });
+
+    it("starts the precise lock next to it after a second and uses whichever is usable first", async () => {
+      const precise = pendingGeolocation();
+      const first = acquirePunchPosition(precise.geolocation);
+      expect(precise.pending).toHaveLength(1);
+      vi.advanceTimersByTime(GEO_HEDGE_MS);
+      expect(precise.pending).toHaveLength(2);
+      precise.pending[1](15);
+      expect((await first).coords.accuracy).toBe(15);
+
+      const quick = pendingGeolocation();
+      const second = acquirePunchPosition(quick.geolocation);
+      vi.advanceTimersByTime(GEO_HEDGE_MS);
+      quick.pending[0](60);
+      expect((await second).coords.accuracy).toBe(60);
+    });
+
+    it("an imprecise quick answer still waits for the precise lock, asked for only once", async () => {
+      const { geolocation, pending } = pendingGeolocation();
+      const result = acquirePunchPosition(geolocation);
+      vi.advanceTimersByTime(GEO_HEDGE_MS);
+      pending[0](900);
+      await Promise.resolve();
+      pending[1](12);
+      expect((await result).coords.accuracy).toBe(12);
+      expect(pending).toHaveLength(2);
+    });
   });
 
   it("passes on the precise lock's own error", async () => {

@@ -201,6 +201,14 @@ class AttendanceAuditLogAdmin(admin.ModelAdmin):
     def has_change_permission(self, request, obj=None):
         return False
 
+    def has_delete_permission(self, request, obj=None):
+        # The attendance audit trail is evidence: nobody edits or removes a row from the admin site.
+        return False
+
+
+    def has_change_permission(self, request, obj=None):
+        return False
+
 
 @admin.register(FaceVerificationAttempt)
 class FaceVerificationAttemptAdmin(admin.ModelAdmin):

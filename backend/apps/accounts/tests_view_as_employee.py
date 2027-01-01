@@ -65,6 +65,11 @@ class ViewAsEmployeeTests(TestCase):
         self.other.save(update_fields=['is_active'])
         self.assertEqual(_client_for(self.superuser, self.other.pk).get(ME_URL).status_code, 403)
 
+    def test_the_smart_geo_location_trail_is_closed_while_viewing_as_someone(self):
+        url = '/api/attendance/auto/timeline/?date=2026-12-01'
+        resp = _client_for(self.superuser, self.employee.pk).get(url)
+        self.assertEqual(resp.status_code, 403, resp.data)
+
     def test_an_employee_code_works_like_the_id(self):
         resp = _client_for(self.superuser, 'VAE001').get(ME_URL)
         self.assertEqual(resp.status_code, 200, resp.data)

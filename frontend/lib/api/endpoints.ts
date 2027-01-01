@@ -566,6 +566,13 @@ export const API = {
     myHistoryDay:    (date: string) => `/attendance/auto/history/day/?date=${date}`,
     /** Settings -> Smart Geo Rules: every rule with its value and default (GET), and changes (PUT {rules: {name: value | null}}; null = back to default). */
     rules:           "/attendance/auto/admin/rules/",
+    /** Settings -> Smart Geo -> Live mode. Settings: GET state, PUT {liveEnabled}. Pilot/held/drift: paged lists. Stop: POST {reason}. Employee mode: PUT {mode, reason}. */
+    liveSettings:    "/attendance/auto/admin/live/settings/",
+    livePilot:       (page: number) => `/attendance/auto/admin/live/pilot/?page=${page}&page_size=20`,
+    liveHeld:        (page: number) => `/attendance/auto/admin/live/held/?page=${page}&page_size=20`,
+    liveDrift:       (page: number) => `/attendance/auto/admin/live/drift/?page=${page}&page_size=20`,
+    liveStop:        "/attendance/auto/admin/live/stop/",
+    liveEmployeeMode: (employeeId: string) => `/attendance/auto/admin/employees/${employeeId}/live-mode/`,
     /** Is push configured and on, and how many people can be reached (read only). */
     pushStatus:      "/attendance/auto/admin/push/",
   },

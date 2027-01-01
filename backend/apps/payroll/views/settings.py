@@ -15,7 +15,7 @@ logger = logging.getLogger(__name__)
 
 # The payroll committee check on calculated pay (services_committee.py). A payroll admin runs payroll, so they must not be able
 # to switch off the check on their own run: only a settings admin may change these, and every change is audited.
-COMMITTEE_FIELDS = ('committee_approval_enabled', 'committee_l1_required_approvals')
+COMMITTEE_FIELDS = ('committee_approval_enabled', 'committee_l1_required_approvals', 'separate_payroll_release_required')
 # The "What Annual CTC includes" switches were removed: employer contributions are always paid on top of CTC.
 ADMIN_FIELDS = COMMITTEE_FIELDS
 # The dated EPS wage ceiling (services_eps_ceiling) is also a settings admin's change: it moves every employer PF split.

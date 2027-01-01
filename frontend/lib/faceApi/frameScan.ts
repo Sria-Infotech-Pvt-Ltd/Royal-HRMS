@@ -39,6 +39,8 @@ export interface FrameScanResult extends ScannedFrame<HTMLCanvasElement> {
   quality: number;
   /** Distance numbers whenever exactly one face was found (telemetry, plan Phase 1A). */
   distanceSample: DistanceSample | null;
+  /** The face found on a passing frame, in `frame`'s own pixels - describeFrame works from it instead of finding it again. */
+  face?: DetectedFace;
   /** Full-resolution crop mode only: "used" = judged on the crop, "fallback" = the crop found no single face. */
   roi?: "used" | "fallback";
 }
@@ -47,10 +49,11 @@ const NOTHING: FrameScanResult = {
   frame: null, score: 0, reasons: [], codes: [], gateSample: null, quality: 0, distanceSample: null,
 };
 
-type Detected = faceapi.WithFaceLandmarks<faceapi.WithFaceDetection<object>>;
+/** One found face (detection + 68 landmarks). */
+export type DetectedFace = faceapi.WithFaceLandmarks<faceapi.WithFaceDetection<object>>;
 
 /** The image a face is judged on: the reduced capture frame, or (plan Phase 1B) the full-resolution crop. */
-interface JudgedImage { canvas: HTMLCanvasElement; imageData: ImageData; result: Detected }
+interface JudgedImage { canvas: HTMLCanvasElement; imageData: ImageData; result: DetectedFace }
 
 /** Whole-frame facts about the face, always taken from the reduced frame (a crop says nothing about the frame). */
 interface FrameGeometry { faceWidthRatio: number; clipped: boolean }
@@ -143,7 +146,7 @@ function judgeFace(image: JudgedImage, geometry: FrameGeometry, options: FrameSc
   });
   return {
     frame: snapshot(image.canvas), score: metrics.detectionScore * metrics.frontality, reasons: [], codes: [], gateSample,
-    quality: qualityScore, distanceSample,
+    quality: qualityScore, distanceSample, face: result,
   };
 }
 
@@ -180,24 +183,27 @@ export async function scanQualityGatedFrame(
   return { ...judgeFace(refined ?? reduced, geometry, options), roi: refined ? "used" : "fallback" };
 }
 
-export interface DescribedFrame {
-  descriptor: number[];
+export interface FacePosition {
   /** The 68 landmarks and the box on this frame - what the optional extra models (onnx/captureExtras.ts) crop from. */
   landmarks: { x: number; y: number }[];
   box: { x: number; y: number; width: number; height: number };
 }
 
-/** The full detector + landmarks + recognition pipeline on a chosen frame: the same call the capture always used, so
- *  the descriptor is comparable with every stored reference. null unless exactly one face is found. */
-export async function describeFrame(
-  frame: HTMLCanvasElement, detectorOptions: faceapi.TinyFaceDetectorOptions,
-): Promise<DescribedFrame | null> {
-  const results = await faceapi.detectAllFaces(frame, detectorOptions).withFaceLandmarks().withFaceDescriptors();
-  if (results.length !== 1) return null;
-  const { box } = results[0].detection;
+/** Where the face is on a frame, as plain numbers. */
+export function facePosition(face: DetectedFace): FacePosition {
+  const { box } = face.detection;
   return {
-    descriptor: Array.from(results[0].descriptor),
-    landmarks: results[0].landmarks.positions.map(p => ({ x: p.x, y: p.y })),
+    landmarks: face.landmarks.positions.map(p => ({ x: p.x, y: p.y })),
     box: { x: box.x, y: box.y, width: box.width, height: box.height },
   };
+}
+
+/** The recognition step alone, on the face the scan already found on this very frame. It does exactly what face-api's
+ *  .withFaceDescriptors() does after detection and landmarks (dlib-style alignment, crop, network), so the descriptor
+ *  equals the full pipeline's and stays comparable with every stored reference. null when no face could be cut out. */
+export async function describeFrame(frame: HTMLCanvasElement, face: DetectedFace): Promise<number[] | null> {
+  const [crop] = await faceapi.extractFaces(frame, [face.landmarks.align(null, { useDlibAlignment: true })]);
+  if (!crop) return null;
+  // One input gives one descriptor (the array form is for batches).
+  return Array.from(await faceapi.nets.faceRecognitionNet.computeFaceDescriptor(crop) as Float32Array);
 }

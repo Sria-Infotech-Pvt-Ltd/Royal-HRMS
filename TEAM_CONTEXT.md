@@ -7982,6 +7982,12 @@ Still open: legal review of consent v3 wording; security sign-off for head-turn-
 - `today/` returns `setup` (server checklist: consent, device registered/active, branch fence, push address, push on server, daily face check). `services/setup_checks.py`. Phone permissions and settings prompt for the mobile team: `backend/apps/auto_attendance/MOBILE_PERMISSIONS_PROMPT.md`.
 - Production read-only inspection 29 Dec: live_enabled False, all employees shadow mode, face policy off, no daily Smart Geo check, LIVE_OFF for all; official punches come from normal web/mobile Punch In. Going live is an owner decision (approvals, prerequisites, pilot first).
 
+## Back-hole fixes, Smart Geo Live mode tab, phone-code request notice (2026-12-29)
+- Payroll: mark-paid now atomic with the cycle row locked, refuses while any payslip is queried; salary-transfer confirm/cancel refuse paid/closed/cancelled cycles, download refuses cancelled; dispatch is branch-scoped; Django admin for cycles/payslips is view-only and audit-log rows cannot be deleted.
+- View-as: `auto_attendance.manage`, `.view_evidence`, `.manage_all_branches` are in SENSITIVE_PERMISSIONS; the Smart Geo timeline (raw location trail) returns 403 `VIEW_AS_NOT_ALLOWED` while viewing as an employee.
+- Web: Settings > Smart Geo has a third tab "Live mode" (company live switch with tick-to-confirm, emergency stop with reason, people in live mode, move person to live/shadow with reason, held days and drift lists). Everything stays off by default; it does not change face policy, consent or devices. 41 new texts in 12 languages (listed in needsReview.ts as "smart-geo-live-mode").
+- A new-phone-code request now notifies in-scope Smart Geo managers (web bell + phone push; reason not in the notice; repeat requests do not re-notify). `services/phone_code_requests.py::notify_managers`.
+- Not done: security-architect and auditor review of the above (house rule 2); no mobile admin app exists (admin features are web-only).
 ## Position changes go through a request and HR approval (2026-12-28)
 - Nobody edits an employee's position directly. The reporting manager raises a request from the employee record (Change position), an HR approver approves or rejects it on Org > Position Change Approvals (`/dashboard/position-changes`), and the approval moves the person. Only a first position (hire, import, onboarding) is still given directly.
 - The rule lives in `apps/accounts/services_position_guard.py` and is enforced in `services_placement.assign_position()`, the only code that creates a `Placement`. New code that moves somebody must go through `services_position_change.py`; anything else gets a 409.
@@ -8149,3 +8155,78 @@ Still open: legal review of consent v3 wording; security sign-off for head-turn-
 - The organisation chart shows no "Skills this role needs" any more (user decision, 2027-01-01). The Skills summary of an employee compares with what is usual for the job title. The table `hrms_position_skills`, its endpoint and the unused files `PositionSkillsCard.tsx`, `PositionSkillsModal.tsx`, `positionSkills.css`, `usePositionSkills.ts` are kept; a list saved earlier still counts for the holder of that position.
 - "Without a reporting manager" lists everybody while no head of a unit is filled on the organisation chart. That is the rule of `services_reporting_line`, not a fault of the filter.
 - Tests: `tests_job_grades.py`, `employeeQueryParser.test.ts`, `jobGrades.test.ts`, and next to the screens. House rule 2 reviews are pending. 17 new texts wait for a native check in 12 languages (`needsReview.ts`, "grades-and-ai-assist").
+
+## Security and audit review fixes, groups 1 and 2 (2026-12-29)
+- Reviews run (security-architect, auditor; advice only, not sign-off). Fixed: cycle cancel refused once the bank file was downloaded or a transfer is confirmed; confirm/cancel-transfer/download/cancel-cycle lock the cycle row (`services_cycle_lock.locked_cycle`) and re-check status, audit entries now inside the transaction; payslip edit is branch-scoped, refused on finished cycles, audited with before/after (`payroll_payslip_edited`) and ends an earlier committee approval (`services_committee.on_payslip_edited`); expense and referral summaries are branch-scoped.
+- Smart Geo: re-saving a live person keeps them live and the audit records mode/previous_mode; the live switch needs a reason (web asks for one both ways); no self-service for phone codes, phone removal or live mode; evidence view refused in view-as.
+- Still open (not done): separate payroll release permission / segregation of duties (needs owner decision), audit rows not protected by a database trigger, Django admin can still edit salary config/payslip queries/bank fields, failed code attempts not audited, mark-paid audit lacks amount and bank reference, email-log and attendance audit-log deletes not blocked.
+
+## Remaining review items (2026-12-29)
+- Migration `accounts/0253_audit_log_append_only`: trigger on `hrms_audit_logs` refuses UPDATE and DELETE (a deleted user's rows may still lose their user link). Code that must purge (e2e data, a test) calls `accounts/audit_immutability.allow_purge_in_this_transaction()` inside a transaction. Not a substitute for a production DB role without UPDATE/DELETE on that table (server team).
+- Migration `payroll/0058`: `PayrollSettings.separate_payroll_release_required`, OFF by default, settings admin only (toggle in Payroll Configuration). When on, whoever created or calculated a cycle cannot confirm its transfer or mark it paid.
+- Django admin: salary config, branch payroll config and payslip queries view-only; employee bank fields read-only; email log and attendance audit log not deletable; superuser/staff/active changes audited.
+- Mark-paid audit has total amount, old/new status and file-download time (there is no bank reference field). Transfer file cannot be downloaded for paid/closed cycles.
+- Smart Geo: phone code needs a reason; rejected codes audited (never the code); code request notice never shows an email; request de-duplication locked per employee.
+
+## Face ID: a colleague's face is refused, and the check is faster (2026-12-29, not released yet)
+- Cause of "another person's face is accepted": the only test was "closer than 0.55 to your own registration", and the face model puts some different people closer than that. Lowering the limit would lock out real employees (one person's own photos reach 0.554).
+- Now the live face is also compared with every other active employee's registered face (`services_face_colleagues.py`). If it fits somebody else better, or equally well within 0.02, the punch is refused as an ordinary mismatch. Same rule for web, mobile, voice and Smart Geo activation. Who the face resembled is never shown, stored or logged. The attempt gets the reason `fits_someone_else`.
+- Benchmark on public LFW photos with our own pipeline: wrong person with a registration here accepted 0.248% -> 0.015% of comparisons; own face accepted 88.6% -> 86.4%. NOT solved: a lookalike who has no Face ID here (0.248% -> 0.208%). That needs a better face model.
+- Cost: about 3 ms per 1,000 employees. Faces are decrypted once per process (about 0.4 s per 1,000), afterwards only changed rows.
+- Emergency off switch: env `FACE_COLLEAGUE_CHECK=False` (default on).
+- Deploy: migration attendance 0068 (choices only). Run `manage.py face_duplicate_registrations` once (read only, prints employee ID pairs whose registered faces look alike): those people may be refused at the punch and should be checked. Pairs closer than 0.45 are treated as one person with two accounts, so a pair that is really two people is not protected.
+- Speed: see `frontend/TEAMCONTEXT.md`, same date.
+- Head-turn check made stricter (`frontend/lib/faceApi/liveness.ts`): the nose must move relative to the EYES (0.10 of the eye-to-eye width, two frames in a row), not just in the picture, and the face must not get narrow the way an angled photo does. Before, any photo slid sideways passed. On photos of people at known angles (public Pointing'04 set) and on flat photos: slid 0/79, tilted / bent / blurred / scaled 2/390, held at 45-55 degrees 5/156; real 30 degree turn 168/169, 15 degree turn 79/173. In the simulated camera, photos slid or waved about hard were always refused. No extra computing or waiting. The instruction no longer says "slightly", because a slight turn is often not enough.
+- Still possible: a photo held at a very steep angle now and then, a video of the person on a screen, and a changed browser client (liveness is decided in the browser).
+- OPEN: comparing a face with all colleagues is a new use of face data: check the consent text with legal.
+- Tests that were already failing on New-AI (8, outdated since the 2026-12-22 mode permissions, branch scope and name formatting) were updated; no app code changed for them.
+
+## Face ID: both models must agree (2026-12-30, NOT committed, NOT pushed)
+Why: on the local test site another person punched at distance 0.484 (owner 0.223). Royal and Aira have the same limits
+(0.60, reject band from 0.55), unchanged since 2026-08-13, so this is a weakness of the face-api.js model, not a regression.
+Lowering the limit is no fix: on 211 public photos <0.45 stops every wrong match but refuses 65% of right ones.
+Fix: `FACE_SHADOW_AGREE_DISTANCE` (0 = off; 1.05 for SFace). When on, a punch face-api.js accepts must also be within that
+distance of the employee's second-model reference (services_face_shadow.agreement_refusal). An enrolled employee's punch
+WITHOUT a second-model result is refused too. It can only refuse. Reasons: second_model, second_model_missing (migration
+0068). Keep FACE_SHADOW_PRIMARY off with it.
+Measured on public photos: SFace < 1.05 refused all 60 different-person pairs the current rule accepted.
+Limits: an employee without a second-model reference is still decided by face-api.js alone. The reference comes with a new
+registration, or silently after 3 confident punches on 2 days.
+To switch on: serve the model (SFace, Apache-2.0, 37 MB) under /models/sface/ with a manifest.json, build with
+NEXT_PUBLIC_FACE_SHADOW_MODEL_MANIFEST=/models/sface/manifest.json, set FACE_SHADOW_MODEL_VERSION=sface-2021dec and
+FACE_SHADOW_AGREE_DISTANCE=1.05. The model file is deliberately NOT in git: the 2 Dec "Decision 3" (no model file) needs the
+owner's decision first. In Git Bash set MSYS2_ENV_CONV_EXCL='*' for the build, or the manifest path is rewritten.
+
+**Update, same day:** the owner reversed the 2 December "Decision 3" for the model file: SFace is now in the project
+(`frontend/public/models/sface/`, 37 MB, Apache-2.0, with README, LICENSE and a fingerprint test). Still NOT committed or pushed,
+and still off in production until the three settings in that README are made.
+
+## Pictures described once, second result sent meanwhile (2026-12-30, owner approved, NOT committed)
+- `describeFrame` runs only the recognition network, on the face the scan already found on the same pixels (`FrameScanResult.face`).
+  Real Chrome, 74 public photos: descriptor identical to the full pipeline (distance 0), median 88 ms instead of 225 ms per picture.
+- Punch: the second model starts on the best-ranked frame as soon as scanning ends (`onBest`), and its result is sent while the
+  descriptors are computed. The punch still waits for the server's answer. With the server face picture on, one request at the end as before.
+- A capture that fails after that request gives the next try a new `capture_session_id`, so the old result can never be used by it.
+- Simulated punches with a settled page: describing plus final wait 0.5-0.7 s. Face, hook and voice frontend tests: 664 passed.
+- Server settings: `frontend/public/models/sface/README.md`. Needs Redis (`REDIS_URL`), as the result waits in the cache between two requests.
+  The mobile app must send the second result before `FACE_SHADOW_AGREE_DISTANCE` is turned on, if it does face punches.
+
+## Transition mode for the second face model (2026-12-30, owner approved, NOT committed)
+- The Flutter app does face punches, registration and the Smart Geo daily check, and cannot send an SFace result yet. The daily check uses
+  `verify_for_punch` too, so it follows the same rule. The app has no forced-update check.
+- `FACE_SHADOW_ALLOW_MISSING=True` (default False): a missing SFace result is decided by face-api.js and the colleague check; one that is
+  sent must still agree. Temporary: someone using an old app can still pass where the old model alone accepts.
+- `manage.py face_shadow_status` now shows accepted punches of the last 7 days without a result, per source. Remove the setting when the
+  mobile number is close to 0.
+- The app must apply the same lighting correction (CLAHE) before SFace: without it the sample's result moved by 0.49 (limit 1.05).
+- Open: legal review of the consent notice before second-model records are created; a test server for the mobile team.
+
+## Release check of the face changes (2026-12-31)
+- Contents: colleague comparison (on by default, `FACE_COLLEAGUE_CHECK`), stricter head-turn check, faster punch capture, SFace second model
+  with transition mode (off until the server settings are made), migration 0068.
+- Production build OK (77 pages); tsc OK; eslint OK on the changed files; vitest 2837 of 2838 passed. The one failure is missing translations on the
+  attendance-requirements, timesheet and Smart Geo screens (not from this change). The Playwright specs in `frontend/e2e` were not run.
+- Backend: 6683 tests, 35 failed. The same 35 fail on 58e24d86 without these changes (payroll, letter PDF, config transfer, others); none are
+  attendance or face tests.
+- Not done by the release check: a test with a real camera, a second person's review, legal review of the colleague comparison.
+- After deploy: `manage.py face_duplicate_registrations` (read-only). Emergency switch: `FACE_COLLEAGUE_CHECK=False` and restart.

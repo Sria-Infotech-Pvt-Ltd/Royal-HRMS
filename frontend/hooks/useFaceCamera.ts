@@ -59,6 +59,22 @@ export function useFaceCamera(context: CaptureContext) {
     telemetryRef.current.recordFlag("camera_boost", boost.control);
   }, [telemetryRef]);
 
+  // Brightness control and screen wake lock: set up beside the preview, never before it - both can take a while and
+  // neither is needed to see the face. A result that arrives after this camera was released is dropped again.
+  const prepareExtras = useCallback((stream: MediaStream): void => {
+    const isCurrent = () => streamRef.current === stream;
+    boostRef.current = null;
+    if (FLOW.cameraBoost) {
+      void prepareCameraBoost(stream).then(boost => { if (isCurrent()) boostRef.current = boost; });
+    }
+    const nav = navigator as Navigator & { wakeLock?: { request: (type: "screen") => Promise<WakeLockSentinelLike> } };
+    void Promise.resolve(nav.wakeLock?.request("screen")).then(lock => {
+      if (!lock) return;
+      if (isCurrent()) wakeLockRef.current = lock;
+      else void lock.release().catch(() => undefined);
+    }).catch(() => undefined); // unsupported or denied - harmless
+  }, []);
+
   // Opens the camera for this session and starts the preview. Returns false (phase already set to the right error)
   // when the camera is denied or unavailable, or when the session went stale meanwhile (camera released again).
   const startCamera = useCallback(async (isStale: () => boolean): Promise<boolean> => {
@@ -83,12 +99,8 @@ export function useFaceCamera(context: CaptureContext) {
 
     try {
       streamRef.current = stream;
-      boostRef.current = FLOW.cameraBoost ? await prepareCameraBoost(stream) : null;
-      // Keep the screen awake (and from dimming) while the camera is in use.
-      try {
-        const nav = navigator as Navigator & { wakeLock?: { request: (type: "screen") => Promise<WakeLockSentinelLike> } };
-        wakeLockRef.current = (await nav.wakeLock?.request("screen")) ?? null;
-      } catch { /* unsupported or denied - harmless */ }
+      telemetryRef.current.recordStep("camera_opened");
+      prepareExtras(stream);
       if (videoRef.current) {
         videoRef.current.srcObject = stream;
         await videoRef.current.play();
@@ -106,7 +118,7 @@ export function useFaceCamera(context: CaptureContext) {
     }
     if (isStale()) { stopCamera(); return false; }
     return true;
-  }, [stopCamera, telemetryRef, videoRef, setPhase, setErrorMessage]);
+  }, [stopCamera, prepareExtras, telemetryRef, videoRef, setPhase, setErrorMessage]);
 
   return { streamRef, stopCamera, startCamera, maybeBoostCamera };
 }

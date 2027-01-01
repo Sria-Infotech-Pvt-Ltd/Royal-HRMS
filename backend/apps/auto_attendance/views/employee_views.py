@@ -87,6 +87,9 @@ class TimelineView(APIView):
 
     @mapped
     def get(self, request):
+        if getattr(request.user, 'viewed_by', None) is not None:
+            # View-as: the raw location trail must not be readable through a colleague's borrowed session.
+            raise AutoApiError('VIEW_AS_NOT_ALLOWED', 'Location evidence cannot be opened while viewing as an employee.', 403)
         day = _date_param(request)
         return success('Timeline.', {'workingDate': day.isoformat(), 'events': admin_ops.evidence_rows(request.user, day)})
 

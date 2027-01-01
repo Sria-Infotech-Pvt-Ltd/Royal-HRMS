@@ -152,6 +152,71 @@ class ShadowLoggingAndCutoverTests(ShadowTestBase):
         self.assertEqual(self._punch_with_shadow(0.30, unit_at(1.5)).status_code, 200)
 
 
+@override_settings(**SHADOW_ON, FACE_SHADOW_AGREE_DISTANCE=1.05)
+class BothModelsMustAgreeTests(ShadowTestBase):
+    def _reason(self) -> str:
+        return FaceVerificationAttempt.objects.order_by('-created_at').first().rejection_reason
+
+    def test_someone_else_the_old_model_accepts_is_refused_with_the_mismatch_message(self):
+        self._reference()
+        resp = self._punch_with_shadow(0.484, unit_at(1.30))
+        self.assertEqual(resp.status_code, 403)
+        self.assertIn("couldn't match your face to your registered Face ID", str(resp.data))
+        self.assertEqual(self._reason(), FaceVerificationAttempt.REJECTION_SECOND_MODEL)
+        self.assertFalse(AttendancePunch.objects.exists())
+
+    def test_the_employee_is_accepted_when_both_agree(self):
+        self._reference()
+        self.assertEqual(self._punch_with_shadow(0.223, unit_at(0.60)).status_code, 200)
+
+    def test_the_limit_itself(self):
+        self._reference()
+        self.assertEqual(self._punch_with_shadow(0.30, unit_at(1.049)).status_code, 200)
+        self.assertEqual(self._punch_with_shadow(0.30, unit_at(1.051), punch_type='OUT').status_code, 403)
+
+    def test_leaving_the_second_result_out_is_refused_once_enrolled(self):
+        self._reference()
+        self.assertEqual(self._punch_with_shadow(0.30, None).status_code, 403)
+        self.assertEqual(self._reason(), FaceVerificationAttempt.REJECTION_SECOND_MODEL_MISSING)
+        self.assertEqual(self._punch_with_shadow(0.30, BASE, version='other').status_code, 403)
+        self.assertFalse(AttendancePunch.objects.exists())
+
+    def test_it_never_accepts_what_the_old_model_refuses(self):
+        self._reference()
+        self.assertEqual(self._punch_with_shadow(0.80, BASE).status_code, 403)
+        self.assertEqual(self._punch_with_shadow(0.57, BASE).status_code, 403)
+
+    def test_an_employee_without_a_reference_can_still_punch(self):
+        self.assertEqual(self._punch_with_shadow(0.30, None).status_code, 200)
+
+    def test_a_refused_face_is_never_learned_from(self):
+        self._reference()
+        self._punch_with_shadow(0.30, unit_at(1.30))
+        self.assertFalse(FaceShadowSample.objects.exists())
+
+    @override_settings(FACE_SHADOW_ALLOW_MISSING=True)
+    def test_transition_mode_lets_an_old_app_punch_without_the_second_result(self):
+        self._reference()
+        self.assertEqual(self._punch_with_shadow(0.30, None).status_code, 200)
+
+    @override_settings(FACE_SHADOW_ALLOW_MISSING=True)
+    def test_transition_mode_still_refuses_a_second_result_that_disagrees(self):
+        self._reference()
+        self.assertEqual(self._punch_with_shadow(0.30, unit_at(1.30)).status_code, 403)
+        self.assertEqual(self._reason(), FaceVerificationAttempt.REJECTION_SECOND_MODEL)
+
+    @override_settings(FACE_SHADOW_ALLOW_MISSING=True)
+    def test_transition_mode_still_refuses_a_second_result_that_cannot_be_compared(self):
+        self._reference()
+        self.assertEqual(self._punch_with_shadow(0.30, [1.0] + [0.0] * 63).status_code, 403)
+
+    @override_settings(FACE_SHADOW_ALLOW_MISSING=True)
+    def test_transition_mode_keeps_the_old_models_own_limits(self):
+        self._reference()
+        self.assertEqual(self._punch_with_shadow(0.57, None).status_code, 403)
+        self.assertEqual(self._punch_with_shadow(0.80, None).status_code, 403)
+
+
 class ShadowCommandTests(ShadowTestBase):
     def _run(self, name, *args):
         out = StringIO()
@@ -188,6 +253,19 @@ class ShadowCommandTests(ShadowTestBase):
         out = self._run('face_shadow_calibration', '--target-fmr', '0.01')
         self.assertIn('Suggested FACE_SHADOW_MATCH_MAX_DISTANCE=', out)
         self.assertNotIn('@test.com', out)
+
+    @override_settings(**SHADOW_ON)
+    def test_status_shows_punches_without_a_second_result_per_source(self):
+        for n, (source, version, matched) in enumerate([
+            ('web', V2, True), ('mobile', '', True), ('mobile', V2, True), ('mobile', '', False),
+        ]):
+            FaceVerificationAttempt.objects.create(
+                employee=self.employee, source=source, embedding_fingerprint=f'{n:064d}', is_match=matched, distance=0.3,
+                shadow_model_version=version,
+            )
+        out = self._run('face_shadow_status')
+        self.assertIn('mobile: 1 of 2 (50.0%)', out)
+        self.assertIn('web: 0 of 1 (0.0%)', out)
 
     @override_settings(**SHADOW_ON)
     def test_status_counts_and_lists_stragglers_by_employee_id_only(self):

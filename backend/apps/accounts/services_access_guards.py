@@ -46,6 +46,8 @@ SENSITIVE_PERMISSIONS = frozenset({
     'branches.create', 'branches.edit', 'branches.delete', 'branches.view',
     'legal_entity.create', 'legal_entity.edit', 'legal_entity.delete', 'legal_entity.export', 'legal_entity.import',
     'legal_entity.view',
+    # 5. Smart Geo: management and raw location evidence (an employee's own timeline needs none of these)
+    'auto_attendance.manage', 'auto_attendance.view_evidence', 'auto_attendance.manage_all_branches',
 })
 
 

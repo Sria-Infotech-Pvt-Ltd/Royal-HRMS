@@ -2063,6 +2063,11 @@ class FaceVerificationAttempt(models.Model):
     REJECTION_LIVENESS_FAILED = 'liveness_failed'
     # Plan Phase 3, FACE_SERVER_CROP_CHECK=enforce: the server's own check of the face picture failed or was impossible.
     REJECTION_SERVER_CHECK = 'server_check'
+    # Within the limit, but another employee's registered face fits as well or better (services_face_colleagues).
+    REJECTION_FITS_SOMEONE_ELSE = 'fits_someone_else'
+    # The second recognition model disagreed, or its result did not arrive (services_face_shadow, FACE_SHADOW_AGREE_DISTANCE).
+    REJECTION_SECOND_MODEL = 'second_model'
+    REJECTION_SECOND_MODEL_MISSING = 'second_model_missing'
     REJECTION_CHOICES    = [
         ('',                              'Matched'),
         (REJECTION_MISMATCH,              'Face Mismatch'),
@@ -2072,6 +2077,9 @@ class FaceVerificationAttempt(models.Model):
         (REJECTION_LOW_CONFIDENCE_PENDING, 'Low-Confidence Match Rejected'),
         (REJECTION_LIVENESS_FAILED,       'Liveness Check Failed'),
         (REJECTION_SERVER_CHECK,          'Server Face Check Failed'),
+        (REJECTION_FITS_SOMEONE_ELSE,     'Fits Another Employee Better'),
+        (REJECTION_SECOND_MODEL,          'Second Face Model Disagreed'),
+        (REJECTION_SECOND_MODEL_MISSING,  'Second Face Model Result Missing'),
     ]
     rejection_reason     = models.CharField(max_length=30, choices=REJECTION_CHOICES, blank=True, default='')
     # Which extra reference gave the best distance (services_face_templates); null = the registration itself, or a

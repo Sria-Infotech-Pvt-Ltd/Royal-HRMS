@@ -1,0 +1,1 @@
+{"id":"sface","version":"sface-2021dec","licence":"Apache-2.0","file":"sface.onnx","task":"recognition","input":{"width":112,"height":112,"order":"RGB","mean":[0,0,0],"std":[1,1,1]},"crop":"arcface_112"}

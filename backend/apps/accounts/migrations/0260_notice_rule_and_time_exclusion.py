@@ -10,6 +10,8 @@ class Migration(migrations.Migration):
 
     dependencies = [
         ("accounts", "0259_seed_manager_information_email"),
+        # Joins the two updates numbered 0253, which were written side by side.
+        ("accounts", "0253_audit_log_append_only"),
     ]
 
     operations = [

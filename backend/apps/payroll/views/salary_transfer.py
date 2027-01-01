@@ -33,6 +33,7 @@ from core.responses import error, get_client_ip, success
 
 from apps.accounts.models import AuditLog
 from apps.payroll.models import EmployeePayslip, PayrollCycle, SalaryTransferBatch, SalaryTransferItem
+from apps.payroll.services_cycle_lock import locked_cycle, separate_release_refusal
 from apps.payroll.services_salary_timeline import salary_starts_after
 from apps.payroll.views.shared import (
     _eligible_employees_qs,
@@ -113,6 +114,17 @@ def _cycle_ready_for_transfer_confirmation(cycle) -> tuple:
     return True, ''
 
 
+_FINISHED_CYCLE_STATUSES = (PayrollCycle.STATUS_PAID, PayrollCycle.STATUS_CLOSED, PayrollCycle.STATUS_CANCELLED)
+
+
+def _finished_cycle_refusal(cycle, action: str) -> str:
+    """A paid, closed or cancelled cycle's transfer can no longer be confirmed or cancelled: that would reopen money already moved, or
+    pay a cancelled run (and risk paying twice once it is replaced)."""
+    if cycle.status in _FINISHED_CYCLE_STATUSES:
+        return f'This cycle is {cycle.get_status_display().lower()}, so its salary transfer can no longer be {action}.'
+    return ''
+
+
 def _branch_scoped_or_403(request, cycle):
     """Returns an error response if a non-admin's branch doesn't match the cycle's, else None."""
     if _is_admin(request.user):
@@ -171,6 +183,13 @@ class ConfirmSalaryTransferView(APIView):
         if denied:
             return denied
 
+        finished = _finished_cycle_refusal(cycle, 'confirmed')
+        if finished:
+            return error(finished)
+        same_person = separate_release_refusal(cycle, request.user, 'confirm the salary transfer for')
+        if same_person:
+            return error(same_person, http_status=403)
+
         ready, reason = _cycle_ready_for_transfer_confirmation(cycle)
         if not ready:
             return error(reason)
@@ -197,6 +216,10 @@ class ConfirmSalaryTransferView(APIView):
             )
 
         with transaction.atomic():
+            cycle = locked_cycle(cycle.pk)  # a cancel or mark-paid running at the same moment must not slip past the check above
+            finished = _finished_cycle_refusal(cycle, 'confirmed')
+            if finished:
+                return error(finished)
             batch.items.all().delete()
             items = [
                 SalaryTransferItem(
@@ -224,20 +247,20 @@ class ConfirmSalaryTransferView(APIView):
                 'status', 'confirmed_at', 'confirmed_by',
                 'cancelled_at', 'cancelled_by', 'cancellation_reason', 'updated_at',
             ])
-
-        total_amount = sum((i.amount for i in items), start=payslips[0].net_pay * 0)
-        AuditLog.objects.create(
-            user=request.user, action='salary_transfer_confirmed', module='payroll',
-            object_id=str(batch.id),
-            changes={
-                'cycle': str(cycle.id), 'employee_count': len(items),
-                'total_amount': str(total_amount),
-                'confirmed_by_employee_count': len(items) - deemed_count,
-                'deemed_accepted_after_query_window_count': deemed_count,
-            },
-            branch=cycle.branch.branch_name if cycle.branch else '',
-            ip_address=get_client_ip(request),
-        )
+            # The audit entry is part of the same transaction: a confirmed transfer without its trail cannot exist.
+            total_amount = sum((i.amount for i in items), start=payslips[0].net_pay * 0)
+            AuditLog.objects.create(
+                user=request.user, action='salary_transfer_confirmed', module='payroll',
+                object_id=str(batch.id),
+                changes={
+                    'cycle': str(cycle.id), 'employee_count': len(items),
+                    'total_amount': str(total_amount),
+                    'confirmed_by_employee_count': len(items) - deemed_count,
+                    'deemed_accepted_after_query_window_count': deemed_count,
+                },
+                branch=cycle.branch.branch_name if cycle.branch else '',
+                ip_address=get_client_ip(request),
+            )
         logger.info(
             'Salary transfer confirmed for cycle %s by %s (%d employees)',
             cycle.id, request.user.email, len(items),
@@ -261,6 +284,10 @@ class CancelSalaryTransferView(APIView):
         if denied:
             return denied
 
+        finished = _finished_cycle_refusal(cycle, 'cancelled')
+        if finished:
+            return error(finished)
+
         batch = SalaryTransferBatch.objects.filter(cycle=cycle).first()
         if not batch or batch.status != SalaryTransferBatch.STATUS_CONFIRMED:
             return error('There is no confirmed salary transfer to cancel for this cycle.')
@@ -274,18 +301,25 @@ class CancelSalaryTransferView(APIView):
         if not reason:
             return error('A cancellation reason is required.')
 
-        batch.status = SalaryTransferBatch.STATUS_CANCELLED
-        batch.cancelled_at = timezone.now()
-        batch.cancelled_by = request.user
-        batch.cancellation_reason = reason
-        batch.save(update_fields=['status', 'cancelled_at', 'cancelled_by', 'cancellation_reason', 'updated_at'])
-
-        AuditLog.objects.create(
-            user=request.user, action='salary_transfer_cancelled', module='payroll',
-            object_id=str(batch.id), changes={'cycle': str(cycle.id), 'reason': reason},
-            branch=cycle.branch.branch_name if cycle.branch else '',
-            ip_address=get_client_ip(request),
-        )
+        with transaction.atomic():
+            cycle = locked_cycle(cycle.pk)
+            finished = _finished_cycle_refusal(cycle, 'cancelled')
+            if finished:
+                return error(finished)
+            batch = SalaryTransferBatch.objects.select_for_update().get(pk=batch.pk)
+            if batch.status != SalaryTransferBatch.STATUS_CONFIRMED or batch.file_generated_at:
+                return error('This salary transfer changed while you were cancelling it. Refresh and check its status.')
+            batch.status = SalaryTransferBatch.STATUS_CANCELLED
+            batch.cancelled_at = timezone.now()
+            batch.cancelled_by = request.user
+            batch.cancellation_reason = reason
+            batch.save(update_fields=['status', 'cancelled_at', 'cancelled_by', 'cancellation_reason', 'updated_at'])
+            AuditLog.objects.create(
+                user=request.user, action='salary_transfer_cancelled', module='payroll',
+                object_id=str(batch.id), changes={'cycle': str(cycle.id), 'reason': reason},
+                branch=cycle.branch.branch_name if cycle.branch else '',
+                ip_address=get_client_ip(request),
+            )
         return success('Salary transfer cancelled.')
 
 
@@ -308,6 +342,9 @@ class SalaryTransferFileDownloadView(APIView):
         if denied:
             return denied
 
+        if cycle.status in (PayrollCycle.STATUS_CANCELLED, PayrollCycle.STATUS_PAID, PayrollCycle.STATUS_CLOSED):
+            return error(f'This cycle is {cycle.get_status_display().lower()}, so its transfer file can no longer be downloaded.')
+
         batch = SalaryTransferBatch.objects.filter(cycle=cycle).first()
         if not batch or batch.status != SalaryTransferBatch.STATUS_CONFIRMED:
             return error('Salary transfer must be confirmed before the file can be downloaded.')
@@ -329,17 +366,20 @@ class SalaryTransferFileDownloadView(APIView):
                 'NEFT',
             ])
 
-        batch.file_generated_at = timezone.now()
-        batch.file_generated_by = request.user
-        batch.save(update_fields=['file_generated_at', 'file_generated_by', 'updated_at'])
-
-        AuditLog.objects.create(
-            user=request.user, action='salary_transfer_file_downloaded', module='payroll',
-            object_id=str(batch.id),
-            changes={'cycle': str(cycle.id), 'employee_count': batch.items.count()},
-            branch=cycle.branch.branch_name if cycle.branch else '',
-            ip_address=get_client_ip(request),
-        )
+        with transaction.atomic():
+            cycle = locked_cycle(cycle.pk)
+            if cycle.status in (PayrollCycle.STATUS_CANCELLED, PayrollCycle.STATUS_PAID, PayrollCycle.STATUS_CLOSED):
+                return error(f'This cycle is {cycle.get_status_display().lower()}, so its transfer file can no longer be downloaded.')
+            batch.file_generated_at = timezone.now()
+            batch.file_generated_by = request.user
+            batch.save(update_fields=['file_generated_at', 'file_generated_by', 'updated_at'])
+            AuditLog.objects.create(
+                user=request.user, action='salary_transfer_file_downloaded', module='payroll',
+                object_id=str(batch.id),
+                changes={'cycle': str(cycle.id), 'employee_count': batch.items.count()},
+                branch=cycle.branch.branch_name if cycle.branch else '',
+                ip_address=get_client_ip(request),
+            )
         logger.info('Salary transfer file downloaded for cycle %s by %s', cycle.id, request.user.email)
 
         response = HttpResponse(buf.getvalue(), content_type='text/csv')

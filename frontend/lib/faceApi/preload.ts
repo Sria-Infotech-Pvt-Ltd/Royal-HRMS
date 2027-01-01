@@ -14,6 +14,7 @@
 // `"soon"` is for a screen where the face step is the next thing the person does: it skips the delay. A "soon" call
 // while a "background" one is waiting upgrades the pending timer instead of adding a second one.
 import { getModelLoadState, loadDetectionModels, loadFaceApiModels } from "./loadModels";
+import { prepareExtraModels } from "./onnx/captureExtras";
 
 export type PreloadPriority = "background" | "soon";
 
@@ -37,6 +38,8 @@ function run(): void {
   scheduled = null;
   // Errors are swallowed: the capture flow retries the load itself, with a visible error and Try Again, when needed.
   void loadFaceApiModels().catch(() => undefined);
+  // The optional extra models (onnx/captureExtras.ts; none unless configured) load beside them, in their own worker.
+  void prepareExtraModels();
 }
 
 function runDetection(): void {

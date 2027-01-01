@@ -13,6 +13,8 @@ export interface PayrollSettings {
   /** Calculated payroll needs payroll committee approval before payslips are dispatched. Only a settings admin may change it. */
   committee_approval_enabled: boolean;
   committee_l1_required_approvals: number;
+  /** Whoever created or calculated a payroll cannot also confirm its salary transfer or mark it paid. Only a settings admin may change it. */
+  separate_payroll_release_required: boolean;
   basic_pay_visible_lines: string[];
   eps_rate: string;
   edli_rate: string;

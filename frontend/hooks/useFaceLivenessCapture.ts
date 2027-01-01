@@ -20,12 +20,13 @@ import {
 } from "@/lib/faceApi/loadModels";
 import { DETECTOR_INPUT, FAST_DETECTOR_INPUT, liveDetectorInput } from "@/lib/faceApi/camera";
 import { LivenessTracker } from "@/lib/faceApi/liveness";
+import { prepareExtraModels } from "@/lib/faceApi/onnx/captureExtras";
 import { CaptureTelemetry } from "@/lib/faceApi/telemetry";
 import { FACE_FLOW_V2, isDirectedTurnEnabled, isFaceLoaderV2, verifyMinDetectionScore } from "@/lib/faceApi/flowConfig";
 import { QUALITY_THRESHOLDS } from "@/lib/faceApi/qualityGate";
 import { PoseSettleTracker } from "@/lib/faceApi/poseSettle";
 import {
-  DETECTOR_OPTIONS, FAST_DETECTOR_OPTIONS, generateCaptureSessionId,
+  DETECTOR_OPTIONS, FAST_DETECTOR_OPTIONS, VERIFY_STABLE_FRAMES, generateCaptureSessionId,
   type CaptureContext, type LivenessCapturePhase, type UseFaceLivenessCapture, type UseFaceLivenessCaptureOptions,
 } from "@/lib/faceApi/livenessCaptureConfig";
 import { useTurnChallenge } from "@/hooks/useTurnChallenge";
@@ -57,10 +58,11 @@ export function useFaceLivenessCapture(
   const sessionRef          = useRef(0);          // bumped by start()/stop(): a late camera/model result for a closed session is discarded
   const captureSessionIdRef = useRef(generateCaptureSessionId()); // re-minted in start(), once per camera session
   const phaseRef            = useRef<LivenessCapturePhase>("idle"); // read fresh inside the raf loop, avoids stale closures
-  const livenessTrackerRef  = useRef(new LivenessTracker(livenessMode));
+  const livenessTrackerRef  = useRef(new LivenessTracker(livenessMode, purpose === "verify" ? VERIFY_STABLE_FRAMES : undefined));
   const onCapturedRef       = useRef(onCaptured);                  // avoids restarting the loop when the caller's callback identity changes
   // Per-session preview state (see PreviewRefs); start / retry / stop reset it.
   const stableFrameCountRef = useRef(0);
+  const steadyFramesRef     = useRef<faceapi.FaceLandmarks68[]>([]); // the framed, frontal frames just before liveness
   const livenessStartRef    = useRef(0);
   const livenessFramesRef   = useRef({ total: 0, withFace: 0 });   // face presence during the current liveness window
   const livenessScoreRef    = useRef(0);                           // liveness score at the moment the challenge passed
@@ -81,7 +83,7 @@ export function useFaceLivenessCapture(
     onCapturedRef, setPhase, setErrorMessage,
   }), []);
   const previewRefs = useMemo<PreviewRefs>(() => ({
-    stableFrameCountRef, livenessStartRef, livenessFramesRef, livenessScoreRef, poseSettleRef, progressRef,
+    stableFrameCountRef, steadyFramesRef, livenessStartRef, livenessFramesRef, livenessScoreRef, poseSettleRef, progressRef,
     lowLightFramesRef, lowLightLatchedRef, lumaRef, frameTickRef, sampleCanvasRef, fpsTimesRef, liveOptionsRef,
   }), []);
 
@@ -92,7 +94,7 @@ export function useFaceLivenessCapture(
   const turnChallenge = useTurnChallenge(isDirectedTurn, livenessTrackerRef, telemetryRef);
   const { request: requestTurnChallenge, ensure: ensureTurnChallenge, cancel: cancelTurnChallenge } = turnChallenge;
 
-  useEffect(() => { phaseRef.current = phase; }, [phase]);
+  useEffect(() => { phaseRef.current = phase; telemetryRef.current.recordStep(phase); }, [phase]);
   useEffect(() => { onCapturedRef.current = onCaptured; }, [onCaptured]);
   useEffect(() => { livenessTrackerRef.current.setMode(livenessMode); }, [livenessMode]);
 
@@ -134,10 +136,10 @@ export function useFaceLivenessCapture(
     setPhase("error");
   }, [stopCamera]);
 
-  // Switches the live preview to the cheaper detector input once per session when the device needs it (camera.ts).
-  const applyLiveDetectorInput = useCallback((backend: string, fps: number | null) => {
+  // Puts the live preview on the cheaper detector input when there is no WebGL (camera.ts).
+  const applyLiveDetectorInput = useCallback((backend: string) => {
     if (!FACE_FLOW_V2 || liveOptionsRef.current === FAST_DETECTOR_OPTIONS) return;
-    if (liveDetectorInput(DETECTOR_INPUT, backend, fps) !== FAST_DETECTOR_INPUT) return;
+    if (liveDetectorInput(DETECTOR_INPUT, backend) !== FAST_DETECTOR_INPUT) return;
     liveOptionsRef.current = FAST_DETECTOR_OPTIONS;
     telemetryRef.current.recordFlag("detector_input_160", true);
   }, []);
@@ -147,13 +149,14 @@ export function useFaceLivenessCapture(
     { showHint, stopCamera, failOnModels, recordModelsWait },
   );
   const runDetectionLoop = useLivenessPreview(context, previewRefs, {
-    captureAndFinish, showHint, resetProgress, maybeBoostCamera, applyLiveDetectorInput, ensureTurnChallenge,
+    captureAndFinish, showHint, resetProgress, maybeBoostCamera, ensureTurnChallenge,
     turnDirectionRef: turnChallenge.directionRef, setLowLight, setLivenessProgress, purpose,
   });
 
   const start = useCallback(async () => {
     setErrorMessage(null);
     stableFrameCountRef.current = 0;
+    steadyFramesRef.current = [];
     captureSessionIdRef.current = generateCaptureSessionId(); // fresh camera session
     requestTurnChallenge(captureSessionIdRef.current);
     telemetryRef.current.begin(captureSessionIdRef.current, "");
@@ -182,6 +185,7 @@ export function useFaceLivenessCapture(
     setPhase("requesting_camera");
     const modelsOutcome: Promise<unknown> = loadDetectionModels().then(() => null, (err: unknown) => err ?? new Error("models"));
     void loadRecognitionModel().catch(() => undefined);
+    void prepareExtraModels();
 
     // The in-app Face ID upgrade switches are NEVER waited for here (no latency versus production): the camera opens
     // with the values already in the browser - fetched at login (FaceModelPreloader) and when the registration window
@@ -206,7 +210,7 @@ export function useFaceLivenessCapture(
     try { backend = faceapi.tf.getBackend() ?? ""; } catch { /* diagnostics only */ }
     telemetryRef.current.setTfBackend(backend);
     // No WebGL means every detection runs on the CPU: start the preview on the cheaper detector input at once.
-    applyLiveDetectorInput(backend, null);
+    applyLiveDetectorInput(backend);
 
     setPhase("detecting");
     rafRef.current = requestAnimationFrame(runDetectionLoop);

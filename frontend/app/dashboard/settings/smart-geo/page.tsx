@@ -7,19 +7,24 @@ import { Suspense, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useT } from "@/hooks/useI18n";
 import SmartGeoScreen from "./_components/SmartGeoScreen";
+import LiveModeScreen from "./_components/LiveModeScreen";
 import SmartGeoRulesScreen from "../smart-geo-rules/_components/SmartGeoRulesScreen";
 
-type SmartGeoTab = "people" | "rules";
+type SmartGeoTab = "people" | "rules" | "live";
+
+function initialTab(value: string | null): SmartGeoTab {
+  return value === "rules" || value === "live" ? value : "people";
+}
 
 function SmartGeoTabs() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const t = useT();
-  const [tab, setTab] = useState<SmartGeoTab>(searchParams.get("tab") === "rules" ? "rules" : "people");
+  const [tab, setTab] = useState<SmartGeoTab>(initialTab(searchParams.get("tab")));
 
   function choose(next: SmartGeoTab) {
     setTab(next);
-    router.replace(next === "rules" ? "/dashboard/settings/smart-geo?tab=rules" : "/dashboard/settings/smart-geo", { scroll: false });
+    router.replace(next === "people" ? "/dashboard/settings/smart-geo" : `/dashboard/settings/smart-geo?tab=${next}`, { scroll: false });
   }
 
   return (
@@ -31,8 +36,11 @@ function SmartGeoTabs() {
         <button role="tab" aria-selected={tab === "rules"} className={`tab${tab === "rules" ? " active" : ""}`} onClick={() => choose("rules")}>
           <i className="ti ti-adjustments mr-1.5" />{t("Rules")}
         </button>
+        <button role="tab" aria-selected={tab === "live"} className={`tab${tab === "live" ? " active" : ""}`} onClick={() => choose("live")}>
+          <i className="ti ti-bolt mr-1.5" />{t("Live mode")}
+        </button>
       </div>
-      {tab === "people" ? <SmartGeoScreen /> : <SmartGeoRulesScreen />}
+      {tab === "people" ? <SmartGeoScreen /> : tab === "rules" ? <SmartGeoRulesScreen /> : <LiveModeScreen />}
     </>
   );
 }

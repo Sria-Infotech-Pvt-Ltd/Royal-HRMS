@@ -68,7 +68,7 @@ class ReasonSerializer(StrictSerializer):
 
 
 class OpenEnrollmentSerializer(StrictSerializer):
-    reason = serializers.CharField(min_length=3, max_length=300, required=False, default='')
+    reason = serializers.CharField(min_length=3, max_length=300)
     windowHours = serializers.IntegerField(min_value=1, required=False)  # the longest allowed is a rule, checked in the service
     sendEmail = serializers.BooleanField(required=False, default=False)  # also email the code to the employee
 
@@ -154,6 +154,7 @@ class DirectCorrectionSerializer(StrictSerializer):
 
 class LiveSettingsSerializer(StrictSerializer):
     liveEnabled = serializers.BooleanField(required=False)
+    reason = serializers.CharField(required=False, allow_blank=True, max_length=300)
     faceCoversAuto = serializers.BooleanField(required=False)
     faceCoversAutoReason = serializers.CharField(required=False, min_length=3, max_length=300)
 
