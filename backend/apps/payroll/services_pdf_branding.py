@@ -19,6 +19,8 @@ import statistics
 from functools import lru_cache
 from io import BytesIO
 
+import requests
+from django.core.cache import cache
 from PIL import Image
 from reportlab.lib import colors
 from reportlab.lib.units import mm
@@ -32,20 +34,44 @@ BADGE_MAX_WIDTH = 34 * mm
 BADGE_PADDING = 1.5 * mm
 GAP_AFTER_BADGE = 4 * mm
 MAX_LOGO_BYTES = 5 * 1024 * 1024   # same ceiling as every other upload in the app
+LOGO_FETCH_TIMEOUT_SECONDS = 5
+# When the picture store does not answer, the next PDFs do without the logo for a minute: a dispatch must not wait again for each payslip.
+LOGO_UNREACHABLE_KEY, LOGO_UNREACHABLE_SECONDS = 'pdf-company-logo-unreachable', 60
 ALPHA_VISIBLE = 0                   # trimming crops only fully transparent pixels: no part of the artwork, however faint, is removed
 MIN_VIVID_PIXELS = 200              # fewer clearly coloured pixels than this on the thumbnail: no brand colours
 
 
+@lru_cache(maxsize=2)
+def _fetched_logo(url: str) -> bytes:
+    """The logo from its own address, kept while this process runs: every uploaded logo gets a new address."""
+    response = requests.get(url, timeout=LOGO_FETCH_TIMEOUT_SECONDS)
+    response.raise_for_status()
+    return response.content
+
+
+def _logo_bytes(logo) -> bytes:
+    """The file's bytes. The picture store in use (ImageKitStorage) cannot be read as a file, only through the picture's address."""
+    try:
+        with logo.open('rb') as handle:
+            return handle.read(MAX_LOGO_BYTES + 1)
+    except NotImplementedError:
+        if cache.get(LOGO_UNREACHABLE_KEY):
+            return b''
+        try:
+            return _fetched_logo(logo.url)
+        except requests.RequestException:
+            cache.set(LOGO_UNREACHABLE_KEY, True, LOGO_UNREACHABLE_SECONDS)
+            raise
+
+
 def read_company_logo(company) -> tuple[bytes, ImageReader] | None:
-    """The company's uploaded logo (Settings > Company Info), read from the app's own file storage: its bytes and a reader
-    that has already decoded it. None when there is no logo or it cannot be used (missing file, over 5 MB, not an image
-    reportlab can decode, such as an SVG)."""
+    """The company's uploaded logo (Settings > Company Info): its bytes and a reader that has already decoded it. None when there is
+    no logo or it cannot be used (missing file, over 5 MB, not an image reportlab can decode, such as an SVG)."""
     logo = getattr(company, 'logo', None)
     if not logo:
         return None
     try:
-        with logo.open('rb') as handle:
-            data = handle.read(MAX_LOGO_BYTES + 1)
+        data = _logo_bytes(logo)
         if not data or len(data) > MAX_LOGO_BYTES:
             return None
         reader = ImageReader(BytesIO(data))

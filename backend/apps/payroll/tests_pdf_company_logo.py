@@ -2,14 +2,22 @@
 import datetime
 import io
 from types import SimpleNamespace
+from unittest import mock
 
+import requests
+from django.core.cache import cache
+from django.db.models.fields.files import FieldFile
 from django.test import SimpleTestCase
 from PIL import Image
 from reportlab.pdfgen import canvas as pdfcanvas
 from reportlab.platypus import Frame
 
 from apps.payroll import services_form16_pdf, services_payslip_pdf, services_payslip_pdf_layout
-from apps.payroll.services_pdf_branding import BADGE_HEIGHT, TITLE_MIN_SIZE, TITLE_SIZE, draw_company_logo, draw_company_title
+from apps.accounts.models import Company
+from apps.payroll.services_pdf_branding import (
+    BADGE_HEIGHT, LOGO_UNREACHABLE_KEY, MAX_LOGO_BYTES, TITLE_MIN_SIZE, TITLE_SIZE, _fetched_logo, draw_company_logo, draw_company_title,
+    read_company_logo, read_payslip_logo,
+)
 
 
 def _png(width=120, height=60, colour=(200, 40, 40, 255)) -> bytes:
@@ -73,6 +81,62 @@ class DrawCompanyLogoTests(SimpleTestCase):
             used = draw_company_logo(c, _company(_png(width, height)), 40, 800)
             self.assertGreater(used, 0)
             self.assertLessEqual(used, 34 * 2.8346 + 4 * 2.8346 + 0.5, (width, height))   # the badge never grows past its maximum width
+
+
+class LogoInThePictureStoreTests(SimpleTestCase):
+    """The logo as the running app has it: a real Company field on the configured storage, which cannot be read as a file."""
+
+    def setUp(self):
+        self._forget()
+        self.addCleanup(self._forget)
+        self.company = Company(company_name='Sample Company', city='Hyderabad', state='Telangana', logo='company/sample_1.png')
+
+    @staticmethod
+    def _forget():
+        _fetched_logo.cache_clear()
+        cache.delete(LOGO_UNREACHABLE_KEY)
+
+    @staticmethod
+    def _answer(content: bytes, status: int = 200) -> requests.Response:
+        response = requests.Response()
+        response.status_code, response._content = status, content
+        return response
+
+    def _store(self, **kwargs):
+        return mock.patch('apps.payroll.services_pdf_branding.requests.get', **kwargs)
+
+    def test_the_logo_is_fetched_from_its_address_and_only_once(self):
+        self.assertIsInstance(self.company.logo, FieldFile)
+        with self._store(return_value=self._answer(_png())) as get:
+            for _ in range(3):
+                self.assertEqual(read_payslip_logo(self.company)[0], _png())
+        get.assert_called_once()
+        self.assertEqual(get.call_args.args[0], self.company.logo.url)
+
+    def test_it_is_on_the_payslip_header(self):
+        with self._store(return_value=self._answer(_png())):
+            self.assertIsNotNone(services_payslip_pdf.company_header_details(self.company)['logo'])
+
+    def test_a_new_logo_is_used_at_once(self):
+        with self._store(side_effect=[self._answer(_png()), self._answer(_png(60, 60))]):
+            read_company_logo(self.company)
+            self.company.logo = 'company/sample_2.png'
+            self.assertEqual(read_company_logo(self.company)[0], _png(60, 60))
+
+    def test_when_the_store_does_not_answer_the_next_pdfs_do_not_wait_again(self):
+        with self._store(side_effect=requests.ConnectTimeout('down')) as get, self.assertLogs('apps.payroll.services_pdf_branding', 'WARNING'):
+            self.assertIsNone(read_company_logo(self.company))
+            self.assertIsNone(read_company_logo(self.company))
+        get.assert_called_once()
+        cache.delete(LOGO_UNREACHABLE_KEY)   # a minute later
+        with self._store(return_value=self._answer(_png())):
+            self.assertIsNotNone(read_company_logo(self.company))
+
+    def test_an_answer_that_is_no_usable_picture_leaves_the_logo_out(self):
+        for answer in (self._answer(b'gone', 404), self._answer(b'<svg/>'), self._answer(b'x' * (MAX_LOGO_BYTES + 1))):
+            self._forget()
+            with self.subTest(answer.status_code), self._store(return_value=answer):
+                self.assertIsNone(read_company_logo(self.company))
 
 
 class StatementHeadersTests(SimpleTestCase):

@@ -8252,3 +8252,8 @@ and still off in production until the three settings in that README are made.
 - Approval levels are called "L1 approver" and "L2 approver" on every screen, also when the approval rule gives a level to HR (`stage_labels`, `approverLabels.ts`). Who decides still follows Settings > Approval rules; an update never changes a rule that somebody set by hand.
 - Seats of people whose last working day has passed are free in every check (`seat_in_use`, `occupied_seat_refusal`, `vacant_positions`, import template). Renaming, moving or closing such a seat first ends the old placement on the last working day.
 - Documents: `PATCH /api/document-submissions/<id>/` and `PATCH .../document-submissions/onboarding/<id>/` let the employee correct a document that HR has not verified. A new file goes back to HR as pending; a verified document is refused, also by the older upload address when its owner uses it.
+
+## Company logo on the payslip, Form 16 and salary slip (2027-01-01, not released yet)
+- The logo was never printed: `ImageKitStorage` cannot be read as a file, and `read_company_logo` (`payroll/services_pdf_branding.py`) left the logo out without saying so. It now fetches the picture from its own address, once per logo and process.
+- When the picture store does not answer, PDFs are made without the logo for a minute instead of waiting again for every payslip.
+- PDFs are drawn at each download, so older payslips get the logo too. SVG logos still cannot be printed: upload a PNG or JPEG.
