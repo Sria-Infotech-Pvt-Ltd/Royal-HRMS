@@ -1470,6 +1470,19 @@ class HRHelpRequestRespondSerializer(serializers.ModelSerializer):
 MAX_EMPLOYEE_DOCUMENT_SIZE = 5 * 1024 * 1024
 
 
+def _checked_employee_document(value):
+    """PDF, JPG or PNG checked against the file's real content, at most 5 MB."""
+    if value.size > MAX_EMPLOYEE_DOCUMENT_SIZE:
+        raise serializers.ValidationError('Document must be under 5 MB.')
+    content_type = getattr(value, 'content_type', '')
+    if content_type not in ALLOWED_MIME_TYPES:
+        raise serializers.ValidationError('Only PDF, JPG, and PNG documents are accepted.')
+    content_error = _validate_file_content(value, content_type)
+    if content_error:
+        raise serializers.ValidationError(content_error)
+    return value
+
+
 class EmployeeDocumentSubmissionSerializer(serializers.ModelSerializer):
     category_display = serializers.CharField(source='get_category_display', read_only=True)
     status_display    = serializers.CharField(source='get_status_display', read_only=True)
@@ -1525,17 +1538,34 @@ class EmployeeDocumentSubmissionCreateSerializer(serializers.ModelSerializer):
         return attrs
 
     def validate_file(self, value):
-        if value.size > MAX_EMPLOYEE_DOCUMENT_SIZE:
-            raise serializers.ValidationError('Document must be under 5 MB.')
-        content_type = getattr(value, 'content_type', '')
-        if content_type not in ALLOWED_MIME_TYPES:
-            raise serializers.ValidationError('Only PDF, JPG, and PNG documents are accepted.')
-        content_error = _validate_file_content(value, content_type)
-        if content_error:
-            raise serializers.ValidationError(content_error)
-        return value
+        return _checked_employee_document(value)
 
     def create(self, validated_data):
         # The display name is always the uploaded file's own name — never client-supplied separately.
         validated_data['file_name'] = validated_data['file'].name[:255]
         return super().create(validated_data)
+
+
+class EmployeeDocumentSubmissionEditSerializer(serializers.Serializer):
+    """What an employee may change on a document HR has not verified. Only what is sent changes. Proof of a tax declaration keeps its
+    category, and a submitted form cannot carry "no date", so an empty expiry date means the document has none."""
+    file = serializers.FileField(required=False, allow_empty_file=False)
+    category = serializers.ChoiceField(choices=EmployeeDocumentSubmission._meta.get_field('category').choices, required=False)
+    expiry_date = serializers.DateField(required=False, allow_null=True)
+    reference_number = serializers.CharField(required=False, allow_blank=True, max_length=60)
+
+    def to_internal_value(self, data):
+        sent = {key: data[key] for key in self.fields if key in data}
+        if sent.get('expiry_date') == '':
+            sent['expiry_date'] = None
+        return super().to_internal_value(sent)
+
+    def validate_file(self, value):
+        return _checked_employee_document(value)
+
+
+class DocumentFileSerializer(serializers.Serializer):
+    file = serializers.FileField(allow_empty_file=False)
+
+    def validate_file(self, value):
+        return _checked_employee_document(value)

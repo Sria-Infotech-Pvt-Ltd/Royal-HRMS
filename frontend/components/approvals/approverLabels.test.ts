@@ -15,7 +15,7 @@ describe("approver labels", () => {
   it("calls L1 and L2 what the approval rule makes of them", () => {
     const rule = (l1_kind: string, l2_kind: string) => ({ l1: "", l2: "", l1_kind, l2_kind });
     expect(stageLabels(rule("reporting_manager", "next_manager"))).toEqual({ l1: "L1 approver", l2: "L2 approver" });
-    expect(stageLabels(rule("hr", "department_head"))).toEqual({ l1: "L1 HR approver", l2: "L2 approver (department head)" });
-    expect(stageLabels(rule("reporting_manager", "hr")).l2).toBe("L2 HR approver");
+    expect(stageLabels(rule("hr", "department_head"))).toEqual({ l1: "L1 approver", l2: "L2 approver (department head)" });
+    expect(stageLabels(rule("reporting_manager", "hr")).l2).toBe("L2 approver");
   });
 });

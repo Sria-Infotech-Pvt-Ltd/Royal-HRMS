@@ -72,4 +72,6 @@ from .hr_help import (
 from .employee_documents import (
     EmployeeDocumentSubmissionDetailView,
     EmployeeDocumentSubmissionListCreateView,
+    MyOnboardingDocumentView,
 )
+from .own_ids_bank import MyIdsAndBankView

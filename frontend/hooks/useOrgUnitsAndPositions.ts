@@ -2,6 +2,7 @@ import { useMemo } from "react";
 import { useFetch } from "@/hooks/useFetch";
 import type { MasterListState } from "@/components/masterData/MasterDataHint";
 import { API } from "@/lib/api/endpoints";
+import { isSeatFree } from "@/lib/orgSeats";
 import type { OrgUnit, Position } from "@/types/orgStructure";
 
 interface Result {
@@ -54,7 +55,7 @@ export function useOrgUnitsAndPositions(): Result {
   function positionsForUnit(orgUnitId: string, vacantOnly = false, branchId: number | null = null): Position[] {
     return positions.filter(p =>
       p.org_unit === orgUnitId && p.is_active
-      && (!vacantOnly || !p.holder)
+      && (!vacantOnly || isSeatFree(p))
       && (branchId == null || p.branch === null || p.branch === branchId),
     );
   }

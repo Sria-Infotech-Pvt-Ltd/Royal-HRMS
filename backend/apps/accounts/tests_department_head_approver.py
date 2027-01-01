@@ -99,7 +99,7 @@ class ChainTests(_OrgChart):
     def test_l1_is_hr_and_l2_is_the_department_head(self):
         self.assertEqual(resolve_approval_chain(self.employee, LEAVE), (self.hr, self.head))
         labels = [stage['label'] for stage in describe_chain(self.employee, LEAVE)['stages']]
-        self.assertEqual(labels, ['L1 HR approver', 'L2 approver (department head)'])
+        self.assertEqual(labels, ['L1 approver', 'L2 approver (department head)'])
 
     def test_somebody_chosen_by_hand_replaces_the_department_head(self):
         EmployeeApprovalOverride.objects.create(employee=self.employee, workflow_type=LEAVE, l2_override=self.ceo)

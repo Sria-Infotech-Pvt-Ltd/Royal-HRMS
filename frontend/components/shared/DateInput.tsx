@@ -15,6 +15,8 @@ interface Props {
   /** ISO "YYYY-MM-DD", or "" for no date. */
   value: string;
   onChange: (isoDate: string) => void;
+  /** What is typed in the box, also while it is no date yet: tells an unfinished date from an empty one. */
+  onTextChange?: (text: string) => void;
   id?: string;
   className?: string;
   style?: CSSProperties;
@@ -78,7 +80,7 @@ function formatDigits(raw: string, sep: string): string {
   return formatted;
 }
 
-export default function DateInput({ value, onChange, id, className, style, disabled = false, readOnly = false, required = false, title, ariaLabel, min, max, separator = "-" }: Props) {
+export default function DateInput({ value, onChange, onTextChange, id, className, style, disabled = false, readOnly = false, required = false, title, ariaLabel, min, max, separator = "-" }: Props) {
   const t = useT();
   const { wrapper: wrapperStyle, input: inputStyle } = splitStyle(style);
   const isLocked = disabled || readOnly;
@@ -106,11 +108,13 @@ export default function DateInput({ value, onChange, id, className, style, disab
   function handleTyped(raw: string) {
     const formatted = formatDigits(raw, separator);
     setText(formatted);
+    onTextChange?.(formatted);
     emit(textToIso(formatted, separator));
   }
 
   function handlePicked(isoDate: string) {
     setText(isoToText(isoDate, separator));
+    onTextChange?.(isoToText(isoDate, separator));
     emit(isoDate);
   }
 

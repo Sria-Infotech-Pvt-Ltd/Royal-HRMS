@@ -9,6 +9,7 @@ import { useOrgUnitsAndPositions } from "@/hooks/useOrgUnitsAndPositions";
 import clientApi from "@/lib/clientApi";
 import { API } from "@/lib/api/endpoints";
 import { suggestSeats, todayIsoDate } from "@/lib/orgMove";
+import { isSeatFree } from "@/lib/orgSeats";
 import type { ApiEmployee } from "@/app/dashboard/employees/[id]/_apiMapping";
 import type { OrgUnit, Position } from "@/types/orgStructure";
 
@@ -37,7 +38,7 @@ export function useBulkMoveOrgUnit(initialFromUnitId = "") {
     const nameById = new Map(units.map(unit => [unit.id, unit.name]));
     return units.filter(unit => unit.is_active).map(unit => {
       const seats = positions.filter(position => position.org_unit === unit.id && position.is_active);
-      const vacant = seats.filter(position => !position.holder).length;
+      const vacant = seats.filter(isSeatFree).length;
       return { unit, parentName: unit.parent ? nameById.get(unit.parent) ?? null : null, vacant, filled: seats.length - vacant };
     });
   }, [units, positions]);
@@ -51,7 +52,7 @@ export function useBulkMoveOrgUnit(initialFromUnitId = "") {
   // Chosen people stay chosen when the filter or search changes; they are listed from everyone, not just the visible rows.
   const chosenPeople = useMemo(() => everyone.filter(person => selected.has(person.employee_id)), [everyone, selected]);
   const vacantSeats = useMemo<Position[]>(
-    () => positions.filter(position => position.org_unit === toUnitId && position.is_active && !position.holder),
+    () => positions.filter(position => position.org_unit === toUnitId && position.is_active && isSeatFree(position)),
     [positions, toUnitId],
   );
 

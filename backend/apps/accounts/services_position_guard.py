@@ -14,6 +14,7 @@ added later. The doors also ask direct_change_refusal() themselves, only to answ
 """
 from __future__ import annotations
 
+from datetime import timedelta
 from typing import TYPE_CHECKING
 
 from django.db.models import Q
@@ -95,6 +96,17 @@ def is_leaving_before(employee: 'User', on_date: 'date') -> bool:
     return User.objects.filter(ended_separation_q(on_date), pk=employee.pk).exists()
 
 
+def same_day_refusal(employee: 'User', position: 'Position', on_date: 'date') -> str | None:
+    """Deactivating somebody ends their placement the same day, and a seat has one holder a day: it is free from the day after."""
+    last = (
+        position.placements.filter(effective_from__lte=on_date, effective_to__gte=on_date, employee__is_active=False)
+        .exclude(employee=employee).order_by('-effective_to').first()
+    )
+    if last is None:
+        return None
+    return f'"{position.title}" is free from {(last.effective_to + timedelta(days=1)).strftime("%d-%m-%Y")}. Choose that date or a later one.'
+
+
 def displacement_refusal(employee: 'User', position: 'Position', on_date: 'date') -> str | None:
     """Assigning an occupied seat used to end the holder's placement, which took their position away without any request."""
     holder = (
@@ -131,10 +143,14 @@ def _reserved_claim(position: 'Position') -> str | None:
 
 def seat_in_use(position: 'Position') -> str | None:
     """Who has a claim on this seat, in words ("held by ..."), or None when it is free: an active employee who holds it now or is
-    due to start in it, or an approved change that has not taken effect yet."""
+    due to start in it, or an approved change that has not taken effect yet. Somebody whose last working day has passed has none."""
     held_now_or_later = Q(effective_to__isnull=True) | Q(effective_to__gte=timezone.localdate())
+    from apps.accounts.models import User
+    from apps.accounts.services_lifecycle_status import ended_separation_q
+
     placement = (
-        position.placements.filter(held_now_or_later, employee__is_active=True).select_related('employee').order_by('effective_from').first()
+        position.placements.filter(held_now_or_later, employee__is_active=True).exclude(employee__in=User.objects.filter(ended_separation_q()))
+        .select_related('employee').order_by('effective_from').first()
     )
     if placement is not None:
         return f'held by {placement.employee.full_name or placement.employee.employee_id}'
@@ -186,6 +202,9 @@ def enforce_assignment(
         refusal = direct_change_refusal(employee, position, until)
         if refusal:
             raise PositionChangeRequired(refusal)
-    refusal = displacement_refusal(employee, position, on_date) or reservation_refusal(employee, position)
+    refusal = (
+        displacement_refusal(employee, position, on_date) or same_day_refusal(employee, position, on_date)
+        or reservation_refusal(employee, position)
+    )
     if refusal:
         raise PositionChangeRequired(refusal)

@@ -18,8 +18,9 @@ from apps.accounts.employment_types import VALID_EMPLOYMENT_TYPES
 from django.db.models import Q
 from django.utils import timezone
 
-from apps.accounts.models import EmployeeProfile, Placement, Position
+from apps.accounts.models import EmployeeProfile, Placement, Position, User
 from apps.accounts.services_employee_import import COLUMNS, EMPLOYEES_SHEET, RowResult, allowed_branches
+from apps.accounts.services_lifecycle_status import ended_separation_q
 
 XLSX_CONTENT_TYPE = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
 VALIDATION_ROWS = 500
@@ -61,7 +62,11 @@ def _lists_sheet(workbook, importer):
     branches = [b.branch_code or b.branch_name for b in allowed_branches(importer)]
     # Vacant = no placement that is still open today. (Excluding on `placements__effective_to__isnull=True` is wrong: for a seat
     # nobody has ever held it matches the missing placement too, so every never-filled seat would be hidden.)
-    still_held = Placement.objects.filter(Q(effective_to__isnull=True) | Q(effective_to__gte=timezone.localdate())).values('position_id')
+    # Somebody whose last working day has passed no longer holds theirs.
+    still_held = (
+        Placement.objects.filter(Q(effective_to__isnull=True) | Q(effective_to__gte=timezone.localdate()))
+        .exclude(employee__in=User.objects.filter(ended_separation_q())).values('position_id')
+    )
     positions = list(Position.objects.filter(is_active=True).exclude(pk__in=still_held).select_related('org_unit').order_by('org_unit__name', 'title'))
     units = sorted({p.org_unit.name for p in positions})
     lists = {

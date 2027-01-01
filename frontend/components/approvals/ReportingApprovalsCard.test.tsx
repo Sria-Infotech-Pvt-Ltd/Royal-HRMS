@@ -15,7 +15,7 @@ const chain = (overrides: Partial<ApprovalChain> = {}): ApprovalChain => ({
   workflow: "leave", reporting_manager: manager, dotted_line_manager: null, warnings: [], blocking: [], can_submit: true,
   stages: [
     { stage: "l1", label: "L1 approver", status: "assigned", user: { full_name: "Vikram Rao", role: "Delivery Manager" }, note: "" },
-    { stage: "l2", label: "L2 HR approver", status: "assigned", user: hr, note: "" },
+    { stage: "l2", label: "L2 approver", status: "assigned", user: hr, note: "" },
   ],
   ...overrides,
 });
@@ -25,7 +25,7 @@ describe("ReportingApprovalsView", () => {
     const html = renderToStaticMarkup(<ReportingApprovalsView chain={chain()} />);
     expect(html).toContain("Reporting manager");
     expect(html).toContain("Vikram Rao — Delivery Manager");
-    expect(html).toContain("L2 HR approver");
+    expect(html).toContain("L2 approver");
     expect(html).toContain("Asha Menon — HR Business Partner");
     expect(html).not.toContain("Not assigned");
   });
@@ -38,11 +38,11 @@ describe("ReportingApprovalsView", () => {
   it("takes the stage names from the rule and shows why someone else stands in for the department head", () => {
     const html = renderToStaticMarkup(<ReportingApprovalsView chain={chain({
       stages: [
-        { stage: "l1", label: "L1 HR approver", status: "assigned", user: hr, note: "" },
+        { stage: "l1", label: "L1 approver", status: "assigned", user: hr, note: "" },
         { stage: "l2", label: "L2 approver (department head)", status: "assigned", user: manager, note: "No department head is assigned." },
       ],
     })} />);
-    expect(html).toContain("L1 HR approver");
+    expect(html).toContain("L1 approver");
     expect(html).toContain("L2 approver (department head)");
     expect(html).toContain("No department head is assigned.");
   });
@@ -52,7 +52,7 @@ describe("ReportingApprovalsView", () => {
       reporting_manager: null,
       stages: [
         { stage: "l1", label: "L1 approver", status: "missing", user: null, note: "Nobody is assigned." },
-        { stage: "l2", label: "L2 HR approver", status: "missing", user: null, note: "Nobody is assigned." },
+        { stage: "l2", label: "L2 approver", status: "missing", user: null, note: "Nobody is assigned." },
       ],
     })} />);
     expect(html.match(/Not assigned/g)).toHaveLength(3);
@@ -62,7 +62,7 @@ describe("ReportingApprovalsView", () => {
     const html = renderToStaticMarkup(<ReportingApprovalsView chain={chain({
       stages: [
         { stage: "l1", label: "L1 approver", status: "skipped", user: null, note: "Managers' leave goes straight to HR." },
-        { stage: "l2", label: "L2 HR approver", status: "assigned", user: hr, note: "" },
+        { stage: "l2", label: "L2 approver", status: "assigned", user: hr, note: "" },
       ],
     })} />);
     expect(html).toContain("Not needed");

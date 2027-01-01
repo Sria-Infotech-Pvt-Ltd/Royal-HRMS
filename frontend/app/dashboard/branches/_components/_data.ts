@@ -109,6 +109,7 @@ export type Paginated<T> = { count: number; page: number; page_size: number; tot
 /** A position with branch-wide access. `holder` is the holder's User pk (= ApiEmployeeOption.uuid). */
 export interface BranchAdminSeat {
   id: string; title: string; org_unit_name: string; holder_name: string | null;
+  is_seat_kept?: boolean;             // shown as vacant, but kept for somebody whose account is disabled
   holder?: string | null;             // holder's User pk (= ApiEmployeeOption.uuid)
   holder_employee_id?: string | null; // holder's employee code (= ApiEmployeeOption.id)
 }

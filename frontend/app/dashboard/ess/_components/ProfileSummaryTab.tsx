@@ -4,9 +4,10 @@
 // opens the exact same read-only Employee Drawer Admin sees from the
 // Employee Directory (self-service mode: no edit/reveal-sensitive controls)
 // — matching this page's own subtitle ("The same employee record and
-// layout used by Admin"). All corrections go through the HR-approved
-// request flow (ProfileCorrectionModal) — no direct self-edit path, even
-// for accounts holding employees.edit_own_profile.
+// layout used by Admin"). Employees save their own government IDs and bank
+// details in that record (IdsAndBankSection); all other corrections go through
+// the HR-approved request flow (ProfileCorrectionModal), even for accounts
+// holding employees.edit_own_profile.
 
 import { tr } from "@/lib/i18n/tr";
 import { isFutureDate } from "@/lib/employeeLifecycle";

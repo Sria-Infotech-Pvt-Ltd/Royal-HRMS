@@ -53,6 +53,8 @@ from .views import (
     SeparationTypeListView,
     EmployeeWorkStatusView,
     EmployeeWorkTasksView,
+    MyIdsAndBankView,
+    MyOnboardingDocumentView,
     MyWorkStatusView,
     MyWorkTasksView,
     ProjectAssignmentsWebhookView,
@@ -177,4 +179,6 @@ urlpatterns = [
     # would swallow "documents/submissions/" as pk="submissions".
     path('document-submissions/', EmployeeDocumentSubmissionListCreateView.as_view(), name='employee-document-submission-list-create'),
     path('document-submissions/<uuid:pk>/', EmployeeDocumentSubmissionDetailView.as_view(), name='employee-document-submission-detail'),
+    path('document-submissions/onboarding/<int:pk>/', MyOnboardingDocumentView.as_view(), name='my-onboarding-document'),
+    path('employees/me/ids-bank/', MyIdsAndBankView.as_view(), name='my-ids-bank'),
 ]

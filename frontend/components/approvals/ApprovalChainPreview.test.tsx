@@ -9,7 +9,7 @@ const chain = (overrides: Partial<ApprovalChain> = {}): ApprovalChain => ({
   workflow: "leave", reporting_manager: null, dotted_line_manager: null, warnings: [], blocking: [], can_submit: true,
   stages: [
     { stage: "l1", label: "L1 approver", status: "assigned", user: { full_name: "Vikram Rao", role: "Delivery Manager" }, note: "" },
-    { stage: "l2", label: "L2 HR approver", status: "assigned", user: asha, note: "" },
+    { stage: "l2", label: "L2 approver", status: "assigned", user: asha, note: "" },
   ],
   ...overrides,
 });
@@ -52,7 +52,7 @@ describe("ApprovalChainPreview", () => {
       warnings: ["L1 approver: Nobody is assigned."],
       stages: [
         { stage: "l1", label: "L1 approver", status: "missing", user: null, note: "Nobody is assigned." },
-        { stage: "l2", label: "L2 HR approver", status: "assigned", user: asha, note: "" },
+        { stage: "l2", label: "L2 approver", status: "assigned", user: asha, note: "" },
       ],
     }));
     expect(html).toContain("Not assigned");
@@ -65,7 +65,7 @@ describe("ApprovalChainPreview", () => {
       can_submit: false, blocking: ["Nobody is available to approve this request. Ask HR to assign an approver first."],
       stages: [
         { stage: "l1", label: "L1 approver", status: "missing", user: null, note: "" },
-        { stage: "l2", label: "L2 HR approver", status: "missing", user: null, note: "" },
+        { stage: "l2", label: "L2 approver", status: "missing", user: null, note: "" },
       ],
     }));
     expect(html).toContain("alert-error");
@@ -76,11 +76,11 @@ describe("ApprovalChainPreview", () => {
   it("names the stages the way the rule does and shows a note about who was chosen", () => {
     const html = render(chain({
       stages: [
-        { stage: "l1", label: "L1 HR approver", status: "assigned", user: asha, note: "" },
+        { stage: "l1", label: "L1 approver", status: "assigned", user: asha, note: "" },
         { stage: "l2", label: "L2 approver (department head)", status: "assigned", user: { full_name: "Vikram Rao", role: "Delivery Manager" }, note: "No department head is assigned, so the reporting manager approves." },
       ],
     }));
-    expect(html).toContain("L1 HR approver:");
+    expect(html).toContain("L1 approver:");
     expect(html).toContain("L2 approver (department head):");
     expect(html).toContain("so the reporting manager approves");
   });
@@ -89,7 +89,7 @@ describe("ApprovalChainPreview", () => {
     const html = render(chain({
       stages: [
         { stage: "l1", label: "L1 approver", status: "skipped", user: null, note: "Managers' leave goes straight to HR." },
-        { stage: "l2", label: "L2 HR approver", status: "assigned", user: asha, note: "" },
+        { stage: "l2", label: "L2 approver", status: "assigned", user: asha, note: "" },
       ],
     }));
     expect(html).toContain("not needed");

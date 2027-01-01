@@ -417,6 +417,9 @@ class EmployeeRevealSensitiveView(APIView):
         'uan_number':          'uan_number',
         'esi_number':          'esi_number',
         'passport_number':     'passport_number',
+        # Bank details waiting for HR (EmployeeProfile.submit_bank_change): whoever decides compares them with the cheque.
+        'pending_account_number': 'pending_account_number',
+        'pending_ifsc_code':      'pending_ifsc_code',
     }
 
     def post(self, request, employee_id: str):

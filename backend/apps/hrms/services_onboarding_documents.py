@@ -3,7 +3,8 @@
 Onboarding uploads are stored in accounts.EmployeeDocument, while the ESS
 "My Documents" module reads hrms.EmployeeDocumentSubmission. Rather than
 duplicating files, the list endpoint merges the onboarding rows in, mapped to
-the submission response shape and flagged read-only (source='onboarding').
+the submission response shape and marked source='onboarding': only the file of
+one that is not verified can be replaced (services_document_edit).
 """
 import logging
 

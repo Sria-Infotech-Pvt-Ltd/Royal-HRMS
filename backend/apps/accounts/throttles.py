@@ -90,3 +90,15 @@ class DocumentReadingRateThrottle(UserRateThrottle):
     """Reading an uploaded identity document takes the server seconds of work, so it is limited per person."""
     scope = 'document_reading'
     rate = '60/hour'
+
+
+class OwnDetailsRateThrottle(UserRateThrottle):
+    """Saving one's own government IDs and bank details: a handful of tries a day is normal, and each change reaches HR."""
+    scope = 'own_details'
+    rate = '20/hour'
+
+
+class OwnDocumentsRateThrottle(UserRateThrottle):
+    """Correcting one's own documents, counted apart from the details above: fixing many documents must not block a bank correction."""
+    scope = 'own_documents'
+    rate = '40/hour'

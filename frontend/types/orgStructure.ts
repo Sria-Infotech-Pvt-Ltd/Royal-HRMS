@@ -64,6 +64,8 @@ export interface Position {
   holder_since:        string | null;
   /** The holder's uploaded profile photo, or null (no holder, or no photo). */
   holder_photo_url?:   string | null;
+  /** Shown as vacant, but kept for a holder whose account is disabled: nobody else can be given this seat. */
+  is_seat_kept?:       boolean;
   // The next upcoming (future-dated) placement on this seat, if any —
   // doesn't affect who the current holder is.
   scheduled:           PositionScheduled | null;

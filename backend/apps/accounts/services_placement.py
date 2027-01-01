@@ -45,9 +45,14 @@ def occupied_seat_refusal(employee: 'User', position: 'Position', as_of=None) ->
 
     A seat someone else is due to start in AFTER `as_of` is not vacant either: the new placement would be open-ended and
     overlap theirs, which Placement.full_clean() rejects only when the move is finally applied."""
+    from apps.accounts.services_position_guard import is_leaving_before, same_day_refusal
+
     as_of = as_of or timezone.localdate()
+    ended_that_day = same_day_refusal(employee, position, as_of)
+    if ended_that_day:
+        return ended_that_day
     holder = current_placement(position, as_of)
-    if holder is not None and holder.employee_id != employee.pk:
+    if holder is not None and holder.employee_id != employee.pk and not is_leaving_before(holder.employee, as_of):
         return f'"{position.title}" is held by {holder.employee.full_name or holder.employee.employee_id}. Choose a vacant position.'
     upcoming = (
         position.placements.filter(effective_from__gt=as_of).exclude(employee=employee)
@@ -176,6 +181,19 @@ def vacate_employee(employee: 'User') -> None:
         return
     open_placement.effective_to = today
     open_placement.save(update_fields=['effective_to', 'updated_at'])
+
+
+def end_placements_of_departed(position: 'Position') -> None:
+    """An approved separation does not end its employee's placement. Before their empty seat is renamed, moved or closed, the placement
+    ends on their last working day: the edit would otherwise count as a change of their own position."""
+    from apps.accounts.models import User
+    from apps.accounts.services_lifecycle_status import approved_last_working_days, ended_separation_q, latest_last_working_day
+
+    departed = User.objects.filter(ended_separation_q())
+    for placement in position.placements.filter(effective_to__isnull=True, employee__in=departed).select_related('employee'):
+        last_day = latest_last_working_day(placement.employee.date_of_joining, approved_last_working_days(placement.employee))
+        placement.effective_to = max(last_day, placement.effective_from)
+        placement.save(update_fields=['effective_to', 'updated_at'])
 
 
 def assign_position(

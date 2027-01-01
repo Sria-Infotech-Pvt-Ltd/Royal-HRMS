@@ -31,6 +31,7 @@ DECISION_APPLIED = 'applied'
 DECISION_REJECTED = 'rejected'
 _PIN_RE = re.compile(r'^\d{6}$')
 _IFSC_RE = re.compile(r'^[A-Z]{4}0[A-Z0-9]{6}$')   # the same rule as the bank-details serializer
+ALREADY_DECIDED = 'This request has already been decided.'
 BANK_CHANGE_PENDING_MESSAGE = 'A bank-detail change from the employee is already waiting for HR review. Decide that one first.'
 
 
@@ -47,6 +48,12 @@ def _target(employee: User, spec: ChangeField):
         return employee
     profile, _created = EmployeeProfile.objects.get_or_create(user=employee)
     return profile
+
+
+def _locked_target(employee: User, spec: ChangeField):
+    """The record to change, held until the transaction ends: the whole row is written, so nobody else may change it in between."""
+    target = _target(employee, spec)
+    return type(target).objects.select_for_update().get(pk=target.pk)
 
 
 def current_value(employee: User, spec: ChangeField) -> str:
@@ -74,7 +81,7 @@ def clean_new_value(employee: User, spec: ChangeField, raw: str) -> str:
         raise ProfileChangeError('Enter a 6-digit PIN code.')
     elif spec.kind == KIND_CHOICE and value not in {choice for choice, _label in spec.choices}:
         raise ProfileChangeError(f'Choose a valid {spec.label.lower()}.')
-    elif spec.kind == KIND_ACCOUNT and not (value.isdigit() and 9 <= len(value) <= 18):
+    elif spec.kind == KIND_ACCOUNT and not (value.isascii() and value.isdigit() and 9 <= len(value) <= 18):
         raise ProfileChangeError('Account number must be 9 to 18 digits, with no spaces or letters.')
     elif spec.kind == KIND_IFSC:
         value = value.upper()
@@ -132,7 +139,9 @@ def apply_change(ticket: HRHelpRequest, decided_by: User, note: str = '', new_va
     ticket.change_new_value = new_value
     old_value = current_value(employee, spec)
     with transaction.atomic():
-        target = _target(employee, spec)
+        target = _locked_target(employee, spec)
+        if HRHelpRequest.objects.select_for_update().get(pk=ticket.pk).change_decision:   # settled while this waited for the record
+            raise ProfileChangeError(ALREADY_DECIDED)
         _refuse_if_bank_change_pending(target, spec)
         setattr(target, spec.attr, new_value)
         target._changed_by = decided_by
@@ -177,7 +186,7 @@ def _open_change(ticket: HRHelpRequest, decided_by: User) -> tuple[ChangeField, 
     if spec is None:
         raise ProfileChangeError('This request has no value to apply. Update the record by hand and resolve the ticket.')
     if ticket.change_decision:
-        raise ProfileChangeError('This request has already been decided.')
+        raise ProfileChangeError(ALREADY_DECIDED)
     if not can_decide(decided_by, spec):
         raise ProfileChangeError(
             'Only a System Admin can change the date of joining.' if spec.full_access_only else 'You do not have permission to decide this request.'

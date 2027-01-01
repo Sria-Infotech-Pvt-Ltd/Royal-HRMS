@@ -1345,7 +1345,6 @@ export const NEEDS_REVIEW: Record<string, { drafted: string; texts: string[] }> 
       "Each scheme's shares must add up to exactly 100% across its nominees. Pick nominees from the family list above.",
       "{scheme} nominee shares add up to {total}%. They cannot be more than 100%: reduce them by {excess}%.",
       "{scheme} nominee shares add up to {total}%. They must add up to exactly 100%: {remaining}% is still to be given.",
-      "L1 HR approver",
       "L2 approver (department head)",
       "HR partner",
       "Used by every request that goes to HR.",
@@ -1579,5 +1578,21 @@ export const NEEDS_REVIEW: Record<string, { drafted: string; texts: string[] }> 
   "face-head-turn": {
     drafted: "2026-12-29",
     texts: ["Slowly turn your head to one side, then back"],
+  },
+  "own-ids-bank-documents-kept-seats": {
+    drafted: "2027-01-01",
+    texts: [
+      "Waiting for HR approval: {fields}",
+      "Leave empty to keep {value}",
+      "Needed when the detail was read from a document (at least 5 characters).",
+      "The two account numbers are not the same.",
+      "Enter the account number and the IFSC code together.",
+      "After you save, HR verifies the document again.",
+      "New file (leave empty to keep {file_name})",
+      "Document saved. HR will verify it again.",
+      "HR will review your document and mark it verified or rejected. You can view, edit or delete it below until it is verified.",
+      "This position is kept for an employee whose account is disabled. It can be given to somebody else after that employee has left.",
+      "This position is kept for an employee whose account is disabled. Their designation will be “{designation}”. The change is recorded.",
+    ],
   },
 };

@@ -12,11 +12,15 @@ interface IfscInputProps {
   value: string;
   onChange: (value: string) => void;
   maxLength?: number | null;
+  id?: string;
+  disabled?: boolean;
+  /** The bank and branch of a complete code, for a form that fills them in. */
+  onFound?: (bank: IfscBankInfo) => void;
 }
 
 type Lookup = { status: "idle" | "checking" | "not_found" } | { status: "found"; bank: IfscBankInfo };
 
-export default function IfscInput({ value, onChange, maxLength }: IfscInputProps) {
+export default function IfscInput({ value, onChange, maxLength, id, disabled, onFound }: IfscInputProps) {
   const t = useT();
   const { lookup } = useIfscLookup();
   const [result, setResult] = useState<Lookup>({ status: "idle" });
@@ -29,13 +33,15 @@ export default function IfscInput({ value, onChange, maxLength }: IfscInputProps
     if (!IFSC.test(code)) { setResult({ status: "idle" }); return; }
     setResult({ status: "checking" });
     void lookup(code).then(bank => {
-      if (latestCode.current === code) setResult(bank ? { status: "found", bank } : { status: "not_found" });   // an older answer is ignored
+      if (latestCode.current !== code) return;   // an older answer is ignored
+      setResult(bank ? { status: "found", bank } : { status: "not_found" });
+      if (bank) onFound?.(bank);
     });
   }
 
   return (
     <>
-      <input className="field-input" value={value} maxLength={maxLength ?? 11} autoCapitalize="characters" autoComplete="off" placeholder={t("e.g. SBIN0001234")}
+      <input id={id} disabled={disabled} className="field-input" value={value} maxLength={maxLength ?? 11} autoCapitalize="characters" autoComplete="off" placeholder={t("e.g. SBIN0001234")}
         onChange={event => change(event.target.value)} />
       <div role="status" style={{ fontSize: 11.5, marginTop: result.status === "idle" ? 0 : 4, color: result.status === "found" ? "var(--success)" : result.status === "not_found" ? "var(--warn)" : "var(--on-variant)" }}>
         {result.status === "checking" && t("Looking up bank…")}

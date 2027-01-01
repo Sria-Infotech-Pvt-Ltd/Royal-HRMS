@@ -2289,9 +2289,10 @@ class EmployeeProfile(models.Model):
     account_holder_name = models.CharField(max_length=150, blank=True)
     account_type        = models.CharField(max_length=10, choices=ACCOUNT_CHOICES, blank=True)
 
-    # Bank-change verification gate — a self-service edit to *already-filled*
-    # bank details (the same condition _alert_bank_details_changed() below
-    # already treats as suspicious) is held here pending HR review instead of
+    # Bank-change verification gate — an edit to *already-filled* bank details
+    # in the onboarding forms (the same condition _alert_bank_details_changed()
+    # below treats as suspicious; after onboarding employees save their own at
+    # once, see hrms.services_own_ids_bank) is held here pending HR review instead of
     # overwriting the live fields payroll actually reads. First-time entry
     # (empty -> filled) skips this and writes directly — no fraud risk in
     # giving your bank details for the first time. See _save_profile_step()
@@ -2428,7 +2429,7 @@ class EmployeeProfile(models.Model):
             if update_fields is not None:
                 kwargs['update_fields'] = list(set(update_fields) | set(self._PERMANENT_ADDRESS_FIELDS))
 
-        bank_details_changed = False
+        bank_details_changed = is_account_changed = False
         if self.pk:
             previous = EmployeeProfile.objects.filter(pk=self.pk).values('account_number', 'ifsc_code').first()
             if previous:
@@ -2436,11 +2437,17 @@ class EmployeeProfile(models.Model):
                     (previous['account_number'] and previous['account_number'] != self.account_number)
                     or (previous['ifsc_code'] and previous['ifsc_code'] != self.ifsc_code)
                 )
+                is_account_changed = any((previous[field] or '') != (getattr(self, field) or '') for field in previous)
 
         super().save(*args, **kwargs)
 
         if bank_details_changed:
             self._alert_bank_details_changed()
+        # Here and not in each screen, so that no way to change one's own account goes unnoticed. HR reviews the onboarding forms anyway.
+        actor = getattr(self, '_changed_by', None)
+        if is_account_changed and actor is not None and actor.pk == self.user_id and self.user.onboarding_status == User.ONBOARDING_COMPLETE:
+            from apps.accounts.services_employee_edit import tell_hr_about_own_account
+            tell_hr_about_own_account(self.user)
 
     def submit_bank_change(self, fields: dict) -> None:
         """Self-service edit to already-filled bank details — held in the

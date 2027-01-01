@@ -131,7 +131,8 @@ from apps.accounts.audit_descriptions import person_change
 from apps.accounts.services_document_corrections import changed_readings, missing_reasons, record_corrections
 from apps.accounts.services_document_reading import Subject
 from apps.accounts.services_employee_edit import (
-    apply_dotted_line_manager, apply_employment_terms, apply_weekly_off, changed_fields, locked_field_refusal, own_record_refusal, snapshot, statutory_values, work_setup,
+    apply_dotted_line_manager, apply_employment_terms, apply_weekly_off, changed_fields, locked_field_refusal, own_record_refusal, pending_bank, snapshot,
+    statutory_values, waiting_bank_refusal, work_setup,
 )
 from apps.accounts.services_employee_emails import apply_separate_emails, work_email
 from apps.accounts.services_notice_period import notice_summary
@@ -224,6 +225,8 @@ class EmployeeDetailView(APIView):
         data.update(skill_lists(employee))
         data.update(work_setup(request.user, employee))
         data['profile'].update(statutory_values(employee))
+        if is_self or _has_perm(request.user, 'employees.view_sensitive'):
+            data['profile']['pending_bank'] = pending_bank(employee)
         data['work_email'] = work_email(employee)
         data['notice'] = notice_summary(employee)
         # Sign-in access record and whether this viewer may disable/enable/reset it, for account administrators only.
@@ -480,7 +483,9 @@ class EmployeeDetailView(APIView):
         if _PROFILE_FIELD_KEYS & set(data.keys()):
             from apps.accounts.models import EmployeeProfile
             from apps.accounts.serializers import EmployeeProfileSerializer
-            profile, _ = EmployeeProfile.objects.get_or_create(user=employee)
+            EmployeeProfile.objects.get_or_create(user=employee)
+            # Locked: every column is written below, so a bank change approved in between would be undone.
+            profile = EmployeeProfile.objects.select_for_update().get(user=employee)
             profile_update = {k: v for k, v in data.items() if k in _PROFILE_FIELD_KEYS}
             if 'custom_field_values' in profile_update:
                 file_keys = _file_type_custom_field_keys()
@@ -498,6 +503,9 @@ class EmployeeDetailView(APIView):
             serializer = EmployeeProfileSerializer(profile, data=profile_update, partial=True)
             if not serializer.is_valid():
                 return error(first_error(serializer.errors), data=serializer.errors)
+            bank_refusal = waiting_bank_refusal(profile, serializer.validated_data)
+            if bank_refusal:
+                return error(bank_refusal, http_status=status.HTTP_409_CONFLICT)
             profile._changed_by = request.user
             before = snapshot(profile, profile_update)
             serializer.save()
@@ -837,6 +845,7 @@ class EmployeeBankChangeReviewView(APIView):
     """
     permission_classes = [IsAuthenticated]
 
+    @transaction.atomic
     def _decide(self, request, employee_id: str, *, approve: bool):
         from apps.accounts.models import EmployeeProfile
         if not _has_perm(request.user, 'employees.edit'):
@@ -844,9 +853,13 @@ class EmployeeBankChangeReviewView(APIView):
         employee = _get_employee(employee_id)
         if not employee or not employee_in_scope(request.user, employee):
             return error('Employee not found.', http_status=status.HTTP_404_NOT_FOUND)
-        profile = getattr(employee, 'profile', None)
+        # Locked, so the same change is not approved and rejected at the same moment.
+        profile = EmployeeProfile.objects.select_for_update().filter(user=employee).first()
         if not profile or profile.bank_change_status != EmployeeProfile.BANK_CHANGE_PENDING:
             return error('There is no pending bank detail change for this employee.')
+        seen = request.data.get('requested_at')   # which change the screen showed; older apps do not send it
+        if seen and seen != profile.bank_change_requested_at.isoformat():
+            return error('The employee sent another bank change meanwhile. Reload the record and check it again.', http_status=status.HTTP_409_CONFLICT)
 
         if approve:
             profile.approve_bank_change(actor=request.user)

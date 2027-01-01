@@ -6,14 +6,24 @@ Used by EmployeeDetailView (views/employees_detail.py), which saves everything o
 """
 from __future__ import annotations
 
+import logging
+from functools import partial
+
 from django.core.exceptions import ValidationError
+from django.db import transaction
 from django.utils import timezone
 
 from apps.accounts.employment_types import normalize_employment_type
 from apps.accounts.models import EmployeeProfile, User
 from apps.accounts.services_employment_defaults import clean_notice, clean_probation
+from core.access import employee_in_scope, users_with_permission
+from core.masking import mask_last_four
 from core.permissions import has_perm
 
+logger = logging.getLogger(__name__)
+
+BANK_FIELDS = frozenset({'account_number', 'ifsc_code', 'bank_name', 'bank_branch_name', 'account_holder_name', 'account_type'})
+ACCOUNT_FIELDS = frozenset({'account_number', 'ifsc_code'})   # where the salary goes
 WEEKLY_OFF_PERMISSION = 'attendance.create'   # the permission the Weekly Off Assignment screen requires
 _LOCKED_MESSAGES = {
     'employee_id': 'The Employee ID is permanent once onboarding is complete and cannot be changed.',
@@ -148,6 +158,53 @@ def statutory_values(employee: User) -> dict:
         'passport_place_of_issue': profile.passport_place_of_issue if profile else '',
         'passport_country_of_issue': profile.passport_country_of_issue if profile else '',
     }
+
+
+def pending_bank(employee: User) -> dict | None:
+    """The bank details an employee asked for and HR has not decided yet, with the numbers hidden: whoever decides has to see what they
+    approve. The full numbers come from the audited reveal, like the ones in use."""
+    profile = EmployeeProfile.objects.filter(user=employee, bank_change_status=EmployeeProfile.BANK_CHANGE_PENDING).first()
+    if profile is None:
+        return None
+    return {
+        'requested_at': profile.bank_change_requested_at.isoformat() if profile.bank_change_requested_at else '',
+        'account_number_masked': mask_last_four(profile.pending_account_number),
+        'ifsc_code_masked': mask_last_four(profile.pending_ifsc_code),
+        'bank_name': profile.pending_bank_name, 'bank_branch_name': profile.pending_bank_branch_name,
+        'account_holder_name': profile.pending_account_holder_name, 'account_type': profile.pending_account_type,
+    }
+
+
+def waiting_bank_refusal(profile: EmployeeProfile, values: dict) -> str:
+    """Why `values` may not be stored on the record directly ('' when they may): a bank change the employee asked for is decided first,
+    because approving it later would overwrite the details stored now."""
+    from apps.hrms.services_profile_change import BANK_CHANGE_PENDING_MESSAGE
+
+    is_changed = any((getattr(profile, field) or '') != (values[field] or '') for field in BANK_FIELDS & values.keys())
+    is_waiting = profile.bank_change_status == EmployeeProfile.BANK_CHANGE_PENDING
+    return BANK_CHANGE_PENDING_MESSAGE if is_changed and is_waiting else ''
+
+
+def tell_hr_about_own_account(employee: User) -> None:
+    """Nobody approves an account that people put on their own record, so HR hears about it before the next payroll. EmployeeProfile.save
+    calls this: when the notice cannot be stored, a transaction around the save takes the account back too."""
+    from apps.notifications.models import Notification
+    from apps.notifications.signals import _push_live
+
+    others = User.objects.filter(is_active=True, login_disabled=False).exclude(pk=employee.pk)
+    told = list(others.filter(pk=employee.hr_id)) if employee.hr_id else []
+    if not told:
+        told = [reader for reader in others.filter(users_with_permission('employees.edit')).distinct() if employee_in_scope(reader, employee)]
+    if not told:
+        told = list(others.filter(is_superuser=True))
+    if not told:
+        logger.error('Nobody could be told about the changed salary account of employee %s', employee.pk)
+    for reader in told:
+        notice = Notification.objects.create(
+            user=reader, title='Bank details changed by the employee', notification_type='security_alert', module='employees', created_by=employee,
+            message=f'{employee.full_name or employee.employee_id} changed their salary bank account. Check it before the next payroll.',
+        )
+        transaction.on_commit(partial(_push_live, notice))
 
 
 def snapshot(profile: EmployeeProfile, fields) -> dict:

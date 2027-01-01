@@ -457,6 +457,8 @@ class PositionSerializer(PositionGradeMixin, serializers.ModelSerializer):
     # The holder's profile photo, so the org chart can show a face instead of initials (null when none is uploaded).
     holder_photo_url    = serializers.SerializerMethodField()
     scheduled           = serializers.SerializerMethodField()
+    # Shown as vacant, but kept for a holder whose account is disabled: nobody else can be given this seat.
+    is_seat_kept        = serializers.SerializerMethodField()
     reports_to          = serializers.SerializerMethodField()
 
     class Meta:
@@ -464,7 +466,7 @@ class PositionSerializer(PositionGradeMixin, serializers.ModelSerializer):
         fields = (
             'id', 'org_unit', 'org_unit_name', 'job_template', 'job_template_name',
             'title', 'grade', 'is_chief', 'is_active',
-            'holder', 'holder_name', 'holder_employee_id', 'holder_since', 'holder_photo_url', 'scheduled',
+            'holder', 'holder_name', 'holder_employee_id', 'holder_since', 'holder_photo_url', 'scheduled', 'is_seat_kept',
             'branch', 'branch_name', 'can_manage_team', 'can_manage_branch',
             'reports_to', 'created_at', 'updated_at',
         )
@@ -492,7 +494,25 @@ class PositionSerializer(PositionGradeMixin, serializers.ModelSerializer):
         # correct either way, just not equally cheap.
         return list(obj.placements.all())
 
+    def _absent_holders(self) -> dict:
+        # One query for the whole list: the context is shared by every row (see services_org_chart_holders).
+        if 'absent_holders' not in self.context:
+            from apps.accounts.services_org_chart_holders import absent_holders
+
+            self.context['absent_holders'] = absent_holders(self.context.get('as_of'))
+        return self.context['absent_holders']
+
     def _current_placement(self, obj: Position):
+        """The placement to show: none when its holder left or has a disabled account."""
+        placement = self._covering_placement(obj)
+        return None if placement is None or placement.employee_id in self._absent_holders() else placement
+
+    def get_is_seat_kept(self, obj: Position) -> bool:
+        # Also when a disabled person is still to start in it: the server does not give that seat away either.
+        as_of, absent = self._as_of(), self._absent_holders()
+        return any(absent.get(p.employee_id) is False for p in self._all_placements(obj) if p.effective_to is None or p.effective_to >= as_of)
+
+    def _covering_placement(self, obj: Position):
         cache_attr = '_current_placement_cache'
         if not hasattr(obj, cache_attr):
             as_of = self._as_of()
@@ -531,7 +551,7 @@ class PositionSerializer(PositionGradeMixin, serializers.ModelSerializer):
     def get_scheduled(self, obj: Position) -> dict | None:
         as_of = self._as_of()
         upcoming = sorted(
-            (p for p in self._all_placements(obj) if p.effective_from > as_of),
+            (p for p in self._all_placements(obj) if p.effective_from > as_of and p.employee_id not in self._absent_holders()),
             key=lambda p: p.effective_from,
         )
         if not upcoming:
@@ -1679,7 +1699,7 @@ class EmployeeProfileSerializer(serializers.ModelSerializer):
         if not value:
             return value
         value = value.strip()
-        if not value.isdigit():
+        if not (value.isascii() and value.isdigit()):
             raise serializers.ValidationError('Account number must contain digits only.')
         if not (9 <= len(value) <= 18):
             raise serializers.ValidationError('Account number must be between 9 and 18 digits.')

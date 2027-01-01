@@ -34,10 +34,10 @@ def stage_kinds(workflow_type: str) -> tuple[str, str]:
 
 
 def stage_labels(workflow_type: str) -> tuple[str, str]:
-    """What the two stages are called on a screen, following the approval rule."""
-    l1_kind, l2_kind = stage_kinds(workflow_type)
-    second = {ApprovalWorkflowRule.APPROVER_DEPARTMENT_HEAD: 'L2 approver (department head)', ApprovalWorkflowRule.APPROVER_NEXT_MANAGER: 'L2 approver'}
-    return 'L1 HR approver' if l1_kind == ApprovalWorkflowRule.APPROVER_HR else 'L1 approver', second.get(l2_kind, 'L2 HR approver')
+    """What the two stages are called on a screen. A stage that HR decides has no name of its own: whatever the rule of an installation
+    says, people see the same two levels."""
+    is_department_head = stage_kinds(workflow_type)[1] == ApprovalWorkflowRule.APPROVER_DEPARTMENT_HEAD
+    return 'L1 approver', 'L2 approver (department head)' if is_department_head else 'L2 approver'
 
 
 def skips_first_stage(employee: User, workflow_type: str) -> bool:

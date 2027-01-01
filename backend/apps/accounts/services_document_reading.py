@@ -163,12 +163,17 @@ def _save_draft(action: HireAction, chosen: dict) -> None:
 
 def _save_profile(employee: User, chosen: dict, actor: User) -> None:
     from apps.accounts.serializers import EmployeeProfileSerializer
+    from apps.accounts.services_employee_edit import waiting_bank_refusal
     from core.responses import first_error
 
-    profile, _ = EmployeeProfile.objects.get_or_create(user=employee)
+    EmployeeProfile.objects.get_or_create(user=employee)
+    profile = EmployeeProfile.objects.select_for_update().get(user=employee)
     serializer = EmployeeProfileSerializer(profile, data=chosen, partial=True)
     if not serializer.is_valid():
         raise ReadingRefused(first_error(serializer.errors), serializer.errors)
+    refusal = waiting_bank_refusal(profile, serializer.validated_data)
+    if refusal:
+        raise ReadingRefused(refusal)
     profile._changed_by = actor
     serializer.save()
 

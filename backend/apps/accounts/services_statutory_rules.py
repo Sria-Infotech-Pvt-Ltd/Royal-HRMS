@@ -9,12 +9,13 @@ from collections.abc import Mapping
 
 from core.masking import is_masked
 
+# [0-9], not \d: \d also takes the digits of other scripts, which no bank or government office accepts.
 _RULES = {
-    'aadhaar_number': (re.compile(r'\d{12}'), 'Aadhaar must be exactly 12 digits.'),
-    'uan_number': (re.compile(r'\d{12}'), 'UAN must be 12 digits'),
-    'esi_number': (re.compile(r'\d{10}'), 'ESI number must be exactly 10 digits.'),
+    'aadhaar_number': (re.compile(r'[0-9]{12}'), 'Aadhaar must be exactly 12 digits.'),
+    'uan_number': (re.compile(r'[0-9]{12}'), 'UAN must be 12 digits'),
+    'esi_number': (re.compile(r'[0-9]{10}'), 'ESI number must be exactly 10 digits.'),
     'passport_number': (re.compile(r'[A-Za-z0-9]{6,9}'), 'Enter a valid passport number (6 to 9 letters and digits).'),
-    'account_number': (re.compile(r'\d{9,18}'), 'Account number must be between 9 and 18 digits.'),
+    'account_number': (re.compile(r'[0-9]{9,18}'), 'Account number must be between 9 and 18 digits.'),
 }
 HIDDEN_TEXT_REFUSED = 'This is the hidden form of the number. Type the full number to change it.'
 EXPIRY_BEFORE_ISSUE = 'Passport expiry must be after the issue date.'

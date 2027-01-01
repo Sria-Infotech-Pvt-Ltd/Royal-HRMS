@@ -84,6 +84,19 @@ describe("Positions: nobody is moved from the org chart", () => {
     expect(screen.queryByRole("button", { name: /Reassign|Move employees/ })).toBeNull();
   });
 
+  it("shows a position kept for a disabled account as vacant, says why it cannot be given away, and locks it", () => {
+    const kept = position({ is_seat_kept: true, is_chief: true });
+    mount(unit(), { positions: [kept], selected: { type: "position", id: "p1" } });
+    expect(screen.getByText("Vacant")).toBeTruthy();
+    expect(screen.getByText(/kept for an employee whose account is disabled/)).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /assign/i })).toBeNull();
+    expect((screen.getByDisplayValue("Analyst") as HTMLInputElement).disabled).toBe(true); // the query returns the title input
+    expect((screen.getByRole("button", { name: /Deactivate/ }) as HTMLButtonElement).disabled).toBe(true); // role button is a <button> here
+    cleanup();
+    mount(unit(), { positions: [kept] });   // the same seat as head of its unit and in the unit's list
+    expect(screen.queryByRole("button", { name: /assign/i })).toBeNull();
+  });
+
   it("has no Reassign on a position somebody holds", () => {
     mount(unit(), { positions: [held], selected: { type: "position", id: "p1" } });
     expect(screen.getAllByText("Asha Holder").length).toBeGreaterThan(0);

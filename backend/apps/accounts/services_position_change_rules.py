@@ -8,6 +8,7 @@ from datetime import date, timedelta
 
 from apps.accounts.models import Placement, Position, PositionChangeRequest, User
 from apps.accounts.services_approver_assignment import KIND_DOTTED_LINE, approver_refusal
+from apps.accounts.services_lifecycle_status import ended_separation_q
 from apps.accounts.services_placement import occupied_seat_refusal
 from apps.accounts.services_position_guard import is_leaving_before
 from core.date_utils import format_date_display
@@ -104,7 +105,7 @@ def open_request_error(change: PositionChangeRequest) -> str | None:
 
 def vacant_positions(employee: User, as_of: date) -> list[Position]:
     """Active seats `employee` could take on `as_of`: nobody holds them then or later, and no approved change reserves them."""
-    taken = Placement.objects.exclude(effective_to__lt=as_of).values('position_id')
+    taken = Placement.objects.exclude(effective_to__lt=as_of).exclude(employee__in=User.objects.filter(ended_separation_q(as_of))).values('position_id')
     reserved = PositionChangeRequest.objects.filter(
         status=PositionChangeRequest.STATUS_APPROVED, applied_at__isnull=True, employee__is_active=True,
     ).exclude(employee=employee).values('new_position_id')

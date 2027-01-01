@@ -98,6 +98,8 @@ export const API = {
     myPhoto: "/employees/me/photo/",
     myTheme: "/employees/me/theme/",
     myAccess: "/employees/me/access/",
+    /** The signed-in person's own government IDs and bank details (PATCH). */
+    myIdsBank: "/employees/me/ids-bank/",
     myLanguage: "/employees/me/language/",
     myEmploymentLetterPdf: "/employees/me/employment-letter/",
     detail: (id: string) => `/employees/${id}/`,
@@ -392,6 +394,8 @@ export const API = {
   myDocuments: {
     submissions: "/document-submissions/",
     submissionDetail: (id: string) => `/document-submissions/${id}/`,
+    /** Replaces the file of a document that came with onboarding. */
+    onboardingDocument: (id: string) => `/document-submissions/onboarding/${id}/`,
   },
 
   expenses: {

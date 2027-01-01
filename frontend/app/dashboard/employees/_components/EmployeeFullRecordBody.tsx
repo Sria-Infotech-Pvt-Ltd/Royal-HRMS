@@ -15,8 +15,10 @@ import { usePermission } from "@/hooks/usePermission";
 import { noticeSummaryLabel, probationLabel, type NoticeSummary } from "@/lib/employmentTerms";
 import { formatDate, formatDateSlash } from "@/lib/formatDate";
 import { directoryStatusLabel, fullName, reportingManagerDisplay, statusBadgeLabel, type Employee } from "../_data";
+import type { IdsAndBankRecord, RevealedNumbers } from "@/types/idsAndBank";
 import type { EmployeeSalaryConfig } from "@/types/payroll";
 import { SectionCard, Row, ageYears, titleCase, STATUS_CHIP } from "./EmployeeDrawerParts";
+import IdsAndBankSection from "./IdsAndBankSection";
 import EmployeeDrawerLeaveCard from "./EmployeeDrawerLeaveCard";
 import EmployeeDrawerActions from "./EmployeeDrawerActions";
 import AccountStatusValue from "./AccountStatusValue";
@@ -35,15 +37,9 @@ import WorkStatusPanel from "@/components/work-status/WorkStatusPanel";
 import TimeManagementSection from "./TimeManagementSection";
 import PositionHistorySection from "@/components/positionChange/PositionHistorySection";
 
-interface RevealedFields {
-  pan_number?:         string;
-  aadhaar_number?:     string;
-  passport_number?:    string;
-  account_number?:     string;
-  ifsc_code?:          string;
-  name_as_per_aadhar?: string;
-  uan_number?:         string;
-}
+const REVEALED = ["pan_number", "aadhaar_number", "passport_number", "account_number", "ifsc_code", "name_as_per_aadhar", "uan_number"];
+/** The bank details waiting for HR's decision, so the full numbers can be compared with the cheque. */
+const PENDING_BANK = ["pending_account_number", "pending_ifsc_code"];
 
 interface EmployeeDetailSensitive {
   employee_id?: string;
@@ -63,7 +59,7 @@ interface EmployeeDetailSensitive {
   work_location?: string;
   org_unit_name?: string | null;
   org_unit_parent_name?: string | null;
-  profile?: {
+  profile?: IdsAndBankRecord & {
     date_of_birth?:  string;
     gender?:         string;
     blood_group?:    string;
@@ -78,18 +74,7 @@ interface EmployeeDetailSensitive {
     emergency_relationship?: string;
     emergency_phone?:        string;
     emergency_email?:        string;
-    pan_masked?:            string;
-    aadhaar_masked?:        string;
-    passport_masked?:       string;
-    account_number_masked?: string;
-    ifsc_code_masked?:      string;
-    account_type?:          string;
-    bank_branch_name?:      string;
-    uan_masked?:            string;
-    esi_number?:            string;
-    name_as_per_aadhar?:    string;
     personal_email?: string;
-    bank_change_status?: string;
   };
   reporting_manager?: { name: string | null } | null;
   position_grade?: string | null;
@@ -153,33 +138,18 @@ export default function EmployeeFullRecordBody({ employee, mode = "admin", onCha
   const directoryStatus = directoryStatusLabel(employee);
   const statusBadge = statusBadgeLabel(employee);   // "Disabled" while the account is disabled; employment is unchanged
 
-  const [revealed, setRevealed]   = useState<RevealedFields | null>(null);
+  const [revealed, setRevealed]   = useState<RevealedNumbers | null>(null);
   const [revealing, setRevealing] = useState(false);
   const [revealErr, setRevealErr] = useState<string | null>(null);
-  const [bankDeciding, setBankDeciding] = useState(false);
   const [changes, setChanges] = useState(0);   // counts saved actions, so the confirmation card is read again
-  const [bankDecideErr, setBankDecideErr] = useState<string | null>(null);
-
-  async function decideBankChange(decision: "approve" | "reject") {
-    setBankDeciding(true);
-    setBankDecideErr(null);
-    try {
-      await clientApi.post(API.employees.bankChangeReview(employee.id, decision));
-      await refetchDetail();
-    } catch (err: unknown) {
-      setBankDecideErr((err as { message?: string })?.message ?? t("Failed to record decision."));
-    } finally {
-      setBankDeciding(false);
-    }
-  }
 
   async function handleReveal() {
     setRevealing(true);
     setRevealErr(null);
     try {
-      const { data } = await clientApi.post<{ data: RevealedFields }>(
+      const { data } = await clientApi.post<{ data: RevealedNumbers }>(
         API.employees.revealSensitive(employee.id),
-        { fields: ["pan_number", "aadhaar_number", "passport_number", "account_number", "ifsc_code", "name_as_per_aadhar", "uan_number"] },
+        { fields: [...REVEALED, ...(p?.bank_change_status === "pending" ? PENDING_BANK : [])] },
       );
       setRevealed(data.data ?? {});
       // The server logs a sensitive_reveal AuditLog row on every successful
@@ -202,9 +172,6 @@ export default function EmployeeFullRecordBody({ employee, mode = "admin", onCha
   const dobValue = p?.date_of_birth
     ? `${formatDate(p.date_of_birth)}${ageYears(p.date_of_birth) !== null ? ` · ${t("{count} yrs", { count: ageYears(p.date_of_birth) ?? 0 })}` : ""}`
     : undefined;
-  // Show the account number masked until it is explicitly revealed (the card is titled "Masked").
-  const accountValue = revealed?.account_number || p?.account_number_masked;
-  const ifscValue     = revealed?.ifsc_code     || p?.ifsc_code_masked;
   const payScale = detail?.position_grade
     ? `${detail.position_grade} / ${String(salaryHistory?.length ?? 1).padStart(2, "0")}`
     : undefined;
@@ -258,7 +225,7 @@ export default function EmployeeFullRecordBody({ employee, mode = "admin", onCha
           <Row label={t("Notice period")} value={noticeSummaryLabel(detail?.notice)} />
           <Row label={t("Reporting manager")} value={reportingManagerDisplay(detail?.reporting_manager?.name || employee.reportingManagerName, employee.noManagerByDesign)} />
           <Row
-            label={t("Status")}
+            label={t("Employee Status")}
             valueNode={<><span className={`chip ${STATUS_CHIP[statusBadge] ?? ""}`}>{t(statusBadge)}</span>{directoryStatus === "Active" && employee.employmentStatus === "probation" && <span style={{ marginLeft: 8, fontSize: 11, fontWeight: 500, color: "var(--muted)" }}>{t("On probation")}</span>}</>}
           />
           <Row label={t("Account status")} valueNode={<AccountStatusValue loginDisabled={employee.loginDisabled} details={detail?.account_access_details} />} />
@@ -315,48 +282,10 @@ export default function EmployeeFullRecordBody({ employee, mode = "admin", onCha
           )}
         </SectionCard>
 
-        <SectionCard title={t("Government IDs & Bank · Masked")}>
-          {revealErr && <div className="alert alert-error mb-8" style={{ fontSize: 12 }}>{revealErr}</div>}
-          {isAdmin && !canViewSensitive ? (
-            <>
-              <Row label={t("PAN")} value={t("Permission required")} />
-              <Row label={t("Aadhaar")} value={t("Permission required")} />
-              <Row label={t("Bank account")} value={t("Permission required")} />
-            </>
-          ) : (
-            <>
-              <Row mono label={t("PAN")} value={revealed?.pan_number || p?.pan_masked} />
-              <Row mono label={t("Aadhaar")} value={revealed?.aadhaar_number || p?.aadhaar_masked} />
-              <Row mono label={t("Passport")} value={revealed?.passport_number || p?.passport_masked} />
-              <Row label={t("Name as per Aadhaar")} value={revealed?.name_as_per_aadhar || p?.name_as_per_aadhar} />
-              <Row mono label={t("Bank account")} value={accountValue} />
-              <Row mono label={t("IFSC")} value={ifscValue} />
-              <Row label={t("Account type")} value={p?.account_type ? titleCase(p.account_type) : undefined} />
-              <Row label={t("Bank branch")} value={p?.bank_branch_name} />
-              <Row mono label={t("UAN")} value={revealed?.uan_number || p?.uan_masked} />
-              <Row mono label={t("ESI number")} value={p?.esi_number} />
-            </>
-          )}
-          {isAdmin && p?.bank_change_status === "pending" && (
-            <div style={{
-              marginTop: 8, padding: "0.75rem", borderRadius: 10,
-              background: "var(--warn-bg)", color: "var(--warn)", fontSize: 12,
-            }}>
-              <div style={{ marginBottom: 8 }}>
-                {t("This employee submitted a bank detail change awaiting your review — their previous details remain active for payroll until you decide.")}
-              </div>
-              {bankDecideErr && <div style={{ color: "var(--crit)", marginBottom: 8 }}>{bankDecideErr}</div>}
-              <div style={{ display: "flex", gap: 8 }}>
-                <button className="rvbtn pri" disabled={bankDeciding} onClick={() => decideBankChange("approve")}>
-                  {bankDeciding ? <i className="ti ti-loader-2 animate-spin" /> : <i className="ti ti-check" />} {t("Approve")}
-                </button>
-                <button className="rvbtn" disabled={bankDeciding} onClick={() => decideBankChange("reject")}>
-                  <i className="ti ti-x" /> {t("Reject")}
-                </button>
-              </div>
-            </div>
-          )}
-        </SectionCard>
+        <IdsAndBankSection
+          employeeCode={employee.code} employeeUuid={detail?.uuid ?? ""} record={p} isSelf={isSelf} revealed={revealed} revealError={revealErr}
+          onSaved={() => { setRevealed(null); refetchDetail(); refetchAuditTrail(); onChanged?.(); }}
+        />
       </div>
 
       <ActionHistorySection employeeCode={employee.code} rows={actionHistory} openRequests={openRequests}

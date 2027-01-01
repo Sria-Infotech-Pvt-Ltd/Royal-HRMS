@@ -29,13 +29,16 @@ interface Props {
 export default function PositionDetailFields({ position, units, jobs, branches, branchList, canEdit, isSuperuser, onField }: Props) {
   const t = useT();
   const personName = position.holder_name ?? position.scheduled?.employee_name ?? "";
-  const isFilled = Boolean(position.holder || position.scheduled);
+  // A seat kept for somebody whose account is disabled changes like a filled one, but their name is not shown here.
+  const isFilled = Boolean(position.holder || position.scheduled || position.is_seat_kept);
   const canCorrect = canEdit && (!isFilled || isSuperuser);
 
   /** Says what the person in this position will be called before it is saved; a vacant one is saved at once. */
   async function isAgreed(designation: string): Promise<boolean> {
     if (!isFilled) return true;
-    const body = t("This position belongs to {name}, so their designation will be “{designation}”. The change is recorded.", { name: personName, designation });
+    const body = position.is_seat_kept
+      ? t("This position is kept for an employee whose account is disabled. Their designation will be “{designation}”. The change is recorded.", { designation })
+      : t("This position belongs to {name}, so their designation will be “{designation}”. The change is recorded.", { name: personName, designation });
     return confirmDialog({ body, confirmLabel: t("Change") });
   }
 
@@ -48,7 +51,7 @@ export default function PositionDetailFields({ position, units, jobs, branches, 
 
   return (
     <>
-      {canEdit && isFilled && (
+      {canEdit && isFilled && !position.is_seat_kept && (
         <div style={{ marginBottom: 12, fontSize: 12, color: "var(--on-variant)" }}>
           <i className={isSuperuser ? "ti ti-info-circle" : "ti ti-lock"} style={{ marginRight: 6 }} aria-hidden="true" />
           {isSuperuser

@@ -6,14 +6,16 @@
 // Center" nav item and from PoliciesAssetsTab's "Company policies" card):
 // that is a shared policies/forms/templates repository. This screen is a
 // personal, per-employee record of "I submitted document X for HR to verify"
-// — the employee can open the file again and delete it until HR verifies it.
+// — the employee can open the file again and edit or delete it until HR verifies it.
 
 import { tr } from "@/lib/i18n/tr";
 import { useState } from "react";
-import { useMyDocuments, type ApiDocumentSubmission, type DocumentStatus } from "@/hooks/useMyDocuments";
+import { useMyDocuments, type ApiDocumentSubmission, type DocumentChanges, type DocumentStatus } from "@/hooks/useMyDocuments";
 import { formatDate } from "@/lib/formatDate";
 import ConfirmModal from "@/components/ConfirmModal";
+import { useToast } from "@/components/ToastProvider";
 import DocumentSubmissionForm from "./DocumentSubmissionForm";
+import EditDocumentModal from "./EditDocumentModal";
 import MyLettersCard from "./MyLettersCard";
 
 const STATUS_BADGE: Record<DocumentStatus, string> = {
@@ -29,8 +31,17 @@ const ICON_BUTTON_STYLE = {
 } as const;
 
 export default function MyDocumentsTab() {
-  const { submissions, loading, error, submitting, submitError, submit, remove, deletingId, deleteError } = useMyDocuments();
+  const documents = useMyDocuments();
+  const { submissions, loading, error, submitting, submitError, submit, remove, deletingId, deleteError } = documents;
+  const { showToast } = useToast();
   const [pendingDelete, setPendingDelete] = useState<ApiDocumentSubmission | null>(null);
+  const [edited, setEdited] = useState<ApiDocumentSubmission | null>(null);
+
+  async function handleSave(document: ApiDocumentSubmission, changes: DocumentChanges) {
+    if (!(await documents.update(document, changes))) return;
+    setEdited(null);
+    showToast(tr("Document saved. HR will verify it again."), "success");
+  }
 
   async function handleConfirmDelete() {
     if (!pendingDelete) return;
@@ -54,8 +65,16 @@ export default function MyDocumentsTab() {
         submissions={submissions}
         loading={loading}
         error={error ?? deleteError}
+        onEdit={document => { documents.clearUpdateError(); setEdited(document); }}
         onDelete={setPendingDelete}
       />
+
+      {edited && (
+        <EditDocumentModal
+          key={edited.id} document={edited} saving={documents.updating} error={documents.updateError}
+          onSave={changes => handleSave(edited, changes)} onClose={() => setEdited(null)}
+        />
+      )}
 
       {pendingDelete && (
         <ConfirmModal
@@ -72,10 +91,11 @@ export default function MyDocumentsTab() {
   );
 }
 
-function MyDocumentsList({ submissions, loading, error, onDelete }: {
+function MyDocumentsList({ submissions, loading, error, onEdit, onDelete }: {
   submissions: ApiDocumentSubmission[];
   loading: boolean;
   error: string | null;
+  onEdit: (doc: ApiDocumentSubmission) => void;
   onDelete: (doc: ApiDocumentSubmission) => void;
 }) {
   return (
@@ -100,17 +120,22 @@ function MyDocumentsList({ submissions, loading, error, onDelete }: {
         </div>
       ) : (
         <div style={{ padding: "4px 24px 16px" }}>
-          {submissions.map(doc => <DocumentRow key={doc.id} doc={doc} onDelete={onDelete} />)}
+          {submissions.map(doc => <DocumentRow key={doc.id} doc={doc} onEdit={onEdit} onDelete={onDelete} />)}
         </div>
       )}
     </div>
   );
 }
 
-function DocumentRow({ doc, onDelete }: { doc: ApiDocumentSubmission; onDelete: (doc: ApiDocumentSubmission) => void }) {
-  // HR-verified documents are part of the employee's record — the server refuses to delete them, so no button.
-  // Documents uploaded during onboarding are read-only here (HR manages them).
-  const canDelete = doc.status !== "verified" && doc.source !== "onboarding";
+function DocumentRow({ doc, onEdit, onDelete }: {
+  doc: ApiDocumentSubmission;
+  onEdit: (doc: ApiDocumentSubmission) => void;
+  onDelete: (doc: ApiDocumentSubmission) => void;
+}) {
+  // HR-verified documents are part of the employee's record — the server refuses to change or delete them, so no buttons.
+  // A document that came with onboarding can get a better file, but it is not deleted from here.
+  const canEdit = doc.status !== "verified";
+  const canDelete = canEdit && doc.source !== "onboarding";
   return (
     <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", padding: "12px 0", borderBottom: "1px solid var(--outline-v)", gap: 12 }}>
       <div style={{ minWidth: 0 }}>
@@ -127,6 +152,17 @@ function DocumentRow({ doc, onDelete }: { doc: ApiDocumentSubmission; onDelete: 
           <a href={doc.file_url} target="_blank" rel="noopener noreferrer" title={tr("View document")} aria-label={tr("View {file_name}", { file_name: doc.file_name })} style={ICON_BUTTON_STYLE}>
             <i className="ti ti-eye" style={{ fontSize: 16 }} />
           </a>
+        )}
+        {canEdit && (
+          <button
+            type="button"
+            title={tr("Edit {title}", { title: doc.title })}
+            aria-label={tr("Edit {title}", { title: doc.title })}
+            onClick={() => onEdit(doc)}
+            style={{ ...ICON_BUTTON_STYLE, color: "var(--primary)" }}
+          >
+            <i className="ti ti-edit" style={{ fontSize: 16 }} />
+          </button>
         )}
         {canDelete && (
           <button

@@ -284,6 +284,11 @@ class EmployeeProfileDocumentView(APIView):
         type_config = _get_document_type_config(doc_type)
         if not type_config:
             return error('Invalid document type.', http_status=status.HTTP_400_BAD_REQUEST)
+        # A verified document is part of the record: its owner cannot put another one in its place, only HR can.
+        if employee.pk == request.user.pk and not type_config.allow_multiple and ED.objects.filter(
+            user=employee, document_type=doc_type, verification_status=ED.VERIFICATION_VERIFIED,
+        ).exists():
+            return error('A verified document cannot be changed. Please contact HR.', http_status=status.HTTP_409_CONFLICT)
         replaced = []
         with transaction.atomic():
             doc = serializer.save(

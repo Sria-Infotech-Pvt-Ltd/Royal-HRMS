@@ -74,7 +74,10 @@ function SectionTitle({ children }: { children: ReactNode }) {
   );
 }
 
-function HeadBox({ icon, role, name, vacant, action }: { icon: ReactNode; role: string; name: string; vacant: boolean; action?: ReactNode }) {
+/** Under a seat that looks vacant but cannot be given to anybody else. */
+const SEAT_KEPT = "This position is kept for an employee whose account is disabled. It can be given to somebody else after that employee has left.";
+
+function HeadBox({ icon, role, name, vacant, hint, action }: { icon: ReactNode; role: string; name: string; vacant: boolean; hint?: string; action?: ReactNode }) {
   return (
     <div style={{
       border: `1px solid ${vacant ? "var(--warn)" : "var(--outline-v)"}`, borderRadius: 8, padding: "13px 14px",
@@ -87,6 +90,7 @@ function HeadBox({ icon, role, name, vacant, action }: { icon: ReactNode; role: 
       <div style={{ flex: 1, minWidth: 0 }}>
         <div style={{ fontSize: 12, color: "var(--on-variant)" }}>{role}</div>
         <div style={{ fontSize: 14.5, fontWeight: 620, marginTop: 1, color: vacant ? "var(--warn)" : "var(--on-bg)", fontStyle: vacant ? "italic" : "normal" }}>{name}</div>
+        {hint && <div style={{ fontSize: 12, color: "var(--on-variant)", marginTop: 3 }}>{hint}</div>}
       </div>
       {action}
     </div>
@@ -119,7 +123,7 @@ function PositionRow({ p, onSelect, onAssign }: { p: Position; onSelect: () => v
         <span style={{ fontSize: 12, color: "var(--warn)", fontStyle: "italic" }}>{t("Vacant")}</span>
       )}
       {/* A held seat changes hands only through an approved position change request. */}
-      {!p.holder_name && (
+      {!p.holder_name && !p.is_seat_kept && (
         <button className="btn btn-ghost btn-sm" onClick={e => { e.stopPropagation(); onAssign(); }}>{t("Assign")}</button>
       )}
     </div>
@@ -214,8 +218,8 @@ export default function OrgDetail({
           />
         ) : (
           <HeadBox
-            icon={<i className="ti ti-user-question" />} role={`${t("Head of unit")} · ${chief.title}`} name={t("Vacant — no holder")} vacant
-            action={canEdit && <button className="linkbtn" onClick={() => onAssign(chief.id)} style={{ background: "var(--primary)", color: "#fff", border: "none", borderRadius: 7, padding: "6px 10px", fontSize: 12, fontWeight: 600, cursor: "pointer" }}>{t("Assign holder")}</button>}
+            icon={<i className="ti ti-user-question" />} role={`${t("Head of unit")} · ${chief.title}`} name={t("Vacant — no holder")} vacant hint={chief.is_seat_kept ? t(SEAT_KEPT) : undefined}
+            action={canEdit && !chief.is_seat_kept && <button className="linkbtn" onClick={() => onAssign(chief.id)} style={{ background: "var(--primary)", color: "#fff", border: "none", borderRadius: 7, padding: "6px 10px", fontSize: 12, fontWeight: 600, cursor: "pointer" }}>{t("Assign holder")}</button>}
           />
         )}
 
@@ -272,7 +276,7 @@ export default function OrgDetail({
     const p = positions.find(x => x.id === selected.id);
     if (!p) return null;
     // Changing these on a taken seat would change somebody's position without an approved request; the server refuses it too.
-    const isFilled = Boolean(p.holder || p.scheduled);
+    const isFilled = Boolean(p.holder || p.scheduled || p.is_seat_kept);
 
     return (
       <div key={p.id}>
@@ -333,8 +337,8 @@ export default function OrgDetail({
           />
         ) : (
           <HeadBox
-            icon={<i className="ti ti-user-question" />} role={t("Current holder")} name={t("Vacant")} vacant
-            action={canEdit && <button className="linkbtn" onClick={() => onAssign(p.id)} style={{ background: "var(--primary)", color: "#fff", border: "none", borderRadius: 7, padding: "6px 10px", fontSize: 12, fontWeight: 600, cursor: "pointer" }}>{t("Assign holder")}</button>}
+            icon={<i className="ti ti-user-question" />} role={t("Current holder")} name={t("Vacant")} vacant hint={p.is_seat_kept ? t(SEAT_KEPT) : undefined}
+            action={canEdit && !p.is_seat_kept && <button className="linkbtn" onClick={() => onAssign(p.id)} style={{ background: "var(--primary)", color: "#fff", border: "none", borderRadius: 7, padding: "6px 10px", fontSize: 12, fontWeight: 600, cursor: "pointer" }}>{t("Assign holder")}</button>}
           />
         )}
 

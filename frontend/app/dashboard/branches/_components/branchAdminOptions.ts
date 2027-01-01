@@ -43,7 +43,8 @@ export async function loadBranchAdminOptions(branchName?: string): Promise<Branc
     // left out most real employees (1 of 14 in practice). Deactivated accounts are dropped below.
     clientApi.get<{ data: { results: ApiEmployeeOption[] } }>(API.employees.list, { params: { page_size: 50 } }),
   ]);
-  const seats = seatsResult.status === "fulfilled" ? (seatsResult.value.data.data?.results ?? []) : [];
+  const everySeat = seatsResult.status === "fulfilled" ? (seatsResult.value.data.data?.results ?? []) : [];
+  const seats = everySeat.filter(seat => !seat.is_seat_kept);  // looks vacant, but the server gives it to nobody else
   const listed = employeesResult.status === "fulfilled" ? (employeesResult.value.data.data?.results ?? []) : [];
   const employees = listed.filter(employee => employee.is_active !== false);
   const currentAdmin = branchName ? findCurrentAdmin(seats, await loadSeatHolders(seats), branchName) : null;

@@ -42,6 +42,7 @@ from rest_framework.permissions import AllowAny, BasePermission, IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 from apps.accounts.services_access_guards import placement_refusal
+from apps.accounts.services_org_chart_holders import absent_holders
 from apps.accounts.services_position_guard import (
     HELD_POSITION_MESSAGE, KEPT_PLACEMENT_MESSAGE, direct_change_refusal, displacement_refusal, held_dates_refusal, is_leaving_before,
     placement_is_kept, seat_deactivation_refusal, seat_edit_refusal, seat_in_use,
@@ -116,7 +117,7 @@ from apps.accounts.serializers import (
     SMTPTestSerializer,
     VerifyOTPSerializer,
 )
-from apps.accounts.services_placement import assign_position
+from apps.accounts.services_placement import assign_position, end_placements_of_departed
 from apps.accounts.throttles import ForgotPasswordRateThrottle, LoginRateThrottle, OTPVerifyRateThrottle, ResetPasswordRateThrottle
 from apps.accounts.tokens import FreshClaimsTokenRefreshSerializer, RoleBasedRefreshToken
 from apps.accounts.utils import send_otp_email, send_template_email, send_test_email
@@ -421,7 +422,7 @@ class OrgOverviewView(APIView):
         today = timezone.localdate()
         current_placement_qs = Placement.objects.filter(
             position=OuterRef('pk'), effective_from__lte=today,
-        ).filter(Q(effective_to__isnull=True) | Q(effective_to__gte=today))
+        ).filter(Q(effective_to__isnull=True) | Q(effective_to__gte=today)).exclude(employee_id__in=list(absent_holders(today)))
 
         positions = Position.objects.filter(is_active=True).annotate(
             _has_holder=Exists(current_placement_qs),
@@ -611,6 +612,8 @@ class PositionDetailView(APIView):
         if refusal:
             return error(refusal, http_status=status.HTTP_409_CONFLICT)
         entry = {'edits': _edits(position, serializer.validated_data), 'seat': seat_in_use(position) or 'vacant'}
+        if NAMING_FIELDS & entry['edits'].keys():
+            end_placements_of_departed(position)
         instance = serializer.save()
         # A new title is the holder's new designation, and another org unit can change their department: re-sync the
         # current holder if there is one (non-forced: respects a manual override), and keep that in their own history.
@@ -664,6 +667,7 @@ class PositionDeactivateView(APIView):
         refusal = seat_deactivation_refusal(position)
         if refusal:
             return error(refusal, http_status=status.HTTP_409_CONFLICT)
+        end_placements_of_departed(position)
         position.is_active = False
         position.save(update_fields=['is_active', 'updated_at'])
         AuditLog.objects.create(
@@ -710,8 +714,14 @@ class PositionPlacementListCreateView(APIView):
             position = Position.objects.get(pk=pk)
         except Position.DoesNotExist:
             return error('Position not found.', http_status=status.HTTP_404_NOT_FOUND)
-        qs = position.placements.select_related('employee', 'created_by').all()
-        return success('Placement history retrieved.', data=PlacementSerializer(qs, many=True).data)
+        today = timezone.localdate()
+        absent = absent_holders(today)
+        # Whoever the chart no longer shows is not listed as the present holder either; their past placements stay in the history.
+        rows = [
+            row for row in position.placements.select_related('employee', 'created_by')
+            if row.employee_id not in absent or (row.effective_to is not None and row.effective_to < today)
+        ]
+        return success('Placement history retrieved.', data=PlacementSerializer(rows, many=True).data)
 
     @transaction.atomic
     def post(self, request, pk):
