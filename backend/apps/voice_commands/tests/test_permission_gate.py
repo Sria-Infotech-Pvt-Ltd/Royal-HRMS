@@ -33,6 +33,7 @@ def _fake_request():
     return request
 
 
+@patch('apps.voice_commands.executor_leave.is_time_excluded', new=lambda _user: False)   # asks the database; nobody is left out here
 class ExistingIntentsUnaffectedTests(SimpleTestCase):
     """
     (a) The three real intents must keep working for any authenticated user,

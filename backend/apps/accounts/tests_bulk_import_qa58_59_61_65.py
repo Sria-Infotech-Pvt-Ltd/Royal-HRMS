@@ -297,6 +297,8 @@ class BulkImportStatusTests(TestCase):
             user=self.hr_user, action='bulk_employee_import_started', module='accounts',
             changes={'batch_id': batch_id, 'total_rows': 50},
         )
+        from apps.accounts.audit_immutability import allow_purge_in_this_transaction
+        allow_purge_in_this_transaction()   # the database refuses to edit audit rows; only this test makes one older
         AuditLog.objects.filter(pk=started.pk).update(created_at=timezone.now() - timedelta(minutes=30))
         data = self._status(batch_id).data['data']
         self.assertEqual(data['state'], 'interrupted')

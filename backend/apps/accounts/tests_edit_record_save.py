@@ -53,6 +53,36 @@ class _Record(TestCase):
         return AuditLog.objects.get(action='employee_updated', object_id=str(self.employee.pk)).changes
 
 
+class OwnRecordTests(_Record):
+    """Who decides about one's own requests, and the notice one owes, is set by somebody else."""
+
+    def setUp(self):
+        super().setUp()
+        User.objects.filter(pk=self.hr.pk).update(onboarding_status=User.ONBOARDING_COMPLETE, notice_period_days=60)
+        self.hr.refresh_from_db()
+        self.own = reverse('employee-detail', args=[self.hr.employee_id])
+
+    def test_own_approvers_and_notice_are_refused_and_nothing_is_saved(self):
+        for body in ({'dotted_line_manager_id': str(self.manager.pk)}, {'reporting_approver_id': str(self.manager.pk)},
+                     {'hr_id': str(self.manager.pk)}, {'notice_period_days': 15}):
+            with self.subTest(body=list(body)):
+                response = self.client.put(self.own, {**body, 'phone': '9876500009'}, format='json')
+                self.assertEqual(response.status_code, 403, response.data)
+        after = User.objects.get(pk=self.hr.pk)
+        self.assertEqual((after.dotted_line_manager, after.reporting_approver, after.notice_period_days), (None, None, 60))
+        self.assertNotEqual(after.phone, '9876500009')
+
+    def test_other_details_and_unchanged_values_are_still_saved(self):
+        response = self.client.put(self.own, {'phone': '9876500009', 'notice_period_days': 60}, format='json')
+        self.assertEqual(response.status_code, 200, response.data)
+
+    def test_the_bulk_screen_leaves_out_the_person_who_uses_it(self):
+        body = {'employee_ids': [self.hr.employee_id, self.employee.employee_id], 'manager_id': self.manager.employee_id}
+        data = self.client.post(reverse('employee-bulk-assign-manager'), body, format='json').data['data']
+        self.assertEqual(data['assigned'], [self.employee.employee_id])
+        self.assertEqual([row['employee_id'] for row in data['skipped']], [self.hr.employee_id])
+
+
 class SaveTests(_Record):
     def test_every_profile_field_the_form_sends_is_stored(self):
         response = self._put({**PROFILE, 'date_of_joining': '2024-05-06', 'employee_id': '32000003'})

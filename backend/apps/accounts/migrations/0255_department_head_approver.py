@@ -9,7 +9,7 @@ AFTER = {'l1_approver_kind': 'hr', 'l2_approver_kind': 'department_head'}
 
 def _move_leave_rule(apps, current: dict, wanted: dict) -> None:
     Rule = apps.get_model('accounts', 'ApprovalWorkflowRule')
-    Rule.objects.filter(workflow_type='leave', **current).update(**wanted)
+    Rule.objects.filter(workflow_type='leave', updated_by__isnull=True, **current).update(**wanted)   # never one an administrator saved
     from core.cache_service import ApprovalWorkflowCacheService
     ApprovalWorkflowCacheService.invalidate('leave')
 

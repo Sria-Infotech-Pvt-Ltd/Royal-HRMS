@@ -8113,7 +8113,7 @@ Still open: legal review of consent v3 wording; security sign-off for head-turn-
 - The two flags: `User.is_active=False` = has left; `User.login_disabled=True` = disabled by an administrator. New code that picks people for something asks `User.is_available`, or filters `is_active=True, login_disabled=False`. `is_active=True` alone is only right for "still employed": history, seats on the organisation chart, viewing a record.
 - Payroll (`services_payroll_status.account_disabled_q`): a disabled person is not calculated, and their draft payslip is removed when the month is calculated again. Run Payroll > Employees names them (`account_disabled` in the eligible-employees answer). Exception: a person whose approved last working day falls in the pay period still gets the final salary.
 - Project Budgeting (`views_external_api.py`): a disabled person is not in the employee list. With `include_inactive=true`, and when one person is asked for, they come with `is_active: false`. Budgeting's own copy changes the next time it asks.
-- Teams: the reports of a disabled manager move to the next manager on the chart and come back when the account is enabled (`services_org_chart_managers.resync_team_of`). Approvals waiting for that manager go to the next level.
+- Teams: the reports of a disabled manager move to the next manager on the chart and come back when the account is enabled (`services_org_chart_managers.resync_team_of`). New requests go to the next level. A request that was already waiting for that manager stays with them: an administrator decides it, or the account is enabled again.
 - After enabling: a yearly leave credit missed in between is given (`hrms/services_annual_leave.restore_annual_leave`), and the disabled days do not count as absence (`services_absence`). A confirmation or an approved position change that was due waits and then runs.
 - Employee Skills: Cancel and Save Changes stand at the end of the section (`SkillsEditFooter`, rendered by `EmployeeSkillsSection`), stay in view while the section is on the screen, and say how many changes are unsaved. A skill added just now is green until it is saved. The panel's own footer keeps only Close while skills are edited.
 - Tests: `accounts/tests_disabled_account_left_out.py`, `payroll/tests_disabled_account_payroll.py`, `EmployeeSkillsSection.test.tsx`, `PayrollEmployeesStep.test.tsx`, `AccountDialogs.test.tsx`. House rule 2 reviews (payroll and access) are pending. 6 new texts wait for a native check in 12 languages.
@@ -8230,3 +8230,14 @@ and still off in production until the three settings in that README are made.
   attendance or face tests.
 - Not done by the release check: a test with a real camera, a second person's review, legal review of the colleague comparison.
 - After deploy: `manage.py face_duplicate_registrations` (read-only). Emergency switch: `FACE_COLLEAGUE_CHECK=False` and restart.
+
+## Review before the push of 2027-01-01
+- An AI security review and an AI audit review read the changes of 2026-12-29 to 2027-01-01 (house rule 2). Nothing critical or high in the security review. They do not replace the review by another person that `AGENTS.md` asks for: that is still open.
+- Fixed because of them:
+  - The audit entry `payroll_cycle_processed` holds `account_disabled`: the employee IDs left out because their account is disabled, and how many draft payslips were removed.
+  - Nobody confirms themselves, whatever the reason chosen. Nobody changes their own dotted-line manager, HR partner, reporting approver or notice period, neither in the record nor on the bulk screen.
+  - A confirmation waits when the account of the person who scheduled it was disabled. A change cancelled while the daily job runs does not take effect.
+  - Update 0255 leaves a leave rule alone that an administrator saved.
+- The points left open were reported to the owner.
+- After this goes live: position change requests raised before it, on a position whose job template had another name than its title, are refused with "was renamed" and have to be raised again. Approvers named for one employee no longer count for leave, work from home, timesheets and corrections where the rule follows the organisation chart. The confirmation letter needs the company's letterhead and terms in Settings > Letters.
+- The deploy script makes no database backup. Update 0258 (numbers in hire drafts are encrypted) cannot be reversed.

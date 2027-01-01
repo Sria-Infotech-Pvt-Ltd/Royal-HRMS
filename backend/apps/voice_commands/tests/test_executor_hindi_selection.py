@@ -70,6 +70,7 @@ class GreetingExecutorTests(_LanguageIsolatedTestCase):
         self.assertIn('आज मैं आपकी कैसे मदद कर सकता हूं?', result.message)
 
 
+@patch('apps.voice_commands.executor_leave.is_time_excluded', new=lambda _user: False)   # asks the database; nobody is left out here
 class LeaveBalanceExecutorTests(_LanguageIsolatedTestCase):
     """execute_check_leave_balance's no-records branch — LeaveBalance.objects
     is mocked so the query never touches a real database; the message

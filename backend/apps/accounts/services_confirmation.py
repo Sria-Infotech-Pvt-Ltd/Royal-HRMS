@@ -34,7 +34,7 @@ MODULE = 'employees'
 
 
 def may_confirm(user: User | None) -> bool:
-    return bool(user and user.is_active and all(has_perm(user, codename) for codename in REQUIRED_PERMISSIONS))
+    return bool(user and user.is_available and all(has_perm(user, codename) for codename in REQUIRED_PERMISSIONS))
 
 
 def audit(confirmation: EmployeeConfirmation, action: str, actor: User | None, ip_address: str | None = None, **details) -> None:

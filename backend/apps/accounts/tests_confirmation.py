@@ -202,6 +202,13 @@ class ScheduledTests(ConfirmationCase):
         self.assertEqual((self.employee.employment_status, self.employee.employee_id, self.employee.confirmation_date), ('confirmed', '7700001', self.later))
         self.assertEqual((EmployeeSalaryConfig.objects.get(annual_ctc=CTC).effective_from, len(mail.outbox)), (self.later, 1))
 
+    def test_it_waits_when_the_account_of_the_person_who_scheduled_it_was_disabled(self):
+        User.objects.filter(pk=self.hr.pk).update(login_disabled=True)
+        self.assertEqual(self.run_job(self.later)['applied'], 0)
+        self.employee.refresh_from_db()
+        self.assertEqual((self.employee.employment_status, self.employee.employee_id), ('probation', 'FX0001'))
+        self.assertFalse(EmployeeSalaryConfig.objects.filter(annual_ctc=CTC).exists())
+
     def test_a_rule_that_went_missing_keeps_it_waiting_and_says_why_once(self):
         rules = list(StatutoryConfig.objects.all())
         StatutoryConfig.objects.all().delete()

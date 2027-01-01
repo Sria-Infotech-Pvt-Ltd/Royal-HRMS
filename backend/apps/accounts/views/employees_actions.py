@@ -167,6 +167,8 @@ class EmployeeConfirmView(APIView):
         reason = str(request.data.get('reason') or '').strip()
         if reason and reason not in dict(CONFIRMATION_REASON_CHOICES):
             return error('reason must be one of the recognised confirmation reasons.')
+        if employee.pk == request.user.pk:   # for every reason, not only the full confirmation
+            return error('You cannot confirm yourself. Ask another administrator.', http_status=status.HTTP_403_FORBIDDEN)
         if reason == 'probation_completed':
             from apps.accounts.views.confirmation import apply_confirmation
             return apply_confirmation(request, employee)

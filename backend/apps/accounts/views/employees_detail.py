@@ -131,7 +131,7 @@ from apps.accounts.audit_descriptions import person_change
 from apps.accounts.services_document_corrections import changed_readings, missing_reasons, record_corrections
 from apps.accounts.services_document_reading import Subject
 from apps.accounts.services_employee_edit import (
-    apply_dotted_line_manager, apply_employment_terms, apply_weekly_off, changed_fields, locked_field_refusal, snapshot, statutory_values, work_setup,
+    apply_dotted_line_manager, apply_employment_terms, apply_weekly_off, changed_fields, locked_field_refusal, own_record_refusal, snapshot, statutory_values, work_setup,
 )
 from apps.accounts.services_employee_emails import apply_separate_emails, work_email
 from apps.accounts.services_notice_period import notice_summary
@@ -573,6 +573,10 @@ class EmployeeDetailView(APIView):
                 changes['reporting_approver'] = person_change(previous_approver, employee.reporting_approver)
             if 'reporting_approver' not in update_fields:
                 update_fields.append('reporting_approver')
+
+        own_refusal = own_record_refusal(request.user, employee, changes)
+        if own_refusal:
+            return error(own_refusal, http_status=status.HTTP_403_FORBIDDEN)
 
         if len(update_fields) == 1 and not has_separate_edit:
             return error('No updatable fields provided.')

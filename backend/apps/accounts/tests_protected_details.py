@@ -187,6 +187,15 @@ class EmploymentChangeTests(_Protected):
         self.assertEqual(self.send(self.hr, f'employment-changes/{change_id}/cancel/', {}).status_code, 409)
         self.assertEqual(EmploymentAction.objects.get(pk=change_id).status, EmploymentAction.STATUS_CANCELLED)
 
+    def test_a_change_cancelled_while_the_job_runs_does_not_take_effect(self):
+        from apps.accounts.services_actions import apply_employment_action
+        self.send(self.hr, 'employment-changes/', self.body(effective_date=(self.today + datetime.timedelta(days=1)).isoformat()))
+        before = User.objects.get(pk=self.employee.pk).employee_type
+        read_by_the_job = EmploymentAction.objects.get(pk=self.history()[-1]['scheduled_change_id'])
+        EmploymentAction.objects.filter(pk=read_by_the_job.pk).update(status=EmploymentAction.STATUS_CANCELLED)
+        self.assertEqual(apply_employment_action(read_by_the_job).status, EmploymentAction.STATUS_CANCELLED)
+        self.assertEqual(User.objects.get(pk=self.employee.pk).employee_type, before)
+
     def test_a_waiting_change_that_no_longer_fits_is_closed(self):
         self.send(self.hr, 'employment-changes/', self.body(effective_date=(self.today + datetime.timedelta(days=1)).isoformat()))
         User.objects.filter(pk=self.employee.pk).update(employee_type='Temporary')

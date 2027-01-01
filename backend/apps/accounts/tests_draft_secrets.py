@@ -6,7 +6,7 @@ from importlib import import_module
 
 from django.apps import apps as project_apps
 from django.core.cache import cache
-from django.test import SimpleTestCase, TestCase
+from django.test import TestCase
 from django.urls import reverse
 from rest_framework.test import APIClient
 
@@ -18,7 +18,7 @@ from core.masking import is_masked, mask_aadhaar, mask_last_four
 PAN, AADHAAR = 'ABCDE1234F', '123456789012'
 
 
-class MaskingTests(SimpleTestCase):
+class MaskingTests(TestCase):
     def test_only_the_last_four_characters_stay_readable(self):
         self.assertEqual((mask_last_four(PAN), mask_aadhaar(AADHAAR)), ('••••234F', 'XXXX XXXX 9012'))
         self.assertEqual((mask_last_four('1234'), mask_last_four(''), mask_aadhaar('')), ('••••', '', ''))

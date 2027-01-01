@@ -41,6 +41,20 @@ def locked_field_refusal(employee: User, data: dict) -> tuple[str, str] | None:
     return None
 
 
+# Who decides about a person's requests, and the notice they owe, is set by somebody else (views/approver_assignments refuses the same).
+_NOT_ON_OWN_RECORD = {
+    'dotted_line_manager': 'dotted-line manager', 'hr': 'HR partner', 'reporting_approver': 'reporting approver', 'notice_period_days': 'notice period',
+}
+
+
+def own_record_refusal(actor: User, employee: User, changes: dict) -> str:
+    """Why this edit is refused because it is the actor's own record ('' when it is not)."""
+    changed = [label for field, label in _NOT_ON_OWN_RECORD.items() if field in changes]
+    if actor.pk != employee.pk or not changed:
+        return ''
+    return f'You cannot change your own {changed[0]}. Ask another authorised person.'
+
+
 def apply_employment_terms(employee: User, data: dict, changes: dict, update_fields: list) -> tuple[str, str] | None:
     """Set probation, notice period and attendance scheme from the request. Returns (field, message) for a value that is not valid."""
     for field, clean in (('probation_period_months', clean_probation), ('notice_period_days', clean_notice)):

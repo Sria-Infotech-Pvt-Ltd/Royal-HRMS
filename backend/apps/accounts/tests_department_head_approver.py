@@ -200,3 +200,22 @@ class LeaveJourneyTests(_OrgChart):
         texts = ' '.join(Notification.objects.filter(user=self.employee).values_list('message', flat=True))
         self.assertIn('(Department Head)', texts)
         self.assertNotIn('forwarded to HR', texts)
+
+
+class LeaveRuleUpdateTests(TestCase):
+    """Update 0255 moves the shipped leave rule only, never one an administrator saved."""
+
+    def _rule_after_the_update(self, updated_by: User | None) -> tuple[str, str]:
+        from importlib import import_module
+
+        from django.apps import apps
+        ApprovalWorkflowRule.objects.update_or_create(workflow_type=LEAVE, defaults={
+            'l1_approver_kind': 'reporting_manager', 'l2_approver_kind': 'hr', 'updated_by': updated_by,
+        })
+        import_module('apps.accounts.migrations.0255_department_head_approver').use_hr_then_department_head(apps, None)
+        rule = ApprovalWorkflowRule.objects.get(workflow_type=LEAVE)
+        return rule.l1_approver_kind, rule.l2_approver_kind
+
+    def test_the_shipped_rule_moves_and_a_saved_one_stays(self):
+        self.assertEqual(self._rule_after_the_update(None), ('hr', 'department_head'))
+        self.assertEqual(self._rule_after_the_update(make_user('rule-admin@example.com', is_superuser=True)), ('reporting_manager', 'hr'))

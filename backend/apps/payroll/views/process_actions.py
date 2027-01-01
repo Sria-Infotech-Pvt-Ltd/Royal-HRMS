@@ -133,6 +133,7 @@ class ProcessPayrollView(APIView):
                     'skipped_count': len(result['skipped']), 'payroll_method': cycle.payroll_method,
                     'stale_payslips_removed': result['stale_payslips_removed'],
                     'salary_starts_later_count': result['salary_starts_later_count'],
+                    'account_disabled': result['account_disabled'],
                 },
                 branch=cycle.branch.branch_name if cycle.branch else '',
                 ip_address=get_client_ip(request),

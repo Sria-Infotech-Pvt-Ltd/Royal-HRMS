@@ -61,6 +61,8 @@ class EmployeeBulkAssignManagerView(APIView):
             return 'Employee not found.'
         if employee.pk == manager.pk:
             return 'An employee cannot be their own manager.'
+        if employee.pk == request.user.pk:
+            return 'You cannot change your own dotted-line manager.'
         before = dotted_line_manager(employee)
         if before == manager:
             return 'Already has this dotted-line manager.'

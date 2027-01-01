@@ -29,6 +29,7 @@ def _fake_request():
     return request
 
 
+@patch('apps.voice_commands.executor_leave.is_time_excluded', new=lambda _user: False)   # asks the database; nobody is left out here
 class LeaveSpeechMessageTests(SimpleTestCase):
     @patch('apps.voice_commands.executor_leave.LeaveBalanceSerializer')
     @patch('apps.voice_commands.executor_leave.LeaveBalance.objects')
@@ -157,6 +158,7 @@ class LeaveApprovalSpeechMessageTests(SimpleTestCase):
         self.assertNotIn('Maternity', result.speech_message)
 
 
+@patch('apps.voice_commands.executor_leave.is_time_excluded', new=lambda _user: False)   # asks the database; nobody is left out here
 class SpeechMessagePayloadThreadingTests(SimpleTestCase):
     """Confirms handle_transcript's final payload dict actually surfaces
     speech_message (not just ExecutionResult internally) — the field the

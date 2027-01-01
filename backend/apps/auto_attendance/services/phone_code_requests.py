@@ -50,7 +50,7 @@ def _managers_for(employee) -> list[User]:
     """The Smart Geo managers who can give this employee a code: active, holding the manage permission (or superuser), and in scope."""
     from core.access import users_with_permission
 
-    managers = User.objects.filter(is_active=True).filter(users_with_permission(MANAGE) | Q(is_superuser=True))
+    managers = User.objects.filter(is_active=True, login_disabled=False).filter(users_with_permission(MANAGE) | Q(is_superuser=True))
     return [manager for manager in managers if manager.pk != employee.pk and covers_employee(manager, employee)]
 
 

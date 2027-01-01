@@ -335,7 +335,7 @@ def _recompute(config, impacts, actor, ip_address, result) -> None:
             user=actor, action='payroll_cycle_processed', module='payroll', object_id=str(cycle.pk),
             changes={'is_reprocess': True, 'payslip_count': outcome['created_count'],
                      'skipped_count': len(outcome['skipped']), 'employee': str(config.employee_id),
-                     'salary_record': str(config.pk)},
+                     'salary_record': str(config.pk), 'account_disabled': outcome['account_disabled']},
             branch=cycle.branch.branch_name if cycle.branch else '', ip_address=ip_address,
         )
         (result.recomputed if outcome['created_count'] else result.not_recomputed).append(label)

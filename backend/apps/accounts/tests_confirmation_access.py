@@ -64,6 +64,11 @@ class PermissionTests(ConfirmationCase):
         User.objects.filter(pk=self.hr.pk).update(employment_status='probation', designation='HR')
         self.hr.refresh_from_db()
         self.assertEqual(self.apply(self.hr).status_code, 403)
+        own = f'/api/employees/{self.hr.employee_id}/confirm/'
+        for reason in ('other', '', 'extended_probation'):
+            self.assertEqual(api(self.hr).post(own, {'reason': reason}, format='json').status_code, 403, reason)
+        self.hr.refresh_from_db()
+        self.assertEqual(self.hr.employment_status, 'probation')
         EmployeeConfirmation.objects.create(request_key=uuid.uuid4(), employee=self.hr, effective_date=self.today, annual_ctc=1, created_by=self.employee)
         self.assertEqual(api(self.hr).post(self.url('confirmation/apply-now/', self.hr)).status_code, 403)
 

@@ -11,7 +11,7 @@ from django.urls import reverse
 from rest_framework.test import APIClient
 
 from apps.accounts.factories import make_role, make_user
-from apps.accounts.models import User
+from apps.accounts.models import AuditLog, User
 from apps.hrms.models import SEP_APPROVED, SeparationRequest
 from apps.payroll.engine.legacy import _eligible_employees_qs, _run_payroll_processing
 from apps.payroll.models import EmployeePayslip, EmployeeSalaryConfig, PayrollCycle, SalaryComponent, SalaryStructure
@@ -77,6 +77,17 @@ class DisabledAccountPayrollTests(TestCase):
         self._switch(is_disabled=True)
         _run_payroll_processing(self.cycle)
         self.assertEqual(self._payslips(), {'DIS001'})
+
+    def test_the_audit_entry_of_the_run_says_who_was_left_out_and_whose_draft_went(self):
+        client = APIClient()
+        client.force_authenticate(user=self.admin)
+        PayrollCycle.objects.filter(pk=self.cycle.pk).update(status=PayrollCycle.STATUS_ATTENDANCE_APPROVED)
+        for is_disabled in (False, True):
+            self._switch(is_disabled=is_disabled)
+            self.assertEqual(client.post(reverse('payroll-process', args=[self.cycle.pk]), {}, format='json').status_code, 200)
+        first, second = [entry.changes['account_disabled'] for entry in AuditLog.objects.filter(action='payroll_cycle_processed').order_by('created_at')]
+        self.assertEqual(first, {'left_out': [], 'drafts_removed': 0})
+        self.assertEqual(second, {'left_out': ['DIS002'], 'drafts_removed': 1})
 
     def test_run_payroll_names_who_is_left_out(self):
         self._switch(is_disabled=True)

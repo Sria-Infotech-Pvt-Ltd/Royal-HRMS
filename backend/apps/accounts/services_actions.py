@@ -124,7 +124,7 @@ def apply_employment_action(action: EmploymentAction) -> EmploymentAction:
 
     with transaction.atomic():
         action = EmploymentAction.objects.select_for_update().select_related('employee', 'action_type').get(pk=action.pk)
-        if action.status == EmploymentAction.STATUS_APPLIED:
+        if action.status in (EmploymentAction.STATUS_APPLIED, EmploymentAction.STATUS_CANCELLED):   # cancelled while this was waiting
             return action
 
         previous_values = dict(action.previous_values or {})

@@ -589,10 +589,14 @@ def _store_cycle_payslips(cycle: PayrollCycle, result: CyclePayslips) -> dict:
         # Someone marked inactive, disabled, skipped this time, or whose salary now starts after this (still unreleased) cycle keeps no
         # stale draft payslip from when it was first calculated. A payslip that arrears or a reversal already refer to is
         # left alone (those only exist for paid payroll).
+        disabled = User.objects.filter(account_disabled_q(cycle.cycle_start, cycle.cycle_end)).values('pk')
+        disabled_drafts = EmployeePayslip.objects.filter(
+            cycle=cycle, employee_id__in=disabled, arrears_lines__isnull=True, reversal_entries__isnull=True,
+        ).count()
         EmployeePayslip.objects.filter(
             Q(employee_id__in=payroll_inactive_employee_ids())
             | Q(employee_id__in=[*result.skipped_ids, *result.starts_later_ids])
-            | Q(employee_id__in=User.objects.filter(account_disabled_q(cycle.cycle_start, cycle.cycle_end)).values('pk')),
+            | Q(employee_id__in=disabled),
             cycle=cycle, arrears_lines__isnull=True, reversal_entries__isnull=True,
         ).delete()
         existing_by_employee = {
@@ -623,6 +627,10 @@ def _store_cycle_payslips(cycle: PayrollCycle, result: CyclePayslips) -> dict:
     return {
         'created_count': len(computed), 'skipped': result.skipped, 'stale_payslips_removed': stale_payslips_removed,
         'salary_starts_later_count': len(result.starts_later_ids),
+        # Who got nothing because their account is disabled, for the audit entry of the run: employee IDs, never names or amounts.
+        'account_disabled': {
+            'left_out': sorted(account_disabled_employees_qs(cycle).values_list('employee_id', flat=True)), 'drafts_removed': disabled_drafts,
+        },
     }
 
 
